@@ -1,0 +1,50 @@
+{
+  "name": "android-mcp-server",
+  "version": "2.0.0",
+  "description": "Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition",
+  "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBbmRyb2lkIFVJIE1DUCBTZXJ2ZXIiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iOTYiIGZpbGw9IiMwRjE3MkEiLz4KICA8cmVjdCB4PSI5NiIgeT0iMTQwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjI1MiIgcng9IjY0IiBmaWxsPSIjMjJDNTVFIi8+CiAgPHJlY3QgeD0iMTM2IiB5PSIxODAiIHdpZHRoPSIyNDAiIGhlaWdodD0iMTcyIiByeD0iNDgiIGZpbGw9IiMwQjEyMjAiLz4KICA8Y2lyY2xlIGN4PSIxOTYiIGN5PSIyMzYiIHI9IjE4IiBmaWxsPSIjMjJDNTVFIi8+CiAgPGNpcmNsZSBjeD0iMzE2IiBjeT0iMjM2IiByPSIxOCIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjIxNiIgeT0iMjgwIiB3aWR0aD0iODAiIGhlaWdodD0iMjQiIHJ4PSIxMiIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjE1NiIgeT0iMTA4IiB3aWR0aD0iNTYiIGhlaWdodD0iMjgiIHJ4PSIxNCIgZmlsbD0iIzIyQzU1RSIgdHJhbnNmb3JtPSJyb3RhdGUoLTMwIDE1NiAxMDgpIi8+CiAgPHJlY3QgeD0iMzAwIiB5PSIxMDgiIHdpZHRoPSI1NiIgaGVpZ2h0PSIyOCIgcng9IjE0IiBmaWxsPSIjMjJDNTVFIiB0cmFuc2Zvcm09InJvdGF0ZSgzMCAzMDAgMTA4KSIvPgo8L3N2Zz4K",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "clean": "rm -rf dist",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "android",
+    "mcp",
+    "uiautomator",
+    "automation",
+    "adb",
+    "webview",
+    "ocr",
+    "opencv"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.26.0",
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "fast-xml-parser": "^4.3.2",
+    "jimp": "^0.22.12",
+    "pixelmatch": "^5.3.0",
+    "puppeteer-core": "^21.6.0",
+    "sharp": "^0.33.0",
+    "tesseract.js": "^5.0.4",
+    "ws": "^8.14.2",
+    "xpath": "^0.0.34",
+    "@xmldom/xmldom": "^0.8.10"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/pixelmatch": "^5.2.6",
+    "@types/ws": "^8.5.10",
+    "typescript": "^5.3.0",
+    "tsx": "^4.6.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,256 @@
+/**
+ * Selector Engine for XPath queries on UI hierarchy
+ */
+
+import { DOMParser } from '@xmldom/xmldom';
+import xpath from 'xpath';
+import { UiNode, parseUiXml, flattenUiTree } from './xmlParser.js';
+
+export interface ElementMatch {
+  node: UiNode;
+  centerX: number;
+  centerY: number;
+}
+
+/**
+ * Convert UIAutomator XML to standard DOM for XPath queries
+ */
+function createDomFromXml(xmlContent: string): Document {
+  const parser = new DOMParser();
+  return parser.parseFromString(xmlContent, 'text/xml');
+}
+
+/**
+ * Extract bounds from an XML element
+ */
+function extractBounds(element: Element): { left: number; top: number; right: number; bottom: number } {
+  const boundsAttr = element.getAttribute('bounds') || '[0,0][0,0]';
+  const match = boundsAttr.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+  
+  if (!match) {
+    return { left: 0, top: 0, right: 0, bottom: 0 };
+  }
+  
+  return {
+    left: parseInt(match[1], 10),
+    top: parseInt(match[2], 10),
+    right: parseInt(match[3], 10),
+    bottom: parseInt(match[4], 10)
+  };
+}
+
+/**
+ * Calculate center point from bounds
+ */
+function calculateCenter(bounds: { left: number; top: number; right: number; bottom: number }): { x: number; y: number } {
+  return {
+    x: Math.round((bounds.left + bounds.right) / 2),
+    y: Math.round((bounds.top + bounds.bottom) / 2)
+  };
+}
+
+/**
+ * Execute XPath query on UI XML and return matching elements with coordinates
+ */
+export function queryByXPath(xmlContent: string, xpathSelector: string): ElementMatch[] {
+  const doc = createDomFromXml(xmlContent);
+  const results: ElementMatch[] = [];
+  
+  try {
+    // Execute XPath query
+    const nodes = xpath.select(xpathSelector, doc);
+    
+    if (!nodes || !Array.isArray(nodes)) {
+      return results;
+    }
+    
+    for (const node of nodes) {
+      if ((node as Node).nodeType === 1) { // Element node
+        const element = node as Element;
+        const bounds = extractBounds(element);
+        const center = calculateCenter(bounds);
+        
+        // Create a simplified UiNode from the matched element
+        const uiNode: UiNode = {
+          index: parseInt(element.getAttribute('index') || '0', 10),
+          text: element.getAttribute('text') || '',
+          resourceId: element.getAttribute('resource-id') || '',
+          className: element.getAttribute('class') || '',
+          packageName: element.getAttribute('package') || '',
+          contentDesc: element.getAttribute('content-desc') || '',
+          checkable: element.getAttribute('checkable') === 'true',
+          checked: element.getAttribute('checked') === 'true',
+          clickable: element.getAttribute('clickable') === 'true',
+          enabled: element.getAttribute('enabled') === 'true',
+          focusable: element.getAttribute('focusable') === 'true',
+          focused: element.getAttribute('focused') === 'true',
+          scrollable: element.getAttribute('scrollable') === 'true',
+          longClickable: element.getAttribute('long-clickable') === 'true',
+          password: element.getAttribute('password') === 'true',
+          selected: element.getAttribute('selected') === 'true',
+          visible: bounds.right > bounds.left && bounds.bottom > bounds.top,
+          bounds,
+          center,
+          children: []
+        };
+        
+        results.push({
+          node: uiNode,
+          centerX: center.x,
+          centerY: center.y
+        });
+      }
+    }
+  } catch (error) {
+    console.error('XPath query error:', error);
+  }
+  
+  return results;
+}
+
+/**
+ * Find first matching element by XPath
+ */
+export function findFirstByXPath(xmlContent: string, xpathSelector: string): ElementMatch | null {
+  const matches = queryByXPath(xmlContent, xpathSelector);
+  return matches.length > 0 ? matches[0] : null;
+}
+
+/**
+ * Build XPath selector for common scenarios
+ */
+export class SelectorBuilder {
+  private conditions: string[] = [];
+  
+  byText(text: string): SelectorBuilder {
+    this.conditions.push(`@text='${text}'`);
+    return this;
+  }
+  
+  byTextContains(text: string): SelectorBuilder {
+    this.conditions.push(`contains(@text, '${text}')`);
+    return this;
+  }
+  
+  byResourceId(resourceId: string): SelectorBuilder {
+    this.conditions.push(`@resource-id='${resourceId}'`);
+    return this;
+  }
+  
+  byResourceIdContains(resourceId: string): SelectorBuilder {
+    this.conditions.push(`contains(@resource-id, '${resourceId}')`);
+    return this;
+  }
+  
+  byClass(className: string): SelectorBuilder {
+    this.conditions.push(`@class='${className}'`);
+    return this;
+  }
+  
+  byContentDesc(contentDesc: string): SelectorBuilder {
+    this.conditions.push(`@content-desc='${contentDesc}'`);
+    return this;
+  }
+  
+  byContentDescContains(contentDesc: string): SelectorBuilder {
+    this.conditions.push(`contains(@content-desc, '${contentDesc}')`);
+    return this;
+  }
+  
+  clickable(): SelectorBuilder {
+    this.conditions.push(`@clickable='true'`);
+    return this;
+  }
+  
+  enabled(): SelectorBuilder {
+    this.conditions.push(`@enabled='true'`);
+    return this;
+  }
+  
+  focused(): SelectorBuilder {
+    this.conditions.push(`@focused='true'`);
+    return this;
+  }
+  
+  scrollable(): SelectorBuilder {
+    this.conditions.push(`@scrollable='true'`);
+    return this;
+  }
+  
+  build(): string {
+    if (this.conditions.length === 0) {
+      return '//node';
+    }
+    return `//node[${this.conditions.join(' and ')}]`;
+  }
+}
+
+/**
+ * Create a new selector builder
+ */
+export function selector(): SelectorBuilder {
+  return new SelectorBuilder();
+}
+
+/**
+ * Validate XPath syntax
+ */
+export function isValidXPath(xpathSelector: string): boolean {
+  try {
+    // Create a minimal document to test the XPath
+    const parser = new DOMParser();
+    const doc = parser.parseFromString('<root/>', 'text/xml');
+    xpath.select(xpathSelector, doc);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Common XPath patterns
+ */
+export const XPathPatterns = {
+  // Find by exact text
+  byText: (text: string) => `//node[@text='${text}']`,
+  
+  // Find by text containing substring
+  byTextContains: (text: string) => `//node[contains(@text, '${text}')]`,
+  
+  // Find by resource ID
+  byResourceId: (id: string) => `//node[@resource-id='${id}']`,
+  
+  // Find by resource ID ending with
+  byResourceIdEndsWith: (id: string) => `//node[contains(@resource-id, '${id}')]`,
+  
+  // Find by class
+  byClass: (className: string) => `//node[@class='${className}']`,
+  
+  // Find by content description
+  byContentDesc: (desc: string) => `//node[@content-desc='${desc}']`,
+  
+  // Find all clickable elements
+  allClickable: () => `//node[@clickable='true']`,
+  
+  // Find all buttons
+  allButtons: () => `//node[@class='android.widget.Button']`,
+  
+  // Find all text views
+  allTextViews: () => `//node[@class='android.widget.TextView']`,
+  
+  // Find all edit texts (input fields)
+  allEditTexts: () => `//node[@class='android.widget.EditText']`,
+  
+  // Find all image views
+  allImageViews: () => `//node[@class='android.widget.ImageView']`,
+  
+  // Find focused element
+  focused: () => `//node[@focused='true']`,
+  
+  // Find by index within parent
+  byIndex: (index: number) => `//node[@index='${index}']`,
+  
+  // Combine text and class
+  textWithClass: (text: string, className: string) => 
+    `//node[@text='${text}' and @class='${className}']`
+};

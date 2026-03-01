@@ -1,0 +1,231 @@
+/**
+ * MCP Tool: ui_findByImage
+ * Find UI elements by template image matching
+ */
+
+import { getAdbClient } from '../../adb/adbClient.js';
+import Jimp from 'jimp';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+export const findByImageTool = {
+  name: 'ui_findByImage',
+  description: `Find a UI element by matching a template image on the screen.
+
+Uses template matching to locate an image on the current screen.
+Supports both file path and base64 encoded template images.
+
+Useful for:
+- Games and custom UI that don't have accessibility info
+- Canvas-based applications
+- WebView content without DOM access
+- Visual verification testing`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      templatePath: {
+        type: 'string',
+        description: 'Path to template image file'
+      },
+      templateBase64: {
+        type: 'string',
+        description: 'Base64 encoded template image (alternative to templatePath)'
+      },
+      threshold: {
+        type: 'number',
+        description: 'Match threshold (0-1, default: 0.8). Higher = stricter matching'
+      },
+      returnAllMatches: {
+        type: 'boolean',
+        description: 'Return all matches above threshold (default: false, returns best match only)'
+      }
+    },
+    required: []
+  }
+};
+
+export interface FindByImageArgs {
+  templatePath?: string;
+  templateBase64?: string;
+  threshold?: number;
+  returnAllMatches?: boolean;
+}
+
+interface MatchResult {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+  confidence: number;
+}
+
+/**
+ * Simple template matching using pixel comparison
+ * Returns locations where template matches screen above threshold
+ */
+async function findTemplateInImage(
+  screenImage: Jimp,
+  templateImage: Jimp,
+  threshold: number
+): Promise<MatchResult[]> {
+  const screenWidth = screenImage.getWidth();
+  const screenHeight = screenImage.getHeight();
+  const templateWidth = templateImage.getWidth();
+  const templateHeight = templateImage.getHeight();
+  
+  const matches: MatchResult[] = [];
+  const step = 4; // Check every 4 pixels for performance
+  
+  // Scan through possible positions
+  for (let y = 0; y <= screenHeight - templateHeight; y += step) {
+    for (let x = 0; x <= screenWidth - templateWidth; x += step) {
+      let matchingPixels = 0;
+      let totalPixels = 0;
+      
+      // Compare pixels
+      for (let ty = 0; ty < templateHeight; ty += 2) {
+        for (let tx = 0; tx < templateWidth; tx += 2) {
+          const screenPixel = screenImage.getPixelColor(x + tx, y + ty);
+          const templatePixel = templateImage.getPixelColor(tx, ty);
+          
+          // Extract RGB components
+          const sr = (screenPixel >> 24) & 0xFF;
+          const sg = (screenPixel >> 16) & 0xFF;
+          const sb = (screenPixel >> 8) & 0xFF;
+          
+          const tr = (templatePixel >> 24) & 0xFF;
+          const tg = (templatePixel >> 16) & 0xFF;
+          const tb = (templatePixel >> 8) & 0xFF;
+          
+          // Calculate color distance
+          const colorDiff = Math.abs(sr - tr) + Math.abs(sg - tg) + Math.abs(sb - tb);
+          
+          if (colorDiff < 50) { // Allow some color variance
+            matchingPixels++;
+          }
+          totalPixels++;
+        }
+      }
+      
+      const confidence = matchingPixels / totalPixels;
+      
+      if (confidence >= threshold) {
+        matches.push({
+          x,
+          y,
+          width: templateWidth,
+          height: templateHeight,
+          centerX: x + templateWidth / 2,
+          centerY: y + templateHeight / 2,
+          confidence
+        });
+        
+        // Skip nearby area to avoid overlapping matches
+        x += templateWidth / 2;
+      }
+    }
+  }
+  
+  // Sort by confidence
+  matches.sort((a, b) => b.confidence - a.confidence);
+  
+  return matches;
+}
+
+export async function executeFindByImage(args: FindByImageArgs): Promise<object> {
+  const adb = getAdbClient();
+  const threshold = args.threshold || 0.8;
+  
+  try {
+    // Load template image
+    let templateImage: Jimp;
+    
+    if (args.templatePath) {
+      if (!fs.existsSync(args.templatePath)) {
+        return {
+          success: false,
+          error: `Template file not found: ${args.templatePath}`
+        };
+      }
+      templateImage = await Jimp.read(args.templatePath);
+    } else if (args.templateBase64) {
+      const buffer = Buffer.from(args.templateBase64, 'base64');
+      templateImage = await Jimp.read(buffer);
+    } else {
+      return {
+        success: false,
+        error: 'Either templatePath or templateBase64 must be provided'
+      };
+    }
+    
+    // Take screenshot
+    const screenshotPath = path.join(os.tmpdir(), `screenshot_${Date.now()}.png`);
+    const result = await adb.screenshot(screenshotPath);
+    
+    if (!result.success || !result.path) {
+      return {
+        success: false,
+        error: result.error || 'Failed to take screenshot'
+      };
+    }
+    
+    // Load screenshot
+    const screenImage = await Jimp.read(screenshotPath);
+    
+    // Find matches
+    const matches = await findTemplateInImage(screenImage, templateImage, threshold);
+    
+    // Clean up
+    try {
+      fs.unlinkSync(screenshotPath);
+    } catch {
+      // Ignore
+    }
+    
+    if (matches.length === 0) {
+      return {
+        success: false,
+        error: 'Template not found on screen',
+        threshold
+      };
+    }
+    
+    if (args.returnAllMatches) {
+      return {
+        success: true,
+        matches: matches.map(m => ({
+          x: Math.round(m.x),
+          y: Math.round(m.y),
+          width: m.width,
+          height: m.height,
+          centerX: Math.round(m.centerX),
+          centerY: Math.round(m.centerY),
+          confidence: Math.round(m.confidence * 100) / 100
+        })),
+        count: matches.length
+      };
+    }
+    
+    // Return best match
+    const best = matches[0];
+    return {
+      success: true,
+      x: Math.round(best.x),
+      y: Math.round(best.y),
+      width: best.width,
+      height: best.height,
+      centerX: Math.round(best.centerX),
+      centerY: Math.round(best.centerY),
+      confidence: Math.round(best.confidence * 100) / 100
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return {
+      success: false,
+      error: err.message || 'Image matching failed'
+    };
+  }
+}

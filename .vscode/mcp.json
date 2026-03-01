@@ -1,0 +1,54 @@
+{
+  // Konfiguracja Android UI MCP Server
+  // Pola "inputs" tworzą edytowalne pola tekstowe w VS Code UI.
+  // Wartości inputs są używane jako zmienne środowiskowe serwera.
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "pairingIp",
+      "description": "Adres IP do parowania WiFi (np. 192.168.1.17). Zostaw puste aby pominąć parowanie.",
+      "default": ""
+    },
+    {
+      "type": "promptString",
+      "id": "pairingPort",
+      "description": "Port do parowania WiFi (np. 39483). Widoczny na urządzeniu w Wireless Debugging → Pair device.",
+      "default": ""
+    },
+    {
+      "type": "promptString",
+      "id": "pairingCode",
+      "description": "Kod parujący WiFi (np. 466476). Widoczny na urządzeniu w Wireless Debugging → Pair device.",
+      "password": true,
+      "default": ""
+    },
+    {
+      "type": "promptString",
+      "id": "connectIp",
+      "description": "Adres IP do połączenia ADB WiFi (np. 192.168.1.17). Zostaw puste aby użyć USB.",
+      "default": ""
+    },
+    {
+      "type": "promptString",
+      "id": "connectPort",
+      "description": "Port do połączenia ADB WiFi (np. 5555 lub port z Wireless Debugging).",
+      "default": ""
+    }
+  ],
+  "servers": {
+    "Android UI MCP Server": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/dist/index.js"
+      ],
+      "env": {
+        "ADB_WIFI_PAIRING_IP": "${input:pairingIp}",
+        "ADB_WIFI_PAIRING_PORT": "${input:pairingPort}",
+        "ADB_WIFI_PAIRING_CODE": "${input:pairingCode}",
+        "ADB_WIFI_CONNECT_IP": "${input:connectIp}",
+        "ADB_WIFI_CONNECT_PORT": "${input:connectPort}"
+      }
+    }
+  }
+}

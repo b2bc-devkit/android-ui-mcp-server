@@ -1,0 +1,334 @@
+/**
+ * Tool Registry - Central registration of all MCP tools
+ */
+
+// ADB Tools
+import { devicesTool, executeDevices, DevicesArgs } from './adb/devices.js';
+import { shellTool, executeShell, ShellArgs } from './adb/shell.js';
+import { installTool, executeInstall, InstallArgs } from './adb/install.js';
+import { hotReloadTool, executeHotReload, HotReloadArgs } from './adb/hotReload.js';
+import { uninstallTool, executeUninstall, UninstallArgs } from './adb/uninstall.js';
+import { pushTool, executePush, PushArgs } from './adb/push.js';
+import { pullTool, executePull, PullArgs } from './adb/pull.js';
+import { screenshotTool, executeScreenshot, ScreenshotArgs } from './adb/screenshot.js';
+import { logcatTool, executeLogcat, LogcatArgs } from './adb/logcat.js';
+import { appLogsTool, executeAppLogs, AppLogsArgs } from './adb/appLogs.js';
+import { wifiConnectTool, wifiDisconnectTool, executeWifiConnect, executeWifiDisconnect, WifiConnectArgs, WifiDisconnectArgs } from './adb/wifi.js';
+
+// UI Tools - Basic
+import { getUiTreeTool, executeGetUiTree, GetUiTreeArgs } from './ui/getUiTree.js';
+import { clickTool, executeClick, ClickArgs } from './ui/click.js';
+import { inputTextTool, executeInputText, InputTextArgs } from './ui/inputText.js';
+import { swipeTool, executeSwipe, SwipeArgs } from './ui/swipe.js';
+import { launchAppTool, executeLaunchApp, LaunchAppArgs } from './ui/launchApp.js';
+import { waitForElementTool, executeWaitForElement, WaitForElementArgs } from './ui/waitForElement.js';
+import { findElementsTool, executeFindElements, FindElementsArgs } from './ui/findElements.js';
+import { pressKeyTool, executePressKey, PressKeyArgs } from './ui/pressKey.js';
+
+// UI Tools - Advanced
+import { screenshotElementTool, executeScreenshotElement, ScreenshotElementArgs } from './ui/screenshotElement.js';
+import { highlightElementTool, executeHighlightElement, HighlightElementArgs } from './ui/highlightElement.js';
+import { getCurrentActivityTool, executeGetCurrentActivity, GetCurrentActivityArgs } from './ui/getCurrentActivity.js';
+import { backTool, homeTool, recentAppsTool, executeBack, executeHome, executeRecentApps, SystemButtonArgs } from './ui/systemButtons.js';
+import { clearTextTool, executeClearText, ClearTextArgs } from './ui/clearText.js';
+import { scrollToTool, executeScrollTo, ScrollToArgs } from './ui/scrollTo.js';
+import { waitForActivityTool, executeWaitForActivity, WaitForActivityArgs } from './ui/waitForActivity.js';
+import { getDeviceInfoTool, executeGetDeviceInfo, GetDeviceInfoArgs } from './ui/getDeviceInfo.js';
+import { rotateTool, executeRotate, RotateArgs } from './ui/rotate.js';
+import { recordActionsTool, playActionsTool, executeRecordActions, executePlayActions, RecordActionsArgs, PlayActionsArgs } from './ui/recordPlayActions.js';
+import { findByImageTool, executeFindByImage, FindByImageArgs } from './ui/findByImage.js';
+import { ocrTool, executeOcr, OcrArgs } from './ui/ocr.js';
+import { webviewTool, executeWebview, WebviewArgs } from './ui/webview.js';
+import {
+  pwClickTool,
+  executePwClick,
+  PwClickArgs,
+  pwFillTool,
+  executePwFill,
+  PwFillArgs,
+  pwPressTool,
+  executePwPress,
+  PwPressArgs,
+  pwWaitForSelectorTool,
+  executePwWaitForSelector,
+  PwWaitForSelectorArgs,
+  pwQuerySelectorTool,
+  executePwQuerySelector,
+  PwQuerySelectorArgs,
+  pwQuerySelectorAllTool,
+  executePwQuerySelectorAll,
+  PwQuerySelectorAllArgs,
+  pwEvalTool,
+  executePwEval,
+  PwEvalArgs,
+  pwGetTextTool,
+  executePwGetText,
+  PwGetTextArgs,
+  pwSetValueTool,
+  executePwSetValue,
+  PwSetValueArgs,
+  pwGetReactTreeTool,
+  executePwGetReactTree,
+  PwGetReactTreeArgs,
+  pwSelectReactComponentTool,
+  executePwSelectReactComponent,
+  PwSelectReactComponentArgs,
+  pwWaitForReactUpdateTool,
+  executePwWaitForReactUpdate,
+  PwWaitForReactUpdateArgs
+} from './pw/playwright.js';
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required: string[];
+  };
+}
+
+export type ToolExecutor = (args: Record<string, unknown>) => Promise<object>;
+
+export interface RegisteredTool {
+  definition: ToolDefinition;
+  execute: ToolExecutor;
+}
+
+// All registered tools
+export const tools: RegisteredTool[] = [
+  // ADB Tools
+  {
+    definition: devicesTool,
+    execute: (args) => executeDevices(args as unknown as DevicesArgs)
+  },
+  {
+    definition: shellTool,
+    execute: (args) => executeShell(args as unknown as ShellArgs)
+  },
+  {
+    definition: installTool,
+    execute: (args) => executeInstall(args as unknown as InstallArgs)
+  },
+  {
+    definition: hotReloadTool,
+    execute: (args) => executeHotReload(args as unknown as HotReloadArgs)
+  },
+  {
+    definition: uninstallTool,
+    execute: (args) => executeUninstall(args as unknown as UninstallArgs)
+  },
+  {
+    definition: pushTool,
+    execute: (args) => executePush(args as unknown as PushArgs)
+  },
+  {
+    definition: pullTool,
+    execute: (args) => executePull(args as unknown as PullArgs)
+  },
+  {
+    definition: screenshotTool,
+    execute: (args) => executeScreenshot(args as unknown as ScreenshotArgs)
+  },
+  {
+    definition: logcatTool,
+    execute: (args) => executeLogcat(args as unknown as LogcatArgs)
+  },
+  {
+    definition: appLogsTool,
+    execute: (args) => executeAppLogs(args as unknown as AppLogsArgs)
+  },
+  {
+    definition: wifiConnectTool,
+    execute: (args) => executeWifiConnect(args as unknown as WifiConnectArgs)
+  },
+  {
+    definition: wifiDisconnectTool,
+    execute: (args) => executeWifiDisconnect(args as unknown as WifiDisconnectArgs)
+  },
+  
+  // UI Automation Tools - Basic
+  {
+    definition: getUiTreeTool,
+    execute: (args) => executeGetUiTree(args as unknown as GetUiTreeArgs)
+  },
+  {
+    definition: clickTool,
+    execute: (args) => executeClick(args as unknown as ClickArgs)
+  },
+  {
+    definition: inputTextTool,
+    execute: (args) => executeInputText(args as unknown as InputTextArgs)
+  },
+  {
+    definition: swipeTool,
+    execute: (args) => executeSwipe(args as unknown as SwipeArgs)
+  },
+  {
+    definition: launchAppTool,
+    execute: (args) => executeLaunchApp(args as unknown as LaunchAppArgs)
+  },
+  {
+    definition: waitForElementTool,
+    execute: (args) => executeWaitForElement(args as unknown as WaitForElementArgs)
+  },
+  {
+    definition: findElementsTool,
+    execute: (args) => executeFindElements(args as unknown as FindElementsArgs)
+  },
+  {
+    definition: pressKeyTool,
+    execute: (args) => executePressKey(args as unknown as PressKeyArgs)
+  },
+  
+  // UI Automation Tools - Advanced
+  {
+    definition: screenshotElementTool,
+    execute: (args) => executeScreenshotElement(args as unknown as ScreenshotElementArgs)
+  },
+  {
+    definition: highlightElementTool,
+    execute: (args) => executeHighlightElement(args as unknown as HighlightElementArgs)
+  },
+  {
+    definition: getCurrentActivityTool,
+    execute: (args) => executeGetCurrentActivity(args as unknown as GetCurrentActivityArgs)
+  },
+  {
+    definition: backTool,
+    execute: (args) => executeBack(args as unknown as SystemButtonArgs)
+  },
+  {
+    definition: homeTool,
+    execute: (args) => executeHome(args as unknown as SystemButtonArgs)
+  },
+  {
+    definition: recentAppsTool,
+    execute: (args) => executeRecentApps(args as unknown as SystemButtonArgs)
+  },
+  {
+    definition: clearTextTool,
+    execute: (args) => executeClearText(args as unknown as ClearTextArgs)
+  },
+  {
+    definition: scrollToTool,
+    execute: (args) => executeScrollTo(args as unknown as ScrollToArgs)
+  },
+  {
+    definition: waitForActivityTool,
+    execute: (args) => executeWaitForActivity(args as unknown as WaitForActivityArgs)
+  },
+  {
+    definition: getDeviceInfoTool,
+    execute: (args) => executeGetDeviceInfo(args as unknown as GetDeviceInfoArgs)
+  },
+  {
+    definition: rotateTool,
+    execute: (args) => executeRotate(args as unknown as RotateArgs)
+  },
+  {
+    definition: recordActionsTool,
+    execute: (args) => executeRecordActions(args as unknown as RecordActionsArgs)
+  },
+  {
+    definition: playActionsTool,
+    execute: (args) => executePlayActions(args as unknown as PlayActionsArgs)
+  },
+  {
+    definition: findByImageTool,
+    execute: (args) => executeFindByImage(args as unknown as FindByImageArgs)
+  },
+  {
+    definition: ocrTool,
+    execute: (args) => executeOcr(args as unknown as OcrArgs)
+  },
+  {
+    definition: webviewTool,
+    execute: (args) => executeWebview(args as unknown as WebviewArgs)
+  },
+  {
+    definition: pwClickTool,
+    execute: (args) => executePwClick(args as unknown as PwClickArgs)
+  },
+  {
+    definition: pwFillTool,
+    execute: (args) => executePwFill(args as unknown as PwFillArgs)
+  },
+  {
+    definition: pwPressTool,
+    execute: (args) => executePwPress(args as unknown as PwPressArgs)
+  },
+  {
+    definition: pwWaitForSelectorTool,
+    execute: (args) => executePwWaitForSelector(args as unknown as PwWaitForSelectorArgs)
+  },
+  {
+    definition: pwQuerySelectorTool,
+    execute: (args) => executePwQuerySelector(args as unknown as PwQuerySelectorArgs)
+  },
+  {
+    definition: pwQuerySelectorAllTool,
+    execute: (args) => executePwQuerySelectorAll(args as unknown as PwQuerySelectorAllArgs)
+  },
+  {
+    definition: pwEvalTool,
+    execute: (args) => executePwEval(args as unknown as PwEvalArgs)
+  },
+  {
+    definition: pwGetTextTool,
+    execute: (args) => executePwGetText(args as unknown as PwGetTextArgs)
+  },
+  {
+    definition: pwSetValueTool,
+    execute: (args) => executePwSetValue(args as unknown as PwSetValueArgs)
+  },
+  {
+    definition: pwGetReactTreeTool,
+    execute: (args) => executePwGetReactTree(args as unknown as PwGetReactTreeArgs)
+  },
+  {
+    definition: pwSelectReactComponentTool,
+    execute: (args) => executePwSelectReactComponent(args as unknown as PwSelectReactComponentArgs)
+  },
+  {
+    definition: pwWaitForReactUpdateTool,
+    execute: (args) => executePwWaitForReactUpdate(args as unknown as PwWaitForReactUpdateArgs)
+  }
+];
+
+/**
+ * Get all tool definitions for MCP server registration
+ */
+export function getToolDefinitions(): ToolDefinition[] {
+  return tools.map(t => t.definition);
+}
+
+/**
+ * Find a tool by name
+ */
+export function findTool(name: string): RegisteredTool | undefined {
+  return tools.find(t => t.definition.name === name);
+}
+
+/**
+ * Execute a tool by name
+ */
+export async function executeTool(name: string, args: Record<string, unknown>): Promise<object> {
+  const tool = findTool(name);
+  
+  if (!tool) {
+    throw new Error(`Unknown tool: ${name}`);
+  }
+  
+  return tool.execute(args);
+}
+
+/**
+ * List all available tools
+ */
+export function listTools(): { name: string; description: string }[] {
+  return tools.map(t => ({
+    name: t.definition.name,
+    description: t.definition.description
+  }));
+}

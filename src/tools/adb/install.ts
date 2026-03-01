@@ -1,0 +1,68 @@
+/**
+ * MCP Tool: adb_install
+ * Install APK on Android device
+ */
+
+import { getAdbClient } from '../../adb/adbClient.js';
+
+export const installTool = {
+  name: 'adb_install',
+  description: 'Install an APK file on the connected Android device',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      apkPath: {
+        type: 'string',
+        description: 'Path to the APK file to install'
+      },
+      reinstall: {
+        type: 'boolean',
+        description: 'Reinstall the app if already installed (keeps data)',
+        default: false
+      },
+      grantPermissions: {
+        type: 'boolean',
+        description: 'Grant all runtime permissions during install',
+        default: false
+      }
+    },
+    required: ['apkPath']
+  }
+};
+
+export interface InstallArgs {
+  apkPath: string;
+  reinstall?: boolean;
+  grantPermissions?: boolean;
+}
+
+export async function executeInstall(args: InstallArgs): Promise<object> {
+  const adb = getAdbClient();
+  
+  try {
+    if (!args.apkPath) {
+      return {
+        success: false,
+        error: 'APK path is required'
+      };
+    }
+    
+    const result = await adb.install(args.apkPath, {
+      reinstall: args.reinstall,
+      grantPermissions: args.grantPermissions
+    });
+    
+    return {
+      success: result.success,
+      output: result.output,
+      error: result.error,
+      apkPath: args.apkPath
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return {
+      success: false,
+      error: err.message || 'Install failed'
+    };
+  }
+}

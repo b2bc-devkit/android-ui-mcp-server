@@ -1,0 +1,102 @@
+/**
+ * MCP Tool: ui_waitForActivity
+ * Wait for a specific activity to become active
+ */
+
+import { getAdbClient } from '../../adb/adbClient.js';
+
+export const waitForActivityTool = {
+  name: 'ui_waitForActivity',
+  description: `Wait for a specific Android Activity to become the foreground activity.
+
+Useful for:
+- Waiting after login for the main screen
+- Confirming navigation completed
+- Synchronizing test steps with app state`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      activityName: {
+        type: 'string',
+        description: 'Activity name to wait for (partial match supported)'
+      },
+      timeout: {
+        type: 'number',
+        description: 'Maximum time to wait in milliseconds (default: 10000)'
+      },
+      pollInterval: {
+        type: 'number',
+        description: 'How often to check in milliseconds (default: 500)'
+      }
+    },
+    required: ['activityName']
+  }
+};
+
+export interface WaitForActivityArgs {
+  activityName: string;
+  timeout?: number;
+  pollInterval?: number;
+}
+
+async function getCurrentActivity(adb: ReturnType<typeof getAdbClient>): Promise<string | null> {
+  const result = await adb.shell('dumpsys activity activities | grep mResumedActivity');
+  
+  if (result.success && result.output) {
+    const match = result.output.match(/ActivityRecord\{[^}]+ u\d+ ([^\s}]+)/);
+    if (match) {
+      return match[1];
+    }
+  }
+  
+  // Try alternative method
+  const altResult = await adb.shell('dumpsys window | grep mCurrentFocus');
+  if (altResult.success && altResult.output) {
+    const focusMatch = altResult.output.match(/Window\{[^}]+ ([^\s}]+)\}/);
+    if (focusMatch) {
+      return focusMatch[1];
+    }
+  }
+  
+  return null;
+}
+
+export async function executeWaitForActivity(args: WaitForActivityArgs): Promise<object> {
+  const adb = getAdbClient();
+  const timeout = args.timeout || 10000;
+  const pollInterval = args.pollInterval || 500;
+  const startTime = Date.now();
+  
+  try {
+    while (Date.now() - startTime < timeout) {
+      const currentActivity = await getCurrentActivity(adb);
+      
+      if (currentActivity && currentActivity.includes(args.activityName)) {
+        return {
+          success: true,
+          message: `Activity found: ${currentActivity}`,
+          activity: currentActivity,
+          waitTime: Date.now() - startTime
+        };
+      }
+      
+      await new Promise(resolve => setTimeout(resolve, pollInterval));
+    }
+    
+    // Timeout - get current activity for debugging
+    const finalActivity = await getCurrentActivity(adb);
+    
+    return {
+      success: false,
+      error: `Timeout waiting for activity: ${args.activityName}`,
+      timeout,
+      currentActivity: finalActivity
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return {
+      success: false,
+      error: err.message || 'Failed to wait for activity'
+    };
+  }
+}

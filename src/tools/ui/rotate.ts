@@ -1,0 +1,100 @@
+/**
+ * MCP Tool: ui_rotate
+ * Rotate the device screen orientation
+ */
+
+import { getAdbClient } from '../../adb/adbClient.js';
+
+export const rotateTool = {
+  name: 'ui_rotate',
+  description: `Rotate the device screen orientation.
+
+Options:
+- portrait: Normal portrait mode (0°)
+- landscape: Landscape mode (90°)
+- portrait_reverse: Upside-down portrait (180°)
+- landscape_reverse: Reverse landscape (270°)
+- auto: Enable auto-rotation
+
+Useful for:
+- Testing landscape layouts
+- Responsive design testing
+- Orientation-specific features`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      orientation: {
+        type: 'string',
+        enum: ['portrait', 'landscape', 'portrait_reverse', 'landscape_reverse', 'auto'],
+        description: 'Target orientation'
+      }
+    },
+    required: ['orientation']
+  }
+};
+
+export interface RotateArgs {
+  orientation: 'portrait' | 'landscape' | 'portrait_reverse' | 'landscape_reverse' | 'auto';
+}
+
+const ROTATION_VALUES: Record<string, number> = {
+  portrait: 0,
+  landscape: 1,
+  portrait_reverse: 2,
+  landscape_reverse: 3
+};
+
+export async function executeRotate(args: RotateArgs): Promise<object> {
+  const adb = getAdbClient();
+  
+  try {
+    if (args.orientation === 'auto') {
+      // Enable accelerometer-based rotation
+      await adb.shell('settings put system accelerometer_rotation 1');
+      
+      return {
+        success: true,
+        message: 'Auto-rotation enabled',
+        orientation: 'auto'
+      };
+    }
+    
+    const rotationValue = ROTATION_VALUES[args.orientation];
+    
+    if (rotationValue === undefined) {
+      return {
+        success: false,
+        error: `Invalid orientation: ${args.orientation}`
+      };
+    }
+    
+    // Disable auto-rotation first
+    await adb.shell('settings put system accelerometer_rotation 0');
+    
+    // Set the user rotation
+    const result = await adb.shell(`settings put system user_rotation ${rotationValue}`);
+    
+    if (!result.success) {
+      return {
+        success: false,
+        error: result.error || 'Failed to set rotation'
+      };
+    }
+    
+    // Give time for rotation to complete
+    await new Promise(resolve => setTimeout(resolve, 500));
+    
+    return {
+      success: true,
+      message: `Screen rotated to ${args.orientation}`,
+      orientation: args.orientation,
+      rotationValue
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return {
+      success: false,
+      error: err.message || 'Failed to rotate screen'
+    };
+  }
+}

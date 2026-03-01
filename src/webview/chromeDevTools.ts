@@ -1,0 +1,508 @@
+/**
+ * Chrome DevTools Protocol Bridge for WebView inspection
+ * 
+ * This module enables inspection and automation of WebView content
+ * using Chrome DevTools Protocol via ADB port forwarding.
+ */
+
+import WebSocket from 'ws';
+import { getAdbClient, AdbClient, AdbResult } from '../adb/adbClient.js';
+
+export interface WebViewInfo {
+  packageName: string;
+  socketName: string;
+  pid: number;
+  title?: string;
+  url?: string;
+}
+
+export interface WebViewElement {
+  nodeId: number;
+  nodeName: string;
+  nodeType: number;
+  nodeValue?: string;
+  attributes?: Record<string, string>;
+  boundingBox?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  children?: WebViewElement[];
+}
+
+export interface CDPResponse {
+  id: number;
+  result?: unknown;
+  error?: { code: number; message: string };
+}
+
+export interface CDPEvent {
+  method: string;
+  params?: unknown;
+}
+
+/**
+ * Chrome DevTools Protocol client for WebView automation
+ */
+export class ChromeDevToolsBridge {
+  private adb: AdbClient;
+  private ws: WebSocket | null = null;
+  private messageId = 0;
+  private pendingMessages: Map<number, {
+    resolve: (value: unknown) => void;
+    reject: (error: Error) => void;
+  }> = new Map();
+  private localPort: number = 9222;
+  private connected: boolean = false;
+
+  constructor(adb?: AdbClient) {
+    this.adb = adb || getAdbClient();
+  }
+
+  /**
+   * List all WebViews available for debugging
+   */
+  async listWebViews(): Promise<WebViewInfo[]> {
+    const result = await this.adb.shell('cat /proc/net/unix | grep webview');
+    const webviews: WebViewInfo[] = [];
+
+    if (!result.success || !result.output) {
+      // Try alternative method for newer Android
+      const altResult = await this.adb.shell('cat /proc/net/unix | grep devtools');
+      if (!altResult.success || !altResult.output) {
+        return webviews;
+      }
+      result.output = altResult.output;
+    }
+
+    const lines = result.output.split('\n');
+    for (const line of lines) {
+      const match = line.match(/@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?/);
+      if (match) {
+        const packageName = match[1];
+        const pid = match[2] ? parseInt(match[2], 10) : 0;
+        
+        webviews.push({
+          packageName,
+          socketName: match[0].replace('@', ''),
+          pid
+        });
+      }
+    }
+
+    return webviews;
+  }
+
+  /**
+   * Setup port forwarding for WebView debugging
+   */
+  async setupPortForward(socketName: string): Promise<boolean> {
+    try {
+      // Remove existing forward if any
+      await this.adb.shell(`forward --remove tcp:${this.localPort}`).catch(() => {});
+      
+      // Forward local port to Unix socket
+      const forwardResult = await this.runAdbCommand(
+        `forward tcp:${this.localPort} localabstract:${socketName}`
+      );
+      
+      return forwardResult.success;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Run raw ADB command
+   */
+  private async runAdbCommand(command: string): Promise<AdbResult> {
+    const { exec } = await import('child_process');
+    const { promisify } = await import('util');
+    const execAsync = promisify(exec);
+    
+    try {
+      const { stdout, stderr } = await execAsync(`adb ${command}`);
+      return {
+        success: true,
+        output: stdout.trim(),
+        error: stderr.trim() || undefined
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'Command failed'
+      };
+    }
+  }
+
+  /**
+   * Connect to WebView via Chrome DevTools Protocol
+   */
+  async connect(webview: WebViewInfo): Promise<boolean> {
+    if (this.connected) {
+      await this.disconnect();
+    }
+
+    // Setup port forwarding
+    const forwardSuccess = await this.setupPortForward(webview.socketName);
+    if (!forwardSuccess) {
+      console.error('Failed to setup port forwarding');
+      return false;
+    }
+
+    // Get list of available pages
+    try {
+      const response = await fetch(`http://localhost:${this.localPort}/json`);
+      const pages = await response.json() as Array<{ webSocketDebuggerUrl?: string }>;
+      
+      if (pages.length === 0 || !pages[0].webSocketDebuggerUrl) {
+        console.error('No debuggable pages found');
+        return false;
+      }
+
+      // Connect to first page
+      const wsUrl = pages[0].webSocketDebuggerUrl;
+      
+      return new Promise((resolve) => {
+        this.ws = new WebSocket(wsUrl);
+        
+        this.ws.on('open', () => {
+          this.connected = true;
+          resolve(true);
+        });
+        
+        this.ws.on('message', (data) => {
+          this.handleMessage(String(data));
+        });
+        
+        this.ws.on('error', () => {
+          console.error('WebSocket error');
+          this.connected = false;
+          resolve(false);
+        });
+        
+        this.ws.on('close', () => {
+          this.connected = false;
+        });
+        
+        // Timeout after 5 seconds
+        setTimeout(() => {
+          if (!this.connected) {
+            resolve(false);
+          }
+        }, 5000);
+      });
+    } catch (error) {
+      console.error('Failed to connect to WebView:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Handle incoming CDP messages
+   */
+  private handleMessage(data: string): void {
+    try {
+      const message = JSON.parse(data) as CDPResponse | CDPEvent;
+      
+      if ('id' in message) {
+        const pending = this.pendingMessages.get(message.id);
+        if (pending) {
+          if (message.error) {
+            pending.reject(new Error(message.error.message));
+          } else {
+            pending.resolve(message.result);
+          }
+          this.pendingMessages.delete(message.id);
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
+  /**
+   * Send a CDP command
+   */
+  async sendCommand<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
+    if (!this.ws || !this.connected) {
+      throw new Error('Not connected to WebView');
+    }
+
+    const id = ++this.messageId;
+    const message = JSON.stringify({ id, method, params });
+    
+    return new Promise((resolve, reject) => {
+      this.pendingMessages.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject
+      });
+      
+      this.ws!.send(message);
+      
+      // Timeout after 30 seconds
+      setTimeout(() => {
+        if (this.pendingMessages.has(id)) {
+          this.pendingMessages.delete(id);
+          reject(new Error('Command timeout'));
+        }
+      }, 30000);
+    });
+  }
+
+  /**
+   * Get DOM document for WebView
+   */
+  async getDocument(): Promise<WebViewElement | null> {
+    try {
+      const result = await this.sendCommand<{ root: WebViewElement }>('DOM.getDocument', {
+        depth: -1,
+        pierce: true
+      });
+      return result.root;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Find elements by CSS selector in WebView
+   */
+  async querySelectorAll(selector: string): Promise<number[]> {
+    try {
+      const doc = await this.getDocument();
+      if (!doc) return [];
+      
+      const result = await this.sendCommand<{ nodeIds: number[] }>('DOM.querySelectorAll', {
+        nodeId: doc.nodeId,
+        selector
+      });
+      
+      return result.nodeIds || [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Get bounding box for a node
+   */
+  async getNodeBounds(nodeId: number): Promise<{ x: number; y: number; width: number; height: number } | null> {
+    try {
+      const result = await this.sendCommand<{ model: { content: number[] } }>('DOM.getBoxModel', {
+        nodeId
+      });
+      
+      if (result.model && result.model.content) {
+        const [x1, y1, x2, y2, x3, y3] = result.model.content;
+        return {
+          x: x1,
+          y: y1,
+          width: x2 - x1,
+          height: y3 - y1
+        };
+      }
+      
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Click element in WebView by CSS selector
+   */
+  async clickElement(selector: string): Promise<boolean> {
+    try {
+      const nodeIds = await this.querySelectorAll(selector);
+      if (nodeIds.length === 0) return false;
+      
+      const bounds = await this.getNodeBounds(nodeIds[0]);
+      if (!bounds) return false;
+      
+      const centerX = bounds.x + bounds.width / 2;
+      const centerY = bounds.y + bounds.height / 2;
+      
+      // Dispatch mouse events
+      await this.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: centerX,
+        y: centerY,
+        button: 'left',
+        clickCount: 1
+      });
+      
+      await this.sendCommand('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: centerX,
+        y: centerY,
+        button: 'left',
+        clickCount: 1
+      });
+      
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Type text into focused element in WebView
+   */
+  async typeText(text: string): Promise<boolean> {
+    try {
+      for (const char of text) {
+        await this.sendCommand('Input.dispatchKeyEvent', {
+          type: 'char',
+          text: char
+        });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Evaluate JavaScript in WebView
+   */
+  async evaluate<T = unknown>(expression: string): Promise<T | null> {
+    try {
+      const result = await this.sendCommand<{ result: { value: T } }>('Runtime.evaluate', {
+        expression,
+        returnByValue: true
+      });
+      return result.result?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Take screenshot of WebView content
+   */
+  async captureScreenshot(): Promise<string | null> {
+    try {
+      const result = await this.sendCommand<{ data: string }>('Page.captureScreenshot', {
+        format: 'png'
+      });
+      return result.data || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Get all text content from WebView
+   */
+  async getAllText(): Promise<string> {
+    return await this.evaluate<string>('document.body.innerText') || '';
+  }
+
+  /**
+   * Find elements containing specific text
+   */
+  async findByText(text: string): Promise<Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }>> {
+    const results: Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }> = [];
+    
+    try {
+      // Use XPath to find text nodes
+      const script = `
+        (function() {
+          const results = [];
+          const xpath = "//text()[contains(., '${text.replace(/'/g, "\\'")}')]/..";
+          const iterator = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+          
+          for (let i = 0; i < iterator.snapshotLength; i++) {
+            const element = iterator.snapshotItem(i);
+            const rect = element.getBoundingClientRect();
+            results.push({
+              tagName: element.tagName,
+              id: element.id,
+              className: element.className,
+              x: rect.x,
+              y: rect.y,
+              width: rect.width,
+              height: rect.height
+            });
+          }
+          
+          return results;
+        })()
+      `;
+      
+      const elements = await this.evaluate<Array<{
+        tagName: string;
+        id: string;
+        className: string;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      }>>(script);
+      
+      if (elements) {
+        for (const el of elements) {
+          let selector = el.tagName.toLowerCase();
+          if (el.id) {
+            selector = `#${el.id}`;
+          } else if (el.className) {
+            selector = `${selector}.${el.className.split(' ').join('.')}`;
+          }
+          
+          results.push({
+            selector,
+            bounds: {
+              x: el.x,
+              y: el.y,
+              width: el.width,
+              height: el.height
+            }
+          });
+        }
+      }
+    } catch {
+      // Ignore errors
+    }
+    
+    return results;
+  }
+
+  /**
+   * Disconnect from WebView
+   */
+  async disconnect(): Promise<void> {
+    if (this.ws) {
+      this.ws.close();
+      this.ws = null;
+    }
+    this.connected = false;
+    this.pendingMessages.clear();
+    
+    // Remove port forwarding
+    await this.runAdbCommand(`forward --remove tcp:${this.localPort}`).catch(() => {});
+  }
+
+  /**
+   * Check if connected to WebView
+   */
+  isConnected(): boolean {
+    return this.connected;
+  }
+}
+
+// Singleton instance
+let chromeDevToolsBridgeInstance: ChromeDevToolsBridge | null = null;
+
+export function getChromeDevToolsBridge(): ChromeDevToolsBridge {
+  if (!chromeDevToolsBridgeInstance) {
+    chromeDevToolsBridgeInstance = new ChromeDevToolsBridge();
+  }
+  return chromeDevToolsBridgeInstance;
+}
+
+export function createChromeDevToolsBridge(adb?: AdbClient): ChromeDevToolsBridge {
+  return new ChromeDevToolsBridge(adb);
+}

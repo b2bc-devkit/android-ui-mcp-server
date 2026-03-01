@@ -1,0 +1,529 @@
+export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.0.0';
+
+export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
+  if (window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}') {
+    return;
+  }
+
+  const state = {
+    commitCounter: 0,
+    lastCommitTime: 0,
+    lastMutationTime: 0
+  };
+
+  const rpc = {
+    version: '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}',
+    methods: {},
+    responses: new Map(),
+    addMethod(name, fn) {
+      this.methods[name] = fn;
+    },
+    async handleRequest(request) {
+      const response = { jsonrpc: '2.0', id: request.id };
+      try {
+        if (!request || !request.method || !this.methods[request.method]) {
+          throw new Error('Method not found');
+        }
+        const result = await this.methods[request.method](request.params || {});
+        response.result = result;
+      } catch (error) {
+        const message = error && error.message ? error.message : String(error);
+        response.error = { message };
+      }
+      this.responses.set(request.id, response);
+      try {
+        if (window.MCPAndroid && typeof window.MCPAndroid.onMessage === 'function') {
+          window.MCPAndroid.onMessage(JSON.stringify(response));
+        }
+      } catch {
+      }
+      return response;
+    },
+    getResponse(id) {
+      if (!this.responses.has(id)) {
+        return null;
+      }
+      const response = this.responses.get(id);
+      this.responses.delete(id);
+      return response || null;
+    }
+  };
+
+  window.__MCP_PW_RPC = rpc;
+
+  if (!window.MCPAndroid) {
+    window.MCPAndroid = {};
+  }
+  if (typeof window.MCPAndroid.onMessage !== 'function') {
+    window.MCPAndroid.onMessage = function (message) {
+      if (!window.__MCP_ANDROID_MESSAGES) {
+        window.__MCP_ANDROID_MESSAGES = [];
+      }
+      window.__MCP_ANDROID_MESSAGES.push(message);
+      window.__MCP_ANDROID_LAST_MESSAGE = message;
+    };
+  }
+
+  const mutationObserver = new MutationObserver(() => {
+    state.lastMutationTime = Date.now();
+  });
+  mutationObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+
+  function installReactHook() {
+    const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+    if (!hook || hook.__MCP_PW_HOOKED) {
+      return false;
+    }
+    hook.__MCP_PW_HOOKED = true;
+    const original = hook.onCommitFiberRoot;
+    hook.onCommitFiberRoot = function () {
+      state.commitCounter += 1;
+      state.lastCommitTime = Date.now();
+      if (typeof original === 'function') {
+        return original.apply(this, arguments);
+      }
+    };
+    return true;
+  }
+
+  installReactHook();
+
+  function isVisible(el) {
+    if (!el || !(el instanceof Element)) {
+      return false;
+    }
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function serializeElement(el) {
+    if (!el) {
+      return null;
+    }
+    const rect = el.getBoundingClientRect();
+    const attrs = {};
+    for (const attr of el.attributes || []) {
+      attrs[attr.name] = attr.value;
+    }
+    return {
+      tagName: el.tagName,
+      id: el.id || null,
+      className: el.className || null,
+      text: el.innerText || '',
+      value: el.value !== undefined ? el.value : null,
+      attributes: attrs,
+      boundingBox: {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height
+      }
+    };
+  }
+
+  function parseSelector(selector) {
+    let raw = String(selector || '').trim();
+    let nth = null;
+    let nthMatch = raw.match(/>>\s*nth\s*=\s*(\d+)$/);
+    if (!nthMatch) {
+      nthMatch = raw.match(/\bnth\s*=\s*(\d+)$/);
+    }
+    if (nthMatch) {
+      nth = parseInt(nthMatch[1], 10);
+      raw = raw.replace(nthMatch[0], '').trim();
+    }
+
+    let engine = 'css';
+    let body = raw;
+    if (raw.startsWith('css=')) {
+      engine = 'css';
+      body = raw.slice(4);
+    } else if (raw.startsWith('text=')) {
+      engine = 'text';
+      body = raw.slice(5);
+    } else if (raw.startsWith('role=')) {
+      engine = 'role';
+      body = raw.slice(5);
+    } else if (raw.startsWith('data-testid=')) {
+      engine = 'data-testid';
+      body = raw.slice(12);
+    } else if (raw.startsWith('react=')) {
+      engine = 'react';
+      body = raw.slice(6);
+    }
+
+    return { engine, body, nth };
+  }
+
+  function findByText(text) {
+    const query = String(text || '').trim();
+    if (!query) {
+      return [];
+    }
+    const elements = Array.from(document.querySelectorAll('*'));
+    return elements.filter((el) => {
+      const value = (el.innerText || '').trim();
+      return value.includes(query);
+    });
+  }
+
+  function findByRole(role) {
+    const query = String(role || '').trim();
+    if (!query) {
+      return [];
+    }
+    return Array.from(document.querySelectorAll('[role="' + query + '"]'));
+  }
+
+  function findByTestId(testId) {
+    const query = String(testId || '').trim();
+    if (!query) {
+      return [];
+    }
+    return Array.from(document.querySelectorAll('[data-testid="' + query + '"]'));
+  }
+
+  function getReactRenderers() {
+    const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+    if (!hook || !hook.renderers) {
+      return [];
+    }
+    if (typeof hook.renderers.values === 'function') {
+      return Array.from(hook.renderers.values());
+    }
+    return Object.keys(hook.renderers).map((key) => hook.renderers[key]);
+  }
+
+  function getFiberFromHostInstance(node) {
+    const renderers = getReactRenderers();
+    for (const renderer of renderers) {
+      if (!renderer) {
+        continue;
+      }
+      if (typeof renderer.findFiberByHostInstance === 'function') {
+        const fiber = renderer.findFiberByHostInstance(node);
+        if (fiber) {
+          return fiber;
+        }
+      }
+    }
+    return null;
+  }
+
+  function getRootFibers() {
+    const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+    if (!hook || !hook.getFiberRoots) {
+      return [];
+    }
+    const roots = [];
+    if (typeof hook.getFiberRoots === 'function') {
+      const rendererIds = hook.renderers && typeof hook.renderers.keys === 'function'
+        ? Array.from(hook.renderers.keys())
+        : [];
+      for (const id of rendererIds) {
+        const set = hook.getFiberRoots(id);
+        if (set && typeof set.forEach === 'function') {
+          set.forEach((root) => roots.push(root));
+        }
+      }
+    }
+    return roots;
+  }
+
+  function getDisplayName(fiber) {
+    if (!fiber) {
+      return null;
+    }
+    if (fiber.type) {
+      if (typeof fiber.type === 'string') {
+        return fiber.type;
+      }
+      return fiber.type.displayName || fiber.type.name || null;
+    }
+    return fiber.elementType && (fiber.elementType.displayName || fiber.elementType.name) || null;
+  }
+
+  function collectReactTree(fiber, depth, maxDepth) {
+    if (!fiber || depth > maxDepth) {
+      return null;
+    }
+    const name = getDisplayName(fiber) || 'Anonymous';
+    const props = fiber.memoizedProps || null;
+    const node = {
+      name,
+      props,
+      children: []
+    };
+    let child = fiber.child;
+    while (child) {
+      const childNode = collectReactTree(child, depth + 1, maxDepth);
+      if (childNode) {
+        node.children.push(childNode);
+      }
+      child = child.sibling;
+    }
+    return node;
+  }
+
+  function findReactComponents(query) {
+    const parsed = String(query || '').trim();
+    if (!parsed) {
+      return [];
+    }
+    const match = parsed.match(/^([A-Za-z0-9_.$-]+)(\[(.+)\])?$/);
+    const name = match ? match[1] : parsed;
+    let propKey = null;
+    let propValue = null;
+    if (match && match[3]) {
+      const [key, value] = match[3].split('=');
+      propKey = key;
+      propValue = value;
+    }
+    const roots = getRootFibers();
+    const results = [];
+    const stack = [...roots];
+    while (stack.length) {
+      const fiber = stack.pop();
+      if (!fiber) {
+        continue;
+      }
+      const displayName = getDisplayName(fiber);
+      if (displayName === name) {
+        const props = fiber.memoizedProps || {};
+        if (!propKey || String(props[propKey]) === String(propValue)) {
+          results.push(fiber);
+        }
+      }
+      if (fiber.child) {
+        stack.push(fiber.child);
+      }
+      if (fiber.sibling) {
+        stack.push(fiber.sibling);
+      }
+    }
+    return results;
+  }
+
+  function findHostNodeFromFiber(fiber) {
+    let node = fiber;
+    while (node) {
+      if (node.stateNode instanceof Element) {
+        return node.stateNode;
+      }
+      node = node.child;
+    }
+    return null;
+  }
+
+  function resolveSelector(selector) {
+    const parsed = parseSelector(selector);
+    let elements = [];
+    if (parsed.engine === 'css') {
+      elements = Array.from(document.querySelectorAll(parsed.body));
+    } else if (parsed.engine === 'text') {
+      elements = findByText(parsed.body);
+    } else if (parsed.engine === 'role') {
+      elements = findByRole(parsed.body);
+    } else if (parsed.engine === 'data-testid') {
+      elements = findByTestId(parsed.body);
+    } else if (parsed.engine === 'react') {
+      const fibers = findReactComponents(parsed.body);
+      elements = fibers.map(findHostNodeFromFiber).filter(Boolean);
+    }
+    if (parsed.nth !== null && elements.length > 0) {
+      const index = Math.max(0, Math.min(parsed.nth, elements.length - 1));
+      elements = [elements[index]];
+    }
+    return elements;
+  }
+
+  function wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function waitForStableLayout(el, timeoutMs) {
+    const start = Date.now();
+    let lastRect = null;
+    while (Date.now() - start < timeoutMs) {
+      const rect = el.getBoundingClientRect();
+      const current = [rect.x, rect.y, rect.width, rect.height].join(':');
+      if (current === lastRect) {
+        return true;
+      }
+      lastRect = current;
+      await wait(50);
+    }
+    return false;
+  }
+
+  async function waitForSelector(selector, timeoutMs, requireVisible) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const elements = resolveSelector(selector);
+      if (elements.length > 0) {
+        if (!requireVisible) {
+          return elements[0];
+        }
+        const visible = elements.find((el) => isVisible(el));
+        if (visible) {
+          return visible;
+        }
+      }
+      await wait(100);
+    }
+    return null;
+  }
+
+  async function waitForReactCommit(timeoutMs) {
+    const start = Date.now();
+    const startCounter = state.commitCounter;
+    while (Date.now() - start < timeoutMs) {
+      if (state.commitCounter !== startCounter) {
+        return true;
+      }
+      await wait(50);
+    }
+    return false;
+  }
+
+  function dispatchEventSequence(el, events) {
+    for (const event of events) {
+      el.dispatchEvent(event);
+    }
+  }
+
+  rpc.addMethod('waitForSelector', async ({ selector, timeout, state: desiredState }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const requireVisible = desiredState !== 'attached';
+    const el = await waitForSelector(selector, timeoutMs, requireVisible);
+    if (!el) {
+      return { found: false };
+    }
+    return { found: true, element: serializeElement(el) };
+  });
+
+  rpc.addMethod('querySelector', async ({ selector }) => {
+    const elements = resolveSelector(selector);
+    if (!elements.length) {
+      return { found: false };
+    }
+    return { found: true, element: serializeElement(elements[0]) };
+  });
+
+  rpc.addMethod('querySelectorAll', async ({ selector }) => {
+    const elements = resolveSelector(selector);
+    return { count: elements.length, elements: elements.map(serializeElement) };
+  });
+
+  rpc.addMethod('click', async ({ selector, timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const el = await waitForSelector(selector, timeoutMs, true);
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    await waitForStableLayout(el, timeoutMs);
+    el.focus();
+    dispatchEventSequence(el, [
+      new MouseEvent('mouseover', { bubbles: true }),
+      new MouseEvent('mousemove', { bubbles: true }),
+      new MouseEvent('mousedown', { bubbles: true }),
+      new MouseEvent('mouseup', { bubbles: true }),
+      new MouseEvent('click', { bubbles: true })
+    ]);
+    if (typeof el.click === 'function') {
+      el.click();
+    }
+    await waitForReactCommit(500);
+    return { success: true, element: serializeElement(el) };
+  });
+
+  rpc.addMethod('fill', async ({ selector, value, timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const el = await waitForSelector(selector, timeoutMs, true);
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    await waitForStableLayout(el, timeoutMs);
+    el.focus();
+    el.value = value == null ? '' : String(value);
+    dispatchEventSequence(el, [
+      new InputEvent('input', { bubbles: true }),
+      new Event('change', { bubbles: true })
+    ]);
+    await waitForReactCommit(500);
+    return { success: true, element: serializeElement(el) };
+  });
+
+  rpc.addMethod('setValue', async ({ selector, value, timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const el = await waitForSelector(selector, timeoutMs, true);
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    el.value = value == null ? '' : String(value);
+    dispatchEventSequence(el, [
+      new InputEvent('input', { bubbles: true }),
+      new Event('change', { bubbles: true })
+    ]);
+    await waitForReactCommit(500);
+    return { success: true, element: serializeElement(el) };
+  });
+
+  rpc.addMethod('press', async ({ selector, key, timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const el = selector ? await waitForSelector(selector, timeoutMs, true) : document.activeElement;
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    el.focus();
+    const code = String(key || 'Enter');
+    const events = [
+      new KeyboardEvent('keydown', { bubbles: true, key: code }),
+      new KeyboardEvent('keypress', { bubbles: true, key: code }),
+      new KeyboardEvent('keyup', { bubbles: true, key: code })
+    ];
+    dispatchEventSequence(el, events);
+    await waitForReactCommit(500);
+    return { success: true, element: serializeElement(el) };
+  });
+
+  rpc.addMethod('evaluate', async ({ expression }) => {
+    const fn = Function('return (' + expression + ')');
+    const result = fn();
+    return { value: result };
+  });
+
+  rpc.addMethod('getText', async ({ selector }) => {
+    const el = await waitForSelector(selector, 10000, false);
+    if (!el) {
+      return { found: false, text: '' };
+    }
+    return { found: true, text: el.innerText || '' };
+  });
+
+  rpc.addMethod('getReactTree', async ({ maxDepth }) => {
+    const roots = getRootFibers();
+    const depth = typeof maxDepth === 'number' ? maxDepth : 10;
+    const trees = roots.map((root) => collectReactTree(root.current || root, 0, depth)).filter(Boolean);
+    return { roots: trees };
+  });
+
+  rpc.addMethod('selectReactComponent', async ({ query }) => {
+    const fibers = findReactComponents(query);
+    const elements = fibers.map(findHostNodeFromFiber).filter(Boolean);
+    if (!elements.length) {
+      return { found: false };
+    }
+    return { found: true, element: serializeElement(elements[0]) };
+  });
+
+  rpc.addMethod('waitForReactUpdate', async ({ timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const committed = await waitForReactCommit(timeoutMs);
+    return { committed };
+  });
+})();`;

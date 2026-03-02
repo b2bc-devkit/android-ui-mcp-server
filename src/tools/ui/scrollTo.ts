@@ -80,8 +80,12 @@ export async function executeScrollTo(args: ScrollToArgs): Promise<object> {
     const { width, height } = screenSize;
     const centerX = width / 2;
     const centerY = height / 2;
-    const scrollDistance = (direction === 'up' || direction === 'down' 
-      ? height : width) * (scrollPercent / 100);
+    const clampedPercent = Math.min(90, Math.max(10, scrollPercent));
+    const halfRatio = (clampedPercent / 100) / 2;
+    const verticalStartRatio = Math.max(0.05, 0.5 - halfRatio);
+    const verticalEndRatio = Math.min(0.95, 0.5 + halfRatio);
+    const horizontalStartRatio = Math.max(0.05, 0.5 - halfRatio);
+    const horizontalEndRatio = Math.min(0.95, 0.5 + halfRatio);
     
     // Check if element is already visible
     bridge.clearCache();
@@ -107,23 +111,23 @@ export async function executeScrollTo(args: ScrollToArgs): Promise<object> {
       switch (direction) {
         case 'up':
           fromX = toX = centerX;
-          fromY = height * 0.3;
-          toY = height * 0.7;
+          fromY = height * verticalStartRatio;
+          toY = height * verticalEndRatio;
           break;
         case 'down':
           fromX = toX = centerX;
-          fromY = height * 0.7;
-          toY = height * 0.3;
+          fromY = height * verticalEndRatio;
+          toY = height * verticalStartRatio;
           break;
         case 'left':
           fromY = toY = centerY;
-          fromX = width * 0.3;
-          toX = width * 0.7;
+          fromX = width * horizontalStartRatio;
+          toX = width * horizontalEndRatio;
           break;
         case 'right':
           fromY = toY = centerY;
-          fromX = width * 0.7;
-          toX = width * 0.3;
+          fromX = width * horizontalEndRatio;
+          toX = width * horizontalStartRatio;
           break;
       }
       

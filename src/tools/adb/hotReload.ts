@@ -4,7 +4,6 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as path from 'path';
 
 export const hotReloadTool = {
   name: 'adb_hot_reload',

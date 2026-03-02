@@ -20,27 +20,37 @@ import {
 } from 'antd';
 import type { ThemeConfig } from 'antd';
 import SimpleBar from 'simplebar-react';
+import type SimpleBarCore from 'simplebar-core';
 import { io, Socket } from 'socket.io-client';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 
-type SetupPhase =
-  | 'init'
-  | 'waiting-choice'
-  | 'waiting-pairing-method'
-  | 'discovering-pairing-endpoint'
-  | 'pairing'
-  | 'discovering-connect-endpoint'
-  | 'waiting-connect-endpoint'
-  | 'waiting-manual-fallback'
-  | 'completed'
-  | 'finished'
-  | 'timeout'
-  | 'error';
+const SETUP_PHASES = [
+  'init',
+  'waiting-choice',
+  'waiting-pairing-method',
+  'discovering-pairing-endpoint',
+  'pairing',
+  'discovering-connect-endpoint',
+  'waiting-connect-endpoint',
+  'waiting-manual-fallback',
+  'completed',
+  'finished',
+  'timeout',
+  'error'
+] as const;
+
+type SetupPhase = (typeof SETUP_PHASES)[number];
 
 type SetupStatusLevel = 'info' | 'warn' | 'error';
 type TransportChoice = 'usb' | 'wifi' | null;
 type PairingMethodChoice = 'qr' | 'manual' | 'skip' | null;
 type ThemeMode = 'light' | 'dark';
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SETUP_PHASE_PREFIX_REGEX = new RegExp(
+  `^(${SETUP_PHASES.map(escapeRegex).join('|')}):\\s*(.*)$`,
+  'i'
+);
 
 type Snapshot = {
   phase: SetupPhase;
@@ -96,7 +106,7 @@ export function App() {
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
   const socketRef = useRef<Socket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
-  const consoleSimpleBarRef = useRef<any>(null);
+  const consoleSimpleBarRef = useRef<SimpleBarCore | null>(null);
   const isFinished = snapshot.phase === 'finished' || snapshot.phase === 'completed';
   const isConsoleBlocked = isFinished && !consoleUnlocked;
 
@@ -854,8 +864,10 @@ export function App() {
     return 'light';
   };
 
-  const t = (key: keyof (typeof I18N)['pl']) => {
-    const bundle = I18N[activeLocale as keyof typeof I18N] || I18N.en;
+  type TranslationKey = keyof typeof I18N.en;
+
+  const t = (key: TranslationKey) => {
+    const bundle = (I18N[activeLocale as keyof typeof I18N] || I18N.en) as Partial<typeof I18N.en>;
     return bundle[key] || I18N.en[key] || key;
   };
 
@@ -872,7 +884,7 @@ export function App() {
     const trimmed = message.trim();
     if (!trimmed) return trimmed;
 
-    const phasePrefixMatch = trimmed.match(/^(init|waiting-choice|waiting-pairing-method|discovering-pairing-endpoint|pairing|discovering-connect-endpoint|waiting-connect-endpoint|waiting-manual-fallback|completed|finished|timeout|error):\s*(.*)$/i);
+    const phasePrefixMatch = trimmed.match(SETUP_PHASE_PREFIX_REGEX);
     if (phasePrefixMatch) {
       const phase = phasePrefixMatch[1];
       const translatedRest = translateUiLogMessage(phasePrefixMatch[2]);
@@ -929,7 +941,7 @@ export function App() {
       return t('logConnectEndpointNotFound');
     }
 
-    if (/^(?:Step 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Provide final connection IP\/PORT and confirm using the button\.)$/i.test(trimmed)) {
+    if (/^(?:Krok 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Provide final connection IP\/PORT and confirm using the button\.)$/i.test(trimmed)) {
       return t('logStep4Prompt');
     }
 

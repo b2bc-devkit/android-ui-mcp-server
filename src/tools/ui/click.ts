@@ -4,7 +4,7 @@
  */
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { isValidXPath, XPathPatterns } from '../../ui/selectorEngine.js';
+import { isValidXPath } from '../../ui/selectorEngine.js';
 
 export const clickTool = {
   name: 'ui_click',

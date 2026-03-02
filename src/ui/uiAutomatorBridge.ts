@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { AdbClient, getAdbClient } from '../adb/adbClient.js';
-import { parseUiXml, UiTree, UiNode, flattenUiTree } from './xmlParser.js';
+import { parseUiXml, UiTree, UiNode } from './xmlParser.js';
 import { queryByXPath, findFirstByXPath, ElementMatch, isValidXPath } from './selectorEngine.js';
 
 export interface UiAutomatorConfig {

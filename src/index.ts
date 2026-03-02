@@ -1874,7 +1874,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     }
 
     highlightConnectManual = true;
-    updateSetupStatus('waiting-connect-endpoint', 'info', 'Step 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.');
+    updateSetupStatus('waiting-connect-endpoint', 'info', 'Krok 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.');
 
     const connectWindowMs = Math.max(0, remainingMs());
     const connectConfig = await Promise.race([

@@ -11,7 +11,6 @@ export interface PlaywrightRpcResponse {
 export class PlaywrightController {
   private static instance: PlaywrightController | null = null;
   private lastId = 0;
-  private injected = false;
 
   static getInstance(): PlaywrightController {
     if (!PlaywrightController.instance) {
@@ -33,11 +32,9 @@ export class PlaywrightController {
     const checkScript = `(() => Boolean(window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}'))()`;
     const injected = await this.evaluate(checkScript);
     if (injected === true) {
-      this.injected = true;
       return;
     }
     await this.evaluate(PLAYWRIGHT_WEBVIEW_PAYLOAD);
-    this.injected = true;
   }
 
   private async postRequest(id: number, method: string, params: Record<string, unknown>): Promise<void> {

@@ -4,7 +4,7 @@
 
 import { DOMParser } from '@xmldom/xmldom';
 import xpath from 'xpath';
-import { UiNode, parseUiXml, flattenUiTree } from './xmlParser.js';
+import { UiNode } from './xmlParser.js';
 
 export interface ElementMatch {
   node: UiNode;

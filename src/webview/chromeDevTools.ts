@@ -296,7 +296,7 @@ export class ChromeDevToolsBridge {
       });
       
       if (result.model && result.model.content) {
-        const [x1, y1, x2, y2, x3, y3] = result.model.content;
+        const [x1, y1, x2, , , y3] = result.model.content;
         return {
           x: x1,
           y: y1,

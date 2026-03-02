@@ -13,6 +13,7 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Steps,
   Switch,
   Tag,
@@ -45,6 +46,9 @@ type SetupStatusLevel = 'info' | 'warn' | 'error';
 type TransportChoice = 'usb' | 'wifi' | null;
 type PairingMethodChoice = 'qr' | 'manual' | 'skip' | null;
 type ThemeMode = 'light' | 'dark';
+
+const CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS = 2000;
+const CONNECT_LOOKUP_INFO_FADE_OUT_MS = 320;
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SETUP_PHASE_PREFIX_REGEX = new RegExp(
@@ -104,9 +108,14 @@ export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
   const [consoleUnlocked, setConsoleUnlocked] = useState(false);
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const [connectLookupInfoVisible, setConnectLookupInfoVisible] = useState(false);
+  const [connectLookupInfoFadingOut, setConnectLookupInfoFadingOut] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
   const consoleSimpleBarRef = useRef<SimpleBarCore | null>(null);
+  const connectLookupInfoStartRef = useRef<number | null>(null);
+  const connectLookupInfoHideTimeoutRef = useRef<number | null>(null);
+  const connectLookupInfoFadeTimeoutRef = useRef<number | null>(null);
   const isFinished = snapshot.phase === 'finished' || snapshot.phase === 'completed';
   const isConsoleBlocked = isFinished && !consoleUnlocked;
 
@@ -170,11 +179,14 @@ export function App() {
       connectIpPlaceholder: 'np. 192.168.1.17',
       connectPortPlaceholder: 'np. 41103',
       submitConnect: 'Użyj wartości connect',
+      connectLookupPending: 'Wyszukiwanie IP i PORT connect...',
+      connectLookupFailedManual: 'Nie udało się znaleźć IP i PORT. Wpisz wartości ręcznie.',
       finished: 'Setup zakończony poprawnie. Konsola jest już nieaktywna.',
       browseConsole: 'Przeglądaj konsolę',
       consoleInactive: 'Konsola nieaktywna po zakończeniu setupu',
       consoleReadonly: 'Tryb tylko do odczytu',
-      wizardReadonly: 'Konfiguracje zakonczona',
+      wizardReadonly: 'Informacje',
+      wizardOverlayCompleted: 'Zakończono konfigurację',
       autoScroll: 'Auto Scroll',
       on: 'ON',
       off: 'OFF',
@@ -278,11 +290,14 @@ export function App() {
       connectIpPlaceholder: 'e.g. 192.168.1.17',
       connectPortPlaceholder: 'e.g. 41103',
       submitConnect: 'Use connect values',
+      connectLookupPending: 'Searching connect IP and PORT...',
+      connectLookupFailedManual: 'Could not find IP and PORT automatically. Enter values manually.',
       finished: 'Setup finished successfully. Console is now inactive.',
       browseConsole: 'Browse console',
       consoleInactive: 'Console is inactive after setup completion',
       consoleReadonly: 'Read-only mode',
-      wizardReadonly: 'Configuration completed',
+      wizardReadonly: 'Information',
+      wizardOverlayCompleted: 'Configuration completed',
       autoScroll: 'Auto Scroll',
       on: 'ON',
       off: 'OFF',
@@ -360,6 +375,10 @@ export function App() {
       connectIpPlaceholder: 'z. B. 192.168.1.17',
       connectPortPlaceholder: 'z. B. 41103',
       submitConnect: 'Connect-Werte verwenden',
+      connectLookupPending: 'Suche nach Connect-IP und PORT...',
+      connectLookupFailedManual: 'IP und PORT konnten nicht automatisch gefunden werden. Bitte manuell eingeben.',
+      wizardReadonly: 'Informationen',
+      wizardOverlayCompleted: 'Konfiguration abgeschlossen',
       finished: 'Setup erfolgreich abgeschlossen. Konsole ist jetzt inaktiv.',
       browseConsole: 'Konsole anzeigen',
       consoleInactive: 'Konsole nach Abschluss inaktiv',
@@ -410,6 +429,10 @@ export function App() {
       connectIpPlaceholder: 'ex. 192.168.1.17',
       connectPortPlaceholder: 'ex. 41103',
       submitConnect: 'Utiliser les valeurs connect',
+      connectLookupPending: 'Recherche de l\'IP et du PORT connect...',
+      connectLookupFailedManual: 'Impossible de trouver automatiquement l\'IP et le PORT. Saisissez-les manuellement.',
+      wizardReadonly: 'Informations',
+      wizardOverlayCompleted: 'Configuration terminée',
       finished: 'Configuration terminée avec succès. Console inactivée.',
       browseConsole: 'Parcourir la console',
       consoleInactive: 'Console inactive après la configuration',
@@ -460,6 +483,10 @@ export function App() {
       connectIpPlaceholder: 'ej. 192.168.1.17',
       connectPortPlaceholder: 'ej. 41103',
       submitConnect: 'Usar valores connect',
+      connectLookupPending: 'Buscando IP y PORT de connect...',
+      connectLookupFailedManual: 'No se pudo encontrar IP y PORT automáticamente. Introdúcelos manualmente.',
+      wizardReadonly: 'Información',
+      wizardOverlayCompleted: 'Configuración completada',
       finished: 'Configuración finalizada correctamente. Consola inactiva.',
       browseConsole: 'Explorar consola',
       consoleInactive: 'Consola inactiva al finalizar',
@@ -510,6 +537,10 @@ export function App() {
       connectIpPlaceholder: 'ex.: 192.168.1.17',
       connectPortPlaceholder: 'ex.: 41103',
       submitConnect: 'Usar valores connect',
+      connectLookupPending: 'Buscando IP e PORT de connect...',
+      connectLookupFailedManual: 'Não foi possível encontrar IP e PORT automaticamente. Insira manualmente.',
+      wizardReadonly: 'Informações',
+      wizardOverlayCompleted: 'Configuração concluída',
       finished: 'Configuração concluída com sucesso. Console inativo.',
       browseConsole: 'Navegar no console',
       consoleInactive: 'Console inativo após finalizar',
@@ -560,6 +591,10 @@ export function App() {
       connectIpPlaceholder: 'напр. 192.168.1.17',
       connectPortPlaceholder: 'напр. 41103',
       submitConnect: 'Использовать connect',
+      connectLookupPending: 'Поиск IP и PORT для connect...',
+      connectLookupFailedManual: 'Не удалось автоматически найти IP и PORT. Введите их вручную.',
+      wizardReadonly: 'Информация',
+      wizardOverlayCompleted: 'Конфигурация завершена',
       finished: 'Настройка успешно завершена. Консоль неактивна.',
       browseConsole: 'Просмотреть консоль',
       consoleInactive: 'Консоль неактивна после завершения',
@@ -610,6 +645,10 @@ export function App() {
       connectIpPlaceholder: '例如 192.168.1.17',
       connectPortPlaceholder: '例如 41103',
       submitConnect: '使用 connect 值',
+      connectLookupPending: '正在查找 connect 的 IP 和 PORT...',
+      connectLookupFailedManual: '无法自动找到 IP 和 PORT，请手动输入。',
+      wizardReadonly: '信息',
+      wizardOverlayCompleted: '配置已完成',
       finished: '设置已完成，控制台已停用。',
       browseConsole: '浏览控制台',
       consoleInactive: '设置完成后控制台已停用',
@@ -660,6 +699,10 @@ export function App() {
       connectIpPlaceholder: '例: 192.168.1.17',
       connectPortPlaceholder: '例: 41103',
       submitConnect: 'connect 値を使用',
+      connectLookupPending: 'connect の IP と PORT を検索中...',
+      connectLookupFailedManual: 'IP と PORT を自動検出できませんでした。手動で入力してください。',
+      wizardReadonly: '情報',
+      wizardOverlayCompleted: '設定が完了しました',
       finished: 'セットアップ完了。コンソールは無効です。',
       browseConsole: 'コンソールを閲覧',
       consoleInactive: 'セットアップ完了後、コンソールは非アクティブです',
@@ -710,6 +753,10 @@ export function App() {
       connectIpPlaceholder: '예: 192.168.1.17',
       connectPortPlaceholder: '예: 41103',
       submitConnect: 'connect 값 사용',
+      connectLookupPending: 'connect IP와 PORT를 찾는 중...',
+      connectLookupFailedManual: 'IP와 PORT를 자동으로 찾지 못했습니다. 수동으로 입력하세요.',
+      wizardReadonly: '정보',
+      wizardOverlayCompleted: '구성이 완료되었습니다',
       finished: '설정이 완료되었습니다. 콘솔은 비활성화되었습니다.',
       browseConsole: '콘솔 보기',
       consoleInactive: '설정 완료 후 콘솔 비활성화',
@@ -760,6 +807,10 @@ export function App() {
       connectIpPlaceholder: 'مثال: 192.168.1.17',
       connectPortPlaceholder: 'مثال: 41103',
       submitConnect: 'استخدم قيم connect',
+      connectLookupPending: 'جارٍ البحث عن IP وPORT للاتصال...',
+      connectLookupFailedManual: 'تعذر العثور على IP وPORT تلقائياً. أدخلهما يدوياً.',
+      wizardReadonly: 'معلومات',
+      wizardOverlayCompleted: 'اكتملت التهيئة',
       finished: 'اكتمل الإعداد بنجاح. تم تعطيل وحدة التحكم.',
       browseConsole: 'استعراض وحدة التحكم',
       consoleInactive: 'وحدة التحكم غير نشطة بعد إكمال الإعداد',
@@ -810,6 +861,10 @@ export function App() {
       connectIpPlaceholder: 'उदा. 192.168.1.17',
       connectPortPlaceholder: 'उदा. 41103',
       submitConnect: 'connect वैल्यू उपयोग करें',
+      connectLookupPending: 'connect का IP और PORT खोजा जा रहा है...',
+      connectLookupFailedManual: 'IP और PORT अपने आप नहीं मिले। कृपया मैन्युअली दर्ज करें।',
+      wizardReadonly: 'जानकारी',
+      wizardOverlayCompleted: 'कॉन्फ़िगरेशन पूरा हुआ',
       finished: 'सेटअप सफलतापूर्वक पूरा हुआ। कंसोल निष्क्रिय है।',
       browseConsole: 'कंसोल देखें',
       consoleInactive: 'सेटअप पूरा होने के बाद कंसोल निष्क्रिय है',
@@ -1409,6 +1464,92 @@ export function App() {
   }, [snapshot.statusMessage, snapshot.logs]);
 
   const usbRetryBadgeText = formatTemplate(t('usbRetryBadge'), { attempt: usbAttemptNumber || 1 });
+  const hasSuggestedConnectAddress = Boolean(snapshot.suggestedConnectAddress?.trim());
+  const isQrConnectDiscoveryStep = snapshot.transport === 'wifi'
+    && snapshot.pairingMethod === 'qr'
+    && (
+      snapshot.phase === 'discovering-connect-endpoint'
+      || snapshot.phase === 'waiting-connect-endpoint'
+      || snapshot.phase === 'waiting-manual-fallback'
+    );
+
+  const connectEndpointAutoDiscoveryFailed = isQrConnectDiscoveryStep
+    && !hasSuggestedConnectAddress
+    && (
+      snapshot.phase === 'waiting-manual-fallback'
+      || /could not auto-detect connect endpoint|nie udało się automatycznie wykryć endpointu connect/i.test(snapshot.statusMessage)
+    );
+
+  const showConnectDiscoveryLoading = isQrConnectDiscoveryStep
+    && !hasSuggestedConnectAddress
+    && !connectEndpointAutoDiscoveryFailed
+    && (
+      snapshot.phase === 'discovering-connect-endpoint'
+      || snapshot.phase === 'waiting-connect-endpoint'
+    );
+
+  const clearConnectLookupInfoTimers = () => {
+    if (connectLookupInfoHideTimeoutRef.current !== null) {
+      window.clearTimeout(connectLookupInfoHideTimeoutRef.current);
+      connectLookupInfoHideTimeoutRef.current = null;
+    }
+
+    if (connectLookupInfoFadeTimeoutRef.current !== null) {
+      window.clearTimeout(connectLookupInfoFadeTimeoutRef.current);
+      connectLookupInfoFadeTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearConnectLookupInfoTimers();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showConnectDiscoveryLoading) {
+      clearConnectLookupInfoTimers();
+
+      if (!connectLookupInfoVisible) {
+        setConnectLookupInfoVisible(true);
+      }
+      if (connectLookupInfoFadingOut) {
+        setConnectLookupInfoFadingOut(false);
+      }
+      if (connectLookupInfoStartRef.current === null) {
+        connectLookupInfoStartRef.current = Date.now();
+      }
+      return;
+    }
+
+    if (!connectLookupInfoVisible) {
+      connectLookupInfoStartRef.current = null;
+      if (connectLookupInfoFadingOut) {
+        setConnectLookupInfoFadingOut(false);
+      }
+      return;
+    }
+
+    clearConnectLookupInfoTimers();
+    const startedAt = connectLookupInfoStartRef.current ?? Date.now();
+    const elapsedMs = Date.now() - startedAt;
+    const waitMs = Math.max(0, CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS - elapsedMs);
+
+    connectLookupInfoHideTimeoutRef.current = window.setTimeout(() => {
+      setConnectLookupInfoFadingOut(true);
+      connectLookupInfoFadeTimeoutRef.current = window.setTimeout(() => {
+        setConnectLookupInfoVisible(false);
+        setConnectLookupInfoFadingOut(false);
+        connectLookupInfoStartRef.current = null;
+      }, CONNECT_LOOKUP_INFO_FADE_OUT_MS);
+    }, waitMs);
+
+    return () => {
+      clearConnectLookupInfoTimers();
+    };
+  }, [showConnectDiscoveryLoading, connectLookupInfoVisible, connectLookupInfoFadingOut]);
+
+  const showConnectDiscoveryWarning = connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
 
   return (
     <ConfigProvider theme={antdTheme}>
@@ -1517,7 +1658,7 @@ export function App() {
                           {t('usbConnectHint')}
                         </Typography.Paragraph>
                         <Space size={10} wrap>
-                          <Button type="primary" onClick={onSubmitUsbConnect}>{t('usbConnectButton')}</Button>
+                          <Button type="primary" className="connect-action-btn" onClick={onSubmitUsbConnect}>{t('usbConnectButton')}</Button>
                           {usbAttemptNumber > 0 && (
                             <Tag color="purple">{usbRetryBadgeText}</Tag>
                           )}
@@ -1577,6 +1718,24 @@ export function App() {
                     {snapshot.transport === 'wifi' && snapshot.pairingMethod && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
+                        {connectLookupInfoVisible && (
+                          <Alert
+                            style={{ marginBottom: 10 }}
+                            className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
+                            type="info"
+                            showIcon
+                            icon={<Spin size="small" />}
+                            message={t('connectLookupPending')}
+                          />
+                        )}
+                        {showConnectDiscoveryWarning && (
+                          <Alert
+                            style={{ marginBottom: 10 }}
+                            type="warning"
+                            showIcon
+                            message={t('connectLookupFailedManual')}
+                          />
+                        )}
                         <Row gutter={[10, 10]}>
                           <Col xs={24} md={12}>
                             <Input value={connectIp} onChange={(e) => setConnectIp(e.target.value)} placeholder={t('connectIpPlaceholder')} />
@@ -1586,7 +1745,7 @@ export function App() {
                           </Col>
                         </Row>
                         <Divider style={{ margin: '12px 0' }} />
-                        <Button type="primary" onClick={onSubmitConnect}>{t('submitConnect')}</Button>
+                        <Button type="primary" className="connect-action-btn" onClick={onSubmitConnect}>{t('submitConnect')}</Button>
                       </Card>
                     )}
 
@@ -1594,7 +1753,7 @@ export function App() {
                   </SimpleBar>
                   {isFinished && (
                     <div className="wizard-readonly-overlay">
-                      <Typography.Text>{t('wizardReadonly')}</Typography.Text>
+                      <Typography.Text>{t('wizardOverlayCompleted')}</Typography.Text>
                     </div>
                   )}
                 </div>

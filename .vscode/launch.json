@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "MCP: Install + Rebuild (UI)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm install && npm run build"
+    },
+    {
+      "name": "MCP: Build only (UI)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run build"
+    }
+  ]
+}

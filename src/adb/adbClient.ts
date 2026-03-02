@@ -160,23 +160,15 @@ export class AdbClient {
    */
   async pairWifi(ipAddress: string, pairingCode: string): Promise<AdbResult> {
     return new Promise((resolve) => {
-      const child = spawn('adb', ['pair', ipAddress], {
-        stdio: ['pipe', 'pipe', 'pipe']
+      const child = spawn('adb', ['pair', ipAddress, pairingCode], {
+        stdio: ['ignore', 'pipe', 'pipe']
       });
 
       let stdout = '';
       let stderr = '';
-      let codeSent = false;
 
       child.stdout.on('data', (data: Buffer) => {
-        const chunk = data.toString();
-        stdout += chunk;
-
-        // adb pair prompts: "Enter pairing code:"
-        if (!codeSent && /Enter pairing code:/i.test(chunk)) {
-          child.stdin.write(`${pairingCode}\n`);
-          codeSent = true;
-        }
+        stdout += data.toString();
       });
 
       child.stderr.on('data', (data: Buffer) => {

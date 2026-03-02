@@ -139,6 +139,47 @@ function escapeHtml(value: string): string {
 
 async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfig | null> {
   try {
+    const setupTimeoutMsRaw = Number(process.env.ADB_WIFI_SETUP_TIMEOUT_MS ?? '180000');
+    const setupTimeoutMs = Number.isFinite(setupTimeoutMsRaw) && setupTimeoutMsRaw > 0
+      ? setupTimeoutMsRaw
+      : 180000;
+    const setupStartedAt = Date.now();
+
+    type SetupStatusLevel = 'info' | 'warn' | 'error';
+    type SetupPhase =
+      | 'init'
+      | 'waiting-choice'
+      | 'discovering-pairing-endpoint'
+      | 'pairing'
+      | 'discovering-connect-endpoint'
+      | 'waiting-manual-fallback'
+      | 'completed'
+      | 'timeout'
+      | 'error';
+
+    const diagnosticsLog: string[] = [];
+    let setupPhase: SetupPhase = 'init';
+    let setupStatusMessage = 'Inicjalizacja setupu WiFi...';
+    let setupStatusLevel: SetupStatusLevel = 'info';
+
+    const pushDiagnostic = (level: SetupStatusLevel, message: string): void => {
+      const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${message}`;
+      diagnosticsLog.push(line);
+      if (diagnosticsLog.length > 1000) {
+        diagnosticsLog.splice(0, diagnosticsLog.length - 1000);
+      }
+      console.error(`[${level.toUpperCase()}] ${message}`);
+    };
+
+    const updateSetupStatus = (phase: SetupPhase, level: SetupStatusLevel, message: string): void => {
+      setupPhase = phase;
+      setupStatusLevel = level;
+      setupStatusMessage = message;
+      pushDiagnostic(level, `${phase}: ${message}`);
+    };
+
+    updateSetupStatus('init', 'info', `Rozpoczęto setup (timeout: ${Math.round(setupTimeoutMs / 1000)}s).`);
+
     const qrPayload = adbClient.createWifiQrPairingPayload();
     const qrImageDataUrl = await QRCode.toDataURL(qrPayload.qrPayload, {
       margin: 2,
@@ -154,8 +195,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     const setupServer = http.createServer((req, res) => {
       const requestUrl = req.url || '/';
+      const parsedUrl = new URL(requestUrl, 'http://127.0.0.1');
+      const pathname = parsedUrl.pathname;
 
-      if (req.method === 'GET' && requestUrl === '/') {
+      if (req.method === 'GET' && (pathname === '/' || pathname === '')) {
         const htmlContent = `<!doctype html>
 <html lang="pl">
   <head>
@@ -166,9 +209,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       body { font-family: Inter, Segoe UI, Roboto, Arial, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; }
       .wrap { max-width: 860px; margin: 24px auto; padding: 24px; }
       .card { background:#111827; border:1px solid #1f2937; border-radius:16px; padding:20px; }
+      .toolbar { display:flex; justify-content:flex-end; margin-bottom:8px; }
+      .lang-select { background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:8px 10px; }
       .qr { display:block; margin:16px auto; width:360px; height:360px; background:white; padding:12px; border-radius:12px; }
       .hint { color:#94a3b8; line-height:1.5; }
-      .countdown { margin:12px 0 4px; font-weight:700; color:#fbbf24; }
+      .method { border-radius:12px; border:1px solid #334155; padding:14px; margin-top:12px; }
+      .method-qr { background:rgba(30, 64, 175, 0.12); border-color:#3b82f6; }
+      .method-manual { background:rgba(15, 118, 110, 0.12); border-color:#14b8a6; }
+      .method-title { margin:0 0 8px; font-size:16px; font-weight:700; }
+      .or-wrap { display:flex; justify-content:center; align-items:center; margin:12px 0; }
+      .or-badge { background:#7c3aed; color:#ede9fe; border-radius:999px; font-size:12px; font-weight:800; padding:5px 10px; letter-spacing:0.04em; }
       .grid { display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px; }
       .field { display:flex; flex-direction:column; gap:6px; }
       .field label { color:#cbd5e1; font-size:13px; }
@@ -179,6 +229,14 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       button { background:#2563eb; color:white; border:0; border-radius:8px; padding:10px 14px; cursor:pointer; font-weight:600; }
       button:hover { background:#1d4ed8; }
       .status { margin-top:10px; color:#86efac; min-height:20px; }
+      .diag { margin-top:16px; border:1px solid #334155; border-radius:12px; padding:12px; background:#020617; }
+      .diag-head { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-bottom:8px; }
+      .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; }
+      .badge.info { background:#1e3a8a; color:#bfdbfe; }
+      .badge.warn { background:#78350f; color:#fde68a; }
+      .badge.error { background:#7f1d1d; color:#fecaca; }
+      .kv { color:#93c5fd; font-size:12px; }
+      .diag-log { margin:0; background:#000; color:#c7f9cc; padding:10px; border-radius:8px; min-height:180px; max-height:280px; overflow:auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; white-space:pre-wrap; }
       code { background:#0b1220; color:#d1fae5; padding:2px 6px; border-radius:6px; }
       @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
     </style>
@@ -186,60 +244,370 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
   <body>
     <div class="wrap">
       <div class="card">
-        <h2>Android Wireless Debugging — Startup Setup</h2>
-        <p class="hint">Masz dwie opcje: <strong>zeskanuj QR</strong> albo od razu wpisz ręcznie dane poniżej i kliknij „Użyj ręcznych wartości”.</p>
-        <p class="countdown">Kod wygasa za: <span id="qr-countdown">30</span>s</p>
-        <img class="qr" src="${qrImageDataUrl}" alt="ADB WiFi Pairing QR" />
-        <p class="hint">Service name (QR): <code>${escapeHtml(qrPayload.serviceName)}</code></p>
+        <div class="toolbar">
+          <select id="localeSelect" class="lang-select" aria-label="Language">
+            <option value="pl">Polski</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+            <option value="fr">Français</option>
+            <option value="ru">Русский</option>
+            <option value="es">Español</option>
+          </select>
+        </div>
 
-        <div class="grid">
-          <div class="field">
-            <label for="pairingIp">Pairing IP</label>
-            <input id="pairingIp" placeholder="np. 192.168.1.17" />
+        <h2 id="titleMain">Android Wireless Debugging — Startup Setup</h2>
+        <p class="hint" id="hintMain">Masz dwie opcje: <strong>zeskanuj QR</strong> albo od razu wpisz ręcznie dane poniżej i kliknij „Użyj ręcznych wartości”.</p>
+        <p class="hint" id="hintManualFallback">Jeśli telefon długo pokazuje „Paruję urządzenie...”, użyj ręcznych pól poniżej (Pairing IP/Port/Code + Connect IP/Port).</p>
+
+        <div class="method method-qr">
+          <h3 class="method-title" id="qrMethodTitle">Metoda QR</h3>
+          <img class="qr" src="${qrImageDataUrl}" alt="ADB WiFi Pairing QR" />
+          <p class="hint"><span id="serviceNameLabel">Service name (QR):</span> <code>${escapeHtml(qrPayload.serviceName)}</code></p>
+        </div>
+
+        <div class="or-wrap">
+          <span class="or-badge" id="orLabel">LUB</span>
+        </div>
+
+        <div class="method method-manual">
+          <h3 class="method-title" id="manualMethodTitle">Metoda ręczna</h3>
+
+          <div class="grid">
+            <div class="field">
+              <label for="pairingIp" id="labelPairingIp">Pairing IP</label>
+              <input id="pairingIp" placeholder="np. 192.168.1.17" />
+            </div>
+            <div class="field">
+              <label for="pairingPort" id="labelPairingPort">Pairing Port</label>
+              <input id="pairingPort" placeholder="np. 39483" />
+            </div>
+            <div class="field field-full">
+              <label for="pairingCode" id="labelPairingCode">Pairing Code</label>
+              <input id="pairingCode" placeholder="np. 466476" />
+            </div>
+            <div class="field">
+              <label for="connectIp" id="labelConnectIp">Connect IP</label>
+              <input id="connectIp" placeholder="np. 192.168.1.17" />
+            </div>
+            <div class="field">
+              <label for="connectPort" id="labelConnectPort">Connect Port</label>
+              <input id="connectPort" placeholder="np. 41103" />
+            </div>
           </div>
-          <div class="field">
-            <label for="pairingPort">Pairing Port</label>
-            <input id="pairingPort" placeholder="np. 39483" />
-          </div>
-          <div class="field field-full">
-            <label for="pairingCode">Pairing Code</label>
-            <input id="pairingCode" placeholder="np. 466476" />
-          </div>
-          <div class="field">
-            <label for="connectIp">Connect IP</label>
-            <input id="connectIp" placeholder="np. 192.168.1.17" />
-          </div>
-          <div class="field">
-            <label for="connectPort">Connect Port</label>
-            <input id="connectPort" placeholder="np. 41103" />
+
+          <div class="actions">
+            <button id="manualSubmit">Użyj ręcznych wartości</button>
           </div>
         </div>
 
-        <div class="actions">
-          <button id="manualSubmit">Użyj ręcznych wartości</button>
-        </div>
         <p id="manualStatus" class="status"></p>
+
+        <div class="diag">
+          <div class="diag-head">
+            <strong id="diagHeader">Diagnostyka procesu łączenia</strong>
+            <span id="diagLevel" class="badge info">INFO</span>
+            <span class="kv">Faza: <span id="diagPhase">init</span></span>
+            <span class="kv">Czas: <span id="diagElapsed">0s</span></span>
+            <span class="kv">Timeout: <span id="diagTimeout">${Math.round(setupTimeoutMs / 1000)}s</span></span>
+          </div>
+          <div id="diagStatusText" class="hint" style="margin-bottom:8px;">Inicjalizacja...</div>
+          <pre id="diagConsole" class="diag-log">[INFO] Oczekiwanie na status...</pre>
+        </div>
       </div>
     </div>
     <script>
-      (function startCountdown() {
-        var secondsLeft = 30;
-        var el = document.getElementById('qr-countdown');
-        if (!el) return;
+      var I18N = {
+        pl: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'Masz dwie opcje: zeskanuj QR albo wpisz ręcznie dane poniżej i kliknij „Użyj ręcznych wartości”.',
+          hintManualFallback: 'Jeśli telefon długo pokazuje „Paruję urządzenie...”, użyj ręcznych pól poniżej (Pairing IP/Port/Code + Connect IP/Port).',
+          qrMethodTitle: 'Metoda QR',
+          manualMethodTitle: 'Metoda ręczna',
+          serviceNameLabel: 'Service name (QR):',
+          orLabel: 'LUB',
+          labelPairingIp: 'Pairing IP',
+          labelPairingPort: 'Pairing Port',
+          labelPairingCode: 'Pairing Code',
+          labelConnectIp: 'Connect IP',
+          labelConnectPort: 'Connect Port',
+          manualSubmit: 'Użyj ręcznych wartości',
+          diagHeader: 'Diagnostyka procesu łączenia',
+          diagInit: 'Inicjalizacja...',
+          diagScriptStart: 'Uruchomiono skrypt diagnostyczny, łączę z /status...',
+          manualSaved: 'Dane ręczne przyjęte. Wracam do serwera...',
+          manualSaveError: 'Błąd zapisu danych ręcznych.',
+          diagReadError: 'Błąd odczytu statusu diagnostycznego: '
+        },
+        en: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'You have two options: scan QR or enter values manually below and click “Use manual values”.',
+          hintManualFallback: 'If the phone stays on “Pairing device...”, use manual fields below (Pairing IP/Port/Code + Connect IP/Port).',
+          qrMethodTitle: 'QR method',
+          manualMethodTitle: 'Manual method',
+          serviceNameLabel: 'Service name (QR):',
+          orLabel: 'OR',
+          labelPairingIp: 'Pairing IP',
+          labelPairingPort: 'Pairing Port',
+          labelPairingCode: 'Pairing Code',
+          labelConnectIp: 'Connect IP',
+          labelConnectPort: 'Connect Port',
+          manualSubmit: 'Use manual values',
+          diagHeader: 'Connection diagnostics',
+          diagInit: 'Initialization...',
+          diagScriptStart: 'Diagnostics script started, connecting to /status...',
+          manualSaved: 'Manual values accepted. Returning to server...',
+          manualSaveError: 'Failed to save manual values.',
+          diagReadError: 'Failed to read diagnostics status: '
+        },
+        de: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'Sie haben zwei Optionen: QR scannen oder Werte unten manuell eingeben und auf „Manuelle Werte verwenden“ klicken.',
+          hintManualFallback: 'Wenn das Telefon lange „Gerät wird gekoppelt...“ anzeigt, verwenden Sie die manuellen Felder unten.',
+          qrMethodTitle: 'QR-Methode',
+          manualMethodTitle: 'Manuelle Methode',
+          serviceNameLabel: 'Dienstname (QR):',
+          orLabel: 'ODER',
+          labelPairingIp: 'Pairing-IP',
+          labelPairingPort: 'Pairing-Port',
+          labelPairingCode: 'Pairing-Code',
+          labelConnectIp: 'Connect-IP',
+          labelConnectPort: 'Connect-Port',
+          manualSubmit: 'Manuelle Werte verwenden',
+          diagHeader: 'Verbindungsdiagnose',
+          diagInit: 'Initialisierung...',
+          diagScriptStart: 'Diagnose-Skript gestartet, Verbindung zu /status...',
+          manualSaved: 'Manuelle Werte übernommen. Zurück zum Server...',
+          manualSaveError: 'Manuelle Werte konnten nicht gespeichert werden.',
+          diagReadError: 'Fehler beim Lesen des Diagnose-Status: '
+        },
+        fr: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'Vous avez deux options : scanner le QR ou saisir les valeurs manuellement ci-dessous puis cliquer sur « Utiliser les valeurs manuelles ».',
+          hintManualFallback: 'Si le téléphone reste sur « Appairage de l\'appareil... », utilisez les champs manuels ci-dessous.',
+          qrMethodTitle: 'Méthode QR',
+          manualMethodTitle: 'Méthode manuelle',
+          serviceNameLabel: 'Nom du service (QR) :',
+          orLabel: 'OU',
+          labelPairingIp: 'IP Pairing',
+          labelPairingPort: 'Port Pairing',
+          labelPairingCode: 'Code Pairing',
+          labelConnectIp: 'IP Connect',
+          labelConnectPort: 'Port Connect',
+          manualSubmit: 'Utiliser les valeurs manuelles',
+          diagHeader: 'Diagnostic de connexion',
+          diagInit: 'Initialisation...',
+          diagScriptStart: 'Script de diagnostic démarré, connexion à /status...',
+          manualSaved: 'Valeurs manuelles acceptées. Retour au serveur...',
+          manualSaveError: 'Échec de l\'enregistrement des valeurs manuelles.',
+          diagReadError: 'Échec de lecture du statut diagnostic : '
+        },
+        ru: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'Есть два варианта: сканировать QR или вручную ввести данные ниже и нажать «Использовать ручные значения».',
+          hintManualFallback: 'Если телефон долго показывает «Сопряжение устройства...», используйте ручные поля ниже.',
+          qrMethodTitle: 'Метод QR',
+          manualMethodTitle: 'Ручной метод',
+          serviceNameLabel: 'Имя сервиса (QR):',
+          orLabel: 'ИЛИ',
+          labelPairingIp: 'Pairing IP',
+          labelPairingPort: 'Pairing Port',
+          labelPairingCode: 'Pairing Code',
+          labelConnectIp: 'Connect IP',
+          labelConnectPort: 'Connect Port',
+          manualSubmit: 'Использовать ручные значения',
+          diagHeader: 'Диагностика подключения',
+          diagInit: 'Инициализация...',
+          diagScriptStart: 'Скрипт диагностики запущен, подключение к /status...',
+          manualSaved: 'Ручные значения приняты. Возврат к серверу...',
+          manualSaveError: 'Не удалось сохранить ручные значения.',
+          diagReadError: 'Ошибка чтения статуса диагностики: '
+        },
+        es: {
+          titleMain: 'Android Wireless Debugging — Startup Setup',
+          hintMain: 'Tienes dos opciones: escanear QR o introducir los valores manualmente abajo y pulsar «Usar valores manuales».',
+          hintManualFallback: 'Si el teléfono se queda en «Emparejando dispositivo...», usa los campos manuales de abajo.',
+          qrMethodTitle: 'Método QR',
+          manualMethodTitle: 'Método manual',
+          serviceNameLabel: 'Nombre del servicio (QR):',
+          orLabel: 'O',
+          labelPairingIp: 'IP de pairing',
+          labelPairingPort: 'Puerto de pairing',
+          labelPairingCode: 'Código de pairing',
+          labelConnectIp: 'IP de conexión',
+          labelConnectPort: 'Puerto de conexión',
+          manualSubmit: 'Usar valores manuales',
+          diagHeader: 'Diagnóstico de conexión',
+          diagInit: 'Inicialización...',
+          diagScriptStart: 'Script de diagnóstico iniciado, conectando con /status...',
+          manualSaved: 'Valores manuales aceptados. Volviendo al servidor...',
+          manualSaveError: 'No se pudieron guardar los valores manuales.',
+          diagReadError: 'Error al leer estado de diagnóstico: '
+        }
+      };
 
-        var timer = setInterval(function () {
-          secondsLeft -= 1;
-          if (secondsLeft <= 0) {
-            el.textContent = '0';
-            clearInterval(timer);
-            return;
-          }
-          el.textContent = String(secondsLeft);
-        }, 1000);
-      })();
+      function detectLocale() {
+        var supported = ['pl', 'en', 'de', 'fr', 'ru', 'es'];
+        var langs = [];
+        if (Array.isArray(navigator.languages)) langs = navigator.languages.slice();
+        if (navigator.language) langs.push(navigator.language);
+
+        for (var i = 0; i < langs.length; i++) {
+          var normalized = String(langs[i] || '').toLowerCase();
+          if (!normalized) continue;
+          var shortCode = normalized.split('-')[0];
+          if (supported.indexOf(shortCode) !== -1) return shortCode;
+        }
+        return 'en';
+      }
+
+      var activeLocale = detectLocale();
+      var localeSelectEl = document.getElementById('localeSelect');
+
+      function tr(key) {
+        var table = I18N[activeLocale] || I18N.en;
+        return table[key] || I18N.en[key] || key;
+      }
+
+      function setText(id, key) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = tr(key);
+      }
+
+      function applyLocale(locale) {
+        if (!I18N[locale]) locale = 'en';
+        activeLocale = locale;
+        document.documentElement.lang = locale;
+
+        setText('titleMain', 'titleMain');
+        setText('hintMain', 'hintMain');
+        setText('hintManualFallback', 'hintManualFallback');
+        setText('qrMethodTitle', 'qrMethodTitle');
+        setText('manualMethodTitle', 'manualMethodTitle');
+        setText('serviceNameLabel', 'serviceNameLabel');
+        setText('orLabel', 'orLabel');
+        setText('labelPairingIp', 'labelPairingIp');
+        setText('labelPairingPort', 'labelPairingPort');
+        setText('labelPairingCode', 'labelPairingCode');
+        setText('labelConnectIp', 'labelConnectIp');
+        setText('labelConnectPort', 'labelConnectPort');
+        setText('manualSubmit', 'manualSubmit');
+        setText('diagHeader', 'diagHeader');
+
+        var pairingIpInput = document.getElementById('pairingIp');
+        var pairingPortInput = document.getElementById('pairingPort');
+        var pairingCodeInput = document.getElementById('pairingCode');
+        var connectIpInput = document.getElementById('connectIp');
+        var connectPortInput = document.getElementById('connectPort');
+
+        if (pairingIpInput) pairingIpInput.setAttribute('placeholder', 'e.g. 192.168.1.17');
+        if (pairingPortInput) pairingPortInput.setAttribute('placeholder', 'e.g. 39483');
+        if (pairingCodeInput) pairingCodeInput.setAttribute('placeholder', 'e.g. 466476');
+        if (connectIpInput) connectIpInput.setAttribute('placeholder', 'e.g. 192.168.1.17');
+        if (connectPortInput) connectPortInput.setAttribute('placeholder', 'e.g. 41103');
+
+        if (locale === 'pl') {
+          if (pairingIpInput) pairingIpInput.setAttribute('placeholder', 'np. 192.168.1.17');
+          if (pairingPortInput) pairingPortInput.setAttribute('placeholder', 'np. 39483');
+          if (pairingCodeInput) pairingCodeInput.setAttribute('placeholder', 'np. 466476');
+          if (connectIpInput) connectIpInput.setAttribute('placeholder', 'np. 192.168.1.17');
+          if (connectPortInput) connectPortInput.setAttribute('placeholder', 'np. 41103');
+        }
+
+        var st = document.getElementById('diagStatusText');
+        if (st && (!st.textContent || st.textContent === 'Inicjalizacja...')) {
+          st.textContent = tr('diagInit');
+        }
+
+        if (localeSelectEl && localeSelectEl.value !== locale) {
+          localeSelectEl.value = locale;
+        }
+      }
+
+      if (localeSelectEl) {
+        localeSelectEl.value = activeLocale;
+        localeSelectEl.addEventListener('change', function () {
+          applyLocale(localeSelectEl.value || 'en');
+        });
+      }
+
+      applyLocale(activeLocale);
 
       var submitBtn = document.getElementById('manualSubmit');
       var statusEl = document.getElementById('manualStatus');
+      var diagLevelEl = document.getElementById('diagLevel');
+      var diagPhaseEl = document.getElementById('diagPhase');
+      var diagElapsedEl = document.getElementById('diagElapsed');
+      var diagStatusTextEl = document.getElementById('diagStatusText');
+      var diagConsoleEl = document.getElementById('diagConsole');
+      var lastLogSize = 0;
+
+      if (diagStatusTextEl) {
+        diagStatusTextEl.textContent = tr('diagScriptStart');
+      }
+
+      window.addEventListener('error', function (event) {
+        if (!diagConsoleEl) return;
+        var now = new Date().toISOString();
+        var msg = (event && event.message) ? event.message : 'Unknown script error';
+        diagConsoleEl.textContent = diagConsoleEl.textContent + '\n[' + now + '] [ERROR] JS: ' + msg;
+        diagConsoleEl.scrollTop = diagConsoleEl.scrollHeight;
+      });
+
+      function renderDiagnostics(data) {
+        if (!data) return;
+
+        var level = (data.statusLevel || 'info').toLowerCase();
+        var levelLabel = level.toUpperCase();
+        if (diagLevelEl) {
+          diagLevelEl.textContent = levelLabel;
+          diagLevelEl.className = 'badge ' + (level === 'warn' || level === 'error' ? level : 'info');
+        }
+        if (diagPhaseEl) {
+          diagPhaseEl.textContent = String(data.phase || 'unknown');
+        }
+        if (diagElapsedEl) {
+          var elapsedMs = Number(data.elapsedMs || 0);
+          diagElapsedEl.textContent = Math.max(0, Math.round(elapsedMs / 1000)) + 's';
+        }
+        if (diagStatusTextEl) {
+          diagStatusTextEl.textContent = String(data.statusMessage || '');
+        }
+
+        if (diagConsoleEl && Array.isArray(data.logs)) {
+          var joined = data.logs.join('\n');
+          diagConsoleEl.textContent = joined || '[INFO] Brak logów.';
+
+          if (data.logs.length !== lastLogSize) {
+            diagConsoleEl.scrollTop = diagConsoleEl.scrollHeight;
+            lastLogSize = data.logs.length;
+          }
+        }
+      }
+
+      async function pollDiagnostics() {
+        try {
+          var response = await fetch('/status?t=' + Date.now(), { cache: 'no-store' });
+          if (!response.ok) {
+            throw new Error('HTTP ' + response.status);
+          }
+          var data = await response.json();
+          renderDiagnostics(data);
+        } catch (err) {
+          var message = (err && err.message) ? err.message : String(err || 'unknown error');
+          if (diagStatusTextEl) {
+            diagStatusTextEl.textContent = 'Błąd odczytu statusu diagnostycznego: ' + message;
+          }
+
+          if (diagConsoleEl) {
+            var now = new Date().toISOString();
+            diagConsoleEl.textContent = diagConsoleEl.textContent + '\n[' + now + '] [ERROR] Polling /status failed: ' + message;
+            diagConsoleEl.scrollTop = diagConsoleEl.scrollHeight;
+          }
+        }
+      }
+
+      pollDiagnostics();
+      setInterval(pollDiagnostics, 1000);
 
       if (submitBtn) {
         submitBtn.addEventListener('click', async function () {
@@ -265,12 +633,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
             if (statusEl) {
               statusEl.style.color = '#86efac';
-              statusEl.textContent = 'Dane ręczne przyjęte. Wracam do serwera...';
+              statusEl.textContent = tr('manualSaved');
             }
           } catch (err) {
             if (statusEl) {
               statusEl.style.color = '#fca5a5';
-              statusEl.textContent = (err && err.message) || 'Błąd zapisu danych ręcznych.';
+              statusEl.textContent = (err && err.message) || tr('manualSaveError');
             }
           }
         });
@@ -284,7 +652,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
-      if (req.method === 'POST' && requestUrl === '/manual-config') {
+      if (req.method === 'POST' && (pathname === '/manual-config' || pathname === '/manual-config/')) {
         let body = '';
         req.on('data', (chunk) => {
           body += chunk.toString();
@@ -319,6 +687,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             }
 
             resolvedManualConfig = manualConfig;
+            pushDiagnostic('info', `Manual config submitted. pairingAddress=${manualConfig.pairingAddress || '-'} connectAddress=${manualConfig.connectAddress || '-'}`);
             manualResolve?.(manualConfig);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ success: true }));
@@ -328,6 +697,22 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           }
         });
 
+        return;
+      }
+
+      if (req.method === 'GET' && (pathname === '/status' || pathname === '/status/')) {
+        const elapsedMs = Date.now() - setupStartedAt;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(
+          JSON.stringify({
+            phase: setupPhase,
+            statusLevel: setupStatusLevel,
+            statusMessage: setupStatusMessage,
+            elapsedMs,
+            timeoutMs: setupTimeoutMs,
+            logs: diagnosticsLog
+          })
+        );
         return;
       }
 
@@ -351,63 +736,118 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     const opened = await openUrlInBrowser(setupUrl);
 
     if (opened) {
-      console.error(`[INFO] Opened startup WiFi setup in browser: ${setupUrl}`);
+      pushDiagnostic('info', `Opened startup WiFi setup in browser: ${setupUrl}`);
     } else {
-      console.error(`[WARN] Could not auto-open browser. Open manually: ${setupUrl}`);
+      pushDiagnostic('warn', `Could not auto-open browser. Open manually: ${setupUrl}`);
     }
 
-    console.error('[INFO] Waiting for user choice: scan QR or submit manual values...');
+    updateSetupStatus('waiting-choice', 'info', `Czekam na wybór: skan QR albo ręczne pola (timeout: ${Math.round(setupTimeoutMs / 1000)}s).`);
 
-    const qrPairingPromise = (async (): Promise<StartupWifiConfig | null> => {
-      const pairingEndpoint = await adbClient.discoverWifiPairingEndpointByServiceName(qrPayload.serviceName, 120000, 1000);
+    type SetupChoice =
+      | { kind: 'manual'; config: StartupWifiConfig }
+      | { kind: 'qr-success'; config: StartupWifiConfig }
+      | { kind: 'qr-failed'; reason: string }
+      | { kind: 'timeout' };
 
-      if (!pairingEndpoint || resolvedManualConfig) {
-        return null;
+    const setupDeadline = Date.now() + setupTimeoutMs;
+    const remainingMs = (): number => Math.max(0, setupDeadline - Date.now());
+
+    const manualChoicePromise: Promise<SetupChoice> = manualConfigPromise.then((config) => ({
+      kind: 'manual',
+      config
+    }));
+
+    const qrPairingPromise: Promise<SetupChoice> = (async () => {
+      const pairingDiscoveryTimeoutMs = Math.min(120000, setupTimeoutMs);
+      updateSetupStatus('discovering-pairing-endpoint', 'info', `Skanuję mDNS dla usługi QR: ${qrPayload.serviceName}`);
+      const pairingEndpoint = await adbClient.discoverWifiPairingEndpointByServiceName(
+        qrPayload.serviceName,
+        pairingDiscoveryTimeoutMs,
+        1000
+      );
+
+      if (!pairingEndpoint) {
+        return {
+          kind: 'qr-failed',
+          reason: `Nie wykryto endpointu QR pairing (${qrPayload.serviceName}) w ${Math.round(pairingDiscoveryTimeoutMs / 1000)}s.`
+        };
       }
 
-      console.error(`[INFO] Pairing endpoint discovered: ${pairingEndpoint}`);
+      if (resolvedManualConfig) {
+        return {
+          kind: 'qr-failed',
+          reason: 'Ręczne wartości zostały już podane.'
+        };
+      }
+
+      updateSetupStatus('pairing', 'info', `Wykryto endpoint parowania: ${pairingEndpoint}. Uruchamiam adb pair...`);
       const pairResult = await adbClient.pairWifi(pairingEndpoint, qrPayload.password);
 
       if (!pairResult.success) {
-        console.error(`[WARN] QR pairing failed: ${pairResult.error || 'unknown error'}`);
-        return null;
+        return {
+          kind: 'qr-failed',
+          reason: `QR pairing failed: ${pairResult.error || 'unknown error'}`
+        };
       }
 
-      console.error(`[INFO] QR pairing successful: ${pairResult.output || 'OK'}`);
+      pushDiagnostic('info', `QR pairing successful: ${pairResult.output || 'OK'}`);
       const host = extractHost(pairingEndpoint);
+      updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla hosta ${host}...`);
       const connectAddress = (await adbClient.discoverWifiConnectEndpoint(host)) || undefined;
 
       if (connectAddress) {
-        console.error(`[INFO] Auto-discovered connect endpoint after QR pairing: ${connectAddress}`);
+        pushDiagnostic('info', `Auto-discovered connect endpoint after QR pairing: ${connectAddress}`);
       } else {
-        console.error('[WARN] Could not auto-discover connect endpoint after QR pairing.');
+        pushDiagnostic('warn', 'Could not auto-discover connect endpoint after QR pairing.');
       }
 
       return {
-        pairingAddress: pairingEndpoint,
-        pairingCode: qrPayload.password,
-        connectAddress,
-        alreadyPaired: true
+        kind: 'qr-success',
+        config: {
+          pairingAddress: pairingEndpoint,
+          pairingCode: qrPayload.password,
+          connectAddress,
+          alreadyPaired: true
+        }
       };
     })();
 
-    const chosenConfig = await Promise.race([manualConfigPromise, qrPairingPromise]);
+    const waitForTimeout = (ms: number): Promise<SetupChoice> =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ kind: 'timeout' }), ms);
+      });
+
+    let chosenConfig: StartupWifiConfig | null = null;
+    const firstChoice = await Promise.race([manualChoicePromise, qrPairingPromise, waitForTimeout(remainingMs())]);
+
+    if (firstChoice.kind === 'manual') {
+      updateSetupStatus('completed', 'info', 'Przyjęto ręczne wartości WiFi z formularza.');
+      chosenConfig = firstChoice.config;
+    } else if (firstChoice.kind === 'qr-success') {
+      updateSetupStatus('completed', 'info', 'Parowanie QR zakończone sukcesem.');
+      chosenConfig = firstChoice.config;
+    } else if (firstChoice.kind === 'qr-failed') {
+      updateSetupStatus('waiting-manual-fallback', 'warn', `${firstChoice.reason} Przejdź na ręczne pola.`);
+      pushDiagnostic('info', 'Fallback: use manual fields in setup page (Pairing IP/Port/Code + Connect IP/Port).');
+
+      const secondChoice = await Promise.race([manualChoicePromise, waitForTimeout(remainingMs())]);
+      if (secondChoice.kind === 'manual') {
+        updateSetupStatus('completed', 'info', 'Przyjęto ręczne wartości WiFi z formularza.');
+        chosenConfig = secondChoice.config;
+      }
+    }
+
     setupServer.close();
 
     if (!chosenConfig) {
-      console.error('[WARN] Setup window timed out before choice was completed.');
+      updateSetupStatus('timeout', 'warn', `Setup timed out after ${Math.round(setupTimeoutMs / 1000)}s. Skipping WiFi setup for this startup.`);
       return null;
     }
 
-    if (chosenConfig.alreadyPaired) {
-      return chosenConfig;
-    }
-
-    console.error('[INFO] Manual WiFi values submitted from browser UI.');
     return chosenConfig;
   } catch (error: unknown) {
     const err = error as { message?: string };
-    console.error(`[WARN] QR pairing setup failed: ${err.message || 'unknown error'}`);
+    console.error(`[ERROR] QR pairing setup failed: ${err.message || 'unknown error'}`);
     return null;
   }
 }
@@ -613,10 +1053,13 @@ async function main(): Promise<void> {
   await verifyAdbSetup();
   
   // List available tools
-  console.error('\n[INFO] Available tools:');
+  console.error('\n[INFO] Available tools (name — what it does):');
   const availableTools = listTools();
   for (const tool of availableTools) {
-    console.error(`  - ${tool.name}`);
+    const oneLineDescription = (tool.description || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    console.error(`  - ${tool.name} — ${oneLineDescription}`);
   }
   console.error('');
   

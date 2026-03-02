@@ -96,9 +96,9 @@ lub rozłącz aktualne urządzenie:
 }
 ```
 
-### 4. Wymuszony interaktywny prompt przy starcie (IP/port + kod parowania)
+### 4. Wymuszony startup setup w przeglądarce (QR + 5 pól tekstowych)
 
-Od teraz możesz uruchomić serwer tak, aby **zawsze** pytał w konsoli o dane parowania,
+Od teraz możesz uruchomić serwer tak, aby **zawsze** pokazał ekran setupu w przeglądarce,
 nawet jeśli masz już ustawione wartości WiFi w env.
 
 **Flagi CLI:**
@@ -119,10 +119,19 @@ node dist/index.js --wifi-setup
 ADB_WIFI_FORCE_PROMPT=true node dist/index.js
 ```
 
-Serwer zapyta o:
-1. `Pairing IP:port` (np. `192.168.1.17:39483`)
-2. `Pairing code` (np. `466476`)
-3. `Connect IP:port` (opcjonalnie; ENTER = auto-wykrycie mDNS)
+Po starcie otwiera się jedno okno setupu, w którym użytkownik ma od razu dwie opcje:
+
+1. **QR pairing** (skan kodu QR z sekcji Wireless Debugging)
+2. **Ręczne wpisanie danych** w 5 polach tekstowych pod QR:
+  - `Pairing IP`
+  - `Pairing Port`
+  - `Pairing Code`
+  - `Connect IP`
+  - `Connect Port`
+
+Po kliknięciu przycisku „Użyj ręcznych wartości” serwer pobiera wpisane dane i przechodzi do `adb pair`/`adb connect`.
+
+Jeśli wybierzesz QR i zeskanujesz kod, parowanie wykona się automatycznie.
 
 W środowiskach nieinteraktywnych (np. CI) możesz wyłączyć prompt:
 

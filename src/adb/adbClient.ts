@@ -7,6 +7,7 @@ import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { randomBytes } from 'crypto';
 
 const execAsync = promisify(exec);
 
@@ -30,11 +31,74 @@ export interface MdnsService {
   endpoint: string;
 }
 
+export interface WifiQrPairingPayload {
+  serviceName: string;
+  password: string;
+  qrPayload: string;
+}
+
 export class AdbClient {
   private deviceSerial?: string;
 
   constructor(deviceSerial?: string) {
     this.deviceSerial = deviceSerial;
+  }
+
+  /**
+   * Generate payload used by Android Wireless Debugging QR pairing
+   */
+  createWifiQrPairingPayload(): WifiQrPairingPayload {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*()-_=+[]{}';
+    const randomToken = this.randomFromAlphabet(10, alphabet);
+    const password = this.randomFromAlphabet(12, alphabet);
+    const serviceName = `studio-${randomToken}`;
+    const qrPayload = `WIFI:T:ADB;S:${serviceName};P:${password};;`;
+
+    return {
+      serviceName,
+      password,
+      qrPayload
+    };
+  }
+
+  private randomFromAlphabet(length: number, alphabet: string): string {
+    const bytes = randomBytes(length);
+    let output = '';
+
+    for (let i = 0; i < length; i++) {
+      output += alphabet[bytes[i] % alphabet.length];
+    }
+
+    return output;
+  }
+
+  /**
+   * Wait for a specific mdns pairing service name and return its endpoint
+   */
+  async discoverWifiPairingEndpointByServiceName(
+    serviceName: string,
+    timeoutMs = 120000,
+    pollIntervalMs = 1000
+  ): Promise<string | null> {
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt < timeoutMs) {
+      const services = await this.listMdnsServices();
+      const matched = services.find(
+        (service) =>
+          service.type === '_adb-tls-pairing._tcp' &&
+          service.name.trim() === serviceName &&
+          !!service.endpoint
+      );
+
+      if (matched) {
+        return matched.endpoint;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    return null;
   }
 
   /**

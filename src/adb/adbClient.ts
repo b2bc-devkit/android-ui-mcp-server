@@ -130,9 +130,11 @@ export class AdbClient {
   /**
    * Connect to a device via ADB WiFi
    */
-  async connectWifi(ipAddress: string): Promise<AdbResult> {
+  async connectWifi(ipAddress: string, timeoutMs = 5000): Promise<AdbResult> {
     try {
-      const { stdout, stderr } = await execAsync(`adb connect ${ipAddress}`);
+      const { stdout, stderr } = await execAsync(`adb connect ${ipAddress}`, {
+        timeout: timeoutMs
+      });
       const output = stdout.trim();
       const success = output.includes('connected') || output.includes('already connected');
       
@@ -147,10 +149,12 @@ export class AdbClient {
         error: stderr.trim() || (!success ? 'Connection failed' : undefined)
       };
     } catch (error: unknown) {
-      const err = error as { message?: string };
+      const err = error as { message?: string; killed?: boolean; signal?: string };
       return {
         success: false,
-        error: err.message || 'WiFi connection failed'
+        error: err.killed
+          ? `WiFi connection timeout after ${timeoutMs}ms`
+          : (err.message || 'WiFi connection failed')
       };
     }
   }

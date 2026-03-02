@@ -128,6 +128,89 @@ export class AdbClient {
   }
 
   /**
+   * Get installed ADB version string
+   */
+  async getAdbVersion(): Promise<AdbResult> {
+    try {
+      const { stdout, stderr } = await execAsync('adb version');
+      const combined = `${stdout}\n${stderr}`.trim();
+      const firstLine = combined.split(/\r?\n/).find((line) => /android debug bridge version/i.test(line))?.trim();
+      return {
+        success: true,
+        output: firstLine || combined || 'adb version'
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'Failed to read adb version'
+      };
+    }
+  }
+
+  /**
+   * Ensure ADB server is running
+   */
+  async startServer(): Promise<AdbResult> {
+    try {
+      const { stdout, stderr } = await execAsync('adb start-server');
+      return {
+        success: true,
+        output: stdout.trim() || 'ADB server started',
+        error: stderr.trim() || undefined
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'Failed to start adb server'
+      };
+    }
+  }
+
+  /**
+   * Switch transport to USB mode
+   */
+  async forceUsbMode(): Promise<AdbResult> {
+    try {
+      const { stdout, stderr } = await execAsync('adb usb');
+      return {
+        success: true,
+        output: stdout.trim() || 'USB mode enabled',
+        error: stderr.trim() || undefined
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'Failed to switch adb to USB mode'
+      };
+    }
+  }
+
+  /**
+   * Wait until at least one device becomes available to ADB
+   */
+  async waitForDevice(timeoutMs = 30000): Promise<AdbResult> {
+    try {
+      const { stdout, stderr } = await execAsync('adb wait-for-device', { timeout: timeoutMs });
+      return {
+        success: true,
+        output: stdout.trim() || 'Device detected',
+        error: stderr.trim() || undefined
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string; killed?: boolean };
+      return {
+        success: false,
+        error: err.killed
+          ? `Timed out waiting for USB device after ${timeoutMs}ms`
+          : (err.message || 'Failed while waiting for USB device')
+      };
+    }
+  }
+
+  /**
    * Connect to a device via ADB WiFi
    */
   async connectWifi(ipAddress: string, timeoutMs = 5000): Promise<AdbResult> {

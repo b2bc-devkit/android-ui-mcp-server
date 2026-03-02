@@ -1,8 +1,3 @@
-node_modules/
-dist/
-*.log
-.DS_Store
-*.tgz
-coverage/
-.env
-.env.local
+/dist
+/ui/dist
+/node_modules

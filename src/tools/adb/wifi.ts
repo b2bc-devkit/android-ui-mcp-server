@@ -15,7 +15,7 @@ export interface WifiDisconnectArgs {
 export async function executeWifiConnect(args: WifiConnectArgs) {
   const adb = getAdbClient();
   const result = await adb.connectWifi(args.ipAddress);
-  
+
   if (result.success) {
     return {
       success: true,
@@ -30,11 +30,11 @@ export async function executeWifiConnect(args: WifiConnectArgs) {
 export async function executeWifiDisconnect(args: WifiDisconnectArgs) {
   const adb = getAdbClient();
   const result = await adb.disconnectWifi(args.ipAddress);
-  
+
   return {
     success: result.success,
-    message: args.ipAddress 
-      ? `Disconnected from ${args.ipAddress}` 
+    message: args.ipAddress
+      ? `Disconnected from ${args.ipAddress}`
       : 'Disconnected from current device',
     output: result.output
   };

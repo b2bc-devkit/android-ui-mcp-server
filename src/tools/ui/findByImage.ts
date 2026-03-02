@@ -4,7 +4,7 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
-import Jimp from 'jimp';
+import { Jimp } from 'jimp';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

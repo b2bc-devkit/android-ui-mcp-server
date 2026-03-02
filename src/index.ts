@@ -10,6 +10,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import * as http from 'http';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
 import { Server as SocketIOServer } from 'socket.io';
 import QRCode from 'qrcode';
@@ -25,6 +26,9 @@ import { getToolDefinitions, executeTool, listTools } from './tools/registry.js'
 // Server metadata
 const SERVER_NAME = 'Android UI MCP Server';
 const SERVER_VERSION = '1.0.0';
+const CURRENT_FILE_PATH = fileURLToPath(import.meta.url);
+const PROJECT_ROOT = path.resolve(path.dirname(CURRENT_FILE_PATH), '..');
+const UI_DIST_DIR = path.resolve(PROJECT_ROOT, 'ui', 'dist');
 
 let terminalMirrorSink: ((line: string) => void) | null = null;
 const originalConsoleError = console.error.bind(console);
@@ -58,6 +62,35 @@ interface StartupWifiConfig {
   pairingAddress?: string;
   pairingCode?: string;
   alreadyPaired?: boolean;
+}
+
+interface AdbRuntimeInfo {
+  installed: boolean;
+  version?: string;
+  message?: string;
+}
+
+async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> {
+  const installed = await adbClient.verifyAdb();
+  if (!installed) {
+    return {
+      installed: false,
+      message: 'ADB not found in PATH'
+    };
+  }
+
+  const versionResult = await adbClient.getAdbVersion();
+  if (!versionResult.success) {
+    return {
+      installed: true,
+      message: versionResult.error || 'ADB detected'
+    };
+  }
+
+  return {
+    installed: true,
+    version: versionResult.output || 'ADB detected'
+  };
 }
 
 interface CliWifiArgs {
@@ -278,6 +311,76 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+async function pathExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function logPrefixedOutput(prefix: string, chunk: string | Buffer): void {
+  const text = chunk.toString();
+  const lines = text.split(/\r?\n/).map((line) => line.trimEnd()).filter(Boolean);
+  for (const line of lines) {
+    console.error(`${prefix} ${line}`);
+  }
+}
+
+async function runNpmBuildUi(cwd: string): Promise<boolean> {
+  const npmExecutable = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+  return new Promise((resolve) => {
+    const child = spawn(npmExecutable, ['run', 'build:ui'], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    child.stdout?.on('data', (chunk) => logPrefixedOutput('[UI BUILD]', chunk));
+    child.stderr?.on('data', (chunk) => logPrefixedOutput('[UI BUILD]', chunk));
+
+    child.on('error', (error) => {
+      console.error(`[WARN] Failed to start UI build process: ${error.message}`);
+      resolve(false);
+    });
+
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve(true);
+        return;
+      }
+
+      console.error(`[WARN] UI build process exited with code ${code ?? 'unknown'}.`);
+      resolve(false);
+    });
+  });
+}
+
+async function ensureStartupUiBuildArtifacts(): Promise<boolean> {
+  const uiIndexPath = path.join(UI_DIST_DIR, 'index.html');
+
+  if (await pathExists(uiIndexPath)) {
+    return true;
+  }
+
+  console.error('[INFO] Startup UI build artifacts missing. Running `npm run build:ui` automatically...');
+  const buildOk = await runNpmBuildUi(PROJECT_ROOT);
+
+  if (!buildOk) {
+    return false;
+  }
+
+  const existsAfterBuild = await pathExists(uiIndexPath);
+  if (!existsAfterBuild) {
+    console.error('[WARN] UI build command completed, but ui/dist/index.html is still missing.');
+    return false;
+  }
+
+  console.error('[INFO] Startup UI build artifacts generated successfully.');
+  return true;
+}
+
 async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfig | null> {
   const previousTerminalMirrorSink = terminalMirrorSink;
 
@@ -299,11 +402,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       | 'waiting-connect-endpoint'
       | 'waiting-manual-fallback'
       | 'completed'
+      | 'finished'
       | 'timeout'
       | 'error';
 
     type TransportChoice = 'usb' | 'wifi';
-    type PairingMethodChoice = 'qr' | 'manual';
+    type PairingMethodChoice = 'qr' | 'manual' | 'skip';
 
     const diagnosticsLog: string[] = [];
     let setupPhase: SetupPhase = 'init';
@@ -381,7 +485,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     updateSetupStatus('init', 'info', `Rozpoczęto setup (timeout: ${Math.round(setupTimeoutMs / 1000)}s).`);
 
+    const startupUiReady = await ensureStartupUiBuildArtifacts();
+    if (!startupUiReady) {
+      pushDiagnostic('warn', 'Startup UI build is unavailable. Browser may show fallback message with manual build hint.');
+    }
+
     const qrPayload = adbClient.createWifiQrPairingPayload();
+    const adbRuntimeInfo = await getAdbRuntimeInfo(adbClient);
     const qrImageDataUrl = await QRCode.toDataURL(qrPayload.qrPayload, {
       margin: 2,
       width: 360,
@@ -392,6 +502,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     let methodResolve: ((value: PairingMethodChoice) => void) | null = null;
     let manualPairResolve: ((value: StartupWifiConfig) => void) | null = null;
     let connectResolve: ((value: StartupWifiConfig) => void) | null = null;
+    let usbConnectResolve: ((value: number) => void) | null = null;
+    let usbConnectRequests = 0;
 
     const transportPromise = new Promise<TransportChoice>((resolve) => {
       transportResolve = resolve;
@@ -408,6 +520,25 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     const connectPromise = new Promise<StartupWifiConfig>((resolve) => {
       connectResolve = resolve;
     });
+
+    const waitForUsbConnectRequest = (lastSeenRequest: number, timeoutMs: number): Promise<number | 'timeout'> =>
+      new Promise((resolve) => {
+        if (usbConnectRequests > lastSeenRequest) {
+          resolve(usbConnectRequests);
+          return;
+        }
+
+        const timer = setTimeout(() => {
+          usbConnectResolve = null;
+          resolve('timeout');
+        }, timeoutMs);
+
+        usbConnectResolve = (nextRequestId: number) => {
+          clearTimeout(timer);
+          usbConnectResolve = null;
+          resolve(nextRequestId);
+        };
+      });
 
     const parseJsonBody = (req: http.IncomingMessage): Promise<Record<string, unknown>> =>
       new Promise((resolve, reject) => {
@@ -426,7 +557,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         req.on('error', reject);
       });
 
-    const uiDistDir = path.resolve(process.cwd(), 'ui', 'dist');
+    const uiDistDir = UI_DIST_DIR;
     const contentTypeByExtension: Record<string, string> = {
       '.html': 'text/html; charset=utf-8',
       '.js': 'application/javascript; charset=utf-8',
@@ -471,6 +602,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         res.end(JSON.stringify({
           qrImageDataUrl,
           serviceName: qrPayload.serviceName,
+          adb: adbRuntimeInfo,
           diagnostics: getDiagnosticsSnapshot()
         }));
         return;
@@ -579,7 +711,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         <div class="content-grid">
           <div class="methods-col">
             <div class="wizard-scroll">
-              <h2 id="titleMain">Android Debugging — Startup Setup</h2>
+              <h2 id="titleMain">Android UI MCP Server - Startup Setup</h2>
               <p class="hint" id="hintMain">Przejdź przez kroki kreatora. Każdy krok odblokowuje kolejny.</p>
               <p class="hint" id="hintManualFallback">Konsola po prawej pokazuje log procesu parowania i łączenia na żywo.</p>
 
@@ -690,7 +822,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
       var I18N = {
         pl: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
           hintMain: 'Przejdź przez kroki kreatora. Każdy krok odblokowuje kolejny.',
           hintManualFallback: 'Konsola po prawej pokazuje log procesu parowania i łączenia na żywo.',
           wizardProgressLabel: 'Postęp',
@@ -715,7 +847,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagReadError: 'Błąd odczytu statusu diagnostycznego: '
         },
         en: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
           hintMain: 'Follow the wizard step by step. Each step unlocks the next one.',
           hintManualFallback: 'The console on the right shows live pairing/connection logs.',
           wizardProgressLabel: 'Progress',
@@ -740,7 +872,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagReadError: 'Failed to read diagnostics status: '
         },
         de: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
                     wizardProgressLabel: 'Fortschritt',
           hintMain: 'Sie haben zwei Optionen: QR scannen oder Werte unten manuell eingeben und auf „Manuelle Werte verwenden“ klicken.',
           hintManualFallback: 'Wenn das Telefon lange „Gerät wird gekoppelt...“ anzeigt, verwenden Sie die manuellen Felder unten.',
@@ -765,7 +897,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagReadError: 'Fehler beim Lesen des Diagnose-Status: '
         },
         fr: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
                     wizardProgressLabel: 'Progression',
           hintMain: 'Vous avez deux options : scanner le QR ou saisir les valeurs manuellement ci-dessous puis cliquer sur « Utiliser les valeurs manuelles ».',
           hintManualFallback: 'Si le téléphone reste sur « Appairage de l\'appareil... », utilisez les champs manuels ci-dessous.',
@@ -790,7 +922,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagReadError: 'Échec de lecture du statut diagnostic : '
         },
         ru: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
                     wizardProgressLabel: 'Прогресс',
           hintMain: 'Есть два варианта: сканировать QR или вручную ввести данные ниже и нажать «Использовать ручные значения».',
           hintManualFallback: 'Если телефон долго показывает «Сопряжение устройства...», используйте ручные поля ниже.',
@@ -815,7 +947,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagReadError: 'Ошибка чтения статуса диагностики: '
         },
         es: {
-          titleMain: 'Android Debugging — Startup Setup',
+          titleMain: 'Android UI MCP Server - Startup Setup',
                     wizardProgressLabel: 'Progreso',
           hintMain: 'Tienes dos opciones: escanear QR o introducir los valores manualmente abajo y pulsar «Usar valores manuales».',
           hintManualFallback: 'Si el teléfono se queda en «Emparejando dispositivo...», usa los campos manuales de abajo.',
@@ -1424,7 +1556,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         try {
           const parsed = await parseJsonBody(req);
           const method = String(parsed.method || '').trim().toLowerCase();
-          if (method !== 'qr' && method !== 'manual') {
+          if (method !== 'qr' && method !== 'manual' && method !== 'skip') {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ success: false, error: 'Niepoprawna metoda parowania.' }));
             return;
@@ -1480,6 +1612,19 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           const connectPort = String(parsed.connectPort || '').trim();
           const connectAddress = composeAddress(connectIp, connectPort);
 
+          if (!connectIp || !connectPort) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Podaj końcowe Connect IP i Connect PORT.' }));
+            return;
+          }
+
+          const portAsNumber = Number(connectPort);
+          if (!Number.isInteger(portAsNumber) || portAsNumber < 1 || portAsNumber > 65535) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Connect PORT musi być liczbą z zakresu 1-65535.' }));
+            return;
+          }
+
           connectResolve?.({
             connectAddress
           });
@@ -1491,6 +1636,21 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ success: false, error: 'Niepoprawny JSON.' }));
+          return;
+        }
+      }
+
+      if (req.method === 'POST' && pathname === '/wizard/usb-connect') {
+        try {
+          usbConnectRequests += 1;
+          usbConnectResolve?.(usbConnectRequests);
+          pushDiagnostic('info', 'USB connect requested from wizard.');
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Nie udało się uruchomić kroku USB connect.' }));
           return;
         }
       }
@@ -1566,13 +1726,64 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     }
 
     if (transportChoice === 'usb') {
-      updateSetupStatus('completed', 'info', 'Wybrano tryb USB. Kontynuuję uruchamianie i fallback do USB.');
+      updateSetupStatus('waiting-connect-endpoint', 'info', 'Krok 2 (USB): Podłącz telefon przewodem i kliknij przycisk Connect.');
+      let lastHandledUsbRequest = 0;
+      let usbAttempt = 0;
+
+      while (remainingMs() > 0) {
+        const usbConfirmed = await waitForUsbConnectRequest(lastHandledUsbRequest, remainingMs());
+
+        if (usbConfirmed === 'timeout') {
+          break;
+        }
+
+        lastHandledUsbRequest = usbConfirmed;
+        usbAttempt += 1;
+
+        updateSetupStatus('pairing', 'info', `Próba USB #${usbAttempt}: Wykonuję komendy ADB dla połączenia USB...`);
+        pushDiagnostic('info', `USB retry #${usbAttempt}: uruchamiam adb start-server.`);
+        const startServerResult = await adbClient.startServer();
+        if (!startServerResult.success) {
+          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB start-server failed: ${startServerResult.error || 'unknown error'}. Popraw problem i kliknij Connect ponownie.`);
+          continue;
+        }
+
+        pushDiagnostic('info', `USB retry #${usbAttempt}: przełączam transport adb usb.`);
+        const forceUsbResult = await adbClient.forceUsbMode();
+        if (!forceUsbResult.success) {
+          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB usb failed: ${forceUsbResult.error || 'unknown error'}. Kliknij Connect ponownie.`);
+          continue;
+        }
+
+        pushDiagnostic('info', `USB retry #${usbAttempt}: czekam na urządzenie (adb wait-for-device)...`);
+        const waitForDeviceResult = await adbClient.waitForDevice(Math.min(60000, remainingMs()));
+        if (!waitForDeviceResult.success) {
+          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: USB wait-for-device failed: ${waitForDeviceResult.error || 'unknown error'}. Kliknij Connect ponownie.`);
+          continue;
+        }
+
+        const connected = await adbClient.getConnectedDevice();
+        if (!connected) {
+          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.`);
+          continue;
+        }
+
+        adbClient.setDevice(connected.serial);
+        updateSetupStatus('completed', 'info', `Połączenie USB gotowe: ${connected.serial}${connected.model ? ` (${connected.model})` : ''}.`);
+
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        socketServer?.close();
+        setupServer.close();
+        return null;
+      }
+
+      updateSetupStatus('timeout', 'warn', 'Nie potwierdzono kroku USB Connect w czasie setupu.');
       socketServer?.close();
       setupServer.close();
       return null;
     }
 
-    updateSetupStatus('waiting-pairing-method', 'info', 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).');
+    updateSetupStatus('waiting-pairing-method', 'info', 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna / pomiń).');
 
     const pairingMethod = await Promise.race([
       methodPromise,
@@ -1589,7 +1800,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     let pairingAddress: string | undefined;
     let pairingCode: string | undefined;
 
-    if (pairingMethod === 'qr') {
+    if (pairingMethod === 'skip') {
+      updateSetupStatus('pairing', 'info', 'Wybrano pominięcie parowania. Zakładam, że urządzenie jest już sparowane.');
+      pushDiagnostic('info', 'Pairing step skipped by user. Waiting for final connect endpoint in step 4.');
+    } else if (pairingMethod === 'qr') {
       const pairingDiscoveryTimeoutMs = Math.min(120000, remainingMs());
       updateSetupStatus('discovering-pairing-endpoint', 'info', `Skanuję mDNS dla usługi QR: ${qrPayload.serviceName}`);
 
@@ -1660,9 +1874,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     }
 
     highlightConnectManual = true;
-    updateSetupStatus('waiting-connect-endpoint', 'info', 'Step 4: Podaj końcowe IP/PORT połączenia (lub poczekaj na auto-kontynuację).');
+    updateSetupStatus('waiting-connect-endpoint', 'info', 'Step 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.');
 
-    const connectWindowMs = Math.min(30000, remainingMs());
+    const connectWindowMs = Math.max(0, remainingMs());
     const connectConfig = await Promise.race([
       connectPromise,
       waitForTimeout<StartupWifiConfig | null>(connectWindowMs, null)
@@ -1670,16 +1884,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     let connectAddress = connectConfig?.connectAddress;
     if (!connectAddress) {
-      connectAddress = suggestedConnectAddress;
-      if (connectAddress) {
-        pushDiagnostic('info', `Using suggested connect endpoint: ${connectAddress}`);
-      } else {
-        pushDiagnostic('warn', 'No connect endpoint provided in step 4. Backend will try host-based recovery after setup.');
-      }
+      updateSetupStatus('timeout', 'warn', 'Nie podano końcowego Connect IP/PORT w czasie setupu.');
+      socketServer?.close();
+      setupServer.close();
+      return null;
     }
 
     highlightConnectManual = false;
     updateSetupStatus('completed', 'info', 'Wizard setup completed. Kontynuuję uruchamianie serwera MCP.');
+
+    await new Promise((resolve) => setTimeout(resolve, 700));
 
     const finalConfig: StartupWifiConfig = {
       pairingAddress,

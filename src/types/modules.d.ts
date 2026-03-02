@@ -28,8 +28,7 @@ declare module 'jimp' {
     read(buffer: Buffer): Promise<Jimp>;
   }
 
-  const Jimp: JimpConstructor;
-  export default Jimp;
+  export const Jimp: JimpConstructor;
 }
 
 declare module 'tesseract.js' {

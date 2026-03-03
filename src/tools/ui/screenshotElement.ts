@@ -30,6 +30,10 @@ Useful for:
       padding: {
         type: 'number',
         description: 'Padding around the element in pixels (default: 0)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['selector']
@@ -39,11 +43,12 @@ Useful for:
 export interface ScreenshotElementArgs {
   selector: string;
   padding?: number;
+  serial?: string;
 }
 
 export async function executeScreenshotElement(args: ScreenshotElementArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const padding = args.padding || 0;
   
   try {
@@ -113,6 +118,7 @@ export async function executeScreenshotElement(args: ScreenshotElementArgs): Pro
       success: true,
       base64: croppedBuffer.toString('base64'),
       mimeType: 'image/png',
+      serial: args.serial,
       bounds: {
         left,
         top,

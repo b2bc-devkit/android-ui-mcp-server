@@ -27,6 +27,10 @@ Useful for:
         type: 'string',
         enum: ['portrait', 'landscape', 'portrait_reverse', 'landscape_reverse', 'auto'],
         description: 'Target orientation'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['orientation']
@@ -35,6 +39,7 @@ Useful for:
 
 export interface RotateArgs {
   orientation: 'portrait' | 'landscape' | 'portrait_reverse' | 'landscape_reverse' | 'auto';
+  serial?: string;
 }
 
 const ROTATION_VALUES: Record<string, number> = {
@@ -45,7 +50,7 @@ const ROTATION_VALUES: Record<string, number> = {
 };
 
 export async function executeRotate(args: RotateArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (args.orientation === 'auto') {
@@ -55,7 +60,8 @@ export async function executeRotate(args: RotateArgs): Promise<object> {
       return {
         success: true,
         message: 'Auto-rotation enabled',
-        orientation: 'auto'
+        orientation: 'auto',
+        serial: args.serial
       };
     }
     
@@ -88,7 +94,8 @@ export async function executeRotate(args: RotateArgs): Promise<object> {
       success: true,
       message: `Screen rotated to ${args.orientation}`,
       orientation: args.orientation,
-      rotationValue
+      rotationValue,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -20,17 +20,22 @@ Useful for:
 - Detecting errors or unexpected screens`,
   inputSchema: {
     type: 'object' as const,
-    properties: {},
+    properties: {
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
+      }
+    },
     required: []
   }
 };
 
 export interface GetCurrentActivityArgs {
-  // No arguments required
+  serial?: string;
 }
 
-export async function executeGetCurrentActivity(_args: GetCurrentActivityArgs): Promise<object> {
-  const adb = getAdbClient();
+export async function executeGetCurrentActivity(args: GetCurrentActivityArgs): Promise<object> {
+  const adb = getAdbClient(args.serial);
   
   try {
     // Get the focused activity using dumpsys
@@ -57,7 +62,8 @@ export async function executeGetCurrentActivity(_args: GetCurrentActivityArgs): 
           success: true,
           packageName: parts[0] || componentName,
           activityName: parts[1] || '',
-          componentName
+          componentName,
+          serial: args.serial
         };
       }
       
@@ -92,7 +98,8 @@ export async function executeGetCurrentActivity(_args: GetCurrentActivityArgs): 
       success: true,
       packageName,
       activityName,
-      componentName
+      componentName,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

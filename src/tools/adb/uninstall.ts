@@ -19,6 +19,10 @@ export const uninstallTool = {
         type: 'boolean',
         description: 'Keep the app data and cache directories',
         default: false
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['packageName']
@@ -28,10 +32,11 @@ export const uninstallTool = {
 export interface UninstallArgs {
   packageName: string;
   keepData?: boolean;
+  serial?: string;
 }
 
 export async function executeUninstall(args: UninstallArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.packageName) {
@@ -47,7 +52,8 @@ export async function executeUninstall(args: UninstallArgs): Promise<object> {
       success: result.success,
       output: result.output,
       error: result.error,
-      packageName: args.packageName
+      packageName: args.packageName,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

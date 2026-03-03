@@ -39,6 +39,10 @@ Useful for:
       returnAllMatches: {
         type: 'boolean',
         description: 'Return all matches above threshold (default: false, returns best match only)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -50,6 +54,7 @@ export interface FindByImageArgs {
   templateBase64?: string;
   threshold?: number;
   returnAllMatches?: boolean;
+  serial?: string;
 }
 
 interface MatchResult {
@@ -136,7 +141,7 @@ async function findTemplateInImage(
 }
 
 export async function executeFindByImage(args: FindByImageArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const threshold = args.threshold || 0.8;
   
   try {
@@ -219,7 +224,8 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
       height: best.height,
       centerX: Math.round(best.centerX),
       centerY: Math.round(best.centerY),
-      confidence: Math.round(best.confidence * 100) / 100
+      confidence: Math.round(best.confidence * 100) / 100,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

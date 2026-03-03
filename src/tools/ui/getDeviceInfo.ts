@@ -24,17 +24,22 @@ Useful for:
 - Generating test reports`,
   inputSchema: {
     type: 'object' as const,
-    properties: {},
+    properties: {
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
+      }
+    },
     required: []
   }
 };
 
 export interface GetDeviceInfoArgs {
-  // No arguments required
+  serial?: string;
 }
 
-export async function executeGetDeviceInfo(_args: GetDeviceInfoArgs): Promise<object> {
-  const adb = getAdbClient();
+export async function executeGetDeviceInfo(args: GetDeviceInfoArgs): Promise<object> {
+  const adb = getAdbClient(args.serial);
   
   try {
     // Gather various device properties
@@ -117,6 +122,7 @@ export async function executeGetDeviceInfo(_args: GetDeviceInfoArgs): Promise<ob
     
     return {
       success: true,
+      serial: args.serial,
       device: {
         model: modelResult.output?.trim() || 'Unknown',
         manufacturer: manufacturerResult.output?.trim() || 'Unknown',

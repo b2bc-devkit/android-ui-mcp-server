@@ -5,6 +5,7 @@
 // ADB Tools
 import { devicesTool, executeDevices, DevicesArgs } from './adb/devices.js';
 import { shellTool, executeShell, ShellArgs } from './adb/shell.js';
+import { runAsShellTool, executeRunAsShell, RunAsShellArgs } from './adb/runAsShell.js';
 import { installTool, executeInstall, InstallArgs } from './adb/install.js';
 import { hotReloadTool, executeHotReload, HotReloadArgs } from './adb/hotReload.js';
 import { uninstallTool, executeUninstall, UninstallArgs } from './adb/uninstall.js';
@@ -105,6 +106,10 @@ export const tools: RegisteredTool[] = [
   {
     definition: shellTool,
     execute: (args) => executeShell(args as unknown as ShellArgs)
+  },
+  {
+    definition: runAsShellTool,
+    execute: (args) => executeRunAsShell(args as unknown as RunAsShellArgs)
   },
   {
     definition: installTool,

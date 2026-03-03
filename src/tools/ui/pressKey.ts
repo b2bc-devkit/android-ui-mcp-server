@@ -57,6 +57,10 @@ You can also use numeric key codes directly.`,
       key: {
         type: 'string',
         description: 'Key name (e.g., "home", "back", "enter") or numeric key code'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['key']
@@ -65,10 +69,11 @@ You can also use numeric key codes directly.`,
 
 export interface PressKeyArgs {
   key: string;
+  serial?: string;
 }
 
 export async function executePressKey(args: PressKeyArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.key) {
@@ -106,7 +111,8 @@ export async function executePressKey(args: PressKeyArgs): Promise<object> {
     return {
       success: true,
       message: `Pressed key: ${args.key}`,
-      keyCode
+      keyCode,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

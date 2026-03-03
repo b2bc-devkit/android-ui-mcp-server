@@ -34,6 +34,10 @@ Useful for:
       lineWidth: {
         type: 'number',
         description: 'Border line width in pixels (default: 4)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['selector']
@@ -44,6 +48,7 @@ export interface HighlightElementArgs {
   selector: string;
   color?: string;
   lineWidth?: number;
+  serial?: string;
 }
 
 const COLORS: Record<string, { r: number; g: number; b: number }> = {
@@ -55,7 +60,7 @@ const COLORS: Record<string, { r: number; g: number; b: number }> = {
 
 export async function executeHighlightElement(args: HighlightElementArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const color = COLORS[args.color || 'red'] || COLORS.red;
   const lineWidth = args.lineWidth || 4;
   
@@ -138,6 +143,7 @@ export async function executeHighlightElement(args: HighlightElementArgs): Promi
       base64: highlightedBuffer.toString('base64'),
       mimeType: 'image/png',
       elementsHighlighted: elements.length,
+      serial: args.serial,
       elements: elements.map(el => ({
         text: el.node.text,
         resourceId: el.node.resourceId,

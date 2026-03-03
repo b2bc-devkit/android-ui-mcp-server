@@ -18,6 +18,10 @@ export const pushTool = {
       remotePath: {
         type: 'string',
         description: 'Remote path on the device where the file should be saved'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['localPath', 'remotePath']
@@ -27,10 +31,11 @@ export const pushTool = {
 export interface PushArgs {
   localPath: string;
   remotePath: string;
+  serial?: string;
 }
 
 export async function executePush(args: PushArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.localPath || !args.remotePath) {
@@ -47,7 +52,8 @@ export async function executePush(args: PushArgs): Promise<object> {
       output: result.output,
       error: result.error,
       localPath: args.localPath,
-      remotePath: args.remotePath
+      remotePath: args.remotePath,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

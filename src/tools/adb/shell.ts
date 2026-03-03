@@ -21,6 +21,10 @@ Common commands:
       command: {
         type: 'string',
         description: 'The shell command to execute'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['command']
@@ -29,10 +33,11 @@ Common commands:
 
 export interface ShellArgs {
   command: string;
+  serial?: string;
 }
 
 export async function executeShell(args: ShellArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.command) {
@@ -47,7 +52,8 @@ export async function executeShell(args: ShellArgs): Promise<object> {
     return {
       success: result.success,
       output: result.output,
-      error: result.error
+      error: result.error,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

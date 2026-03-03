@@ -68,6 +68,10 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`,
         type: 'boolean',
         description: 'Clear logcat buffer before reading (useful for fresh logs)',
         default: false
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -75,6 +79,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`,
 };
 
 export interface AppLogsArgs {
+  serial?: string;
   packageName?: string;
   lines?: number;
   logLevel?: 'VERBOSE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL';
@@ -288,7 +293,7 @@ function filterByLevel(entries: LogEntry[], minLevel: string): LogEntry[] {
 }
 
 export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   const options = {
     packageName: args.packageName,
@@ -381,6 +386,7 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
     const response: Record<string, unknown> = {
       success: true,
       packageName: options.packageName,
+      serial: args.serial,
       pid: pid,
       logLevel: options.logLevel,
       summary: {

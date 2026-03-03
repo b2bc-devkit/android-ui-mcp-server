@@ -24,6 +24,10 @@ export const installTool = {
         type: 'boolean',
         description: 'Grant all runtime permissions during install',
         default: false
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['apkPath']
@@ -34,10 +38,11 @@ export interface InstallArgs {
   apkPath: string;
   reinstall?: boolean;
   grantPermissions?: boolean;
+  serial?: string;
 }
 
 export async function executeInstall(args: InstallArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.apkPath) {
@@ -56,7 +61,8 @@ export async function executeInstall(args: InstallArgs): Promise<object> {
       success: result.success,
       output: result.output,
       error: result.error,
-      apkPath: args.apkPath
+      apkPath: args.apkPath,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

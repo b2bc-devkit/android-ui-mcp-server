@@ -26,6 +26,10 @@ Useful for:
       selector: {
         type: 'string',
         description: 'XPath selector for the input field'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['selector']
@@ -34,11 +38,12 @@ Useful for:
 
 export interface ClearTextArgs {
   selector: string;
+  serial?: string;
 }
 
 export async function executeClearText(args: ClearTextArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!isValidXPath(args.selector)) {
@@ -95,7 +100,8 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
     return {
       success: true,
       message: 'Text cleared from input field',
-      remainingText: clearedText
+      remainingText: clearedText,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

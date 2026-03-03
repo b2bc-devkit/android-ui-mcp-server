@@ -19,6 +19,10 @@ export const hotReloadTool = {
         type: 'string',
         description: 'Package name of the app (required for closing and relaunching)',
         default: ''
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['apkPath', 'packageName']
@@ -28,10 +32,11 @@ export const hotReloadTool = {
 export interface HotReloadArgs {
   apkPath: string;
   packageName: string;
+  serial?: string;
 }
 
 export async function executeHotReload(args: HotReloadArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.apkPath) {
@@ -96,6 +101,7 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
       },
       apkPath: args.apkPath,
       packageName: args.packageName,
+      serial: args.serial,
       note: 'App data and permissions preserved. App stopped, reinstalled, and relaunched.'
     };
   } catch (error: unknown) {

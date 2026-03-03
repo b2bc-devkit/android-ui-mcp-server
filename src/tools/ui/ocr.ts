@@ -41,6 +41,10 @@ Useful for:
       returnWords: {
         type: 'boolean',
         description: 'Include word-level bounding boxes in result (default: false)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -48,6 +52,7 @@ Useful for:
 };
 
 export interface OcrArgs {
+  serial?: string;
   region?: {
     left: number;
     top: number;
@@ -70,7 +75,7 @@ export interface OcrWord {
 }
 
 export async function executeOcr(args: OcrArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const language = args.language || 'eng';
   
   try {
@@ -127,7 +132,8 @@ export async function executeOcr(args: OcrArgs): Promise<object> {
       success: true,
       text: data.text.trim(),
       confidence: Math.round(data.confidence),
-      language
+      language,
+      serial: args.serial
     };
     
     if (args.returnWords) {

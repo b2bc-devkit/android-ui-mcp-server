@@ -26,7 +26,12 @@ export const backTool = {
   description: 'Press the Android Back button',
   inputSchema: {
     type: 'object' as const,
-    properties: {},
+    properties: {
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
+      }
+    },
     required: []
   }
 };
@@ -36,7 +41,12 @@ export const homeTool = {
   description: 'Press the Android Home button',
   inputSchema: {
     type: 'object' as const,
-    properties: {},
+    properties: {
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
+      }
+    },
     required: []
   }
 };
@@ -46,17 +56,22 @@ export const recentAppsTool = {
   description: 'Open the Recent Apps (App Switcher) view',
   inputSchema: {
     type: 'object' as const,
-    properties: {},
+    properties: {
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
+      }
+    },
     required: []
   }
 };
 
 export interface SystemButtonArgs {
-  // No arguments required
+  serial?: string;
 }
 
-export async function executeBack(_args: SystemButtonArgs): Promise<object> {
-  const adb = getAdbClient();
+export async function executeBack(args: SystemButtonArgs): Promise<object> {
+  const adb = getAdbClient(args.serial);
   
   try {
     const result = await adb.keyEvent(KEYCODES.back);
@@ -81,8 +96,8 @@ export async function executeBack(_args: SystemButtonArgs): Promise<object> {
   }
 }
 
-export async function executeHome(_args: SystemButtonArgs): Promise<object> {
-  const adb = getAdbClient();
+export async function executeHome(args: SystemButtonArgs): Promise<object> {
+  const adb = getAdbClient(args.serial);
   
   try {
     const result = await adb.keyEvent(KEYCODES.home);
@@ -107,8 +122,8 @@ export async function executeHome(_args: SystemButtonArgs): Promise<object> {
   }
 }
 
-export async function executeRecentApps(_args: SystemButtonArgs): Promise<object> {
-  const adb = getAdbClient();
+export async function executeRecentApps(args: SystemButtonArgs): Promise<object> {
+  const adb = getAdbClient(args.serial);
   
   try {
     const result = await adb.keyEvent(KEYCODES.recentApps);

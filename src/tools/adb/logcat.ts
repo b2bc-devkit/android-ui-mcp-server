@@ -30,6 +30,10 @@ Filter examples:
         type: 'boolean',
         description: 'Clear the logcat buffer instead of reading',
         default: false
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -40,10 +44,11 @@ export interface LogcatArgs {
   lines?: number;
   filter?: string;
   clear?: boolean;
+  serial?: string;
 }
 
 export async function executeLogcat(args: LogcatArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     const result = await adb.logcat({
@@ -63,7 +68,8 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
       success: result.success,
       output: result.output,
       error: result.error,
-      lineCount: result.output?.split('\n').length || 0
+      lineCount: result.output?.split('\n').length || 0,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

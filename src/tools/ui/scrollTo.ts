@@ -40,6 +40,10 @@ Useful for:
       scrollPercent: {
         type: 'number',
         description: 'Percentage of screen to scroll each time (default: 50)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['selector']
@@ -51,11 +55,12 @@ export interface ScrollToArgs {
   direction?: 'up' | 'down' | 'left' | 'right';
   maxScrolls?: number;
   scrollPercent?: number;
+  serial?: string;
 }
 
 export async function executeScrollTo(args: ScrollToArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const direction = args.direction || 'down';
   const maxScrolls = args.maxScrolls || 10;
   const scrollPercent = args.scrollPercent || 50;
@@ -145,6 +150,7 @@ export async function executeScrollTo(args: ScrollToArgs): Promise<object> {
           success: true,
           message: `Element found after ${i + 1} scroll(s)`,
           scrollsPerformed: i + 1,
+          serial: args.serial,
           element: {
             text: elements[0].node.text,
             resourceId: elements[0].node.resourceId,

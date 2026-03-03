@@ -115,6 +115,57 @@ export class AdbClient {
   }
 
   /**
+   * Resolve target device for commands that require a single device context.
+   *
+   * Rules:
+   * - If serial is already set: use it.
+   * - If exactly one connected device exists: auto-select it.
+   * - If no connected device: return an explicit error.
+   * - If multiple connected devices and no serial: return an explicit error with discovered serials.
+   */
+  private async ensureTargetDevice(): Promise<AdbResult | null> {
+    if (this.deviceSerial) {
+      return null;
+    }
+
+    try {
+      const devices = await this.listDevices();
+      const connected = devices.filter((d) => d.state === 'device');
+
+      if (connected.length === 1) {
+        this.deviceSerial = connected[0].serial;
+        return null;
+      }
+
+      if (connected.length === 0) {
+        const known = devices.length > 0
+          ? ` Detected (non-ready) devices: ${devices.map((d) => `${d.serial}(${d.state})`).join(', ')}`
+          : '';
+        return {
+          success: false,
+          error: `No connected Android device in state 'device'.${known}`
+        };
+      }
+
+      const firstSerial = connected[0]?.serial;
+      const example = firstSerial
+        ? ` Example: { "serial": "${firstSerial}" }`
+        : '';
+
+      return {
+        success: false,
+        error: `Multiple connected Android devices detected (${connected.map((d) => d.serial).join(', ')}). Provide 'serial' in tool input.${example}`
+      };
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'Failed to resolve target Android device'
+      };
+    }
+  }
+
+  /**
    * Check if ADB is installed and accessible
    */
   async verifyAdb(): Promise<boolean> {
@@ -397,6 +448,9 @@ export class AdbClient {
    */
   async shell(command: string): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       const args = [...this.getDeviceFlag(), 'shell', command];
       const { stdout, stderr } = await execAsync(`adb ${args.join(' ')}`);
       return {
@@ -418,6 +472,9 @@ export class AdbClient {
    */
   async install(apkPath: string, options?: { reinstall?: boolean; grantPermissions?: boolean }): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       const flags: string[] = [];
       if (options?.reinstall) flags.push('-r');
       if (options?.grantPermissions) flags.push('-g');
@@ -444,6 +501,9 @@ export class AdbClient {
    */
   async uninstall(packageName: string, keepData?: boolean): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       const flags = keepData ? ['-k'] : [];
       const args = [...this.getDeviceFlag(), 'uninstall', ...flags, packageName];
       const { stdout, stderr } = await execAsync(`adb ${args.join(' ')}`);
@@ -467,6 +527,9 @@ export class AdbClient {
    */
   async push(localPath: string, remotePath: string): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       const args = [...this.getDeviceFlag(), 'push', localPath, remotePath];
       const { stdout, stderr } = await execAsync(`adb ${args.join(' ')}`);
       
@@ -489,6 +552,9 @@ export class AdbClient {
    */
   async pull(remotePath: string, localPath: string): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       const args = [...this.getDeviceFlag(), 'pull', remotePath, localPath];
       const { stdout, stderr } = await execAsync(`adb ${args.join(' ')}`);
       
@@ -545,6 +611,9 @@ export class AdbClient {
    */
   async logcat(options?: { lines?: number; filter?: string; clear?: boolean }): Promise<AdbResult> {
     try {
+      const target = await this.ensureTargetDevice();
+      if (target) return target;
+
       if (options?.clear) {
         await execAsync(`adb ${this.getDeviceFlag().join(' ')} logcat -c`);
         return { success: true, output: 'Logcat cleared' };
@@ -674,9 +743,11 @@ export class AdbClient {
 // Singleton instance
 let adbClientInstance: AdbClient | null = null;
 
-export function getAdbClient(): AdbClient {
+export function getAdbClient(deviceSerial?: string): AdbClient {
   if (!adbClientInstance) {
-    adbClientInstance = new AdbClient();
+    adbClientInstance = new AdbClient(deviceSerial);
+  } else if (deviceSerial) {
+    adbClientInstance.setDevice(deviceSerial);
   }
   return adbClientInstance;
 }

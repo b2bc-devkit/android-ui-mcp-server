@@ -18,6 +18,10 @@ export const pullTool = {
       localPath: {
         type: 'string',
         description: 'Local path where the file should be saved'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['remotePath', 'localPath']
@@ -27,10 +31,11 @@ export const pullTool = {
 export interface PullArgs {
   remotePath: string;
   localPath: string;
+  serial?: string;
 }
 
 export async function executePull(args: PullArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     if (!args.remotePath || !args.localPath) {
@@ -47,7 +52,8 @@ export async function executePull(args: PullArgs): Promise<object> {
       output: result.output,
       error: result.error,
       remotePath: args.remotePath,
-      localPath: args.localPath
+      localPath: args.localPath,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

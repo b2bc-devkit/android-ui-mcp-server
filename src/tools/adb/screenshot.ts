@@ -20,6 +20,10 @@ export const screenshotTool = {
         type: 'boolean',
         description: 'Return the screenshot as base64 encoded string',
         default: false
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -29,10 +33,11 @@ export const screenshotTool = {
 export interface ScreenshotArgs {
   outputPath?: string;
   returnBase64?: boolean;
+  serial?: string;
 }
 
 export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   
   try {
     const result = await adb.screenshot(args.outputPath);
@@ -47,7 +52,8 @@ export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
     const response: Record<string, unknown> = {
       success: true,
       message: 'Screenshot captured',
-      path: result.path
+      path: result.path,
+      serial: args.serial
     };
     
     if (args.returnBase64) {

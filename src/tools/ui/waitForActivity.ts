@@ -27,6 +27,10 @@ Useful for:
       pollInterval: {
         type: 'number',
         description: 'How often to check in milliseconds (default: 500)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: ['activityName']
@@ -37,6 +41,7 @@ export interface WaitForActivityArgs {
   activityName: string;
   timeout?: number;
   pollInterval?: number;
+  serial?: string;
 }
 
 async function getCurrentActivity(adb: ReturnType<typeof getAdbClient>): Promise<string | null> {
@@ -62,7 +67,7 @@ async function getCurrentActivity(adb: ReturnType<typeof getAdbClient>): Promise
 }
 
 export async function executeWaitForActivity(args: WaitForActivityArgs): Promise<object> {
-  const adb = getAdbClient();
+  const adb = getAdbClient(args.serial);
   const timeout = args.timeout || 10000;
   const pollInterval = args.pollInterval || 500;
   const startTime = Date.now();
@@ -76,7 +81,8 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
           success: true,
           message: `Activity found: ${currentActivity}`,
           activity: currentActivity,
-          waitTime: Date.now() - startTime
+          waitTime: Date.now() - startTime,
+          serial: args.serial
         };
       }
       
@@ -90,7 +96,8 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
       success: false,
       error: `Timeout waiting for activity: ${args.activityName}`,
       timeout,
-      currentActivity: finalActivity
+      currentActivity: finalActivity,
+      serial: args.serial
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

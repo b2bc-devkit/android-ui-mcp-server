@@ -78,6 +78,7 @@ import {
   executePwWaitForReactUpdate,
   PwWaitForReactUpdateArgs
 } from './pw/playwright.js';
+import { getToolInvocationContext, runWithToolInvocationContext } from './invocationContext.js';
 
 export interface ToolDefinition {
   name: string;
@@ -94,6 +95,130 @@ export type ToolExecutor = (args: Record<string, unknown>) => Promise<object>;
 export interface RegisteredTool {
   definition: ToolDefinition;
   execute: ToolExecutor;
+}
+
+export interface ToolExecutionOptions {
+  agentId?: string;
+  agentLabel?: string;
+}
+
+export interface ToolActivityEvent {
+  phase: 'start' | 'end';
+  invocationId: number;
+  name: string;
+  startedAt: number;
+  endedAt?: number;
+  elapsedMs?: number;
+  success?: boolean;
+  agentId?: string;
+  agentLabel?: string;
+}
+
+let toolActivityReporter: ((event: ToolActivityEvent) => void) | null = null;
+
+export function setToolActivityReporter(reporter: ((event: ToolActivityEvent) => void) | null): void {
+  toolActivityReporter = reporter;
+}
+
+let toolInvocationCounter = 0;
+
+const TOOL_PROGRESS_LOG_INTERVAL_MS = Number.isFinite(Number(process.env.MCP_TOOL_PROGRESS_LOG_INTERVAL_MS))
+  ? Math.max(1000, Number(process.env.MCP_TOOL_PROGRESS_LOG_INTERVAL_MS))
+  : 5000;
+
+const TOOL_HANG_WARNING_MS = Number.isFinite(Number(process.env.MCP_TOOL_HANG_WARNING_MS))
+  ? Math.max(1000, Number(process.env.MCP_TOOL_HANG_WARNING_MS))
+  : 15000;
+
+function redactValue(value: unknown, depth = 0): unknown {
+  if (depth > 4) return '[MAX_DEPTH]';
+
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    return value.length > 400 ? `${value.slice(0, 400)}...<truncated:${value.length - 400}>` : value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+
+  if (Array.isArray(value)) {
+    if (value.length > 40) {
+      return [
+        ...value.slice(0, 40).map((entry) => redactValue(entry, depth + 1)),
+        `...<truncated:${value.length - 40}>`
+      ];
+    }
+    return value.map((entry) => redactValue(entry, depth + 1));
+  }
+
+  if (typeof value === 'object') {
+    const source = value as Record<string, unknown>;
+    const output: Record<string, unknown> = {};
+    for (const [key, entryValue] of Object.entries(source)) {
+      if (/(password|token|secret|api[-_]?key|authorization|cookie|pairingcode)/i.test(key)) {
+        output[key] = '[REDACTED]';
+        continue;
+      }
+      output[key] = redactValue(entryValue, depth + 1);
+    }
+    return output;
+  }
+
+  return String(value);
+}
+
+function safeJson(value: unknown, fallback = '<unserializable>'): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function summarizeArgs(args: Record<string, unknown>): string {
+  const redacted = redactValue(args);
+  const raw = safeJson(redacted, '{}');
+  if (raw.length <= 1200) return raw;
+  return `${raw.slice(0, 1200)}...<truncated:${raw.length - 1200}>`;
+}
+
+function summarizeResult(result: object): string {
+  const record = result as Record<string, unknown>;
+  const summary: Record<string, unknown> = {};
+
+  if (typeof record.success !== 'undefined') summary.success = record.success;
+  if (typeof record.error !== 'undefined') summary.error = redactValue(record.error);
+  if (typeof record.message !== 'undefined') summary.message = redactValue(record.message);
+  if (typeof record.serial !== 'undefined') summary.serial = record.serial;
+
+  if (typeof record.output === 'string') {
+    summary.outputPreview = record.output.slice(0, 200);
+    summary.outputLength = record.output.length;
+  }
+
+  if (Object.keys(summary).length === 0) {
+    summary.keys = Object.keys(record).slice(0, 20);
+  }
+
+  return safeJson(summary, '{"note":"result not serializable"}');
+}
+
+function formatErrorForLog(error: unknown): string {
+  if (error instanceof Error) {
+    const payload: Record<string, unknown> = {
+      name: error.name,
+      message: error.message
+    };
+
+    if (error.stack) payload.stack = error.stack;
+
+    const withCause = error as Error & { cause?: unknown };
+    if (typeof withCause.cause !== 'undefined') {
+      payload.cause = redactValue(withCause.cause);
+    }
+
+    return safeJson(payload);
+  }
+
+  return safeJson({ error: redactValue(error) });
 }
 
 // All registered tools
@@ -318,14 +443,90 @@ export function findTool(name: string): RegisteredTool | undefined {
 /**
  * Execute a tool by name
  */
-export async function executeTool(name: string, args: Record<string, unknown>): Promise<object> {
+export async function executeTool(
+  name: string,
+  args: Record<string, unknown>,
+  options?: ToolExecutionOptions
+): Promise<object> {
   const tool = findTool(name);
   
   if (!tool) {
     throw new Error(`Unknown tool: ${name}`);
   }
-  
-  return tool.execute(args);
+
+  const invocationId = ++toolInvocationCounter;
+  const startedAt = Date.now();
+  const parentContext = getToolInvocationContext();
+  const agentId = options?.agentId || parentContext?.agentId;
+  const agentLabel = options?.agentLabel || parentContext?.agentLabel;
+  const argsSummary = summarizeArgs(args || {});
+  const prefix = `[DEBUG][TOOL:${name}#${invocationId}]`;
+
+  toolActivityReporter?.({
+    phase: 'start',
+    invocationId,
+    name,
+    startedAt,
+    agentId,
+    agentLabel
+  });
+
+  console.error(`${prefix} START args=${argsSummary}`);
+
+  const progressTimer = setInterval(() => {
+    const elapsedMs = Date.now() - startedAt;
+    console.error(`${prefix} RUNNING elapsedMs=${elapsedMs}`);
+  }, TOOL_PROGRESS_LOG_INTERVAL_MS);
+
+  const hangWarningTimer = setTimeout(() => {
+    const elapsedMs = Date.now() - startedAt;
+    console.error(`[WARN][TOOL:${name}#${invocationId}] STILL_RUNNING elapsedMs=${elapsedMs} thresholdMs=${TOOL_HANG_WARNING_MS}`);
+  }, TOOL_HANG_WARNING_MS);
+
+  try {
+    const result = await runWithToolInvocationContext(
+      {
+        id: invocationId,
+        name,
+        startedAt,
+        agentId,
+        agentLabel
+      },
+      () => tool.execute(args)
+    );
+    const elapsedMs = Date.now() - startedAt;
+    console.error(`${prefix} END success=true elapsedMs=${elapsedMs} result=${summarizeResult(result)}`);
+    toolActivityReporter?.({
+      phase: 'end',
+      invocationId,
+      name,
+      startedAt,
+      endedAt: Date.now(),
+      elapsedMs,
+      success: true,
+      agentId,
+      agentLabel
+    });
+    return result;
+  } catch (error: unknown) {
+    const elapsedMs = Date.now() - startedAt;
+    console.error(`[ERROR][TOOL:${name}#${invocationId}] END success=false elapsedMs=${elapsedMs} error=${formatErrorForLog(error)}`);
+    toolActivityReporter?.({
+      phase: 'end',
+      invocationId,
+      name,
+      startedAt,
+      endedAt: Date.now(),
+      elapsedMs,
+      success: false,
+      agentId,
+      agentLabel
+    });
+    throw error;
+  } finally {
+    clearInterval(progressTimer);
+    clearTimeout(hangWarningTimer);
+  }
 }
 
 /**

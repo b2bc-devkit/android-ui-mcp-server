@@ -3,8 +3,71 @@
  * Interact with WebView content using Chrome DevTools Protocol
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { getChromeDevToolsBridge, WebViewInfo } from '../../webview/chromeDevTools.js';
-import { PlaywrightController } from '../../playwright/controller.js';
+
+let webviewExecutionQueue: Promise<void> = Promise.resolve();
+const webviewExecutionContext = new AsyncLocalStorage<boolean>();
+
+const WEBVIEW_QUEUE_TIMEOUT_MS = Number.isFinite(Number(process.env.MCP_WEBVIEW_QUEUE_TIMEOUT_MS))
+  ? Math.max(1000, Number(process.env.MCP_WEBVIEW_QUEUE_TIMEOUT_MS))
+  : 20000;
+
+async function waitForQueueSlot(previous: Promise<void>): Promise<void> {
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+  try {
+    await Promise.race([
+      previous,
+      new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          reject(new Error(
+            `ui_webview queue wait timeout after ${WEBVIEW_QUEUE_TIMEOUT_MS}ms. `
+            + 'Possible lock contention or reentrant call.'
+          ));
+        }, WEBVIEW_QUEUE_TIMEOUT_MS);
+      })
+    ]);
+  } finally {
+    if (timeoutHandle) {
+      clearTimeout(timeoutHandle);
+    }
+  }
+}
+
+async function runWebviewExclusively<T>(operation: () => Promise<T>): Promise<T> {
+  if (webviewExecutionContext.getStore() === true) {
+    throw new Error(
+      'Reentrant ui_webview call detected (nested executeWebview while lock is held). '
+      + 'This would deadlock and has been blocked by guard.'
+    );
+  }
+
+  const previous = webviewExecutionQueue;
+  let releaseQueue: (() => void) = () => undefined;
+  const current = new Promise<void>((resolve) => {
+    releaseQueue = resolve;
+  });
+
+  webviewExecutionQueue = previous.then(() => current, () => current);
+
+  const startedAt = Date.now();
+  try {
+    await waitForQueueSlot(previous);
+    const waitedMs = Date.now() - startedAt;
+    if (waitedMs > 1000) {
+      console.error(`[WARN][WEBVIEW-LOCK] ui_webview waited ${waitedMs}ms for queue slot.`);
+    }
+
+    return await webviewExecutionContext.run(true, operation);
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    console.error(`[ERROR][WEBVIEW-LOCK] ${err.message || 'ui_webview lock error'}`);
+    throw error;
+  } finally {
+    releaseQueue();
+  }
+}
 
 export const webviewTool = {
   name: 'ui_webview',
@@ -68,10 +131,11 @@ export interface WebviewArgs {
 }
 
 export async function executeWebview(args: WebviewArgs): Promise<object> {
-  const bridge = getChromeDevToolsBridge();
-  
-  try {
-    switch (args.command) {
+  return runWebviewExclusively(async () => {
+    const bridge = getChromeDevToolsBridge();
+
+    try {
+      switch (args.command) {
       case 'list': {
         const webviews = await bridge.listWebViews();
         
@@ -111,17 +175,20 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
         const connected = await bridge.connect(target);
         
         if (!connected) {
+          const reason = bridge.getLastConnectError();
           return {
             success: false,
-            error: 'Failed to connect to WebView'
+            error: reason
+              ? `Failed to connect to WebView. Reason: ${reason}`
+              : 'Failed to connect to WebView. Reason unavailable.',
+            details: {
+              packageName: target.packageName,
+              socketName: target.socketName,
+              hint: 'Ensure WebView screen is visible and app enables WebView debugging (WebView.setWebContentsDebuggingEnabled(true)).'
+            }
           };
         }
         
-        try {
-          await PlaywrightController.getInstance().ensureInjected();
-        } catch {
-        }
-
         return {
           success: true,
           message: `Connected to WebView: ${target.packageName}`,
@@ -317,17 +384,18 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
         };
       }
       
-      default:
-        return {
-          success: false,
-          error: `Unknown command: ${args.command}`
-        };
+        default:
+          return {
+            success: false,
+            error: `Unknown command: ${args.command}`
+          };
+      }
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      return {
+        success: false,
+        error: err.message || 'WebView operation failed'
+      };
     }
-  } catch (error: unknown) {
-    const err = error as { message?: string };
-    return {
-      success: false,
-      error: err.message || 'WebView operation failed'
-    };
-  }
+  });
 }

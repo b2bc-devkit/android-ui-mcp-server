@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Col,
+  Collapse,
   ConfigProvider,
   Divider,
   Input,
@@ -19,10 +20,18 @@ import {
   Tag,
   Typography
 } from 'antd';
+import {
+  CheckCircleFilled,
+  PushpinFilled,
+  PushpinOutlined,
+  SyncOutlined,
+  WifiOutlined
+} from '@ant-design/icons';
 import type { ThemeConfig } from 'antd';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
 import { io, Socket } from 'socket.io-client';
+import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 
 const SETUP_PHASES = [
@@ -46,6 +55,7 @@ type SetupStatusLevel = 'info' | 'warn' | 'error';
 type TransportChoice = 'usb' | 'wifi' | null;
 type PairingMethodChoice = 'qr' | 'manual' | 'skip' | null;
 type ThemeMode = 'light' | 'dark';
+type PinLabelKey = 'pin' | 'unpin';
 
 const CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS = 2000;
 const CONNECT_LOOKUP_INFO_FADE_OUT_MS = 320;
@@ -67,6 +77,32 @@ type Snapshot = {
   transport: TransportChoice;
   pairingMethod: PairingMethodChoice;
   suggestedConnectAddress?: string;
+  activeSessions: Array<{
+    id: string;
+    transport: 'usb' | 'wifi';
+    state: 'connected' | 'pending';
+    source?: 'wizard' | 'detected';
+    label: string;
+    serial?: string;
+    endpoint?: string;
+    online?: boolean;
+  }>;
+  activeTools: Array<{
+    name: string;
+    description: string;
+    activeInvocations: number;
+    inUse: boolean;
+    lastStartedAt?: number;
+    lastFinishedAt?: number;
+  }>;
+  aiAgents: Array<{
+    id: string;
+    label: string;
+    activeInvocations: number;
+    activeTools: string[];
+    inUse: boolean;
+    lastSeenAt: number;
+  }>;
 };
 
 type BootstrapPayload = {
@@ -85,12 +121,24 @@ const EMPTY_SNAPSHOT: Snapshot = {
   statusLevel: 'info',
   statusMessage: 'Inicjalizacja...',
   elapsedMs: 0,
-  timeoutMs: 180000,
+  timeoutMs: 0,
   logs: ['[INFO] Oczekiwanie na status...'],
   highlightConnectManual: false,
   transport: null,
-  pairingMethod: null
+  pairingMethod: null,
+  activeSessions: [],
+  activeTools: [],
+  aiAgents: []
 };
+
+const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
+  ...EMPTY_SNAPSHOT,
+  ...value,
+  logs: Array.isArray(value?.logs) ? value!.logs.slice(-1000) : [...EMPTY_SNAPSHOT.logs],
+  activeSessions: Array.isArray(value?.activeSessions) ? [...value!.activeSessions] : [],
+  activeTools: Array.isArray(value?.activeTools) ? [...value!.activeTools] : [],
+  aiAgents: Array.isArray(value?.aiAgents) ? [...value!.aiAgents] : []
+});
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
@@ -106,31 +154,43 @@ export function App() {
   const [adbRuntime, setAdbRuntime] = useState<{ installed: boolean; version?: string; message?: string } | null>(null);
   const [activeLocale, setActiveLocale] = useState('pl');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
-  const [consoleUnlocked, setConsoleUnlocked] = useState(false);
+  const [isTopMetaPinned, setIsTopMetaPinned] = useState(true);
+  const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
   const [connectLookupInfoVisible, setConnectLookupInfoVisible] = useState(false);
   const [connectLookupInfoFadingOut, setConnectLookupInfoFadingOut] = useState(false);
+  const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
+  const [expandedToolKeys, setExpandedToolKeys] = useState<string[]>([]);
+  const [quickConnectIp, setQuickConnectIp] = useState('');
+  const [quickConnectPort, setQuickConnectPort] = useState('');
   const socketRef = useRef<Socket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
   const consoleSimpleBarRef = useRef<SimpleBarCore | null>(null);
   const connectLookupInfoStartRef = useRef<number | null>(null);
   const connectLookupInfoHideTimeoutRef = useRef<number | null>(null);
   const connectLookupInfoFadeTimeoutRef = useRef<number | null>(null);
+  const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
   const isFinished = snapshot.phase === 'finished' || snapshot.phase === 'completed';
-  const isConsoleBlocked = isFinished && !consoleUnlocked;
+  const showServerControls = isFinished && (
+    (snapshot.transport === 'wifi' || snapshot.transport === 'usb')
+  );
 
   const I18N = useMemo(() => ({
     pl: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Język',
       theme: 'Motyw',
+      pin: 'Przypnij',
+      unpin: 'Odepnij',
+      appLogoAlt: 'Logo Android UI MCP Server',
+      qrImageAlt: 'Kod QR parowania ADB WiFi',
       light: 'Jasny',
       dark: 'Ciemny',
       progress: 'Postęp',
       wizard: 'Kreator',
       diagnostics: 'Diagnostyka',
       socket: 'Socket',
-      socketInactiveUsb: 'inactive (USB)',
+      socketInactiveUsb: 'nieaktywny (USB)',
       socketConnecting: 'łączenie',
       socketConnected: 'połączono',
       socketErrorState: 'błąd',
@@ -182,11 +242,33 @@ export function App() {
       connectLookupPending: 'Wyszukiwanie IP i PORT connect...',
       connectLookupFailedManual: 'Nie udało się znaleźć IP i PORT. Wpisz wartości ręcznie.',
       finished: 'Setup zakończony poprawnie. Konsola jest już nieaktywna.',
+      activeSessions: 'Aktywne sesje',
+      noActiveSessions: 'Brak aktywnych sesji.',
+      sessionStateConnected: 'połączono',
+      sessionStatePending: 'oczekiwanie',
+      sessionOnlineYes: 'online',
+      sessionOnlineNo: 'offline',
+      stopServer: 'Zatrzymaj ADB Server',
+      restartServer: 'Uruchom ponownie ADB Server',
+      disconnectSession: 'Disconnect',
+      reconnectSession: 'Reconnect',
+      sessionSourceWizard: 'Kreator',
+      sessionSourceDetected: 'Auto-wykryte',
+      stopServerRequested: 'Wysłano żądanie zatrzymania ADB server.',
+      restartServerRequested: 'Wysłano żądanie restartu ADB server.',
+      disconnectSessionRequested: 'Sesja została rozłączona (oznaczona jako offline).',
+      reconnectSessionRequested: 'Wysłano żądanie ponownego połączenia sesji.',
+      quickReconnectTitle: 'Szybkie połączenie WiFi (IP:PORT)',
+      quickReconnectHint: 'Użyj, gdy telefon zmienił port ADB po WiFi (bez wracania do kreatora).',
+      quickReconnectButton: 'Połącz teraz',
+      quickReconnectRequested: 'Wysłano szybkie połączenie WiFi.',
       browseConsole: 'Przeglądaj konsolę',
       consoleInactive: 'Konsola nieaktywna po zakończeniu setupu',
       consoleReadonly: 'Tryb tylko do odczytu',
       wizardReadonly: 'Informacje',
       wizardOverlayCompleted: 'Zakończono konfigurację',
+      wizardLockedBySessions: 'Kreator zablokowany — rozłącz aktywne sesje',
+      infoNoStatus: 'Brak dodatkowych informacji.',
       autoScroll: 'Auto Scroll',
       on: 'ON',
       off: 'OFF',
@@ -198,6 +280,9 @@ export function App() {
       bootstrapError: 'Błąd bootstrap',
       socketError: 'Błąd socket',
       logSetupStarted: 'Rozpoczęto setup (timeout: {seconds}s).',
+      logSetupStartedNoTimeout: 'Rozpoczęto setup.',
+      logWaitingChoiceNoTimeout: 'Czekam na wybór transportu (USB/WiFi).',
+      logManualPairingIncomplete: 'Niekompletne dane ręcznego parowania.',
       logInitializingSetup: 'Inicjalizacja setupu WiFi...',
       logWaitingForStatus: 'Oczekiwanie na status...',
       logStartupUiUnavailable: 'UI startowe nie jest dostępne. Przeglądarka może pokazać komunikat fallback z podpowiedzią ręcznego builda.',
@@ -235,9 +320,12 @@ export function App() {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Language',
       theme: 'Theme',
+      pin: 'Pin',
+      unpin: 'Unpin',
+      appLogoAlt: 'Android UI MCP Server logo',
+      qrImageAlt: 'ADB WiFi pairing QR code',
       light: 'Light',
       dark: 'Dark',
-      progress: 'Progress',
       wizard: 'Wizard',
       diagnostics: 'Diagnostics',
       socket: 'Socket',
@@ -265,8 +353,6 @@ export function App() {
       adbMissing: 'ADB missing in system',
       phase: 'Phase',
       time: 'Time',
-      timeout: 'Timeout',
-      lastPoll: 'Last poll',
       chooseTransport: 'Step 1: choose transport',
       usb: 'USB Cable',
       wifi: 'WiFi',
@@ -293,11 +379,27 @@ export function App() {
       connectLookupPending: 'Searching connect IP and PORT...',
       connectLookupFailedManual: 'Could not find IP and PORT automatically. Enter values manually.',
       finished: 'Setup finished successfully. Console is now inactive.',
-      browseConsole: 'Browse console',
-      consoleInactive: 'Console is inactive after setup completion',
-      consoleReadonly: 'Read-only mode',
+      activeSessions: 'Active Sessions',
+      noActiveSessions: 'No active sessions.',
+      sessionStateConnected: 'connected',
+      sessionStatePending: 'pending',
+      sessionOnlineYes: 'online',
+      sessionOnlineNo: 'offline',
+      stopServer: 'Stop ADB Server',
+      restartServer: 'Restart ADB Server',
+      stopServerRequested: 'ADB server stop request sent.',
+      restartServerRequested: 'ADB server restart request sent.',
+      sessionSourceWizard: 'Wizard',
+      sessionSourceDetected: 'Auto-detected',
+      disconnectSessionRequested: 'Session disconnected (marked offline).',
+      reconnectSessionRequested: 'Session reconnect requested.',
+      quickReconnectTitle: 'Quick WiFi connect (IP:PORT)',
+      quickReconnectHint: 'Use this when phone changed ADB WiFi port (without going through wizard again).',
+      quickReconnectButton: 'Connect now',
+      quickReconnectRequested: 'Quick WiFi connect request sent.',
       wizardReadonly: 'Information',
-      wizardOverlayCompleted: 'Configuration completed',
+      wizardLockedBySessions: 'Wizard locked — disconnect active sessions',
+      infoNoStatus: 'No additional information.',
       autoScroll: 'Auto Scroll',
       on: 'ON',
       off: 'OFF',
@@ -309,6 +411,9 @@ export function App() {
       bootstrapError: 'Bootstrap error',
       socketError: 'Socket error',
       logSetupStarted: 'Setup started (timeout: {seconds}s).',
+      logSetupStartedNoTimeout: 'Setup started.',
+      logWaitingChoiceNoTimeout: 'Waiting for transport choice (USB/WiFi).',
+      logManualPairingIncomplete: 'Incomplete manual pairing data.',
       logInitializingSetup: 'Initializing WiFi setup...',
       logWaitingForStatus: 'Waiting for status...',
       logStartupUiUnavailable: 'Startup UI is unavailable. Browser may show fallback message with manual build hint.',
@@ -338,20 +443,23 @@ export function App() {
       logUsbAttemptUsbFailed: 'USB attempt #{attempt}: ADB usb failed: {error}. Click Connect again.',
       logUsbAttemptWaitForDeviceFailed: 'USB attempt #{attempt}: USB wait-for-device failed: {error}. Click Connect again.',
       logUsbAttemptNoDevice: 'USB attempt #{attempt}: ADB did not detect an active USB device after wait-for-device. Click Connect again.',
-      logUsbReady: 'USB connection ready: {device}.',
-      lastPollNever: 'never',
-      secAgo: 's ago'
+      logUsbReady: 'USB connection ready: {device}.'
     },
     de: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Sprache',
       theme: 'Design',
+      pin: 'Anheften',
+      unpin: 'Lösen',
+      appLogoAlt: 'Android UI MCP Server Logo',
+      qrImageAlt: 'ADB WiFi Pairing-QR-Code',
       light: 'Hell',
       dark: 'Dunkel',
       progress: 'Fortschritt',
       wizard: 'Assistent',
       diagnostics: 'Diagnose',
       socket: 'Socket',
+      socketInactiveUsb: 'inaktiv (USB)',
       phase: 'Phase',
       time: 'Zeit',
       timeout: 'Timeout',
@@ -377,6 +485,7 @@ export function App() {
       submitConnect: 'Connect-Werte verwenden',
       connectLookupPending: 'Suche nach Connect-IP und PORT...',
       connectLookupFailedManual: 'IP und PORT konnten nicht automatisch gefunden werden. Bitte manuell eingeben.',
+      activeSessions: 'Aktive Sitzungen',
       wizardReadonly: 'Informationen',
       wizardOverlayCompleted: 'Konfiguration abgeschlossen',
       finished: 'Setup erfolgreich abgeschlossen. Konsole ist jetzt inaktiv.',
@@ -393,19 +502,30 @@ export function App() {
       statusConnectAccepted: 'Verbindungsdaten übernommen. Setup wird abgeschlossen...',
       bootstrapError: 'Bootstrap-Fehler',
       socketError: 'Socket-Fehler',
+      logSetupStartedNoTimeout: 'Setup gestartet.',
+      logWaitingChoiceNoTimeout: 'Warte auf Transportauswahl (USB/WiFi).',
+      logManualPairingIncomplete: 'Unvollständige manuelle Pairing-Daten.',
       lastPollNever: 'nie',
       secAgo: 's her'
+      ,
+      stopServer: 'ADB-Server stoppen',
+      restartServer: 'ADB-Server neu starten'
     },
     fr: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Langue',
       theme: 'Thème',
+      pin: 'Épingler',
+      unpin: 'Désépingler',
+      appLogoAlt: 'Logo Android UI MCP Server',
+      qrImageAlt: 'Code QR d’appairage ADB WiFi',
       light: 'Clair',
       dark: 'Sombre',
       progress: 'Progression',
       wizard: 'Assistant',
       diagnostics: 'Diagnostic',
       socket: 'Socket',
+      socketInactiveUsb: 'inactif (USB)',
       phase: 'Phase',
       time: 'Temps',
       timeout: 'Timeout',
@@ -431,6 +551,7 @@ export function App() {
       submitConnect: 'Utiliser les valeurs connect',
       connectLookupPending: 'Recherche de l\'IP et du PORT connect...',
       connectLookupFailedManual: 'Impossible de trouver automatiquement l\'IP et le PORT. Saisissez-les manuellement.',
+      activeSessions: 'Sessions actives',
       wizardReadonly: 'Informations',
       wizardOverlayCompleted: 'Configuration terminée',
       finished: 'Configuration terminée avec succès. Console inactivée.',
@@ -447,19 +568,30 @@ export function App() {
       statusConnectAccepted: 'Données de connexion acceptées. Finalisation...',
       bootstrapError: 'Erreur bootstrap',
       socketError: 'Erreur socket',
+      logSetupStartedNoTimeout: 'Setup démarré.',
+      logWaitingChoiceNoTimeout: 'En attente du choix du transport (USB/WiFi).',
+      logManualPairingIncomplete: 'Données d’appairage manuel incomplètes.',
       lastPollNever: 'jamais',
       secAgo: 's'
+      ,
+      stopServer: 'Arrêter le serveur ADB',
+      restartServer: 'Redémarrer le serveur ADB'
     },
     es: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Idioma',
       theme: 'Tema',
+      pin: 'Fijar',
+      unpin: 'Desfijar',
+      appLogoAlt: 'Logo de Android UI MCP Server',
+      qrImageAlt: 'Código QR de emparejamiento ADB WiFi',
       light: 'Claro',
       dark: 'Oscuro',
       progress: 'Progreso',
       wizard: 'Asistente',
       diagnostics: 'Diagnóstico',
       socket: 'Socket',
+      socketInactiveUsb: 'inactivo (USB)',
       phase: 'Fase',
       time: 'Tiempo',
       timeout: 'Timeout',
@@ -485,6 +617,7 @@ export function App() {
       submitConnect: 'Usar valores connect',
       connectLookupPending: 'Buscando IP y PORT de connect...',
       connectLookupFailedManual: 'No se pudo encontrar IP y PORT automáticamente. Introdúcelos manualmente.',
+      activeSessions: 'Sesiones activas',
       wizardReadonly: 'Información',
       wizardOverlayCompleted: 'Configuración completada',
       finished: 'Configuración finalizada correctamente. Consola inactiva.',
@@ -501,19 +634,30 @@ export function App() {
       statusConnectAccepted: 'Datos de conexión aceptados. Finalizando setup...',
       bootstrapError: 'Error de bootstrap',
       socketError: 'Error de socket',
+      logSetupStartedNoTimeout: 'Configuración iniciada.',
+      logWaitingChoiceNoTimeout: 'Esperando elección de transporte (USB/WiFi).',
+      logManualPairingIncomplete: 'Datos de emparejamiento manual incompletos.',
       lastPollNever: 'nunca',
       secAgo: 's'
+      ,
+      stopServer: 'Detener servidor ADB',
+      restartServer: 'Reiniciar servidor ADB'
     },
     pt: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Idioma',
       theme: 'Tema',
+      pin: 'Fixar',
+      unpin: 'Desafixar',
+      appLogoAlt: 'Logo do Android UI MCP Server',
+      qrImageAlt: 'Código QR de pareamento ADB WiFi',
       light: 'Claro',
       dark: 'Escuro',
       progress: 'Progresso',
       wizard: 'Assistente',
       diagnostics: 'Diagnóstico',
       socket: 'Socket',
+      socketInactiveUsb: 'inativo (USB)',
       phase: 'Fase',
       time: 'Tempo',
       timeout: 'Timeout',
@@ -539,6 +683,7 @@ export function App() {
       submitConnect: 'Usar valores connect',
       connectLookupPending: 'Buscando IP e PORT de connect...',
       connectLookupFailedManual: 'Não foi possível encontrar IP e PORT automaticamente. Insira manualmente.',
+      activeSessions: 'Sessões ativas',
       wizardReadonly: 'Informações',
       wizardOverlayCompleted: 'Configuração concluída',
       finished: 'Configuração concluída com sucesso. Console inativo.',
@@ -555,19 +700,30 @@ export function App() {
       statusConnectAccepted: 'Dados de conexão aceitos. Finalizando setup...',
       bootstrapError: 'Erro de bootstrap',
       socketError: 'Erro de socket',
+      logSetupStartedNoTimeout: 'Setup iniciado.',
+      logWaitingChoiceNoTimeout: 'Aguardando escolha do transporte (USB/WiFi).',
+      logManualPairingIncomplete: 'Dados manuais de pareamento incompletos.',
       lastPollNever: 'nunca',
       secAgo: 's atrás'
+      ,
+      stopServer: 'Parar servidor ADB',
+      restartServer: 'Reiniciar servidor ADB'
     },
     ru: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'Язык',
       theme: 'Тема',
+      pin: 'Закрепить',
+      unpin: 'Открепить',
+      appLogoAlt: 'Логотип Android UI MCP Server',
+      qrImageAlt: 'QR-код сопряжения ADB WiFi',
       light: 'Светлая',
       dark: 'Тёмная',
       progress: 'Прогресс',
       wizard: 'Мастер',
       diagnostics: 'Диагностика',
       socket: 'Socket',
+      socketInactiveUsb: 'неактивно (USB)',
       phase: 'Фаза',
       time: 'Время',
       timeout: 'Таймаут',
@@ -593,6 +749,7 @@ export function App() {
       submitConnect: 'Использовать connect',
       connectLookupPending: 'Поиск IP и PORT для connect...',
       connectLookupFailedManual: 'Не удалось автоматически найти IP и PORT. Введите их вручную.',
+      activeSessions: 'Активные сессии',
       wizardReadonly: 'Информация',
       wizardOverlayCompleted: 'Конфигурация завершена',
       finished: 'Настройка успешно завершена. Консоль неактивна.',
@@ -609,19 +766,30 @@ export function App() {
       statusConnectAccepted: 'Данные подключения приняты. Завершаю setup...',
       bootstrapError: 'Ошибка bootstrap',
       socketError: 'Ошибка socket',
+      logSetupStartedNoTimeout: 'Настройка запущена.',
+      logWaitingChoiceNoTimeout: 'Ожидание выбора транспорта (USB/WiFi).',
+      logManualPairingIncomplete: 'Неполные данные ручного сопряжения.',
       lastPollNever: 'никогда',
       secAgo: 'с назад'
+      ,
+      stopServer: 'Остановить сервер ADB',
+      restartServer: 'Перезапустить сервер ADB'
     },
     zh: {
       title: 'Android UI MCP Server - Startup Setup',
       language: '语言',
       theme: '主题',
+      pin: '固定',
+      unpin: '取消固定',
+      appLogoAlt: 'Android UI MCP Server 标志',
+      qrImageAlt: 'ADB WiFi 配对二维码',
       light: '浅色',
       dark: '深色',
       progress: '进度',
       wizard: '向导',
       diagnostics: '诊断',
       socket: 'Socket',
+      socketInactiveUsb: '未激活（USB）',
       phase: '阶段',
       time: '时间',
       timeout: '超时',
@@ -647,6 +815,7 @@ export function App() {
       submitConnect: '使用 connect 值',
       connectLookupPending: '正在查找 connect 的 IP 和 PORT...',
       connectLookupFailedManual: '无法自动找到 IP 和 PORT，请手动输入。',
+      activeSessions: '活动会话',
       wizardReadonly: '信息',
       wizardOverlayCompleted: '配置已完成',
       finished: '设置已完成，控制台已停用。',
@@ -663,19 +832,30 @@ export function App() {
       statusConnectAccepted: '已接收连接数据，正在完成 setup...',
       bootstrapError: 'Bootstrap 错误',
       socketError: 'Socket 错误',
+      logSetupStartedNoTimeout: '设置已开始。',
+      logWaitingChoiceNoTimeout: '等待选择传输方式（USB/WiFi）。',
+      logManualPairingIncomplete: '手动配对数据不完整。',
       lastPollNever: '从未',
       secAgo: '秒前'
+      ,
+      stopServer: '停止 ADB 服务器',
+      restartServer: '重启 ADB 服务器'
     },
     ja: {
       title: 'Android UI MCP Server - Startup Setup',
       language: '言語',
       theme: 'テーマ',
+      pin: '固定',
+      unpin: '固定解除',
+      appLogoAlt: 'Android UI MCP Server ロゴ',
+      qrImageAlt: 'ADB WiFi ペアリング QR コード',
       light: 'ライト',
       dark: 'ダーク',
       progress: '進捗',
       wizard: 'ウィザード',
       diagnostics: '診断',
       socket: 'Socket',
+      socketInactiveUsb: '非アクティブ (USB)',
       phase: 'フェーズ',
       time: '時間',
       timeout: 'タイムアウト',
@@ -701,6 +881,7 @@ export function App() {
       submitConnect: 'connect 値を使用',
       connectLookupPending: 'connect の IP と PORT を検索中...',
       connectLookupFailedManual: 'IP と PORT を自動検出できませんでした。手動で入力してください。',
+      activeSessions: 'アクティブ セッション',
       wizardReadonly: '情報',
       wizardOverlayCompleted: '設定が完了しました',
       finished: 'セットアップ完了。コンソールは無効です。',
@@ -717,19 +898,30 @@ export function App() {
       statusConnectAccepted: '接続情報を受信。セットアップを完了しています...',
       bootstrapError: 'Bootstrap エラー',
       socketError: 'Socket エラー',
+      logSetupStartedNoTimeout: 'セットアップを開始しました。',
+      logWaitingChoiceNoTimeout: '接続方式（USB/WiFi）の選択待ちです。',
+      logManualPairingIncomplete: '手動ペアリング情報が不完全です。',
       lastPollNever: 'なし',
       secAgo: '秒前'
+      ,
+      stopServer: 'ADB サーバーを停止',
+      restartServer: 'ADB サーバーを再起動'
     },
     ko: {
       title: 'Android UI MCP Server - Startup Setup',
       language: '언어',
       theme: '테마',
+      pin: '고정',
+      unpin: '고정 해제',
+      appLogoAlt: 'Android UI MCP Server 로고',
+      qrImageAlt: 'ADB WiFi 페어링 QR 코드',
       light: '라이트',
       dark: '다크',
       progress: '진행률',
       wizard: '마법사',
       diagnostics: '진단',
       socket: 'Socket',
+      socketInactiveUsb: '비활성 (USB)',
       phase: '단계',
       time: '시간',
       timeout: '타임아웃',
@@ -755,6 +947,7 @@ export function App() {
       submitConnect: 'connect 값 사용',
       connectLookupPending: 'connect IP와 PORT를 찾는 중...',
       connectLookupFailedManual: 'IP와 PORT를 자동으로 찾지 못했습니다. 수동으로 입력하세요.',
+      activeSessions: '활성 세션',
       wizardReadonly: '정보',
       wizardOverlayCompleted: '구성이 완료되었습니다',
       finished: '설정이 완료되었습니다. 콘솔은 비활성화되었습니다.',
@@ -771,19 +964,30 @@ export function App() {
       statusConnectAccepted: '연결 데이터 적용됨. 설정을 마무리 중...',
       bootstrapError: 'Bootstrap 오류',
       socketError: 'Socket 오류',
+      logSetupStartedNoTimeout: '설정을 시작했습니다.',
+      logWaitingChoiceNoTimeout: '전송 방식(USB/WiFi) 선택 대기 중입니다.',
+      logManualPairingIncomplete: '수동 페어링 데이터가 불완전합니다.',
       lastPollNever: '없음',
       secAgo: '초 전'
+      ,
+      stopServer: 'ADB 서버 중지',
+      restartServer: 'ADB 서버 다시 시작'
     },
     ar: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'اللغة',
       theme: 'المظهر',
+      pin: 'تثبيت',
+      unpin: 'إلغاء التثبيت',
+      appLogoAlt: 'شعار Android UI MCP Server',
+      qrImageAlt: 'رمز QR لاقتران ADB WiFi',
       light: 'فاتح',
       dark: 'داكن',
       progress: 'التقدم',
       wizard: 'المعالج',
       diagnostics: 'التشخيص',
       socket: 'Socket',
+      socketInactiveUsb: 'غير نشط (USB)',
       phase: 'المرحلة',
       time: 'الوقت',
       timeout: 'المهلة',
@@ -809,6 +1013,7 @@ export function App() {
       submitConnect: 'استخدم قيم connect',
       connectLookupPending: 'جارٍ البحث عن IP وPORT للاتصال...',
       connectLookupFailedManual: 'تعذر العثور على IP وPORT تلقائياً. أدخلهما يدوياً.',
+      activeSessions: 'الجلسات النشطة',
       wizardReadonly: 'معلومات',
       wizardOverlayCompleted: 'اكتملت التهيئة',
       finished: 'اكتمل الإعداد بنجاح. تم تعطيل وحدة التحكم.',
@@ -825,19 +1030,30 @@ export function App() {
       statusConnectAccepted: 'تم قبول بيانات الاتصال. جاري إنهاء الإعداد...',
       bootstrapError: 'خطأ Bootstrap',
       socketError: 'خطأ Socket',
+      logSetupStartedNoTimeout: 'تم بدء الإعداد.',
+      logWaitingChoiceNoTimeout: 'بانتظار اختيار وسيلة الاتصال (USB/WiFi).',
+      logManualPairingIncomplete: 'بيانات الاقتران اليدوي غير مكتملة.',
       lastPollNever: 'أبداً',
       secAgo: 'ث منذ'
+      ,
+      stopServer: 'إيقاف خادم ADB',
+      restartServer: 'إعادة تشغيل خادم ADB'
     },
     hi: {
       title: 'Android UI MCP Server - Startup Setup',
       language: 'भाषा',
       theme: 'थीम',
+      pin: 'पिन करें',
+      unpin: 'अनपिन करें',
+      appLogoAlt: 'Android UI MCP Server लोगो',
+      qrImageAlt: 'ADB WiFi पेयरिंग QR कोड',
       light: 'लाइट',
       dark: 'डार्क',
       progress: 'प्रगति',
       wizard: 'विज़ार्ड',
       diagnostics: 'डायग्नोस्टिक्स',
       socket: 'Socket',
+      socketInactiveUsb: 'निष्क्रिय (USB)',
       phase: 'चरण',
       time: 'समय',
       timeout: 'टाइमआउट',
@@ -863,6 +1079,7 @@ export function App() {
       submitConnect: 'connect वैल्यू उपयोग करें',
       connectLookupPending: 'connect का IP और PORT खोजा जा रहा है...',
       connectLookupFailedManual: 'IP और PORT अपने आप नहीं मिले। कृपया मैन्युअली दर्ज करें।',
+      activeSessions: 'सक्रिय सत्र',
       wizardReadonly: 'जानकारी',
       wizardOverlayCompleted: 'कॉन्फ़िगरेशन पूरा हुआ',
       finished: 'सेटअप सफलतापूर्वक पूरा हुआ। कंसोल निष्क्रिय है।',
@@ -879,8 +1096,14 @@ export function App() {
       statusConnectAccepted: 'कनेक्शन डेटा स्वीकार। सेटअप पूरा किया जा रहा है...',
       bootstrapError: 'Bootstrap त्रुटि',
       socketError: 'Socket त्रुटि',
+      logSetupStartedNoTimeout: 'सेटअप शुरू हो गया है।',
+      logWaitingChoiceNoTimeout: 'ट्रांसपोर्ट चयन (USB/WiFi) की प्रतीक्षा है।',
+      logManualPairingIncomplete: 'मैनुअल पेयरिंग डेटा अधूरा है।',
       lastPollNever: 'कभी नहीं',
       secAgo: 'सेकंड पहले'
+      ,
+      stopServer: 'ADB सर्वर रोकें',
+      restartServer: 'ADB सर्वर पुनः चालू करें'
     }
   }), []);
 
@@ -930,6 +1153,43 @@ export function App() {
     return template.replace(/\{(\w+)\}/g, (_match, key) => String(params[key] ?? ''));
   };
 
+  const sessionActionLabels = useMemo(() => ({
+    pl: { disconnect: 'Rozłącz', reconnect: 'Połącz ponownie' },
+    en: { disconnect: 'Disconnect', reconnect: 'Reconnect' },
+    de: { disconnect: 'Trennen', reconnect: 'Neu verbinden' },
+    fr: { disconnect: 'Déconnecter', reconnect: 'Reconnecter' },
+    es: { disconnect: 'Desconectar', reconnect: 'Reconectar' },
+    pt: { disconnect: 'Desconectar', reconnect: 'Reconectar' },
+    ru: { disconnect: 'Отключить', reconnect: 'Подключить снова' },
+    zh: { disconnect: '断开连接', reconnect: '重新连接' },
+    ja: { disconnect: '切断', reconnect: '再接続' },
+    ko: { disconnect: '연결 해제', reconnect: '다시 연결' },
+    ar: { disconnect: 'قطع الاتصال', reconnect: 'إعادة الاتصال' },
+    hi: { disconnect: 'डिस्कनेक्ट', reconnect: 'रीकनेक्ट' }
+  }), []);
+
+  const actionLabels = sessionActionLabels[activeLocale as keyof typeof sessionActionLabels] || sessionActionLabels.en;
+
+  const runtimeLabels = useMemo(() => ({
+    pl: { aiAgents: 'Agenci AI', tools: 'Narzędzia', inUse: 'W użyciu', idle: 'Bezczynne', noAgents: 'Brak aktywnych agentów AI.', noTools: 'Brak narzędzi do wyświetlenia.', noDescription: 'Brak opisu.' },
+    en: { aiAgents: 'AI Agents', tools: 'Tools', inUse: 'In use', idle: 'Idle', noAgents: 'No active AI agents.', noTools: 'No tools to display.', noDescription: 'No description available.' },
+    de: { aiAgents: 'KI-Agenten', tools: 'Werkzeuge', inUse: 'In Verwendung', idle: 'Inaktiv', noAgents: 'Keine aktiven KI-Agenten.', noTools: 'Keine Werkzeuge zum Anzeigen.', noDescription: 'Keine Beschreibung verfügbar.' },
+    fr: { aiAgents: 'Agents IA', tools: 'Outils', inUse: 'En cours d’utilisation', idle: 'Inactif', noAgents: 'Aucun agent IA actif.', noTools: 'Aucun outil à afficher.', noDescription: 'Aucune description disponible.' },
+    es: { aiAgents: 'Agentes de IA', tools: 'Herramientas', inUse: 'En uso', idle: 'Inactivo', noAgents: 'No hay agentes de IA activos.', noTools: 'No hay herramientas para mostrar.', noDescription: 'No hay descripción disponible.' },
+    pt: { aiAgents: 'Agentes de IA', tools: 'Ferramentas', inUse: 'Em uso', idle: 'Inativo', noAgents: 'Nenhum agente de IA ativo.', noTools: 'Nenhuma ferramenta para exibir.', noDescription: 'Sem descrição disponível.' },
+    ru: { aiAgents: 'AI-агенты', tools: 'Инструменты', inUse: 'Используется', idle: 'Неактивно', noAgents: 'Нет активных AI-агентов.', noTools: 'Нет инструментов для отображения.', noDescription: 'Описание отсутствует.' },
+    zh: { aiAgents: 'AI 代理', tools: '工具', inUse: '使用中', idle: '空闲', noAgents: '没有活动的 AI 代理。', noTools: '没有可显示的工具。', noDescription: '暂无描述。' },
+    ja: { aiAgents: 'AI エージェント', tools: 'ツール', inUse: '使用中', idle: '待機中', noAgents: 'アクティブな AI エージェントはありません。', noTools: '表示するツールがありません。', noDescription: '説明はありません。' },
+    ko: { aiAgents: 'AI 에이전트', tools: '도구', inUse: '사용 중', idle: '유휴', noAgents: '활성 AI 에이전트가 없습니다.', noTools: '표시할 도구가 없습니다.', noDescription: '설명이 없습니다.' },
+    ar: { aiAgents: 'وكلاء الذكاء الاصطناعي', tools: 'الأدوات', inUse: 'قيد الاستخدام', idle: 'خامل', noAgents: 'لا توجد وكلاء ذكاء اصطناعي نشطون.', noTools: 'لا توجد أدوات للعرض.', noDescription: 'لا يوجد وصف.' },
+    hi: { aiAgents: 'AI एजेंट', tools: 'उपकरण', inUse: 'उपयोग में', idle: 'निष्क्रिय', noAgents: 'कोई सक्रिय AI एजेंट नहीं है।', noTools: 'दिखाने के लिए कोई उपकरण नहीं।', noDescription: 'विवरण उपलब्ध नहीं है।' }
+  }), []);
+
+  const trRuntime = (key: keyof (typeof runtimeLabels)['en']) => {
+    const bundle = runtimeLabels[activeLocale as keyof typeof runtimeLabels] || runtimeLabels.en;
+    return bundle[key] || runtimeLabels.en[key] || key;
+  };
+
   const isNativeLogMessage = (level: string, message: string) => {
     if (level === 'TERMINAL') return true;
     return /(^|\s)(mdns|daemon|device\s+offline|emulator|list of devices attached|performing streamed install|success\b|failure\b)/i.test(message);
@@ -949,6 +1209,18 @@ export function App() {
     const setupStartedMatch = trimmed.match(/^(?:Rozpoczęto setup|Setup started) \(timeout:\s*(\d+)s\)\.$/i);
     if (setupStartedMatch) {
       return formatTemplate(t('logSetupStarted'), { seconds: setupStartedMatch[1] });
+    }
+
+    if (/^Rozpoczęto setup\.$/i.test(trimmed) || /^Setup started\.$/i.test(trimmed)) {
+      return t('logSetupStartedNoTimeout');
+    }
+
+    if (/^Czekam na wybór transportu \(USB\/WiFi\)\.$/i.test(trimmed) || /^Waiting for transport choice \(USB\/WiFi\)\.$/i.test(trimmed)) {
+      return t('logWaitingChoiceNoTimeout');
+    }
+
+    if (/^Niekompletne dane ręcznego parowania\.$/i.test(trimmed) || /^Incomplete manual pairing data\.$/i.test(trimmed)) {
+      return t('logManualPairingIncomplete');
     }
 
     if (/^Inicjalizacja setupu WiFi\.\.\.$/i.test(trimmed) || /^Initializing WiFi setup\.\.\.$/i.test(trimmed)) {
@@ -1127,7 +1399,6 @@ export function App() {
   }, [themeMode]);
 
   const elapsedSec = Math.max(0, Math.round(snapshot.elapsedMs / 1000));
-  const timeoutSec = Math.max(0, Math.round(snapshot.timeoutMs / 1000));
 
   useEffect(() => {
     setActiveLocale(detectLocale());
@@ -1140,37 +1411,68 @@ export function App() {
   }, [themeMode]);
 
   useEffect(() => {
-    document.title = t('title');
-  }, [activeLocale]);
+    const root = document.documentElement;
+    const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;
 
-  useEffect(() => {
-    const loadBootstrap = async () => {
-      try {
-        const response = await fetch('/bootstrap', { cache: 'no-store' });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const payload = (await response.json()) as BootstrapPayload;
-        setQrImage(payload.qrImageDataUrl);
-        setServiceName(payload.serviceName);
-        setAdbRuntime(payload.adb || null);
-        setSnapshot(payload.diagnostics || EMPTY_SNAPSHOT);
-      } catch (error) {
-        setManualStatus(`${t('bootstrapError')}: ${String(error)}`);
+    const updateStickyHeight = () => {
+      if (!topMetaElement) {
+        root.style.setProperty('--top-meta-sticky-height', '0px');
+        return;
       }
+
+      const height = Math.ceil(topMetaElement.getBoundingClientRect().height);
+      root.style.setProperty('--top-meta-sticky-height', `${isTopMetaPinned ? height : 0}px`);
     };
 
-    loadBootstrap();
-  }, []);
+    updateStickyHeight();
+    window.addEventListener('resize', updateStickyHeight);
 
-  useEffect(() => {
-    if (isFinished) {
-      socketRef.current?.disconnect();
-      socketRef.current = null;
-      setSocketState('inactive');
-      return;
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && topMetaElement) {
+      resizeObserver = new ResizeObserver(updateStickyHeight);
+      resizeObserver.observe(topMetaElement);
     }
 
+    return () => {
+      window.removeEventListener('resize', updateStickyHeight);
+      resizeObserver?.disconnect();
+    };
+  }, [activeLocale, themeMode, showServerControls, isTopMetaPinned]);
+
+  useEffect(() => {
+    document.title = t('title');
+  }, []);
+
+  const { data: bootstrapData, error: bootstrapError } = useQuery({
+    queryKey: ['startup-bootstrap'],
+    queryFn: async () => {
+      const response = await fetch('/bootstrap', { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return (await response.json()) as BootstrapPayload;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    refetchOnWindowFocus: false
+  });
+
+  useEffect(() => {
+    if (!bootstrapData) return;
+    setQrImage(bootstrapData.qrImageDataUrl);
+    setServiceName(bootstrapData.serviceName);
+    setAdbRuntime(bootstrapData.adb || null);
+    setSnapshot(normalizeSnapshot(bootstrapData.diagnostics));
+  }, [bootstrapData]);
+
+  useEffect(() => {
+    if (!bootstrapError) return;
+    const message = bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
+    setManualStatus(`${t('bootstrapError')}: ${message}`);
+  }, [bootstrapError]);
+
+  useEffect(() => {
     const socket: Socket = io({ path: '/socket.io', transports: ['websocket'], reconnection: false });
     socketRef.current = socket;
 
@@ -1184,19 +1486,17 @@ export function App() {
         return;
       }
       setSocketState('error');
-      if (!isFinished) {
-        setManualStatus(`${t('socketError')}: ${error.message}`);
-      }
+      setManualStatus(`${t('socketError')}: ${error.message}`);
     });
 
     socket.on('disconnect', () => {
-      if (transportRef.current === 'usb' || isFinished) {
+      if (transportRef.current === 'usb') {
         setSocketState('inactive');
       }
     });
 
     socket.on('diagnostic-snapshot', (next: Snapshot) => {
-      setSnapshot(next);
+      setSnapshot(normalizeSnapshot(next));
     });
 
     socket.on('diagnostic-log', (payload: { line?: string }) => {
@@ -1210,21 +1510,100 @@ export function App() {
     return () => {
       socket.disconnect();
     };
-  }, [isFinished]);
+  }, []);
+
+  const { data: pingSnapshot } = useQuery({
+    queryKey: ['startup-status-ping'],
+    queryFn: async () => {
+      const response = await fetch('/status', { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return (await response.json()) as Snapshot;
+    },
+    refetchInterval: 2000,
+    refetchIntervalInBackground: true,
+    retry: 1
+  });
 
   useEffect(() => {
-    if (snapshot.suggestedConnectAddress && (!connectIp || !connectPort)) {
-      const [ip, port] = snapshot.suggestedConnectAddress.split(':');
-      if (ip && !connectIp) setConnectIp(ip);
-      if (port && !connectPort) setConnectPort(port);
-    }
-  }, [snapshot.suggestedConnectAddress, connectIp, connectPort]);
+    if (!pingSnapshot) return;
+
+    setSnapshot((prev) => {
+      const mergedLogs = pingSnapshot.logs?.length ? pingSnapshot.logs : prev.logs;
+      return normalizeSnapshot({
+        ...prev,
+        ...pingSnapshot,
+        logs: mergedLogs.slice(-1000)
+      });
+    });
+  }, [pingSnapshot]);
 
   useEffect(() => {
-    if (!isFinished) {
-      setConsoleUnlocked(false);
+    const suggestedAddress = snapshot.suggestedConnectAddress?.trim();
+    if (!suggestedAddress) return;
+
+    const [ip, port] = suggestedAddress.split(':');
+    if (ip) {
+      setConnectIp((prev) => prev || ip);
     }
-  }, [isFinished]);
+    if (port) {
+      setConnectPort((prev) => prev || port);
+    }
+  }, [snapshot.suggestedConnectAddress]);
+
+  useEffect(() => {
+    if (snapshot.transport !== 'wifi') return;
+    if (snapshot.phase !== 'waiting-connect-endpoint') return;
+
+    const suggestedAddress = snapshot.suggestedConnectAddress?.trim();
+    if (!suggestedAddress || !suggestedAddress.includes(':')) return;
+
+    const [ip, port] = suggestedAddress.split(':');
+    if (!ip || !port) return;
+
+    const endpointKey = `${ip}:${port}`;
+    if (autoSubmittedConnectEndpointRef.current === endpointKey) return;
+
+    autoSubmittedConnectEndpointRef.current = endpointKey;
+
+    setConnectIp((prev) => prev || ip);
+    setConnectPort((prev) => prev || port);
+
+    void (async () => {
+      try {
+        const response = await fetch('/wizard/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ connectIp: ip, connectPort: port })
+        });
+
+        const data = (await response.json()) as { success?: boolean; error?: string };
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `Request failed: ${response.status}`);
+        }
+
+        setManualStatus(t('statusConnectAccepted'));
+      } catch (error) {
+        autoSubmittedConnectEndpointRef.current = null;
+        setManualStatus(String(error));
+      }
+    })();
+  }, [snapshot.transport, snapshot.phase, snapshot.suggestedConnectAddress, t]);
+
+  useEffect(() => {
+    const firstWifiSession = snapshot.activeSessions.find((session) => session.transport === 'wifi');
+    const endpoint = firstWifiSession?.endpoint || firstWifiSession?.serial;
+    if (!endpoint || !endpoint.includes(':')) return;
+
+    const [ip, port] = endpoint.split(':');
+    if (ip) {
+      setQuickConnectIp((prev) => prev || ip);
+    }
+    if (port) {
+      setQuickConnectPort((prev) => prev || port);
+    }
+  }, [snapshot.activeSessions]);
 
   useEffect(() => {
     transportRef.current = snapshot.transport;
@@ -1235,7 +1614,7 @@ export function App() {
       return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 100 : 50;
     }
 
-    if (snapshot.transport !== 'wifi') return 10;
+    if (snapshot.transport !== 'wifi') return 0;
 
     if (!snapshot.pairingMethod) return 30;
 
@@ -1299,7 +1678,38 @@ export function App() {
     });
   }, [snapshot.logs, activeLocale]);
 
-  const postJson = async (url: string, payload: unknown) => {
+  const toolCollapseItems = useMemo(() => (
+    snapshot.activeTools.map((tool) => ({
+      key: tool.name,
+      label: (
+        <Space size={8} wrap>
+          <Typography.Text code>{tool.name}</Typography.Text>
+          <Tag color={tool.inUse ? 'green' : 'default'}>{tool.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
+          {tool.activeInvocations > 0 && <Tag color="blue">x{tool.activeInvocations}</Tag>}
+        </Space>
+      ),
+      children: (
+        <Typography.Paragraph style={{ marginBottom: 0 }}>
+          {tool.description || trRuntime('noDescription')}
+        </Typography.Paragraph>
+      )
+    }))
+  ), [snapshot.activeTools, activeLocale]);
+
+  const activeToolKeys = useMemo(
+    () => snapshot.activeTools.filter((tool) => tool.inUse).map((tool) => tool.name),
+    [snapshot.activeTools]
+  );
+
+  const toolCollapseActiveKeys = useMemo(() => (
+    Array.from(new Set([...expandedToolKeys, ...activeToolKeys]))
+  ), [expandedToolKeys, activeToolKeys]);
+
+  useEffect(() => {
+    setExpandedToolKeys((prev) => prev.filter((key) => snapshot.activeTools.some((tool) => tool.name === key)));
+  }, [snapshot.activeTools]);
+
+  const postJson = async <T = { success?: boolean; error?: string }>(url: string, payload: unknown): Promise<T> => {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1309,6 +1719,7 @@ export function App() {
     if (!response.ok || !data.success) {
       throw new Error(data.error || `Request failed: ${response.status}`);
     }
+    return data as T;
   };
 
   const onSelectTransport = async (transport: 'usb' | 'wifi') => {
@@ -1363,6 +1774,82 @@ export function App() {
       setManualStatus(t('logUsbConnectRequested'));
     } catch (error) {
       setManualStatus(String(error));
+    }
+  };
+
+  const onStopServer = async () => {
+    try {
+      await postJson('/control/stop', {});
+      setManualStatus(t('stopServerRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  const onRestartServer = async () => {
+    try {
+      await postJson('/control/restart', {});
+      setManualStatus(t('restartServerRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  const onDisconnectSession = async (sessionId: string) => {
+    const actionKey = `disconnect:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/disconnect', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) => (
+          session.id === sessionId
+            ? { ...session, state: 'pending', online: false }
+            : session
+        ))
+      }));
+      setManualStatus(t('disconnectSessionRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  const onReconnectSession = async (sessionId: string) => {
+    const actionKey = `reconnect:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/reconnect', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) => (
+          session.id === sessionId
+            ? { ...session, state: 'connected', online: true }
+            : session
+        ))
+      }));
+      setManualStatus(t('reconnectSessionRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  const onQuickReconnectEndpoint = async () => {
+    const actionKey = 'quick-reconnect-endpoint';
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/reconnect-endpoint', {
+        connectIp: quickConnectIp,
+        connectPort: quickConnectPort
+      });
+      setManualStatus(t('quickReconnectRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
     }
   };
 
@@ -1448,8 +1935,8 @@ export function App() {
     : `${t('adbVersion')}: ${adbRuntime?.message || t('adbMissing')}`;
 
   const adbWidgetText = adbRuntime?.installed
-    ? (adbVersionShort ? `${t('adbVersion')} ${adbVersionShort}` : t('adbVersion'))
-    : `${t('adbVersion')}: ${t('adbMissing')}`;
+    ? `${t('adbVersion')}: ${adbRuntime?.version || (adbVersionShort ? `ADB server protocol version: ${adbVersionShort}` : 'ok')}`
+    : `${t('adbVersion')}: ${adbRuntime?.message || t('adbMissing')}`;
 
   const usbAttemptNumber = useMemo(() => {
     const fromStatus = snapshot.statusMessage.match(/(?:Próba USB|USB attempt) #(\d+)/i);
@@ -1550,79 +2037,223 @@ export function App() {
   }, [showConnectDiscoveryLoading, connectLookupInfoVisible, connectLookupInfoFadingOut]);
 
   const showConnectDiscoveryWarning = connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
+  const wizardLocked = snapshot.activeSessions.some(
+    (session) => session.online !== false && session.source !== 'wizard'
+  );
+  const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
+  const diagnosticsPinLabel = t((isDiagnosticsPinned ? 'unpin' : 'pin') as PinLabelKey);
 
   return (
     <ConfigProvider theme={antdTheme}>
       <div className="page">
         <Card className="main-card" variant="borderless">
-          <Row justify="center" align="middle" gutter={[16, 12]}>
-            <Col span={24}>
-              <Space className="header-title-wrap" align="center" size={10}>
-                <img className="header-logo" src={appLogo} alt="Android UI MCP Server" />
-                <Typography.Title level={2} className="title header-title-centered">
-                  {t('title')}
-                </Typography.Title>
-              </Space>
-            </Col>
-            <Col span={24}>
-              <div className="header-controls-row">
-              <Space wrap size={20}>
-                <Space size={10} className="top-control top-control-adb">
-                  <span
-                    className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
-                    title={adbWidgetTitle}
+          <Card
+            className={`section-card top-meta-card ${isTopMetaPinned ? 'is-sticky' : ''}`}
+            variant="borderless"
+          >
+            <Row justify="center" align="middle" gutter={[16, 12]}>
+              <Col span={24}>
+                <div className="header-title-block">
+                  <Space className="header-title-wrap" align="center" size={10}>
+                    <img className="header-logo" src={appLogo} alt={t('appLogoAlt')} />
+                    <Typography.Title level={2} className="title header-title-centered">
+                      {t('title')}
+                    </Typography.Title>
+                  </Space>
+                </div>
+              </Col>
+              <Col span={24}>
+                <div className="header-controls-row">
+                <Space wrap size={20}>
+                  <Space size={10} className="top-control top-control-adb">
+                    <span
+                      className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
+                      title={adbWidgetTitle}
+                    >
+                      {adbWidgetText}
+                    </span>
+                    {showServerControls && (
+                      <>
+                        <Divider type="vertical" className="header-separator" />
+                        <Space className="header-server-controls" size={8}>
+                          <Button className="adb-server-btn adb-stop-btn" danger onClick={onStopServer}>{t('stopServer')}</Button>
+                          <Button className="adb-server-btn adb-restart-btn" type="primary" onClick={onRestartServer}>{t('restartServer')}</Button>
+                        </Space>
+                      </>
+                    )}
+                  </Space>
+
+                  <Divider type="vertical" className="header-separator" />
+
+                  <Space size={10} className="top-control top-control-language">
+                    <Typography.Text type="secondary">{t('language')}</Typography.Text>
+                    <Select
+                      value={activeLocale}
+                      onChange={setActiveLocale}
+                      options={localeOptions}
+                      style={{ minWidth: 170 }}
+                      showSearch
+                      optionFilterProp="label"
+                    />
+                  </Space>
+
+                  <Divider type="vertical" className="header-separator" />
+
+                  <Space size={10} className="top-control top-control-theme">
+                    <Typography.Text type="secondary">{t('theme')}</Typography.Text>
+                    <Select
+                      value={themeMode}
+                      onChange={(value) => setThemeMode(value as ThemeMode)}
+                      options={[
+                        { value: 'light', label: t('light') },
+                        { value: 'dark', label: t('dark') }
+                      ]}
+                      style={{ minWidth: 120 }}
+                    />
+                  </Space>
+
+                  <Divider type="vertical" className="header-separator" />
+
+                  <Button
+                    className={`pin-toggle-btn ${isTopMetaPinned ? 'is-pinned' : ''}`}
+                    type="default"
+                    icon={isTopMetaPinned ? <PushpinFilled /> : <PushpinOutlined />}
+                    onClick={() => setIsTopMetaPinned((prev) => !prev)}
+                    aria-label={topMetaPinLabel}
+                    title={topMetaPinLabel}
                   >
-                    {adbWidgetText}
-                  </span>
+                    {topMetaPinLabel}
+                  </Button>
                 </Space>
-
-                <Divider type="vertical" className="header-separator" />
-
-                <Space size={10} className="top-control top-control-language">
-                  <Typography.Text type="secondary">{t('language')}</Typography.Text>
-                  <Select
-                    value={activeLocale}
-                    onChange={setActiveLocale}
-                    options={localeOptions}
-                    style={{ minWidth: 170 }}
-                    showSearch
-                    optionFilterProp="label"
-                  />
-                </Space>
-
-                <Divider type="vertical" className="header-separator" />
-
-                <Space size={10} className="top-control top-control-theme">
-                  <Typography.Text type="secondary">{t('theme')}</Typography.Text>
-                  <Select
-                    value={themeMode}
-                    onChange={(value) => setThemeMode(value as ThemeMode)}
-                    options={[
-                      { value: 'light', label: t('light') },
-                      { value: 'dark', label: t('dark') }
-                    ]}
-                    style={{ minWidth: 120 }}
-                  />
-                </Space>
-              </Space>
-              </div>
-            </Col>
-          </Row>
-
-          <Card className="progress-card">
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                <Typography.Text>{t('progress')}</Typography.Text>
-                <Typography.Text strong>{currentStepIndex}/4</Typography.Text>
-              </Space>
-              <Progress percent={progressRatio} showInfo={false} strokeColor="#22c55e" />
-            </Space>
+                </div>
+              </Col>
+            </Row>
           </Card>
 
-          <Row gutter={[20, 20]}>
+          <Row gutter={[16, 0]}>
             <Col xs={24} lg={14}>
-              <Card className="section-card" title={<Space><span aria-hidden>📶</span> {t('wizard')}</Space>}>
-                <div className={isFinished ? 'wizard-readonly-wrap' : ''}>
+              <Card className="section-card stacked-section info-section" title={t('wizardReadonly')}>
+                <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                  {manualStatus && (
+                    <Alert
+                      type={/error|błąd|erro|erreur|fehler|ошиб|错误|エラー|오류|त्रुटि|خطأ/i.test(manualStatus) ? 'error' : 'success'}
+                      message={manualStatus}
+                      showIcon
+                    />
+                  )}
+                  {isFinished
+                    ? <Alert type="success" showIcon message={t('finished')} />
+                    : <Typography.Text type="secondary">{localizedStatusMessage || t('infoNoStatus')}</Typography.Text>}
+                </Space>
+              </Card>
+
+              <Card className="section-card stacked-section" title={t('activeSessions')}>
+                <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                  {snapshot.activeSessions.length === 0 && (
+                    <Typography.Text type="secondary">{t('noActiveSessions')}</Typography.Text>
+                  )}
+                  {snapshot.activeSessions.map((session) => {
+                    const disconnectKey = `disconnect:${session.id}`;
+                    const reconnectKey = `reconnect:${session.id}`;
+                    const isWifi = session.transport === 'wifi';
+                    const sourceLabel = session.source === 'detected'
+                      ? t('sessionSourceDetected')
+                      : session.source === 'wizard'
+                        ? t('sessionSourceWizard')
+                        : null;
+
+                    return (
+                      <Alert
+                        key={session.id}
+                        showIcon
+                        type={session.online === false ? 'error' : (session.state === 'connected' ? 'success' : 'info')}
+                        message={(
+                          <Space size={8} wrap>
+                            <Typography.Text strong>{session.label}</Typography.Text>
+                            <Tag color={isWifi ? 'geekblue' : 'purple'}>{isWifi ? 'WiFi' : 'USB'}</Tag>
+                            {sourceLabel && (
+                              <Tag color={session.source === 'detected' ? 'cyan' : 'gold'}>{sourceLabel}</Tag>
+                            )}
+                          </Space>
+                        )}
+                        description={`${session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending')} • ${session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes')}${session.serial ? ` • ${session.serial}` : ''}${session.endpoint ? ` • ${session.endpoint}` : ''}`}
+                        action={(
+                          <Space>
+                            <Button
+                              size="small"
+                              danger
+                              onClick={() => onDisconnectSession(session.id)}
+                              loading={sessionActionInFlight === disconnectKey}
+                              disabled={!isWifi || sessionActionInFlight !== null}
+                            >
+                              {actionLabels.disconnect}
+                            </Button>
+                            <Button
+                              size="small"
+                              type="primary"
+                              onClick={() => onReconnectSession(session.id)}
+                              loading={sessionActionInFlight === reconnectKey}
+                              disabled={!isWifi || sessionActionInFlight !== null}
+                            >
+                              {actionLabels.reconnect}
+                            </Button>
+                          </Space>
+                        )}
+                      />
+                    );
+                  })}
+
+                  <Divider style={{ margin: '6px 0' }} />
+                  <Typography.Text strong>{t('quickReconnectTitle')}</Typography.Text>
+                  <Typography.Text type="secondary">{t('quickReconnectHint')}</Typography.Text>
+                  <Row gutter={[10, 10]}>
+                    <Col xs={24} md={12}>
+                      <Input
+                        value={quickConnectIp}
+                        onChange={(event) => setQuickConnectIp(event.target.value)}
+                        placeholder={t('connectIpPlaceholder')}
+                      />
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Input
+                        value={quickConnectPort}
+                        onChange={(event) => setQuickConnectPort(event.target.value)}
+                        placeholder={t('connectPortPlaceholder')}
+                      />
+                    </Col>
+                  </Row>
+                  <Button
+                    type="primary"
+                    onClick={onQuickReconnectEndpoint}
+                    loading={sessionActionInFlight === 'quick-reconnect-endpoint'}
+                    disabled={sessionActionInFlight !== null}
+                  >
+                    {t('quickReconnectButton')}
+                  </Button>
+                </Space>
+              </Card>
+
+              <Card
+                className="section-card stacked-section"
+                title={(
+                  <div className="wizard-title-row">
+                    <Space>
+                      <WifiOutlined className="section-title-icon section-title-icon-wizard" />
+                      {t('wizard')}
+                    </Space>
+                    <div className="wizard-progress-wrap">
+                      <Progress
+                        type="circle"
+                        percent={progressRatio}
+                        size={38}
+                        strokeColor="#22c55e"
+                        format={(percent) => `${percent ?? 0}%`}
+                      />
+                    </div>
+                  </div>
+                )}
+              >
+                <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
                   <SimpleBar style={{ maxHeight: '64vh' }} autoHide={false}>
                     <Space direction="vertical" size={20} style={{ width: '100%' }}>
                     <Steps
@@ -1642,6 +2273,7 @@ export function App() {
                         className="choice-group"
                         optionType="button"
                         buttonStyle="solid"
+                        disabled={wizardLocked}
                         value={snapshot.transport}
                         onChange={(event) => onSelectTransport(event.target.value as 'usb' | 'wifi')}
                         options={[
@@ -1658,7 +2290,7 @@ export function App() {
                           {t('usbConnectHint')}
                         </Typography.Paragraph>
                         <Space size={10} wrap>
-                          <Button type="primary" className="connect-action-btn" onClick={onSubmitUsbConnect}>{t('usbConnectButton')}</Button>
+                          <Button type="primary" className="connect-action-btn" onClick={onSubmitUsbConnect} disabled={wizardLocked}>{t('usbConnectButton')}</Button>
                           {usbAttemptNumber > 0 && (
                             <Tag color="purple">{usbRetryBadgeText}</Tag>
                           )}
@@ -1673,6 +2305,7 @@ export function App() {
                           className="choice-group"
                           optionType="button"
                           buttonStyle="solid"
+                          disabled={wizardLocked}
                           value={snapshot.pairingMethod}
                           onChange={(event) => onSelectPairingMethod(event.target.value as 'qr' | 'manual' | 'skip')}
                           options={[
@@ -1688,7 +2321,7 @@ export function App() {
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
                         {qrImage
-                          ? <img className="qr" src={qrImage} alt="ADB WiFi Pairing QR" />
+                          ? <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
                           : <Alert type="info" showIcon message={t('loadingQr')} />}
                         <Typography.Paragraph style={{ marginTop: 12 }}>
                           {t('serviceName')}: <Typography.Text code>{serviceName || '-'}</Typography.Text>
@@ -1701,17 +2334,17 @@ export function App() {
                         <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
                         <Row gutter={[10, 10]}>
                           <Col xs={24} md={12}>
-                            <Input value={pairingIp} onChange={(e) => setPairingIp(e.target.value)} placeholder={t('pairingIpPlaceholder')} />
+                            <Input value={pairingIp} onChange={(e) => setPairingIp(e.target.value)} placeholder={t('pairingIpPlaceholder')} disabled={wizardLocked} />
                           </Col>
                           <Col xs={24} md={12}>
-                            <Input value={pairingPort} onChange={(e) => setPairingPort(e.target.value)} placeholder={t('pairingPortPlaceholder')} />
+                            <Input value={pairingPort} onChange={(e) => setPairingPort(e.target.value)} placeholder={t('pairingPortPlaceholder')} disabled={wizardLocked} />
                           </Col>
                           <Col span={24}>
-                            <Input value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} placeholder={t('pairingCodePlaceholder')} />
+                            <Input value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} placeholder={t('pairingCodePlaceholder')} disabled={wizardLocked} />
                           </Col>
                         </Row>
                         <Divider style={{ margin: '12px 0' }} />
-                        <Button type="primary" onClick={onSubmitManualPair}>{t('pairManual')}</Button>
+                        <Button type="primary" onClick={onSubmitManualPair} disabled={wizardLocked}>{t('pairManual')}</Button>
                       </Card>
                     )}
 
@@ -1738,45 +2371,102 @@ export function App() {
                         )}
                         <Row gutter={[10, 10]}>
                           <Col xs={24} md={12}>
-                            <Input value={connectIp} onChange={(e) => setConnectIp(e.target.value)} placeholder={t('connectIpPlaceholder')} />
+                            <Input value={connectIp} onChange={(e) => setConnectIp(e.target.value)} placeholder={t('connectIpPlaceholder')} disabled={wizardLocked} />
                           </Col>
                           <Col xs={24} md={12}>
-                            <Input value={connectPort} onChange={(e) => setConnectPort(e.target.value)} placeholder={t('connectPortPlaceholder')} />
+                            <Input value={connectPort} onChange={(e) => setConnectPort(e.target.value)} placeholder={t('connectPortPlaceholder')} disabled={wizardLocked} />
                           </Col>
                         </Row>
                         <Divider style={{ margin: '12px 0' }} />
-                        <Button type="primary" className="connect-action-btn" onClick={onSubmitConnect}>{t('submitConnect')}</Button>
+                        <Button type="primary" className="connect-action-btn" onClick={onSubmitConnect} disabled={wizardLocked}>{t('submitConnect')}</Button>
                       </Card>
                     )}
 
                     </Space>
                   </SimpleBar>
-                  {isFinished && (
+                  {wizardLocked && (
                     <div className="wizard-readonly-overlay">
-                      <Typography.Text>{t('wizardOverlayCompleted')}</Typography.Text>
+                      <Typography.Text>{t('wizardLockedBySessions')}</Typography.Text>
                     </div>
                   )}
                 </div>
               </Card>
 
-              {(manualStatus || isFinished) && (
-                <Card className="section-card completion-card" title={t('wizardReadonly')}>
-                  <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                    {manualStatus && (
-                      <Alert
-                        type={/error|błąd|erro|erreur|fehler|ошиб|错误|エラー|오류|त्रुटि|خطأ/i.test(manualStatus) ? 'error' : 'success'}
-                        message={manualStatus}
-                        showIcon
+              <Card className="section-card stacked-section" title={trRuntime('aiAgents')}>
+                <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                  {snapshot.aiAgents.length === 0 && (
+                    <Typography.Text type="secondary">{trRuntime('noAgents')}</Typography.Text>
+                  )}
+                  {snapshot.aiAgents.map((agent) => (
+                    <Alert
+                      key={agent.id}
+                      showIcon
+                      type={agent.inUse ? 'success' : 'info'}
+                      message={(
+                        <Space size={8} wrap>
+                          <Typography.Text strong>{agent.label}</Typography.Text>
+                          <Tag color={agent.inUse ? 'green' : 'default'}>{agent.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
+                          <Tag color="blue">x{agent.activeInvocations}</Tag>
+                        </Space>
+                      )}
+                      description={(
+                        <Space size={[6, 6]} wrap>
+                          <Typography.Text code>{agent.id}</Typography.Text>
+                          {agent.activeTools.map((toolName) => (
+                            <Tag key={`${agent.id}:${toolName}`} color="geekblue">{toolName}</Tag>
+                          ))}
+                        </Space>
+                      )}
+                    />
+                  ))}
+                </Space>
+              </Card>
+
+              <Card className="section-card stacked-section" title={trRuntime('tools')}>
+                <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                  {snapshot.activeTools.length === 0
+                    ? <Typography.Text type="secondary">{trRuntime('noTools')}</Typography.Text>
+                    : (
+                      <Collapse
+                        size="small"
+                        items={toolCollapseItems}
+                        activeKey={toolCollapseActiveKeys}
+                        onChange={(keys) => {
+                          const normalized = Array.isArray(keys) ? keys : [keys];
+                          setExpandedToolKeys(normalized.map((key) => String(key)));
+                        }}
+                        expandIconPosition="end"
                       />
                     )}
-                    {isFinished && <Alert type="success" showIcon message={t('finished')} />}
-                  </Space>
-                </Card>
-              )}
+                </Space>
+              </Card>
             </Col>
 
             <Col xs={24} lg={10}>
-              <Card className="section-card" title={<Space><span aria-hidden>{isFinished ? '✅' : '🔄'}</span> {t('diagnostics')}</Space>}>
+              <Card
+                className={`section-card diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
+                title={(
+                  <Space>
+                    {isFinished
+                      ? <CheckCircleFilled className="section-title-icon section-title-icon-success" />
+                      : <SyncOutlined spin className="section-title-icon section-title-icon-sync" />}
+                    {t('diagnostics')}
+                  </Space>
+                )}
+                extra={(
+                  <Button
+                    className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}
+                    type="default"
+                    size="small"
+                    icon={isDiagnosticsPinned ? <PushpinFilled /> : <PushpinOutlined />}
+                    onClick={() => setIsDiagnosticsPinned((prev) => !prev)}
+                    aria-label={diagnosticsPinLabel}
+                    title={diagnosticsPinLabel}
+                  >
+                    {diagnosticsPinLabel}
+                  </Button>
+                )}
+              >
                 <Space direction="vertical" size={10} style={{ width: '100%' }}>
                   <Space wrap>
                     <Tag color={snapshot.statusLevel === 'error' ? 'red' : snapshot.statusLevel === 'warn' ? 'orange' : 'blue'}>
@@ -1786,7 +2476,7 @@ export function App() {
                     <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
                   </Space>
 
-                  <Typography.Text>{t('time')}: {elapsedSec}s • {t('timeout')}: {timeoutSec}s</Typography.Text>
+                  <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
                   <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
 
                   <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
@@ -1805,62 +2495,40 @@ export function App() {
                         unCheckedChildren={t('off')}
                       />
                     </Space>
-                    {isFinished && isConsoleBlocked && (
-                      <Button size="small" onClick={() => setConsoleUnlocked(true)}>
-                        {t('browseConsole')}
-                      </Button>
-                    )}
                   </Space>
 
                   <Divider className="diagnostics-separator" />
 
-                  <div className={isConsoleBlocked ? 'console-inactive-wrap' : ''}>
-                    <SimpleBar
-                      ref={consoleSimpleBarRef}
-                      style={{ maxHeight: '52vh' }}
-                      autoHide={false}
-                      scrollableNodeProps={{ onScroll: onConsoleScroll }}
-                    >
-                      <div className="console-list">
-                        {parsedLogs.map((entry) => (
-                          <div key={entry.id} className="console-row">
-                            <Space align="start" size={8} wrap>
-                              <span className="console-timestamp" title={`${entry.localizedDate} ${entry.localizedTime}`}>
-                                <span className="console-date">{entry.localizedDate}</span>
-                                <span className="console-time">{entry.localizedTime}</span>
-                              </span>
-                              <Tag color={logBadgeColor(entry.level)}>
-                                {entry.level}
+                  <SimpleBar
+                    ref={consoleSimpleBarRef}
+                    style={{ maxHeight: '52vh' }}
+                    autoHide={false}
+                    scrollableNodeProps={{ onScroll: onConsoleScroll }}
+                  >
+                    <div className="console-list">
+                      {parsedLogs.map((entry) => (
+                        <div key={entry.id} className="console-row">
+                          <Space align="start" size={8} wrap>
+                            <span className="console-timestamp" title={`${entry.localizedDate} ${entry.localizedTime}`}>
+                              <span className="console-date">{entry.localizedDate}</span>
+                              <span className="console-time">{entry.localizedTime}</span>
+                            </span>
+                            <Tag color={logBadgeColor(entry.level)}>
+                              {entry.level}
+                            </Tag>
+                            {entry.terminalSeverity && (entry.terminalSeverity === 'WARN' || entry.terminalSeverity === 'ERROR' || entry.terminalSeverity === 'FATAL') && (
+                              <Tag color={severityBadgeColor(entry.terminalSeverity)}>
+                                {entry.terminalSeverity}
                               </Tag>
-                              {entry.terminalSeverity && (entry.terminalSeverity === 'WARN' || entry.terminalSeverity === 'ERROR' || entry.terminalSeverity === 'FATAL') && (
-                                <Tag color={severityBadgeColor(entry.terminalSeverity)}>
-                                  {entry.terminalSeverity}
-                                </Tag>
-                              )}
-                            </Space>
-                            <Typography.Text code className="console-code">
-                              {entry.message || entry.raw}
-                            </Typography.Text>
-                          </div>
-                        ))}
-                      </div>
-                    </SimpleBar>
-                    {isConsoleBlocked && (
-                      <div className="console-overlay">
-                        <Space direction="vertical" align="center" size={12}>
-                          <span aria-hidden>✅</span>
-                          <span>{t('consoleInactive')}</span>
-                          <Button type="primary" onClick={() => setConsoleUnlocked(true)}>
-                            {t('browseConsole')}
-                          </Button>
-                        </Space>
-                      </div>
-                    )}
-                  </div>
-
-                  {(isFinished && !isConsoleBlocked) && (
-                    <Typography.Text type="secondary">{t('consoleReadonly')}</Typography.Text>
-                  )}
+                            )}
+                          </Space>
+                          <Typography.Text code className="console-code">
+                            {entry.message || entry.raw}
+                          </Typography.Text>
+                        </div>
+                      ))}
+                    </div>
+                  </SimpleBar>
                 </Space>
               </Card>
             </Col>

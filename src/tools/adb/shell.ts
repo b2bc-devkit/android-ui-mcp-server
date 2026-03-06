@@ -36,6 +36,36 @@ export interface ShellArgs {
   serial?: string;
 }
 
+function normalizeShellCommand(rawCommand: string): string {
+  const trimmed = rawCommand.trim();
+  const shcMatch = trimmed.match(/^sh\s+-c\s+([\s\S]+)$/i);
+  if (!shcMatch) {
+    return trimmed;
+  }
+
+  const payload = shcMatch[1].trim();
+  if (!payload) {
+    return '';
+  }
+
+  // If payload is quoted, unwrap one layer and unescape common quote escapes.
+  if ((payload.startsWith("'") && payload.endsWith("'")) || (payload.startsWith('"') && payload.endsWith('"'))) {
+    const quote = payload[0];
+    let inner = payload.slice(1, -1);
+
+    if (quote === "'") {
+      inner = inner.replace(/'\\''/g, "'");
+    } else {
+      inner = inner.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    }
+
+    return inner.trim();
+  }
+
+  // Handles malformed forms like: sh -c am start -n ...
+  return payload;
+}
+
 export async function executeShell(args: ShellArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
   
@@ -47,13 +77,26 @@ export async function executeShell(args: ShellArgs): Promise<object> {
       };
     }
     
-    const result = await adb.shell(args.command);
+    const trimmedCommand = normalizeShellCommand(args.command);
+    if (!trimmedCommand) {
+      return {
+        success: false,
+        error: 'Command is empty after normalization'
+      };
+    }
+
+    const emuMatch = trimmedCommand.match(/^emu\s+(.+)$/i);
+
+    const result = emuMatch
+      ? await adb.hostAdb(['emu', ...emuMatch[1].trim().split(/\s+/).filter(Boolean)], { requireDevice: true })
+      : await adb.shell(trimmedCommand);
     
     return {
       success: result.success,
       output: result.output,
       error: result.error,
-      serial: args.serial
+      serial: args.serial,
+      normalizedCommand: trimmedCommand
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

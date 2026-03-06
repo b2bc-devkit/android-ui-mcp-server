@@ -1,4 +1,4 @@
-export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.0.0';
+export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.1.0';
 
 export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   if (window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}') {
@@ -247,12 +247,79 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     return fiber.elementType && (fiber.elementType.displayName || fiber.elementType.name) || null;
   }
 
-  function collectReactTree(fiber, depth, maxDepth) {
-    if (!fiber || depth > maxDepth) {
+  function sanitizeForJson(value, depth, maxDepth, seen) {
+    if (value == null) {
+      return value;
+    }
+
+    const valueType = typeof value;
+    if (valueType === 'string') {
+      return value.length > 240 ? value.slice(0, 240) + '…' : value;
+    }
+    if (valueType === 'number' || valueType === 'boolean') {
+      return value;
+    }
+    if (valueType === 'bigint') {
+      return String(value);
+    }
+    if (valueType === 'function') {
+      return '[Function]';
+    }
+    if (valueType === 'symbol') {
+      return value.toString();
+    }
+
+    if (depth >= maxDepth) {
+      if (Array.isArray(value)) {
+        return '[Array]';
+      }
+      return '[Object]';
+    }
+
+    if (Array.isArray(value)) {
+      const limited = value.slice(0, 20);
+      return limited.map((entry) => sanitizeForJson(entry, depth + 1, maxDepth, seen));
+    }
+
+    if (valueType === 'object') {
+      if (seen.has(value)) {
+        return '[Circular]';
+      }
+      seen.add(value);
+
+      const output = {};
+      const entries = Object.entries(value).slice(0, 30);
+      for (const [key, entryValue] of entries) {
+        if (key === 'children' || key === '_owner' || key === '_store' || key === '__source') {
+          continue;
+        }
+        output[key] = sanitizeForJson(entryValue, depth + 1, maxDepth, seen);
+      }
+      return output;
+    }
+
+    return String(value);
+  }
+
+  function sanitizeProps(props) {
+    if (!props) {
       return null;
     }
+    return sanitizeForJson(props, 0, 3, new WeakSet());
+  }
+
+  function collectReactTree(fiber, depth, maxDepth, context) {
+    if (!fiber || depth > maxDepth || context.count >= context.maxNodes) {
+      if (context.count >= context.maxNodes) {
+        context.truncated = true;
+      }
+      return null;
+    }
+
+    context.count += 1;
+
     const name = getDisplayName(fiber) || 'Anonymous';
-    const props = fiber.memoizedProps || null;
+    const props = sanitizeProps(fiber.memoizedProps || null);
     const node = {
       name,
       props,
@@ -260,7 +327,11 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     };
     let child = fiber.child;
     while (child) {
-      const childNode = collectReactTree(child, depth + 1, maxDepth);
+      if (context.count >= context.maxNodes) {
+        context.truncated = true;
+        break;
+      }
+      const childNode = collectReactTree(child, depth + 1, maxDepth, context);
       if (childNode) {
         node.children.push(childNode);
       }
@@ -507,9 +578,35 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
 
   rpc.addMethod('getReactTree', async ({ maxDepth }) => {
     const roots = getRootFibers();
-    const depth = typeof maxDepth === 'number' ? maxDepth : 10;
-    const trees = roots.map((root) => collectReactTree(root.current || root, 0, depth)).filter(Boolean);
-    return { roots: trees };
+    const requestedDepth = typeof maxDepth === 'number' ? maxDepth : 10;
+    const depth = Math.max(0, Math.min(20, requestedDepth));
+    const context = {
+      count: 0,
+      maxNodes: 1200,
+      truncated: false
+    };
+
+    const trees = [];
+    for (const root of roots) {
+      if (context.count >= context.maxNodes) {
+        context.truncated = true;
+        break;
+      }
+      const tree = collectReactTree(root.current || root, 0, depth, context);
+      if (tree) {
+        trees.push(tree);
+      }
+    }
+
+    return {
+      roots: trees,
+      meta: {
+        nodeCount: context.count,
+        maxNodes: context.maxNodes,
+        maxDepth: depth,
+        truncated: context.truncated
+      }
+    };
   });
 
   rpc.addMethod('selectReactComponent', async ({ query }) => {

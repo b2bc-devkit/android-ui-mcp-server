@@ -1,5 +1,6 @@
 import { executeWebview } from '../tools/ui/webview.js';
 import { PLAYWRIGHT_WEBVIEW_PAYLOAD, PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION } from './payload.js';
+import { getChromeDevToolsBridge } from '../webview/chromeDevTools.js';
 
 export interface PlaywrightRpcResponse {
   jsonrpc: '2.0';
@@ -11,12 +12,54 @@ export interface PlaywrightRpcResponse {
 export class PlaywrightController {
   private static instance: PlaywrightController | null = null;
   private lastId = 0;
+  private requestQueue: Promise<void> = Promise.resolve();
+
+  private static readonly REQUEST_QUEUE_TIMEOUT_MS = Number.isFinite(Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
+    ? Math.max(1000, Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
+    : 20000;
 
   static getInstance(): PlaywrightController {
     if (!PlaywrightController.instance) {
       PlaywrightController.instance = new PlaywrightController();
     }
     return PlaywrightController.instance;
+  }
+
+  private async ensureConnected(preferredPackageName?: string): Promise<void> {
+    const bridge = getChromeDevToolsBridge();
+    if (bridge.isConnected()) {
+      return;
+    }
+
+    const listResult = await executeWebview({ command: 'list' });
+    if (!listResult || (listResult as { success?: boolean }).success === false) {
+      const error = (listResult as { error?: string }).error || 'Unable to enumerate WebViews';
+      throw new Error(error);
+    }
+
+    const webviews = (listResult as { webviews?: Array<{ packageName?: string }> }).webviews || [];
+    if (webviews.length === 0) {
+      throw new Error('No debuggable WebView found. Open a screen with WebView content and ensure webContentsDebuggingEnabled=true.');
+    }
+
+    let packageName = preferredPackageName;
+    if (!packageName) {
+      if (webviews.length === 1) {
+        packageName = webviews[0].packageName;
+      } else {
+        const available = webviews
+          .map((wv) => wv.packageName)
+          .filter((name): name is string => Boolean(name))
+          .join(', ');
+        throw new Error(`Not connected to any WebView. Multiple WebViews detected (${available || 'unknown'}). Connect explicitly via ui_webview connect or pass packageName.`);
+      }
+    }
+
+    const connectResult = await executeWebview({ command: 'connect', packageName });
+    if (!connectResult || (connectResult as { success?: boolean }).success === false) {
+      const error = (connectResult as { error?: string }).error || `Failed to connect to WebView for package: ${packageName}`;
+      throw new Error(`Playwright WebView bootstrap failed for package '${packageName}': ${error}`);
+    }
   }
 
   private async evaluate(script: string): Promise<unknown> {
@@ -28,7 +71,8 @@ export class PlaywrightController {
     return (result as { result?: unknown }).result;
   }
 
-  async ensureInjected(): Promise<void> {
+  async ensureInjected(preferredPackageName?: string): Promise<void> {
+    await this.ensureConnected(preferredPackageName);
     const checkScript = `(() => Boolean(window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}'))()`;
     const injected = await this.evaluate(checkScript);
     if (injected === true) {
@@ -61,10 +105,57 @@ export class PlaywrightController {
     throw new Error('Playwright RPC timeout');
   }
 
+  private async waitForQueueSlot(previous: Promise<void>): Promise<void> {
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+    try {
+      await Promise.race([
+        previous,
+        new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            reject(new Error(
+              `Playwright request queue wait timeout after ${PlaywrightController.REQUEST_QUEUE_TIMEOUT_MS}ms.`
+            ));
+          }, PlaywrightController.REQUEST_QUEUE_TIMEOUT_MS);
+        })
+      ]);
+    } finally {
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
+    }
+  }
+
+  private async runSerialized<T>(operation: () => Promise<T>): Promise<T> {
+    const previous = this.requestQueue;
+    let releaseQueue: (() => void) = () => undefined;
+    const current = new Promise<void>((resolve) => {
+      releaseQueue = resolve;
+    });
+
+    this.requestQueue = previous.then(() => current, () => current);
+
+    const startedAt = Date.now();
+    try {
+      await this.waitForQueueSlot(previous);
+      const waitedMs = Date.now() - startedAt;
+      if (waitedMs > 1000) {
+        console.error(`[WARN][PW-QUEUE] waited ${waitedMs}ms for Playwright request slot.`);
+      }
+
+      return await operation();
+    } finally {
+      releaseQueue();
+    }
+  }
+
   async request(method: string, params: Record<string, unknown>, timeoutMs = 30000): Promise<PlaywrightRpcResponse> {
-    await this.ensureInjected();
-    const id = ++this.lastId;
-    await this.postRequest(id, method, params);
-    return this.waitForResponse(id, timeoutMs);
+    return this.runSerialized(async () => {
+      const preferredPackageName = typeof params.packageName === 'string' ? params.packageName : undefined;
+      await this.ensureInjected(preferredPackageName);
+      const id = ++this.lastId;
+      await this.postRequest(id, method, params);
+      return this.waitForResponse(id, timeoutMs);
+    });
   }
 }

@@ -55,6 +55,7 @@ export class ChromeDevToolsBridge {
   }> = new Map();
   private localPort: number = 9222;
   private connected: boolean = false;
+  private lastConnectError: string | null = null;
 
   constructor(adb?: AdbClient) {
     this.adb = adb || getAdbClient();
@@ -100,15 +101,24 @@ export class ChromeDevToolsBridge {
   async setupPortForward(socketName: string): Promise<boolean> {
     try {
       // Remove existing forward if any
-      await this.adb.shell(`forward --remove tcp:${this.localPort}`).catch(() => {});
+      await this.adb.hostAdb(['forward', '--remove', `tcp:${this.localPort}`], { requireDevice: true });
       
       // Forward local port to Unix socket
-      const forwardResult = await this.runAdbCommand(
-        `forward tcp:${this.localPort} localabstract:${socketName}`
+      const forwardResult = await this.runAdbCommand([
+        'forward',
+        `tcp:${this.localPort}`,
+        `localabstract:${socketName}`
+      ], true
       );
+
+      if (!forwardResult.success) {
+        this.lastConnectError = `ADB port-forward failed (tcp:${this.localPort} -> localabstract:${socketName}). ${forwardResult.error || 'Unknown adb error'}`;
+      }
       
       return forwardResult.success;
-    } catch {
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      this.lastConnectError = `Unexpected error while setting ADB port-forward: ${err.message || 'Unknown error'}`;
       return false;
     }
   }
@@ -116,31 +126,16 @@ export class ChromeDevToolsBridge {
   /**
    * Run raw ADB command
    */
-  private async runAdbCommand(command: string): Promise<AdbResult> {
-    const { exec } = await import('child_process');
-    const { promisify } = await import('util');
-    const execAsync = promisify(exec);
-    
-    try {
-      const { stdout, stderr } = await execAsync(`adb ${command}`);
-      return {
-        success: true,
-        output: stdout.trim(),
-        error: stderr.trim() || undefined
-      };
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      return {
-        success: false,
-        error: err.message || 'Command failed'
-      };
-    }
+  private async runAdbCommand(args: string[], requireDevice = false): Promise<AdbResult> {
+    return this.adb.hostAdb(args, { requireDevice });
   }
 
   /**
    * Connect to WebView via Chrome DevTools Protocol
    */
   async connect(webview: WebViewInfo): Promise<boolean> {
+    this.lastConnectError = null;
+
     if (this.connected) {
       await this.disconnect();
     }
@@ -148,17 +143,26 @@ export class ChromeDevToolsBridge {
     // Setup port forwarding
     const forwardSuccess = await this.setupPortForward(webview.socketName);
     if (!forwardSuccess) {
-      console.error('Failed to setup port forwarding');
+      if (!this.lastConnectError) {
+        this.lastConnectError = `Failed to setup ADB port-forward for socket '${webview.socketName}'.`;
+      }
+      console.error(this.lastConnectError);
       return false;
     }
 
     // Get list of available pages
     try {
       const response = await fetch(`http://localhost:${this.localPort}/json`);
+      if (!response.ok) {
+        this.lastConnectError = `DevTools endpoint returned HTTP ${response.status} (${response.statusText}). URL: http://localhost:${this.localPort}/json`;
+        return false;
+      }
+
       const pages = await response.json() as Array<{ webSocketDebuggerUrl?: string }>;
       
       if (pages.length === 0 || !pages[0].webSocketDebuggerUrl) {
-        console.error('No debuggable pages found');
+        this.lastConnectError = `No debuggable pages found for package '${webview.packageName}'. The WebView may not be visible yet or debugging may be disabled.`;
+        console.error(this.lastConnectError);
         return false;
       }
 
@@ -169,6 +173,7 @@ export class ChromeDevToolsBridge {
         this.ws = new WebSocket(wsUrl);
         
         this.ws.on('open', () => {
+          this.lastConnectError = null;
           this.connected = true;
           resolve(true);
         });
@@ -177,8 +182,9 @@ export class ChromeDevToolsBridge {
           this.handleMessage(String(data));
         });
         
-        this.ws.on('error', () => {
-          console.error('WebSocket error');
+        this.ws.on('error', (event: Error) => {
+          this.lastConnectError = `WebSocket connection error to '${wsUrl}': ${event.message || 'Unknown WebSocket error'}`;
+          console.error(this.lastConnectError);
           this.connected = false;
           resolve(false);
         });
@@ -190,14 +196,26 @@ export class ChromeDevToolsBridge {
         // Timeout after 5 seconds
         setTimeout(() => {
           if (!this.connected) {
+            if (!this.lastConnectError) {
+              this.lastConnectError = `WebSocket connect timeout after 5000ms for '${wsUrl}'.`;
+            }
             resolve(false);
           }
         }, 5000);
       });
-    } catch (error) {
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      this.lastConnectError = `Failed to connect to WebView '${webview.packageName}': ${err.message || 'Unknown error'}`;
       console.error('Failed to connect to WebView:', error);
       return false;
     }
+  }
+
+  /**
+   * Return last connect failure reason (if any)
+   */
+  getLastConnectError(): string | null {
+    return this.lastConnectError;
   }
 
   /**
@@ -482,7 +500,7 @@ export class ChromeDevToolsBridge {
     this.pendingMessages.clear();
     
     // Remove port forwarding
-    await this.runAdbCommand(`forward --remove tcp:${this.localPort}`).catch(() => {});
+    await this.runAdbCommand(['forward', '--remove', `tcp:${this.localPort}`], true);
   }
 
   /**

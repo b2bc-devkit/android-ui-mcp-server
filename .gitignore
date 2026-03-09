@@ -1,3 +1,4 @@
 /dist
 /ui/dist
 /node_modules
+/ui/src/*.js

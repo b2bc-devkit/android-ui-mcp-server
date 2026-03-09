@@ -33,6 +33,7 @@ import type SimpleBarCore from 'simplebar-core';
 import { io, Socket } from 'socket.io-client';
 import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
+import { localizeToolDescription } from './toolDescriptions';
 
 const SETUP_PHASES = [
   'init',
@@ -53,7 +54,7 @@ type SetupPhase = (typeof SETUP_PHASES)[number];
 
 type SetupStatusLevel = 'info' | 'warn' | 'error';
 type TransportChoice = 'usb' | 'wifi' | null;
-type PairingMethodChoice = 'qr' | 'manual' | 'skip' | null;
+type PairingMethodChoice = 'qr' | 'manual' | null;
 type ThemeMode = 'light' | 'dark';
 type PinLabelKey = 'pin' | 'unpin';
 
@@ -74,6 +75,7 @@ type Snapshot = {
   timeoutMs: number;
   logs: string[];
   highlightConnectManual: boolean;
+  showConnectStep: boolean;
   transport: TransportChoice;
   pairingMethod: PairingMethodChoice;
   suggestedConnectAddress?: string;
@@ -124,6 +126,7 @@ const EMPTY_SNAPSHOT: Snapshot = {
   timeoutMs: 0,
   logs: ['[INFO] Oczekiwanie na status...'],
   highlightConnectManual: false,
+  showConnectStep: false,
   transport: null,
   pairingMethod: null,
   activeSessions: [],
@@ -131,11 +134,48 @@ const EMPTY_SNAPSHOT: Snapshot = {
   aiAgents: []
 };
 
+const getSessionDedupKey = (session: Snapshot['activeSessions'][number]): string => {
+  if (session.transport === 'usb') {
+    return `usb:${session.serial || session.label}`;
+  }
+
+  const endpointLike = [session.endpoint, session.serial].find((value): value is string => (
+    typeof value === 'string' && value.trim().length > 0 && value.includes(':')
+  ));
+
+  return endpointLike ? `wifi:${endpointLike}` : `wifi:${session.label}`;
+};
+
+const dedupeSessions = (sessions: Snapshot['activeSessions']): Snapshot['activeSessions'] => {
+  const deduped = new Map<string, Snapshot['activeSessions'][number]>();
+
+  for (const session of sessions) {
+    const key = getSessionDedupKey(session);
+    const existing = deduped.get(key);
+
+    if (!existing) {
+      deduped.set(key, session);
+      continue;
+    }
+
+    const preferIncoming = Number(Boolean(session.online)) * 100
+      + Number(session.state === 'connected') * 10
+      + session.label.length
+      >= Number(Boolean(existing.online)) * 100
+        + Number(existing.state === 'connected') * 10
+        + existing.label.length;
+
+    deduped.set(key, preferIncoming ? { ...existing, ...session } : { ...session, ...existing });
+  }
+
+  return Array.from(deduped.values());
+};
+
 const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
   ...EMPTY_SNAPSHOT,
   ...value,
   logs: Array.isArray(value?.logs) ? value!.logs.slice(-1000) : [...EMPTY_SNAPSHOT.logs],
-  activeSessions: Array.isArray(value?.activeSessions) ? [...value!.activeSessions] : [],
+  activeSessions: Array.isArray(value?.activeSessions) ? dedupeSessions([...value!.activeSessions]) : [],
   activeTools: Array.isArray(value?.activeTools) ? [...value!.activeTools] : [],
   aiAgents: Array.isArray(value?.aiAgents) ? [...value!.aiAgents] : []
 });
@@ -155,6 +195,7 @@ export function App() {
   const [activeLocale, setActiveLocale] = useState('pl');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
   const [isTopMetaPinned, setIsTopMetaPinned] = useState(true);
+  const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
   const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
   const [connectLookupInfoVisible, setConnectLookupInfoVisible] = useState(false);
@@ -170,14 +211,17 @@ export function App() {
   const connectLookupInfoHideTimeoutRef = useRef<number | null>(null);
   const connectLookupInfoFadeTimeoutRef = useRef<number | null>(null);
   const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
+  const wizardAutoResetSessionRef = useRef<string | null>(null);
+  const [setupCompletedBannerVisible, setSetupCompletedBannerVisible] = useState(false);
   const isFinished = snapshot.phase === 'finished' || snapshot.phase === 'completed';
-  const showServerControls = isFinished && (
+  const hasTrackedSessions = snapshot.activeSessions.length > 0;
+  const showServerControls = hasTrackedSessions || (isFinished && (
     (snapshot.transport === 'wifi' || snapshot.transport === 'usb')
-  );
+  ));
 
   const I18N = useMemo(() => ({
     pl: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Język',
       theme: 'Motyw',
       pin: 'Przypnij',
@@ -241,7 +285,7 @@ export function App() {
       submitConnect: 'Użyj wartości connect',
       connectLookupPending: 'Wyszukiwanie IP i PORT connect...',
       connectLookupFailedManual: 'Nie udało się znaleźć IP i PORT. Wpisz wartości ręcznie.',
-      finished: 'Setup zakończony poprawnie. Konsola jest już nieaktywna.',
+      finished: 'Setup zakończony poprawnie',
       activeSessions: 'Aktywne sesje',
       noActiveSessions: 'Brak aktywnych sesji.',
       sessionStateConnected: 'połączono',
@@ -275,6 +319,7 @@ export function App() {
       statusSelectedUsb: 'Wybrano USB.',
       statusSelectedWifi: 'Wybrano WiFi.',
       statusMethodSelected: 'Wybrano metodę: {method}.',
+      statusMethodKept: 'Bieżąca metoda parowania pozostaje: {method}.',
       statusManualAccepted: 'Dane ręczne parowania przyjęte.',
       statusConnectAccepted: 'Dane końcowego połączenia przyjęte. Finalizuję setup...',
       bootstrapError: 'Błąd bootstrap',
@@ -294,6 +339,7 @@ export function App() {
       logSuggestedConnectEndpoint: 'Sugerowany endpoint connect: {endpoint}',
       logConnectEndpointNotFound: 'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.',
       logStep4Prompt: 'Krok 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.',
+      logAutoConnectEndpointDetected: 'Automatycznie wykryto endpoint connect. Finalizuję połączenie...',
       logWizardCompleted: 'Setup kreatora zakończony. Kontynuuję uruchamianie serwera MCP.',
       logManualPairingTimeout: 'Nie podano danych ręcznego parowania w czasie oczekiwania.',
       logConnectTimeout: 'Nie podano końcowego Connect IP/PORT w czasie setupu.',
@@ -317,7 +363,7 @@ export function App() {
       secAgo: 's temu'
     },
     en: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Language',
       theme: 'Theme',
       pin: 'Pin',
@@ -378,7 +424,7 @@ export function App() {
       submitConnect: 'Use connect values',
       connectLookupPending: 'Searching connect IP and PORT...',
       connectLookupFailedManual: 'Could not find IP and PORT automatically. Enter values manually.',
-      finished: 'Setup finished successfully. Console is now inactive.',
+      finished: 'Setup finished successfully',
       activeSessions: 'Active Sessions',
       noActiveSessions: 'No active sessions.',
       sessionStateConnected: 'connected',
@@ -406,6 +452,7 @@ export function App() {
       statusSelectedUsb: 'USB selected.',
       statusSelectedWifi: 'WiFi selected.',
       statusMethodSelected: 'Method selected: {method}.',
+      statusMethodKept: 'Current pairing method remains: {method}.',
       statusManualAccepted: 'Manual pairing data accepted.',
       statusConnectAccepted: 'Final connection data accepted. Finalizing setup...',
       bootstrapError: 'Bootstrap error',
@@ -425,6 +472,7 @@ export function App() {
       logSuggestedConnectEndpoint: 'Suggested connect endpoint: {endpoint}',
       logConnectEndpointNotFound: 'Could not auto-detect connect endpoint. Enter IP/PORT manually in step 4.',
       logStep4Prompt: 'Step 4: Provide final connection IP/PORT and confirm using the button.',
+      logAutoConnectEndpointDetected: 'Connect endpoint detected automatically. Finalizing connection...',
       logWizardCompleted: 'Wizard setup completed. Continuing MCP server startup.',
       logManualPairingTimeout: 'Manual pairing data was not provided before timeout.',
       logConnectTimeout: 'Final connect IP/PORT was not provided during setup timeout.',
@@ -446,7 +494,7 @@ export function App() {
       logUsbReady: 'USB connection ready: {device}.'
     },
     de: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Sprache',
       theme: 'Design',
       pin: 'Anheften',
@@ -488,7 +536,7 @@ export function App() {
       activeSessions: 'Aktive Sitzungen',
       wizardReadonly: 'Informationen',
       wizardOverlayCompleted: 'Konfiguration abgeschlossen',
-      finished: 'Setup erfolgreich abgeschlossen. Konsole ist jetzt inaktiv.',
+      finished: 'Setup erfolgreich abgeschlossen',
       browseConsole: 'Konsole anzeigen',
       consoleInactive: 'Konsole nach Abschluss inaktiv',
       consoleReadonly: 'Nur-Lesen-Modus',
@@ -512,7 +560,7 @@ export function App() {
       restartServer: 'ADB-Server neu starten'
     },
     fr: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Langue',
       theme: 'Thème',
       pin: 'Épingler',
@@ -554,7 +602,7 @@ export function App() {
       activeSessions: 'Sessions actives',
       wizardReadonly: 'Informations',
       wizardOverlayCompleted: 'Configuration terminée',
-      finished: 'Configuration terminée avec succès. Console inactivée.',
+      finished: 'Configuration terminée avec succès',
       browseConsole: 'Parcourir la console',
       consoleInactive: 'Console inactive après la configuration',
       consoleReadonly: 'Mode lecture seule',
@@ -578,7 +626,7 @@ export function App() {
       restartServer: 'Redémarrer le serveur ADB'
     },
     es: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Idioma',
       theme: 'Tema',
       pin: 'Fijar',
@@ -620,7 +668,7 @@ export function App() {
       activeSessions: 'Sesiones activas',
       wizardReadonly: 'Información',
       wizardOverlayCompleted: 'Configuración completada',
-      finished: 'Configuración finalizada correctamente. Consola inactiva.',
+      finished: 'Configuración finalizada correctamente',
       browseConsole: 'Explorar consola',
       consoleInactive: 'Consola inactiva al finalizar',
       consoleReadonly: 'Modo solo lectura',
@@ -644,7 +692,7 @@ export function App() {
       restartServer: 'Reiniciar servidor ADB'
     },
     pt: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Idioma',
       theme: 'Tema',
       pin: 'Fixar',
@@ -686,7 +734,7 @@ export function App() {
       activeSessions: 'Sessões ativas',
       wizardReadonly: 'Informações',
       wizardOverlayCompleted: 'Configuração concluída',
-      finished: 'Configuração concluída com sucesso. Console inativo.',
+      finished: 'Configuração concluída com sucesso',
       browseConsole: 'Navegar no console',
       consoleInactive: 'Console inativo após finalizar',
       consoleReadonly: 'Modo somente leitura',
@@ -710,7 +758,7 @@ export function App() {
       restartServer: 'Reiniciar servidor ADB'
     },
     ru: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'Язык',
       theme: 'Тема',
       pin: 'Закрепить',
@@ -752,7 +800,7 @@ export function App() {
       activeSessions: 'Активные сессии',
       wizardReadonly: 'Информация',
       wizardOverlayCompleted: 'Конфигурация завершена',
-      finished: 'Настройка успешно завершена. Консоль неактивна.',
+      finished: 'Настройка успешно завершена',
       browseConsole: 'Просмотреть консоль',
       consoleInactive: 'Консоль неактивна после завершения',
       consoleReadonly: 'Режим только чтения',
@@ -776,7 +824,7 @@ export function App() {
       restartServer: 'Перезапустить сервер ADB'
     },
     zh: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: '语言',
       theme: '主题',
       pin: '固定',
@@ -818,7 +866,7 @@ export function App() {
       activeSessions: '活动会话',
       wizardReadonly: '信息',
       wizardOverlayCompleted: '配置已完成',
-      finished: '设置已完成，控制台已停用。',
+      finished: '设置已成功完成',
       browseConsole: '浏览控制台',
       consoleInactive: '设置完成后控制台已停用',
       consoleReadonly: '只读模式',
@@ -842,7 +890,7 @@ export function App() {
       restartServer: '重启 ADB 服务器'
     },
     ja: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: '言語',
       theme: 'テーマ',
       pin: '固定',
@@ -884,7 +932,7 @@ export function App() {
       activeSessions: 'アクティブ セッション',
       wizardReadonly: '情報',
       wizardOverlayCompleted: '設定が完了しました',
-      finished: 'セットアップ完了。コンソールは無効です。',
+      finished: 'セットアップが正常に完了しました',
       browseConsole: 'コンソールを閲覧',
       consoleInactive: 'セットアップ完了後、コンソールは非アクティブです',
       consoleReadonly: '読み取り専用モード',
@@ -908,7 +956,7 @@ export function App() {
       restartServer: 'ADB サーバーを再起動'
     },
     ko: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: '언어',
       theme: '테마',
       pin: '고정',
@@ -950,7 +998,7 @@ export function App() {
       activeSessions: '활성 세션',
       wizardReadonly: '정보',
       wizardOverlayCompleted: '구성이 완료되었습니다',
-      finished: '설정이 완료되었습니다. 콘솔은 비활성화되었습니다.',
+      finished: '설정이 성공적으로 완료되었습니다',
       browseConsole: '콘솔 보기',
       consoleInactive: '설정 완료 후 콘솔 비활성화',
       consoleReadonly: '읽기 전용 모드',
@@ -974,7 +1022,7 @@ export function App() {
       restartServer: 'ADB 서버 다시 시작'
     },
     ar: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'اللغة',
       theme: 'المظهر',
       pin: 'تثبيت',
@@ -1016,7 +1064,7 @@ export function App() {
       activeSessions: 'الجلسات النشطة',
       wizardReadonly: 'معلومات',
       wizardOverlayCompleted: 'اكتملت التهيئة',
-      finished: 'اكتمل الإعداد بنجاح. تم تعطيل وحدة التحكم.',
+      finished: 'اكتمل الإعداد بنجاح',
       browseConsole: 'استعراض وحدة التحكم',
       consoleInactive: 'وحدة التحكم غير نشطة بعد إكمال الإعداد',
       consoleReadonly: 'وضع القراءة فقط',
@@ -1040,7 +1088,7 @@ export function App() {
       restartServer: 'إعادة تشغيل خادم ADB'
     },
     hi: {
-      title: 'Android UI MCP Server - Startup Setup',
+      title: 'Android UI MCP Server',
       language: 'भाषा',
       theme: 'थीम',
       pin: 'पिन करें',
@@ -1082,7 +1130,7 @@ export function App() {
       activeSessions: 'सक्रिय सत्र',
       wizardReadonly: 'जानकारी',
       wizardOverlayCompleted: 'कॉन्फ़िगरेशन पूरा हुआ',
-      finished: 'सेटअप सफलतापूर्वक पूरा हुआ। कंसोल निष्क्रिय है।',
+      finished: 'सेटअप सफलतापूर्वक पूरा हुआ',
       browseConsole: 'कंसोल देखें',
       consoleInactive: 'सेटअप पूरा होने के बाद कंसोल निष्क्रिय है',
       consoleReadonly: 'रीड-ओनली मोड',
@@ -1142,15 +1190,53 @@ export function App() {
     return 'light';
   };
 
+  const localizedBundles = useMemo(() => {
+    const enBundle = I18N.en;
+    return Object.fromEntries(
+      Object.entries(I18N).map(([locale, bundle]) => [locale, { ...enBundle, ...bundle }])
+    ) as Record<keyof typeof I18N, typeof I18N.en>;
+  }, [I18N]);
+
   type TranslationKey = keyof typeof I18N.en;
 
   const t = (key: TranslationKey) => {
-    const bundle = (I18N[activeLocale as keyof typeof I18N] || I18N.en) as Partial<typeof I18N.en>;
-    return bundle[key] || I18N.en[key] || key;
+    const bundle = localizedBundles[activeLocale as keyof typeof localizedBundles] || localizedBundles.en;
+    return bundle[key] || localizedBundles.en[key] || key;
   };
+
+  useEffect(() => {
+    if (!(import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV) {
+      return;
+    }
+
+    const englishKeys = Object.keys(I18N.en) as TranslationKey[];
+    const missingByLocale = Object.entries(I18N)
+      .map(([locale, bundle]) => ({
+        locale,
+        missing: englishKeys.filter((key) => !(key in bundle))
+      }))
+      .filter((entry) => entry.missing.length > 0);
+
+    if (missingByLocale.length > 0) {
+      console.warn('[i18n] Missing translation keys detected. Falling back to English.', missingByLocale);
+    }
+  }, [I18N]);
 
   const formatTemplate = (template: string, params: Record<string, string | number>) => {
     return template.replace(/\{(\w+)\}/g, (_match, key) => String(params[key] ?? ''));
+  };
+
+  const formatSessionDescription = (session: Snapshot['activeSessions'][number]) => {
+    const parts = [
+      session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending'),
+      session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes')
+    ];
+
+    const details = [session.serial?.trim(), session.endpoint?.trim()]
+      .filter((value): value is string => Boolean(value))
+      .filter((value, index, values) => values.findIndex((candidate) => candidate === value) === index);
+
+    return [...parts, ...details].join(' • ');
   };
 
   const sessionActionLabels = useMemo(() => ({
@@ -1270,6 +1356,10 @@ export function App() {
 
     if (/^(?:Krok 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Provide final connection IP\/PORT and confirm using the button\.)$/i.test(trimmed)) {
       return t('logStep4Prompt');
+    }
+
+    if (/^(?:Automatycznie wykryto endpoint connect\. Finalizuję połączenie\.\.\.|Connect endpoint detected automatically\. Finalizing connection\.\.\.)$/i.test(trimmed)) {
+      return t('logAutoConnectEndpointDetected');
     }
 
     if (/^(?:Wizard setup completed\. Kontynuuję uruchamianie serwera MCP\.|Setup kreatora zakończony\. Kontynuuję uruchamianie serwera MCP\.|Wizard setup completed\. Continuing MCP server startup\.)$/i.test(trimmed)) {
@@ -1440,8 +1530,35 @@ export function App() {
   }, [activeLocale, themeMode, showServerControls, isTopMetaPinned]);
 
   useEffect(() => {
+    if (!isTopMetaPinned) {
+      setIsTopMetaSticky(false);
+      return;
+    }
+
+    const updateStickyState = () => {
+      const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;
+      if (!topMetaElement || window.matchMedia('(max-width: 640px)').matches) {
+        setIsTopMetaSticky(false);
+        return;
+      }
+
+      const top = topMetaElement.getBoundingClientRect().top;
+      setIsTopMetaSticky(window.scrollY > 0 && top <= 0);
+    };
+
+    updateStickyState();
+    window.addEventListener('scroll', updateStickyState, { passive: true });
+    window.addEventListener('resize', updateStickyState);
+
+    return () => {
+      window.removeEventListener('scroll', updateStickyState);
+      window.removeEventListener('resize', updateStickyState);
+    };
+  }, [isTopMetaPinned]);
+
+  useEffect(() => {
     document.title = t('title');
-  }, []);
+  }, [activeLocale]);
 
   const { data: bootstrapData, error: bootstrapError } = useQuery({
     queryKey: ['startup-bootstrap'],
@@ -1609,6 +1726,55 @@ export function App() {
     transportRef.current = snapshot.transport;
   }, [snapshot.transport]);
 
+  const connectedWizardSessionKey = useMemo(() => (
+    snapshot.activeSessions
+      .filter((session) => session.source === 'wizard' && session.state === 'connected' && session.online !== false)
+      .map((session) => getSessionDedupKey(session))
+      .sort()
+      .join('|')
+  ), [snapshot.activeSessions]);
+
+  useEffect(() => {
+    const shouldAutoResetWizard = Boolean(connectedWizardSessionKey)
+      && (snapshot.phase === 'completed' || snapshot.phase === 'finished');
+
+    if (!shouldAutoResetWizard) {
+      return;
+    }
+
+    if (wizardAutoResetSessionRef.current === connectedWizardSessionKey) {
+      return;
+    }
+
+    wizardAutoResetSessionRef.current = connectedWizardSessionKey;
+    setSetupCompletedBannerVisible(true);
+    setManualStatus('');
+    setPairingIp('');
+    setPairingPort('');
+    setPairingCode('');
+    setConnectIp('');
+    setConnectPort('');
+    autoSubmittedConnectEndpointRef.current = null;
+
+    void (async () => {
+      try {
+        const response = await fetch('/wizard/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+
+        const data = await response.json() as { success?: boolean; error?: string };
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `Request failed: ${response.status}`);
+        }
+      } catch (error) {
+        wizardAutoResetSessionRef.current = null;
+        setManualStatus(String(error));
+      }
+    })();
+  }, [connectedWizardSessionKey, snapshot.phase]);
+
   const progressRatio = useMemo(() => {
     if (snapshot.transport === 'usb') {
       return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 100 : 50;
@@ -1682,15 +1848,17 @@ export function App() {
     snapshot.activeTools.map((tool) => ({
       key: tool.name,
       label: (
-        <Space size={8} wrap>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
           <Typography.Text code>{tool.name}</Typography.Text>
-          <Tag color={tool.inUse ? 'green' : 'default'}>{tool.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
-          {tool.activeInvocations > 0 && <Tag color="blue">x{tool.activeInvocations}</Tag>}
-        </Space>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 10 }}>
+            {tool.activeInvocations > 0 && <Tag color="blue">x{tool.activeInvocations}</Tag>}
+            <Tag color={tool.inUse ? 'green' : 'default'}>{tool.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
+          </div>
+        </div>
       ),
       children: (
         <Typography.Paragraph style={{ marginBottom: 0 }}>
-          {tool.description || trRuntime('noDescription')}
+          {localizeToolDescription(activeLocale, tool.name, tool.description || '', trRuntime('noDescription'))}
         </Typography.Paragraph>
       )
     }))
@@ -1723,6 +1891,7 @@ export function App() {
   };
 
   const onSelectTransport = async (transport: 'usb' | 'wifi') => {
+    setSetupCompletedBannerVisible(false);
     setSnapshot((prev) => ({ ...prev, transport }));
     transportRef.current = transport;
     try {
@@ -1733,11 +1902,23 @@ export function App() {
     }
   };
 
-  const onSelectPairingMethod = async (method: 'qr' | 'manual' | 'skip') => {
-    setSnapshot((prev) => ({ ...prev, pairingMethod: method, transport: 'wifi' }));
+  const onSelectPairingMethod = async (method: 'qr' | 'manual') => {
     try {
-      await postJson('/wizard/pairing-method', { method });
-      setManualStatus(t('statusMethodSelected').replace('{method}', method.toUpperCase()));
+      const response = await postJson<{ success?: boolean; pairingMethod?: PairingMethodChoice; accepted?: boolean; message?: string }>('/wizard/pairing-method', { method });
+      const effectiveMethod = response.pairingMethod ?? method;
+
+      setSnapshot((prev) => ({
+        ...prev,
+        pairingMethod: effectiveMethod,
+        transport: 'wifi'
+      }));
+
+      if (response.accepted === false) {
+        setManualStatus(response.message || t('statusMethodKept').replace('{method}', effectiveMethod.toUpperCase()));
+        return;
+      }
+
+      setManualStatus(t('statusMethodSelected').replace('{method}', effectiveMethod.toUpperCase()));
     } catch (error) {
       setManualStatus(String(error));
     }
@@ -1800,13 +1981,17 @@ export function App() {
     setSessionActionInFlight(actionKey);
     try {
       await postJson('/control/session/disconnect', { id: sessionId });
+      const removedSession = snapshot.activeSessions.find((session) => session.id === sessionId);
+      const removedSessionKey = removedSession ? getSessionDedupKey(removedSession) : null;
       setSnapshot((prev) => ({
         ...prev,
-        activeSessions: prev.activeSessions.map((session) => (
-          session.id === sessionId
-            ? { ...session, state: 'pending', online: false }
-            : session
-        ))
+        activeSessions: prev.activeSessions.filter((session) => {
+          if (session.id === sessionId) return false;
+          if (removedSessionKey) {
+            return getSessionDedupKey(session) !== removedSessionKey;
+          }
+          return true;
+        })
       }));
       setManualStatus(t('disconnectSessionRequested'));
     } catch (error) {
@@ -1952,22 +2137,19 @@ export function App() {
 
   const usbRetryBadgeText = formatTemplate(t('usbRetryBadge'), { attempt: usbAttemptNumber || 1 });
   const hasSuggestedConnectAddress = Boolean(snapshot.suggestedConnectAddress?.trim());
-  const isQrConnectDiscoveryStep = snapshot.transport === 'wifi'
-    && snapshot.pairingMethod === 'qr'
+  const isConnectDiscoveryStep = snapshot.transport === 'wifi'
+    && Boolean(snapshot.pairingMethod)
     && (
       snapshot.phase === 'discovering-connect-endpoint'
       || snapshot.phase === 'waiting-connect-endpoint'
       || snapshot.phase === 'waiting-manual-fallback'
     );
 
-  const connectEndpointAutoDiscoveryFailed = isQrConnectDiscoveryStep
+  const connectEndpointAutoDiscoveryFailed = isConnectDiscoveryStep
     && !hasSuggestedConnectAddress
-    && (
-      snapshot.phase === 'waiting-manual-fallback'
-      || /could not auto-detect connect endpoint|nie udało się automatycznie wykryć endpointu connect/i.test(snapshot.statusMessage)
-    );
+    && snapshot.showConnectStep;
 
-  const showConnectDiscoveryLoading = isQrConnectDiscoveryStep
+  const showConnectDiscoveryLoading = isConnectDiscoveryStep
     && !hasSuggestedConnectAddress
     && !connectEndpointAutoDiscoveryFailed
     && (
@@ -2037,9 +2219,18 @@ export function App() {
   }, [showConnectDiscoveryLoading, connectLookupInfoVisible, connectLookupInfoFadingOut]);
 
   const showConnectDiscoveryWarning = connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
+  const showConnectStep = snapshot.transport === 'wifi'
+    && Boolean(snapshot.pairingMethod)
+    && snapshot.showConnectStep;
   const wizardLocked = snapshot.activeSessions.some(
-    (session) => session.online !== false && session.source !== 'wizard'
+    (session) => session.online !== false
   );
+  const pairingMethodSelectionDisabled = wizardLocked
+    || snapshot.transport !== 'wifi'
+    || !(
+      snapshot.phase === 'waiting-pairing-method'
+      || (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
+    );
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
   const diagnosticsPinLabel = t((isDiagnosticsPinned ? 'unpin' : 'pin') as PinLabelKey);
 
@@ -2048,7 +2239,7 @@ export function App() {
       <div className="page">
         <Card className="main-card" variant="borderless">
           <Card
-            className={`section-card top-meta-card ${isTopMetaPinned ? 'is-sticky' : ''}`}
+            className={`section-card top-meta-card ${isTopMetaPinned ? 'is-pinned' : ''} ${isTopMetaSticky ? 'is-sticky' : ''}`.trim()}
             variant="borderless"
           >
             <Row justify="center" align="middle" gutter={[16, 12]}>
@@ -2130,8 +2321,8 @@ export function App() {
             </Row>
           </Card>
 
-          <Row gutter={[16, 0]}>
-            <Col xs={24} lg={14}>
+          <Row gutter={[0, 0]}>
+            <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
               <Card className="section-card stacked-section info-section" title={t('wizardReadonly')}>
                 <Space direction="vertical" size={10} style={{ width: '100%' }}>
                   {manualStatus && (
@@ -2141,9 +2332,11 @@ export function App() {
                       showIcon
                     />
                   )}
-                  {isFinished
+                  {(setupCompletedBannerVisible || isFinished)
                     ? <Alert type="success" showIcon message={t('finished')} />
-                    : <Typography.Text type="secondary">{localizedStatusMessage || t('infoNoStatus')}</Typography.Text>}
+                    : !(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                        <Typography.Text type="secondary">{localizedStatusMessage || t('infoNoStatus')}</Typography.Text>
+                      )}
                 </Space>
               </Card>
 
@@ -2176,7 +2369,7 @@ export function App() {
                             )}
                           </Space>
                         )}
-                        description={`${session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending')} • ${session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes')}${session.serial ? ` • ${session.serial}` : ''}${session.endpoint ? ` • ${session.endpoint}` : ''}`}
+                        description={formatSessionDescription(session)}
                         action={(
                           <Space>
                             <Button
@@ -2305,13 +2498,12 @@ export function App() {
                           className="choice-group"
                           optionType="button"
                           buttonStyle="solid"
-                          disabled={wizardLocked}
+                          disabled={pairingMethodSelectionDisabled}
                           value={snapshot.pairingMethod}
-                          onChange={(event) => onSelectPairingMethod(event.target.value as 'qr' | 'manual' | 'skip')}
+                          onChange={(event) => onSelectPairingMethod(event.target.value as 'qr' | 'manual')}
                           options={[
                             { label: t('qr'), value: 'qr' },
-                            { label: t('manual'), value: 'manual' },
-                            { label: t('skipPairing'), value: 'skip' }
+                            { label: t('manual'), value: 'manual' }
                           ]}
                         />
                       </Card>
@@ -2348,7 +2540,7 @@ export function App() {
                       </Card>
                     )}
 
-                    {snapshot.transport === 'wifi' && snapshot.pairingMethod && (
+                    {showConnectStep && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
                         {connectLookupInfoVisible && (
@@ -2364,6 +2556,7 @@ export function App() {
                         {showConnectDiscoveryWarning && (
                           <Alert
                             style={{ marginBottom: 10 }}
+                            className="connect-lookup-warning-alert"
                             type="warning"
                             showIcon
                             message={t('connectLookupFailedManual')}
@@ -2442,7 +2635,7 @@ export function App() {
               </Card>
             </Col>
 
-            <Col xs={24} lg={10}>
+            <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
               <Card
                 className={`section-card diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
                 title={(
@@ -2473,11 +2666,15 @@ export function App() {
                       {statusLevelDisplay}
                     </Tag>
                     <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
-                    <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
+                    {!(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                      <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
+                    )}
                   </Space>
 
                   <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
-                  <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
+                  {!(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                    <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
+                  )}
 
                   <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
                     <Space size={8}>

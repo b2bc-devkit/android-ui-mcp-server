@@ -59,6 +59,17 @@ function normalizeAddress(address: string): string {
   return trimmed.includes(':') ? trimmed : `${trimmed}:5555`;
 }
 
+function isMdnsTransportSerial(value: string): boolean {
+  const normalized = String(value || '').trim().toLowerCase();
+  return normalized.includes('._adb-tls-connect._tcp') || normalized.includes('._adb-tls-pairing._tcp');
+}
+
+function normalizeWifiDisconnectTarget(target: string): string {
+  const trimmed = String(target || '').trim();
+  if (!trimmed) return trimmed;
+  return isMdnsTransportSerial(trimmed) ? trimmed : normalizeAddress(trimmed);
+}
+
 function decodeMdnsEscapes(value: string): string {
   return value
     .replace(/\\([0-9]{3})/g, (_full, octal: string) => {
@@ -888,8 +899,8 @@ export class AdbClient {
   async disconnectWifi(ipAddress?: string): Promise<AdbResult> {
     try {
       const target = ipAddress
-        ? normalizeAddress(ipAddress)
-        : (this.deviceSerial ? normalizeAddress(this.deviceSerial) : undefined);
+        ? normalizeWifiDisconnectTarget(ipAddress)
+        : (this.deviceSerial ? normalizeWifiDisconnectTarget(this.deviceSerial) : undefined);
 
       if (target) {
         await this.getServerClient().wireless.disconnect(target);
@@ -908,6 +919,11 @@ export class AdbClient {
 
       if (!ipAddress && this.deviceSerial) {
         this.deviceSerial = undefined;
+      } else if (target && this.deviceSerial) {
+        const normalizedCurrentSerial = normalizeWifiDisconnectTarget(this.deviceSerial);
+        if (normalizedCurrentSerial === target || this.deviceSerial === target) {
+          this.deviceSerial = undefined;
+        }
       }
 
       return {

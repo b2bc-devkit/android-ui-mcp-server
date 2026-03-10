@@ -2,6 +2,38 @@ import { executeWebview } from '../tools/ui/webview.js';
 import { PLAYWRIGHT_WEBVIEW_PAYLOAD, PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION } from './payload.js';
 import { getChromeDevToolsBridge } from '../webview/chromeDevTools.js';
 
+export type PlaywrightBootstrapErrorCode =
+  | 'WEBVIEW_ENUMERATION_FAILED'
+  | 'NO_WEBVIEW_AVAILABLE'
+  | 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION'
+  | 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND'
+  | 'WEBVIEW_CONNECT_FAILED';
+
+export class PlaywrightBootstrapError extends Error {
+  readonly code: PlaywrightBootstrapErrorCode;
+  readonly preferredPackageName?: string;
+  readonly availablePackages: string[];
+
+  constructor(
+    code: PlaywrightBootstrapErrorCode,
+    message: string,
+    options?: {
+      preferredPackageName?: string;
+      availablePackages?: string[];
+    }
+  ) {
+    super(message);
+    this.name = 'PlaywrightBootstrapError';
+    this.code = code;
+    this.preferredPackageName = options?.preferredPackageName;
+    this.availablePackages = options?.availablePackages || [];
+  }
+}
+
+export function isPlaywrightBootstrapError(error: unknown): error is PlaywrightBootstrapError {
+  return error instanceof PlaywrightBootstrapError;
+}
+
 export interface PlaywrightRpcResponse {
   jsonrpc: '2.0';
   id: number;
@@ -28,18 +60,33 @@ export class PlaywrightController {
   private async ensureConnected(preferredPackageName?: string): Promise<void> {
     const bridge = getChromeDevToolsBridge();
     if (bridge.isConnected()) {
-      return;
+      const connectedPackageName = bridge.getConnectedPackageName();
+      if (!preferredPackageName || !connectedPackageName || connectedPackageName === preferredPackageName) {
+        return;
+      }
+
+      await bridge.disconnect();
     }
 
     const listResult = await executeWebview({ command: 'list' });
     if (!listResult || (listResult as { success?: boolean }).success === false) {
       const error = (listResult as { error?: string }).error || 'Unable to enumerate WebViews';
-      throw new Error(error);
+      throw new PlaywrightBootstrapError('WEBVIEW_ENUMERATION_FAILED', error, {
+        preferredPackageName
+      });
     }
 
     const webviews = (listResult as { webviews?: Array<{ packageName?: string }> }).webviews || [];
+    const availablePackages = webviews
+      .map((wv) => wv.packageName)
+      .filter((name): name is string => Boolean(name));
+
     if (webviews.length === 0) {
-      throw new Error('No debuggable WebView found. Open a screen with WebView content and ensure webContentsDebuggingEnabled=true.');
+      throw new PlaywrightBootstrapError(
+        'NO_WEBVIEW_AVAILABLE',
+        'No debuggable WebView found. Open a screen with WebView content and ensure webContentsDebuggingEnabled=true.',
+        { preferredPackageName, availablePackages }
+      );
     }
 
     let packageName = preferredPackageName;
@@ -47,18 +94,32 @@ export class PlaywrightController {
       if (webviews.length === 1) {
         packageName = webviews[0].packageName;
       } else {
-        const available = webviews
-          .map((wv) => wv.packageName)
-          .filter((name): name is string => Boolean(name))
-          .join(', ');
-        throw new Error(`Not connected to any WebView. Multiple WebViews detected (${available || 'unknown'}). Connect explicitly via ui_webview connect or pass packageName.`);
+        const available = availablePackages.join(', ');
+        throw new PlaywrightBootstrapError(
+          'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION',
+          `Not connected to any WebView. Multiple WebViews detected (${available || 'unknown'}). Connect explicitly via ui_webview connect or pass packageName.`,
+          { preferredPackageName, availablePackages }
+        );
       }
+    }
+
+    const preferredTargetExists = webviews.some((wv) => wv.packageName === packageName || wv.packageName?.includes(packageName || ''));
+    if (!preferredTargetExists) {
+      throw new PlaywrightBootstrapError(
+        'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND',
+        `No WebView found for package: ${packageName}`,
+        { preferredPackageName: packageName, availablePackages }
+      );
     }
 
     const connectResult = await executeWebview({ command: 'connect', packageName });
     if (!connectResult || (connectResult as { success?: boolean }).success === false) {
       const error = (connectResult as { error?: string }).error || `Failed to connect to WebView for package: ${packageName}`;
-      throw new Error(`Playwright WebView bootstrap failed for package '${packageName}': ${error}`);
+      throw new PlaywrightBootstrapError(
+        'WEBVIEW_CONNECT_FAILED',
+        `Playwright WebView bootstrap failed for package '${packageName}': ${error}`,
+        { preferredPackageName: packageName, availablePackages }
+      );
     }
   }
 

@@ -405,6 +405,30 @@ body,
   border: 1px solid #ef4444 !important;
 }
 
+:root[data-theme='dark'] .ant-alert-info,
+:root[data-theme='dark'] .ant-alert-info .ant-alert-message,
+:root[data-theme='dark'] .ant-alert-info .ant-alert-description,
+:root[data-theme='dark'] .ant-alert-info .ant-alert-icon {
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme='dark'] .ant-alert-info {
+  background: #0f2744 !important;
+  border: 1px solid #1e3a5f !important;
+}
+
+:root[data-theme='dark'] .ant-alert-info .ant-tag {
+  color: #94a3b8 !important;
+  border-color: #334155 !important;
+  background: #1e293b !important;
+}
+
+:root[data-theme='dark'] .ant-alert-info code.ant-typography {
+  color: #93c5fd !important;
+  background: #1e3a5f !important;
+  border-color: #2563eb !important;
+}
+
 .connect-lookup-info-alert {
   opacity: 1;
   transform: translateY(0);

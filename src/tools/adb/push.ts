@@ -4,6 +4,8 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
+import { getToolInvocationContext } from '../invocationContext.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 export const pushTool = {
   name: 'adb_push',
@@ -36,6 +38,19 @@ export interface PushArgs {
 
 export async function executePush(args: PushArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
+  const ctx = getToolInvocationContext();
+  const onProgress = ctx
+    ? (transferred: number, total: number) => {
+        reportToolProgress({
+          invocationId: ctx.id,
+          toolName: 'adb_push',
+          stage: 'transferring',
+          transferredBytes: transferred,
+          totalBytes: total,
+          startedAt: ctx.startedAt
+        });
+      }
+    : undefined;
   
   try {
     if (!args.localPath || !args.remotePath) {
@@ -45,7 +60,7 @@ export async function executePush(args: PushArgs): Promise<object> {
       };
     }
     
-    const result = await adb.push(args.localPath, args.remotePath);
+    const result = await adb.push(args.localPath, args.remotePath, onProgress);
     
     return {
       success: result.success,

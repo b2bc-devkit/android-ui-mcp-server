@@ -139,6 +139,30 @@ function bufferToReadableStream(buffer: Uint8Array): AdbReadableStream<Uint8Arra
   });
 }
 
+const TRANSFER_CHUNK_SIZE = 65536; // 64 KB chunks for progress tracking
+
+function bufferToChunkedReadableStream(
+  buffer: Uint8Array,
+  onProgress?: (transferred: number, total: number) => void
+): AdbReadableStream<Uint8Array> {
+  const total = buffer.length;
+  let offset = 0;
+
+  return new AdbReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= total) {
+        controller.close();
+        return;
+      }
+      const end = Math.min(offset + TRANSFER_CHUNK_SIZE, total);
+      const chunk = buffer.subarray(offset, end);
+      controller.enqueue(chunk);
+      offset = end;
+      onProgress?.(offset, total);
+    }
+  });
+}
+
 async function tryReadServerString(connection: Awaited<ReturnType<AdbServerClient['createConnection']>>): Promise<string> {
   try {
     return await connection.readString();
@@ -866,6 +890,12 @@ export class AdbClient {
    * List mDNS-advertised ADB services
    */
   async listMdnsServices(): Promise<MdnsService[]> {
+    const reachable = await this.ensureServerReachable(true);
+    if (!reachable) {
+      console.error('[WARN][ADB][mdns] ADB server not reachable, cannot list mDNS services');
+      return [];
+    }
+
     try {
       const services = await this.getServerClient().mDns.getServices();
       return services.map((service) => ({
@@ -873,7 +903,8 @@ export class AdbClient {
         type: service.service,
         endpoint: service.address
       }));
-    } catch {
+    } catch (error: unknown) {
+      console.error(`[WARN][ADB][mdns] mDns.getServices() failed: ${toErrorMessage(error, 'unknown error')}`);
       return [];
     }
   }
@@ -1130,7 +1161,7 @@ export class AdbClient {
   /**
    * Install an APK on the device
    */
-  async install(apkPath: string, options?: { reinstall?: boolean; grantPermissions?: boolean }): Promise<AdbResult> {
+  async install(apkPath: string, options?: { reinstall?: boolean; grantPermissions?: boolean; onProgress?: (transferred: number, total: number) => void }): Promise<AdbResult> {
     try {
       const target = await this.ensureTargetDevice();
       if (target) return target;
@@ -1151,7 +1182,7 @@ export class AdbClient {
           try {
             await sync.write({
               filename: remotePath,
-              file: bufferToReadableStream(fileBuffer),
+              file: bufferToChunkedReadableStream(fileBuffer, options?.onProgress),
               permission: 0o644
             });
           } finally {
@@ -1230,7 +1261,7 @@ export class AdbClient {
   /**
    * Push a file to the device
    */
-  async push(localPath: string, remotePath: string): Promise<AdbResult> {
+  async push(localPath: string, remotePath: string, onProgress?: (transferred: number, total: number) => void): Promise<AdbResult> {
     try {
       const target = await this.ensureTargetDevice();
       if (target) return target;
@@ -1244,7 +1275,7 @@ export class AdbClient {
           try {
             await sync.write({
               filename: remotePath,
-              file: bufferToReadableStream(content),
+              file: bufferToChunkedReadableStream(content, onProgress),
               permission: 0o644
             });
           } finally {

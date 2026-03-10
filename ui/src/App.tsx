@@ -22,6 +22,8 @@ import {
 } from 'antd';
 import {
   CheckCircleFilled,
+  CopyOutlined,
+  DeleteOutlined,
   PushpinFilled,
   PushpinOutlined,
   SyncOutlined,
@@ -105,6 +107,14 @@ type Snapshot = {
     inUse: boolean;
     lastSeenAt: number;
   }>;
+  toolProgress?: Array<{
+    invocationId: number;
+    toolName: string;
+    stage: string;
+    transferredBytes: number;
+    totalBytes: number;
+    startedAt: number;
+  }>;
 };
 
 type BootstrapPayload = {
@@ -131,7 +141,8 @@ const EMPTY_SNAPSHOT: Snapshot = {
   pairingMethod: null,
   activeSessions: [],
   activeTools: [],
-  aiAgents: []
+  aiAgents: [],
+  toolProgress: []
 };
 
 const getSessionDedupKey = (session: Snapshot['activeSessions'][number]): string => {
@@ -177,7 +188,8 @@ const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
   logs: Array.isArray(value?.logs) ? value!.logs.slice(-1000) : [...EMPTY_SNAPSHOT.logs],
   activeSessions: Array.isArray(value?.activeSessions) ? dedupeSessions([...value!.activeSessions]) : [],
   activeTools: Array.isArray(value?.activeTools) ? [...value!.activeTools] : [],
-  aiAgents: Array.isArray(value?.aiAgents) ? [...value!.aiAgents] : []
+  aiAgents: Array.isArray(value?.aiAgents) ? [...value!.aiAgents] : [],
+  toolProgress: Array.isArray(value?.toolProgress) ? [...value!.toolProgress] : []
 });
 
 export function App() {
@@ -314,9 +326,8 @@ export function App() {
       wizardLockedBySessions: 'Kreator zablokowany — rozłącz aktywne sesje',
       infoNoStatus: 'Brak dodatkowych informacji.',
       autoScroll: 'Auto Scroll',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'Wybrano USB.',
+      copyLog: 'Kopiuj log',
+      clearLog: 'Wyczyść log',
       statusSelectedWifi: 'Wybrano WiFi.',
       statusMethodSelected: 'Wybrano metodę: {method}.',
       statusMethodKept: 'Bieżąca metoda parowania pozostaje: {method}.',
@@ -447,9 +458,8 @@ export function App() {
       wizardLockedBySessions: 'Wizard locked — disconnect active sessions',
       infoNoStatus: 'No additional information.',
       autoScroll: 'Auto Scroll',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB selected.',
+      copyLog: 'Copy Log',
+      clearLog: 'Clear Log',
       statusSelectedWifi: 'WiFi selected.',
       statusMethodSelected: 'Method selected: {method}.',
       statusMethodKept: 'Current pairing method remains: {method}.',
@@ -541,7 +551,8 @@ export function App() {
       consoleInactive: 'Konsole nach Abschluss inaktiv',
       consoleReadonly: 'Nur-Lesen-Modus',
       autoScroll: 'Auto-Scroll',
-      on: 'AN',
+      copyLog: 'Log kopieren',
+      clearLog: 'Log leeren',
       off: 'AUS',
       statusSelectedUsb: 'USB ausgewählt.',
       statusSelectedWifi: 'WiFi ausgewählt.',
@@ -607,9 +618,8 @@ export function App() {
       consoleInactive: 'Console inactive après la configuration',
       consoleReadonly: 'Mode lecture seule',
       autoScroll: 'Défilement auto',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB sélectionné.',
+      copyLog: 'Copier le log',
+      clearLog: 'Effacer le log',
       statusSelectedWifi: 'WiFi sélectionné.',
       statusMethodSelected: 'Méthode choisie : {method}.',
       statusManualAccepted: 'Données d’appairage manuel acceptées.',
@@ -673,9 +683,8 @@ export function App() {
       consoleInactive: 'Consola inactiva al finalizar',
       consoleReadonly: 'Modo solo lectura',
       autoScroll: 'Auto Scroll',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB seleccionado.',
+      copyLog: 'Copiar log',
+      clearLog: 'Borrar log',
       statusSelectedWifi: 'WiFi seleccionado.',
       statusMethodSelected: 'Método seleccionado: {method}.',
       statusManualAccepted: 'Datos manuales de emparejamiento aceptados.',
@@ -739,9 +748,8 @@ export function App() {
       consoleInactive: 'Console inativo após finalizar',
       consoleReadonly: 'Modo somente leitura',
       autoScroll: 'Rolagem auto',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB selecionado.',
+      copyLog: 'Copiar log',
+      clearLog: 'Limpar log',
       statusSelectedWifi: 'WiFi selecionado.',
       statusMethodSelected: 'Método selecionado: {method}.',
       statusManualAccepted: 'Dados manuais de pareamento aceitos.',
@@ -805,7 +813,8 @@ export function App() {
       consoleInactive: 'Консоль неактивна после завершения',
       consoleReadonly: 'Режим только чтения',
       autoScroll: 'Автопрокрутка',
-      on: 'ON',
+      copyLog: 'Скопировать лог',
+      clearLog: 'Очистить лог',
       off: 'OFF',
       statusSelectedUsb: 'Выбран USB.',
       statusSelectedWifi: 'Выбран WiFi.',
@@ -871,7 +880,8 @@ export function App() {
       consoleInactive: '设置完成后控制台已停用',
       consoleReadonly: '只读模式',
       autoScroll: '自动滚动',
-      on: '开',
+      copyLog: '复制日志',
+      clearLog: '清除日志',
       off: '关',
       statusSelectedUsb: '已选择 USB。',
       statusSelectedWifi: '已选择 WiFi。',
@@ -937,9 +947,8 @@ export function App() {
       consoleInactive: 'セットアップ完了後、コンソールは非アクティブです',
       consoleReadonly: '読み取り専用モード',
       autoScroll: '自動スクロール',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB を選択しました。',
+      copyLog: 'ログをコピー',
+      clearLog: 'ログをクリア',
       statusSelectedWifi: 'WiFi を選択しました。',
       statusMethodSelected: '方法を選択: {method}。',
       statusManualAccepted: '手動ペアリング情報を受信しました。',
@@ -1003,9 +1012,8 @@ export function App() {
       consoleInactive: '설정 완료 후 콘솔 비활성화',
       consoleReadonly: '읽기 전용 모드',
       autoScroll: '자동 스크롤',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB 선택됨.',
+      copyLog: '로그 복사',
+      clearLog: '로그 지우기',
       statusSelectedWifi: 'WiFi 선택됨.',
       statusMethodSelected: '방법 선택: {method}.',
       statusManualAccepted: '수동 페어링 데이터가 적용되었습니다.',
@@ -1069,7 +1077,8 @@ export function App() {
       consoleInactive: 'وحدة التحكم غير نشطة بعد إكمال الإعداد',
       consoleReadonly: 'وضع القراءة فقط',
       autoScroll: 'تمرير تلقائي',
-      on: 'تشغيل',
+      copyLog: 'نسخ السجل',
+      clearLog: 'مسح السجل',
       off: 'إيقاف',
       statusSelectedUsb: 'تم اختيار USB.',
       statusSelectedWifi: 'تم اختيار WiFi.',
@@ -1135,9 +1144,8 @@ export function App() {
       consoleInactive: 'सेटअप पूरा होने के बाद कंसोल निष्क्रिय है',
       consoleReadonly: 'रीड-ओनली मोड',
       autoScroll: 'ऑटो स्क्रॉल',
-      on: 'ON',
-      off: 'OFF',
-      statusSelectedUsb: 'USB चुना गया।',
+      copyLog: 'लॉग कॉपी करें',
+      clearLog: 'लॉग साफ करें',
       statusSelectedWifi: 'WiFi चुना गया।',
       statusMethodSelected: 'मेथड चुनी गई: {method}.',
       statusManualAccepted: 'मैनुअल पेयरिंग डेटा स्वीकार किया गया।',
@@ -1257,7 +1265,7 @@ export function App() {
   const actionLabels = sessionActionLabels[activeLocale as keyof typeof sessionActionLabels] || sessionActionLabels.en;
 
   const runtimeLabels = useMemo(() => ({
-    pl: { aiAgents: 'Agenci AI', tools: 'Narzędzia', inUse: 'W użyciu', idle: 'Bezczynne', noAgents: 'Brak aktywnych agentów AI.', noTools: 'Brak narzędzi do wyświetlenia.', noDescription: 'Brak opisu.' },
+    pl: { aiAgents: 'Agenci', tools: 'Narzędzia', inUse: 'W użyciu', idle: 'Bezczynne', noAgents: 'Brak aktywnych agentów AI.', noTools: 'Brak narzędzi do wyświetlenia.', noDescription: 'Brak opisu.' },
     en: { aiAgents: 'AI Agents', tools: 'Tools', inUse: 'In use', idle: 'Idle', noAgents: 'No active AI agents.', noTools: 'No tools to display.', noDescription: 'No description available.' },
     de: { aiAgents: 'KI-Agenten', tools: 'Werkzeuge', inUse: 'In Verwendung', idle: 'Inaktiv', noAgents: 'Keine aktiven KI-Agenten.', noTools: 'Keine Werkzeuge zum Anzeigen.', noDescription: 'Keine Beschreibung verfügbar.' },
     fr: { aiAgents: 'Agents IA', tools: 'Outils', inUse: 'En cours d’utilisation', idle: 'Inactif', noAgents: 'Aucun agent IA actif.', noTools: 'Aucun outil à afficher.', noDescription: 'Aucune description disponible.' },
@@ -1583,6 +1591,31 @@ export function App() {
     setSnapshot(normalizeSnapshot(bootstrapData.diagnostics));
   }, [bootstrapData]);
 
+  // When a secondary pairing cycle starts and QR discovery begins, re-fetch
+  // bootstrap to pick up the newly generated QR code and service name.
+  const prevQrPhaseRef = useRef(false);
+  useEffect(() => {
+    const inQrPhase = snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr';
+    if (!inQrPhase) {
+      prevQrPhaseRef.current = false;
+      return;
+    }
+    if (prevQrPhaseRef.current) return; // already refreshed for this QR phase entry
+    prevQrPhaseRef.current = true;
+
+    void (async () => {
+      try {
+        const response = await fetch('/bootstrap', { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = (await response.json()) as { qrImageDataUrl?: string; serviceName?: string };
+        if (data.qrImageDataUrl) setQrImage(data.qrImageDataUrl);
+        if (data.serviceName) setServiceName(data.serviceName);
+      } catch {
+        // best-effort refresh — ignore errors
+      }
+    })();
+  }, [snapshot.phase, snapshot.pairingMethod]);
+
   useEffect(() => {
     if (!bootstrapError) return;
     const message = bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
@@ -1647,7 +1680,7 @@ export function App() {
     if (!pingSnapshot) return;
 
     setSnapshot((prev) => {
-      const mergedLogs = pingSnapshot.logs?.length ? pingSnapshot.logs : prev.logs;
+      const mergedLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
       return normalizeSnapshot({
         ...prev,
         ...pingSnapshot,
@@ -1973,6 +2006,15 @@ export function App() {
       setManualStatus(t('restartServerRequested'));
     } catch (error) {
       setManualStatus(String(error));
+    }
+  };
+
+  const onClearLog = async () => {
+    try {
+      await postJson('/control/log/clear', {});
+      setSnapshot((prev) => ({ ...prev, logs: [] }));
+    } catch {
+      setSnapshot((prev) => ({ ...prev, logs: [] }));
     }
   };
 
@@ -2334,7 +2376,7 @@ export function App() {
                   )}
                   {(setupCompletedBannerVisible || isFinished)
                     ? <Alert type="success" showIcon message={t('finished')} />
-                    : !(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                    : !wizardLocked && !(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
                         <Typography.Text type="secondary">{localizedStatusMessage || t('infoNoStatus')}</Typography.Text>
                       )}
                 </Space>
@@ -2396,6 +2438,8 @@ export function App() {
                     );
                   })}
 
+                  {!hasTrackedSessions && (
+                  <>
                   <Divider style={{ margin: '6px 0' }} />
                   <Typography.Text strong>{t('quickReconnectTitle')}</Typography.Text>
                   <Typography.Text type="secondary">{t('quickReconnectHint')}</Typography.Text>
@@ -2423,6 +2467,8 @@ export function App() {
                   >
                     {t('quickReconnectButton')}
                   </Button>
+                  </>
+                  )}
                 </Space>
               </Card>
 
@@ -2476,7 +2522,7 @@ export function App() {
                       />
                     </Card>
 
-                    {snapshot.transport === 'usb' && (
+                    {!wizardLocked && snapshot.transport === 'usb' && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('usbConnectStep')}</Typography.Title>
                         <Typography.Paragraph type="secondary">
@@ -2491,7 +2537,7 @@ export function App() {
                       </Card>
                     )}
 
-                    {snapshot.transport === 'wifi' && (
+                    {!wizardLocked && snapshot.transport === 'wifi' && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('choosePairing')}</Typography.Title>
                         <Radio.Group
@@ -2509,7 +2555,7 @@ export function App() {
                       </Card>
                     )}
 
-                    {snapshot.transport === 'wifi' && snapshot.pairingMethod === 'qr' && (
+                    {!wizardLocked && snapshot.transport === 'wifi' && snapshot.pairingMethod === 'qr' && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
                         {qrImage
@@ -2521,7 +2567,7 @@ export function App() {
                       </Card>
                     )}
 
-                    {snapshot.transport === 'wifi' && snapshot.pairingMethod === 'manual' && (
+                    {!wizardLocked && snapshot.transport === 'wifi' && snapshot.pairingMethod === 'manual' && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
                         <Row gutter={[10, 10]}>
@@ -2540,7 +2586,7 @@ export function App() {
                       </Card>
                     )}
 
-                    {showConnectStep && (
+                    {!wizardLocked && showConnectStep && (
                       <Card className="step-card" size="small">
                         <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
                         {connectLookupInfoVisible && (
@@ -2615,6 +2661,30 @@ export function App() {
                 </Space>
               </Card>
 
+              {snapshot.toolProgress && snapshot.toolProgress.length > 0 && (
+                <Card className="section-card stacked-section" title="Tool Details">
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    {snapshot.toolProgress.map((entry) => {
+                      const pct = entry.totalBytes > 0
+                        ? Math.round((entry.transferredBytes / entry.totalBytes) * 100)
+                        : 0;
+                      const mbTransferred = (entry.transferredBytes / 1048576).toFixed(2);
+                      const mbTotal = (entry.totalBytes / 1048576).toFixed(2);
+                      return (
+                        <div key={`${entry.invocationId}-${entry.toolName}`}>
+                          <Space size={8} wrap style={{ marginBottom: 6 }}>
+                            <Typography.Text code>{entry.toolName}</Typography.Text>
+                            <Tag color="blue">{entry.stage}</Tag>
+                            <Typography.Text type="secondary">{mbTransferred} / {mbTotal} MB</Typography.Text>
+                          </Space>
+                          <Progress percent={pct} size="small" />
+                        </div>
+                      );
+                    })}
+                  </Space>
+                </Card>
+              )}
+
               <Card className="section-card stacked-section" title={trRuntime('tools')}>
                 <Space direction="vertical" size={10} style={{ width: '100%' }}>
                   {snapshot.activeTools.length === 0
@@ -2666,13 +2736,13 @@ export function App() {
                       {statusLevelDisplay}
                     </Tag>
                     <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
-                    {!(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                    {!wizardLocked && !(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
                       <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
                     )}
                   </Space>
 
                   <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
-                  {!(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
+                  {!wizardLocked && !(hasTrackedSessions && snapshot.phase === 'waiting-choice') && (
                     <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
                   )}
 
@@ -2691,6 +2761,28 @@ export function App() {
                         checkedChildren={t('on')}
                         unCheckedChildren={t('off')}
                       />
+                    </Space>
+                    <Space size={4}>
+                      <Button
+                        size="small"
+                        icon={<CopyOutlined />}
+                        onClick={() => {
+                          const text = parsedLogs
+                            .map((e) => `[${e.localizedDate} ${e.localizedTime}] [${e.level}] ${e.message || e.raw}`)
+                            .join('\n');
+                          void navigator.clipboard.writeText(text);
+                        }}
+                      >
+                        {t('copyLog')}
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={onClearLog}
+                      >
+                        {t('clearLog')}
+                      </Button>
                     </Space>
                   </Space>
 

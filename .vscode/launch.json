@@ -1,29 +1,4 @@
 {
   "version": "0.2.0",
-  "configurations": [
-    {
-      "name": "MCP: Start server",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "node dist/index.js"
-    },
-    {
-      "name": "MCP: Stop server",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "pkill -f 'node dist/index.js' || true"
-    },
-    {
-      "name": "MCP: Install + Rebuild (UI)",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "npm install && npm run build"
-    },
-    {
-      "name": "MCP: Build only (UI)",
-      "type": "node-terminal",
-      "request": "launch",
-      "command": "npm run build"
-    }
-  ]
+  "configurations": []
 }

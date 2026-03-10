@@ -4,7 +4,7 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as Tesseract from 'tesseract.js';
+import Tesseract from 'tesseract.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

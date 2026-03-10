@@ -27,6 +27,20 @@
         "isDefault": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "MCP: Start server",
+      "type": "shell",
+      "command": "node dist/index.js",
+      "group": "none",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Stop server",
+      "type": "shell",
+      "command": "pkill -f 'node dist/index.js' || true",
+      "group": "none",
+      "problemMatcher": []
     }
   ]
 }

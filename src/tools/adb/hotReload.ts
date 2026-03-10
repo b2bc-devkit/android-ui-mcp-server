@@ -4,6 +4,8 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
+import { getToolInvocationContext } from '../invocationContext.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 export const hotReloadTool = {
   name: 'adb_hot_reload',
@@ -37,6 +39,7 @@ export interface HotReloadArgs {
 
 export async function executeHotReload(args: HotReloadArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
+  const ctx = getToolInvocationContext();
   
   try {
     if (!args.apkPath) {
@@ -54,6 +57,16 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
     }
     
     // Step 1: Force stop the app
+    if (ctx) {
+      reportToolProgress({
+        invocationId: ctx.id,
+        toolName: 'adb_hot_reload',
+        stage: 'stopping',
+        transferredBytes: 0,
+        totalBytes: 0,
+        startedAt: ctx.startedAt
+      });
+    }
     const stopResult = await adb.shell(`am force-stop ${args.packageName}`);
     if (!stopResult.success) {
       return {
@@ -64,9 +77,22 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
     }
     
     // Step 2: Hot reload uses -r flag for force reinstall, preserving data and permissions
+    const onProgress = ctx
+      ? (transferred: number, total: number) => {
+          reportToolProgress({
+            invocationId: ctx.id,
+            toolName: 'adb_hot_reload',
+            stage: 'transferring',
+            transferredBytes: transferred,
+            totalBytes: total,
+            startedAt: ctx.startedAt
+          });
+        }
+      : undefined;
     const installResult = await adb.install(args.apkPath, {
       reinstall: true,
-      grantPermissions: false
+      grantPermissions: false,
+      onProgress
     });
     
     if (!installResult.success) {
@@ -81,6 +107,16 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
     }
     
     // Step 3: Relaunch the app
+    if (ctx) {
+      reportToolProgress({
+        invocationId: ctx.id,
+        toolName: 'adb_hot_reload',
+        stage: 'launching',
+        transferredBytes: 0,
+        totalBytes: 0,
+        startedAt: ctx.startedAt
+      });
+    }
     const launchResult = await adb.launchApp(args.packageName);
     if (!launchResult.success) {
       return {

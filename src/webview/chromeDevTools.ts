@@ -55,6 +55,7 @@ export class ChromeDevToolsBridge {
   }> = new Map();
   private localPort: number = 9222;
   private connected: boolean = false;
+  private connectedPackageName: string | null = null;
   private lastConnectError: string | null = null;
 
   constructor(adb?: AdbClient) {
@@ -100,9 +101,13 @@ export class ChromeDevToolsBridge {
    */
   async setupPortForward(socketName: string): Promise<boolean> {
     try {
-      // Remove existing forward if any
-      await this.adb.hostAdb(['forward', '--remove', `tcp:${this.localPort}`], { requireDevice: true });
-      
+      // Remove existing forward if any - ignore error if forward doesn't exist yet
+      try {
+        await this.adb.hostAdb(['forward', '--remove', `tcp:${this.localPort}`], { requireDevice: true });
+      } catch {
+        // Expected when no existing forward is set up
+      }
+
       // Forward local port to Unix socket
       const forwardResult = await this.runAdbCommand([
         'forward',
@@ -135,6 +140,7 @@ export class ChromeDevToolsBridge {
    */
   async connect(webview: WebViewInfo): Promise<boolean> {
     this.lastConnectError = null;
+    this.connectedPackageName = null;
 
     if (this.connected) {
       await this.disconnect();
@@ -175,6 +181,7 @@ export class ChromeDevToolsBridge {
         this.ws.on('open', () => {
           this.lastConnectError = null;
           this.connected = true;
+          this.connectedPackageName = webview.packageName;
           resolve(true);
         });
         
@@ -186,11 +193,13 @@ export class ChromeDevToolsBridge {
           this.lastConnectError = `WebSocket connection error to '${wsUrl}': ${event.message || 'Unknown WebSocket error'}`;
           console.error(this.lastConnectError);
           this.connected = false;
+          this.connectedPackageName = null;
           resolve(false);
         });
         
         this.ws.on('close', () => {
           this.connected = false;
+          this.connectedPackageName = null;
         });
         
         // Timeout after 5 seconds
@@ -497,6 +506,7 @@ export class ChromeDevToolsBridge {
       this.ws = null;
     }
     this.connected = false;
+    this.connectedPackageName = null;
     this.pendingMessages.clear();
     
     // Remove port forwarding
@@ -508,6 +518,10 @@ export class ChromeDevToolsBridge {
    */
   isConnected(): boolean {
     return this.connected;
+  }
+
+  getConnectedPackageName(): string | null {
+    return this.connectedPackageName;
   }
 }
 

@@ -4,6 +4,8 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
+import { getToolInvocationContext } from '../invocationContext.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 export const installTool = {
   name: 'adb_install',
@@ -43,6 +45,19 @@ export interface InstallArgs {
 
 export async function executeInstall(args: InstallArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
+  const ctx = getToolInvocationContext();
+  const onProgress = ctx
+    ? (transferred: number, total: number) => {
+        reportToolProgress({
+          invocationId: ctx.id,
+          toolName: 'adb_install',
+          stage: 'transferring',
+          transferredBytes: transferred,
+          totalBytes: total,
+          startedAt: ctx.startedAt
+        });
+      }
+    : undefined;
   
   try {
     if (!args.apkPath) {
@@ -54,7 +69,8 @@ export async function executeInstall(args: InstallArgs): Promise<object> {
     
     const result = await adb.install(args.apkPath, {
       reinstall: args.reinstall,
-      grantPermissions: args.grantPermissions
+      grantPermissions: args.grantPermissions,
+      onProgress
     });
     
     return {

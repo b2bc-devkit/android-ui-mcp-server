@@ -28,6 +28,7 @@ import {
   setToolActivityReporter,
   type ToolActivityEvent
 } from './tools/registry.js';
+import { setToolProgressReporter, type ToolProgressEvent } from './tools/toolProgress.js';
 
 // Server metadata
 const SERVER_NAME = 'Android UI MCP Server';
@@ -70,6 +71,15 @@ interface RealtimeAgentState {
   lastSeenAt: number;
 }
 
+interface ToolProgressSnapshot {
+  invocationId: number;
+  toolName: string;
+  stage: string;
+  transferredBytes: number;
+  totalBytes: number;
+  startedAt: number;
+}
+
 let startupSessionReporter: ((sessions: SetupActiveSession[]) => void) | null = null;
 let diagnosticsSnapshotBroadcaster: (() => void) | null = null;
 
@@ -78,6 +88,11 @@ const DEFAULT_AGENT_LABEL = 'External AI Agent';
 
 const realtimeTools = new Map<string, RealtimeToolState>();
 const realtimeAgents = new Map<string, RealtimeAgentState>();
+const toolProgressMap = new Map<number, ToolProgressSnapshot>();
+
+function getToolProgressSnapshot(): ToolProgressSnapshot[] {
+  return Array.from(toolProgressMap.values());
+}
 
 function normalizeToolName(name: string): string {
   return String(name || '').trim();
@@ -189,6 +204,9 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
   if (!agent.inUse) {
     agent.activeTools = [];
   }
+
+  // Clear any lingering progress for this invocation when the tool finishes
+  toolProgressMap.delete(event.invocationId);
 
   diagnosticsSnapshotBroadcaster?.();
 }
@@ -420,6 +438,7 @@ async function resolveConnectEndpointAfterPairing(
     discoveryTimeoutMs?: number;
     discoveryPollIntervalMs?: number;
     onMdnsFallback?: (snapshot: string) => void;
+    onMdnsValidationFail?: (endpoint: string, error: string) => void;
   }
 ): Promise<{ endpoint: string | null; source: 'mdns' | 'known-port-scan' | null }> {
   const host = extractHost(pairingAddress);
@@ -431,7 +450,17 @@ async function resolveConnectEndpointAfterPairing(
   );
 
   if (discovered) {
-    return { endpoint: discovered, source: 'mdns' };
+    // Validate the mDNS endpoint with a real connect attempt before accepting it.
+    // mDNS can return stale entries from a previous pairing session on a different port.
+    const validation = await adbClient.connectWifi(discovered);
+    if (validation.success) {
+      return { endpoint: discovered, source: 'mdns' };
+    }
+
+    const validationError = validation.error || 'Connection refused';
+    console.error(`[WARN][connect-resolve] mDNS endpoint ${discovered} failed validation: ${validationError}. Falling back to port scan.`);
+    options?.onMdnsValidationFail?.(discovered, validationError);
+    // fall through to port scan
   }
 
   const mdnsSnapshot = await captureConnectMdnsSnapshot(adbClient, host);
@@ -472,6 +501,7 @@ async function discoverPairingEndpointWithRetry(
   const startedAt = Date.now();
   const expectedServiceName = normalizeMdnsServiceNameForMatch(serviceName);
   let pollCount = 0;
+  let consecutiveEmptyPolls = 0;
 
   while (Date.now() - startedAt < options.timeoutMs) {
     pollCount += 1;
@@ -497,6 +527,21 @@ async function discoverPairingEndpointWithRetry(
     options.onPollLog?.(
       `mDNS poll #${pollCount}: total=${services.length}, pairing=${pairingServices.length}, connect=${connectServices.length}, expected=${serviceName}, matched=${matched ? matched.endpoint : 'none'}, pairingPreview=${pairingPreview}`
     );
+
+    if (services.length === 0) {
+      consecutiveEmptyPolls += 1;
+      if (consecutiveEmptyPolls === 5) {
+        options.onPollLog?.(
+          'mDNS WARN: 5 consecutive empty polls. Upewnij się że serwer ADB działa i że telefon jest w tej samej sieci WiFi co komputer. Jeśli kod QR nie został jeszcze zeskanowany – zrób to teraz.'
+        );
+      } else if (consecutiveEmptyPolls > 0 && consecutiveEmptyPolls % 20 === 0) {
+        options.onPollLog?.(
+          `mDNS WARN: ${consecutiveEmptyPolls} consecutive empty polls. Sprawdź firewall/sieć lub użyj metody ręcznej.`
+        );
+      }
+    } else {
+      consecutiveEmptyPolls = 0;
+    }
 
     if (matched?.endpoint) {
       return { status: 'found', endpoint: matched.endpoint };
@@ -723,6 +768,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       activeSessions: SetupActiveSession[];
       activeTools: RealtimeToolState[];
       aiAgents: RealtimeAgentState[];
+      toolProgress: ToolProgressSnapshot[];
     } => ({
       phase: setupPhase,
       statusLevel: setupStatusLevel,
@@ -737,7 +783,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       suggestedConnectAddress,
       activeSessions: [...activeSessions],
       activeTools: getRealtimeToolsSnapshot(),
-      aiAgents: getRealtimeAgentsSnapshot()
+      aiAgents: getRealtimeAgentsSnapshot(),
+      toolProgress: getToolProgressSnapshot()
     });
 
     const emitDiagnosticSnapshot = (): void => {
@@ -1245,9 +1292,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       pushDiagnostic('warn', 'Startup UI build is unavailable. Browser may show fallback message with manual build hint.');
     }
 
-    const qrPayload = adbClient.createWifiQrPairingPayload();
+    let qrPayload = adbClient.createWifiQrPairingPayload();
     const adbRuntimeInfo = await getAdbRuntimeInfo(adbClient);
-    const qrImageDataUrl = await QRCode.toDataURL(qrPayload.qrPayload, {
+    let qrImageDataUrl = await QRCode.toDataURL(qrPayload.qrPayload, {
       margin: 2,
       width: 360,
       errorCorrectionLevel: 'M'
@@ -1346,6 +1393,216 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return false;
       }
     };
+
+    // ---- Secondary pairing cycle (restart after first session) ----------------
+    // When the first session completes and the user resets the wizard, a new
+    // pairing cycle is launched. It creates fresh promises and re-arms the
+    // HTTP handler resolve callbacks, allowing a full re-pair flow.
+    let repairingGeneration = 0;
+    let currentCycleRejectTransport: ((e: Error) => void) | null = null;
+    let currentCycleRejectMethod: ((e: Error) => void) | null = null;
+    let currentCycleRejectManualPair: ((e: Error) => void) | null = null;
+    let currentCycleRejectConnect: ((e: Error) => void) | null = null;
+
+    const cancelCurrentRepairingCycle = (): void => {
+      const err = new Error('Cycle cancelled');
+      currentCycleRejectTransport?.(err);
+      currentCycleRejectMethod?.(err);
+      currentCycleRejectManualPair?.(err);
+      currentCycleRejectConnect?.(err);
+      currentCycleRejectTransport = null;
+      currentCycleRejectMethod = null;
+      currentCycleRejectManualPair = null;
+      currentCycleRejectConnect = null;
+    };
+
+    const launchRepairingCycle = (): void => {
+      if (!keepWebUiActive) return;
+
+      cancelCurrentRepairingCycle();
+
+      repairingGeneration += 1;
+      const myGeneration = repairingGeneration;
+
+      const tPromise = new Promise<TransportChoice>((resolve, reject) => {
+        transportResolve = resolve;
+        currentCycleRejectTransport = reject;
+      });
+      const mPromise = new Promise<PairingMethodChoice>((resolve, reject) => {
+        methodResolve = resolve;
+        currentCycleRejectMethod = reject;
+      });
+      const mpPromise = new Promise<StartupWifiConfig>((resolve, reject) => {
+        manualPairResolve = resolve;
+        currentCycleRejectManualPair = reject;
+      });
+      const cPromise = new Promise<StartupWifiConfig>((resolve, reject) => {
+        connectResolve = resolve;
+        currentCycleRejectConnect = reject;
+      });
+
+      void (async () => {
+        const isCancelled = () => repairingGeneration !== myGeneration;
+
+        try {
+          const cycleQrPayload = adbClient.createWifiQrPairingPayload();
+          const cycleQrImageDataUrl = await QRCode.toDataURL(cycleQrPayload.qrPayload, {
+            margin: 2,
+            width: 360,
+            errorCorrectionLevel: 'M'
+          });
+
+          if (isCancelled()) return;
+
+          qrPayload = cycleQrPayload;
+          qrImageDataUrl = cycleQrImageDataUrl;
+          emitDiagnosticSnapshot();
+
+          updateSetupStatus('waiting-choice', 'info', 'Czekam na wybór transportu (USB/WiFi).');
+          pushDiagnostic('info', '[repairing] Ready for new transport selection.');
+
+          const transport = await tPromise;
+          if (isCancelled()) return;
+
+          if (transport !== 'wifi') {
+            pushDiagnostic('warn', '[repairing] Only WiFi re-pairing is supported after initial setup.');
+            updateSetupStatus('waiting-choice', 'warn', 'Tylko WiFi jest obsługiwane przy ponownym parowaniu. Wybierz WiFi.');
+            return;
+          }
+
+          updateSetupStatus('waiting-pairing-method', 'info', 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).');
+
+          const method = await mPromise;
+          if (isCancelled()) return;
+
+          let pairingAddress: string | undefined;
+          let pairingCode: string | undefined;
+          let effectiveMethod: PairingMethodChoice = method;
+
+          if (effectiveMethod === 'qr') {
+            updateSetupStatus('discovering-pairing-endpoint', 'info', `Skanuję mDNS dla usługi QR: ${cycleQrPayload.serviceName}`);
+            pushDiagnostic('info', `[repairing] QR: service=${cycleQrPayload.serviceName}, timeout=120s`);
+
+            const pairingResult = await discoverPairingEndpointWithRetry(adbClient, cycleQrPayload.serviceName, {
+              timeoutMs: 120000,
+              pollIntervalMs: 1000,
+              shouldAbort: () => isCancelled() || selectedPairingMethod === 'manual',
+              onPollLog: (line) => pushDiagnostic('info', line)
+            });
+
+            if (isCancelled()) return;
+
+            if (pairingResult.status === 'switched-to-manual') {
+              effectiveMethod = 'manual';
+              updateSetupStatus('pairing', 'info', 'Przełączono z QR na ręczne parowanie. Czekam na IP/PORT/KOD.');
+            } else if (pairingResult.status === 'timeout') {
+              updateSetupStatus('error', 'warn', 'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.');
+              return;
+            } else {
+              pairingAddress = pairingResult.endpoint;
+              pairingCode = cycleQrPayload.password;
+              updateSetupStatus('pairing', 'info', `Wykryto endpoint: ${pairingAddress}. Parowanie QR...`);
+
+              const pairResult = await adbClient.pairWifi(pairingAddress, pairingCode);
+              if (!pairResult.success) {
+                updateSetupStatus('error', 'warn', `QR pairing failed: ${pairResult.error || 'unknown error'}`);
+                return;
+              }
+              pushDiagnostic('info', `[repairing] QR pairing successful: ${pairResult.output || 'OK'}`);
+            }
+          }
+
+          if (effectiveMethod === 'manual') {
+            updateSetupStatus('pairing', 'info', 'Ręczne parowanie: czekam na IP/PORT/KOD...');
+
+            const mpConfig = await mpPromise;
+            if (isCancelled()) return;
+
+            pairingAddress = mpConfig.pairingAddress;
+            pairingCode = mpConfig.pairingCode;
+            if (!pairingAddress || !pairingCode) {
+              updateSetupStatus('error', 'warn', 'Niekompletne dane ręcznego parowania.');
+              return;
+            }
+
+            const pairResult = await adbClient.pairWifi(pairingAddress, pairingCode);
+            if (!pairResult.success) {
+              updateSetupStatus('error', 'warn', `Manual pairing failed: ${pairResult.error || 'unknown error'}`);
+              return;
+            }
+            pushDiagnostic('info', `[repairing] Manual pairing successful: ${pairResult.output || 'OK'}`);
+          }
+
+          if (!pairingAddress) {
+            updateSetupStatus('error', 'warn', '[repairing] Pairing address unknown.');
+            return;
+          }
+
+          updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla ${extractHost(pairingAddress)}...`);
+
+          const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
+            discoveryTimeoutMs: 15000,
+            discoveryPollIntervalMs: 1000,
+            onMdnsFallback: (s) => {
+              pushDiagnostic('warn', '[repairing] mDNS connect endpoint missing. Fallback: port scan.');
+              pushDiagnostic('warn', s);
+            },
+            onMdnsValidationFail: (endpoint, error) => {
+              pushDiagnostic('warn', `[repairing] mDNS endpoint ${endpoint} rejected (${error}). Fallback: port scan.`);
+            }
+          });
+
+          if (isCancelled()) return;
+
+          suggestedConnectAddress = connectResolution.endpoint || undefined;
+          showConnectStep = !suggestedConnectAddress;
+          highlightConnectManual = showConnectStep;
+
+          if (suggestedConnectAddress) {
+            pushDiagnostic('info', `[repairing] Connect endpoint: ${suggestedConnectAddress} (source=${connectResolution.source})`);
+          } else {
+            pushDiagnostic('warn', '[repairing] Could not auto-discover connect endpoint. Manual step required.');
+          }
+
+          updateSetupStatus(
+            showConnectStep ? 'waiting-manual-fallback' : 'waiting-connect-endpoint',
+            showConnectStep ? 'warn' : 'info',
+            showConnectStep
+              ? 'Podaj końcowe IP/PORT połączenia ręcznie.'
+              : 'Wykryto endpoint connect. Finalizuję połączenie...'
+          );
+
+          const cConfig = await cPromise;
+          if (isCancelled()) return;
+
+          const connectAddress = cConfig?.connectAddress;
+          if (!connectAddress) {
+            updateSetupStatus('error', 'warn', 'Nie podano końcowego Connect IP/PORT.');
+            return;
+          }
+
+          updateSetupStatus('completed', 'info', 'Wizard re-pairing complete. Łączę z urządzeniem...');
+          void attemptWizardWifiReconnect(connectAddress);
+
+        } catch (error: unknown) {
+          const err = error as { message?: string };
+          if (err.message === 'Cycle cancelled') {
+            pushDiagnostic('info', '[repairing] Cycle superseded by newer reset.');
+          } else {
+            pushDiagnostic('warn', `[repairing] Cycle failed: ${err.message || 'unknown error'}`);
+            updateSetupStatus('error', 'warn', `Re-pairing failed: ${err.message || 'unknown error'}`);
+          }
+        } finally {
+          if (repairingGeneration === myGeneration) {
+            currentCycleRejectTransport = null;
+            currentCycleRejectMethod = null;
+            currentCycleRejectManualPair = null;
+            currentCycleRejectConnect = null;
+          }
+        }
+      })();
+    };
+    // ---------------------------------------------------------------------------
 
     const setupServer = http.createServer(async (req, res) => {
       const requestUrl = req.url || '/';
@@ -1483,8 +1740,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               <div id="step1" class="wizard-step active">
                 <div class="wizard-title">Step 1: Wybierz tryb połączenia</div>
                 <div class="wizard-actions">
-                  <button id="chooseUsb" class="btn-secondary" type="button" onclick="window.__wizardSelectTransport && window.__wizardSelectTransport('usb')">USB Cable</button>
-                  <button id="chooseWifi" type="button" onclick="window.__wizardSelectTransport && window.__wizardSelectTransport('wifi')">WiFi</button>
+                  <button id="chooseUsb" class="btn-secondary" type="button">USB Cable</button>
+                  <button id="chooseWifi" type="button">WiFi</button>
                 </div>
             </div>
 
@@ -1492,15 +1749,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                 <div class="wizard-title">Step 2 (USB): Instrukcja połączenia</div>
                 <p class="hint">1) Podłącz telefon kablem USB.<br/>2) Włącz USB debugging.<br/>3) Zaakceptuj fingerprint RSA na telefonie.<br/>4) Kliknij przycisk kontynuacji.</p>
                 <div class="wizard-actions">
-                  <button id="confirmUsb" type="button" onclick="window.__wizardConfirmUsb && window.__wizardConfirmUsb()">Kontynuuj z USB</button>
+                  <button id="confirmUsb" type="button">Kontynuuj z USB</button>
                 </div>
               </div>
 
               <div id="step2Wifi" class="wizard-step" style="display:none;">
                 <div class="wizard-title">Step 2 (WiFi): Wybierz metodę parowania</div>
                 <div class="wizard-actions">
-                  <button id="chooseQr" type="button" onclick="window.__wizardSelectPairingMethod && window.__wizardSelectPairingMethod('qr')">Kod QR</button>
-                  <button id="chooseManual" class="btn-secondary" type="button" onclick="window.__wizardSelectPairingMethod && window.__wizardSelectPairingMethod('manual')">Ręczna</button>
+                  <button id="chooseQr" type="button">Kod QR</button>
+                  <button id="chooseManual" class="btn-secondary" type="button">Ręczna</button>
                 </div>
               </div>
 
@@ -1527,7 +1784,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                   </div>
                 </div>
                 <div class="wizard-actions">
-                  <button id="submitManualPair" type="button" onclick="window.__wizardSubmitManualPair && window.__wizardSubmitManualPair()">Paruj ręcznie</button>
+                  <button id="submitManualPair" type="button">Paruj ręcznie</button>
                 </div>
               </div>
 
@@ -1545,7 +1802,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                     </div>
                   </div>
                   <div class="actions">
-                    <button id="manualSubmit" type="button" onclick="window.__wizardSubmitConnect && window.__wizardSubmitConnect()">Użyj wartości connect</button>
+                    <button id="manualSubmit" type="button">Użyj wartości connect</button>
                   </div>
                 </div>
               </div>
@@ -2461,6 +2718,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
       if (req.method === 'POST' && pathname === '/wizard/reset') {
         resetWizardUiState();
+        launchRepairingCycle();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: true }));
         return;
@@ -2749,6 +3007,14 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/control/log/clear') {
+        diagnosticsLog.splice(0, diagnosticsLog.length);
+        emitDiagnosticSnapshot();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true }));
+        return;
+      }
+
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
     });
@@ -2954,6 +3220,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         onMdnsFallback: (snapshot) => {
           pushDiagnostic('warn', 'mDNS nie zwrócił endpointu connect w limicie czasu. Uruchamiam fallback: skan znanych portów ADB WiFi.');
           pushDiagnostic('warn', snapshot);
+        },
+        onMdnsValidationFail: (endpoint, error) => {
+          pushDiagnostic('warn', `mDNS zwróciło endpoint ${endpoint} ale połączenie odrzucone (${error}). Uruchamiam fallback: skan znanych portów ADB WiFi.`);
         }
       });
       suggestedConnectAddress = connectResolution.endpoint || undefined;
@@ -3140,6 +3409,9 @@ async function verifyAdbSetup(): Promise<void> {
             onMdnsFallback: (snapshot) => {
               console.error('[WARN] Could not auto-discover connect endpoint from mDNS after pairing. Trying known-port scan...');
               console.error(`[WARN] ${snapshot}`);
+            },
+            onMdnsValidationFail: (endpoint, error) => {
+              console.error(`[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`);
             }
           });
 
@@ -3166,6 +3438,9 @@ async function verifyAdbSetup(): Promise<void> {
         onMdnsFallback: (snapshot) => {
           console.error('[WARN] Connect endpoint still missing after retry. Trying known-port scan...');
           console.error(`[WARN] ${snapshot}`);
+        },
+        onMdnsValidationFail: (endpoint, error) => {
+          console.error(`[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`);
         }
       });
 
@@ -3376,6 +3651,17 @@ async function main(): Promise<void> {
   initializeRealtimeToolCatalog();
   setToolActivityReporter((event) => {
     updateRealtimeUsage(event);
+  });
+  setToolProgressReporter((event) => {
+    toolProgressMap.set(event.invocationId, {
+      invocationId: event.invocationId,
+      toolName: event.toolName,
+      stage: event.stage,
+      transferredBytes: event.transferredBytes,
+      totalBytes: event.totalBytes,
+      startedAt: event.startedAt
+    });
+    diagnosticsSnapshotBroadcaster?.();
   });
   
   // Create and start the MCP server first (do not block initialize on startup wizard)

@@ -5,24 +5,31 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 
 export interface WifiConnectArgs {
-  host: string;
-  port?: number;
-}
-
-export interface WifiDisconnectArgs {
+  /** IP address of the device. Either 'ip' or 'host' may be used — they are equivalent. */
+  ip?: string;
   host?: string;
   port?: number;
 }
 
-function buildAddress(host: string, port?: number): string {
+export interface WifiDisconnectArgs {
+  ip?: string;
+  host?: string;
+  port?: number;
+}
+
+function buildAddress(ip: string, port?: number): string {
   const p = port ?? 5555;
-  // If host already contains a port (host:port), use as-is
-  return host.includes(':') ? host : `${host}:${p}`;
+  // If ip already contains a port (ip:port), use as-is
+  return ip.includes(':') ? ip : `${ip}:${p}`;
 }
 
 export async function executeWifiConnect(args: WifiConnectArgs) {
+  const address_str = args.ip ?? args.host;
+  if (!address_str) {
+    throw new Error('Either "ip" or "host" parameter is required');
+  }
   const adb = getAdbClient();
-  const address = buildAddress(args.host, args.port);
+  const address = buildAddress(address_str, args.port);
   const result = await adb.connectWifi(address);
 
   if (result.success) {
@@ -39,7 +46,8 @@ export async function executeWifiConnect(args: WifiConnectArgs) {
 
 export async function executeWifiDisconnect(args: WifiDisconnectArgs) {
   const adb = getAdbClient();
-  const address = args.host ? buildAddress(args.host, args.port) : undefined;
+  const rawIp = args.ip ?? args.host;
+  const address = rawIp ? buildAddress(rawIp, args.port) : undefined;
   const result = await adb.disconnectWifi(address);
 
   return {
@@ -57,16 +65,20 @@ export const wifiConnectTool = {
   inputSchema: {
     type: 'object' as const,
     properties: {
+      ip: {
+        type: 'string',
+        description: 'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555". Alias for "host".'
+      },
       host: {
         type: 'string',
-        description: 'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555".'
+        description: 'Hostname or IP address of the device. Alias for "ip" — either one may be used.'
       },
       port: {
         type: 'number',
         description: 'ADB port on the device (default: 5555)'
       }
     },
-    required: ['host']
+    required: []
   }
 };
 
@@ -76,7 +88,7 @@ export const wifiDisconnectTool = {
   inputSchema: {
     type: 'object' as const,
     properties: {
-      host: {
+      ip: {
         type: 'string',
         description: 'IP address to disconnect from. Omit to disconnect from all WiFi devices.'
       },

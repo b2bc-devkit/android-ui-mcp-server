@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Alert,
   Badge,
@@ -36,6 +38,7 @@ import { io, Socket } from 'socket.io-client';
 import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 import { localizeToolDescription } from './toolDescriptions';
+
 
 const SETUP_PHASES = [
   'init',
@@ -98,6 +101,17 @@ type Snapshot = {
     inUse: boolean;
     lastStartedAt?: number;
     lastFinishedAt?: number;
+    lastResult?: Record<string, unknown>;
+    invocationHistory?: Array<{
+      invocationId: number;
+      agentId?: string;
+      agentLabel?: string;
+      startedAt: number;
+      endedAt: number;
+      elapsedMs: number;
+      success: boolean;
+      result?: Record<string, unknown>;
+    }>;
   }>;
   aiAgents: Array<{
     id: string;
@@ -214,9 +228,11 @@ export function App() {
   const [connectLookupInfoFadingOut, setConnectLookupInfoFadingOut] = useState(false);
   const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
   const [expandedToolKeys, setExpandedToolKeys] = useState<string[]>([]);
+  const [toolMdCache, setToolMdCache] = useState<Record<string, string | null>>({});
   const [quickConnectIp, setQuickConnectIp] = useState('');
   const [quickConnectPort, setQuickConnectPort] = useState('');
   const socketRef = useRef<Socket | null>(null);
+  const socketStateRef = useRef<'connecting' | 'connected' | 'error' | 'inactive'>('connecting');
   const transportRef = useRef<TransportChoice>(null);
   const consoleSimpleBarRef = useRef<SimpleBarCore | null>(null);
   const connectLookupInfoStartRef = useRef<number | null>(null);
@@ -460,6 +476,9 @@ export function App() {
       autoScroll: 'Auto Scroll',
       copyLog: 'Copy Log',
       clearLog: 'Clear Log',
+      on: 'ON',
+      off: 'OFF',
+      statusSelectedUsb: 'USB selected.',
       statusSelectedWifi: 'WiFi selected.',
       statusMethodSelected: 'Method selected: {method}.',
       statusMethodKept: 'Current pairing method remains: {method}.',
@@ -1622,6 +1641,12 @@ export function App() {
     setManualStatus(`${t('bootstrapError')}: ${message}`);
   }, [bootstrapError]);
 
+  // Keep the socketStateRef in sync so the ping-snapshot merge can read the
+  // current socket state without it being a reactive dependency.
+  useEffect(() => {
+    socketStateRef.current = socketState;
+  }, [socketState]);
+
   useEffect(() => {
     const socket: Socket = io({ path: '/socket.io', transports: ['websocket'], reconnection: false });
     socketRef.current = socket;
@@ -1681,9 +1706,18 @@ export function App() {
 
     setSnapshot((prev) => {
       const mergedLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
+      // When socket is connected, trust socket.io for live tool activity state.
+      // The HTTP poll snapshot may be stale (taken before the current tool started)
+      // and would incorrectly override active invocations reported by socket events.
+      const preserveRealtimeState = socketStateRef.current === 'connected';
       return normalizeSnapshot({
         ...prev,
         ...pingSnapshot,
+        ...(preserveRealtimeState ? {
+          activeTools: prev.activeTools,
+          aiAgents: prev.aiAgents,
+          toolProgress: prev.toolProgress
+        } : {}),
         logs: mergedLogs.slice(-1000)
       });
     });
@@ -1878,24 +1912,134 @@ export function App() {
   }, [snapshot.logs, activeLocale]);
 
   const toolCollapseItems = useMemo(() => (
-    snapshot.activeTools.map((tool) => ({
-      key: tool.name,
-      label: (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-          <Typography.Text code>{tool.name}</Typography.Text>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 10 }}>
-            {tool.activeInvocations > 0 && <Tag color="blue">x{tool.activeInvocations}</Tag>}
-            <Tag color={tool.inUse ? 'green' : 'default'}>{tool.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
+    snapshot.activeTools.map((tool) => {
+      const hasResult = !!tool.lastResult && Object.keys(tool.lastResult).length > 0;
+      const hasHistory = Array.isArray(tool.invocationHistory) && tool.invocationHistory.length > 0;
+
+      const lastResultNode = hasResult ? (() => {
+        const result = tool.lastResult as Record<string, unknown>;
+        // Detect screenshot result: has a top-level base64 string
+        const base64 = typeof result.base64 === 'string' ? result.base64
+          : typeof (result.result as Record<string, unknown> | undefined)?.base64 === 'string'
+            ? (result.result as Record<string, unknown>).base64 as string
+            : null;
+        return (
+          <div style={{ marginTop: 8 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+              Ostatni wynik
+            </Typography.Text>
+            {base64 ? (
+              <div style={{ marginTop: 4 }}>
+                <img
+                  src={`data:image/png;base64,${base64}`}
+                  alt="screenshot"
+                  style={{ maxWidth: '100%', borderRadius: 4, border: '1px solid rgba(255,255,255,0.1)' }}
+                />
+              </div>
+            ) : (
+              <pre style={{
+                marginTop: 4,
+                padding: 8,
+                background: 'rgba(0,0,0,0.25)',
+                borderRadius: 4,
+                fontSize: 11,
+                overflowX: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-all'
+              }}>
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            )}
           </div>
+        );
+      })() : null;
+
+      const historyNode = hasHistory ? (
+        <div style={{ marginTop: 8 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+            Historia wywołań
+          </Typography.Text>
+          <Collapse
+            size="small"
+            style={{ marginTop: 4 }}
+            items={(tool.invocationHistory ?? []).map((record) => ({
+              key: record.invocationId,
+              label: (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Tag color={record.success ? 'green' : 'red'} style={{ margin: 0, fontSize: 10 }}>
+                    {record.success ? 'OK' : 'ERR'}
+                  </Tag>
+                  <Typography.Text style={{ fontSize: 11 }}>
+                    {new Date(record.startedAt).toLocaleTimeString()}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    {record.elapsedMs}ms
+                  </Typography.Text>
+                  {record.agentLabel && (
+                    <Typography.Text type="secondary" style={{ fontSize: 11, marginLeft: 'auto' }}>
+                      {record.agentLabel}
+                    </Typography.Text>
+                  )}
+                </div>
+              ),
+              children: record.result && Object.keys(record.result).length > 0 ? (
+                <pre style={{
+                  margin: 0,
+                  padding: 6,
+                  background: 'rgba(0,0,0,0.25)',
+                  borderRadius: 4,
+                  fontSize: 11,
+                  overflowX: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-all'
+                }}>
+                  {JSON.stringify(record.result, null, 2)}
+                </pre>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 11 }}>Brak danych wyniku.</Typography.Text>
+              )
+            }))}
+          />
         </div>
-      ),
-      children: (
-        <Typography.Paragraph style={{ marginBottom: 0 }}>
-          {localizeToolDescription(activeLocale, tool.name, tool.description || '', trRuntime('noDescription'))}
-        </Typography.Paragraph>
-      )
-    }))
-  ), [snapshot.activeTools, activeLocale]);
+      ) : null;
+
+      return {
+        key: tool.name,
+        label: (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <Typography.Text code>{tool.name}</Typography.Text>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 10 }}>
+              {tool.activeInvocations > 0 && <Tag color="blue">x{tool.activeInvocations}</Tag>}
+              <Tag color={tool.inUse ? 'green' : 'default'}>{tool.inUse ? trRuntime('inUse') : trRuntime('idle')}</Tag>
+            </div>
+          </div>
+        ),
+        children: (
+          <div>
+            {toolMdCache[tool.name] !== undefined ? (
+              toolMdCache[tool.name] ? (
+                <div className="tool-md-description">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {toolMdCache[tool.name] as string}
+                  </ReactMarkdown>
+                </div>
+              ) : (
+                <Typography.Paragraph style={{ marginBottom: 0 }}>
+                  {localizeToolDescription(activeLocale, tool.name, tool.description || '', trRuntime('noDescription'))}
+                </Typography.Paragraph>
+              )
+            ) : (
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {localizeToolDescription(activeLocale, tool.name, tool.description || '', trRuntime('noDescription'))}
+              </Typography.Paragraph>
+            )}
+            {lastResultNode}
+            {historyNode}
+          </div>
+        )
+      };
+    })
+  ), [snapshot.activeTools, activeLocale, toolMdCache]);
 
   const activeToolKeys = useMemo(
     () => snapshot.activeTools.filter((tool) => tool.inUse).map((tool) => tool.name),
@@ -1909,6 +2053,40 @@ export function App() {
   useEffect(() => {
     setExpandedToolKeys((prev) => prev.filter((key) => snapshot.activeTools.some((tool) => tool.name === key)));
   }, [snapshot.activeTools]);
+
+  // Clear MD cache when locale changes so descriptions are re-fetched in the new language
+  const prevLocaleRef = useRef(activeLocale);
+  useEffect(() => {
+    if (prevLocaleRef.current !== activeLocale) {
+      prevLocaleRef.current = activeLocale;
+      setToolMdCache({});
+    }
+  }, [activeLocale]);
+
+  // Fetch MD documentation for expanded tools that are not yet cached
+  useEffect(() => {
+    const toolsToFetch = expandedToolKeys.filter((key) => toolMdCache[key] === undefined);
+    if (toolsToFetch.length === 0) return;
+    // Mark as in-flight immediately to avoid duplicate requests
+    setToolMdCache((prev) => {
+      const patch: Record<string, string | null> = {};
+      for (const key of toolsToFetch) {
+        if (prev[key] === undefined) patch[key] = null; // null = loading/unknown
+      }
+      return { ...prev, ...patch };
+    });
+    for (const toolName of toolsToFetch) {
+      fetch(`/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`)
+        .then((r) => (r.ok ? r.text() : null))
+        .then((content) => {
+          setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
+        })
+        .catch(() => {
+          setToolMdCache((prev) => ({ ...prev, [toolName]: null }));
+        });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedToolKeys, toolMdCache, activeLocale]);
 
   const postJson = async <T = { success?: boolean; error?: string }>(url: string, payload: unknown): Promise<T> => {
     const response = await fetch(url, {

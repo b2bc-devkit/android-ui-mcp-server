@@ -12,13 +12,23 @@ export const waitForActivityTool = {
 Useful for:
 - Waiting after login for the main screen
 - Confirming navigation completed
-- Synchronizing test steps with app state`,
+- Synchronizing test steps with app state
+
+If activityName is omitted, provide packageName to wait for any activity from that package.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       activityName: {
         type: 'string',
-        description: 'Activity name to wait for (partial match supported)'
+        description: 'Activity name to wait for (partial match supported). Optional if packageName is provided. Alias: activity.'
+      },
+      activity: {
+        type: 'string',
+        description: 'Alias for activityName. If both are provided, activityName takes precedence.'
+      },
+      packageName: {
+        type: 'string',
+        description: 'Package name to wait for (e.g., "com.example.app"). If activityName is omitted, matches any activity from this package.'
       },
       timeout: {
         type: 'number',
@@ -33,12 +43,14 @@ Useful for:
         description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
-    required: ['activityName']
+    required: []
   }
 };
 
 export interface WaitForActivityArgs {
-  activityName: string;
+  activityName?: string;
+  activity?: string;  // alias for activityName
+  packageName?: string;
   timeout?: number;
   pollInterval?: number;
   serial?: string;
@@ -71,19 +83,33 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
   const timeout = args.timeout || 10000;
   const pollInterval = args.pollInterval || 500;
   const startTime = Date.now();
+
+  // Resolve activityName: prefer explicit activityName, fall back to activity alias
+  const activityName = args.activityName || args.activity;
+
+  if (!activityName && !args.packageName) {
+    return {
+      success: false,
+      error: 'Provide at least one of: activityName (or its alias activity) or packageName'
+    };
+  }
   
   try {
     while (Date.now() - startTime < timeout) {
       const currentActivity = await getCurrentActivity(adb);
       
-      if (currentActivity && currentActivity.includes(args.activityName)) {
-        return {
-          success: true,
-          message: `Activity found: ${currentActivity}`,
-          activity: currentActivity,
-          waitTime: Date.now() - startTime,
-          serial: args.serial
-        };
+      if (currentActivity) {
+        const matchesActivity = activityName && currentActivity.includes(activityName);
+        const matchesPackage = args.packageName && currentActivity.startsWith(args.packageName + '/');
+        if (matchesActivity || matchesPackage) {
+          return {
+            success: true,
+            message: `Activity found: ${currentActivity}`,
+            activity: currentActivity,
+            waitTime: Date.now() - startTime,
+            serial: args.serial
+          };
+        }
       }
       
       await new Promise(resolve => setTimeout(resolve, pollInterval));
@@ -94,9 +120,10 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
     
     return {
       success: false,
-      error: `Timeout waiting for activity: ${args.activityName}`,
+      error: `Timeout waiting for ${activityName ?? args.packageName}`,
       timeout,
       currentActivity: finalActivity,
+      hint: activityName ? `Tip: use activityName (or its alias activity) with a partial name, e.g. "MainActivity" instead of full class path.` : undefined,
       serial: args.serial
     };
   } catch (error: unknown) {

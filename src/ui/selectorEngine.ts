@@ -116,6 +116,155 @@ export function findFirstByXPath(xmlContent: string, xpathSelector: string): Ele
   return matches.length > 0 ? matches[0] : null;
 }
 
+// ─── Unified Selector Resolution ──────────────────────────────────────────────
+
+export type SelectorType = 'xpath' | 'resourceId' | 'contentDesc' | 'className' | 'text';
+
+export interface ResolvedSelector {
+  type: SelectorType;
+  original: string;
+  /** Ready-to-use XPath expression derived from the selector */
+  xpath: string;
+}
+
+/**
+ * Escape a string value for use inside XPath single-quoted literals.
+ * XPath 1.0 has no escape sequences, so values containing single quotes
+ * must be built with concat().
+ */
+function xpathStringLiteral(value: string): string {
+  if (!value.includes("'")) {
+    return `'${value}'`;
+  }
+  // Split on single quotes and rejoin with concat()
+  const parts = value.split("'").map((part) => `'${part}'`);
+  return `concat(${parts.join(`, "'", `)})`;
+}
+
+/**
+ * Resolve a unified selector string to its type and an XPath expression.
+ *
+ * Supported formats:
+ *   //...            → raw XPath (any expression starting with // or (/ )
+ *   @id:<val>        → resource-id match
+ *   @desc:<val>      → content-desc match
+ *   @class:<val>     → class/className match
+ *   @text:<val>      → explicit text match
+ *   text=<val>       → explicit text match (Playwright-style alias)
+ *   className:<val>  → class/className match (human-friendly alias for @class:)
+ *   resourceId:<val> → resource-id match (human-friendly alias for @id:)
+ *   contentDesc:<val>→ content-desc match (human-friendly alias for @desc:)
+ *   id:<val>         → resource-id match (short alias for @id:)
+ *   <plain text>     → implicit text match (shorthand for @text:)
+ */
+export function resolveSelector(selector: string): ResolvedSelector {
+  const s = (selector || '').trim();
+
+  if (s.startsWith('//') || s.startsWith('(/')) {
+    return { type: 'xpath', original: s, xpath: s };
+  }
+
+  if (s.startsWith('@id:')) {
+    const val = s.slice(4);
+    return {
+      type: 'resourceId',
+      original: s,
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  if (s.startsWith('@desc:')) {
+    const val = s.slice(6);
+    return {
+      type: 'contentDesc',
+      original: s,
+      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  if (s.startsWith('@class:')) {
+    const val = s.slice(7);
+    return {
+      type: 'className',
+      original: s,
+      xpath: `//*[@class=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  if (s.startsWith('@text:')) {
+    const val = s.slice(6);
+    return {
+      type: 'text',
+      original: s,
+      xpath: `//*[@text=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  // Playwright-style text= prefix
+  if (s.startsWith('text=')) {
+    const val = s.slice(5);
+    return {
+      type: 'text',
+      original: s,
+      xpath: `//*[@text=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  // Human-friendly aliases (without @ sigil)
+  if (s.startsWith('className:')) {
+    const val = s.slice(10);
+    return {
+      type: 'className',
+      original: s,
+      xpath: `//*[@class=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  if (s.startsWith('resourceId:')) {
+    const val = s.slice(11);
+    return {
+      type: 'resourceId',
+      original: s,
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  if (s.startsWith('contentDesc:')) {
+    const val = s.slice(12);
+    return {
+      type: 'contentDesc',
+      original: s,
+      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  // Short id: alias (without full resource path)
+  if (s.startsWith('id:')) {
+    const val = s.slice(3);
+    return {
+      type: 'resourceId',
+      original: s,
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+    };
+  }
+
+  // Fallback: treat as literal text
+  return {
+    type: 'text',
+    original: s,
+    xpath: `//*[@text=${xpathStringLiteral(s)}]`
+  };
+}
+
+/**
+ * Return true for any supported selector format (XPath or short-hand).
+ */
+export function isValidSelector(selector: string): boolean {
+  return typeof selector === 'string' && selector.trim().length > 0;
+}
+
+// ─── End Unified Selector Resolution ──────────────────────────────────────────
+
 /**
  * Build XPath selector for common scenarios
  */

@@ -5,7 +5,7 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
+import { resolveSelector } from '../../ui/selectorEngine.js';
 import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -13,8 +13,16 @@ import * as path from 'path';
 
 export const screenshotElementTool = {
   name: 'ui_screenshotElement',
-  description: `Take a screenshot of a specific UI element identified by XPath selector.
+  description: `Take a screenshot of a specific UI element identified by a selector.
 Returns the cropped image as base64 PNG.
+
+Selector formats:
+  //xpath/expression       - XPath (any expression starting with // or (/)
+  @id:resource.id/name     - resource-id match
+  @desc:content description - content-desc match
+  @class:android.widget.X  - class/className match
+  @text:exact text         - explicit text match
+  plain text               - shorthand for @text: (exact text match)
 
 Useful for:
 - AI visual analysis of specific elements
@@ -25,7 +33,7 @@ Useful for:
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector to find the element'
+        description: 'Selector to find the element. Supports XPath (//...), @id:, @desc:, @class:, @text:, or plain text.'
       },
       padding: {
         type: 'number',
@@ -52,20 +60,17 @@ export async function executeScreenshotElement(args: ScreenshotElementArgs): Pro
   const padding = args.padding || 0;
   
   try {
-    if (!isValidXPath(args.selector)) {
-      return {
-        success: false,
-        error: `Invalid XPath selector: ${args.selector}`
-      };
-    }
+    const resolved = resolveSelector(args.selector);
     
     // Find the element
-    const elements = await bridge.findByXPath(args.selector);
+    const elements = await bridge.findByXPath(resolved.xpath);
     
     if (elements.length === 0) {
       return {
         success: false,
-        error: `No element found matching: ${args.selector}`
+        error: `No element found matching: ${args.selector}`,
+        selectorType: resolved.type,
+        resolvedXPath: resolved.xpath
       };
     }
     

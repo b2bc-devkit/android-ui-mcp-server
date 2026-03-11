@@ -62,7 +62,11 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`,
       },
       since: {
         type: 'string',
-        description: 'Get logs since timestamp (format: "MM-DD HH:MM:SS.mmm" or relative like "1h", "30m", "5s")'
+        description: 'Get logs since this timestamp (format: "MM-DD HH:MM:SS.mmm" or relative like "1h", "30m", "5s"). Passed as -T flag to logcat.'
+      },
+      sinceLastCall: {
+        type: 'boolean',
+        description: 'When true, only return logs since the last call to adb_app_logs for this package. Useful for incremental log polling.'
       },
       clear: {
         type: 'boolean',
@@ -89,6 +93,7 @@ export interface AppLogsArgs {
   includeSystem?: boolean;
   includeCrashes?: boolean;
   since?: string;
+  sinceLastCall?: boolean;
   clear?: boolean;
 }
 
@@ -292,6 +297,40 @@ function filterByLevel(entries: LogEntry[], minLevel: string): LogEntry[] {
   return entries.filter(entry => (LOG_LEVELS[entry.level] || 0) >= minPriority);
 }
 
+// Per-package last-call timestamps for sinceLastCall support
+const lastCallTimestamps = new Map<string, string>();
+
+/**
+ * Convert a relative since value like "30m" or "1h" to an absolute logcat -T timestamp.
+ * Returns the value unchanged if it already looks like an absolute timestamp.
+ */
+function resolveSinceTimestamp(since: string): string {
+  const relative = since.match(/^(\d+(?:\.\d+)?)(s|m|h)$/);
+  if (!relative) return since; // already absolute
+  const amount = parseFloat(relative[1]);
+  const unit = relative[2];
+  const msMap: Record<string, number> = { s: 1000, m: 60000, h: 3600000 };
+  const ts = new Date(Date.now() - amount * msMap[unit]);
+  const mm = String(ts.getMonth() + 1).padStart(2, '0');
+  const dd = String(ts.getDate()).padStart(2, '0');
+  const hh = String(ts.getHours()).padStart(2, '0');
+  const min = String(ts.getMinutes()).padStart(2, '0');
+  const ss = String(ts.getSeconds()).padStart(2, '0');
+  const ms = String(ts.getMilliseconds()).padStart(3, '0');
+  return `${mm}-${dd} ${hh}:${min}:${ss}.${ms}`;
+}
+
+function nowLogcatTimestamp(): string {
+  const ts = new Date();
+  const mm = String(ts.getMonth() + 1).padStart(2, '0');
+  const dd = String(ts.getDate()).padStart(2, '0');
+  const hh = String(ts.getHours()).padStart(2, '0');
+  const min = String(ts.getMinutes()).padStart(2, '0');
+  const ss = String(ts.getSeconds()).padStart(2, '0');
+  const ms = String(ts.getMilliseconds()).padStart(3, '0');
+  return `${mm}-${dd} ${hh}:${min}:${ss}.${ms}`;
+}
+
 export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
   
@@ -305,6 +344,7 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
     includeSystem: args.includeSystem ?? true,
     includeCrashes: args.includeCrashes ?? true,
     since: args.since,
+    sinceLastCall: args.sinceLastCall ?? false,
     clear: args.clear ?? false,
   };
   
@@ -325,9 +365,26 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
       }
     }
     
-    // Get logs - we'll fetch more lines and filter client-side for better categorization
+    // Resolve since timestamp
+    let sinceTimestamp: string | undefined;
+    if (options.sinceLastCall && options.packageName) {
+      sinceTimestamp = lastCallTimestamps.get(options.packageName);
+    } else if (options.since) {
+      sinceTimestamp = resolveSinceTimestamp(options.since);
+    }
+    // Record current time BEFORE fetching so next sinceLastCall call gets everything
+    if (options.sinceLastCall && options.packageName) {
+      lastCallTimestamps.set(options.packageName, nowLogcatTimestamp());
+    }
+    
+    // Get logs — use shell directly to support -T (since) flag
     const fetchLines = options.lines * 3; // Fetch more to ensure we have enough after filtering
-    const result = await adb.logcat({ lines: fetchLines });
+    let logcatCmd = `logcat -d -t ${fetchLines}`;
+    if (sinceTimestamp) {
+      // -T accepts both count and timestamp; quote the timestamp
+      logcatCmd = `logcat -d -T '${sinceTimestamp}'`;
+    }
+    const result = await adb.shell(logcatCmd);
     
     if (!result.success) {
       return {
@@ -343,12 +400,11 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
     for (const line of rawLines) {
       const entry = parseLogLine(line);
       if (entry) {
-        // Filter by PID if we have one
+        // Filter by PID if we have one — only include non-app entries that explicitly mention
+        // our package name. Never include entries from other PIDs based solely on CRASH_INDICATORS,
+        // as that leads to false positives from unrelated system crashes.
         if (pid && entry.pid !== pid) {
-          // Still include crash logs and system logs mentioning our package
-          if (options.packageName && 
-              (entry.message.includes(options.packageName) || 
-               CRASH_INDICATORS.some(i => entry.raw.includes(i)))) {
+          if (options.packageName && entry.message.includes(options.packageName)) {
             allEntries.push(entry);
           }
           continue;
@@ -420,7 +476,10 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
       response.webviewLogs = {
         description: 'WebView, React Native, Cordova, Capacitor JavaScript console logs',
         count: categorized.webview.length,
-        logs: categorized.webview.map(e => e.raw)
+        logs: categorized.webview.map(e => e.raw),
+        ...(categorized.webview.length === 0 ? {
+          hint: 'No WebView/JavaScript logs found via logcat. For React Native, Cordova, Capacitor, or any app that uses a WebView, console.log() output is only accessible via pw_getConsoleLog. Run "ui_webview connect" first (with webContentsDebuggingEnabled=true in the app), then use "ui_webview getConsoleLog" or "pw_getConsoleLog" to read JS console output.'
+        } : {})
       };
     }
     

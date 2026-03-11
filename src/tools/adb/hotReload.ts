@@ -7,19 +7,28 @@ import { getAdbClient } from '../../adb/adbClient.js';
 import { getToolInvocationContext } from '../invocationContext.js';
 import { reportToolProgress } from '../toolProgress.js';
 
+// Module-level APK path cache — remembers the last used APK path so it can be omitted on repeat calls
+let cachedApkPath: string | null = null;
+// Module-level package name cache
+let cachedPackageName: string | null = null;
+
 export const hotReloadTool = {
   name: 'adb_hot_reload',
-  description: 'Hot reload a rebuilt APK on the device, preserving app data and permissions, then close and relaunch the app',
+  description: `Hot reload a rebuilt APK on the device, preserving app data and permissions, then close and relaunch the app.
+
+The tool caches the last used apkPath and packageName in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call adb_hot_reload with no args after the first call.
+
+IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPath and packageName on the first call of a new session.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       apkPath: {
         type: 'string',
-        description: 'Path to the rebuilt APK file to deploy'
+        description: 'Path to the rebuilt APK file to deploy. Optional if previously provided — the last used path is cached automatically.'
       },
       packageName: {
         type: 'string',
-        description: 'Package name of the app (required for closing and relaunching)',
+        description: 'Package name of the app (required on first call; cached for subsequent calls)',
         default: ''
       },
       serial: {
@@ -27,32 +36,36 @@ export const hotReloadTool = {
         description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
-    required: ['apkPath', 'packageName']
+    required: []
   }
 };
 
 export interface HotReloadArgs {
-  apkPath: string;
-  packageName: string;
+  apkPath?: string;
+  packageName?: string;
   serial?: string;
 }
 
 export async function executeHotReload(args: HotReloadArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
   const ctx = getToolInvocationContext();
+
+  // Resolve apkPath and packageName from args or cache
+  const apkPath = args.apkPath?.trim() || cachedApkPath;
+  const packageName = args.packageName?.trim() || cachedPackageName;
   
   try {
-    if (!args.apkPath) {
+    if (!apkPath) {
       return {
         success: false,
-        error: 'APK path is required'
+        error: 'APK path is required. Provide apkPath on the first call of this session — it is cached in-memory and resets when the MCP server restarts.'
       };
     }
 
-    if (!args.packageName) {
+    if (!packageName) {
       return {
         success: false,
-        error: 'Package name is required for hot reload (needed to close and relaunch the app)'
+        error: 'Package name is required. Provide packageName on the first call of this session — it is cached in-memory and resets when the MCP server restarts.'
       };
     }
     
@@ -67,7 +80,7 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
         startedAt: ctx.startedAt
       });
     }
-    const stopResult = await adb.shell(`am force-stop ${args.packageName}`);
+    const stopResult = await adb.shell(`am force-stop ${packageName}`);
     if (!stopResult.success) {
       return {
         success: false,
@@ -89,7 +102,7 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
           });
         }
       : undefined;
-    const installResult = await adb.install(args.apkPath, {
+    const installResult = await adb.install(apkPath, {
       reinstall: true,
       grantPermissions: false,
       onProgress
@@ -101,10 +114,14 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
         output: installResult.output,
         error: installResult.error || 'Installation failed',
         stage: 'install',
-        apkPath: args.apkPath,
-        packageName: args.packageName
+        apkPath,
+        packageName
       };
     }
+
+    // Cache successful path + package after install
+    cachedApkPath = apkPath;
+    cachedPackageName = packageName;
     
     // Step 3: Relaunch the app
     if (ctx) {
@@ -117,7 +134,7 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
         startedAt: ctx.startedAt
       });
     }
-    const launchResult = await adb.launchApp(args.packageName);
+    const launchResult = await adb.launchApp(packageName);
     if (!launchResult.success) {
       return {
         success: false,
@@ -135,10 +152,11 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
         installed: true,
         launched: true
       },
-      apkPath: args.apkPath,
-      packageName: args.packageName,
+      apkPath,
+      packageName,
       serial: args.serial,
-      note: 'App data and permissions preserved. App stopped, reinstalled, and relaunched.'
+      note: 'App data and permissions preserved. App stopped, reinstalled, and relaunched.',
+      cachedForNextCall: true
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -4,7 +4,7 @@
  */
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
+import { resolveSelector } from '../../ui/selectorEngine.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
 
 export const waitForElementTool = {
@@ -19,7 +19,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector (native UI) or CSS selector (webview mode)'
+        description: 'Selector (native UI): XPath (//...), @id:, @desc:, @class:, @text:, or plain text. CSS selector when webview: true.'
       },
       timeoutMs: {
         type: 'number',
@@ -103,19 +103,15 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
       };
     }
 
-    if (!isValidXPath(args.selector)) {
-      return {
-        success: false,
-        error: `Invalid XPath selector: ${args.selector}`
-      };
-    }
-    
-    const element = await bridge.waitForElement(args.selector, args.timeoutMs);
+    const resolved = resolveSelector(args.selector);
+    const element = await bridge.waitForElement(resolved.xpath, args.timeoutMs);
     
     if (!element) {
       return {
         success: false,
         error: `Element not found within timeout: ${args.selector}`,
+        selectorType: resolved.type,
+        resolvedXPath: resolved.xpath,
         timeoutMs: args.timeoutMs || 10000
       };
     }

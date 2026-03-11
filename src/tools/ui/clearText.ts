@@ -5,21 +5,33 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
+import { resolveSelector } from '../../ui/selectorEngine.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
 
 export const clearTextTool = {
   name: 'ui_clearText',
   description: `Clear text from an input field by selector (native UI or WebView DOM).
 
-Native mode: XPath selector — clicks the field, selects all, deletes.
-WebView mode (webview: true): CSS selector — sets value to empty string via DOM and fires input/change events. Reliable for React/Angular/Vue inputs.`,
+Native mode: resolves field by selector, clicks it, selects all text and deletes it.
+If the selector does not match, the tool automatically tries to find the currently focused EditText as fallback.
+WebView mode (webview: true): CSS selector — sets value to empty string via DOM and fires input/change events. Reliable for React/Angular/Vue inputs.
+
+Selector formats (native mode):
+  plain text            → match by current field value / text label
+  @text:<val>           → explicit text match
+  @id:<resource-id>     → match by resource-id
+  @class:<className>    → match by class, e.g. @class:android.widget.EditText
+  @desc:<contentDesc>   → match by content-desc
+  resourceId:<id>       → alias for @id:
+  className:<class>     → alias for @class:
+  contentDesc:<desc>    → alias for @desc:
+  //xpath               → raw XPath expression`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector (native mode) or CSS selector (webview mode) for the input field'
+        description: 'Selector: plain text (current field value), @id:resourceId, @class:android.widget.EditText, @desc:hint, resourceId:id, className:cls, contentDesc:desc, or XPath (//...). When webview: true, use a CSS selector instead.'
       },
       webview: {
         type: 'boolean',
@@ -101,19 +113,36 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
 
   try {
-    if (!isValidXPath(args.selector)) {
-      return {
-        success: false,
-        error: `Invalid XPath selector: ${args.selector}`
-      };
-    }
+    const resolved = resolveSelector(args.selector);
 
     // Click field to focus
-    const clickResult = await bridge.click(args.selector);
+    let clickResult = await bridge.click(resolved.xpath);
+
+    // Fallback: when selector doesn't match any element, try the currently focused EditText
+    if (!clickResult.success) {
+      const focusedEditTextXPath = `//*[@focused='true' and @class='android.widget.EditText']`;
+      const focusedElements = await bridge.findByXPath(focusedEditTextXPath);
+      if (focusedElements.length > 0) {
+        clickResult = await bridge.click(focusedEditTextXPath);
+      }
+    }
+
     if (!clickResult.success) {
       return {
         success: false,
-        error: clickResult.error || 'Failed to click input field'
+        error: `Cannot find input field matching: "${args.selector}". No focused EditText found either.`,
+        errorCode: 'ELEMENT_NOT_FOUND',
+        selectorUsed: args.selector,
+        hint: [
+          'Supported selector formats:',
+          '  plain text          → current text value of the field',
+          '  @text:<value>       → match by text',
+          '  @id:<resource-id>   → match by resource-id',
+          '  @class:android.widget.EditText → match any EditText',
+          '  className:android.widget.EditText',
+          '  resourceId:com.example:id/myField',
+          '  //xpath             → raw XPath'
+        ].join('\n')
       };
     }
 
@@ -130,7 +159,7 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
     await new Promise(resolve => setTimeout(resolve, 100));
 
     bridge.clearCache();
-    const elements = await bridge.findByXPath(args.selector);
+    const elements = await bridge.findByXPath(resolved.xpath);
     const remainingText = elements.length > 0 ? (elements[0].node.text ?? '') : '';
 
     return {

@@ -107,7 +107,7 @@ Useful for:
       },
       packageName: {
         type: 'string',
-        description: 'Package name for connect command'
+        description: 'Package name for connect command. Optional — if omitted, the first available WebView is connected automatically.'
       },
       selector: {
         type: 'string',
@@ -163,27 +163,44 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
           count: webviews.length,
           hint: webviews.length === 0 
             ? 'No WebViews found. Make sure the app has a visible WebView and webContentsDebuggingEnabled is true.'
-            : 'Use the "connect" command with a packageName to start interacting with a WebView.'
+            : 'Use the "connect" command to start interacting with a WebView. If multiple WebViews are available, provide packageName to pick a specific one. If omitted, the first available WebView is used automatically.'
         };
       }
       
       case 'connect': {
-        if (!args.packageName) {
-          return {
-            success: false,
-            error: 'packageName is required for connect command'
-          };
-        }
-        
         const webviews = await bridge.listWebViews();
-        const target = webviews.find((wv: WebViewInfo) => wv.packageName.includes(args.packageName!));
-        
-        if (!target) {
-          return {
-            success: false,
-            error: `No WebView found for package: ${args.packageName}`,
-            availableWebViews: webviews.map((wv: WebViewInfo) => wv.packageName)
-          };
+
+        let target: WebViewInfo | undefined;
+
+        if (args.packageName) {
+          // Explicit package name provided — match by resolved package name or socket name
+          target = webviews.find(
+            (wv: WebViewInfo) =>
+              wv.packageName.includes(args.packageName!) ||
+              wv.socketName.includes(args.packageName!)
+          );
+          if (!target) {
+            return {
+              success: false,
+              error: `No WebView found for package: ${args.packageName}`,
+              availableWebViews: webviews.map((wv: WebViewInfo) => ({
+                packageName: wv.packageName,
+                socketName: wv.socketName,
+                pid: wv.pid
+              })),
+              hint: 'Use command: "list" to see all available WebViews with their resolved package names and socket names.'
+            };
+          }
+        } else {
+          // Auto-connect: pick the first available WebView
+          if (webviews.length === 0) {
+            return {
+              success: false,
+              error: 'No WebViews available. Make sure an app with a visible WebView is in the foreground and webContentsDebuggingEnabled is true.',
+              hint: 'Provide packageName to connect to a specific app.'
+            };
+          }
+          target = webviews[0];
         }
         
         const connected = await bridge.connect(target);
@@ -437,11 +454,17 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
         return { success: true };
       }
       
-        default:
+        default: {
+          const validCommands = [
+            'list', 'connect', 'disconnect', 'querySelector', 'click', 'type',
+            'evaluate', 'getText', 'findByText', 'screenshot', 'getSource',
+            'navigate', 'getConsoleLog', 'clearConsoleLog'
+          ];
           return {
             success: false,
-            error: `Unknown command: ${args.command}`
+            error: `Unknown command: "${args.command}". Must be one of: ${validCommands.join(', ')}.`
           };
+        }
       }
     } catch (error: unknown) {
       const err = error as { message?: string };

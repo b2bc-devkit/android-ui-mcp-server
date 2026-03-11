@@ -8,7 +8,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as http from 'http';
-import { promises as fs } from 'node:fs';
+import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
@@ -53,6 +53,17 @@ interface SetupActiveSession {
   disconnectedManually?: boolean;
 }
 
+interface ToolInvocationRecord {
+  invocationId: number;
+  agentId?: string;
+  agentLabel?: string;
+  startedAt: number;
+  endedAt: number;
+  elapsedMs: number;
+  success: boolean;
+  result?: object;
+}
+
 interface RealtimeToolState {
   name: string;
   description: string;
@@ -60,6 +71,8 @@ interface RealtimeToolState {
   inUse: boolean;
   lastStartedAt?: number;
   lastFinishedAt?: number;
+  lastResult?: object;
+  invocationHistory: ToolInvocationRecord[];
 }
 
 interface RealtimeAgentState {
@@ -112,7 +125,8 @@ function ensureRealtimeTool(name: string, description?: string): RealtimeToolSta
     name: normalizedName,
     description: description || '',
     activeInvocations: 0,
-    inUse: false
+    inUse: false,
+    invocationHistory: []
   };
   realtimeTools.set(normalizedName, state);
   return state;
@@ -151,7 +165,9 @@ function getRealtimeToolsSnapshot(): RealtimeToolState[] {
       activeInvocations: tool.activeInvocations,
       inUse: tool.activeInvocations > 0,
       lastStartedAt: tool.lastStartedAt,
-      lastFinishedAt: tool.lastFinishedAt
+      lastFinishedAt: tool.lastFinishedAt,
+      lastResult: tool.lastResult,
+      invocationHistory: [...tool.invocationHistory]
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -196,6 +212,22 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
   tool.activeInvocations = Math.max(0, tool.activeInvocations - 1);
   tool.inUse = tool.activeInvocations > 0;
   tool.lastFinishedAt = event.endedAt ?? Date.now();
+
+  if (event.result) {
+    tool.lastResult = event.result;
+  }
+
+  const historyRecord: ToolInvocationRecord = {
+    invocationId: event.invocationId,
+    agentId: event.agentId,
+    agentLabel: event.agentLabel,
+    startedAt: event.startedAt,
+    endedAt: event.endedAt ?? Date.now(),
+    elapsedMs: event.elapsedMs ?? 0,
+    success: event.success ?? true,
+    result: event.result
+  };
+  tool.invocationHistory = [historyRecord, ...tool.invocationHistory].slice(0, 10);
 
   agent.activeInvocations = Math.max(0, agent.activeInvocations - 1);
   agent.lastSeenAt = event.endedAt ?? Date.now();
@@ -3129,6 +3161,37 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      // Serve tool documentation markdown files
+      // GET /tools/:name/docs?locale=en
+      const docsMatch = pathname.match(/^\/tools\/([a-zA-Z0-9_]+)\/docs$/);
+      if (req.method === 'GET' && docsMatch) {
+        const toolName = docsMatch[1];
+        const searchParams = new URL(req.url || '/', `http://localhost`).searchParams;
+        const locale = (searchParams.get('locale') || 'en').replace(/[^a-z]/g, '');
+        const DOCS_DIR = path.join(PROJECT_ROOT, 'docs', 'tools');
+        const tryPaths = [
+          path.join(DOCS_DIR, locale, `${toolName}.md`),
+          path.join(DOCS_DIR, 'en', `${toolName}.md`),
+        ];
+        let content: string | null = null;
+        for (const p of tryPaths) {
+          try {
+            content = await fs.readFile(p, 'utf-8');
+            break;
+          } catch {
+            // try next
+          }
+        }
+        if (content !== null) {
+          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(content);
+        } else {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Documentation not found', tool: toolName }));
+        }
+        return;
+      }
+
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
     });
@@ -3725,6 +3788,42 @@ function initializeRealtimeToolCatalog(): void {
   }
 }
 
+const TOOL_DOCS_DIR = path.join(PROJECT_ROOT, 'docs', 'tools');
+
+/**
+ * Load tool description from markdown file.
+ * Strips markdown formatting to return plain text suitable for MCP clients.
+ * Falls back to the inline description if the MD file is not found.
+ */
+function loadToolDescriptionFromMd(toolName: string, fallback: string): string {
+  const tryPaths = [
+    path.join(TOOL_DOCS_DIR, 'en', `${toolName}.md`),
+  ];
+  for (const p of tryPaths) {
+    try {
+      // Use sync read since this is called at server startup
+      const content: string = readFileSync(p, 'utf-8');
+      // Extract the short description line (first non-empty line after the H1)
+      const lines = content.split('\n');
+      let afterH1 = false;
+      for (const line of lines) {
+        if (!afterH1) {
+          if (line.startsWith('# ')) { afterH1 = true; }
+          continue;
+        }
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.startsWith('#')) {
+          return trimmed;
+        }
+      }
+      return fallback;
+    } catch {
+      // file not found, try next
+    }
+  }
+  return fallback;
+}
+
 /**
  * Create and configure the MCP server
  */
@@ -3748,7 +3847,7 @@ function createServer(): Server {
     return {
       tools: toolDefs.map(tool => ({
         name: tool.name,
-        description: tool.description,
+        description: loadToolDescriptionFromMd(tool.name, tool.description),
         inputSchema: tool.inputSchema
       }))
     };
@@ -3770,6 +3869,27 @@ function createServer(): Server {
       const elapsedMs = Date.now() - startedAt;
       console.error(`[DEBUG][MCP] call_tool completed name=${name} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs}`);
       
+      // Build content array — if result carries a base64 image, emit an image block
+      // so MCP clients that support inline images (e.g. Claude Desktop) can render it.
+      const resultObj = result as Record<string, unknown>;
+      const hasImage = resultObj.success === true &&
+                       typeof resultObj.base64 === 'string' &&
+                       typeof resultObj.mimeType === 'string' &&
+                       (resultObj.mimeType as string).startsWith('image/');
+
+      if (hasImage) {
+        // Strip the raw base64 from the text summary to keep it human-readable
+        const textSummary = Object.fromEntries(
+          Object.entries(resultObj).filter(([k]) => k !== 'base64')
+        );
+        return {
+          content: [
+            { type: 'text', text: JSON.stringify(textSummary, null, 2) },
+            { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string }
+          ]
+        };
+      }
+
       return {
         content: [
           {

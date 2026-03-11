@@ -13,11 +13,11 @@ export const pushTool = {
   inputSchema: {
     type: 'object' as const,
     properties: {
-      source: {
+      localPath: {
         type: 'string',
         description: 'Local path of the file to push'
       },
-      destination: {
+      remotePath: {
         type: 'string',
         description: 'Remote path on the device where the file should be saved'
       },
@@ -26,13 +26,13 @@ export const pushTool = {
         description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
-    required: ['source', 'destination']
+    required: ['localPath', 'remotePath']
   }
 };
 
 export interface PushArgs {
-  source: string;
-  destination: string;
+  localPath: string;
+  remotePath: string;
   serial?: string;
 }
 
@@ -53,21 +53,21 @@ export async function executePush(args: PushArgs): Promise<object> {
     : undefined;
   
   try {
-    if (!args.source || !args.destination) {
+    if (!args.localPath || !args.remotePath) {
       return {
         success: false,
-        error: 'Both source and destination are required'
+        error: 'Both localPath and remotePath are required'
       };
     }
     
-    const result = await adb.push(args.source, args.destination, onProgress);
+    const result = await adb.push(args.localPath, args.remotePath, onProgress);
     
     return {
       success: result.success,
       output: result.output,
       error: result.error,
-      source: args.source,
-      destination: args.destination,
+      localPath: args.localPath,
+      remotePath: args.remotePath,
       serial: args.serial
     };
   } catch (error: unknown) {

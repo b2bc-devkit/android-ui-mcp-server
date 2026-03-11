@@ -89,7 +89,23 @@ export async function executeRotate(args: RotateArgs): Promise<object> {
     
     // Give time for rotation to complete
     await new Promise(resolve => setTimeout(resolve, 500));
-    
+
+    // Verify actual rotation — some apps or launchers may override it
+    const checkResult = await adb.shell('settings get system user_rotation');
+    const actualValue = parseInt((checkResult.output || '').trim(), 10);
+
+    if (actualValue !== rotationValue) {
+      return {
+        success: true,
+        message: `Rotation command sent to ${args.orientation}, but current rotation is still ${actualValue} (expected ${rotationValue}).`,
+        warning: 'Screen orientation did not change. The app may be overriding rotation, or auto-rotation is locked by system policy. Check Settings → Display → Screen rotation.',
+        orientation: args.orientation,
+        rotationValue,
+        actualRotationValue: actualValue,
+        serial: args.serial
+      };
+    }
+
     return {
       success: true,
       message: `Screen rotated to ${args.orientation}`,

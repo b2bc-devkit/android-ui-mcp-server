@@ -10,7 +10,14 @@ export const getClipboardTool = {
   description: `Read the current content of the Android clipboard.
 
 Retrieves plain text from the system clipboard using ADB shell commands.
-Requires Android 7.0 (API 24) or later.`,
+Requires Android 7.0 (API 24) or later.
+
+IMPORTANT LIMITATION: On Android 10+ (API 29+) Google blocked clipboard access
+from background processes. This tool can only read the clipboard if the target
+app is currently in the foreground. If the app is in the background, the result
+will be empty or return an error — this is an OS-level restriction, not a bug.
+Alternative: use ui_webview evaluate with document.execCommand or navigator.clipboard
+when working inside a WebView.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -78,9 +85,15 @@ export async function executeGetClipboard(args: GetClipboardArgs): Promise<objec
     const contentMatch = raw.match(/text=([^\n,]+)/);
     const text = contentMatch ? contentMatch[1].trim() : raw;
 
+    const isEmpty = !text || text === 'NULL';
+
     return {
       success: true,
-      text: text === 'NULL' ? '' : text
+      text: isEmpty ? '' : text,
+      ...(isEmpty ? {
+        warning: 'Clipboard appears empty. On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Make sure the target app is in the foreground.'
+      } : {}),
+      androidLimitation: 'On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Empty result may mean the app is not in foreground, not that the clipboard is empty.'
     };
   } catch (error) {
     return {

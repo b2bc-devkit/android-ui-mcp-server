@@ -57,15 +57,25 @@ export class PlaywrightController {
     return PlaywrightController.instance;
   }
 
-  private async ensureConnected(preferredPackageName?: string): Promise<void> {
+  private async ensureConnected(preferredPackageName?: string, forceReconnect = false): Promise<void> {
     const bridge = getChromeDevToolsBridge();
-    if (bridge.isConnected()) {
+
+    if (!forceReconnect && bridge.isConnected()) {
       const connectedPackageName = bridge.getConnectedPackageName();
       if (!preferredPackageName || !connectedPackageName || connectedPackageName === preferredPackageName) {
         return;
       }
-
+      // Different package requested — disconnect and reconnect below
       await bridge.disconnect();
+    } else if (forceReconnect && bridge.isConnected()) {
+      // Stale connection — force teardown and rebuild
+      await bridge.disconnect();
+    }
+
+    // Fast path: re-connect to same socket without full re-enumeration when possible
+    if (!preferredPackageName && !forceReconnect === false) {
+      const reconnected = await bridge.reconnect();
+      if (reconnected) return;
     }
 
     const listResult = await executeWebview({ command: 'list' });
@@ -213,7 +223,19 @@ export class PlaywrightController {
   async request(method: string, params: Record<string, unknown>, timeoutMs = 30000): Promise<PlaywrightRpcResponse> {
     return this.runSerialized(async () => {
       const preferredPackageName = typeof params.packageName === 'string' ? params.packageName : undefined;
-      await this.ensureInjected(preferredPackageName);
+      try {
+        await this.ensureInjected(preferredPackageName);
+      } catch (firstErr: unknown) {
+        // Auto-reconnect: if something went wrong during bootstrap, force a full
+        // reconnect cycle once before giving up.
+        const msg = String((firstErr as { message?: string }).message ?? '');
+        const isTransient = /timeout|WebSocket|closed|not connected|RPC not initialized/i.test(msg);
+        if (!isTransient) throw firstErr;
+
+        console.error(`[WARN][PW-QUEUE] WebView session lost (${msg}), attempting auto-reconnect...`);
+        await this.ensureConnected(preferredPackageName, true);
+        await this.ensureInjected(preferredPackageName);
+      }
       const id = ++this.lastId;
       await this.postRequest(id, method, params);
       return this.waitForResponse(id, timeoutMs);

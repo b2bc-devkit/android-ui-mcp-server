@@ -86,6 +86,15 @@ import {
 } from './pw/playwright.js';
 import { pwGetConsoleLogTool, executePwGetConsoleLog, PwGetConsoleLogArgs, pwClearConsoleLogTool, executePwClearConsoleLog, PwClearConsoleLogArgs } from './pw/consoleLog.js';
 import { pwWaitForNetworkIdleTool, executePwWaitForNetworkIdle, PwWaitForNetworkIdleArgs } from './pw/waitForNetworkIdle.js';
+import { pwInjectScriptTool, executePwInjectScript, PwInjectScriptArgs } from './pw/injectScript.js';
+import { grantPermissionTool, executeGrantPermission, GrantPermissionArgs } from './ui/grantPermission.js';
+import { dismissDialogTool, executeDismissDialog, DismissDialogArgs } from './ui/dismissDialog.js';
+import { setPermissionTool, executeSetPermission, SetPermissionArgs } from './adb/setPermission.js';
+import { clearAppDataTool, executeClearAppData, ClearAppDataArgs } from './adb/clearAppData.js';
+import { forwardPortTool, executeForwardPort, ForwardPortArgs, reversePortTool, executeReversePort, ReversePortArgs } from './adb/portForward.js';
+import { startActivityTool, executeStartActivity, StartActivityArgs, broadcastIntentTool, executeBroadcastIntent, BroadcastIntentArgs } from './adb/startActivity.js';
+import { getPermissionsTool, executeGetPermissions, GetPermissionsArgs } from './adb/getPermissions.js';
+import { getClickableElementsTool, executeGetClickableElements, GetClickableElementsArgs } from './ui/getClickableElements.js';
 import { getToolInvocationContext, runWithToolInvocationContext } from './invocationContext.js';
 
 export interface ToolDefinition {
@@ -120,6 +129,7 @@ export interface ToolActivityEvent {
   success?: boolean;
   agentId?: string;
   agentLabel?: string;
+  result?: object;
 }
 
 let toolActivityReporter: ((event: ToolActivityEvent) => void) | null = null;
@@ -471,6 +481,56 @@ export const tools: RegisteredTool[] = [
   {
     definition: pwWaitForNetworkIdleTool,
     execute: (args) => executePwWaitForNetworkIdle(args as unknown as PwWaitForNetworkIdleArgs)
+  },
+  {
+    definition: pwInjectScriptTool,
+    execute: (args) => executePwInjectScript(args as unknown as PwInjectScriptArgs)
+  },
+  // New ADB tools
+  {
+    definition: setPermissionTool,
+    execute: (args) => executeSetPermission(args as unknown as SetPermissionArgs)
+  },
+  {
+    definition: clearAppDataTool,
+    execute: (args) => executeClearAppData(args as unknown as ClearAppDataArgs)
+  },
+  // New UI tools
+  {
+    definition: grantPermissionTool,
+    execute: (args) => executeGrantPermission(args as unknown as GrantPermissionArgs)
+  },
+  {
+    definition: dismissDialogTool,
+    execute: (args) => executeDismissDialog(args as unknown as DismissDialogArgs)
+  },
+  // Port forwarding and reverse tunnels
+  {
+    definition: forwardPortTool,
+    execute: (args) => executeForwardPort(args as unknown as ForwardPortArgs)
+  },
+  {
+    definition: reversePortTool,
+    execute: (args) => executeReversePort(args as unknown as ReversePortArgs)
+  },
+  // Activity and broadcast intent
+  {
+    definition: startActivityTool,
+    execute: (args) => executeStartActivity(args as unknown as StartActivityArgs)
+  },
+  {
+    definition: broadcastIntentTool,
+    execute: (args) => executeBroadcastIntent(args as unknown as BroadcastIntentArgs)
+  },
+  // Permission inspection
+  {
+    definition: getPermissionsTool,
+    execute: (args) => executeGetPermissions(args as unknown as GetPermissionsArgs)
+  },
+  // Clickable elements shortcut
+  {
+    definition: getClickableElementsTool,
+    execute: (args) => executeGetClickableElements(args as unknown as GetClickableElementsArgs)
   }
 ];
 
@@ -553,7 +613,8 @@ export async function executeTool(
       elapsedMs,
       success: true,
       agentId,
-      agentLabel
+      agentLabel,
+      result
     });
     return result;
   } catch (error: unknown) {

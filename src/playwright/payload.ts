@@ -575,22 +575,29 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     await waitForStableLayout(el, Math.min(timeoutMs, 3000));
     el.focus();
     const strVal = value == null ? '' : String(value);
-    // Use native property setter so React synthetic event system picks up the change
-    const nativeInputSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-    const nativeTextareaSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
-    if (nativeInputSetter && el instanceof HTMLInputElement) {
-      nativeInputSetter.call(el, strVal);
-    } else if (nativeTextareaSetter && el instanceof HTMLTextAreaElement) {
-      nativeTextareaSetter.call(el, strVal);
+    // Handle contenteditable elements with execCommand so editing frameworks pick up the change
+    const isContentEditable = (el as HTMLElement).isContentEditable;
+    if (isContentEditable) {
+      document.execCommand('selectAll', false, undefined);
+      document.execCommand('insertText', false, strVal);
     } else {
-      el.value = strVal;
+      // Use native property setter so React synthetic event system picks up the change
+      const nativeInputSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      const nativeTextareaSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+      if (nativeInputSetter && el instanceof HTMLInputElement) {
+        nativeInputSetter.call(el, strVal);
+      } else if (nativeTextareaSetter && el instanceof HTMLTextAreaElement) {
+        nativeTextareaSetter.call(el, strVal);
+      } else {
+        el.value = strVal;
+      }
+      dispatchEventSequence(el, [
+        new InputEvent('input', { bubbles: true, data: strVal }),
+        new Event('change', { bubbles: true })
+      ]);
     }
-    dispatchEventSequence(el, [
-      new InputEvent('input', { bubbles: true, data: strVal }),
-      new Event('change', { bubbles: true })
-    ]);
     await waitForReactCommit(500);
-    return { success: true, element: serializeElement(el) };
+    return { success: true, element: serializeElement(el), contentEditable: isContentEditable };
   });
 
   rpc.addMethod('setValue', async ({ selector, value, timeout }) => {
@@ -599,13 +606,21 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     if (!el) {
       throw new Error('Element not found');
     }
-    el.value = value == null ? '' : String(value);
-    dispatchEventSequence(el, [
-      new InputEvent('input', { bubbles: true }),
-      new Event('change', { bubbles: true })
-    ]);
+    const strVal = value == null ? '' : String(value);
+    const isContentEditable = (el as HTMLElement).isContentEditable;
+    if (isContentEditable) {
+      el.focus();
+      document.execCommand('selectAll', false, undefined);
+      document.execCommand('insertText', false, strVal);
+    } else {
+      el.value = strVal;
+      dispatchEventSequence(el, [
+        new InputEvent('input', { bubbles: true }),
+        new Event('change', { bubbles: true })
+      ]);
+    }
     await waitForReactCommit(500);
-    return { success: true, element: serializeElement(el) };
+    return { success: true, element: serializeElement(el), contentEditable: isContentEditable };
   });
 
   rpc.addMethod('press', async ({ selector, key, timeout }) => {

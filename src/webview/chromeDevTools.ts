@@ -1,10 +1,12 @@
 /**
  * Chrome DevTools Protocol Bridge for WebView inspection
- * 
- * This module enables inspection and automation of WebView content
- * using Chrome DevTools Protocol via ADB port forwarding.
+ *
+ * Enables inspection and automation of WebView content using Chrome DevTools
+ * Protocol via ADB port forwarding. Works transparently over both USB and Wi-Fi
+ * ADB by dynamically allocating a free local port for each CDP session.
  */
 
+import net from 'net';
 import WebSocket from 'ws';
 import { getAdbClient, AdbClient, AdbResult } from '../adb/adbClient.js';
 
@@ -42,6 +44,30 @@ export interface CDPEvent {
   params?: unknown;
 }
 
+/** Find a free local TCP port, scanning a preferred range then falling back to OS allocation. */
+async function findFreePort(rangeStart = 9200, rangeEnd = 9299): Promise<number> {
+  const isPortFree = (port: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      const server = net.createServer();
+      server.once('error', () => resolve(false));
+      server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+    });
+
+  for (let port = rangeStart; port <= rangeEnd; port++) {
+    if (await isPortFree(port)) return port;
+  }
+
+  // OS-assigned ephemeral port
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address() as net.AddressInfo;
+      server.close(() => resolve(addr.port));
+    });
+  });
+}
+
 /**
  * Chrome DevTools Protocol client for WebView automation
  */
@@ -53,9 +79,11 @@ export class ChromeDevToolsBridge {
     resolve: (value: unknown) => void;
     reject: (error: Error) => void;
   }> = new Map();
-  private localPort: number = 9222;
+  /** Dynamically allocated port for the active CDP session; 0 when not forwarded. */
+  private localPort: number = 0;
   private connected: boolean = false;
   private connectedPackageName: string | null = null;
+  private connectedSocketName: string | null = null;
   private lastConnectError: string | null = null;
   private consoleLogBuffer: Array<{ level: string; text: string; timestamp: number }> = [];
 
@@ -83,9 +111,28 @@ export class ChromeDevToolsBridge {
     for (const line of lines) {
       const match = line.match(/@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?/);
       if (match) {
-        const packageName = match[1];
+        let packageName = match[1];
         const pid = match[2] ? parseInt(match[2], 10) : 0;
-        
+
+        // When PID is present and the extracted name has no dots (e.g. "webview"),
+        // resolve the real package name from /proc/<pid>/cmdline so that callers
+        // can match by package name reliably.
+        if (pid > 0 && !packageName.includes('.')) {
+          try {
+            const cmdResult = await this.adb.shell(
+              `cat /proc/${pid}/cmdline 2>/dev/null | tr '\\0' ' '`
+            );
+            if (cmdResult.success && cmdResult.output) {
+              const resolved = cmdResult.output.trim().split(/\s+/)[0];
+              if (resolved && resolved.includes('.')) {
+                packageName = resolved;
+              }
+            }
+          } catch {
+            // Non-critical: leave packageName as-is if cmdline lookup fails
+          }
+        }
+
         webviews.push({
           packageName,
           socketName: match[0].replace('@', ''),
@@ -98,30 +145,40 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Setup port forwarding for WebView debugging
+   * Setup port forwarding for WebView debugging.
+   *
+   * Allocates a free local port dynamically so that multiple devices and
+   * parallel sessions never collide on port 9222. The allocated port is stored
+   * in `this.localPort` and released in `disconnect()`.
    */
   async setupPortForward(socketName: string): Promise<boolean> {
     try {
-      // Remove existing forward if any - ignore error if forward doesn't exist yet
-      try {
-        await this.adb.hostAdb(['forward', '--remove', `tcp:${this.localPort}`], { requireDevice: true });
-      } catch {
-        // Expected when no existing forward is set up
+      // Clean up any previous forward for the port we last used
+      if (this.localPort > 0) {
+        try {
+          await this.runAdbCommand(['forward', '--remove', `tcp:${this.localPort}`], true);
+        } catch {
+          // Expected when no existing forward is set up
+        }
+        this.localPort = 0;
       }
 
-      // Forward local port to Unix socket
+      // Dynamically allocate a free local port
+      const port = await findFreePort();
+
       const forwardResult = await this.runAdbCommand([
         'forward',
-        `tcp:${this.localPort}`,
+        `tcp:${port}`,
         `localabstract:${socketName}`
-      ], true
-      );
+      ], true);
 
       if (!forwardResult.success) {
-        this.lastConnectError = `ADB port-forward failed (tcp:${this.localPort} -> localabstract:${socketName}). ${forwardResult.error || 'Unknown adb error'}`;
+        this.lastConnectError = `ADB port-forward failed (tcp:${port} -> localabstract:${socketName}). ${forwardResult.error || 'Unknown adb error'}`;
+        return false;
       }
-      
-      return forwardResult.success;
+
+      this.localPort = port;
+      return true;
     } catch (error: unknown) {
       const err = error as { message?: string };
       this.lastConnectError = `Unexpected error while setting ADB port-forward: ${err.message || 'Unknown error'}`;
@@ -142,12 +199,13 @@ export class ChromeDevToolsBridge {
   async connect(webview: WebViewInfo): Promise<boolean> {
     this.lastConnectError = null;
     this.connectedPackageName = null;
+    this.connectedSocketName = null;
 
     if (this.connected) {
       await this.disconnect();
     }
 
-    // Setup port forwarding
+    // Setup port forwarding (dynamic port selection)
     const forwardSuccess = await this.setupPortForward(webview.socketName);
     if (!forwardSuccess) {
       if (!this.lastConnectError) {
@@ -183,6 +241,7 @@ export class ChromeDevToolsBridge {
           this.lastConnectError = null;
           this.connected = true;
           this.connectedPackageName = webview.packageName;
+          this.connectedSocketName = webview.socketName;
           // Enable Runtime domain to receive console events
           try {
             await this.sendCommand('Runtime.enable');
@@ -201,12 +260,14 @@ export class ChromeDevToolsBridge {
           console.error(this.lastConnectError);
           this.connected = false;
           this.connectedPackageName = null;
+          this.connectedSocketName = null;
           resolve(false);
         });
         
         this.ws.on('close', () => {
           this.connected = false;
           this.connectedPackageName = null;
+          this.connectedSocketName = null;
         });
         
         // Timeout after 5 seconds
@@ -225,6 +286,31 @@ export class ChromeDevToolsBridge {
       console.error('Failed to connect to WebView:', error);
       return false;
     }
+  }
+
+  /**
+   * Re-connect to the same WebView socket that was last successfully connected.
+   * Returns true on success, false if no previous socket is known or re-connect fails.
+   */
+  async reconnect(): Promise<boolean> {
+    const socketName = this.connectedSocketName;
+    if (!socketName) {
+      return false;
+    }
+
+    // Find the WebView with the matching socket
+    const webviews = await this.listWebViews();
+    const target = webviews.find((wv) => wv.socketName === socketName)
+      ?? webviews.find((wv) => wv.packageName === this.connectedPackageName)
+      ?? (webviews.length === 1 ? webviews[0] : undefined);
+
+    if (!target) {
+      console.error(`[WARN][CDP] reconnect: no WebView found for socket '${socketName}'`);
+      return false;
+    }
+
+    console.error(`[INFO][CDP] auto-reconnecting to '${target.packageName}' (${target.socketName})`);
+    return this.connect(target);
   }
 
   /**
@@ -565,19 +651,33 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Disconnect from WebView
+   * Disconnect from WebView and release the ADB port forward.
    */
   async disconnect(): Promise<void> {
+    // Cancel all pending CDP requests
+    for (const pending of this.pendingMessages.values()) {
+      pending.reject(new Error('WebView disconnected'));
+    }
+    this.pendingMessages.clear();
+
     if (this.ws) {
+      this.ws.removeAllListeners();
       this.ws.close();
       this.ws = null;
     }
     this.connected = false;
     this.connectedPackageName = null;
-    this.pendingMessages.clear();
-    
-    // Remove port forwarding
-    await this.runAdbCommand(['forward', '--remove', `tcp:${this.localPort}`], true);
+    this.connectedSocketName = null;
+
+    // Release port forwarding
+    if (this.localPort > 0) {
+      try {
+        await this.runAdbCommand(['forward', '--remove', `tcp:${this.localPort}`], true);
+      } catch {
+        // Best-effort; ignore if device is gone
+      }
+      this.localPort = 0;
+    }
   }
 
   /**

@@ -5,7 +5,7 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
+import { resolveSelector } from '../../ui/selectorEngine.js';
 import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,8 +16,20 @@ export const highlightElementTool = {
   description: `Draw a highlight overlay around a UI element for visual debugging.
 Returns a screenshot with the element highlighted (red rectangle).
 
+Selector formats (all ui_* tools share the same format):
+  plain text               - match by text, e.g. "Partition 1"
+  @text:<val>              - explicit text match
+  @id:<resource-id>        - resource-id match
+  @desc:<contentDesc>      - content-desc match
+  @class:<className>       - className match
+  text=<val>               - Playwright-style text alias
+  resourceId:<id>          - alias for @id:
+  className:<class>        - alias for @class:
+  contentDesc:<desc>       - alias for @desc:
+  //xpath/expression       - raw XPath (starts with //)
+
 Useful for:
-- Debugging XPath selectors
+- Debugging selectors
 - Showing users which element will be clicked
 - Visual confirmation of element location`,
   inputSchema: {
@@ -25,7 +37,7 @@ Useful for:
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector to find the element'
+        description: 'Selector to find the element. Supports: plain text, text=val, @text:val, @id:resourceId, @class:className, @desc:contentDesc, resourceId:id, className:cls, contentDesc:desc, or XPath (//...).'
       },
       color: {
         type: 'string',
@@ -65,20 +77,17 @@ export async function executeHighlightElement(args: HighlightElementArgs): Promi
   const lineWidth = args.lineWidth || 4;
   
   try {
-    if (!isValidXPath(args.selector)) {
-      return {
-        success: false,
-        error: `Invalid XPath selector: ${args.selector}`
-      };
-    }
+    const resolved = resolveSelector(args.selector);
     
     // Find all matching elements
-    const elements = await bridge.findByXPath(args.selector);
+    const elements = await bridge.findByXPath(resolved.xpath);
     
     if (elements.length === 0) {
       return {
         success: false,
-        error: `No element found matching: ${args.selector}`
+        error: `No element found matching: ${args.selector}`,
+        selectorType: resolved.type,
+        resolvedXPath: resolved.xpath
       };
     }
     

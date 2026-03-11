@@ -137,7 +137,7 @@ export async function executeOcr(args: OcrArgs): Promise<object> {
     };
     
     if (args.returnWords) {
-      const words: OcrWord[] = data.words.map((word: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
+      const words: OcrWord[] = (data.words ?? []).map((word: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
         text: word.text,
         confidence: Math.round(word.confidence),
         bbox: {
@@ -153,7 +153,7 @@ export async function executeOcr(args: OcrArgs): Promise<object> {
     }
     
     // Also return lines for easier processing
-    response.lines = data.lines.map((line: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
+    response.lines = (data.lines ?? []).map((line: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
       text: line.text.trim(),
       confidence: Math.round(line.confidence),
       bbox: {

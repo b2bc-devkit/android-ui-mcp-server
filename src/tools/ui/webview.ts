@@ -84,6 +84,10 @@ Commands:
 - getText: Get all text content from WebView
 - findByText: Find elements containing specific text
 - screenshot: Take screenshot of WebView content
+- getSource: Get full HTML source of the page
+- navigate: Navigate to a URL
+- getConsoleLog: Get captured console log entries
+- clearConsoleLog: Clear the console log buffer
 
 This tool enables automation of web content inside Android WebViews,
 which is not accessible through standard UIAutomator.
@@ -98,7 +102,7 @@ Useful for:
     properties: {
       command: {
         type: 'string',
-        enum: ['list', 'connect', 'disconnect', 'querySelector', 'click', 'type', 'evaluate', 'getText', 'findByText', 'screenshot'],
+        enum: ['list', 'connect', 'disconnect', 'querySelector', 'click', 'type', 'evaluate', 'getText', 'findByText', 'screenshot', 'getSource', 'navigate', 'getConsoleLog', 'clearConsoleLog'],
         description: 'Command to execute'
       },
       packageName: {
@@ -116,6 +120,14 @@ Useful for:
       script: {
         type: 'string',
         description: 'JavaScript code for evaluate command'
+      },
+      url: {
+        type: 'string',
+        description: 'URL for navigate command'
+      },
+      lines: {
+        type: 'number',
+        description: 'Number of recent log lines to return for getConsoleLog command (default: 100)'
       }
     },
     required: ['command']
@@ -123,11 +135,13 @@ Useful for:
 };
 
 export interface WebviewArgs {
-  command: 'list' | 'connect' | 'disconnect' | 'querySelector' | 'click' | 'type' | 'evaluate' | 'getText' | 'findByText' | 'screenshot';
+  command: 'list' | 'connect' | 'disconnect' | 'querySelector' | 'click' | 'type' | 'evaluate' | 'getText' | 'findByText' | 'screenshot' | 'getSource' | 'navigate' | 'getConsoleLog' | 'clearConsoleLog';
   packageName?: string;
   selector?: string;
   text?: string;
   script?: string;
+  url?: string;
+  lines?: number;
 }
 
 export async function executeWebview(args: WebviewArgs): Promise<object> {
@@ -382,6 +396,45 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
           base64,
           mimeType: 'image/png'
         };
+      }
+
+      case 'getSource': {
+        if (!bridge.isConnected()) {
+          return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
+        }
+        const source = await bridge.getPageSource();
+        if (!source) {
+          return { success: false, error: 'Failed to get page source' };
+        }
+        return { success: true, source, length: source.length };
+      }
+
+      case 'navigate': {
+        if (!bridge.isConnected()) {
+          return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
+        }
+        if (!args.url) {
+          return { success: false, error: 'url is required for navigate command' };
+        }
+        const navigated = await bridge.navigate(args.url);
+        return { success: navigated, url: args.url };
+      }
+
+      case 'getConsoleLog': {
+        if (!bridge.isConnected()) {
+          return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
+        }
+        const limit = args.lines ?? 100;
+        const logs = bridge.getConsoleLogs(limit);
+        return { success: true, count: logs.length, logs };
+      }
+
+      case 'clearConsoleLog': {
+        if (!bridge.isConnected()) {
+          return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
+        }
+        bridge.clearConsoleLogs();
+        return { success: true };
       }
       
         default:

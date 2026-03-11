@@ -1,71 +1,248 @@
 /**
  * MCP Tool: ui_findElements
- * Find multiple elements matching a selector
+ * Find elements by XPath, class name, text, resource ID, content description, or package name.
+ * Supports webview mode for DOM element search via CSS selector.
  */
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
+import { SelectorBuilder } from '../../ui/selectorEngine.js';
+import { flattenUiTree } from '../../ui/xmlParser.js';
+import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
 
 export const findElementsTool = {
   name: 'ui_findElements',
-  description: `Find all UI elements matching an XPath selector. Returns a list of matching elements with their properties.
+  description: `Find all UI elements matching given criteria. Supports multiple selector types:
+- xpath: Raw XPath expression against UIAutomator XML (elements are <node> with attributes)
+- className: Android class name, e.g. "android.widget.Button"
+- text: Exact text match
+- textContains: Partial text match (case-sensitive substring)
+- resourceId: Resource ID, e.g. "com.example:id/button"
+- contentDesc: Content description (accessibility label)
+- packageName: Filter by app package, e.g. "com.example.app"
 
-Useful for:
-- Finding all buttons on screen
-- Locating multiple list items
-- Checking if elements exist`,
+Multiple criteria are ANDed together (all must match).
+
+XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.widget.Button'] not //android.widget.Button.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
-      selector: {
+      xpath: {
         type: 'string',
-        description: 'XPath selector to find elements'
+        description: 'Raw XPath expression. Elements are <node> tags so use //node[@class="..."]'
+      },
+      className: {
+        type: 'string',
+        description: 'Android class name, e.g. "android.widget.Button", "android.webkit.WebView"'
+      },
+      text: {
+        type: 'string',
+        description: 'Exact text match'
+      },
+      textContains: {
+        type: 'string',
+        description: 'Partial text match (substring)'
+      },
+      resourceId: {
+        type: 'string',
+        description: 'Resource ID, e.g. "com.example:id/submit"'
+      },
+      contentDesc: {
+        type: 'string',
+        description: 'Content description / accessibility label'
+      },
+      packageName: {
+        type: 'string',
+        description: 'Package name filter, e.g. "com.example.app"'
+      },
+      clickableOnly: {
+        type: 'boolean',
+        description: 'Only return clickable elements (default: false)'
       },
       limit: {
         type: 'number',
-        description: 'Maximum number of elements to return (default: 50)',
-        default: 50
+        description: 'Maximum number of elements to return (default: 50)'
+      },
+      webview: {
+        type: 'boolean',
+        description: 'Search in connected WebView DOM instead of native UI (requires an active WebView connection)'
+      },
+      css: {
+        type: 'string',
+        description: 'CSS selector for WebView mode (used when webview: true)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial when multiple devices are connected (native UI mode only)'
       }
     },
-    required: ['selector']
+    required: []
   }
 };
 
 export interface FindElementsArgs {
-  selector: string;
+  xpath?: string;
+  className?: string;
+  text?: string;
+  textContains?: string;
+  resourceId?: string;
+  contentDesc?: string;
+  packageName?: string;
+  clickableOnly?: boolean;
   limit?: number;
+  webview?: boolean;
+  css?: string;
+  serial?: string;
 }
 
 export async function executeFindElements(args: FindElementsArgs): Promise<object> {
+  // WebView DOM mode
+  if (args.webview) {
+    const bridge = getChromeDevToolsBridge();
+    if (!bridge.isConnected()) {
+      return {
+        success: false,
+        error: 'Not connected to any WebView',
+        errorCode: 'NOT_CONNECTED',
+        hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+      };
+    }
+
+    const selector = args.css || args.text || args.xpath;
+    if (!selector) {
+      return {
+        success: false,
+        error: 'css selector is required in webview mode',
+        errorCode: 'MISSING_SELECTOR',
+        suggestion: 'Pass css: "button.submit" or xpath: "//button" with webview: true'
+      };
+    }
+
+    try {
+      const nodeIds = await bridge.querySelectorAll(selector);
+      if (nodeIds.length === 0) {
+        return { success: true, count: 0, returned: 0, elements: [], mode: 'webview' };
+      }
+
+      const limit = args.limit ?? 50;
+      const limited = nodeIds.slice(0, limit);
+
+      const elements = await Promise.all(limited.map(async (nodeId, index) => {
+        const bounds = await bridge.getNodeBounds(nodeId).catch(() => null);
+        return {
+          index,
+          nodeId,
+          bounds: bounds
+            ? { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height }
+            : null,
+          center: bounds
+            ? { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
+            : null
+        };
+      }));
+
+      return {
+        success: true,
+        count: nodeIds.length,
+        returned: elements.length,
+        elements,
+        mode: 'webview',
+        packageName: bridge.getConnectedPackageName()
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        errorCode: 'WEBVIEW_ERROR',
+        mode: 'webview'
+      };
+    }
+  }
+
   const bridge = getUiAutomatorBridge();
-  
+
+  const hasAnySelector = args.xpath || args.className || args.text || args.textContains ||
+    args.resourceId || args.contentDesc || args.packageName;
+
+  if (!hasAnySelector) {
+    return {
+      success: false,
+      error: 'At least one selector criterion is required (xpath, className, text, textContains, resourceId, contentDesc, or packageName)',
+      errorCode: 'MISSING_SELECTOR',
+      suggestion: 'Provide at least one search criterion. Example: { className: "android.widget.Button" }'
+    };
+  }
+
   try {
-    if (!args.selector) {
-      return {
-        success: false,
-        error: 'Selector is required'
-      };
-    }
-    
-    if (!isValidXPath(args.selector)) {
-      return {
-        success: false,
-        error: `Invalid XPath selector: ${args.selector}`
-      };
-    }
-    
-    // Clear cache to get fresh state
     bridge.clearCache();
-    
-    const elements = await bridge.findByXPath(args.selector);
-    const limit = args.limit || 50;
-    const limitedElements = elements.slice(0, limit);
-    
+
+    if (args.xpath) {
+      // Direct XPath mode
+      const elements = await bridge.findByXPath(args.xpath);
+      const limit = args.limit ?? 50;
+      const limited = elements.slice(0, limit);
+      return {
+        success: true,
+        count: elements.length,
+        returned: limited.length,
+        elements: limited.map((el, index) => ({
+          index,
+          text: el.node.text,
+          resourceId: el.node.resourceId,
+          className: el.node.className,
+          contentDesc: el.node.contentDesc,
+          bounds: el.node.bounds,
+          center: el.node.center,
+          clickable: el.node.clickable,
+          enabled: el.node.enabled,
+          packageName: el.node.packageName
+        }))
+      };
+    }
+
+    // Build XPath from named conditions
+    const builder = new SelectorBuilder();
+    if (args.className) builder.byClass(args.className);
+    if (args.text) builder.byText(args.text);
+    if (args.resourceId) builder.byResourceId(args.resourceId);
+    if (args.contentDesc) builder.byContentDesc(args.contentDesc);
+    if (args.packageName) builder.byPackage(args.packageName);
+    if (args.clickableOnly) builder.clickable();
+
+    const xpath = builder.build();
+    let elements = await bridge.findByXPath(xpath);
+
+    // textContains requires post-filter because XPath contains() on attribute may not be available
+    if (args.textContains) {
+      const needle = args.textContains;
+      elements = elements.filter(el => el.node.text?.includes(needle));
+    }
+
+    if (elements.length === 0) {
+      const tree = await bridge.getUiTree();
+      const all = flattenUiTree(tree.nodes);
+      const sample = all
+        .filter(n => n.className)
+        .map(n => n.className)
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .slice(0, 10);
+
+      return {
+        success: true,
+        count: 0,
+        returned: 0,
+        elements: [],
+        suggestion: 'No elements found. Check criteria or use ui_getUiTree to explore the screen.',
+        availableClasses: sample
+      };
+    }
+
+    const limit = args.limit ?? 50;
+    const limited = elements.slice(0, limit);
     return {
       success: true,
       count: elements.length,
-      returned: limitedElements.length,
-      elements: limitedElements.map((el, index) => ({
+      returned: limited.length,
+      elements: limited.map((el, index) => ({
         index,
         text: el.node.text,
         resourceId: el.node.resourceId,
@@ -74,14 +251,16 @@ export async function executeFindElements(args: FindElementsArgs): Promise<objec
         bounds: el.node.bounds,
         center: el.node.center,
         clickable: el.node.clickable,
-        enabled: el.node.enabled
+        enabled: el.node.enabled,
+        packageName: el.node.packageName
       }))
     };
   } catch (error: unknown) {
     const err = error as { message?: string };
     return {
       success: false,
-      error: err.message || 'Find elements failed'
+      error: err.message || 'Find elements failed',
+      errorCode: 'FIND_ERROR'
     };
   }
 }

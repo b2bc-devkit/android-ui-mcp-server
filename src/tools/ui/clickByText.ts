@@ -1,0 +1,131 @@
+/**
+ * MCP Tool: ui_clickByText
+ * Click a UI element by matching its visible text.
+ */
+
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import { flattenUiTree } from '../../ui/xmlParser.js';
+import { getAdbClient } from '../../adb/adbClient.js';
+
+export const clickByTextTool = {
+  name: 'ui_clickByText',
+  description: `Click a native UI element by matching its visible text.
+
+Finds the first element whose text (or content description) matches the given value and taps its center point.
+
+Useful for:
+- Clicking buttons by their label
+- Tapping menu items
+- Selecting list entries`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      text: {
+        type: 'string',
+        description: 'Text to match (exact by default)'
+      },
+      exactMatch: {
+        type: 'boolean',
+        description: 'If true (default), text must match exactly. If false, partial match is used.'
+      },
+      useContentDesc: {
+        type: 'boolean',
+        description: 'Also search in contentDescription / accessibility label (default: true)'
+      },
+      clickableOnly: {
+        type: 'boolean',
+        description: 'Only match elements that are marked as clickable (default: true)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial when multiple devices are connected'
+      }
+    },
+    required: ['text']
+  }
+};
+
+export interface ClickByTextArgs {
+  text: string;
+  exactMatch?: boolean;
+  useContentDesc?: boolean;
+  clickableOnly?: boolean;
+  serial?: string;
+}
+
+export async function executeClickByText(args: ClickByTextArgs): Promise<object> {
+  const bridge = getUiAutomatorBridge();
+  const adb = getAdbClient(args.serial);
+
+  const exactMatch = args.exactMatch !== false;
+  const useContentDesc = args.useContentDesc !== false;
+  const clickableOnly = args.clickableOnly !== false;
+
+  try {
+    bridge.clearCache();
+    const tree = await bridge.getUiTree();
+    const flat = flattenUiTree(tree.nodes);
+
+    const matches = flat.filter(node => {
+      const textMatch = exactMatch
+        ? node.text === args.text
+        : node.text.includes(args.text);
+      const descMatch = useContentDesc && (exactMatch
+        ? node.contentDesc === args.text
+        : node.contentDesc.includes(args.text));
+      const textOk = textMatch || descMatch;
+      if (!textOk) return false;
+      if (clickableOnly && !node.clickable) return false;
+      return true;
+    });
+
+    if (matches.length === 0) {
+      // Try without clickableOnly if the caller used the default
+      let fallback = flat.filter(node => {
+        const textMatch = exactMatch ? node.text === args.text : node.text.includes(args.text);
+        const descMatch = useContentDesc && (exactMatch
+          ? node.contentDesc === args.text
+          : node.contentDesc.includes(args.text));
+        return textMatch || descMatch;
+      });
+
+      const sample = [...new Set(flat.map(n => n.text).filter(Boolean))].slice(0, 10);
+      return {
+        success: false,
+        error: `No ${clickableOnly ? 'clickable ' : ''}element found with text: "${args.text}"`,
+        errorCode: 'ELEMENT_NOT_FOUND',
+        suggestion: clickableOnly && fallback.length > 0
+          ? `Found ${fallback.length} non-clickable element(s) with this text. Try clickableOnly: false.`
+          : `Check element text or use ui_findElements to explore. Sample texts: ${sample.join(', ')}`,
+        availableTexts: sample
+      };
+    }
+
+    const target = matches[0];
+    const { x, y } = target.center;
+
+    // Use adb tap instead of bridge click to avoid UI hierarchy re-parse
+    const result = await adb.tap(x, y);
+
+    return {
+      success: result.success,
+      message: result.success ? `Clicked "${args.text}" at (${x}, ${y})` : result.error,
+      element: {
+        text: target.text,
+        contentDesc: target.contentDesc,
+        className: target.className,
+        resourceId: target.resourceId,
+        bounds: target.bounds,
+        center: target.center
+      },
+      matchCount: matches.length
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return {
+      success: false,
+      error: err.message || 'Click by text failed',
+      errorCode: 'CLICK_ERROR'
+    };
+  }
+}

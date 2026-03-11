@@ -8,8 +8,55 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   const state = {
     commitCounter: 0,
     lastCommitTime: 0,
-    lastMutationTime: 0
+    lastMutationTime: 0,
+    consoleLogs: [],
+    pendingNetworkRequests: 0
   };
+
+  // Console log capture
+  (function patchConsole() {
+    const methods = ['log', 'warn', 'error', 'info', 'debug'];
+    for (const method of methods) {
+      const original = console[method];
+      console[method] = function (...args) {
+        try {
+          const entry = {
+            level: method,
+            timestamp: Date.now(),
+            args: args.map(a => {
+              try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch { return String(a); }
+            })
+          };
+          state.consoleLogs.push(entry);
+          if (state.consoleLogs.length > 500) { state.consoleLogs.shift(); }
+        } catch {}
+        original.apply(console, args);
+      };
+    }
+  })();
+
+  // Network idle tracking
+  (function patchNetwork() {
+    const origFetch = window.fetch;
+    window.fetch = async function (...args) {
+      state.pendingNetworkRequests++;
+      try {
+        return await origFetch.apply(this, args);
+      } finally {
+        state.pendingNetworkRequests = Math.max(0, state.pendingNetworkRequests - 1);
+      }
+    };
+    const origOpen = XMLHttpRequest.prototype.open;
+    const origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      state.pendingNetworkRequests++;
+      this.addEventListener('loadend', () => {
+        state.pendingNetworkRequests = Math.max(0, state.pendingNetworkRequests - 1);
+      }, { once: true });
+      origSend.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.open = origOpen;
+  })();
 
   const rpc = {
     version: '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}',
@@ -109,10 +156,16 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     for (const attr of el.attributes || []) {
       attrs[attr.name] = attr.value;
     }
+    let className = null;
+    try {
+      className = typeof el.className === 'string' ? el.className : el.getAttribute('class') || null;
+    } catch {
+      className = el.getAttribute('class') || null;
+    }
     return {
       tagName: el.tagName,
       id: el.id || null,
-      className: el.className || null,
+      className,
       text: el.innerText || '',
       value: el.value !== undefined ? el.value : null,
       attributes: attrs,
@@ -518,11 +571,22 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     if (!el) {
       throw new Error('Element not found');
     }
-    await waitForStableLayout(el, timeoutMs);
+    // Cap stable-layout check at 3 s to avoid blocking the RPC response
+    await waitForStableLayout(el, Math.min(timeoutMs, 3000));
     el.focus();
-    el.value = value == null ? '' : String(value);
+    const strVal = value == null ? '' : String(value);
+    // Use native property setter so React synthetic event system picks up the change
+    const nativeInputSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    const nativeTextareaSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (nativeInputSetter && el instanceof HTMLInputElement) {
+      nativeInputSetter.call(el, strVal);
+    } else if (nativeTextareaSetter && el instanceof HTMLTextAreaElement) {
+      nativeTextareaSetter.call(el, strVal);
+    } else {
+      el.value = strVal;
+    }
     dispatchEventSequence(el, [
-      new InputEvent('input', { bubbles: true }),
+      new InputEvent('input', { bubbles: true, data: strVal }),
       new Event('change', { bubbles: true })
     ]);
     await waitForReactCommit(500);
@@ -622,5 +686,46 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
     const committed = await waitForReactCommit(timeoutMs);
     return { committed };
+  });
+
+  rpc.addMethod('getPageSource', async () => {
+    return { source: document.documentElement.outerHTML };
+  });
+
+  rpc.addMethod('navigate', async ({ url }) => {
+    if (!url) throw new Error('URL is required');
+    window.location.href = String(url);
+    return { success: true, url: String(url) };
+  });
+
+  rpc.addMethod('getConsoleLogs', async ({ lines }) => {
+    const limit = typeof lines === 'number' ? lines : 100;
+    const entries = state.consoleLogs.slice(-limit);
+    return { count: entries.length, logs: entries };
+  });
+
+  rpc.addMethod('clearConsoleLogs', async () => {
+    state.consoleLogs = [];
+    return { success: true };
+  });
+
+  rpc.addMethod('waitForNetworkIdle', async ({ timeout, idleTime }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const idleMs = typeof idleTime === 'number' ? idleTime : 500;
+    const start = Date.now();
+    let idleStart = null;
+    while (Date.now() - start < timeoutMs) {
+      if (state.pendingNetworkRequests <= 0) {
+        if (idleStart === null) {
+          idleStart = Date.now();
+        } else if (Date.now() - idleStart >= idleMs) {
+          return { success: true, elapsed: Date.now() - start };
+        }
+      } else {
+        idleStart = null;
+      }
+      await wait(100);
+    }
+    throw new Error('Network did not reach idle state within timeout');
   });
 })();`;

@@ -1,27 +1,34 @@
 /**
  * MCP Tool: ui_waitForElement
- * Wait for an element to appear on screen
+ * Wait for an element to appear on screen (native UI or WebView DOM).
  */
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
 
 export const waitForElementTool = {
   name: 'ui_waitForElement',
   description: `Wait for a UI element to appear on the screen. Useful for waiting after navigation or loading.
 
-Returns the element info once it appears, or an error if timeout is reached.`,
+Returns the element info once it appears, or an error if timeout is reached.
+
+Use webview: true with a CSS selector to wait for a DOM element in the connected WebView.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector to wait for'
+        description: 'XPath selector (native UI) or CSS selector (webview mode)'
       },
       timeoutMs: {
         type: 'number',
         description: 'Maximum time to wait in milliseconds (default: 10000)',
         default: 10000
+      },
+      webview: {
+        type: 'boolean',
+        description: 'If true, wait for a CSS selector in the connected WebView DOM'
       }
     },
     required: ['selector']
@@ -31,11 +38,63 @@ Returns the element info once it appears, or an error if timeout is reached.`,
 export interface WaitForElementArgs {
   selector: string;
   timeoutMs?: number;
+  webview?: boolean;
 }
 
 export async function executeWaitForElement(args: WaitForElementArgs): Promise<object> {
+  // WebView DOM mode: poll CDP querySelectorAll
+  if (args.webview) {
+    const bridge = getChromeDevToolsBridge();
+    if (!bridge.isConnected()) {
+      return {
+        success: false,
+        error: 'Not connected to any WebView',
+        errorCode: 'NOT_CONNECTED',
+        hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+      };
+    }
+
+    const timeoutMs = args.timeoutMs ?? 10000;
+    const start = Date.now();
+    const pollInterval = 300;
+
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const nodeIds = await bridge.querySelectorAll(args.selector);
+        if (nodeIds.length > 0) {
+          const bounds = await bridge.getNodeBounds(nodeIds[0]).catch(() => null);
+          return {
+            success: true,
+            message: 'Element found',
+            mode: 'webview',
+            nodeId: nodeIds[0],
+            bounds: bounds
+              ? { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height }
+              : null,
+            center: bounds
+              ? { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
+              : null,
+            elapsedMs: Date.now() - start
+          };
+        }
+      } catch {
+        // Ignore transient errors, keep polling
+      }
+      await new Promise(resolve => setTimeout(resolve, pollInterval));
+    }
+
+    return {
+      success: false,
+      error: `WebView element not found within ${timeoutMs}ms: ${args.selector}`,
+      errorCode: 'TIMEOUT',
+      mode: 'webview',
+      timeoutMs
+    };
+  }
+
+  // Native UI mode
   const bridge = getUiAutomatorBridge();
-  
+
   try {
     if (!args.selector) {
       return {
@@ -43,7 +102,7 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
         error: 'Selector is required'
       };
     }
-    
+
     if (!isValidXPath(args.selector)) {
       return {
         success: false,

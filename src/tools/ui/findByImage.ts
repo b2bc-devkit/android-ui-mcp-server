@@ -9,6 +9,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+interface JimpImage {
+  bitmap: { width: number; height: number };
+  getPixelColor(x: number, y: number): number;
+}
+
 export const findByImageTool = {
   name: 'ui_findByImage',
   description: `Find a UI element by matching a template image on the screen.
@@ -72,14 +77,14 @@ interface MatchResult {
  * Returns locations where template matches screen above threshold
  */
 async function findTemplateInImage(
-  screenImage: Jimp,
-  templateImage: Jimp,
+  screenImage: JimpImage,
+  templateImage: JimpImage,
   threshold: number
 ): Promise<MatchResult[]> {
-  const screenWidth = screenImage.getWidth();
-  const screenHeight = screenImage.getHeight();
-  const templateWidth = templateImage.getWidth();
-  const templateHeight = templateImage.getHeight();
+  const screenWidth = screenImage.bitmap.width;
+  const screenHeight = screenImage.bitmap.height;
+  const templateWidth = templateImage.bitmap.width;
+  const templateHeight = templateImage.bitmap.height;
   
   const matches: MatchResult[] = [];
   const step = 4; // Check every 4 pixels for performance
@@ -146,7 +151,7 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
   
   try {
     // Load template image
-    let templateImage: Jimp;
+    let templateImage: JimpImage;
     
     if (args.templatePath) {
       if (!fs.existsSync(args.templatePath)) {
@@ -155,10 +160,10 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
           error: `Template file not found: ${args.templatePath}`
         };
       }
-      templateImage = await Jimp.read(args.templatePath);
+      templateImage = await Jimp.read(args.templatePath) as unknown as JimpImage;
     } else if (args.templateBase64) {
       const buffer = Buffer.from(args.templateBase64, 'base64');
-      templateImage = await Jimp.read(buffer);
+      templateImage = await Jimp.read(buffer) as unknown as JimpImage;
     } else {
       return {
         success: false,
@@ -178,7 +183,7 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
     }
     
     // Load screenshot
-    const screenImage = await Jimp.read(screenshotPath);
+    const screenImage = await Jimp.read(screenshotPath) as unknown as JimpImage;
     
     // Find matches
     const matches = await findTemplateInImage(screenImage, templateImage, threshold);

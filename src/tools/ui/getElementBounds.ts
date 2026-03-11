@@ -1,0 +1,135 @@
+/**
+ * MCP Tool: ui_getElementBounds
+ * Get bounding box and center coordinates of a UI element.
+ */
+
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import { SelectorBuilder } from '../../ui/selectorEngine.js';
+
+export const getElementBoundsTool = {
+  name: 'ui_getElementBounds',
+  description: `Get the bounding box and center coordinates of a UI element.
+
+Finds the first element matching the given criteria and returns its screen coordinates.
+Useful for:
+- Getting exact touch coordinates before a tap
+- Computing element size for scroll calculations
+- Checking if elements overlap
+
+Selector criteria are ANDed together. At least one is required.`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      className: {
+        type: 'string',
+        description: 'Android class name, e.g. "android.widget.Button"'
+      },
+      text: {
+        type: 'string',
+        description: 'Exact text match'
+      },
+      resourceId: {
+        type: 'string',
+        description: 'Resource ID, e.g. "com.example:id/submit"'
+      },
+      contentDesc: {
+        type: 'string',
+        description: 'Content description / accessibility label'
+      },
+      packageName: {
+        type: 'string',
+        description: 'Package name filter, e.g. "com.example.app"'
+      },
+      xpath: {
+        type: 'string',
+        description: 'Raw XPath expression. Elements are <node> tags, e.g. //node[@text="OK"]'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial when multiple devices are connected'
+      }
+    },
+    required: []
+  }
+};
+
+export interface GetElementBoundsArgs {
+  className?: string;
+  text?: string;
+  resourceId?: string;
+  contentDesc?: string;
+  packageName?: string;
+  xpath?: string;
+  serial?: string;
+}
+
+export async function executeGetElementBounds(args: GetElementBoundsArgs): Promise<object> {
+  const bridge = getUiAutomatorBridge();
+
+  const hasAnySelector = args.xpath || args.className || args.text ||
+    args.resourceId || args.contentDesc || args.packageName;
+
+  if (!hasAnySelector) {
+    return {
+      success: false,
+      error: 'At least one selector criterion is required',
+      errorCode: 'MISSING_SELECTOR',
+      suggestion: 'Provide className, text, resourceId, contentDesc, packageName, or xpath'
+    };
+  }
+
+  try {
+    bridge.clearCache();
+
+    let elements;
+    if (args.xpath) {
+      elements = await bridge.findByXPath(args.xpath);
+    } else {
+      const builder = new SelectorBuilder();
+      if (args.className) builder.byClass(args.className);
+      if (args.text) builder.byText(args.text);
+      if (args.resourceId) builder.byResourceId(args.resourceId);
+      if (args.contentDesc) builder.byContentDesc(args.contentDesc);
+      if (args.packageName) builder.byPackage(args.packageName);
+      elements = await bridge.findByXPath(builder.build());
+    }
+
+    if (elements.length === 0) {
+      return {
+        success: false,
+        error: 'No matching element found',
+        errorCode: 'ELEMENT_NOT_FOUND',
+        suggestion: 'Use ui_findElements to explore available elements on screen'
+      };
+    }
+
+    const el = elements[0].node;
+    const { left, top, right, bottom } = el.bounds;
+    const width = right - left;
+    const height = bottom - top;
+    const centerX = Math.round(left + width / 2);
+    const centerY = Math.round(top + height / 2);
+
+    return {
+      success: true,
+      element: {
+        className: el.className,
+        text: el.text,
+        resourceId: el.resourceId,
+        contentDesc: el.contentDesc,
+        packageName: el.packageName,
+        clickable: el.clickable,
+        enabled: el.enabled
+      },
+      bounds: { left, top, right, bottom, width, height },
+      center: { x: centerX, y: centerY },
+      matchCount: elements.length
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+      errorCode: 'BRIDGE_ERROR'
+    };
+  }
+}

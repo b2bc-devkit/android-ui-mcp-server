@@ -752,6 +752,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     let activeSessions: SetupActiveSession[] = [];
     let activeSessionsHeartbeat: NodeJS.Timeout | null = null;
     let wifiReconnectInFlight = false;
+    let lastMdnsAutoConnectAttemptMs = 0;
+    let lastMdnsReconnectAttemptMs = 0;
 
     const getDiagnosticsSnapshot = (): {
       phase: SetupPhase;
@@ -1062,6 +1064,41 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         if (activeSessions.length === 0) {
           if (connectedDevices.length > 0) {
             setActiveSessions(sessionsFromConnectedDevices(connectedDevices, preferredSource));
+          } else if (Date.now() - lastMdnsAutoConnectAttemptMs >= 10000) {
+            lastMdnsAutoConnectAttemptMs = Date.now();
+            // No devices in adb list — probe mDNS for _adb-tls-connect services
+            // and auto-connect. This handles the case where the phone shows
+            // "Currently connected" but the ADB server hasn't established the
+            // connection yet (requires explicit adb connect <ip:port>).
+            void (async () => {
+              try {
+                const mdnsServices = await adbClient.listMdnsServices();
+                const connectServices = mdnsServices.filter(
+                  (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+                );
+                if (connectServices.length === 0) return;
+                pushDiagnostic(
+                  'info',
+                  `Auto-detect: Znaleziono ${connectServices.length} usługę/_adb-tls-connect mDNS: ${connectServices.map((s) => s.endpoint).join(', ')}. Próba połączenia...`
+                );
+                for (const service of connectServices) {
+                  const result = await adbClient.connectWifi(service.endpoint, 5000);
+                  if (!result.success) {
+                    pushDiagnostic('info', `Auto-detect: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`);
+                    continue;
+                  }
+                  const devicesAfter = await adbClient.listDevices();
+                  const connectedAfter = devicesAfter.filter((d) => d.state === 'device');
+                  if (connectedAfter.length > 0) {
+                    pushDiagnostic('info', `Auto-detect: Połączono z ${service.endpoint}. Rejestruję sesje.`);
+                    setAndTrackActiveSessions(sessionsFromConnectedDevices(connectedAfter, 'detected'));
+                    return;
+                  }
+                }
+              } catch {
+                // Best-effort scan — ignore errors
+              }
+            })();
           }
           return;
         }
@@ -1125,6 +1162,83 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         activeSessions = dedupeActiveSessions(mergedSessions);
         emitDiagnosticSnapshot();
+
+        // --- mDNS auto-reconnect for offline WiFi sessions ---
+        // When the user toggles Wireless Debugging on the phone the ADB
+        // connection drops and sessions go offline. This block probes mDNS for
+        // _adb-tls-connect._tcp services and tries to reconnect, so the session
+        // turns green again automatically without any manual action.
+        const offlineWifiSessions = activeSessions.filter(
+          (s) => s.transport === 'wifi' && !s.online && !s.disconnectedManually
+        );
+        if (
+          offlineWifiSessions.length > 0
+          && connectedDevices.length === 0
+          && Date.now() - lastMdnsReconnectAttemptMs >= 10000
+        ) {
+          lastMdnsReconnectAttemptMs = Date.now();
+          void (async () => {
+            try {
+              // Extract IP hosts from offline sessions (endpoint or serial may
+              // contain "host:port" or an mDNS serial like "adb-xxx._adb-tls-…").
+              const offlineHosts = [
+                ...new Set(
+                  offlineWifiSessions
+                    .map((s) => {
+                      const ep = [s.endpoint, s.serial].find((v) => v && /^\d+\.\d+\.\d+\.\d+:/.test(v));
+                      return ep ? ep.split(':')[0] : null;
+                    })
+                    .filter((h): h is string => Boolean(h))
+                ),
+              ];
+              const mdnsServices = await adbClient.listMdnsServices();
+              const connectServices = mdnsServices.filter(
+                (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+              );
+              // Prefer services from the same host IP as the offline sessions,
+              // but fall back to any discovered service when we cannot extract
+              // a host (e.g. mDNS-format serials).
+              const candidates =
+                offlineHosts.length > 0
+                  ? connectServices.filter((s) =>
+                      offlineHosts.some((h) => s.endpoint.startsWith(`${h}:`))
+                    )
+                  : connectServices;
+              if (candidates.length === 0) return;
+              pushDiagnostic(
+                'info',
+                `Auto-reconnect: wykryto offline sesję WiFi, próba ponownego połączenia z: ${candidates.map((s) => s.endpoint).join(', ')}`
+              );
+              for (const service of candidates) {
+                const result = await adbClient.connectWifi(service.endpoint, 5000);
+                if (!result.success) {
+                  pushDiagnostic(
+                    'info',
+                    `Auto-reconnect: ${service.endpoint} nieudane: ${result.error ?? 'unknown'}`
+                  );
+                  continue;
+                }
+                const devicesAfter = await adbClient.listDevices();
+                const connectedAfter = devicesAfter.filter((d) => d.state === 'device');
+                if (connectedAfter.length > 0) {
+                  pushDiagnostic('info', `Auto-reconnect: połączono z ${service.endpoint}.`);
+                  // Replace the offline WiFi sessions with fresh connected state.
+                  const freshSessions = sessionsFromConnectedDevices(connectedAfter, 'detected');
+                  activeSessions = dedupeActiveSessions([
+                    ...activeSessions.filter(
+                      (s) => !(s.transport === 'wifi' && !s.online && !s.disconnectedManually)
+                    ),
+                    ...freshSessions,
+                  ]);
+                  emitDiagnosticSnapshot();
+                  return;
+                }
+              }
+            } catch {
+              // Best-effort reconnect — ignore errors
+            }
+          })();
+        }
       } catch {
         const nextSessions = activeSessions.map((session) => ({ ...session, online: false }));
         activeSessions = dedupeActiveSessions(nextSessions);
@@ -3058,6 +3172,57 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     }
 
     updateSetupStatus('waiting-choice', 'info', 'Czekam na wybór transportu (USB/WiFi).');
+
+    // Non-blocking startup scan: detect already-connected devices before the
+    // wizard waits for user input. This covers the case where the user enabled
+    // Wireless Debugging on the phone before starting the server (phone shows
+    // "Currently connected" in Wireless Debugging settings).
+    void (async () => {
+      try {
+        const startupDevices = await adbClient.listDevices();
+        const startupConnected = startupDevices.filter((d) => d.state === 'device');
+        if (startupConnected.length > 0) {
+          pushDiagnostic('info', `Startup scan: wykryto ${startupConnected.length} połączone urządzenie ADB: ${startupConnected.map((d) => d.serial).join(', ')}`);
+          setAndTrackActiveSessions(sessionsFromConnectedDevices(startupConnected, 'detected'));
+          return;
+        }
+        // No devices — check mDNS for _adb-tls-connect services
+        const startupMdns = await adbClient.listMdnsServices();
+        const startupConnectServices = startupMdns.filter(
+          (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+        );
+        if (startupConnectServices.length === 0) return;
+        pushDiagnostic(
+          'info',
+          `Startup scan: znaleziono ${startupConnectServices.length} usługę/_adb-tls-connect mDNS: ${startupConnectServices.map((s) => s.endpoint).join(', ')}. Próba auto-połączenia...`
+        );
+        lastMdnsAutoConnectAttemptMs = Date.now();
+        for (const service of startupConnectServices) {
+          const result = await adbClient.connectWifi(service.endpoint, 5000);
+          if (!result.success) {
+            pushDiagnostic('info', `Startup scan: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`);
+            continue;
+          }
+          const devicesAfter = await adbClient.listDevices();
+          const connectedAfter = devicesAfter.filter((d) => d.state === 'device');
+          if (connectedAfter.length > 0) {
+            pushDiagnostic('info', `Startup scan: Połączono z ${service.endpoint}. Rejestruję sesje.`);
+            setAndTrackActiveSessions(sessionsFromConnectedDevices(connectedAfter, 'detected'));
+            return;
+          }
+        }
+      } catch {
+        // Best-effort startup scan — ignore errors
+      }
+    })();
+
+    // Start the heartbeat immediately so that mDNS probing continues in the
+    // background even when the startup scan found nothing. Without this the
+    // first probe only runs when the React UI polls /status (up to tens of
+    // seconds later). The heartbeat is a no-op if sessions are later set by
+    // setAndTrackActiveSessions (which calls startActiveSessionsHeartbeat again).
+    startActiveSessionsHeartbeat();
+
     pushDiagnostic('info', 'Awaiting transportPromise resolution...');
 
     const transportChoice = await transportPromise;

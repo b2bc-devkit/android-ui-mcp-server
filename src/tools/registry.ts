@@ -40,6 +40,12 @@ import { recordActionsTool, playActionsTool, executeRecordActions, executePlayAc
 import { findByImageTool, executeFindByImage, FindByImageArgs } from './ui/findByImage.js';
 import { ocrTool, executeOcr, OcrArgs } from './ui/ocr.js';
 import { webviewTool, executeWebview, WebviewArgs } from './ui/webview.js';
+import { clickByTextTool, executeClickByText, ClickByTextArgs } from './ui/clickByText.js';
+import { getElementBoundsTool, executeGetElementBounds, GetElementBoundsArgs } from './ui/getElementBounds.js';
+import { screenshotRegionTool, executeScreenshotRegion, ScreenshotRegionArgs } from './ui/screenshotRegion.js';
+import { getClipboardTool, executeGetClipboard, GetClipboardArgs, setClipboardTool, executeSetClipboard, SetClipboardArgs } from './ui/clipboard.js';
+import { getAppInfoTool, executeGetAppInfo, GetAppInfoArgs } from './adb/getAppInfo.js';
+import { getMemoryUsageTool, executeGetMemoryUsage, GetMemoryUsageArgs } from './adb/getMemoryUsage.js';
 import {
   pwClickTool,
   executePwClick,
@@ -78,6 +84,8 @@ import {
   executePwWaitForReactUpdate,
   PwWaitForReactUpdateArgs
 } from './pw/playwright.js';
+import { pwGetConsoleLogTool, executePwGetConsoleLog, PwGetConsoleLogArgs, pwClearConsoleLogTool, executePwClearConsoleLog, PwClearConsoleLogArgs } from './pw/consoleLog.js';
+import { pwWaitForNetworkIdleTool, executePwWaitForNetworkIdle, PwWaitForNetworkIdleArgs } from './pw/waitForNetworkIdle.js';
 import { getToolInvocationContext, runWithToolInvocationContext } from './invocationContext.js';
 
 export interface ToolDefinition {
@@ -377,6 +385,34 @@ export const tools: RegisteredTool[] = [
     execute: (args) => executeWebview(args as unknown as WebviewArgs)
   },
   {
+    definition: clickByTextTool,
+    execute: (args) => executeClickByText(args as unknown as ClickByTextArgs)
+  },
+  {
+    definition: getElementBoundsTool,
+    execute: (args) => executeGetElementBounds(args as unknown as GetElementBoundsArgs)
+  },
+  {
+    definition: screenshotRegionTool,
+    execute: (args) => executeScreenshotRegion(args as unknown as ScreenshotRegionArgs)
+  },
+  {
+    definition: getClipboardTool,
+    execute: (args) => executeGetClipboard(args as unknown as GetClipboardArgs)
+  },
+  {
+    definition: setClipboardTool,
+    execute: (args) => executeSetClipboard(args as unknown as SetClipboardArgs)
+  },
+  {
+    definition: getAppInfoTool,
+    execute: (args) => executeGetAppInfo(args as unknown as GetAppInfoArgs)
+  },
+  {
+    definition: getMemoryUsageTool,
+    execute: (args) => executeGetMemoryUsage(args as unknown as GetMemoryUsageArgs)
+  },
+  {
     definition: pwClickTool,
     execute: (args) => executePwClick(args as unknown as PwClickArgs)
   },
@@ -423,6 +459,18 @@ export const tools: RegisteredTool[] = [
   {
     definition: pwWaitForReactUpdateTool,
     execute: (args) => executePwWaitForReactUpdate(args as unknown as PwWaitForReactUpdateArgs)
+  },
+  {
+    definition: pwGetConsoleLogTool,
+    execute: (args) => executePwGetConsoleLog(args as unknown as PwGetConsoleLogArgs)
+  },
+  {
+    definition: pwClearConsoleLogTool,
+    execute: (args) => executePwClearConsoleLog(args as unknown as PwClearConsoleLogArgs)
+  },
+  {
+    definition: pwWaitForNetworkIdleTool,
+    execute: (args) => executePwWaitForNetworkIdle(args as unknown as PwWaitForNetworkIdleArgs)
   }
 ];
 

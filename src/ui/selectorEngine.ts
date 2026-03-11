@@ -176,6 +176,11 @@ export class SelectorBuilder {
     this.conditions.push(`@scrollable='true'`);
     return this;
   }
+
+  byPackage(packageName: string): SelectorBuilder {
+    this.conditions.push(`@package='${packageName}'`);
+    return this;
+  }
   
   build(): string {
     if (this.conditions.length === 0) {

@@ -8,7 +8,7 @@ import * as path from 'path';
 import * as os from 'os';
 
 export interface RecordedAction {
-  type: 'click' | 'swipe' | 'inputText' | 'pressKey' | 'wait';
+  type: 'click' | 'tap' | 'swipe' | 'inputText' | 'pressKey' | 'wait';
   timestamp: number;
   params: Record<string, unknown>;
 }
@@ -55,7 +55,7 @@ Useful for:
         type: 'object',
         description: 'Action to add (required for "add" command)',
         properties: {
-          type: { type: 'string', enum: ['click', 'swipe', 'inputText', 'pressKey', 'wait'] },
+          type: { type: 'string', enum: ['click', 'tap', 'swipe', 'inputText', 'pressKey', 'wait'] },
           params: { type: 'object' }
         }
       },
@@ -72,22 +72,24 @@ export const playActionsTool = {
   name: 'ui_playActions',
   description: `Play back a recorded sequence of UI actions.
 
-Supports:
-- Playing from a file
-- Playing from inline JSON
-- Speed adjustment
-- Stopping on error or continuing
+Supported action types:
+- click / tap: Tap at {x, y} coordinates or {selector} element
+- swipe: Swipe between coordinates {startX, startY, endX, endY, duration?}
+- inputText: Type text {text, selector?}
+- pressKey: Press a key {key}
+- wait: Pause for {duration} ms
 
-Useful for:
-- Running recorded test flows
-- Reproducing user journeys
-- Automated testing`,
+Supports:
+- Playing from a file (actionsPath)
+- Playing from inline JSON (actions array)
+- Speed adjustment
+- Stopping on error or continuing`,
   inputSchema: {
     type: 'object' as const,
     properties: {
-      filePath: {
+      actionsPath: {
         type: 'string',
-        description: 'Path to recording file'
+        description: 'Path to recording JSON file'
       },
       actions: {
         type: 'array',
@@ -112,14 +114,14 @@ Useful for:
 export interface RecordActionsArgs {
   command: 'start' | 'stop' | 'add' | 'status';
   action?: {
-    type: 'click' | 'swipe' | 'inputText' | 'pressKey' | 'wait';
+    type: 'click' | 'tap' | 'swipe' | 'inputText' | 'pressKey' | 'wait';
     params: Record<string, unknown>;
   };
   outputPath?: string;
 }
 
 export interface PlayActionsArgs {
-  filePath?: string;
+  actionsPath?: string;
   actions?: RecordedAction[];
   speed?: number;
   stopOnError?: boolean;
@@ -249,8 +251,8 @@ export async function executePlayActions(args: PlayActionsArgs): Promise<object>
   try {
     let actions: RecordedAction[];
     
-    if (args.filePath) {
-      const content = fs.readFileSync(args.filePath, 'utf-8');
+    if (args.actionsPath) {
+      const content = fs.readFileSync(args.actionsPath, 'utf-8');
       const session = JSON.parse(content) as RecordingSession;
       actions = session.actions;
     } else if (args.actions) {
@@ -289,20 +291,21 @@ export async function executePlayActions(args: PlayActionsArgs): Promise<object>
       
       switch (action.type) {
         case 'click':
+        case 'tap':
           toolName = 'ui_click';
-          toolArgs = action.params;
+          toolArgs = action.params || {};
           break;
         case 'swipe':
           toolName = 'ui_swipe';
-          toolArgs = action.params;
+          toolArgs = action.params || {};
           break;
         case 'inputText':
           toolName = 'ui_inputText';
-          toolArgs = action.params;
+          toolArgs = action.params || {};
           break;
         case 'pressKey':
           toolName = 'ui_pressKey';
-          toolArgs = action.params;
+          toolArgs = action.params || {};
           break;
         case 'wait':
           await new Promise(resolve => 

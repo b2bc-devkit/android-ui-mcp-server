@@ -57,6 +57,7 @@ export class ChromeDevToolsBridge {
   private connected: boolean = false;
   private connectedPackageName: string | null = null;
   private lastConnectError: string | null = null;
+  private consoleLogBuffer: Array<{ level: string; text: string; timestamp: number }> = [];
 
   constructor(adb?: AdbClient) {
     this.adb = adb || getAdbClient();
@@ -178,10 +179,16 @@ export class ChromeDevToolsBridge {
       return new Promise((resolve) => {
         this.ws = new WebSocket(wsUrl);
         
-        this.ws.on('open', () => {
+        this.ws.on('open', async () => {
           this.lastConnectError = null;
           this.connected = true;
           this.connectedPackageName = webview.packageName;
+          // Enable Runtime domain to receive console events
+          try {
+            await this.sendCommand('Runtime.enable');
+          } catch {
+            // Non-critical, proceed without unsolicited events
+          }
           resolve(true);
         });
         
@@ -243,6 +250,28 @@ export class ChromeDevToolsBridge {
             pending.resolve(message.result);
           }
           this.pendingMessages.delete(message.id);
+        }
+      } else if ('method' in message) {
+        // Handle CDP events
+        if (message.method === 'Runtime.consoleAPICalled') {
+          const params = message.params as {
+            type: string;
+            args: Array<{ type: string; value?: unknown; description?: string }>;
+            timestamp: number;
+          };
+          if (params) {
+            const text = (params.args || []).map(a =>
+              a.type === 'string' ? String(a.value ?? '') : (a.description || String(a.value ?? ''))
+            ).join(' ');
+            this.consoleLogBuffer.push({
+              level: params.type || 'log',
+              text,
+              timestamp: Math.round(params.timestamp || Date.now())
+            });
+            if (this.consoleLogBuffer.length > 1000) {
+              this.consoleLogBuffer.shift();
+            }
+          }
         }
       }
     } catch {
@@ -495,6 +524,44 @@ export class ChromeDevToolsBridge {
     }
     
     return results;
+  }
+
+  /**
+   * Get full HTML source of the WebView page
+   */
+  async getPageSource(): Promise<string | null> {
+    try {
+      const result = await this.evaluate<string>('document.documentElement.outerHTML');
+      return result;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Navigate to a URL
+   */
+  async navigate(url: string): Promise<boolean> {
+    try {
+      await this.sendCommand('Page.navigate', { url });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Get captured console log entries
+   */
+  getConsoleLogs(limit: number = 100): Array<{ level: string; text: string; timestamp: number }> {
+    return this.consoleLogBuffer.slice(-limit);
+  }
+
+  /**
+   * Clear console log buffer
+   */
+  clearConsoleLogs(): void {
+    this.consoleLogBuffer = [];
   }
 
   /**

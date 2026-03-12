@@ -1,4 +1,4 @@
-export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.1.0';
+export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.2.0';
 
 export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   if (window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}') {
@@ -543,26 +543,114 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     return { count: elements.length, elements: elements.map(serializeElement) };
   });
 
-  rpc.addMethod('click', async ({ selector, timeout }) => {
+  function getReactFiberFromElement(el) {
+    // Try DevTools hook first
+    const fiber = getFiberFromHostInstance(el);
+    if (fiber) return fiber;
+    // Fallback: scan __reactFiber$ / __reactInternalInstance$ keys
+    const keys = Object.keys(el);
+    for (const key of keys) {
+      if (key.startsWith('__reactFiber$') || key.startsWith('__reactInternalInstance$')) {
+        return el[key];
+      }
+    }
+    return null;
+  }
+
+  function findReactClickHandler(el) {
+    // Walk up the fiber tree to find memoizedProps.onClick
+    let fiber = getReactFiberFromElement(el);
+    let depth = 0;
+    while (fiber && depth < 15) {
+      const props = fiber.memoizedProps;
+      if (props && typeof props.onClick === 'function') {
+        return { handler: props.onClick, fiber, depth };
+      }
+      fiber = fiber.return;
+      depth++;
+    }
+    return null;
+  }
+
+  function createSyntheticMouseEvent(type, el) {
+    const rect = el.getBoundingClientRect();
+    return {
+      type,
+      target: el,
+      currentTarget: el,
+      bubbles: true,
+      cancelable: true,
+      defaultPrevented: false,
+      clientX: rect.x + rect.width / 2,
+      clientY: rect.y + rect.height / 2,
+      pageX: rect.x + rect.width / 2 + window.scrollX,
+      pageY: rect.y + rect.height / 2 + window.scrollY,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() {},
+      nativeEvent: new MouseEvent(type, { bubbles: true })
+    };
+  }
+
+  rpc.addMethod('click', async ({ selector, timeout, reactClick, verifyAction }) => {
     const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
     const el = await waitForSelector(selector, timeoutMs, true);
     if (!el) {
       throw new Error('Element not found');
     }
     await waitForStableLayout(el, timeoutMs);
-    el.focus();
-    dispatchEventSequence(el, [
-      new MouseEvent('mouseover', { bubbles: true }),
-      new MouseEvent('mousemove', { bubbles: true }),
-      new MouseEvent('mousedown', { bubbles: true }),
-      new MouseEvent('mouseup', { bubbles: true }),
-      new MouseEvent('click', { bubbles: true })
-    ]);
-    if (typeof el.click === 'function') {
-      el.click();
+
+    const preCommitCounter = state.commitCounter;
+    const preMutationTime = state.lastMutationTime;
+
+    let clickMethod = 'dom';
+    let reactHandlerFound = false;
+
+    // Try React click if requested
+    if (reactClick) {
+      const reactInfo = findReactClickHandler(el);
+      if (reactInfo) {
+        reactHandlerFound = true;
+        try {
+          const syntheticEvent = createSyntheticMouseEvent('click', el);
+          reactInfo.handler(syntheticEvent);
+          clickMethod = 'react-props';
+        } catch (err) {
+          // Fallback to DOM click
+          clickMethod = 'dom';
+        }
+      }
     }
+
+    // DOM click (standard path or fallback)
+    if (clickMethod === 'dom') {
+      el.focus();
+      dispatchEventSequence(el, [
+        new MouseEvent('mouseover', { bubbles: true }),
+        new MouseEvent('mousemove', { bubbles: true }),
+        new MouseEvent('mousedown', { bubbles: true }),
+        new MouseEvent('mouseup', { bubbles: true }),
+        new MouseEvent('click', { bubbles: true })
+      ]);
+      if (typeof el.click === 'function') {
+        el.click();
+      }
+    }
+
     await waitForReactCommit(500);
-    return { success: true, element: serializeElement(el) };
+
+    const result = { success: true, element: serializeElement(el), clickMethod, reactHandlerFound };
+
+    if (verifyAction) {
+      const postCommitCounter = state.commitCounter;
+      const postMutationTime = state.lastMutationTime;
+      result.verification = {
+        reactCommitOccurred: postCommitCounter > preCommitCounter,
+        domMutationOccurred: postMutationTime > preMutationTime,
+        commitCounterDelta: postCommitCounter - preCommitCounter
+      };
+    }
+
+    return result;
   });
 
   rpc.addMethod('fill', async ({ selector, value, timeout }) => {
@@ -642,17 +730,58 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   });
 
   rpc.addMethod('evaluate', async ({ expression }) => {
-    const fn = Function('return (' + expression + ')');
-    const result = fn();
-    return { value: result };
+    try {
+      const fn = Function('return (' + expression + ')');
+      let result = fn();
+      // Unwrap promise results
+      if (result && typeof result === 'object' && typeof result.then === 'function') {
+        result = await result;
+      }
+      // Serialize DOM collections that JSON.stringify turns into {}
+      const resultType = result === null ? 'null'
+        : result === undefined ? 'undefined'
+        : Array.isArray(result) ? 'array'
+        : (typeof result);
+      const constructorName = result && result.constructor ? result.constructor.name : null;
+
+      if (result instanceof NodeList || result instanceof HTMLCollection) {
+        return { value: Array.from(result).map(serializeElement), resultType: constructorName || 'NodeList' };
+      }
+      if (Array.isArray(result)) {
+        const mapped = result.map(v => (v instanceof Element ? serializeElement(v) : v));
+        return { value: mapped, resultType: 'array' };
+      }
+      if (result instanceof Element) {
+        return { value: serializeElement(result), resultType: 'Element' };
+      }
+      if (result === undefined) {
+        return { value: null, resultType: 'undefined' };
+      }
+      return { value: result, resultType };
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      const stack = err && err.stack ? err.stack : null;
+      throw new Error(message + (stack ? '\\n' + stack : ''));
+    }
   });
 
-  rpc.addMethod('getText', async ({ selector }) => {
+  rpc.addMethod('getText', async ({ selector, structured, maxLength }) => {
     const el = await waitForSelector(selector, 10000, false);
     if (!el) {
       return { found: false, text: '' };
     }
-    return { found: true, text: el.innerText || '' };
+    let text;
+    if (structured) {
+      text = el.innerHTML;
+    } else {
+      text = el.innerText || '';
+    }
+    let truncated = false;
+    if (typeof maxLength === 'number' && maxLength > 0 && text.length > maxLength) {
+      text = text.slice(0, maxLength);
+      truncated = true;
+    }
+    return { found: true, text, truncated, structured: !!structured };
   });
 
   rpc.addMethod('getReactTree', async ({ maxDepth }) => {
@@ -722,6 +851,79 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   rpc.addMethod('clearConsoleLogs', async () => {
     state.consoleLogs = [];
     return { success: true };
+  });
+
+  rpc.addMethod('reactClick', async ({ selector, timeout }) => {
+    const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+    const el = await waitForSelector(selector, timeoutMs, true);
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    await waitForStableLayout(el, timeoutMs);
+
+    const reactInfo = findReactClickHandler(el);
+    if (!reactInfo) {
+      throw new Error('No React onClick handler found on element or its fiber ancestors');
+    }
+
+    const preCommitCounter = state.commitCounter;
+    const syntheticEvent = createSyntheticMouseEvent('click', el);
+    reactInfo.handler(syntheticEvent);
+    await waitForReactCommit(500);
+
+    return {
+      success: true,
+      element: serializeElement(el),
+      clickMethod: 'react-props',
+      reactHandlerFound: true,
+      fiberDepth: reactInfo.depth,
+      reactCommitOccurred: state.commitCounter > preCommitCounter
+    };
+  });
+
+  rpc.addMethod('getReactFiberKey', async () => {
+    const el = document.querySelector('#root')?.children[0] || document.body.firstElementChild;
+    if (!el) {
+      return { keys: [], fiberKeyPrefix: null };
+    }
+    const allKeys = Object.keys(el);
+    const reactKeys = allKeys.filter(k => k.startsWith('__reactProps$') || k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+    const prefix = reactKeys.length > 0 ? (reactKeys[0].split('$')[1] || null) : null;
+    return { keys: reactKeys, fiberKeyPrefix: prefix };
+  });
+
+  rpc.addMethod('scroll', async ({ selector, deltaX, deltaY }) => {
+    const el = selector ? await waitForSelector(selector, 10000, false) : document.scrollingElement || document.documentElement;
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    const dx = typeof deltaX === 'number' ? deltaX : 0;
+    const dy = typeof deltaY === 'number' ? deltaY : 0;
+    el.scrollBy(dx, dy);
+    await wait(100);
+    return { success: true, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop };
+  });
+
+  rpc.addMethod('scrollTo', async ({ selector, x, y }) => {
+    const el = selector ? await waitForSelector(selector, 10000, false) : document.scrollingElement || document.documentElement;
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    const sx = typeof x === 'number' ? x : el.scrollLeft;
+    const sy = typeof y === 'number' ? y : el.scrollTop;
+    el.scrollTo(sx, sy);
+    await wait(100);
+    return { success: true, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop };
+  });
+
+  rpc.addMethod('scrollIntoView', async ({ selector }) => {
+    const el = await waitForSelector(selector, 10000, false);
+    if (!el) {
+      throw new Error('Element not found');
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await wait(300);
+    return { success: true, element: serializeElement(el) };
   });
 
   rpc.addMethod('waitForNetworkIdle', async ({ timeout, idleTime }) => {

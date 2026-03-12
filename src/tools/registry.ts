@@ -82,8 +82,25 @@ import {
   PwSelectReactComponentArgs,
   pwWaitForReactUpdateTool,
   executePwWaitForReactUpdate,
-  PwWaitForReactUpdateArgs
+  PwWaitForReactUpdateArgs,
+  pwReactClickTool,
+  executePwReactClick,
+  PwReactClickArgs,
+  pwGetReactFiberKeyTool,
+  executePwGetReactFiberKey,
+  PwGetReactFiberKeyArgs
 } from './pw/playwright.js';
+import {
+  pwScrollTool,
+  executePwScroll,
+  PwScrollArgs,
+  pwScrollToTool,
+  executePwScrollTo,
+  PwScrollToArgs,
+  pwScrollIntoViewTool,
+  executePwScrollIntoView,
+  PwScrollIntoViewArgs
+} from './pw/scroll.js';
 import { pwGetConsoleLogTool, executePwGetConsoleLog, PwGetConsoleLogArgs, pwClearConsoleLogTool, executePwClearConsoleLog, PwClearConsoleLogArgs } from './pw/consoleLog.js';
 import { pwWaitForNetworkIdleTool, executePwWaitForNetworkIdle, PwWaitForNetworkIdleArgs } from './pw/waitForNetworkIdle.js';
 import { pwInjectScriptTool, executePwInjectScript, PwInjectScriptArgs } from './pw/injectScript.js';
@@ -536,6 +553,28 @@ export const tools: RegisteredTool[] = [
   {
     definition: getClickableElementsTool,
     execute: (args) => executeGetClickableElements(args as unknown as GetClickableElementsArgs)
+  },
+  // Playwright: React-specific tools
+  {
+    definition: pwReactClickTool,
+    execute: (args) => executePwReactClick(args as unknown as PwReactClickArgs)
+  },
+  {
+    definition: pwGetReactFiberKeyTool,
+    execute: (args) => executePwGetReactFiberKey(args as unknown as PwGetReactFiberKeyArgs)
+  },
+  // Playwright: JS scroll tools
+  {
+    definition: pwScrollTool,
+    execute: (args) => executePwScroll(args as unknown as PwScrollArgs)
+  },
+  {
+    definition: pwScrollToTool,
+    execute: (args) => executePwScrollTo(args as unknown as PwScrollToArgs)
+  },
+  {
+    definition: pwScrollIntoViewTool,
+    execute: (args) => executePwScrollIntoView(args as unknown as PwScrollIntoViewArgs)
   }
 ];
 

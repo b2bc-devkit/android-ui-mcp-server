@@ -125,13 +125,22 @@ function buildEmptyReactTreeResult(args: PwGetReactTreeArgs, warning: string, de
 
 export const pwClickTool = {
   name: 'pw_click',
-  description: 'Playwright-style click via injected WebView automation engine.',
+  description: `Playwright-style click via injected WebView automation engine.
+
+When reactClick is true, the tool first resolves the React fiber tree from the DOM element
+and invokes memoizedProps.onClick() directly, bypassing React 18+ event delegation. Falls
+back to standard DOM dispatch if no React handler is found.
+
+When verifyAction is true, the response includes a verification object indicating whether
+a React commit and/or DOM mutation occurred after the click.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       selector: { type: 'string', description: 'Playwright-style selector' },
       timeout: { type: 'number', description: 'Playwright operation timeout in milliseconds (default: per-browser default)' },
       timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds — how long to wait for the injected script to respond (default: 30000). Increase when WebView or page is slow to respond.' },
+      reactClick: { type: 'boolean', description: 'When true, resolve React fiber and invoke onClick from memoizedProps directly, bypassing DOM event delegation. Falls back to standard DOM click if no handler found. (default: false)' },
+      verifyAction: { type: 'boolean', description: 'When true, capture commit counter and DOM mutation state before/after click to verify whether the action had an effect. (default: false)' },
       packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
     },
     required: ['selector']
@@ -142,12 +151,20 @@ export interface PwClickArgs {
   selector: string;
   timeout?: number;
   timeoutMs?: number;
+  reactClick?: boolean;
+  verifyAction?: boolean;
   packageName?: string;
 }
 
 export async function executePwClick(args: PwClickArgs): Promise<object> {
   try {
-    const response = await controller.request('click', { selector: args.selector, timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
+    const response = await controller.request('click', {
+      selector: args.selector,
+      timeout: args.timeout,
+      reactClick: args.reactClick,
+      verifyAction: args.verifyAction,
+      packageName: args.packageName
+    }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);
@@ -313,7 +330,14 @@ export async function executePwQuerySelectorAll(args: PwQuerySelectorAllArgs): P
 
 export const pwEvalTool = {
   name: 'pw_eval',
-  description: 'Playwright-style evaluate via injected WebView automation engine. Multi-statement expressions and those containing variable declarations (var/let/const) or return statements are automatically wrapped in an IIFE ((function(){...})()) unless the expression already starts with one.',
+  description: `Playwright-style evaluate via injected WebView automation engine.
+
+Multi-statement expressions and those containing variable declarations (var/let/const) or
+return statements are automatically wrapped in an IIFE unless already an IIFE.
+
+DOM collections (NodeList, HTMLCollection) and Elements are auto-serialized to structured
+objects instead of returning empty {}. The response includes a resultType field indicating
+the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'NodeList').`,
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -402,11 +426,17 @@ export async function executePwEval(args: PwEvalArgs): Promise<object> {
 
 export const pwGetTextTool = {
   name: 'pw_getText',
-  description: 'Playwright-style getText via injected WebView automation engine.',
+  description: `Playwright-style getText via injected WebView automation engine.
+
+By default returns el.innerText (plain text). With structured: true, returns el.innerHTML
+preserving DOM structure. Use maxLength to truncate long content (response includes
+truncated: true when truncation occurred).`,
   inputSchema: {
     type: 'object' as const,
     properties: {
       selector: { type: 'string', description: 'Playwright-style selector' },
+      structured: { type: 'boolean', description: 'When true, return innerHTML instead of innerText to preserve DOM structure (default: false)' },
+      maxLength: { type: 'number', description: 'Maximum character length of returned text. If exceeded, the text is truncated and truncated: true is set in the response.' },
       timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000).' },
       packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
     },
@@ -416,13 +446,20 @@ export const pwGetTextTool = {
 
 export interface PwGetTextArgs {
   selector: string;
+  structured?: boolean;
+  maxLength?: number;
   timeoutMs?: number;
   packageName?: string;
 }
 
 export async function executePwGetText(args: PwGetTextArgs): Promise<object> {
   try {
-    const response = await controller.request('getText', { selector: args.selector, packageName: args.packageName }, args.timeoutMs);
+    const response = await controller.request('getText', {
+      selector: args.selector,
+      structured: args.structured,
+      maxLength: args.maxLength,
+      packageName: args.packageName
+    }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);
@@ -647,6 +684,93 @@ export interface PwWaitForReactUpdateArgs {
 export async function executePwWaitForReactUpdate(args: PwWaitForReactUpdateArgs): Promise<object> {
   try {
     const response = await controller.request('waitForReactUpdate', { timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
+    return response;
+  } catch (error: unknown) {
+    return await buildPwFailureResult(error, args.packageName);
+  }
+}
+
+// --- pw_reactClick ---
+
+export const pwReactClickTool = {
+  name: 'pw_reactClick',
+  description: `Click a React component by resolving its fiber tree and invoking onClick from memoizedProps directly.
+
+Unlike pw_click, this tool ONLY uses the React fiber path — no DOM events are dispatched.
+This is the recommended approach for React 18+ apps where synthetic MouseEvent dispatch
+does not propagate through React's event delegation on the root container.
+
+The tool walks up the fiber tree from the matched DOM element to find the nearest
+onClick handler in memoizedProps and calls it with a synthetic event object.
+
+Returns fiberDepth (how many levels up the handler was found) and reactCommitOccurred
+(whether a React re-render happened after the click).`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      selector: { type: 'string', description: 'Playwright-style selector to find the target element' },
+      timeout: { type: 'number', description: 'Timeout in milliseconds to wait for element visibility (default: 30000)' },
+      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+    },
+    required: ['selector']
+  }
+};
+
+export interface PwReactClickArgs {
+  selector: string;
+  timeout?: number;
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+export async function executePwReactClick(args: PwReactClickArgs): Promise<object> {
+  try {
+    const response = await controller.request('reactClick', {
+      selector: args.selector,
+      timeout: args.timeout,
+      packageName: args.packageName
+    }, args.timeoutMs);
+    return response;
+  } catch (error: unknown) {
+    return await buildPwFailureResult(error, args.packageName);
+  }
+}
+
+// --- pw_getReactFiberKey ---
+
+export const pwGetReactFiberKeyTool = {
+  name: 'pw_getReactFiberKey',
+  description: `Auto-discover the React internal fiber key prefix used in the current WebView.
+
+React attaches internal properties like __reactProps$<key> and __reactFiber$<key> to DOM
+elements, where <key> is a random string that changes on every app rebuild/reinstall.
+
+This tool inspects the first child of #root (or document.body) and returns:
+- keys: all React-internal property keys found on the element
+- fiberKeyPrefix: the shared random suffix (e.g. "abc123def") that can be used with pw_eval
+
+One call replaces the manual pw_eval discovery pattern.`,
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+    },
+    required: []
+  }
+};
+
+export interface PwGetReactFiberKeyArgs {
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+export async function executePwGetReactFiberKey(args: PwGetReactFiberKeyArgs): Promise<object> {
+  try {
+    const response = await controller.request('getReactFiberKey', {
+      packageName: args.packageName
+    }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);

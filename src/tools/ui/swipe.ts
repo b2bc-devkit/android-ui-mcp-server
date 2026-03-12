@@ -5,6 +5,7 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
 
 export const swipeTool = {
   name: 'ui_swipe',
@@ -102,6 +103,17 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
   
   try {
+    // Detect active WebView connection and warn that pw_scroll may be more reliable
+    let webviewWarning: string | undefined;
+    try {
+      const bridge = getChromeDevToolsBridge();
+      if (bridge.isConnected()) {
+        webviewWarning = 'A WebView session is active. If the swipe did not scroll web content, ' +
+          'try pw_scroll / pw_scrollTo / pw_scrollIntoView instead — they use JavaScript scrollBy() ' +
+          'and bypass CSS touch-action / pointer-events restrictions.';
+      }
+    } catch { /* no bridge available — fine */ }
+
     // Selector-based swipe
     if (args.selector) {
       if (!isValidXPath(args.selector)) {
@@ -132,7 +144,8 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
         success: true,
         message: `Swiped ${args.direction} from element`,
         direction: args.direction,
-        distance: args.distance || 300
+        distance: args.distance || 300,
+        ...(webviewWarning ? { webviewWarning } : {})
       };
     }
     
@@ -174,7 +187,8 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
         success: true,
         message: 'Performed default scroll down gesture',
         from: { x: centerX, y: startY },
-        to: { x: centerX, y: endY }
+        to: { x: centerX, y: endY },
+        ...(webviewWarning ? { webviewWarning } : {})
       };
     }
     
@@ -192,7 +206,8 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
       message: `Swiped from (${fromX}, ${fromY}) to (${toX}, ${toY})`,
       from: { x: fromX, y: fromY },
       to: { x: toX, y: toY },
-      durationMs: effectiveDuration ?? 300
+      durationMs: effectiveDuration ?? 300,
+      ...(webviewWarning ? { webviewWarning } : {})
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

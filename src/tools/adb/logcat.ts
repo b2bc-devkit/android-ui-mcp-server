@@ -74,11 +74,24 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
 
     const lineLimit = args.lines ?? 100;
 
-    // When the user provides a tag-specific filter (e.g. "ActivityManager:I") but hasn't
-    // explicitly silenced other tags, append " *:S" so unrelated tags are suppressed.
-    // If the filter already contains "*:" (e.g. "*:E") or "*:S", leave it unchanged.
+    // Validate and normalise the filter string.
+    // Valid logcat filter tokens are:  TAG:LEVEL  or  *:LEVEL
+    // where LEVEL ∈ {V, D, I, W, E, F, S} (case-insensitive).
+    const VALID_FILTER_TOKEN = /^[A-Za-z0-9_.*]+:[VDIWEFSvdiwefs]$/;
+    let filterHint: string | undefined;
+
     const buildFilter = (f: string | undefined): string => {
       if (!f) return '';
+
+      // Warn when a bare token (no ":LEVEL") is present — likely a mistake.
+      const tokens = f.trim().split(/\s+/);
+      const bareTokens = tokens.filter(t => !t.includes(':'));
+      if (bareTokens.length > 0) {
+        filterHint = `Filter token(s) without a log level: ${bareTokens.join(', ')}. ` +
+          'Expected format is TAG:LEVEL (e.g. "MyApp:D"). ' +
+          'Bare tokens are passed through but may not filter as expected.';
+      }
+
       const effective = (f.includes('*:') ? f : `${f} *:S`).trim();
       return ` ${effective}`;
     };
@@ -104,7 +117,8 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
         lineCount: result.output?.split('\n').length || 0,
         packageName: args.packageName,
         pid,
-        serial: args.serial
+        serial: args.serial,
+        ...(filterHint ? { filterHint } : {})
       };
     }
 
@@ -118,7 +132,8 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
       output: result.output,
       error: result.error,
       lineCount: result.output?.split('\n').length || 0,
-      serial: args.serial
+      serial: args.serial,
+      ...(filterHint ? { filterHint } : {})
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

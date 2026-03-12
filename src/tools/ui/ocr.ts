@@ -153,16 +153,24 @@ export async function executeOcr(args: OcrArgs): Promise<object> {
     }
     
     // Also return lines for easier processing
-    response.lines = (data.lines ?? []).map((line: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
-      text: line.text.trim(),
-      confidence: Math.round(line.confidence),
-      bbox: {
-        x: line.bbox.x0 + offsetX,
-        y: line.bbox.y0 + offsetY,
-        width: line.bbox.x1 - line.bbox.x0,
-        height: line.bbox.y1 - line.bbox.y0
-      }
-    }));
+    // BUG-25: Fall back to synthesizing lines from data.text when data.lines is empty
+    const rawLines = (data.lines ?? []).filter((line: { text: string }) => line.text.trim());
+    if (rawLines.length === 0 && data.text?.trim()) {
+      response.lines = data.text.trim().split('\n')
+        .filter((t: string) => t.trim())
+        .map((t: string) => ({ text: t.trim(), confidence: Math.round(data.confidence) }));
+    } else {
+      response.lines = rawLines.map((line: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
+        text: line.text.trim(),
+        confidence: Math.round(line.confidence),
+        bbox: {
+          x: line.bbox.x0 + offsetX,
+          y: line.bbox.y0 + offsetY,
+          width: line.bbox.x1 - line.bbox.x0,
+          height: line.bbox.y1 - line.bbox.y0
+        }
+      }));
+    }
     
     return response;
   } catch (error: unknown) {

@@ -167,14 +167,14 @@ export async function executeFindElements(args: FindElementsArgs): Promise<objec
   const bridge = getUiAutomatorBridge();
 
   const hasAnySelector = args.xpath || args.className || args.text || args.textContains ||
-    args.resourceId || args.contentDesc || args.packageName;
+    args.resourceId || args.contentDesc || args.packageName || args.clickableOnly;
 
   if (!hasAnySelector) {
     return {
       success: false,
-      error: 'At least one selector criterion is required (xpath, className, text, textContains, resourceId, contentDesc, or packageName)',
+      error: 'At least one selector criterion is required (xpath, className, text, textContains, resourceId, contentDesc, packageName, or clickableOnly)',
       errorCode: 'MISSING_SELECTOR',
-      suggestion: 'Provide at least one search criterion. Example: { className: "android.widget.Button" }'
+      suggestion: 'Provide at least one search criterion. Example: { className: "android.widget.Button" } or { clickableOnly: true }'
     };
   }
 

@@ -74,6 +74,15 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
 
     const lineLimit = args.lines ?? 100;
 
+    // When the user provides a tag-specific filter (e.g. "ActivityManager:I") but hasn't
+    // explicitly silenced other tags, append " *:S" so unrelated tags are suppressed.
+    // If the filter already contains "*:" (e.g. "*:E") or "*:S", leave it unchanged.
+    const buildFilter = (f: string | undefined): string => {
+      if (!f) return '';
+      const effective = (f.includes('*:') ? f : `${f} *:S`).trim();
+      return ` ${effective}`;
+    };
+
     // Strict PID filtering: resolve the app's PID and use --pid= logcat flag
     if (args.strict && args.packageName) {
       const pidResult = await adb.shell(`pidof ${args.packageName}`);
@@ -86,7 +95,7 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
         };
       }
       const pid = pidResult.output.trim().split(/\s+/)[0];
-      const filterPart = args.filter ? ` ${args.filter}` : '';
+      const filterPart = buildFilter(args.filter);
       const result = await adb.shell(`logcat -d -t ${lineLimit} --pid=${pid}${filterPart}`);
       return {
         success: result.success,
@@ -101,7 +110,7 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
 
     const result = await adb.logcat({
       lines: lineLimit,
-      filter: args.filter,
+      filter: args.filter ? (args.filter.includes('*:') ? args.filter : `${args.filter} *:S`) : undefined,
     });
     
     return {

@@ -55,6 +55,15 @@ export interface ScreenshotElementArgs {
 }
 
 export async function executeScreenshotElement(args: ScreenshotElementArgs): Promise<object> {
+  if (!args.selector || typeof args.selector !== 'string') {
+    return {
+      success: false,
+      error: 'selector must be a non-empty string',
+      hint: 'Selector examples: "//node[@text=\'Login\']" , "@id:com.example:id/button", "@desc:Submit", "Login"',
+      errorCode: 'INVALID_SELECTOR_TYPE'
+    };
+  }
+
   const bridge = getUiAutomatorBridge();
   const adb = getAdbClient(args.serial);
   const padding = args.padding || 0;

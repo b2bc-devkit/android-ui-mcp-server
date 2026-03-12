@@ -33,6 +33,10 @@ Result includes the am start output so you can see if the activity was not found
         type: 'string',
         description: 'Activity class name, e.g. ".MainActivity" or "com.example.app.MainActivity". Combined with packageName to form the component.'
       },
+      component: {
+        type: 'string',
+        description: 'Explicit component name, e.g. "com.example.app/.MainActivity" or "com.example.app/com.example.app.MainActivity". Use this instead of packageName+activity when you already have the full component path.'
+      },
       action: {
         type: 'string',
         description: 'Intent action, e.g. "android.intent.action.VIEW". Use alone or alongside packageName/activity.'
@@ -65,6 +69,7 @@ Result includes the am start output so you can see if the activity was not found
 export interface StartActivityArgs {
   packageName?: string;
   activity?: string;
+  component?: string;
   action?: string;
   data?: string;
   extras?: Record<string, unknown>;
@@ -76,8 +81,8 @@ export interface StartActivityArgs {
 export async function executeStartActivity(args: StartActivityArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
 
-  if (!args.packageName && !args.action) {
-    return { success: false, error: 'Either packageName or action is required' };
+  if (!args.packageName && !args.action && !args.component) {
+    return { success: false, error: 'Either packageName, action, or component is required' };
   }
 
   const parts: string[] = ['am', 'start'];
@@ -90,7 +95,10 @@ export async function executeStartActivity(args: StartActivityArgs): Promise<obj
     parts.push('-a', args.action);
   }
 
-  if (args.packageName && args.activity) {
+  // component takes priority over packageName+activity construction
+  if (args.component) {
+    parts.push('-n', args.component);
+  } else if (args.packageName && args.activity) {
     const component = args.activity.startsWith('.')
       ? `${args.packageName}/${args.packageName}${args.activity}`
       : `${args.packageName}/${args.activity}`;
@@ -110,10 +118,16 @@ export async function executeStartActivity(args: StartActivityArgs): Promise<obj
       const monkeyResult = await adb.shell(
         `monkey -p ${args.packageName} -c android.intent.category.LAUNCHER 1`
       );
+      const monkeyOutput = (monkeyResult.output || '').trim();
+      const monkeySuccess = monkeyResult.success && monkeyOutput.includes('Events injected: 1');
       return {
-        success: true,
+        success: monkeySuccess,
         method: 'monkey-launch',
-        output: (monkeyResult.output || '').trim()
+        output: monkeyOutput,
+        ...(monkeySuccess ? {} : {
+          error: `Failed to launch '${args.packageName}'. The app may not be installed.`,
+          hint: `Run adb_shell with "pm list packages | grep ${args.packageName}" to verify.`
+        })
       };
     }
   }
@@ -128,6 +142,8 @@ export async function executeStartActivity(args: StartActivityArgs): Promise<obj
 
   if (args.extras) {
     for (const [key, value] of Object.entries(args.extras)) {
+      // Shell-quote string values to handle spaces and special characters
+      const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}'\ `;
       if (typeof value === 'boolean') {
         parts.push('--ez', key, String(value));
       } else if (typeof value === 'number' && Number.isInteger(value)) {
@@ -135,7 +151,8 @@ export async function executeStartActivity(args: StartActivityArgs): Promise<obj
       } else if (typeof value === 'number') {
         parts.push('--ef', key, String(value));
       } else {
-        parts.push('--es', key, String(value));
+        const strVal = String(value);
+        parts.push('--es', key, strVal.includes(' ') ? shellQuote(strVal).trimEnd() : strVal);
       }
     }
   }
@@ -229,6 +246,7 @@ export async function executeBroadcastIntent(args: BroadcastIntentArgs): Promise
 
   if (args.extras) {
     for (const [key, value] of Object.entries(args.extras)) {
+      const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}'\ `;
       if (typeof value === 'boolean') {
         parts.push('--ez', key, String(value));
       } else if (typeof value === 'number' && Number.isInteger(value)) {
@@ -236,7 +254,8 @@ export async function executeBroadcastIntent(args: BroadcastIntentArgs): Promise
       } else if (typeof value === 'number') {
         parts.push('--ef', key, String(value));
       } else {
-        parts.push('--es', key, String(value));
+        const strVal = String(value);
+        parts.push('--es', key, strVal.includes(' ') ? shellQuote(strVal).trimEnd() : strVal);
       }
     }
   }

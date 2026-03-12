@@ -83,7 +83,15 @@ export async function executeGetClickableElements(args: GetClickableElementsArgs
       .filter(node => {
         if (!node.enabled) return false;
         if (args.packageName && node.packageName && node.packageName !== args.packageName) return false;
-        return node.clickable || (includeFocusable && node.focusable);
+        if (node.clickable) return true;
+        // Include focusable-only elements, but exclude WebView/ViewGroup containers that are
+        // focusable but serve only as layout containers (their content is not in the a11y tree).
+        if (includeFocusable && node.focusable) {
+          const cls = node.className || '';
+          const isContainerOnly = cls === 'android.webkit.WebView' || cls === 'android.view.ViewGroup' || cls === 'android.widget.FrameLayout';
+          return !isContainerOnly;
+        }
+        return false;
       })
       .map(node => {
         const el: ClickableElement = {

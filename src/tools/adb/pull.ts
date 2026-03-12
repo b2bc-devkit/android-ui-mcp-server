@@ -4,6 +4,7 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
+import * as fs from 'fs';
 
 export const pullTool = {
   name: 'adb_pull',
@@ -46,11 +47,20 @@ export async function executePull(args: PullArgs): Promise<object> {
     }
     
     const result = await adb.pull(args.remotePath, args.localPath);
+
+    let bytesTransferred: number | undefined;
+    if (result.success) {
+      try {
+        bytesTransferred = fs.statSync(args.localPath).size;
+      } catch {
+        // ignore - file stat is best-effort
+      }
+    }
     
     return {
       success: result.success,
       output: result.output,
-      error: result.error,
+      ...(result.success ? { bytesTransferred } : { error: result.error }),
       remotePath: args.remotePath,
       localPath: args.localPath,
       serial: args.serial

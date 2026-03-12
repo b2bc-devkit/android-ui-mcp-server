@@ -213,9 +213,10 @@ const CRASH_INDICATORS = [
 ];
 
 function parseLogLine(line: string): LogEntry | null {
-  // Standard logcat format: MM-DD HH:MM:SS.mmm PID TID LEVEL TAG: MESSAGE
-  // Or: DATE TIME PID TID LEVEL TAG: MESSAGE
-  const match = line.match(/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEFA])\s+([^:]+):\s*(.*)$/);
+  // Standard logcat threadtime format: MM-DD HH:MM:SS.mmm[uuu] PID TID LEVEL TAG: MESSAGE
+  // \d{3,6} handles both milliseconds (3 digits) and microseconds (6 digits, Android 9+)
+  // [VDIWEFAS] covers all known log levels including Silent introduced in newer Android
+  const match = line.match(/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6})\s+(\d+)\s+(\d+)\s+([VDIWEFAS])\s+([^:]+):\s*(.*)$/);
   
   if (match) {
     return {
@@ -229,8 +230,8 @@ function parseLogLine(line: string): LogEntry | null {
     };
   }
   
-  // Try alternative format without timestamp
-  const altMatch = line.match(/^([VDIWEFA])\/([^(]+)\((\s*\d+)\):\s*(.*)$/);
+  // Try alternative brief format without timestamp: LEVEL/TAG(PID): MESSAGE
+  const altMatch = line.match(/^([VDIWEFAS])\/([^(]+)\(\s*(\d+)\):\s*(.*)$/);
   if (altMatch) {
     return {
       timestamp: '',
@@ -379,10 +380,10 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
     
     // Get logs — use shell directly to support -T (since) flag
     const fetchLines = options.lines * 3; // Fetch more to ensure we have enough after filtering
-    let logcatCmd = `logcat -d -t ${fetchLines}`;
+    let logcatCmd = `logcat -d -v threadtime -t ${fetchLines}`;
     if (sinceTimestamp) {
       // -T accepts both count and timestamp; quote the timestamp
-      logcatCmd = `logcat -d -T '${sinceTimestamp}'`;
+      logcatCmd = `logcat -d -v threadtime -T '${sinceTimestamp}'`;
     }
     const result = await adb.shell(logcatCmd);
     

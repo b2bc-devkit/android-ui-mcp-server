@@ -203,7 +203,15 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
     
     // Load screenshot
     const screenImage = await readImage(screenshotPath);
-    
+
+    // Get logical screen size for coordinate scaling.
+    // Screenshots are taken at physical resolution, but touch events use logical (override) coords.
+    const logicalSize = await adb.getLogicalScreenSize();
+    const physW = screenImage.bitmap.width;
+    const physH = screenImage.bitmap.height;
+    const scaleX = logicalSize ? logicalSize.width / physW : 1;
+    const scaleY = logicalSize ? logicalSize.height / physH : 1;
+
     // Find matches
     const matches = await findTemplateInImage(screenImage, templateImage, threshold);
     
@@ -226,12 +234,12 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
       return {
         success: true,
         matches: matches.map(m => ({
-          x: Math.round(m.x),
-          y: Math.round(m.y),
-          width: m.width,
-          height: m.height,
-          centerX: Math.round(m.centerX),
-          centerY: Math.round(m.centerY),
+          x: Math.round(m.x * scaleX),
+          y: Math.round(m.y * scaleY),
+          width: Math.round(m.width * scaleX),
+          height: Math.round(m.height * scaleY),
+          centerX: Math.round(m.centerX * scaleX),
+          centerY: Math.round(m.centerY * scaleY),
           confidence: Math.round(m.confidence * 100) / 100
         })),
         count: matches.length
@@ -242,12 +250,12 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
     const best = matches[0];
     return {
       success: true,
-      x: Math.round(best.x),
-      y: Math.round(best.y),
-      width: best.width,
-      height: best.height,
-      centerX: Math.round(best.centerX),
-      centerY: Math.round(best.centerY),
+      x: Math.round(best.x * scaleX),
+      y: Math.round(best.y * scaleY),
+      width: Math.round(best.width * scaleX),
+      height: Math.round(best.height * scaleY),
+      centerX: Math.round(best.centerX * scaleX),
+      centerY: Math.round(best.centerY * scaleY),
       confidence: Math.round(best.confidence * 100) / 100,
       serial: args.serial
     };

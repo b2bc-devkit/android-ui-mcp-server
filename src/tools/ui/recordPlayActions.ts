@@ -184,7 +184,7 @@ Useful for:
       command: {
         type: 'string',
         enum: ['start', 'stop', 'add', 'status'],
-        description: 'Recording command'
+        description: 'Recording command. Also accepted as top-level param name "action" (alias for "command").'
       },
       capturePhysical: {
         type: 'boolean',
@@ -275,8 +275,15 @@ export interface PlayActionsArgs {
 }
 
 export async function executeRecordActions(args: RecordActionsArgs): Promise<object> {
+  // BUG-07: Accept 'action' string as alias for 'command' (e.g., { action: 'start' })
+  const command: RecordActionsArgs['command'] =
+    args.command ??
+    (typeof (args as unknown as Record<string, unknown>).action === 'string'
+      ? (args as unknown as Record<string, unknown>).action as RecordActionsArgs['command']
+      : undefined)!;
+
   try {
-    switch (args.command) {
+    switch (command) {
       case 'start': {
         if (activeSession) {
           return {
@@ -394,7 +401,7 @@ export async function executeRecordActions(args: RecordActionsArgs): Promise<obj
       default:
         return {
           success: false,
-          error: `Unknown command: ${args.command}`
+          error: `Unknown command: ${command}`
         };
     }
   } catch (error: unknown) {

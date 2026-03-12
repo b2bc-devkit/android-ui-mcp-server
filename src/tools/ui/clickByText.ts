@@ -100,7 +100,7 @@ export async function executeClickByText(args: ClickByTextArgs): Promise<object>
           message: result.success
             ? `Clicked "${args.text}" at (${x}, ${y}) [auto-retry: clickableOnly relaxed]`
             : result.error,
-          retriedWithClickableOnlyFalse: true,
+          retriedWithClickableOnly: true,
           element: {
             text: target.text,
             contentDesc: target.contentDesc,

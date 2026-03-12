@@ -24,17 +24,31 @@ export async function executeDevices(_args: DevicesArgs): Promise<object> {
   
   try {
     const devices = await adb.listDevices();
+
+    const enriched = await Promise.all(
+      devices.map(async (d) => {
+        let androidVersion: string | undefined;
+        if (d.state === 'device') {
+          const versionResult = await getAdbClient(d.serial).shell('getprop ro.build.version.release');
+          if (versionResult.success && versionResult.output) {
+            androidVersion = versionResult.output.trim();
+          }
+        }
+        return {
+          serial: d.serial,
+          state: d.state,
+          product: d.product,
+          model: d.model,
+          device: d.device,
+          ...(androidVersion !== undefined ? { androidVersion } : {})
+        };
+      })
+    );
     
     return {
       success: true,
       deviceCount: devices.length,
-      devices: devices.map(d => ({
-        serial: d.serial,
-        state: d.state,
-        product: d.product,
-        model: d.model,
-        device: d.device
-      }))
+      devices: enriched
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

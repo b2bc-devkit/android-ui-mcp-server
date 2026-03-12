@@ -54,6 +54,16 @@ export async function executeInputText(args: InputTextArgs): Promise<object> {
         error: 'Text to type is required'
       };
     }
+
+    // adb shell input text does not support non-ASCII characters and will throw a
+    // NullPointerException on Android 16+. Reject early with a clear error.
+    if (/[^\x00-\x7F]/.test(args.text)) {
+      return {
+        success: false,
+        error: 'Non-ASCII characters (Unicode, emoji, CJK, etc.) are not supported by adb shell input. Use a clipboard-based paste approach or limit text to ASCII characters.',
+        errorCode: 'NON_ASCII_INPUT'
+      };
+    }
     
     // If selector provided, click to focus first
     if (args.selector) {

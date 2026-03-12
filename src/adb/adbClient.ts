@@ -395,7 +395,11 @@ export class AdbClient {
         ? connected.find((d) => d.serial !== currentSerial && d.serial.startsWith(`${host}:`))
         : undefined;
 
-      if (!candidate && connected.length === 1 && connected[0].serial !== currentSerial) {
+      // Only fall back to the single available device when the current serial is NOT a WiFi
+      // address (i.e. USB devices whose serial changed after replug). For WiFi serials, a
+      // mismatch in host means the user explicitly provided the wrong IP — do not silently
+      // redirect to a completely different device.
+      if (!candidate && !host && connected.length === 1 && connected[0].serial !== currentSerial) {
         candidate = connected[0];
       }
 
@@ -1500,6 +1504,25 @@ export class AdbClient {
       width: parseInt(match[1], 10),
       height: parseInt(match[2], 10)
     };
+  }
+
+  /**
+   * Returns the logical screen size - uses Override size when set (display overscan/density
+   * override), otherwise falls back to Physical size. This is the coordinate space used by
+   * `input tap` and UI automation events.
+   */
+  async getLogicalScreenSize(): Promise<{ width: number; height: number; isOverride: boolean } | null> {
+    const result = await this.shell('wm size');
+    if (!result.success || !result.output) return null;
+
+    const overrideMatch = result.output.match(/Override size: (\d+)x(\d+)/);
+    if (overrideMatch) {
+      return { width: parseInt(overrideMatch[1], 10), height: parseInt(overrideMatch[2], 10), isOverride: true };
+    }
+
+    const physMatch = result.output.match(/Physical size: (\d+)x(\d+)/);
+    if (!physMatch) return null;
+    return { width: parseInt(physMatch[1], 10), height: parseInt(physMatch[2], 10), isOverride: false };
   }
 
   /**

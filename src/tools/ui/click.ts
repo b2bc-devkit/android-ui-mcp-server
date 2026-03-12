@@ -5,6 +5,7 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getAdbClient } from '../../adb/adbClient.js';
 
 export const clickTool = {
   name: 'ui_click',
@@ -31,6 +32,10 @@ Common XPath patterns:
       y: {
         type: 'number',
         description: 'Y coordinate for direct tap (optional, use instead of selector)'
+      },
+      serial: {
+        type: 'string',
+        description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
     required: []
@@ -41,14 +46,28 @@ export interface ClickArgs {
   selector?: string;
   x?: number;
   y?: number;
+  serial?: string;
 }
 
 export async function executeClick(args: ClickArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
+  const adb = getAdbClient(args.serial);
   
   try {
     // Direct coordinates tap
     if (args.x !== undefined && args.y !== undefined) {
+      // BUG-24: Validate coordinates against logical screen bounds
+      const screenSize = await adb.getLogicalScreenSize();
+      if (screenSize) {
+        if (args.x < 0 || args.x > screenSize.width || args.y < 0 || args.y > screenSize.height) {
+          return {
+            success: false,
+            error: `Coordinates (${args.x}, ${args.y}) are out of screen bounds. Screen size: ${screenSize.width}x${screenSize.height}`,
+            errorCode: 'OUT_OF_BOUNDS'
+          };
+        }
+      }
+
       const result = await bridge.clickAt(args.x, args.y);
       
       if (!result.success) {

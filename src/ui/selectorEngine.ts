@@ -272,37 +272,37 @@ export class SelectorBuilder {
   private conditions: string[] = [];
   
   byText(text: string): SelectorBuilder {
-    this.conditions.push(`@text='${text}'`);
+    this.conditions.push(`@text=${xpathStringLiteral(text)}`);
     return this;
   }
   
   byTextContains(text: string): SelectorBuilder {
-    this.conditions.push(`contains(@text, '${text}')`);
+    this.conditions.push(`contains(@text, ${xpathStringLiteral(text)})`);
     return this;
   }
   
   byResourceId(resourceId: string): SelectorBuilder {
-    this.conditions.push(`@resource-id='${resourceId}'`);
+    this.conditions.push(`@resource-id=${xpathStringLiteral(resourceId)}`);
     return this;
   }
   
   byResourceIdContains(resourceId: string): SelectorBuilder {
-    this.conditions.push(`contains(@resource-id, '${resourceId}')`);
+    this.conditions.push(`contains(@resource-id, ${xpathStringLiteral(resourceId)})`);
     return this;
   }
   
   byClass(className: string): SelectorBuilder {
-    this.conditions.push(`@class='${className}'`);
+    this.conditions.push(`@class=${xpathStringLiteral(className)}`);
     return this;
   }
   
   byContentDesc(contentDesc: string): SelectorBuilder {
-    this.conditions.push(`@content-desc='${contentDesc}'`);
+    this.conditions.push(`@content-desc=${xpathStringLiteral(contentDesc)}`);
     return this;
   }
   
   byContentDescContains(contentDesc: string): SelectorBuilder {
-    this.conditions.push(`contains(@content-desc, '${contentDesc}')`);
+    this.conditions.push(`contains(@content-desc, ${xpathStringLiteral(contentDesc)})`);
     return this;
   }
   
@@ -327,7 +327,7 @@ export class SelectorBuilder {
   }
 
   byPackage(packageName: string): SelectorBuilder {
-    this.conditions.push(`@package='${packageName}'`);
+    this.conditions.push(`@package=${xpathStringLiteral(packageName)}`);
     return this;
   }
   
@@ -366,22 +366,22 @@ export function isValidXPath(xpathSelector: string): boolean {
  */
 export const XPathPatterns = {
   // Find by exact text
-  byText: (text: string) => `//node[@text='${text}']`,
+  byText: (text: string) => `//node[@text=${xpathStringLiteral(text)}]`,
   
   // Find by text containing substring
-  byTextContains: (text: string) => `//node[contains(@text, '${text}')]`,
+  byTextContains: (text: string) => `//node[contains(@text, ${xpathStringLiteral(text)})]`,
   
   // Find by resource ID
-  byResourceId: (id: string) => `//node[@resource-id='${id}']`,
+  byResourceId: (id: string) => `//node[@resource-id=${xpathStringLiteral(id)}]`,
   
   // Find by resource ID ending with
-  byResourceIdEndsWith: (id: string) => `//node[contains(@resource-id, '${id}')]`,
+  byResourceIdEndsWith: (id: string) => `//node[contains(@resource-id, ${xpathStringLiteral(id)})]`,
   
   // Find by class
-  byClass: (className: string) => `//node[@class='${className}']`,
+  byClass: (className: string) => `//node[@class=${xpathStringLiteral(className)}]`,
   
   // Find by content description
-  byContentDesc: (desc: string) => `//node[@content-desc='${desc}']`,
+  byContentDesc: (desc: string) => `//node[@content-desc=${xpathStringLiteral(desc)}]`,
   
   // Find all clickable elements
   allClickable: () => `//node[@clickable='true']`,
@@ -406,5 +406,5 @@ export const XPathPatterns = {
   
   // Combine text and class
   textWithClass: (text: string, className: string) => 
-    `//node[@text='${text}' and @class='${className}']`
+    `//node[@text=${xpathStringLiteral(text)} and @class=${xpathStringLiteral(className)}]`
 };

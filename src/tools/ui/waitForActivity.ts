@@ -99,9 +99,13 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
       const currentActivity = await getCurrentActivity(adb);
       
       if (currentActivity) {
-        const matchesActivity = activityName && currentActivity.includes(activityName);
-        const matchesPackage = args.packageName && currentActivity.startsWith(args.packageName + '/');
-        if (matchesActivity || matchesPackage) {
+        // When activityName is specified it MUST match — packageName is an additional constraint,
+        // not an alternative. This prevents a false-positive where a different activity from the
+        // same package satisfies a packageName-only check while the caller is waiting for a
+        // specific one.
+        const activityOk = !activityName || currentActivity.includes(activityName);
+        const packageOk = !args.packageName || currentActivity.startsWith(args.packageName + '/');
+        if (activityOk && packageOk && (activityName || args.packageName)) {
           return {
             success: true,
             message: `Activity found: ${currentActivity}`,

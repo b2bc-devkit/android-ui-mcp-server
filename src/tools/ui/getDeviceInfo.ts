@@ -70,11 +70,18 @@ export async function executeGetDeviceInfo(args: GetDeviceInfoArgs): Promise<obj
     // Parse screen size
     let screenWidth = 0;
     let screenHeight = 0;
+    let logicalWidth: number | undefined;
+    let logicalHeight: number | undefined;
     if (screenSizeResult.success && screenSizeResult.output) {
       const sizeMatch = screenSizeResult.output.match(/Physical size: (\d+)x(\d+)/);
       if (sizeMatch) {
         screenWidth = parseInt(sizeMatch[1], 10);
         screenHeight = parseInt(sizeMatch[2], 10);
+      }
+      const overrideMatch = screenSizeResult.output.match(/Override size: (\d+)x(\d+)/);
+      if (overrideMatch) {
+        logicalWidth = parseInt(overrideMatch[1], 10);
+        logicalHeight = parseInt(overrideMatch[2], 10);
       }
     }
     
@@ -134,6 +141,7 @@ export async function executeGetDeviceInfo(args: GetDeviceInfoArgs): Promise<obj
         screen: {
           width: screenWidth,
           height: screenHeight,
+          ...(logicalWidth !== undefined ? { logicalWidth, logicalHeight } : {}),
           density,
           orientation
         },

@@ -183,6 +183,15 @@ export async function executeScrollTo(args: ScrollToArgs): Promise<object> {
       return { fromX: fromX!, fromY: fromY!, toX: toX!, toY: toY! };
     }
 
+    // Reject empty string selector (empty string is falsy but user clearly intended a selector)
+    if (args.selector !== undefined && args.selector.trim() === '') {
+      return {
+        success: false,
+        error: 'selector cannot be an empty string. Omit the selector parameter entirely for free-scroll mode.',
+        errorCode: 'INVALID_SELECTOR'
+      };
+    }
+
     // Free-scroll mode (no selector given)
     if (!args.selector) {
       const count = Math.max(1, Math.round(args.scrollAmount ?? 1));

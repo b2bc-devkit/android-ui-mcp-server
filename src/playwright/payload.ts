@@ -576,7 +576,7 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     el.focus();
     const strVal = value == null ? '' : String(value);
     // Handle contenteditable elements with execCommand so editing frameworks pick up the change
-    const isContentEditable = (el as HTMLElement).isContentEditable;
+    const isContentEditable = el.isContentEditable;
     if (isContentEditable) {
       document.execCommand('selectAll', false, undefined);
       document.execCommand('insertText', false, strVal);
@@ -607,7 +607,7 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
       throw new Error('Element not found');
     }
     const strVal = value == null ? '' : String(value);
-    const isContentEditable = (el as HTMLElement).isContentEditable;
+    const isContentEditable = el.isContentEditable;
     if (isContentEditable) {
       el.focus();
       document.execCommand('selectAll', false, undefined);

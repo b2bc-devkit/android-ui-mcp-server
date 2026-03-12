@@ -52,12 +52,16 @@ export async function executeWifiDisconnect(args: WifiDisconnectArgs) {
   const address = rawIp ? buildAddress(rawIp, args.port) : undefined;
   const result = await adb.disconnectWifi(address);
 
+  // Disconnect is idempotent: if the device was already disconnected, the end state is the same.
+  // Only propagate a genuine failure (ADB server unreachable, etc.) — not "device not found".
+  const isNotFoundError = !result.success && (result.error?.includes('not found') || result.error?.includes('no such device'));
   return {
-    success: result.success,
+    success: result.success || isNotFoundError,
     message: address
       ? `Disconnected from ${address}`
       : 'Disconnected from current device',
-    output: result.output
+    output: result.output,
+    ...(result.success ? {} : isNotFoundError ? { note: 'Device was already disconnected' } : { error: result.error })
   };
 }
 

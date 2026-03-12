@@ -6,6 +6,7 @@
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { SelectorBuilder } from '../../ui/selectorEngine.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import { resolveSelector } from '../../ui/selectorEngine.js';
 
 export const getElementBoundsTool = {
   name: 'ui_getElementBounds',
@@ -21,6 +22,10 @@ Selector criteria are ANDed together. At least one is required.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
+      selector: {
+        type: 'string',
+        description: 'Unified selector: "@text:OK", "@id:com.ex:id/btn", "@class:android.widget.Button", "@desc:Submit", plain text (exact match), or XPath starting with //'
+      },
       className: {
         type: 'string',
         description: 'Android class name, e.g. "android.widget.Button"'
@@ -59,6 +64,7 @@ Selector criteria are ANDed together. At least one is required.`,
 };
 
 export interface GetElementBoundsArgs {
+  selector?: string;
   className?: string;
   text?: string;
   resourceId?: string;
@@ -73,7 +79,7 @@ export async function executeGetElementBounds(args: GetElementBoundsArgs): Promi
   const bridge = getUiAutomatorBridge();
   const adb = getAdbClient(args.serial);
 
-  const hasAnySelector = args.xpath || args.className || args.text ||
+  const hasAnySelector = args.selector || args.xpath || args.className || args.text ||
     args.resourceId || args.contentDesc || args.packageName;
 
   if (!hasAnySelector) {
@@ -89,7 +95,10 @@ export async function executeGetElementBounds(args: GetElementBoundsArgs): Promi
     bridge.clearCache();
 
     let elements;
-    if (args.xpath) {
+    if (args.selector) {
+      const resolved = resolveSelector(args.selector);
+      elements = await bridge.findByXPath(resolved.xpath);
+    } else if (args.xpath) {
       elements = await bridge.findByXPath(args.xpath);
     } else {
       const builder = new SelectorBuilder();

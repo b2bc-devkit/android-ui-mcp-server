@@ -26,6 +26,11 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
         description: 'Maximum time to wait in milliseconds (default: 10000)',
         default: 10000
       },
+      timeout: {
+        type: 'number',
+        description: 'Alias for timeoutMs. Maximum time to wait in milliseconds (default: 10000).',
+        default: 10000
+      },
       webview: {
         type: 'boolean',
         description: 'If true, wait for a CSS selector in the connected WebView DOM'
@@ -43,6 +48,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
 export interface WaitForElementArgs {
   selector: string;
   timeoutMs?: number;
+  timeout?: number;
   webview?: boolean;
   pollIntervalMs?: number;
 }
@@ -60,7 +66,7 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
       };
     }
 
-    const timeoutMs = args.timeoutMs ?? 10000;
+    const timeoutMs = args.timeoutMs ?? args.timeout ?? 10000;
     const start = Date.now();
     const pollInterval = args.pollIntervalMs ?? 300;
 
@@ -110,7 +116,7 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
     }
 
     const resolved = resolveSelector(args.selector);
-    const element = await bridge.waitForElement(resolved.xpath, args.timeoutMs);
+    const element = await bridge.waitForElement(resolved.xpath, args.timeoutMs ?? args.timeout);
     
     if (!element) {
       return {
@@ -118,7 +124,7 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
         error: `Element not found within timeout: ${args.selector}`,
         selectorType: resolved.type,
         resolvedXPath: resolved.xpath,
-        timeoutMs: args.timeoutMs || 10000
+        timeoutMs: args.timeoutMs ?? args.timeout ?? 10000
       };
     }
     

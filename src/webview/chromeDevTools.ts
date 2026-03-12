@@ -143,7 +143,13 @@ export class ChromeDevToolsBridge {
       }
     }
 
-    return webviews;
+    // BUG-22: Deduplicate by socketName (same WebView can appear twice in /proc/net/unix)
+    const seen = new Set<string>();
+    return webviews.filter(wv => {
+      if (seen.has(wv.socketName)) return false;
+      seen.add(wv.socketName);
+      return true;
+    });
   }
 
   /**

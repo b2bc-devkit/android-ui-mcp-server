@@ -23,23 +23,44 @@ Common use cases:
     properties: {
       fromX: {
         type: 'number',
-        description: 'Starting X coordinate'
+        description: 'Starting X coordinate (alias: startX)'
       },
       fromY: {
         type: 'number',
-        description: 'Starting Y coordinate'
+        description: 'Starting Y coordinate (alias: startY)'
       },
       toX: {
         type: 'number',
-        description: 'Ending X coordinate'
+        description: 'Ending X coordinate (alias: endX)'
       },
       toY: {
         type: 'number',
-        description: 'Ending Y coordinate'
+        description: 'Ending Y coordinate (alias: endY)'
+      },
+      startX: {
+        type: 'number',
+        description: 'Starting X coordinate (alias for fromX)'
+      },
+      startY: {
+        type: 'number',
+        description: 'Starting Y coordinate (alias for fromY)'
+      },
+      endX: {
+        type: 'number',
+        description: 'Ending X coordinate (alias for toX)'
+      },
+      endY: {
+        type: 'number',
+        description: 'Ending Y coordinate (alias for toY)'
       },
       durationMs: {
         type: 'number',
         description: 'Duration of the swipe in milliseconds (default: 300)',
+        default: 300
+      },
+      duration: {
+        type: 'number',
+        description: 'Alias for durationMs. Duration of the swipe in milliseconds (default: 300).',
         default: 300
       },
       selector: {
@@ -66,7 +87,12 @@ export interface SwipeArgs {
   fromY?: number;
   toX?: number;
   toY?: number;
+  startX?: number;
+  startY?: number;
+  endX?: number;
+  endY?: number;
   durationMs?: number;
+  duration?: number;
   selector?: string;
   direction?: 'up' | 'down' | 'left' | 'right';
   distance?: number;
@@ -110,9 +136,16 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
       };
     }
     
+    // Resolve startX/startY/endX/endY aliases
+    const fromX = args.fromX ?? args.startX;
+    const fromY = args.fromY ?? args.startY;
+    const toX = args.toX ?? args.endX;
+    const toY = args.toY ?? args.endY;
+    const effectiveDuration = args.durationMs ?? args.duration;
+
     // Coordinate-based swipe
-    if (args.fromX === undefined || args.fromY === undefined || 
-        args.toX === undefined || args.toY === undefined) {
+    if (fromX === undefined || fromY === undefined ||
+        toX === undefined || toY === undefined) {
       // If no coordinates, perform a default scroll gesture
       const screenSize = await bridge.getScreenSize();
       
@@ -128,7 +161,7 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
       const startY = Math.round(screenSize.height * 0.7);
       const endY = Math.round(screenSize.height * 0.3);
       
-      const result = await bridge.swipe(centerX, startY, centerX, endY, args.durationMs);
+      const result = await bridge.swipe(centerX, startY, centerX, endY, effectiveDuration);
       
       if (!result.success) {
         return {
@@ -145,21 +178,21 @@ export async function executeSwipe(args: SwipeArgs): Promise<object> {
       };
     }
     
-    const result = await bridge.swipe(args.fromX, args.fromY, args.toX, args.toY, args.durationMs);
-    
+    const result = await bridge.swipe(fromX, fromY, toX, toY, effectiveDuration);
+
     if (!result.success) {
       return {
         success: false,
         error: result.error
       };
     }
-    
+
     return {
       success: true,
-      message: `Swiped from (${args.fromX}, ${args.fromY}) to (${args.toX}, ${args.toY})`,
-      from: { x: args.fromX, y: args.fromY },
-      to: { x: args.toX, y: args.toY },
-      durationMs: args.durationMs || 300
+      message: `Swiped from (${fromX}, ${fromY}) to (${toX}, ${toY})`,
+      from: { x: fromX, y: fromY },
+      to: { x: toX, y: toY },
+      durationMs: effectiveDuration ?? 300
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -39,18 +39,20 @@ export interface PushArgs {
 export async function executePush(args: PushArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
   const ctx = getToolInvocationContext();
-  const onProgress = ctx
-    ? (transferred: number, total: number) => {
-        reportToolProgress({
-          invocationId: ctx.id,
-          toolName: 'adb_push',
-          stage: 'transferring',
-          transferredBytes: transferred,
-          totalBytes: total,
-          startedAt: ctx.startedAt
-        });
-      }
-    : undefined;
+  let lastTransferred = 0;
+  const onProgress = (transferred: number, total: number) => {
+    lastTransferred = transferred;
+    if (ctx) {
+      reportToolProgress({
+        invocationId: ctx.id,
+        toolName: 'adb_push',
+        stage: 'transferring',
+        transferredBytes: transferred,
+        totalBytes: total,
+        startedAt: ctx.startedAt
+      });
+    }
+  };
   
   try {
     if (!args.localPath || !args.remotePath) {
@@ -65,7 +67,7 @@ export async function executePush(args: PushArgs): Promise<object> {
     return {
       success: result.success,
       output: result.output,
-      error: result.error,
+      ...(result.success ? { bytesTransferred: lastTransferred } : { error: result.error }),
       localPath: args.localPath,
       remotePath: args.remotePath,
       serial: args.serial

@@ -94,7 +94,9 @@ export async function executeShell(args: ShellArgs): Promise<object> {
     return {
       success: result.success,
       output: result.output,
-      error: result.error,
+      ...(result.success
+        ? (result.error ? { warning: result.error } : {})
+        : { error: result.error }),
       serial: args.serial,
       normalizedCommand: trimmedCommand
     };

@@ -63,13 +63,24 @@ export async function executeLaunchApp(args: LaunchAppArgs): Promise<object> {
     }
     
     const result = await bridge.launchApp(args.packageName);
-    
-    if (!result.success) {
+
+    const rawOutput = (result.output || result.error || '').trim();
+
+    // monkey reports failure via "Events injected: 0" even when exit code is 0
+    const eventsMatch = rawOutput.match(/Events injected:\s*(\d+)/i);
+    const injectedCount = eventsMatch ? parseInt(eventsMatch[1], 10) : -1;
+    const monkeyFailed = !result.success || injectedCount === 0;
+
+    if (monkeyFailed) {
+      const unknownPkg = /unknown package/i.test(rawOutput) || /does not exist/i.test(rawOutput);
       return {
         success: false,
-        error: result.error,
+        error: unknownPkg
+          ? `App '${args.packageName}' is not installed on the device.`
+          : `Failed to launch '${args.packageName}'. The app may not be installed or has no launcher activity.`,
         packageName: args.packageName,
-        hint: 'Make sure the app is installed. Use "adb shell pm list packages" to see installed apps.'
+        hint: 'Use adb_getAppInfo to check if the package exists, or adb_install to install it.',
+        rawOutput: rawOutput || undefined
       };
     }
     

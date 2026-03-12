@@ -42,12 +42,12 @@ Selector formats (native mode):
         description: 'Optional device serial to target when multiple Android devices are connected'
       }
     },
-    required: ['selector']
+    required: []
   }
 };
 
 export interface ClearTextArgs {
-  selector: string;
+  selector?: string;
   webview?: boolean;
   serial?: string;
 }
@@ -113,26 +113,36 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
   const adb = getAdbClient(args.serial);
 
   try {
-    const resolved = resolveSelector(args.selector);
+    const focusedEditTextXPath = `//*[@focused='true' and @class='android.widget.EditText']`;
+
+    let targetXPath: string;
+    if (args.selector) {
+      const resolved = resolveSelector(args.selector);
+      targetXPath = resolved.xpath;
+    } else {
+      // No selector: target the currently focused EditText directly
+      targetXPath = focusedEditTextXPath;
+    }
 
     // Click field to focus
-    let clickResult = await bridge.click(resolved.xpath);
+    let clickResult = await bridge.click(targetXPath);
 
-    // Fallback: when selector doesn't match any element, try the currently focused EditText
-    if (!clickResult.success) {
-      const focusedEditTextXPath = `//*[@focused='true' and @class='android.widget.EditText']`;
+    // Fallback: when selector doesn't match, try the currently focused EditText
+    if (!clickResult.success && args.selector) {
       const focusedElements = await bridge.findByXPath(focusedEditTextXPath);
       if (focusedElements.length > 0) {
         clickResult = await bridge.click(focusedEditTextXPath);
+        targetXPath = focusedEditTextXPath;
       }
     }
 
     if (!clickResult.success) {
       return {
         success: false,
-        error: `Cannot find input field matching: "${args.selector}". No focused EditText found either.`,
+        error: args.selector
+          ? `Cannot find input field matching: "${args.selector}". No focused EditText found either.`
+          : 'No focused EditText found. Provide a selector or focus an input field first.',
         errorCode: 'ELEMENT_NOT_FOUND',
-        selectorUsed: args.selector,
         hint: [
           'Supported selector formats:',
           '  plain text          → current text value of the field',
@@ -148,19 +158,38 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
 
     await new Promise(resolve => setTimeout(resolve, 150));
 
-    // Select all text (KEYCODE_CTRL_LEFT=113 + KEYCODE_A=29), then delete
-    await adb.shell('input keyevent 122');        // MOVE_HOME
-    await adb.shell('input keyevent --longpress 122'); // select to home
-    await adb.shell('input keyevent 123');        // MOVE_END (with shift held — select all)
-    // Use CTRL+A then DEL — most reliable cross-device approach
-    await adb.shell('input keyevent 277');         // KEYCODE_CTRL_A (API 11+)
-    await adb.keyEvent(67);                        // KEYCODE_DEL
+    // Read current text length from the element so we can delete all chars at once
+    bridge.clearCache();
+    const elemsBefore = await bridge.findByXPath(targetXPath);
+    const currentText = elemsBefore.length > 0 ? (elemsBefore[0].node.text ?? '') : '';
+    const charCount = currentText.length;
+
+    if (charCount > 0) {
+      // Move cursor to end of text
+      await adb.shell('input keyevent 123');  // KEYCODE_MOVE_END
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Send all BACKSPACE (KEYCODE_DEL = 67) events in a single adb command.
+      // "input keyevent 67 67 67..." sends multiple events in one round trip.
+      const delSequence = Array(charCount).fill(67).join(' ');
+      await adb.shell(`input keyevent ${delSequence}`);
+    }
 
     await new Promise(resolve => setTimeout(resolve, 100));
 
     bridge.clearCache();
-    const elements = await bridge.findByXPath(resolved.xpath);
-    const remainingText = elements.length > 0 ? (elements[0].node.text ?? '') : '';
+    const elemsAfter = await bridge.findByXPath(targetXPath);
+    const remainingText = elemsAfter.length > 0 ? (elemsAfter[0].node.text ?? '') : '';
+
+    if (remainingText !== '') {
+      return {
+        success: false,
+        error: `Clear failed: field still contains "${remainingText}"`,
+        remainingText,
+        hint: 'Try ui_clearText with webview: true if this is a WebView input, or use a different selector format.',
+        serial: args.serial
+      };
+    }
 
     return {
       success: true,

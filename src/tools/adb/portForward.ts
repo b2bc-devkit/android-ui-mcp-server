@@ -42,9 +42,17 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
         type: 'number',
         description: 'Host-side TCP port (required for add/remove actions)'
       },
+      local: {
+        type: 'string',
+        description: 'Host-side local spec, e.g. "tcp:19999" or "localabstract:my_socket". Use this instead of localPort when you need a non-tcp or pre-formatted spec.'
+      },
+      remotePort: {
+        type: 'number',
+        description: 'Device-side TCP port to forward to (add action). Shorthand for remote: "tcp:<port>". Prefer this over remote for simple TCP forwarding.'
+      },
       remote: {
         type: 'string',
-        description: 'Device-side target, e.g. "tcp:8080", "localabstract:my_socket" (required for add)'
+        description: 'Device-side target, e.g. "tcp:8080", "localabstract:my_socket" (required for add if remotePort is not set)'
       },
       serial: {
         type: 'string',
@@ -58,6 +66,8 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
 export interface ForwardPortArgs {
   action: 'add' | 'remove' | 'remove-all' | 'list';
   localPort?: number;
+  local?: string;
+  remotePort?: number;
   remote?: string;
   serial?: string;
 }
@@ -83,38 +93,40 @@ export async function executeForwardPort(args: ForwardPortArgs): Promise<object>
       }
 
       case 'add': {
-        if (!args.localPort) {
-          return { success: false, error: 'localPort is required for add action' };
+        if (!args.localPort && !args.local) {
+          return { success: false, error: 'localPort or local is required for add action' };
         }
-        if (!args.remote) {
-          return { success: false, error: 'remote is required for add action (e.g. "tcp:8080")' };
+        const remoteSpec = args.remote ?? (args.remotePort ? `tcp:${args.remotePort}` : undefined);
+        if (!remoteSpec) {
+          return { success: false, error: 'remotePort or remote is required for add action (e.g. remotePort: 8080 or remote: "tcp:8080")' };
         }
-        const localSpec = `tcp:${args.localPort}`;
+        const localSpec = args.local ?? `tcp:${args.localPort}`;
         const { exitCode, stderr } = await execa(
-          adb, [...serialArgs, 'forward', localSpec, args.remote], { reject: false }
+          adb, [...serialArgs, 'forward', localSpec, remoteSpec], { reject: false }
         );
         if (exitCode !== 0) {
           return { success: false, error: stderr || 'adb forward failed' };
         }
         return {
           success: true,
-          message: `Forwarding ${localSpec} → ${args.remote}`,
+          message: `Forwarding ${localSpec} → ${remoteSpec}`,
           local: localSpec,
-          remote: args.remote
+          remote: remoteSpec
         };
       }
 
       case 'remove': {
-        if (!args.localPort) {
-          return { success: false, error: 'localPort is required for remove action' };
+        if (!args.localPort && !args.local) {
+          return { success: false, error: 'localPort or local is required for remove action' };
         }
+        const localSpec = args.local ?? `tcp:${args.localPort}`;
         const { exitCode, stderr } = await execa(
-          adb, [...serialArgs, 'forward', '--remove', `tcp:${args.localPort}`], { reject: false }
+          adb, [...serialArgs, 'forward', '--remove', localSpec], { reject: false }
         );
         if (exitCode !== 0) {
           return { success: false, error: stderr || 'adb forward --remove failed' };
         }
-        return { success: true, message: `Forward removed: tcp:${args.localPort}` };
+        return { success: true, message: `Forward removed: ${localSpec}` };
       }
 
       case 'remove-all': {

@@ -71,6 +71,15 @@ const COLORS: Record<string, { r: number; g: number; b: number }> = {
 };
 
 export async function executeHighlightElement(args: HighlightElementArgs): Promise<object> {
+  if (!args.selector || typeof args.selector !== 'string') {
+    return {
+      success: false,
+      error: 'selector must be a non-empty string',
+      hint: 'Selector examples: "//node[@text=\'Login\']" , "@id:com.example:id/button", "@desc:Submit", "Login"',
+      errorCode: 'INVALID_SELECTOR_TYPE'
+    };
+  }
+
   const bridge = getUiAutomatorBridge();
   const adb = getAdbClient(args.serial);
   const color = COLORS[args.color || 'red'] || COLORS.red;

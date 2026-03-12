@@ -31,7 +31,7 @@ const KEY_CODES: Record<string, number> = {
   'q': 45, 'r': 46, 's': 47, 't': 48, 'u': 49, 'v': 50, 'w': 51, 'x': 52,
   'y': 53, 'z': 54,
   'comma': 55, 'period': 56, 'alt_left': 57, 'alt_right': 58, 'shift_left': 59,
-  'shift_right': 60, 'tab': 61, 'space': 62, 'enter': 66, 'delete': 67, 'backspace': 67,
+  'shift_right': 60, 'tab': 61, 'space': 62, 'enter': 66, 'delete': 67, 'backspace': 67, 'del': 67,
   'grave': 68, 'minus': 69, 'equals': 70, 'left_bracket': 71, 'right_bracket': 72,
   'backslash': 73, 'semicolon': 74, 'apostrophe': 75, 'slash': 76, 'at': 77,
   'menu': 82, 'notification': 83, 'search': 84,

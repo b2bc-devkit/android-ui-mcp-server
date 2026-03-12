@@ -54,11 +54,15 @@ export const dismissDialogTool = {
 By default dismisses with the "accept" action (Allow, OK, Grant, etc.).
 Use action: "reject" to click the negative button (Deny, Cancel, etc.).
 
+For non-English UIs or unusual labels, use buttonLabel:"Zezwól" (or any locale) to
+match exactly that label only — built-in label lists are skipped when buttonLabel is set.
+
 Useful for:
 - Granting runtime permission popups automatically
 - Accepting system dialogs (e.g. battery optimization, notifications)
 - Clicking "OK" on alert dialogs
 - Skipping update nags
+- Dismissing dialogs in non-English apps via buttonLabel
 
 The tool searches the current UI hierarchy for matching button labels in order
 of preference and clicks the first one found.`,
@@ -75,6 +79,10 @@ of preference and clicks the first one found.`,
         items: { type: 'string' },
         description: 'Optional list of custom button labels to search for (checked before built-in labels)'
       },
+      buttonLabel: {
+        type: 'string',
+        description: 'Exact button label to match (case-insensitive). When provided, only this label is searched — built-in label lists and customLabels are skipped. Use for non-English UIs or dialog buttons with unusual labels.'
+      },
       serial: {
         type: 'string',
         description: 'Optional device serial when multiple devices are connected'
@@ -87,6 +95,7 @@ of preference and clicks the first one found.`,
 export interface DismissDialogArgs {
   action?: 'accept' | 'reject';
   customLabels?: string[];
+  buttonLabel?: string;
   serial?: string;
 }
 
@@ -96,7 +105,9 @@ export async function executeDismissDialog(args: DismissDialogArgs): Promise<obj
 
   const action = args.action || 'accept';
   const builtInLabels = action === 'accept' ? DIALOG_ACCEPT_LABELS : DIALOG_REJECT_LABELS;
-  const candidates = [...(args.customLabels || []), ...builtInLabels];
+  const candidates = args.buttonLabel
+    ? [args.buttonLabel]
+    : [...(args.customLabels || []), ...builtInLabels];
 
   try {
     bridge.clearCache();

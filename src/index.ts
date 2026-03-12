@@ -28,7 +28,7 @@ import {
   setToolActivityReporter,
   type ToolActivityEvent
 } from './tools/registry.js';
-import { setToolProgressReporter, type ToolProgressEvent } from './tools/toolProgress.js';
+import { setToolProgressReporter } from './tools/toolProgress.js';
 
 // Server metadata
 const SERVER_NAME = 'Android UI MCP Server';

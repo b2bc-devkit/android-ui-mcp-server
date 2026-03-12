@@ -5,15 +5,17 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 
 export interface WifiConnectArgs {
-  /** IP address of the device. Either 'ip' or 'host' may be used — they are equivalent. */
+  /** IP address of the device. Either 'ip', 'host', or 'address' may be used — they are equivalent. */
   ip?: string;
   host?: string;
+  address?: string;
   port?: number;
 }
 
 export interface WifiDisconnectArgs {
   ip?: string;
   host?: string;
+  address?: string;
   port?: number;
 }
 
@@ -24,9 +26,9 @@ function buildAddress(ip: string, port?: number): string {
 }
 
 export async function executeWifiConnect(args: WifiConnectArgs) {
-  const address_str = args.ip ?? args.host;
+  const address_str = args.address ?? args.ip ?? args.host;
   if (!address_str) {
-    throw new Error('Either "ip" or "host" parameter is required');
+    throw new Error('Either "address", "ip", or "host" parameter is required');
   }
   const adb = getAdbClient();
   const address = buildAddress(address_str, args.port);
@@ -46,7 +48,7 @@ export async function executeWifiConnect(args: WifiConnectArgs) {
 
 export async function executeWifiDisconnect(args: WifiDisconnectArgs) {
   const adb = getAdbClient();
-  const rawIp = args.ip ?? args.host;
+  const rawIp = args.address ?? args.ip ?? args.host;
   const address = rawIp ? buildAddress(rawIp, args.port) : undefined;
   const result = await adb.disconnectWifi(address);
 
@@ -67,11 +69,15 @@ export const wifiConnectTool = {
     properties: {
       ip: {
         type: 'string',
-        description: 'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555". Alias for "host".'
+        description: 'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555". Alias for "address" and "host".'
       },
       host: {
         type: 'string',
-        description: 'Hostname or IP address of the device. Alias for "ip" — either one may be used.'
+        description: 'Hostname or IP address of the device. Alias for "address" and "ip" — any one may be used.'
+      },
+      address: {
+        type: 'string',
+        description: 'IP address or host:port of the device, e.g. "192.168.1.100" or "192.168.1.100:5555". Preferred alias for "ip" and "host".'
       },
       port: {
         type: 'number',
@@ -90,7 +96,11 @@ export const wifiDisconnectTool = {
     properties: {
       ip: {
         type: 'string',
-        description: 'IP address to disconnect from. Omit to disconnect from all WiFi devices.'
+        description: 'IP address to disconnect from. Alias for "address". Omit to disconnect from all WiFi devices.'
+      },
+      address: {
+        type: 'string',
+        description: 'IP address or host:port to disconnect from, e.g. "192.168.1.100" or "192.168.1.100:5555". Omit to disconnect from all WiFi devices.'
       },
       port: {
         type: 'number',

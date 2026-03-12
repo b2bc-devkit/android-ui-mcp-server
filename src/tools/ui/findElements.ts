@@ -58,6 +58,11 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
         type: 'boolean',
         description: 'Only return clickable elements (default: false)'
       },
+      matchMode: {
+        type: 'string',
+        enum: ['exact', 'contains', 'regex'],
+        description: 'How text/contentDesc/resourceId values are matched. "exact": full string equality, "contains": substring (default), "regex": JavaScript RegExp applied to text, contentDesc, and resourceId.'
+      },
       limit: {
         type: 'number',
         description: 'Maximum number of elements to return (default: 50)'
@@ -88,6 +93,7 @@ export interface FindElementsArgs {
   contentDesc?: string;
   packageName?: string;
   clickableOnly?: boolean;
+  matchMode?: 'exact' | 'contains' | 'regex';
   limit?: number;
   webview?: boolean;
   css?: string;
@@ -199,22 +205,45 @@ export async function executeFindElements(args: FindElementsArgs): Promise<objec
       };
     }
 
+    const matchMode = args.matchMode ?? 'contains';
+
     // Build XPath from named conditions
+    // For regex mode, skip XPath text/resourceId/contentDesc filters and do them as post-filter
     const builder = new SelectorBuilder();
     if (args.className) builder.byClass(args.className);
-    if (args.text) builder.byText(args.text);
-    if (args.resourceId) builder.byResourceId(args.resourceId);
-    if (args.contentDesc) builder.byContentDesc(args.contentDesc);
+    if (args.text && matchMode === 'exact') builder.byText(args.text);
+    if (args.text && matchMode === 'contains') builder.byTextContains(args.text);
+    if (args.resourceId && matchMode === 'exact') builder.byResourceId(args.resourceId);
+    if (args.resourceId && matchMode === 'contains') builder.byResourceIdContains(args.resourceId);
+    if (args.contentDesc && matchMode === 'exact') builder.byContentDesc(args.contentDesc);
+    if (args.contentDesc && matchMode === 'contains') builder.byContentDescContains(args.contentDesc);
     if (args.packageName) builder.byPackage(args.packageName);
     if (args.clickableOnly) builder.clickable();
 
     const xpath = builder.build();
     let elements = await bridge.findByXPath(xpath);
 
-    // textContains requires post-filter because XPath contains() on attribute may not be available
+    // textContains requires post-filter
     if (args.textContains) {
       const needle = args.textContains;
       elements = elements.filter(el => el.node.text?.includes(needle));
+    }
+
+    // Regex post-filter
+    if (matchMode === 'regex') {
+      const buildRegex = (pattern: string): RegExp => new RegExp(pattern, 'i');
+      if (args.text) {
+        const re = buildRegex(args.text);
+        elements = elements.filter(el => re.test(el.node.text || '') || re.test(el.node.contentDesc || ''));
+      }
+      if (args.resourceId) {
+        const re = buildRegex(args.resourceId);
+        elements = elements.filter(el => re.test(el.node.resourceId || ''));
+      }
+      if (args.contentDesc && !args.text) {
+        const re = buildRegex(args.contentDesc);
+        elements = elements.filter(el => re.test(el.node.contentDesc || ''));
+      }
     }
 
     if (elements.length === 0) {
@@ -242,18 +271,25 @@ export async function executeFindElements(args: FindElementsArgs): Promise<objec
       success: true,
       count: elements.length,
       returned: limited.length,
-      elements: limited.map((el, index) => ({
-        index,
-        text: el.node.text,
-        resourceId: el.node.resourceId,
-        className: el.node.className,
-        contentDesc: el.node.contentDesc,
-        bounds: el.node.bounds,
-        center: el.node.center,
-        clickable: el.node.clickable,
-        enabled: el.node.enabled,
-        packageName: el.node.packageName
-      }))
+      elements: limited.map((el, index) => {
+        const entry: Record<string, unknown> = {
+          index,
+          text: el.node.text,
+          resourceId: el.node.resourceId,
+          className: el.node.className,
+          contentDesc: el.node.contentDesc,
+          bounds: el.node.bounds,
+          center: el.node.center,
+          clickable: el.node.clickable,
+          enabled: el.node.enabled,
+          packageName: el.node.packageName
+        };
+        if (el.node.checkable) {
+          entry.checkable = el.node.checkable;
+          entry.checked = el.node.checked;
+        }
+        return entry;
+      })
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -220,10 +220,22 @@ export async function executeWebview(args: WebviewArgs): Promise<object> {
           };
         }
         
+        const cspInfo = await bridge.detectCspBlocking().catch(() => null);
+        const cspBlocking = cspInfo?.blocked ?? false;
+
         return {
           success: true,
           message: `Connected to WebView: ${target.packageName}`,
-          socketName: target.socketName
+          socketName: target.socketName,
+          cspBlocking,
+          ...(cspBlocking
+            ? {
+                cspHint:
+                  'This WebView has a Content-Security-Policy that blocks JavaScript eval. '
+                  + 'pw_* eval-based tools will timeout. Use pw_getPageInfo, pw_querySelector, '
+                  + 'pw_getText, or pw_click; or add unsafe-eval to CSP script-src in debug builds.'
+              }
+            : {})
         };
       }
       

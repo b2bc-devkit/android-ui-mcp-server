@@ -33,7 +33,6 @@ export interface RecordingSession {
 let activeSession: RecordingSession | null = null;
 let physicalCaptureProcess: ChildProcess | null = null;
 let physicalActions: RecordedAction[] = [];
-let physicalCaptureSerial: string | undefined;
 
 // getevent parser state
 interface GeteventParserState {
@@ -55,7 +54,6 @@ function startPhysicalCapture(serial?: string): void {
   const adbArgs = serial ? ['-s', serial, 'shell', 'getevent', '-lt'] : ['shell', 'getevent', '-lt'];
 
   physicalActions = [];
-  physicalCaptureSerial = serial;
 
   const state: GeteventParserState = {
     sessionStart,
@@ -157,7 +155,6 @@ function stopPhysicalCapture(): RecordedAction[] {
   }
   const captured = [...physicalActions];
   physicalActions = [];
-  physicalCaptureSerial = undefined;
   return captured;
 }
 

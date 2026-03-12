@@ -29,6 +29,11 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
       webview: {
         type: 'boolean',
         description: 'If true, wait for a CSS selector in the connected WebView DOM'
+      },
+      pollIntervalMs: {
+        type: 'number',
+        description: 'How often to check for the element in milliseconds (default: 300). Lower values are more responsive but increase device/bridge load.',
+        default: 300
       }
     },
     required: ['selector']
@@ -39,6 +44,7 @@ export interface WaitForElementArgs {
   selector: string;
   timeoutMs?: number;
   webview?: boolean;
+  pollIntervalMs?: number;
 }
 
 export async function executeWaitForElement(args: WaitForElementArgs): Promise<object> {
@@ -56,7 +62,7 @@ export async function executeWaitForElement(args: WaitForElementArgs): Promise<o
 
     const timeoutMs = args.timeoutMs ?? 10000;
     const start = Date.now();
-    const pollInterval = 300;
+    const pollInterval = args.pollIntervalMs ?? 300;
 
     while (Date.now() - start < timeoutMs) {
       try {

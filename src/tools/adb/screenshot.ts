@@ -80,8 +80,27 @@ export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
       path: result.path,
       base64: imageBuffer.toString('base64'),
       mimeType: 'image/png',
-      serial: args.serial
+      serial: args.serial,
+      coordinateSystem: 'device-pixels'
     };
+
+    // Query display density for coordinate-system documentation
+    try {
+      const [wmDensityResult, physicalDensityResult] = await Promise.all([
+        adb.shell('wm density'),
+        adb.shell('getprop ro.sf.lcd_density')
+      ]);
+      if (wmDensityResult.success) {
+        const match = wmDensityResult.output?.match(/(\d+)/);
+        if (match) response.density = parseInt(match[1], 10);
+      }
+      if (physicalDensityResult.success) {
+        const match = physicalDensityResult.output?.match(/(\d+)/);
+        if (match) response.physicalDensity = parseInt(match[1], 10);
+      }
+    } catch {
+      // Non-critical: omit density fields if unavailable
+    }
 
     return response;
   } catch (error: unknown) {

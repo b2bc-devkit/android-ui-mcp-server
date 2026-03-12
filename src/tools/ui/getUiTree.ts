@@ -123,6 +123,10 @@ export async function executeGetUiTree(args: GetUiTreeArgs): Promise<object> {
             scrollable: node.scrollable || undefined,
             depth
           };
+          if (node.checkable) {
+            entry.checkable = node.checkable;
+            entry.checked = node.checked;
+          }
           if (includeBounds) {
             entry.bounds = node.bounds;
             entry.center = node.center;

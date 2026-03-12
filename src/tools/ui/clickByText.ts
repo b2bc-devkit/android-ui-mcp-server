@@ -59,6 +59,7 @@ export async function executeClickByText(args: ClickByTextArgs): Promise<object>
 
   const exactMatch = args.exactMatch !== false;
   const useContentDesc = args.useContentDesc !== false;
+  const clickableOnlyExplicit = args.clickableOnly !== undefined;
   const clickableOnly = args.clickableOnly !== false;
 
   try {
@@ -80,8 +81,8 @@ export async function executeClickByText(args: ClickByTextArgs): Promise<object>
     });
 
     if (matches.length === 0) {
-      // Try without clickableOnly if the caller used the default
-      let fallback = flat.filter(node => {
+      // When clickableOnly was used as default (not explicitly set), auto-retry without restriction
+      const allMatches = flat.filter(node => {
         const textMatch = exactMatch ? node.text === args.text : node.text.includes(args.text);
         const descMatch = useContentDesc && (exactMatch
           ? node.contentDesc === args.text
@@ -89,13 +90,37 @@ export async function executeClickByText(args: ClickByTextArgs): Promise<object>
         return textMatch || descMatch;
       });
 
+      if (!clickableOnlyExplicit && allMatches.length > 0) {
+        // Auto-retry: click the non-clickable element anyway
+        const target = allMatches[0];
+        const { x, y } = target.center;
+        const result = await adb.tap(x, y);
+        return {
+          success: result.success,
+          message: result.success
+            ? `Clicked "${args.text}" at (${x}, ${y}) [auto-retry: clickableOnly relaxed]`
+            : result.error,
+          retriedWithClickableOnlyFalse: true,
+          element: {
+            text: target.text,
+            contentDesc: target.contentDesc,
+            className: target.className,
+            resourceId: target.resourceId,
+            bounds: target.bounds,
+            center: target.center,
+            clickable: target.clickable
+          },
+          matchCount: allMatches.length
+        };
+      }
+
       const sample = [...new Set(flat.map(n => n.text).filter(Boolean))].slice(0, 10);
       return {
         success: false,
         error: `No ${clickableOnly ? 'clickable ' : ''}element found with text: "${args.text}"`,
         errorCode: 'ELEMENT_NOT_FOUND',
-        suggestion: clickableOnly && fallback.length > 0
-          ? `Found ${fallback.length} non-clickable element(s) with this text. Try clickableOnly: false.`
+        suggestion: clickableOnly && allMatches.length > 0
+          ? `Found ${allMatches.length} non-clickable element(s) with this text. Try clickableOnly: false.`
           : `Check element text or use ui_findElements to explore. Sample texts: ${sample.join(', ')}`,
         availableTexts: sample
       };

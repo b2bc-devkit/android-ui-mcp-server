@@ -4,7 +4,7 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
-import { Jimp } from 'jimp';
+import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -12,6 +12,25 @@ import * as path from 'path';
 interface JimpImage {
   bitmap: { width: number; height: number };
   getPixelColor(x: number, y: number): number;
+}
+
+async function readImage(input: string | Buffer): Promise<JimpImage> {
+  const img = sharp(input);
+  const meta = await img.metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  const { data } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return {
+    bitmap: { width, height },
+    getPixelColor(x: number, y: number): number {
+      const idx = (y * width + x) * 4;
+      const r = data[idx] ?? 0;
+      const g = data[idx + 1] ?? 0;
+      const b = data[idx + 2] ?? 0;
+      const a = data[idx + 3] ?? 0;
+      return ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+    }
+  };
 }
 
 export const findByImageTool = {
@@ -160,10 +179,10 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
           error: `Template file not found: ${args.templatePath}`
         };
       }
-      templateImage = await Jimp.read(args.templatePath) as unknown as JimpImage;
+      templateImage = await readImage(args.templatePath);
     } else if (args.templateBase64) {
       const buffer = Buffer.from(args.templateBase64, 'base64');
-      templateImage = await Jimp.read(buffer) as unknown as JimpImage;
+      templateImage = await readImage(buffer);
     } else {
       return {
         success: false,
@@ -183,7 +202,7 @@ export async function executeFindByImage(args: FindByImageArgs): Promise<object>
     }
     
     // Load screenshot
-    const screenImage = await Jimp.read(screenshotPath) as unknown as JimpImage;
+    const screenImage = await readImage(screenshotPath);
     
     // Find matches
     const matches = await findTemplateInImage(screenImage, templateImage, threshold);

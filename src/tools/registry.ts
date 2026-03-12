@@ -87,6 +87,7 @@ import {
 import { pwGetConsoleLogTool, executePwGetConsoleLog, PwGetConsoleLogArgs, pwClearConsoleLogTool, executePwClearConsoleLog, PwClearConsoleLogArgs } from './pw/consoleLog.js';
 import { pwWaitForNetworkIdleTool, executePwWaitForNetworkIdle, PwWaitForNetworkIdleArgs } from './pw/waitForNetworkIdle.js';
 import { pwInjectScriptTool, executePwInjectScript, PwInjectScriptArgs } from './pw/injectScript.js';
+import { pwGetPageInfoTool, executePwGetPageInfo, PwGetPageInfoArgs } from './pw/pageInfo.js';
 import { grantPermissionTool, executeGrantPermission, GrantPermissionArgs } from './ui/grantPermission.js';
 import { dismissDialogTool, executeDismissDialog, DismissDialogArgs } from './ui/dismissDialog.js';
 import { setPermissionTool, executeSetPermission, SetPermissionArgs } from './adb/setPermission.js';
@@ -485,6 +486,10 @@ export const tools: RegisteredTool[] = [
   {
     definition: pwInjectScriptTool,
     execute: (args) => executePwInjectScript(args as unknown as PwInjectScriptArgs)
+  },
+  {
+    definition: pwGetPageInfoTool,
+    execute: (args) => executePwGetPageInfo(args as unknown as PwGetPageInfoArgs)
   },
   // New ADB tools
   {

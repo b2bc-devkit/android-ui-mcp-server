@@ -86,6 +86,8 @@ export class ChromeDevToolsBridge {
   private connectedSocketName: string | null = null;
   private lastConnectError: string | null = null;
   private consoleLogBuffer: Array<{ level: string; text: string; timestamp: number }> = [];
+  private connectedPageUrl: string | null = null;
+  private connectedPageTitle: string | null = null;
 
   constructor(adb?: AdbClient) {
     this.adb = adb || getAdbClient();
@@ -223,7 +225,7 @@ export class ChromeDevToolsBridge {
         return false;
       }
 
-      const pages = await response.json() as Array<{ webSocketDebuggerUrl?: string }>;
+      const pages = await response.json() as Array<{ webSocketDebuggerUrl?: string; url?: string; title?: string }>;
       
       if (pages.length === 0 || !pages[0].webSocketDebuggerUrl) {
         this.lastConnectError = `No debuggable pages found for package '${webview.packageName}'. The WebView may not be visible yet or debugging may be disabled.`;
@@ -233,6 +235,8 @@ export class ChromeDevToolsBridge {
 
       // Connect to first page
       const wsUrl = pages[0].webSocketDebuggerUrl;
+      this.connectedPageUrl = pages[0].url || null;
+      this.connectedPageTitle = pages[0].title || null;
       
       return new Promise((resolve) => {
         this.ws = new WebSocket(wsUrl);
@@ -668,6 +672,8 @@ export class ChromeDevToolsBridge {
     this.connected = false;
     this.connectedPackageName = null;
     this.connectedSocketName = null;
+    this.connectedPageUrl = null;
+    this.connectedPageTitle = null;
 
     // Release port forwarding
     if (this.localPort > 0) {
@@ -678,6 +684,71 @@ export class ChromeDevToolsBridge {
       }
       this.localPort = 0;
     }
+  }
+
+  /**
+   * Detect whether the connected WebView has CSP that blocks JavaScript eval.
+   * Uses Runtime.evaluate with new Function() — if CSP blocks unsafe-eval, the
+   * CDP response will contain exceptionDetails with a CSP error description.
+   */
+  async detectCspBlocking(): Promise<{ blocked: boolean; directive?: string }> {
+    if (!this.connected) return { blocked: false };
+
+    try {
+      const cdpResult = await this.sendCommand<{
+        result: { type?: string; subtype?: string; description?: string };
+        exceptionDetails?: {
+          text?: string;
+          exception?: { description?: string };
+        };
+      }>('Runtime.evaluate', {
+        expression: 'new Function("return 1")()',
+        returnByValue: false
+      });
+
+      if (cdpResult.exceptionDetails) {
+        const desc =
+          cdpResult.exceptionDetails.exception?.description ||
+          cdpResult.exceptionDetails.text ||
+          '';
+        if (/Content.Security.Policy|unsafe-eval|EvalError/i.test(desc)) {
+          return { blocked: true, directive: desc.slice(0, 400) };
+        }
+      }
+    } catch {
+      // Not connected or command failed — cannot determine CSP state
+    }
+
+    return { blocked: false };
+  }
+
+  /**
+   * Get current page URL and title without relying on JavaScript eval.
+   * Uses Page.getNavigationHistory (a CDP domain command, not subject to CSP).
+   * Falls back to the URL/title captured during connect().
+   */
+  async getPageInfo(): Promise<{ url: string | null; title: string | null; cspBlocking: boolean }> {
+    let url: string | null = this.connectedPageUrl;
+    let title: string | null = this.connectedPageTitle;
+
+    if (this.connected) {
+      try {
+        const history = await this.sendCommand<{
+          currentIndex: number;
+          entries: Array<{ url: string; title: string }>;
+        }>('Page.getNavigationHistory');
+        const current = history.entries[history.currentIndex];
+        if (current) {
+          url = current.url;
+          title = current.title;
+        }
+      } catch {
+        // Fall back to stored info from connect()
+      }
+    }
+
+    const cspInfo = await this.detectCspBlocking();
+    return { url, title, cspBlocking: cspInfo.blocked };
   }
 
   /**

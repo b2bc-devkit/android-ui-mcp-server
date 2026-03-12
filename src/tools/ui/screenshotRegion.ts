@@ -112,12 +112,22 @@ export async function executeScreenshotRegion(args: ScreenshotRegionArgs): Promi
 
     const base64 = croppedBuffer.toString('base64');
 
+    const requestedRegion = { x: Math.round(args.x), y: Math.round(args.y), width: Math.round(args.width), height: Math.round(args.height) };
+    const actualRegion = { x: left, y: top, width: cropWidth, height: cropHeight };
+    const wasClipped = (
+      actualRegion.x !== requestedRegion.x ||
+      actualRegion.y !== requestedRegion.y ||
+      actualRegion.width !== requestedRegion.width ||
+      actualRegion.height !== requestedRegion.height
+    );
+
     return {
       success: true,
       base64,
       mimeType: 'image/png',
-      region: { x: left, y: top, width: cropWidth, height: cropHeight },
-      screenSize: { width: imgWidth, height: imgHeight }
+      region: actualRegion,
+      screenSize: { width: imgWidth, height: imgHeight },
+      ...(wasClipped ? { clipped: true, requestedRegion, actualRegion } : {})
     };
   } catch (error) {
     return {

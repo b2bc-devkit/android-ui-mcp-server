@@ -122,23 +122,6 @@ async function readStreamToBuffer(stream: AdbReadableStream<Uint8Array>): Promis
   return Buffer.concat(chunks);
 }
 
-function bufferToReadableStream(buffer: Uint8Array): AdbReadableStream<Uint8Array> {
-  let emitted = false;
-
-  return new AdbReadableStream<Uint8Array>({
-    pull(controller) {
-      if (emitted) {
-        controller.close();
-        return;
-      }
-
-      controller.enqueue(buffer);
-      emitted = true;
-      controller.close();
-    }
-  });
-}
-
 const TRANSFER_CHUNK_SIZE = 65536; // 64 KB chunks for progress tracking
 
 function bufferToChunkedReadableStream(

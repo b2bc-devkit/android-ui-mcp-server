@@ -152,6 +152,7 @@ export async function executeHotReload(args: HotReloadArgs): Promise<object> {
         installed: true,
         launched: true
       },
+      installLog: installResult.output,
       apkPath,
       packageName,
       serial: args.serial,

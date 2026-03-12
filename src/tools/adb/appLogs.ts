@@ -445,6 +445,13 @@ export async function executeAppLogs(args: AppLogsArgs): Promise<object> {
       serial: args.serial,
       pid: pid,
       logLevel: options.logLevel,
+      meta: {
+        rawLineCount: rawLines.length,
+        parsedLineCount: allEntries.length,
+        filteredByPid: !!pid,
+        bufferDescription: sinceTimestamp ? `logcat since ${sinceTimestamp}` : `last ${fetchLines} lines`,
+        ...(sinceTimestamp ? { sinceTimestamp } : {})
+      },
       summary: {
         totalLogs: filteredEntries.length,
         javaLogs: categorized.java.length,

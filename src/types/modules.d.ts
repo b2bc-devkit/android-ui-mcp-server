@@ -1,36 +1,3 @@
-declare module 'sharp' {
-  interface Sharp {
-    extract(region: { left: number; top: number; width: number; height: number }): Sharp;
-    composite(images: Array<{ input: Buffer; top: number; left: number }>): Sharp;
-    png(): Sharp;
-    toBuffer(): Promise<Buffer>;
-    toFile(path: string): Promise<void>;
-    metadata(): Promise<{ width?: number; height?: number; format?: string }>;
-  }
-
-  interface SharpConstructor {
-    (input?: string | Buffer): Sharp;
-  }
-
-  const sharp: SharpConstructor;
-  export default sharp;
-}
-
-declare module 'jimp' {
-  interface Jimp {
-    getWidth(): number;
-    getHeight(): number;
-    getPixelColor(x: number, y: number): number;
-  }
-
-  interface JimpConstructor {
-    read(path: string): Promise<Jimp>;
-    read(buffer: Buffer): Promise<Jimp>;
-  }
-
-  export const Jimp: JimpConstructor;
-}
-
 declare module 'tesseract.js' {
   export interface Word {
     text: string;

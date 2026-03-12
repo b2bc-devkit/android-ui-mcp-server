@@ -36,7 +36,7 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
   }
 }
 
-function buildPwFailureResult(error: unknown, packageName?: string): object {
+async function buildPwFailureResult(error: unknown, packageName?: string): Promise<object> {
   const result: Record<string, unknown> = {
     success: false,
     error: getErrorMessage(error)
@@ -49,16 +49,40 @@ function buildPwFailureResult(error: unknown, packageName?: string): object {
 
   // Specific hint for RPC timeout — most common user-facing failure
   if (error instanceof Error && error.message.includes('Playwright RPC timeout')) {
-    result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
-      + '(1) WebView is not visible or lost its connection, '
-      + '(2) Heavy JavaScript workload. '
-      + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
-      + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
-    result.troubleshooting = [
-      'ui_webview list — verify a debuggable WebView is available',
-      'ui_webview connect — re-establish WebView CDP session',
-      'Increase timeoutMs parameter to 60000 or more for slow pages'
-    ];
+    // Probe for CSP blocking — the most likely cause of a silent RPC timeout
+    const bridge = getChromeDevToolsBridge();
+    const cspInfo = await bridge.detectCspBlocking();
+
+    if (cspInfo.blocked) {
+      result.cspBlocking = true;
+      result.hint =
+        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the '
+        + 'Playwright automation engine from being injected. '
+        + 'All pw_* tools require eval access. Options: '
+        + '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, '
+        + '(2) Use ui_* native tools or ui_webview CDP commands instead. '
+        + 'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
+      result.troubleshooting = [
+        'pw_getPageInfo — get URL/title without eval (works even with CSP)',
+        'ui_webview evaluate — basic CDP eval (may also be blocked by strict CSP)',
+        'ui_findElements with webview:true and css selector — uses DOM.querySelectorAll, not eval',
+        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds'
+      ];
+      if (cspInfo.directive) {
+        result.cspDirective = cspInfo.directive;
+      }
+    } else {
+      result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
+        + '(1) WebView is not visible or lost its connection, '
+        + '(2) Heavy JavaScript workload. '
+        + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
+        + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
+      result.troubleshooting = [
+        'ui_webview list — verify a debuggable WebView is available',
+        'ui_webview connect — re-establish WebView CDP session',
+        'Increase timeoutMs parameter to 60000 or more for slow pages'
+      ];
+    }
   }
 
   if (isPlaywrightBootstrapError(error)) {
@@ -126,7 +150,7 @@ export async function executePwClick(args: PwClickArgs): Promise<object> {
     const response = await controller.request('click', { selector: args.selector, timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -159,7 +183,7 @@ export async function executePwFill(args: PwFillArgs): Promise<object> {
     const response = await controller.request('fill', { selector: args.selector, value: args.value, timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -192,7 +216,7 @@ export async function executePwPress(args: PwPressArgs): Promise<object> {
     const response = await controller.request('press', { selector: args.selector, key: args.key, timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -225,7 +249,7 @@ export async function executePwWaitForSelector(args: PwWaitForSelectorArgs): Pro
     const response = await controller.request('waitForSelector', { selector: args.selector, timeout: args.timeout, state: args.state, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -254,7 +278,7 @@ export async function executePwQuerySelector(args: PwQuerySelectorArgs): Promise
     const response = await controller.request('querySelector', { selector: args.selector, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -283,7 +307,7 @@ export async function executePwQuerySelectorAll(args: PwQuerySelectorAllArgs): P
     const response = await controller.request('querySelectorAll', { selector: args.selector, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -345,7 +369,7 @@ export async function executePwEval(args: PwEvalArgs): Promise<object> {
     const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    const baseResult = buildPwFailureResult(error, args.packageName) as Record<string, unknown>;
+    const baseResult = await buildPwFailureResult(error, args.packageName) as Record<string, unknown>;
 
     // For non-bootstrap errors (e.g. script evaluation timeout, CDP disconnect),
     // gather WebView accessibility diagnostics to help the caller debug the issue.
@@ -401,7 +425,7 @@ export async function executePwGetText(args: PwGetTextArgs): Promise<object> {
     const response = await controller.request('getText', { selector: args.selector, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -434,7 +458,7 @@ export async function executePwSetValue(args: PwSetValueArgs): Promise<object> {
     const response = await controller.request('setValue', { selector: args.selector, value: args.value, timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -529,7 +553,7 @@ export async function executePwGetReactTree(args: PwGetReactTreeArgs): Promise<o
       );
     }
 
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -596,7 +620,7 @@ export async function executePwSelectReactComponent(args: PwSelectReactComponent
     const response = await controller.request('selectReactComponent', { query: args.query, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }
 
@@ -625,6 +649,6 @@ export async function executePwWaitForReactUpdate(args: PwWaitForReactUpdateArgs
     const response = await controller.request('waitForReactUpdate', { timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
-    return buildPwFailureResult(error, args.packageName);
+    return await buildPwFailureResult(error, args.packageName);
   }
 }

@@ -5,6 +5,7 @@
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { SelectorBuilder } from '../../ui/selectorEngine.js';
+import { getAdbClient } from '../../adb/adbClient.js';
 
 export const getElementBoundsTool = {
   name: 'ui_getElementBounds',
@@ -44,6 +45,10 @@ Selector criteria are ANDed together. At least one is required.`,
         type: 'string',
         description: 'Raw XPath expression. Elements are <node> tags, e.g. //node[@text="OK"]'
       },
+      includeCssPixels: {
+        type: 'boolean',
+        description: 'If true, also returns CSS-pixel coordinates (device-pixels ÷ density). Useful for WebView or Playwright coordinate mapping.'
+      },
       serial: {
         type: 'string',
         description: 'Optional device serial when multiple devices are connected'
@@ -60,11 +65,13 @@ export interface GetElementBoundsArgs {
   contentDesc?: string;
   packageName?: string;
   xpath?: string;
+  includeCssPixels?: boolean;
   serial?: string;
 }
 
 export async function executeGetElementBounds(args: GetElementBoundsArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
+  const adb = getAdbClient(args.serial);
 
   const hasAnySelector = args.xpath || args.className || args.text ||
     args.resourceId || args.contentDesc || args.packageName;
@@ -110,7 +117,7 @@ export async function executeGetElementBounds(args: GetElementBoundsArgs): Promi
     const centerX = Math.round(left + width / 2);
     const centerY = Math.round(top + height / 2);
 
-    return {
+    const result: Record<string, unknown> = {
       success: true,
       element: {
         className: el.className,
@@ -125,6 +132,33 @@ export async function executeGetElementBounds(args: GetElementBoundsArgs): Promi
       center: { x: centerX, y: centerY },
       matchCount: elements.length
     };
+
+    if (args.includeCssPixels) {
+      try {
+        const densityResult = await adb.shell('wm density');
+        const match = densityResult.success && densityResult.output?.match(/(\d+)/);
+        if (match) {
+          const density = parseInt(match[1], 10) / 160; // CSS px = dp, 160dpi baseline
+          result.cssPixels = {
+            centerX: Math.round(centerX / density),
+            centerY: Math.round(centerY / density),
+            bounds: {
+              left: Math.round(left / density),
+              top: Math.round(top / density),
+              right: Math.round(right / density),
+              bottom: Math.round(bottom / density),
+              width: Math.round(width / density),
+              height: Math.round(height / density)
+            },
+            density
+          };
+        }
+      } catch {
+        // Non-critical: omit cssPixels if density unavailable
+      }
+    }
+
+    return result;
   } catch (error) {
     return {
       success: false,

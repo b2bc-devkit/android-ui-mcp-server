@@ -54,6 +54,10 @@ export interface ClickByTextArgs {
 }
 
 export async function executeClickByText(args: ClickByTextArgs): Promise<object> {
+  if (!args.text) {
+    return { success: false, error: 'text parameter cannot be empty', errorCode: 'INVALID_ARGS' };
+  }
+
   const bridge = getUiAutomatorBridge();
   const adb = getAdbClient(args.serial);
 

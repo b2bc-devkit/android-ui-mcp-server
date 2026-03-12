@@ -85,7 +85,18 @@ export async function executeWaitForActivity(args: WaitForActivityArgs): Promise
   const startTime = Date.now();
 
   // Resolve activityName: prefer explicit activityName, fall back to activity alias
-  const activityName = args.activityName || args.activity;
+  const rawActivityName = args.activityName || args.activity;
+
+  // Normalize short format: "com.pkg/.SomeActivity" → "com.pkg/com.pkg.SomeActivity"
+  // When the component after "/" starts with ".", it is a relative class path that needs
+  // to be expanded with the package name prefix (same as `am start -n` resolves it).
+  let activityName = rawActivityName;
+  if (activityName && activityName.includes('/.')) {
+    const slashIdx = activityName.indexOf('/.');
+    const pkg = activityName.slice(0, slashIdx);
+    const relClass = activityName.slice(slashIdx + 1); // starts with '.'
+    activityName = `${pkg}/${pkg}${relClass}`;
+  }
 
   if (!activityName && !args.packageName) {
     return {

@@ -213,10 +213,11 @@ const CRASH_INDICATORS = [
 ];
 
 function parseLogLine(line: string): LogEntry | null {
-  // Standard logcat threadtime format: MM-DD HH:MM:SS.mmm[uuu] PID TID LEVEL TAG: MESSAGE
+  // Standard logcat threadtime format: [YYYY-]MM-DD HH:MM:SS.mmm[uuu] PID TID LEVEL TAG: MESSAGE
+  // Android 16 (API 36) adds the full year: YYYY-MM-DD HH:MM:SS.mmmmmm
   // \d{3,6} handles both milliseconds (3 digits) and microseconds (6 digits, Android 9+)
   // [VDIWEFAS] covers all known log levels including Silent introduced in newer Android
-  const match = line.match(/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6})\s+(\d+)\s+(\d+)\s+([VDIWEFAS])\s+([^:]+):\s*(.*)$/);
+  const match = line.match(/^((?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6})\s+(\d+)\s+(\d+)\s+([VDIWEFAS])\s+([^:]+):\s*(.*)$/);
   
   if (match) {
     return {

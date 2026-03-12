@@ -4,6 +4,7 @@
  */
 
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import { getAdbClient } from '../../adb/adbClient.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
 
 export const inputTextTool = {
@@ -44,8 +45,61 @@ export interface InputTextArgs {
   clearFirst?: boolean;
 }
 
+/**
+ * Type Unicode (non-ASCII) text by trying two clipboard-based strategies:
+ *   1. ADB Keyboard broadcast (`am broadcast -a ADB_INPUT_TEXT`) — works when ADB Keyboard APK
+ *      is installed on the device.
+ *   2. `cmd clipboard set-primary` + KEYCODE_PASTE (279) — works on Android 7+ without extra APK,
+ *      but replaces the current clipboard content.
+ */
+async function inputUnicode(
+  adb: ReturnType<typeof getAdbClient>,
+  text: string
+): Promise<object> {
+  // Escape single quotes for shell command
+  const shellEscape = (s: string) => s.replace(/'/g, "'\\''");
+
+  // Strategy 1: ADB Keyboard broadcast
+  const broadcastResult = await adb.shell(
+    `am broadcast -a ADB_INPUT_TEXT --es text '${shellEscape(text)}'`
+  );
+  // ADB Keyboard responds with "result=-1" when it successfully handled the intent
+  if (broadcastResult.success && broadcastResult.output?.includes('result=-1')) {
+    return {
+      success: true,
+      message: `Typed "${text}" via ADB Keyboard broadcast`,
+      method: 'adb-keyboard',
+      textLength: text.length
+    };
+  }
+
+  // Strategy 2: cmd clipboard set-primary + KEYCODE_PASTE (Android 7+)
+  const clipResult = await adb.shell(`cmd clipboard set-primary '${shellEscape(text)}'`);
+  if (clipResult.success) {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const pasteResult = await adb.shell('input keyevent 279');  // KEYCODE_PASTE
+    if (pasteResult.success) {
+      return {
+        success: true,
+        message: `Typed "${text}" via clipboard paste`,
+        method: 'clipboard-paste',
+        textLength: text.length
+      };
+    }
+  }
+
+  // Both strategies failed
+  return {
+    success: false,
+    error: 'Non-ASCII text input failed. Install "ADB Keyboard" APK for reliable Unicode input, or set the text via clipboard manually and use ui_pressKey with key "paste".',
+    errorCode: 'NON_ASCII_INPUT',
+    hint: 'ADB Keyboard: https://github.com/senzhk/ADBKeyBoard'
+  };
+}
+
 export async function executeInputText(args: InputTextArgs): Promise<object> {
   const bridge = getUiAutomatorBridge();
+  const adb = getAdbClient();
   
   try {
     if (!args.text) {
@@ -55,14 +109,28 @@ export async function executeInputText(args: InputTextArgs): Promise<object> {
       };
     }
 
-    // adb shell input text does not support non-ASCII characters and will throw a
-    // NullPointerException on Android 16+. Reject early with a clear error.
+    // Non-ASCII characters are not supported by `adb shell input text`.
+    // Try clipboard-based injection as a fallback:
+    //   1. ADB Keyboard broadcast (works if ADB Keyboard APK is installed)
+    //   2. `cmd clipboard set-primary` + KEYCODE_PASTE (Android 7+ without extra APK)
     if (/[^\x00-\x7F]/.test(args.text)) {
-      return {
-        success: false,
-        error: 'Non-ASCII characters (Unicode, emoji, CJK, etc.) are not supported by adb shell input. Use a clipboard-based paste approach or limit text to ASCII characters.',
-        errorCode: 'NON_ASCII_INPUT'
-      };
+      // If selector provided, focus the element first
+      if (args.selector) {
+        if (!isValidXPath(args.selector)) {
+          return {
+            success: false,
+            error: `Invalid XPath selector: ${args.selector}`,
+            hint: 'Use XPath syntax like: //node[@resource-id="com.example:id/input"]'
+          };
+        }
+        const clickResult = await bridge.click(args.selector);
+        if (!clickResult.success) {
+          return { success: false, error: `Failed to focus element: ${clickResult.error}`, selector: args.selector };
+        }
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+
+      return await inputUnicode(adb, args.text);
     }
     
     // If selector provided, click to focus first

@@ -13,7 +13,7 @@ function getAdbExecutable(): string {
 }
 
 export interface RecordedAction {
-  type: 'click' | 'tap' | 'swipe' | 'inputText' | 'pressKey' | 'wait';
+  type: 'click' | 'tap' | 'swipe' | 'scroll' | 'inputText' | 'pressKey' | 'key' | 'type' | 'wait';
   timestamp: number;
   params: Record<string, unknown>;
 }
@@ -479,14 +479,17 @@ export async function executePlayActions(args: PlayActionsArgs): Promise<object>
           break;
         }
         case 'swipe':
+        case 'scroll':
           toolName = 'ui_swipe';
           toolArgs = action.params || {};
           break;
         case 'inputText':
+        case 'type':
           toolName = 'ui_inputText';
           toolArgs = action.params || {};
           break;
         case 'pressKey':
+        case 'key':
           toolName = 'ui_pressKey';
           toolArgs = action.params || {};
           break;

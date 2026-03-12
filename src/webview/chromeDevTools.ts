@@ -527,7 +527,8 @@ export class ChromeDevToolsBridge {
         returnByValue: true
       });
       return result.result?.value ?? null;
-    } catch {
+    } catch (e) {
+      console.error('[CDP] evaluate error:', e);
       return null;
     }
   }

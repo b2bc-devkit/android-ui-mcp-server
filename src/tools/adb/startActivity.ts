@@ -160,7 +160,8 @@ export async function executeStartActivity(args: StartActivityArgs): Promise<obj
   try {
     const result = await adb.shell(parts.join(' '));
     const output = (result.output || '').trim();
-    const failed = /error|exception|does not exist|no activity/i.test(output);
+    // am start exits 0 even on error — detect failure from output text
+    const failed = /error|exception|does not exist|no activity|unable to find|not found|warning: activity not started/i.test(output);
 
     return {
       success: !failed,

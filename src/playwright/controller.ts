@@ -150,6 +150,10 @@ export class PlaywrightController {
       return;
     }
     await this.evaluate(PLAYWRIGHT_WEBVIEW_PAYLOAD);
+    const verified = await this.evaluate(checkScript);
+    if (verified !== true) {
+      throw new Error('Playwright payload injection failed: RPC not initialized after injection');
+    }
   }
 
   private async postRequest(id: number, method: string, params: Record<string, unknown>): Promise<void> {

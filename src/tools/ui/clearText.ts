@@ -173,6 +173,13 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
       // "input keyevent 67 67 67..." sends multiple events in one round trip.
       const delSequence = Array(charCount).fill(67).join(' ');
       await adb.shell(`input keyevent ${delSequence}`);
+    } else {
+      // UIAutomator could not read the text length (e.g. password fields, custom inputs).
+      // Fall back to CTRL+A (select all) + DEL which works regardless of text length.
+      // meta-state 0x1000 = META_CTRL_ON, keycode 29 = KEYCODE_A
+      await adb.shell('input keyevent --meta-state 4096 29');  // CTRL+A (select all)
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await adb.shell('input keyevent 67');  // KEYCODE_DEL
     }
 
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -182,19 +189,30 @@ export async function executeClearText(args: ClearTextArgs): Promise<object> {
     const remainingText = elemsAfter.length > 0 ? (elemsAfter[0].node.text ?? '') : '';
 
     if (remainingText !== '') {
-      return {
-        success: false,
-        error: `Clear failed: field still contains "${remainingText}"`,
-        remainingText,
-        hint: 'Try ui_clearText with webview: true if this is a WebView input, or use a different selector format.',
-        serial: args.serial
-      };
+      // Final fallback: select all via CTRL+A + delete, in case the counted approach missed chars
+      await adb.shell('input keyevent --meta-state 4096 29');  // CTRL+A
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await adb.shell('input keyevent 67');  // DEL
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      bridge.clearCache();
+      const elemsRetry = await bridge.findByXPath(targetXPath);
+      const retryText = elemsRetry.length > 0 ? (elemsRetry[0].node.text ?? '') : '';
+
+      if (retryText !== '') {
+        return {
+          success: false,
+          error: `Clear failed: field still contains "${retryText}"`,
+          remainingText: retryText,
+          hint: 'Try ui_clearText with webview: true if this is a WebView input, or use a different selector format.',
+          serial: args.serial
+        };
+      }
     }
 
     return {
       success: true,
       message: 'Text cleared from input field',
-      remainingText,
       serial: args.serial
     };
   } catch (error: unknown) {

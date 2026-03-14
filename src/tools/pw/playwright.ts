@@ -385,12 +385,39 @@ function shouldWrapInIIFE(expression: string): boolean {
   return false;
 }
 
+// Sentinel prefix for captured JS errors — NUL-free, unlikely to appear in real values
+const MCP_EVAL_ERROR_SENTINEL = '__MCP_EVAL_JS_ERR_7f3a9bc__:';
+
 export async function executePwEval(args: PwEvalArgs): Promise<object> {
   try {
-    const expression = shouldWrapInIIFE(args.expression)
-      ? `(function(){${args.expression}})()` 
+    const innerExpression = shouldWrapInIIFE(args.expression)
+      ? `(function(){${args.expression}})()`
       : args.expression;
+
+    // Wrap in try/catch so JS exceptions are returned as values instead of being lost
+    const expression = `(function(){try{return(${innerExpression});}catch(__e){return${JSON.stringify(MCP_EVAL_ERROR_SENTINEL)}+String(__e&&__e.message?__e.message:__e)+'\\n---STACK---\\n'+String(__e&&__e.stack?__e.stack.substring(0,600):'');}})()`;
     const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+
+    // Detect captured JS error sentinel
+    const rec = response as unknown as Record<string, unknown>;
+    const evalResult = rec?.result as Record<string, unknown> | undefined;
+    const evalValue = evalResult?.value;
+    if (typeof evalValue === 'string' && evalValue.startsWith(MCP_EVAL_ERROR_SENTINEL)) {
+      const body = evalValue.slice(MCP_EVAL_ERROR_SENTINEL.length);
+      const stackSep = '\n---STACK---\n';
+      const sepIdx = body.indexOf(stackSep);
+      const errorMsg = sepIdx >= 0 ? body.slice(0, sepIdx) : body;
+      const errorStack = sepIdx >= 0 ? body.slice(sepIdx + stackSep.length) : '';
+      return {
+        ...rec,
+        result: {
+          value: null,
+          resultType: 'error',
+          error: errorMsg,
+          ...(errorStack ? { stack: errorStack } : {})
+        }
+      };
+    }
     return response;
   } catch (error: unknown) {
     const baseResult = await buildPwFailureResult(error, args.packageName) as Record<string, unknown>;
@@ -418,6 +445,19 @@ export async function executePwEval(args: PwEvalArgs): Promise<object> {
           hint: 'Could not enumerate WebViews. Check ADB connectivity and ensure the app is running.'
         };
       }
+
+      if (error instanceof Error && /timeout/i.test(error.message)) {
+        try {
+          const pageInfo = await controller.request('evaluate', {
+            expression: `(() => ({ readyState: document.readyState, title: document.title || '', url: location.href || '' }))()`,
+            packageName: args.packageName
+          }, 5000);
+          const info = (pageInfo as unknown as Record<string, unknown>).result as Record<string, unknown> | undefined;
+          baseResult.domState = info?.value;
+        } catch {
+          baseResult.domState = { unavailable: true };
+        }
+      }
     }
 
     return baseResult;
@@ -430,24 +470,27 @@ export const pwGetTextTool = {
 
 By default returns el.innerText (plain text). With structured: true, returns el.innerHTML
 preserving DOM structure. Use maxLength to truncate long content (response includes
-truncated: true when truncation occurred).`,
+truncated: true when truncation occurred). Use startAfter to skip content before a
+given substring (useful for extracting a section from a long page).`,
   inputSchema: {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'Playwright-style selector' },
+      selector: { type: 'string', description: 'Playwright-style selector (default: body)' },
       structured: { type: 'boolean', description: 'When true, return innerHTML instead of innerText to preserve DOM structure (default: false)' },
       maxLength: { type: 'number', description: 'Maximum character length of returned text. If exceeded, the text is truncated and truncated: true is set in the response.' },
+      startAfter: { type: 'string', description: 'When set, the returned text starts from the first occurrence of this substring (exclusive). Useful for skipping headers and focusing on a section.' },
       timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000).' },
       packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
     },
-    required: ['selector']
+    required: []
   }
 };
 
 export interface PwGetTextArgs {
-  selector: string;
+  selector?: string;
   structured?: boolean;
   maxLength?: number;
+  startAfter?: string;
   timeoutMs?: number;
   packageName?: string;
 }
@@ -455,11 +498,25 @@ export interface PwGetTextArgs {
 export async function executePwGetText(args: PwGetTextArgs): Promise<object> {
   try {
     const response = await controller.request('getText', {
-      selector: args.selector,
+      selector: args.selector || 'body',
       structured: args.structured,
-      maxLength: args.maxLength,
+      maxLength: args.startAfter ? undefined : args.maxLength, // fetch full text when startAfter is set
       packageName: args.packageName
     }, args.timeoutMs);
+
+    // Post-process: apply startAfter and maxLength at Node.js level
+    if (args.startAfter) {
+      const rec = response as unknown as Record<string, unknown>;
+      const result = rec?.result as Record<string, unknown> | undefined;
+      if (result && typeof result.text === 'string') {
+        const idx = result.text.indexOf(args.startAfter);
+        let sliced = idx >= 0 ? result.text.slice(idx + args.startAfter.length) : result.text;
+        const truncated = args.maxLength && sliced.length > args.maxLength;
+        if (truncated) sliced = sliced.slice(0, args.maxLength);
+        return { ...rec, result: { ...result, text: sliced, truncated: !!truncated, startAfterApplied: idx >= 0 } };
+      }
+    }
+
     return response;
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);
@@ -694,43 +751,105 @@ export async function executePwWaitForReactUpdate(args: PwWaitForReactUpdateArgs
 
 export const pwReactClickTool = {
   name: 'pw_reactClick',
-  description: `Click a React component by resolving its fiber tree and invoking onClick from memoizedProps directly.
+  description: `Click a React component by resolving its fiber tree and invoking the handler from memoizedProps directly.
 
 Unlike pw_click, this tool ONLY uses the React fiber path — no DOM events are dispatched.
 This is the recommended approach for React 18+ apps where synthetic MouseEvent dispatch
 does not propagate through React's event delegation on the root container.
 
 The tool walks up the fiber tree from the matched DOM element to find the nearest
-onClick handler in memoizedProps and calls it with a synthetic event object.
+handler in memoizedProps and calls it with a synthetic event object.
 
-Returns fiberDepth (how many levels up the handler was found) and reactCommitOccurred
-(whether a React re-render happened after the click).`,
+Supports finding elements by CSS selector (selector) or by visible text content (textContent).
+Use eventType to trigger onClick (default), onContextMenu, or onMouseDown.
+Use maxFiberDepth to control how deep the fiber tree walk goes (default: 15).
+
+Returns success, foundAt (fiber depth), elementTag, and handlerName.`,
   inputSchema: {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'Playwright-style selector to find the target element' },
-      timeout: { type: 'number', description: 'Timeout in milliseconds to wait for element visibility (default: 30000)' },
+      selector: { type: 'string', description: 'CSS selector to find the target element. Either selector or textContent is required.' },
+      textContent: { type: 'string', description: 'Find the most specific element whose textContent contains this string. Preferred over selector for React components that lack stable CSS classes.' },
+      eventType: { type: 'string', enum: ['click', 'contextmenu', 'mousedown'], description: 'Which React event handler to invoke: onClick (default), onContextMenu, or onMouseDown.' },
+      maxFiberDepth: { type: 'number', description: 'How many levels up the React fiber tree to search for the handler (default: 15).' },
+      payload: { type: 'object', description: 'Additional synthetic event properties to merge (e.g. { clientX: 100, clientY: 200 }).' },
+      timeout: { type: 'number', description: 'Timeout in milliseconds to wait for element visibility when using selector (default: 30000)' },
       timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
       packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
     },
-    required: ['selector']
+    required: []
   }
 };
 
 export interface PwReactClickArgs {
-  selector: string;
+  selector?: string;
+  textContent?: string;
+  eventType?: 'click' | 'contextmenu' | 'mousedown';
+  maxFiberDepth?: number;
+  payload?: Record<string, unknown>;
   timeout?: number;
   timeoutMs?: number;
   packageName?: string;
 }
 
 export async function executePwReactClick(args: PwReactClickArgs): Promise<object> {
+  // Fast path: delegate to engine's built-in reactClick when only basic selector is used
+  if (args.selector && !args.textContent && !args.eventType && !args.maxFiberDepth && !args.payload) {
+    try {
+      const response = await controller.request('reactClick', {
+        selector: args.selector,
+        timeout: args.timeout,
+        packageName: args.packageName
+      }, args.timeoutMs);
+      return response;
+    } catch (error: unknown) {
+      return await buildPwFailureResult(error, args.packageName);
+    }
+  }
+
+  if (!args.selector && !args.textContent) {
+    return { success: false, error: 'Either selector or textContent is required' };
+  }
+
+  const maxDepth = args.maxFiberDepth ?? 15;
+  const eventType = args.eventType ?? 'click';
+  const handlerName = eventType === 'contextmenu' ? 'onContextMenu' : eventType === 'mousedown' ? 'onMouseDown' : 'onClick';
+  const extraPayloadJson = args.payload ? JSON.stringify(args.payload) : '{}';
+
+  const findElementJS = args.textContent
+    ? `(function(){var t=${JSON.stringify(args.textContent)};var els=Array.from(document.querySelectorAll('*'));var c=els.filter(function(e){return e.textContent&&e.textContent.trim().includes(t)&&e.textContent.trim().length<300;});c.sort(function(a,b){return a.textContent.length-b.textContent.length;});return c[0]||null;})()`
+    : `document.querySelector(${JSON.stringify(args.selector)})`;
+
+  const notFoundMsg = args.textContent
+    ? `'No element found with textContent containing: '+${JSON.stringify(args.textContent)}`
+    : `'No element found for selector: '+${JSON.stringify(args.selector)}`;
+
+  const expression = `(function(){
+  var maxDepth=${maxDepth};
+  var handlerName=${JSON.stringify(handlerName)};
+  var eventType=${JSON.stringify(eventType)};
+  var extraPayload=${extraPayloadJson};
+  var target=${findElementJS};
+  if(!target)return{success:false,error:${notFoundMsg}};
+  var fk=Object.keys(target).find(function(k){return k.startsWith('__reactFiber$');});
+  if(!fk)return{success:false,error:'Element found but no React fiber attached. Tag: '+target.tagName,elementTag:target.tagName};
+  var fiber=target[fk];
+  var depth=0;var cur=fiber;
+  while(cur&&depth<maxDepth){
+    var props=cur.memoizedProps;
+    if(props&&typeof props[handlerName]==='function'){
+      var rect=target.getBoundingClientRect();
+      var evt=Object.assign({type:eventType,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2,pageX:rect.left+rect.width/2,pageY:rect.top+rect.height/2,bubbles:true,cancelable:true,preventDefault:function(){},stopPropagation:function(){},nativeEvent:{}},extraPayload);
+      try{props[handlerName](evt);}catch(e){return{success:false,error:'Handler threw: '+String(e&&e.message||e),foundAt:depth,elementTag:target.tagName};}
+      return{success:true,foundAt:depth,elementTag:target.tagName,handlerName:handlerName,textSnippet:(target.textContent||'').trim().substring(0,60)};
+    }
+    cur=cur.return;depth++;
+  }
+  return{success:false,error:'No '+handlerName+' found in fiber tree (searched '+depth+' levels). Try increasing maxFiberDepth.',elementTag:target.tagName,fiberDepthSearched:depth};
+})()`;
+
   try {
-    const response = await controller.request('reactClick', {
-      selector: args.selector,
-      timeout: args.timeout,
-      packageName: args.packageName
-    }, args.timeoutMs);
+    const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
     return response;
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);
@@ -775,4 +894,444 @@ export async function executePwGetReactFiberKey(args: PwGetReactFiberKeyArgs): P
   } catch (error: unknown) {
     return await buildPwFailureResult(error, args.packageName);
   }
+}
+
+// --- pw_poll_eval ---
+
+export const pwPollEvalTool = {
+  name: 'pw_poll_eval',
+  description: 'Run pw_eval repeatedly until stop condition is met or maxIterations is reached.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      expression: { type: 'string', description: 'JavaScript expression executed in each iteration.' },
+      stopCondition: { type: 'string', description: 'JavaScript boolean expression evaluated with local variable `result` from current iteration.' },
+      maxIterations: { type: 'number', description: 'Maximum number of polling iterations.' },
+      intervalMs: { type: 'number', description: 'Delay between iterations in milliseconds.' },
+      returnAll: { type: 'boolean', description: 'When true, return all iteration results; otherwise only the last one.' },
+      timeoutMs: { type: 'number', description: 'Per-iteration RPC timeout for evaluate (default: 30000).' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+    },
+    required: ['expression', 'stopCondition', 'maxIterations', 'intervalMs']
+  }
+};
+
+export interface PwPollEvalArgs {
+  expression: string;
+  stopCondition: string;
+  maxIterations: number;
+  intervalMs: number;
+  returnAll?: boolean;
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+export async function executePwPollEval(args: PwPollEvalArgs): Promise<object> {
+  const results: string[] = [];
+  const maxIterations = Math.max(1, Math.floor(args.maxIterations));
+  const intervalMs = Math.max(0, Math.floor(args.intervalMs));
+  const perEvalTimeout = args.timeoutMs ?? 30000;
+
+  for (let i = 0; i < maxIterations; i++) {
+    try {
+      const wrappedExpr = shouldWrapInIIFE(args.expression)
+        ? `(function(){${args.expression}})()`
+        : args.expression;
+      const evalResponse = await controller.request(
+        'evaluate',
+        { expression: wrappedExpr, packageName: args.packageName },
+        perEvalTimeout
+      );
+
+      const evalRec = evalResponse as unknown as Record<string, unknown>;
+      const evalResult = evalRec.result as Record<string, unknown> | undefined;
+      const current = evalResult?.value;
+      const currentString = typeof current === 'string' ? current : JSON.stringify(current ?? null);
+      results.push(currentString);
+
+      const stopCheckExpr = `(function(){
+        var result = ${JSON.stringify(current)};
+        try {
+          return !!(${args.stopCondition});
+        } catch (e) {
+          return false;
+        }
+      })()`;
+
+      const stopResponse = await controller.request(
+        'evaluate',
+        { expression: stopCheckExpr, packageName: args.packageName },
+        perEvalTimeout
+      );
+      const stopRec = stopResponse as unknown as Record<string, unknown>;
+      const stopValue = (stopRec.result as Record<string, unknown> | undefined)?.value;
+      const stopped = stopValue === true;
+
+      if (stopped) {
+        return {
+          success: true,
+          results: args.returnAll ? results : results.slice(-1),
+          iterations: i + 1,
+          stopped: true
+        };
+      }
+
+      if (i < maxIterations - 1 && intervalMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
+    } catch (error: unknown) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'pw_poll_eval failed',
+        results: args.returnAll ? results : results.slice(-1),
+        iterations: i + 1,
+        stopped: false
+      };
+    }
+  }
+
+  return {
+    success: true,
+    results: args.returnAll ? results : results.slice(-1),
+    iterations: maxIterations,
+    stopped: false
+  };
+}
+
+// --- pw_wait_for_text_change ---
+
+export const pwWaitForTextChangeTool = {
+  name: 'pw_wait_for_text_change',
+  description: 'Wait until element text matches contains/notContains conditions.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      selector: { type: 'string', description: 'Target selector to observe text from (default: body).' },
+      containsText: { type: 'string', description: 'Wait until text includes this string.' },
+      notContainsText: { type: 'string', description: 'Wait until text no longer includes this string.' },
+      timeoutMs: { type: 'number', description: 'Maximum waiting time in milliseconds.' },
+      pollIntervalMs: { type: 'number', description: 'Polling interval in milliseconds (default: 3000).' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+    },
+    required: ['timeoutMs']
+  }
+};
+
+export interface PwWaitForTextChangeArgs {
+  selector?: string;
+  containsText?: string;
+  notContainsText?: string;
+  timeoutMs: number;
+  pollIntervalMs?: number;
+  packageName?: string;
+}
+
+export async function executePwWaitForTextChange(args: PwWaitForTextChangeArgs): Promise<object> {
+  const selector = args.selector || 'body';
+  const timeoutMs = Math.max(1, Math.floor(args.timeoutMs));
+  const pollIntervalMs = Math.max(100, Math.floor(args.pollIntervalMs ?? 3000));
+  const start = Date.now();
+  let currentText = '';
+
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const expr = `(function(){
+        var el = document.querySelector(${JSON.stringify(selector)});
+        return el ? (el.innerText || '') : '';
+      })()`;
+      const response = await controller.request('evaluate', { expression: expr, packageName: args.packageName }, Math.min(30000, timeoutMs));
+      const rec = response as unknown as Record<string, unknown>;
+      const val = (rec.result as Record<string, unknown> | undefined)?.value;
+      currentText = typeof val === 'string' ? val : String(val ?? '');
+
+      const containsOk = args.containsText ? currentText.includes(args.containsText) : true;
+      const notContainsOk = args.notContainsText ? !currentText.includes(args.notContainsText) : true;
+      if (containsOk && notContainsOk) {
+        return {
+          success: true,
+          matched: true,
+          elapsedMs: Date.now() - start,
+          currentText
+        };
+      }
+    } catch (error: unknown) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'pw_wait_for_text_change failed',
+        matched: false,
+        elapsedMs: Date.now() - start,
+        currentText
+      };
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+
+  return {
+    success: true,
+    matched: false,
+    elapsedMs: Date.now() - start,
+    currentText
+  };
+}
+
+// --- pw_react_set_input ---
+
+export const pwReactSetInputTool = {
+  name: 'pw_react_set_input',
+  description: 'Set value in React controlled input using native setter and dispatch input/change events.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      selector: { type: 'string', description: 'Input selector.' },
+      value: { type: 'string', description: 'Value to set.' },
+      events: { type: 'array', items: { type: 'string' }, description: 'Events to dispatch after set (default: input, change).' },
+      timeoutMs: { type: 'number', description: 'CDP RPC timeout (default: 30000).' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+    },
+    required: ['selector', 'value']
+  }
+};
+
+export interface PwReactSetInputArgs {
+  selector: string;
+  value: string;
+  events?: string[];
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+export async function executePwReactSetInput(args: PwReactSetInputArgs): Promise<object> {
+  const events = Array.isArray(args.events) && args.events.length > 0 ? args.events : ['input', 'change'];
+  const expression = `(function(){
+    var input = document.querySelector(${JSON.stringify(args.selector)});
+    if (!input) return { success:false, error:'Input not found for selector: ' + ${JSON.stringify(args.selector)} };
+    var proto = Object.getPrototypeOf(input);
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value') || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    if (!desc || typeof desc.set !== 'function') {
+      input.value = ${JSON.stringify(args.value)};
+    } else {
+      desc.set.call(input, ${JSON.stringify(args.value)});
+    }
+    ${JSON.stringify(events)}.forEach(function(ev){ input.dispatchEvent(new Event(ev, { bubbles:true })); });
+    return { success:true, finalValue: input.value };
+  })()`;
+
+  try {
+    const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+    return response;
+  } catch (error: unknown) {
+    return await buildPwFailureResult(error, args.packageName);
+  }
+}
+
+// --- pw_health_check ---
+
+export const pwHealthCheckTool = {
+  name: 'pw_health_check',
+  description: 'Check WebView and page responsiveness health.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' },
+      timeoutMs: { type: 'number', description: 'RPC timeout in milliseconds (default: 30000).' }
+    },
+    required: []
+  }
+};
+
+export interface PwHealthCheckArgs {
+  packageName?: string;
+  timeoutMs?: number;
+}
+
+export async function executePwHealthCheck(args: PwHealthCheckArgs): Promise<object> {
+  const startedAt = Date.now();
+  const expression = `(() => ({
+    pageLoaded: !!document && !!document.body,
+    hasReact: !!window.__REACT_DEVTOOLS_GLOBAL_HOOK__ || !!document.querySelector('[data-reactroot], #root'),
+    domReady: document.readyState === 'interactive' || document.readyState === 'complete',
+    title: document.title || '',
+    url: location.href || ''
+  }))()`;
+
+  try {
+    const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+    const rec = response as unknown as Record<string, unknown>;
+    const result = (rec.result as Record<string, unknown> | undefined)?.value as Record<string, unknown> | undefined;
+    return {
+      success: true,
+      pageLoaded: !!result?.pageLoaded,
+      hasReact: !!result?.hasReact,
+      domReady: !!result?.domReady,
+      lastResponseMs: Date.now() - startedAt,
+      title: result?.title,
+      url: result?.url
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      pageLoaded: false,
+      hasReact: false,
+      domReady: false,
+      lastResponseMs: Date.now() - startedAt,
+      error: error instanceof Error ? error.message : 'pw_health_check failed'
+    };
+  }
+}
+
+// --- pw_find_interactive ---
+
+export const pwFindInteractiveTool = {
+  name: 'pw_find_interactive',
+  description: 'Find interactive elements with optional React handler metadata.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      filter: { type: 'string', enum: ['buttons', 'inputs', 'links', 'context-menu-targets', 'all'], description: 'Filter interactive element type (default: all).' },
+      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000).' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+    },
+    required: []
+  }
+};
+
+export interface PwFindInteractiveArgs {
+  filter?: 'buttons' | 'inputs' | 'links' | 'context-menu-targets' | 'all';
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+export async function executePwFindInteractive(args: PwFindInteractiveArgs): Promise<object> {
+  const filter = args.filter || 'all';
+  const expression = `(function(){
+    function cssPath(el){
+      if (!(el instanceof Element)) return '';
+      var path=[]; while(el && el.nodeType===1 && path.length<5){
+        var sel=el.nodeName.toLowerCase();
+        if(el.id){ sel += '#' + el.id; path.unshift(sel); break; }
+        var cls=(el.className && typeof el.className==='string') ? el.className.trim().split(/\s+/).slice(0,2).join('.') : '';
+        if(cls) sel += '.' + cls;
+        path.unshift(sel); el = el.parentElement;
+      }
+      return path.join(' > ');
+    }
+    function getReactProps(el){
+      var k = Object.keys(el || {}).find(function(x){ return x.indexOf('__reactProps$')===0; });
+      return k ? el[k] : null;
+    }
+    var candidates = Array.from(document.querySelectorAll('button, input, textarea, select, a, [role="button"], [onclick], [tabindex]'));
+    var out = candidates.map(function(el){
+      var rect = el.getBoundingClientRect();
+      var rp = getReactProps(el) || {};
+      var handlerTypes = ['onClick','onContextMenu','onMouseDown','onChange','onInput'].filter(function(k){ return typeof rp[k]==='function'; });
+      return {
+        tag: el.tagName.toLowerCase(),
+        text: (el.textContent || '').trim().substring(0,120),
+        selector: cssPath(el),
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        hasReactHandler: handlerTypes.length > 0,
+        handlerTypes: handlerTypes
+      };
+    }).filter(function(item){
+      if (${JSON.stringify(filter)} === 'buttons') return item.tag === 'button';
+      if (${JSON.stringify(filter)} === 'inputs') return item.tag === 'input' || item.tag === 'textarea' || item.tag === 'select';
+      if (${JSON.stringify(filter)} === 'links') return item.tag === 'a';
+      if (${JSON.stringify(filter)} === 'context-menu-targets') return item.handlerTypes.indexOf('onContextMenu') >= 0;
+      return true;
+    });
+    return out.slice(0, 300);
+  })()`;
+
+  try {
+    const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+    return response;
+  } catch (error: unknown) {
+    return await buildPwFailureResult(error, args.packageName);
+  }
+}
+
+// --- pw_dump_react_tree (alias) ---
+
+export const pwDumpReactTreeTool = {
+  name: 'pw_dump_react_tree',
+  description: 'Alias for React tree dump with optional rootSelector/maxDepth/includeProps. Returns a readable tree summary.',
+  inputSchema: {
+    type: 'object' as const,
+    properties: {
+      rootSelector: { type: 'string', description: 'Optional root selector (currently informational; traversal starts from detected React roots).' },
+      maxDepth: { type: 'number', description: 'Maximum depth to traverse (default: 10).' },
+      includeProps: { type: 'array', items: { type: 'string' }, description: 'Optional list of props names to include in textual output.' },
+      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000).' },
+      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+    },
+    required: []
+  }
+};
+
+export interface PwDumpReactTreeArgs {
+  rootSelector?: string;
+  maxDepth?: number;
+  includeProps?: string[];
+  timeoutMs?: number;
+  packageName?: string;
+}
+
+function renderReactTreeText(roots: unknown, includeProps?: string[]): string {
+  const lines: string[] = [];
+  const wanted = Array.isArray(includeProps) ? includeProps : [];
+
+  const visit = (node: Record<string, unknown>, depth: number): void => {
+    const name = String(node.componentName || node.name || node.type || 'Unknown');
+    const id = node.id ? `#${String(node.id)}` : '';
+    let propsPart = '';
+    if (wanted.length > 0 && node.props && typeof node.props === 'object') {
+      const props = node.props as Record<string, unknown>;
+      const picked = wanted
+        .filter((k) => typeof props[k] !== 'undefined')
+        .map((k) => `${k}=${JSON.stringify(props[k])}`);
+      if (picked.length > 0) propsPart = ` { ${picked.join(', ')} }`;
+    }
+    lines.push(`${'  '.repeat(depth)}- ${name}${id}${propsPart}`);
+
+    const children = Array.isArray(node.children) ? node.children : [];
+    for (const child of children) {
+      if (child && typeof child === 'object') {
+        visit(child as Record<string, unknown>, depth + 1);
+      }
+    }
+  };
+
+  if (Array.isArray(roots)) {
+    for (const root of roots) {
+      if (root && typeof root === 'object') {
+        visit(root as Record<string, unknown>, 0);
+      }
+    }
+  }
+
+  return lines.join('\n');
+}
+
+export async function executePwDumpReactTree(args: PwDumpReactTreeArgs): Promise<object> {
+  const base = await executePwGetReactTree({
+    maxDepth: args.maxDepth,
+    timeoutMs: args.timeoutMs,
+    packageName: args.packageName
+  });
+
+  const rec = base as Record<string, unknown>;
+  const result = rec.result as Record<string, unknown> | undefined;
+  const roots = result?.roots;
+  const tree = renderReactTreeText(roots, args.includeProps);
+
+  return {
+    ...rec,
+    result: {
+      ...(result || {}),
+      tree,
+      rootSelector: args.rootSelector || '#root',
+      includeProps: args.includeProps || []
+    }
+  };
 }

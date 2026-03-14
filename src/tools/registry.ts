@@ -88,7 +88,25 @@ import {
   PwReactClickArgs,
   pwGetReactFiberKeyTool,
   executePwGetReactFiberKey,
-  PwGetReactFiberKeyArgs
+  PwGetReactFiberKeyArgs,
+  pwPollEvalTool,
+  executePwPollEval,
+  PwPollEvalArgs,
+  pwWaitForTextChangeTool,
+  executePwWaitForTextChange,
+  PwWaitForTextChangeArgs,
+  pwReactSetInputTool,
+  executePwReactSetInput,
+  PwReactSetInputArgs,
+  pwHealthCheckTool,
+  executePwHealthCheck,
+  PwHealthCheckArgs,
+  pwFindInteractiveTool,
+  executePwFindInteractive,
+  PwFindInteractiveArgs,
+  pwDumpReactTreeTool,
+  executePwDumpReactTree,
+  PwDumpReactTreeArgs
 } from './pw/playwright.js';
 import {
   pwScrollTool,
@@ -562,6 +580,30 @@ export const tools: RegisteredTool[] = [
   {
     definition: pwGetReactFiberKeyTool,
     execute: (args) => executePwGetReactFiberKey(args as unknown as PwGetReactFiberKeyArgs)
+  },
+  {
+    definition: pwPollEvalTool,
+    execute: (args) => executePwPollEval(args as unknown as PwPollEvalArgs)
+  },
+  {
+    definition: pwWaitForTextChangeTool,
+    execute: (args) => executePwWaitForTextChange(args as unknown as PwWaitForTextChangeArgs)
+  },
+  {
+    definition: pwReactSetInputTool,
+    execute: (args) => executePwReactSetInput(args as unknown as PwReactSetInputArgs)
+  },
+  {
+    definition: pwHealthCheckTool,
+    execute: (args) => executePwHealthCheck(args as unknown as PwHealthCheckArgs)
+  },
+  {
+    definition: pwFindInteractiveTool,
+    execute: (args) => executePwFindInteractive(args as unknown as PwFindInteractiveArgs)
+  },
+  {
+    definition: pwDumpReactTreeTool,
+    execute: (args) => executePwDumpReactTree(args as unknown as PwDumpReactTreeArgs)
   },
   // Playwright: JS scroll tools
   {

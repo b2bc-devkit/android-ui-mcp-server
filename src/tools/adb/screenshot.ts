@@ -9,7 +9,7 @@ import * as fs from 'fs';
 
 export const screenshotTool = {
   name: 'adb_screenshot',
-  description: 'Capture a screenshot of the connected Android device. Always returns base64-encoded PNG. Optionally crops to a region.',
+  description: 'Capture a screenshot of the connected Android device. Returns base64 image data (PNG by default, JPEG when quality is provided). Supports optional crop region and scaling.',
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -28,6 +28,14 @@ export const screenshotTool = {
         },
         required: ['x', 'y', 'width', 'height']
       },
+      quality: {
+        type: 'number',
+        description: 'JPEG quality 1-100. When provided, response is encoded as JPEG with this quality.'
+      },
+      scale: {
+        type: 'number',
+        description: 'Optional output scale factor. Example: 0.5 produces half-size image.'
+      },
       serial: {
         type: 'string',
         description: 'Optional device serial to target when multiple Android devices are connected'
@@ -40,6 +48,8 @@ export const screenshotTool = {
 export interface ScreenshotArgs {
   outputPath?: string;
   region?: { x: number; y: number; width: number; height: number };
+  quality?: number;
+  scale?: number;
   serial?: string;
 }
 
@@ -57,6 +67,7 @@ export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
     }
 
     let imageBuffer: Buffer = fs.readFileSync(result.path);
+    let processor = sharp(imageBuffer);
 
     if (args.region) {
       const { x, y, width, height } = args.region;
@@ -68,10 +79,35 @@ export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
         return { success: false, error: 'region x and y must be non-negative', errorCode: 'INVALID_ARGS' };
       }
 
-      imageBuffer = await sharp(imageBuffer)
-        .extract({ left: Math.round(x), top: Math.round(y), width: Math.round(width), height: Math.round(height) })
-        .png()
-        .toBuffer();
+      processor = processor.extract({ left: Math.round(x), top: Math.round(y), width: Math.round(width), height: Math.round(height) });
+    }
+
+    if (typeof args.scale === 'number') {
+      if (!Number.isFinite(args.scale) || args.scale <= 0) {
+        return { success: false, error: 'scale must be a positive number', errorCode: 'INVALID_ARGS' };
+      }
+
+      if (args.scale !== 1) {
+        const metadata = await processor.metadata();
+        const currentWidth = metadata.width || 0;
+        const currentHeight = metadata.height || 0;
+        if (currentWidth > 0 && currentHeight > 0) {
+          const width = Math.max(1, Math.round(currentWidth * args.scale));
+          const height = Math.max(1, Math.round(currentHeight * args.scale));
+          processor = processor.resize(width, height);
+        }
+      }
+    }
+
+    let mimeType = 'image/png';
+    if (typeof args.quality === 'number') {
+      if (!Number.isFinite(args.quality) || args.quality < 1 || args.quality > 100) {
+        return { success: false, error: 'quality must be in range 1..100', errorCode: 'INVALID_ARGS' };
+      }
+      mimeType = 'image/jpeg';
+      imageBuffer = await processor.jpeg({ quality: Math.round(args.quality) }).toBuffer();
+    } else {
+      imageBuffer = await processor.png().toBuffer();
     }
 
     const response: Record<string, unknown> = {
@@ -79,9 +115,11 @@ export async function executeScreenshot(args: ScreenshotArgs): Promise<object> {
       message: args.region ? 'Screenshot captured (cropped region)' : 'Screenshot captured',
       path: result.path,
       base64: imageBuffer.toString('base64'),
-      mimeType: 'image/png',
+      mimeType,
       serial: args.serial,
-      coordinateSystem: 'device-pixels'
+      coordinateSystem: 'device-pixels',
+      ...(typeof args.scale === 'number' ? { scale: args.scale } : {}),
+      ...(typeof args.quality === 'number' ? { quality: Math.round(args.quality) } : {})
     };
 
     // Query display density for coordinate-system documentation

@@ -45,6 +45,7 @@ export class PlaywrightController {
   private static instance: PlaywrightController | null = null;
   private lastId = 0;
   private requestQueue: Promise<void> = Promise.resolve();
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
   private static readonly REQUEST_QUEUE_TIMEOUT_MS = Number.isFinite(Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
     ? Math.max(1000, Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
@@ -53,8 +54,23 @@ export class PlaywrightController {
   static getInstance(): PlaywrightController {
     if (!PlaywrightController.instance) {
       PlaywrightController.instance = new PlaywrightController();
+      PlaywrightController.instance.startHeartbeat();
     }
     return PlaywrightController.instance;
+  }
+
+  private startHeartbeat(): void {
+    if (this.heartbeatTimer) return;
+
+    this.heartbeatTimer = setInterval(async () => {
+      try {
+        const bridge = getChromeDevToolsBridge();
+        if (!bridge.isConnected()) return;
+        await this.evaluate('1+1');
+      } catch {
+        // Keepalive is best-effort; ignore transient heartbeat errors.
+      }
+    }, 60_000);
   }
 
   private async ensureConnected(preferredPackageName?: string, forceReconnect = false): Promise<void> {
@@ -147,9 +163,55 @@ export class PlaywrightController {
     const checkScript = `(() => Boolean(window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}'))()`;
     const injected = await this.evaluate(checkScript);
     if (injected === true) {
+      await this.evaluate(`(() => {
+        if (!window.__mcp_getReactProps) {
+          window.__mcp_getReactProps = function(el) {
+            try {
+              const k = Object.keys(el || {}).find((key) => key.startsWith('__reactProps$'));
+              return k ? el[k] : null;
+            } catch {
+              return null;
+            }
+          };
+        }
+        if (!window.__mcp_getReactFiber) {
+          window.__mcp_getReactFiber = function(el) {
+            try {
+              const k = Object.keys(el || {}).find((key) => key.startsWith('__reactFiber$'));
+              return k ? el[k] : null;
+            } catch {
+              return null;
+            }
+          };
+        }
+        return true;
+      })()`);
       return;
     }
     await this.evaluate(PLAYWRIGHT_WEBVIEW_PAYLOAD);
+    await this.evaluate(`(() => {
+      if (!window.__mcp_getReactProps) {
+        window.__mcp_getReactProps = function(el) {
+          try {
+            const k = Object.keys(el || {}).find((key) => key.startsWith('__reactProps$'));
+            return k ? el[k] : null;
+          } catch {
+            return null;
+          }
+        };
+      }
+      if (!window.__mcp_getReactFiber) {
+        window.__mcp_getReactFiber = function(el) {
+          try {
+            const k = Object.keys(el || {}).find((key) => key.startsWith('__reactFiber$'));
+            return k ? el[k] : null;
+          } catch {
+            return null;
+          }
+        };
+      }
+      return true;
+    })()`);
     const verified = await this.evaluate(checkScript);
     if (verified !== true) {
       throw new Error('Playwright payload injection failed: RPC not initialized after injection');
@@ -227,6 +289,8 @@ export class PlaywrightController {
   async request(method: string, params: Record<string, unknown>, timeoutMs = 30000): Promise<PlaywrightRpcResponse> {
     return this.runSerialized(async () => {
       const preferredPackageName = typeof params.packageName === 'string' ? params.packageName : undefined;
+      const bridge = getChromeDevToolsBridge();
+      let preReconnectPageInfo: { url: string | null; title: string | null; cspBlocking: boolean } | null = null;
       try {
         await this.ensureInjected(preferredPackageName);
       } catch (firstErr: unknown) {
@@ -236,9 +300,36 @@ export class PlaywrightController {
         const isTransient = /timeout|WebSocket|closed|not connected|RPC not initialized/i.test(msg);
         if (!isTransient) throw firstErr;
 
+        try {
+          if (bridge.isConnected()) {
+            preReconnectPageInfo = await bridge.getPageInfo();
+          }
+        } catch {
+          preReconnectPageInfo = null;
+        }
+
         console.error(`[WARN][PW-QUEUE] WebView session lost (${msg}), attempting auto-reconnect...`);
         await this.ensureConnected(preferredPackageName, true);
         await this.ensureInjected(preferredPackageName);
+
+        try {
+          const postReconnectPageInfo = await bridge.getPageInfo();
+          if (
+            preReconnectPageInfo
+            && (preReconnectPageInfo.url || preReconnectPageInfo.title)
+            && (postReconnectPageInfo.url || postReconnectPageInfo.title)
+            && (
+              preReconnectPageInfo.url !== postReconnectPageInfo.url
+              || preReconnectPageInfo.title !== postReconnectPageInfo.title
+            )
+          ) {
+            throw new Error(
+              `WebView reconnected but page changed (before: ${preReconnectPageInfo.title || '<no-title>'} ${preReconnectPageInfo.url || '<no-url>'}, after: ${postReconnectPageInfo.title || '<no-title>'} ${postReconnectPageInfo.url || '<no-url>'}).`
+            );
+          }
+        } catch (validationErr: unknown) {
+          throw validationErr;
+        }
       }
       const id = ++this.lastId;
       await this.postRequest(id, method, params);

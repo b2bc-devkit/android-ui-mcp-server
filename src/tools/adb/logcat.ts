@@ -24,9 +24,21 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
         description: 'Number of recent log lines to retrieve (default: 100)',
         default: 100
       },
+      maxLines: {
+        type: 'number',
+        description: 'Alias for lines: maximum number of recent log lines to retrieve'
+      },
       filter: {
         type: 'string',
         description: 'Logcat filter spec (e.g., "*:E" for errors only)'
+      },
+      sinceMs: {
+        type: 'number',
+        description: 'Only include logs newer than now - sinceMs (best-effort, based on logcat timestamp prefix).'
+      },
+      grep: {
+        type: 'string',
+        description: 'Additional substring filter applied after fetching logcat output.'
       },
       packageName: {
         type: 'string',
@@ -53,11 +65,50 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
 
 export interface LogcatArgs {
   lines?: number;
+  maxLines?: number;
   filter?: string;
+  sinceMs?: number;
+  grep?: string;
   packageName?: string;
   strict?: boolean;
   clear?: boolean;
   serial?: string;
+}
+
+function applyPostFilters(rawOutput: string | undefined, args: LogcatArgs): { lines: string[]; dropped: number } {
+  const sourceLines = String(rawOutput || '').split('\n').filter((line) => line.length > 0);
+  let filtered = sourceLines;
+
+  if (args.grep) {
+    const needle = args.grep.toLowerCase();
+    filtered = filtered.filter((line) => line.toLowerCase().includes(needle));
+  }
+
+  if (typeof args.sinceMs === 'number' && Number.isFinite(args.sinceMs) && args.sinceMs > 0) {
+    const threshold = Date.now() - args.sinceMs;
+    // logcat -v time: "MM-DD HH:MM:SS.mmm ..."
+    const now = new Date();
+    filtered = filtered.filter((line) => {
+      const m = line.match(/^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\.(\d{3})/);
+      if (!m) return true; // keep unknown format lines
+      const month = Number(m[1]) - 1;
+      const day = Number(m[2]);
+      const hh = Number(m[3]);
+      const mm = Number(m[4]);
+      const ss = Number(m[5]);
+      const ms = Number(m[6]);
+      const ts = new Date(now.getFullYear(), month, day, hh, mm, ss, ms).getTime();
+      return ts >= threshold;
+    });
+  }
+
+  const requestedMax = args.maxLines ?? args.lines;
+  if (typeof requestedMax === 'number' && requestedMax > 0 && filtered.length > requestedMax) {
+    const dropped = filtered.length - requestedMax;
+    return { lines: filtered.slice(-requestedMax), dropped };
+  }
+
+  return { lines: filtered, dropped: sourceLines.length - filtered.length };
 }
 
 export async function executeLogcat(args: LogcatArgs): Promise<object> {
@@ -72,7 +123,7 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
       };
     }
 
-    const lineLimit = args.lines ?? 100;
+    const lineLimit = args.maxLines ?? args.lines ?? 100;
 
     // Validate and normalise the filter string.
     // Valid logcat filter tokens are:  TAG:LEVEL  or  *:LEVEL
@@ -110,11 +161,14 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
       const pid = pidResult.output.trim().split(/\s+/)[0];
       const filterPart = buildFilter(args.filter);
       const result = await adb.shell(`logcat -d -t ${lineLimit} --pid=${pid}${filterPart}`);
+      const post = applyPostFilters(result.output, args);
       return {
         success: result.success,
-        output: result.output,
+        output: post.lines.join('\n'),
+        lines: post.lines,
+        dropped: post.dropped,
         error: result.error,
-        lineCount: result.output?.split('\n').length || 0,
+        lineCount: post.lines.length,
         packageName: args.packageName,
         pid,
         serial: args.serial,
@@ -126,12 +180,15 @@ export async function executeLogcat(args: LogcatArgs): Promise<object> {
       lines: lineLimit,
       filter: args.filter ? (args.filter.includes('*:') ? args.filter : `${args.filter} *:S`) : undefined,
     });
+    const post = applyPostFilters(result.output, args);
     
     return {
       success: result.success,
-      output: result.output,
+      output: post.lines.join('\n'),
+      lines: post.lines,
+      dropped: post.dropped,
       error: result.error,
-      lineCount: result.output?.split('\n').length || 0,
+      lineCount: post.lines.length,
       serial: args.serial,
       ...(filterHint ? { filterHint } : {})
     };

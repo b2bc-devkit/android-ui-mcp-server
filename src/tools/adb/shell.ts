@@ -22,6 +22,14 @@ Common commands:
         type: 'string',
         description: 'The shell command to execute'
       },
+      runAs: {
+        type: 'string',
+        description: 'Optional package name to execute command via `run-as <package>` context'
+      },
+      timeoutMs: {
+        type: 'number',
+        description: 'Optional timeout hint in milliseconds (best-effort, may not be supported by all shell commands)'
+      },
       serial: {
         type: 'string',
         description: 'Optional device serial to target when multiple Android devices are connected'
@@ -33,6 +41,8 @@ Common commands:
 
 export interface ShellArgs {
   command: string;
+  runAs?: string;
+  timeoutMs?: number;
   serial?: string;
 }
 
@@ -85,11 +95,15 @@ export async function executeShell(args: ShellArgs): Promise<object> {
       };
     }
 
-    const emuMatch = trimmedCommand.match(/^emu\s+(.+)$/i);
+    const commandToRun = args.runAs
+      ? `run-as ${args.runAs} sh -c ${JSON.stringify(trimmedCommand)}`
+      : trimmedCommand;
+
+    const emuMatch = commandToRun.match(/^emu\s+(.+)$/i);
 
     const result = emuMatch
       ? await adb.hostAdb(['emu', ...emuMatch[1].trim().split(/\s+/).filter(Boolean)], { requireDevice: true })
-      : await adb.shell(trimmedCommand);
+      : await adb.shell(commandToRun);
     
     return {
       success: result.success,
@@ -98,7 +112,9 @@ export async function executeShell(args: ShellArgs): Promise<object> {
         ? (result.error ? { warning: result.error } : {})
         : { error: result.error }),
       serial: args.serial,
-      normalizedCommand: trimmedCommand
+      normalizedCommand: trimmedCommand,
+      ...(args.runAs ? { runAs: args.runAs } : {}),
+      ...(typeof args.timeoutMs === 'number' ? { timeoutMsRequested: args.timeoutMs } : {})
     };
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -12,6 +12,7 @@ import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
+import os from 'node:os';
 import { Server as SocketIOServer } from 'socket.io';
 import QRCode from 'qrcode';
 import {
@@ -389,6 +390,27 @@ function extractPort(ipWithPort: string): number | null {
   return parsed;
 }
 
+function describeLocalIpv4Ranges(limit = 4): string {
+  try {
+    const nets = os.networkInterfaces();
+    const ranges = new Set<string>();
+
+    for (const iface of Object.values(nets)) {
+      for (const entry of iface || []) {
+        if (!entry || entry.family !== 'IPv4' || entry.internal) continue;
+        const parts = entry.address.split('.');
+        if (parts.length !== 4) continue;
+        ranges.add(`${parts[0]}.${parts[1]}.${parts[2]}.x`);
+      }
+    }
+
+    const preview = Array.from(ranges).slice(0, limit);
+    return preview.length > 0 ? preview.join(', ') : 'nieznane';
+  } catch {
+    return 'nieznane';
+  }
+}
+
 function parseKnownConnectPorts(): number[] {
   const raw = process.env.ADB_WIFI_KNOWN_CONNECT_PORTS
     ?? '5555,37099,37173,37265,37331,37489,37557';
@@ -569,6 +591,10 @@ async function discoverPairingEndpointWithRetry(
       } else if (consecutiveEmptyPolls > 0 && consecutiveEmptyPolls % 20 === 0) {
         options.onPollLog?.(
           `mDNS WARN: ${consecutiveEmptyPolls} consecutive empty polls. Sprawdź firewall/sieć lub użyj metody ręcznej.`
+        );
+        const localRanges = describeLocalIpv4Ranges();
+        options.onPollLog?.(
+          `mDNS DIAG: Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera (lub sieć gościnna/AP isolation). Host widzi lokalne zakresy: ${localRanges}. Upewnij się, że telefon jest w tym samym segmencie LAN.`
         );
       }
     } else {
@@ -1642,8 +1668,20 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               effectiveMethod = 'manual';
               updateSetupStatus('pairing', 'info', 'Przełączono z QR na ręczne parowanie. Czekam na IP/PORT/KOD.');
             } else if (pairingResult.status === 'timeout') {
-              updateSetupStatus('error', 'warn', 'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.');
-              return;
+              const connected = await adbClient.getConnectedDevice();
+              const connectedWifiSerial = connected?.serial && connected.serial.includes(':') ? connected.serial : undefined;
+
+              if (connectedWifiSerial) {
+                pairingAddress = connectedWifiSerial;
+                suggestedConnectAddress = connectedWifiSerial;
+                showConnectStep = false;
+                highlightConnectManual = false;
+                pushDiagnostic('warn', `[repairing] QR mDNS timeout, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`);
+                updateSetupStatus('pairing', 'warn', `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`);
+              } else {
+                updateSetupStatus('error', 'warn', 'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.');
+                return;
+              }
             } else {
               pairingAddress = pairingResult.endpoint;
               pairingCode = cycleQrPayload.password;
@@ -1684,30 +1722,36 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
-          updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla ${extractHost(pairingAddress)}...`);
+          if (!suggestedConnectAddress) {
+            updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla ${extractHost(pairingAddress)}...`);
 
-          const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
-            discoveryTimeoutMs: 15000,
-            discoveryPollIntervalMs: 1000,
-            onMdnsFallback: (s) => {
-              pushDiagnostic('warn', '[repairing] mDNS connect endpoint missing. Fallback: port scan.');
-              pushDiagnostic('warn', s);
-            },
-            onMdnsValidationFail: (endpoint, error) => {
-              pushDiagnostic('warn', `[repairing] mDNS endpoint ${endpoint} rejected (${error}). Fallback: port scan.`);
+            const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
+              discoveryTimeoutMs: 15000,
+              discoveryPollIntervalMs: 1000,
+              onMdnsFallback: (s) => {
+                pushDiagnostic('warn', '[repairing] mDNS connect endpoint missing. Fallback: port scan.');
+                pushDiagnostic('warn', s);
+              },
+              onMdnsValidationFail: (endpoint, error) => {
+                pushDiagnostic('warn', `[repairing] mDNS endpoint ${endpoint} rejected (${error}). Fallback: port scan.`);
+              }
+            });
+
+            if (isCancelled()) return;
+
+            suggestedConnectAddress = connectResolution.endpoint || undefined;
+            showConnectStep = !suggestedConnectAddress;
+            highlightConnectManual = showConnectStep;
+
+            if (suggestedConnectAddress) {
+              pushDiagnostic('info', `[repairing] Connect endpoint: ${suggestedConnectAddress} (source=${connectResolution.source})`);
+            } else {
+              pushDiagnostic('warn', '[repairing] Could not auto-discover connect endpoint. Manual step required.');
             }
-          });
-
-          if (isCancelled()) return;
-
-          suggestedConnectAddress = connectResolution.endpoint || undefined;
-          showConnectStep = !suggestedConnectAddress;
-          highlightConnectManual = showConnectStep;
-
-          if (suggestedConnectAddress) {
-            pushDiagnostic('info', `[repairing] Connect endpoint: ${suggestedConnectAddress} (source=${connectResolution.source})`);
           } else {
-            pushDiagnostic('warn', '[repairing] Could not auto-discover connect endpoint. Manual step required.');
+            showConnectStep = false;
+            highlightConnectManual = false;
+            pushDiagnostic('info', `[repairing] Reusing already-connected WiFi endpoint: ${suggestedConnectAddress}`);
           }
 
           updateSetupStatus(
@@ -3379,16 +3423,28 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         effectivePairingMethod = 'manual';
         updateSetupStatus('pairing', 'info', 'Przełączono z QR na ręczne parowanie podczas skanowania mDNS. Czekam na IP/PORT/KOD.');
       } else if (pairingDiscoveryResult.status === 'timeout') {
-        const mdnsSnapshot = await adbClient.listMdnsServices();
-        const pairingServices = mdnsSnapshot
-          .filter((service) => service.type === '_adb-tls-pairing._tcp')
-          .map((service) => `${service.name} -> ${service.endpoint}`)
-          .slice(0, 8);
-        pushDiagnostic('warn', `QR pairing endpoint not found. mDNS pairing services snapshot (${pairingServices.length}/${mdnsSnapshot.length} total services): ${pairingServices.length > 0 ? pairingServices.join(' | ') : 'none'}`);
-        updateSetupStatus('error', 'warn', 'Nie wykryto endpointu parowania QR w czasie oczekiwania.');
-        socketServer?.close();
-        setupServer.close();
-        return null;
+        const connected = await adbClient.getConnectedDevice();
+        const connectedWifiSerial = connected?.serial && connected.serial.includes(':') ? connected.serial : undefined;
+
+        if (connectedWifiSerial) {
+          pairingAddress = connectedWifiSerial;
+          suggestedConnectAddress = connectedWifiSerial;
+          showConnectStep = false;
+          highlightConnectManual = false;
+          pushDiagnostic('warn', `QR pairing endpoint not found, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`);
+          updateSetupStatus('pairing', 'warn', `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`);
+        } else {
+          const mdnsSnapshot = await adbClient.listMdnsServices();
+          const pairingServices = mdnsSnapshot
+            .filter((service) => service.type === '_adb-tls-pairing._tcp')
+            .map((service) => `${service.name} -> ${service.endpoint}`)
+            .slice(0, 8);
+          pushDiagnostic('warn', `QR pairing endpoint not found. mDNS pairing services snapshot (${pairingServices.length}/${mdnsSnapshot.length} total services): ${pairingServices.length > 0 ? pairingServices.join(' | ') : 'none'}`);
+          updateSetupStatus('error', 'warn', 'Nie wykryto endpointu parowania QR w czasie oczekiwania.');
+          socketServer?.close();
+          setupServer.close();
+          return null;
+        }
       } else {
         const pairingEndpoint = pairingDiscoveryResult.endpoint;
         pairingAddress = pairingEndpoint;
@@ -3440,31 +3496,36 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     }
 
     if (pairingAddress) {
-      const host = extractHost(pairingAddress);
-      updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla hosta ${host} (retry do 15s)...`);
-      const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
-        discoveryTimeoutMs: 15000,
-        discoveryPollIntervalMs: 1000,
-        onMdnsFallback: (snapshot) => {
-          pushDiagnostic('warn', 'mDNS nie zwrócił endpointu connect w limicie czasu. Uruchamiam fallback: skan znanych portów ADB WiFi.');
-          pushDiagnostic('warn', snapshot);
-        },
-        onMdnsValidationFail: (endpoint, error) => {
-          pushDiagnostic('warn', `mDNS zwróciło endpoint ${endpoint} ale połączenie odrzucone (${error}). Uruchamiam fallback: skan znanych portów ADB WiFi.`);
+      if (!suggestedConnectAddress) {
+        const host = extractHost(pairingAddress);
+        updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla hosta ${host} (retry do 15s)...`);
+        const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
+          discoveryTimeoutMs: 15000,
+          discoveryPollIntervalMs: 1000,
+          onMdnsFallback: (snapshot) => {
+            pushDiagnostic('warn', 'mDNS nie zwrócił endpointu connect w limicie czasu. Uruchamiam fallback: skan znanych portów ADB WiFi.');
+            pushDiagnostic('warn', snapshot);
+          },
+          onMdnsValidationFail: (endpoint, error) => {
+            pushDiagnostic('warn', `mDNS zwróciło endpoint ${endpoint} ale połączenie odrzucone (${error}). Uruchamiam fallback: skan znanych portów ADB WiFi.`);
+          }
+        });
+        suggestedConnectAddress = connectResolution.endpoint || undefined;
+        if (suggestedConnectAddress) {
+          showConnectStep = false;
+          pushDiagnostic(
+            'info',
+            connectResolution.source === 'known-port-scan'
+              ? `Connect endpoint resolved by known-port scan: ${suggestedConnectAddress}`
+              : `Suggested connect endpoint: ${suggestedConnectAddress}`
+          );
+        } else {
+          showConnectStep = true;
+          pushDiagnostic('warn', 'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.');
         }
-      });
-      suggestedConnectAddress = connectResolution.endpoint || undefined;
-      if (suggestedConnectAddress) {
-        showConnectStep = false;
-        pushDiagnostic(
-          'info',
-          connectResolution.source === 'known-port-scan'
-            ? `Connect endpoint resolved by known-port scan: ${suggestedConnectAddress}`
-            : `Suggested connect endpoint: ${suggestedConnectAddress}`
-        );
       } else {
-        showConnectStep = true;
-        pushDiagnostic('warn', 'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.');
+        showConnectStep = false;
+        pushDiagnostic('info', `Using already-connected WiFi endpoint: ${suggestedConnectAddress}`);
       }
     } else {
       showConnectStep = true;

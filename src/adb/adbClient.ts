@@ -38,6 +38,39 @@ export interface WifiQrPairingPayload {
   qrPayload: string;
 }
 
+function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
+  const lines = String(output || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const services: MdnsService[] = [];
+
+  for (const line of lines) {
+    // Typical formats observed across adb versions:
+    // 1) "<name> <type> <endpoint>"
+    // 2) "<name>\t<type>\t<endpoint>"
+    // where type is like _adb-tls-pairing._tcp or _adb-tls-connect._tcp
+    const match = line.match(/^(\S+)\s+(_adb-tls-(?:pairing|connect)\._tcp\.?)(?:\s+|\t+)(\S+)$/i);
+    if (!match) {
+      continue;
+    }
+
+    const name = match[1];
+    const type = match[2].replace(/\.$/, '');
+    const endpoint = match[3].replace(/\.$/, '');
+    services.push({ name, type, endpoint });
+  }
+
+  const seen = new Set<string>();
+  return services.filter((service) => {
+    const key = `${service.name}|${service.type}|${service.endpoint}`.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 type DeviceSelector = { serial: string };
 
 function getServerHost(): string {
@@ -885,13 +918,52 @@ export class AdbClient {
 
     try {
       const services = await this.getServerClient().mDns.getServices();
-      return services.map((service) => ({
+      const mapped = services.map((service) => ({
         name: service.name,
         type: service.service,
         endpoint: service.address
       }));
+
+      if (mapped.length > 0) {
+        return mapped;
+      }
+
+      // Fallback: some adb/server setups return empty via API while CLI still reports services.
+      // This avoids endless "mDNS poll #N total=0" loops in QR pairing wizard.
+      try {
+        const cli = await execa(this.getAdbExecutable(), ['mdns', 'services'], {
+          timeout: 5000,
+          reject: false,
+          env: process.env
+        });
+        const parsed = parseMdnsServicesFromCliOutput(`${cli.stdout || ''}\n${cli.stderr || ''}`);
+        if (parsed.length > 0) {
+          console.error(`[INFO][ADB][mdns] fallback CLI returned ${parsed.length} service(s)`);
+          return parsed;
+        }
+      } catch (fallbackError: unknown) {
+        console.error(`[WARN][ADB][mdns] fallback CLI failed: ${toErrorMessage(fallbackError, 'unknown error')}`);
+      }
+
+      return mapped;
     } catch (error: unknown) {
       console.error(`[WARN][ADB][mdns] mDns.getServices() failed: ${toErrorMessage(error, 'unknown error')}`);
+
+      try {
+        const cli = await execa(this.getAdbExecutable(), ['mdns', 'services'], {
+          timeout: 5000,
+          reject: false,
+          env: process.env
+        });
+        const parsed = parseMdnsServicesFromCliOutput(`${cli.stdout || ''}\n${cli.stderr || ''}`);
+        if (parsed.length > 0) {
+          console.error(`[INFO][ADB][mdns] fallback CLI returned ${parsed.length} service(s) after API failure`);
+          return parsed;
+        }
+      } catch (fallbackError: unknown) {
+        console.error(`[WARN][ADB][mdns] fallback CLI after API failure failed: ${toErrorMessage(fallbackError, 'unknown error')}`);
+      }
+
       return [];
     }
   }

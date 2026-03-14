@@ -386,6 +386,7 @@ export function App() {
       logUsbAttemptWaitForDeviceFailed: 'Próba USB #{attempt}: USB wait-for-device failed: {error}. Kliknij Connect ponownie.',
       logUsbAttemptNoDevice: 'Próba USB #{attempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.',
       logUsbReady: 'Połączenie USB gotowe: {device}.',
+      logMdnsSubnetHint: 'Najczęstsza przyczyna: telefon i komputer są w innej podsieci WiFi (lub włączona jest izolacja klientów/AP isolation). Lokalne zakresy hosta: {ranges}. Upewnij się, że telefon jest w tym samym segmencie LAN.',
       lastPollNever: 'nigdy',
       secAgo: 's temu'
     },
@@ -520,7 +521,8 @@ export function App() {
       logUsbAttemptUsbFailed: 'USB attempt #{attempt}: ADB usb failed: {error}. Click Connect again.',
       logUsbAttemptWaitForDeviceFailed: 'USB attempt #{attempt}: USB wait-for-device failed: {error}. Click Connect again.',
       logUsbAttemptNoDevice: 'USB attempt #{attempt}: ADB did not detect an active USB device after wait-for-device. Click Connect again.',
-      logUsbReady: 'USB connection ready: {device}.'
+      logUsbReady: 'USB connection ready: {device}.',
+      logMdnsSubnetHint: 'Most likely cause: the phone and computer are on different WiFi subnets (or client/AP isolation is enabled). Local host ranges: {ranges}. Make sure the phone is on the same LAN segment.',
     },
     de: {
       title: 'Android UI MCP Server',
@@ -1305,6 +1307,7 @@ export function App() {
 
   const isNativeLogMessage = (level: string, message: string) => {
     if (level === 'TERMINAL') return true;
+    if (/^mDNS\s+DIAG:/i.test(message)) return false;
     return /(^|\s)(mdns|daemon|device\s+offline|emulator|list of devices attached|performing streamed install|success\b|failure\b)/i.test(message);
   };
 
@@ -1472,6 +1475,11 @@ export function App() {
     const usbReadyMatch = trimmed.match(/^(?:Połączenie USB gotowe|USB connection ready):\s*(.+?)\.?$/i);
     if (usbReadyMatch) {
       return formatTemplate(t('logUsbReady'), { device: usbReadyMatch[1] });
+    }
+
+    const mdnsSubnetHintMatch = trimmed.match(/^mDNS\s+DIAG:\s+Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera \(lub sieć gościnna\/AP isolation\)\. Host widzi lokalne zakresy:\s*(.+?)\.\s*Upewnij się, że telefon jest w tym samym segmencie LAN\.$/i);
+    if (mdnsSubnetHintMatch) {
+      return formatTemplate(t('logMdnsSubnetHint'), { ranges: mdnsSubnetHintMatch[1] });
     }
 
     return trimmed;

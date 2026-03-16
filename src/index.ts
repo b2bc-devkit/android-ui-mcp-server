@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
 import os from 'node:os';
+import * as net from 'node:net';
 import { Server as SocketIOServer } from 'socket.io';
 import QRCode from 'qrcode';
 import {
@@ -103,6 +104,8 @@ const DEFAULT_AGENT_LABEL = 'External AI Agent';
 const realtimeTools = new Map<string, RealtimeToolState>();
 const realtimeAgents = new Map<string, RealtimeAgentState>();
 const toolProgressMap = new Map<number, ToolProgressSnapshot>();
+const toolProgressCleanupTimers = new Map<number, NodeJS.Timeout>();
+const TOOL_PROGRESS_RETENTION_MS = 8000;
 
 function getToolProgressSnapshot(): ToolProgressSnapshot[] {
   return Array.from(toolProgressMap.values());
@@ -239,7 +242,26 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
   }
 
   // Clear any lingering progress for this invocation when the tool finishes
-  toolProgressMap.delete(event.invocationId);
+  const existingProgress = toolProgressMap.get(event.invocationId);
+  toolProgressMap.set(event.invocationId, {
+    invocationId: event.invocationId,
+    toolName: event.name,
+    stage: 'completed',
+    transferredBytes: existingProgress?.totalBytes ?? existingProgress?.transferredBytes ?? 0,
+    totalBytes: existingProgress?.totalBytes ?? existingProgress?.transferredBytes ?? 0,
+    startedAt: event.startedAt
+  });
+
+  const previousCleanupTimer = toolProgressCleanupTimers.get(event.invocationId);
+  if (previousCleanupTimer) {
+    clearTimeout(previousCleanupTimer);
+  }
+  const cleanupTimer = setTimeout(() => {
+    toolProgressMap.delete(event.invocationId);
+    toolProgressCleanupTimers.delete(event.invocationId);
+    diagnosticsSnapshotBroadcaster?.();
+  }, TOOL_PROGRESS_RETENTION_MS);
+  toolProgressCleanupTimers.set(event.invocationId, cleanupTimer);
 
   diagnosticsSnapshotBroadcaster?.();
 }
@@ -3849,6 +3871,307 @@ function initializeRealtimeToolCatalog(): void {
   }
 }
 
+type JsonRpcId = string | number | null;
+
+interface JsonRpcRequest {
+  jsonrpc?: string;
+  id?: JsonRpcId;
+  method?: string;
+  params?: unknown;
+}
+
+interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: JsonRpcId;
+  result?: unknown;
+  error?: {
+    code: number;
+    message: string;
+    data?: unknown;
+  };
+}
+
+function createToolResultContent(result: object): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
+  const resultObj = result as Record<string, unknown>;
+  const hasImage = resultObj.success === true
+    && typeof resultObj.base64 === 'string'
+    && typeof resultObj.mimeType === 'string'
+    && (resultObj.mimeType as string).startsWith('image/');
+
+  if (hasImage) {
+    const textSummary = Object.fromEntries(
+      Object.entries(resultObj).filter(([k]) => k !== 'base64')
+    );
+
+    return [
+      { type: 'text', text: JSON.stringify(textSummary, null, 2) },
+      { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string }
+    ];
+  }
+
+  return [
+    {
+      type: 'text',
+      text: JSON.stringify(result, null, 2)
+    }
+  ];
+}
+
+async function executeToolForMcp(
+  toolName: string,
+  args: unknown,
+  requestForAgentMeta: { params?: unknown; method?: string }
+): Promise<{ content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> }> {
+  const startedAt = Date.now();
+  const agent = extractAgentInfoFromRequest(requestForAgentMeta);
+
+  console.error(`[DEBUG][MCP] call_tool received name=${toolName} agent=${agent.label}(${agent.id})`);
+
+  try {
+    const result = await executeTool(toolName, (args && typeof args === 'object') ? args as Record<string, unknown> : {}, {
+      agentId: agent.id,
+      agentLabel: agent.label
+    });
+
+    const elapsedMs = Date.now() - startedAt;
+    console.error(`[DEBUG][MCP] call_tool completed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs}`);
+
+    return {
+      content: createToolResultContent(result)
+    };
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    const elapsedMs = Date.now() - startedAt;
+    const stack = error instanceof Error ? error.stack : undefined;
+    console.error(`[ERROR][MCP] call_tool failed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs} message=${err.message || 'unknown error'}`);
+    if (stack) {
+      console.error(`[ERROR][MCP] stack for ${toolName}:\n${stack}`);
+    }
+
+    if (err.message?.startsWith('Unknown tool:')) {
+      throw new McpError(
+        ErrorCode.MethodNotFound,
+        `Unknown tool: ${toolName}`
+      );
+    }
+
+    throw new McpError(
+      ErrorCode.InternalError,
+      err.message || 'Tool execution failed'
+    );
+  }
+}
+
+async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+  const method = typeof request.method === 'string' ? request.method : '';
+
+  // Notifications do not expect responses.
+  if (method.startsWith('notifications/')) {
+    return null;
+  }
+
+  const id: JsonRpcId = request.id ?? null;
+
+  if (!method) {
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code: -32600,
+        message: 'Invalid Request: missing method'
+      }
+    };
+  }
+
+  try {
+    if (method === 'initialize') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: {
+            tools: {}
+          },
+          serverInfo: {
+            name: SERVER_NAME,
+            version: SERVER_VERSION
+          }
+        }
+      };
+    }
+
+    if (method === 'tools/list') {
+      const toolDefs = getToolDefinitions();
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          tools: toolDefs.map((tool) => ({
+            name: tool.name,
+            description: loadToolDescriptionFromMd(tool.name, tool.description),
+            inputSchema: tool.inputSchema
+          }))
+        }
+      };
+    }
+
+    if (method === 'tools/call') {
+      const params = (request.params && typeof request.params === 'object')
+        ? request.params as Record<string, unknown>
+        : {};
+
+      const name = typeof params.name === 'string' ? params.name.trim() : '';
+      if (!name) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32602,
+            message: 'Invalid params: tool name is required'
+          }
+        };
+      }
+
+      const result = await executeToolForMcp(name, params.arguments, {
+        method,
+        params
+      });
+
+      return {
+        jsonrpc: '2.0',
+        id,
+        result
+      };
+    }
+
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code: -32601,
+        message: `Method not found: ${method}`
+      }
+    };
+  } catch (error: unknown) {
+    const err = error as { code?: number; message?: string; data?: unknown };
+    const code = Number.isInteger(err.code) ? err.code as number : -32603;
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code,
+        message: err.message || 'Internal error',
+        data: err.data
+      }
+    };
+  }
+}
+
+function getMcpTcpPortFromEnv(): number | null {
+  const raw = process.env.MCP_PORT?.trim();
+  if (!raw) return 7333;
+  const parsed = Number(raw);
+  if (parsed === 0) {
+    return null;
+  }
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    console.error(`[WARN] Ignoring invalid MCP_PORT='${raw}'. Expected integer in range 1-65535.`);
+    return 7333;
+  }
+  return parsed;
+}
+
+function startMcpTcpServerIfConfigured(): net.Server | null {
+  const tcpPort = getMcpTcpPortFromEnv();
+  if (!tcpPort) {
+    return null;
+  }
+
+  const tcpServer = net.createServer((socket) => {
+    socket.setEncoding('utf8');
+    let buffer = '';
+
+    const send = (payload: JsonRpcResponse): void => {
+      try {
+        socket.write(`${JSON.stringify(payload)}\n`);
+      } catch {
+        // Socket may already be closed; ignore.
+      }
+    };
+
+    socket.on('data', (chunk: string) => {
+      buffer += chunk;
+
+      while (true) {
+        const newlineIndex = buffer.indexOf('\n');
+        if (newlineIndex === -1) break;
+
+        const rawLine = buffer.slice(0, newlineIndex).trim();
+        buffer = buffer.slice(newlineIndex + 1);
+
+        if (!rawLine) continue;
+
+        let request: JsonRpcRequest;
+        try {
+          const parsed = JSON.parse(rawLine) as unknown;
+          if (!parsed || typeof parsed !== 'object') {
+            send({
+              jsonrpc: '2.0',
+              id: null,
+              error: {
+                code: -32600,
+                message: 'Invalid Request'
+              }
+            });
+            continue;
+          }
+          request = parsed as JsonRpcRequest;
+        } catch {
+          send({
+            jsonrpc: '2.0',
+            id: null,
+            error: {
+              code: -32700,
+              message: 'Parse error'
+            }
+          });
+          continue;
+        }
+
+        void handleJsonRpcRequest(request)
+          .then((response) => {
+            if (response) {
+              send(response);
+            }
+          })
+          .catch((error: unknown) => {
+            const err = error as { message?: string };
+            send({
+              jsonrpc: '2.0',
+              id: request.id ?? null,
+              error: {
+                code: -32603,
+                message: err.message || 'Internal error'
+              }
+            });
+          });
+      }
+    });
+  });
+
+  tcpServer.on('error', (error: unknown) => {
+    const err = error as { message?: string };
+    console.error(`[ERROR] MCP TCP server error: ${err.message || 'unknown error'}`);
+  });
+
+  tcpServer.listen(tcpPort, '127.0.0.1', () => {
+    console.error(`[INFO] MCP TCP server listening on 127.0.0.1:${tcpPort}`);
+  });
+
+  return tcpServer;
+}
+
 const TOOL_DOCS_DIR = path.join(PROJECT_ROOT, 'docs', 'tools');
 
 /**
@@ -3917,69 +4240,7 @@ function createServer(): Server {
   // Handle call_tool request
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
-    const startedAt = Date.now();
-    const agent = extractAgentInfoFromRequest(request as { params?: unknown; method?: string });
-
-    console.error(`[DEBUG][MCP] call_tool received name=${name} agent=${agent.label}(${agent.id})`);
-    
-    try {
-      const result = await executeTool(name, args || {}, {
-        agentId: agent.id,
-        agentLabel: agent.label
-      });
-      const elapsedMs = Date.now() - startedAt;
-      console.error(`[DEBUG][MCP] call_tool completed name=${name} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs}`);
-      
-      // Build content array — if result carries a base64 image, emit an image block
-      // so MCP clients that support inline images (e.g. Claude Desktop) can render it.
-      const resultObj = result as Record<string, unknown>;
-      const hasImage = resultObj.success === true &&
-                       typeof resultObj.base64 === 'string' &&
-                       typeof resultObj.mimeType === 'string' &&
-                       (resultObj.mimeType as string).startsWith('image/');
-
-      if (hasImage) {
-        // Strip the raw base64 from the text summary to keep it human-readable
-        const textSummary = Object.fromEntries(
-          Object.entries(resultObj).filter(([k]) => k !== 'base64')
-        );
-        return {
-          content: [
-            { type: 'text', text: JSON.stringify(textSummary, null, 2) },
-            { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string }
-          ]
-        };
-      }
-
-      return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(result, null, 2)
-          }
-        ]
-      };
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      const elapsedMs = Date.now() - startedAt;
-      const stack = error instanceof Error ? error.stack : undefined;
-      console.error(`[ERROR][MCP] call_tool failed name=${name} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs} message=${err.message || 'unknown error'}`);
-      if (stack) {
-        console.error(`[ERROR][MCP] stack for ${name}:\n${stack}`);
-      }
-      
-      if (err.message?.startsWith('Unknown tool:')) {
-        throw new McpError(
-          ErrorCode.MethodNotFound,
-          `Unknown tool: ${name}`
-        );
-      }
-      
-      throw new McpError(
-        ErrorCode.InternalError,
-        err.message || 'Tool execution failed'
-      );
-    }
+    return executeToolForMcp(name, args, request as { params?: unknown; method?: string });
   });
   
   return server;
@@ -3999,6 +4260,12 @@ async function main(): Promise<void> {
     updateRealtimeUsage(event);
   });
   setToolProgressReporter((event) => {
+    const existingCleanupTimer = toolProgressCleanupTimers.get(event.invocationId);
+    if (existingCleanupTimer) {
+      clearTimeout(existingCleanupTimer);
+      toolProgressCleanupTimers.delete(event.invocationId);
+    }
+
     toolProgressMap.set(event.invocationId, {
       invocationId: event.invocationId,
       toolName: event.toolName,
@@ -4012,6 +4279,7 @@ async function main(): Promise<void> {
   
   // Create and start the MCP server first (do not block initialize on startup wizard)
   const server = createServer();
+  const tcpServer = startMcpTcpServerIfConfigured();
   const transport = new StdioServerTransport();
 
   console.error('[INFO] Starting MCP server on stdio...');
@@ -4019,6 +4287,9 @@ async function main(): Promise<void> {
   await server.connect(transport);
 
   console.error('[INFO] Server connected and ready');
+  if (tcpServer) {
+    console.error('[INFO] TCP MCP bridge is ready');
+  }
   
   // Run startup ADB/WiFi setup in background so MCP handshake is never blocked.
   void verifyAdbSetup().catch((error: unknown) => {

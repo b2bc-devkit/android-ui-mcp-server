@@ -166,6 +166,7 @@ export interface ToolActivityEvent {
   agentId?: string;
   agentLabel?: string;
   result?: object;
+  args?: Record<string, unknown>;
 }
 
 let toolActivityReporter: ((event: ToolActivityEvent) => void) | null = null;
@@ -662,7 +663,8 @@ export async function executeTool(
     name,
     startedAt,
     agentId,
-    agentLabel
+    agentLabel,
+    args: redactValue(args || {}) as Record<string, unknown>
   });
 
   console.error(`${prefix} START args=${argsSummary}`);

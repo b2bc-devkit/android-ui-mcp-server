@@ -738,21 +738,64 @@ export class AdbClient {
   }
 
   /**
-   * Connect to a device via ADB WiFi
+   * Connect to a device via ADB WiFi using the CLI (`adb connect`).
+   * Used as a fallback when the yume-chan library throws a parse error (e.g.
+   * "Invalid hex char 23" for the `#` character that appears in some ADB
+   * protocol responses).
    */
-  async connectWifi(ipAddress: string, _timeoutMs = 5000): Promise<AdbResult> {
+  private async connectWifiViaCli(address: string, timeoutMs: number): Promise<AdbResult> {
+    const adbExecutable = this.getAdbExecutable();
+    console.error(`[INFO][ADB][wifi-connect][cli] attempting adb connect ${address}`);
+
+    try {
+      const result = await execa(adbExecutable, ['connect', address], {
+        reject: false,
+        all: true,
+        timeout: timeoutMs,
+        env: { ...process.env }
+      });
+
+      const output = String(result.all || result.stderr || result.stdout || '').trim();
+      const success = result.exitCode === 0 || /connected to|already connected/i.test(output);
+
+      if (success) {
+        this.setDevice(address);
+        console.error(`[INFO][ADB][wifi-connect][cli] success ${address}: ${output || '<no output>'}`);
+        return { success: true, output: output || `connected to ${address}` };
+      }
+
+      console.error(`[WARN][ADB][wifi-connect][cli] failed ${address}: ${output || `exitCode=${result.exitCode}`}`);
+      return { success: false, error: output || `adb connect failed (exit ${result.exitCode})` };
+    } catch (error: unknown) {
+      const message = toErrorMessage(error, 'adb connect execution failed');
+      console.error(`[WARN][ADB][wifi-connect][cli] execution error ${address}: ${message}`);
+      return { success: false, error: message };
+    }
+  }
+
+  /**
+   * Connect to a device via ADB WiFi.
+   * Tries the yume-chan library first (preferred, gives structured errors).
+   * Falls back to `adb connect` CLI when the library throws a parse error so
+   * that transient protocol oddities don't block auto-reconnect.
+   */
+  async connectWifi(ipAddress: string, timeoutMs = 5000): Promise<AdbResult> {
     const normalizedAddress = normalizeAddress(ipAddress);
     console.error(`[INFO][ADB][wifi-connect] attempting connect to ${normalizedAddress}`);
 
+    let libraryError: string | undefined;
+
     try {
-      await this.getServerClient().wireless.connect(normalizedAddress);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`Connection timed out after ${timeoutMs}ms`)), timeoutMs)
+      );
+      await Promise.race([
+        this.getServerClient().wireless.connect(normalizedAddress),
+        timeoutPromise
+      ]);
       this.setDevice(normalizedAddress);
       console.error(`[INFO][ADB][wifi-connect] success ${normalizedAddress}`);
-
-      return {
-        success: true,
-        output: `connected to ${normalizedAddress}`
-      };
+      return { success: true, output: `connected to ${normalizedAddress}` };
     } catch (error: unknown) {
       const message = toErrorMessage(error, 'WiFi connection failed');
       const isAlreadyConnected = message.toLowerCase().includes('already connected');
@@ -760,19 +803,22 @@ export class AdbClient {
       if (isAlreadyConnected) {
         this.setDevice(normalizedAddress);
         console.error(`[INFO][ADB][wifi-connect] already connected ${normalizedAddress}`);
-        return {
-          success: true,
-          output: message
-        };
+        return { success: true, output: message };
       }
 
-      console.error(`[WARN][ADB][wifi-connect] failed ${normalizedAddress}: ${message}`);
-
-      return {
-        success: false,
-        error: message
-      };
+      libraryError = message;
+      console.error(`[WARN][ADB][wifi-connect] library failed ${normalizedAddress}: ${message}, trying CLI fallback`);
     }
+
+    // CLI fallback handles parse errors like "Invalid hex char 23" thrown by
+    // the yume-chan library for certain ADB protocol responses.
+    const cliResult = await this.connectWifiViaCli(normalizedAddress, timeoutMs);
+    if (cliResult.success) return cliResult;
+
+    return {
+      success: false,
+      error: `${libraryError} | CLI: ${cliResult.error ?? 'unknown'}`
+    };
   }
 
   /**

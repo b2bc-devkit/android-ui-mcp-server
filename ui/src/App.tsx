@@ -101,6 +101,7 @@ type Snapshot = {
     inUse: boolean;
     lastStartedAt?: number;
     lastFinishedAt?: number;
+    lastRequestArgs?: Record<string, unknown>;
     lastResult?: Record<string, unknown>;
     invocationHistory?: Array<{
       invocationId: number;
@@ -110,6 +111,7 @@ type Snapshot = {
       endedAt: number;
       elapsedMs: number;
       success: boolean;
+      requestArgs?: Record<string, unknown>;
       result?: Record<string, unknown>;
     }>;
   }>;
@@ -128,6 +130,9 @@ type Snapshot = {
     transferredBytes: number;
     totalBytes: number;
     startedAt: number;
+    completedAt?: number;
+    requestArgs?: Record<string, unknown>;
+    responseResult?: Record<string, unknown>;
   }>;
 };
 
@@ -231,6 +236,7 @@ export function App() {
   const [toolMdCache, setToolMdCache] = useState<Record<string, string | null>>({});
   const [quickConnectIp, setQuickConnectIp] = useState('');
   const [quickConnectPort, setQuickConnectPort] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const socketRef = useRef<Socket | null>(null);
   const socketStateRef = useRef<'connecting' | 'connected' | 'error' | 'inactive'>('connecting');
   const transportRef = useRef<TransportChoice>(null);
@@ -1655,6 +1661,12 @@ export function App() {
     socketStateRef.current = socketState;
   }, [socketState]);
 
+  // Tick for countdown timers in Tool Details
+  useEffect(() => {
+    const interval = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     const socket: Socket = io({ path: '/socket.io', transports: ['websocket'], reconnection: false });
     socketRef.current = socket;
@@ -1922,41 +1934,57 @@ export function App() {
   const toolCollapseItems = useMemo(() => (
     snapshot.activeTools.map((tool) => {
       const hasResult = !!tool.lastResult && Object.keys(tool.lastResult).length > 0;
+      const hasLastRequestArgs = !!tool.lastRequestArgs && Object.keys(tool.lastRequestArgs).length > 0;
       const hasHistory = Array.isArray(tool.invocationHistory) && tool.invocationHistory.length > 0;
 
-      const lastResultNode = hasResult ? (() => {
-        const result = tool.lastResult as Record<string, unknown>;
+      const jsonPreStyle: React.CSSProperties = {
+        marginTop: 4,
+        padding: 8,
+        background: 'rgba(0,0,0,0.25)',
+        borderRadius: 4,
+        fontSize: 11,
+        overflowX: 'auto',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-all'
+      };
+
+      const lastResultNode = (hasLastRequestArgs || hasResult) ? (() => {
+        const result = tool.lastResult as Record<string, unknown> | undefined;
         // Detect screenshot result: has a top-level base64 string
-        const base64 = typeof result.base64 === 'string' ? result.base64
-          : typeof (result.result as Record<string, unknown> | undefined)?.base64 === 'string'
-            ? (result.result as Record<string, unknown>).base64 as string
+        const base64 = typeof result?.base64 === 'string' ? result.base64
+          : typeof (result?.result as Record<string, unknown> | undefined)?.base64 === 'string'
+            ? (result!.result as Record<string, unknown>).base64 as string
             : null;
         return (
           <div style={{ marginTop: 8 }}>
             <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
-              Ostatni wynik
+              Ostatnie wywołanie
             </Typography.Text>
-            {base64 ? (
+            {hasLastRequestArgs && (
               <div style={{ marginTop: 4 }}>
-                <img
-                  src={`data:image/png;base64,${base64}`}
-                  alt="screenshot"
-                  style={{ maxWidth: '100%', borderRadius: 4, border: '1px solid rgba(255,255,255,0.1)' }}
-                />
+                <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>
+                  Request
+                </Typography.Text>
+                <pre style={jsonPreStyle}>{JSON.stringify(tool.lastRequestArgs, null, 2)}</pre>
               </div>
-            ) : (
-              <pre style={{
-                marginTop: 4,
-                padding: 8,
-                background: 'rgba(0,0,0,0.25)',
-                borderRadius: 4,
-                fontSize: 11,
-                overflowX: 'auto',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-all'
-              }}>
-                {JSON.stringify(result, null, 2)}
-              </pre>
+            )}
+            {hasResult && (
+              <div style={{ marginTop: hasLastRequestArgs ? 8 : 4 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>
+                  Response
+                </Typography.Text>
+                {base64 ? (
+                  <div style={{ marginTop: 4 }}>
+                    <img
+                      src={`data:image/png;base64,${base64}`}
+                      alt="screenshot"
+                      style={{ maxWidth: '100%', borderRadius: 4, border: '1px solid rgba(255,255,255,0.1)' }}
+                    />
+                  </div>
+                ) : (
+                  <pre style={jsonPreStyle}>{JSON.stringify(result, null, 2)}</pre>
+                )}
+              </div>
             )}
           </div>
         );
@@ -1990,8 +2018,10 @@ export function App() {
                   )}
                 </div>
               ),
-              children: record.result && Object.keys(record.result).length > 0 ? (
-                <pre style={{
+              children: (() => {
+                const hasReqArgs = !!record.requestArgs && Object.keys(record.requestArgs).length > 0;
+                const hasRes = !!record.result && Object.keys(record.result).length > 0;
+                const histItemStyle: React.CSSProperties = {
                   margin: 0,
                   padding: 6,
                   background: 'rgba(0,0,0,0.25)',
@@ -2000,12 +2030,27 @@ export function App() {
                   overflowX: 'auto',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-all'
-                }}>
-                  {JSON.stringify(record.result, null, 2)}
-                </pre>
-              ) : (
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>Brak danych wyniku.</Typography.Text>
-              )
+                };
+                if (!hasReqArgs && !hasRes) {
+                  return <Typography.Text type="secondary" style={{ fontSize: 11 }}>Brak danych.</Typography.Text>;
+                }
+                return (
+                  <div>
+                    {hasReqArgs && (
+                      <div>
+                        <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>Request</Typography.Text>
+                        <pre style={histItemStyle}>{JSON.stringify(record.requestArgs, null, 2)}</pre>
+                      </div>
+                    )}
+                    {hasRes && (
+                      <div style={{ marginTop: hasReqArgs ? 8 : 0 }}>
+                        <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>Response</Typography.Text>
+                        <pre style={histItemStyle}>{JSON.stringify(record.result, null, 2)}</pre>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             }))}
           />
         </div>
@@ -2049,14 +2094,7 @@ export function App() {
     })
   ), [snapshot.activeTools, activeLocale, toolMdCache]);
 
-  const activeToolKeys = useMemo(
-    () => snapshot.activeTools.filter((tool) => tool.inUse).map((tool) => tool.name),
-    [snapshot.activeTools]
-  );
-
-  const toolCollapseActiveKeys = useMemo(() => (
-    Array.from(new Set([...expandedToolKeys, ...activeToolKeys]))
-  ), [expandedToolKeys, activeToolKeys]);
+  const toolCollapseActiveKeys = expandedToolKeys;
 
   useEffect(() => {
     setExpandedToolKeys((prev) => prev.filter((key) => snapshot.activeTools.some((tool) => tool.name === key)));
@@ -2851,19 +2889,80 @@ export function App() {
                 <Card className="section-card stacked-section" title="Tool Details">
                   <Space direction="vertical" size={12} style={{ width: '100%' }}>
                     {snapshot.toolProgress.map((entry) => {
-                      const pct = entry.totalBytes > 0
-                        ? Math.round((entry.transferredBytes / entry.totalBytes) * 100)
-                        : 0;
-                      const mbTransferred = (entry.transferredBytes / 1048576).toFixed(2);
-                      const mbTotal = (entry.totalBytes / 1048576).toFixed(2);
+                      const hasTransfer = entry.totalBytes > 0;
+                      const isCompleted = entry.stage === 'completed';
+                      const TOOL_PROGRESS_RETENTION_MS_UI = 15000;
+                      const remainingMs = isCompleted && entry.completedAt
+                        ? Math.max(0, (entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI) - nowMs)
+                        : null;
+                      const remainingSec = remainingMs !== null ? Math.ceil(remainingMs / 1000) : null;
+                      const countdownPct = remainingMs !== null ? (remainingMs / TOOL_PROGRESS_RETENTION_MS_UI) * 100 : null;
+
+                      const jsonStyle: React.CSSProperties = {
+                        margin: '4px 0 0',
+                        padding: 8,
+                        background: 'rgba(0,0,0,0.25)',
+                        borderRadius: 4,
+                        fontSize: 11,
+                        overflowX: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-all'
+                      };
+
+                      const formatJson = (obj: Record<string, unknown>): string =>
+                        JSON.stringify(obj, (_k, v) =>
+                          typeof v === 'string' && v.length > 300 ? `[${v.length} chars]` : v
+                        , 2);
+
                       return (
                         <div key={`${entry.invocationId}-${entry.toolName}`}>
-                          <Space size={8} wrap style={{ marginBottom: 6 }}>
+                          <Space size={8} wrap style={{ marginBottom: hasTransfer ? 6 : 4 }}>
                             <Typography.Text code>{entry.toolName}</Typography.Text>
-                            <Tag color="blue">{entry.stage}</Tag>
-                            <Typography.Text type="secondary">{mbTransferred} / {mbTotal} MB</Typography.Text>
+                            {isCompleted
+                              ? <Tag color="green">Ran</Tag>
+                              : <Tag color="processing" icon={<SyncOutlined spin />}>Running</Tag>}
+                            {isCompleted && countdownPct !== null && (
+                              <Progress
+                                type="circle"
+                                percent={countdownPct}
+                                size={28}
+                                format={() => <span style={{ fontSize: 9 }}>{remainingSec}</span>}
+                                strokeColor="#f59e0b"
+                                trailColor="rgba(200,200,200,0.15)"
+                              />
+                            )}
                           </Space>
-                          <Progress percent={pct} size="small" />
+                          {hasTransfer ? (
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {(entry.transferredBytes / 1048576).toFixed(2)} / {(entry.totalBytes / 1048576).toFixed(2)} MB
+                              </Typography.Text>
+                              <Progress
+                                percent={Math.round((entry.transferredBytes / entry.totalBytes) * 100)}
+                                size="small"
+                                style={{ marginTop: 4 }}
+                              />
+                            </div>
+                          ) : (
+                            <div>
+                              {entry.requestArgs && Object.keys(entry.requestArgs).length > 0 && (
+                                <div>
+                                  <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+                                    Request
+                                  </Typography.Text>
+                                  <pre style={jsonStyle}>{formatJson(entry.requestArgs)}</pre>
+                                </div>
+                              )}
+                              {entry.responseResult && Object.keys(entry.responseResult).length > 0 && (
+                                <div style={{ marginTop: entry.requestArgs && Object.keys(entry.requestArgs).length > 0 ? 8 : 0 }}>
+                                  <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+                                    Response
+                                  </Typography.Text>
+                                  <pre style={jsonStyle}>{formatJson(entry.responseResult)}</pre>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

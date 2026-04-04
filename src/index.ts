@@ -63,6 +63,7 @@ interface ToolInvocationRecord {
   endedAt: number;
   elapsedMs: number;
   success: boolean;
+  requestArgs?: Record<string, unknown>;
   result?: object;
 }
 
@@ -73,6 +74,7 @@ interface RealtimeToolState {
   inUse: boolean;
   lastStartedAt?: number;
   lastFinishedAt?: number;
+  lastRequestArgs?: Record<string, unknown>;
   lastResult?: object;
   invocationHistory: ToolInvocationRecord[];
 }
@@ -93,6 +95,9 @@ interface ToolProgressSnapshot {
   transferredBytes: number;
   totalBytes: number;
   startedAt: number;
+  completedAt?: number;
+  requestArgs?: Record<string, unknown>;
+  responseResult?: Record<string, unknown>;
 }
 
 let startupSessionReporter: ((sessions: SetupActiveSession[]) => void) | null = null;
@@ -105,7 +110,8 @@ const realtimeTools = new Map<string, RealtimeToolState>();
 const realtimeAgents = new Map<string, RealtimeAgentState>();
 const toolProgressMap = new Map<number, ToolProgressSnapshot>();
 const toolProgressCleanupTimers = new Map<number, NodeJS.Timeout>();
-const TOOL_PROGRESS_RETENTION_MS = 8000;
+const invocationArgsMap = new Map<number, Record<string, unknown>>();
+const TOOL_PROGRESS_RETENTION_MS = 15000;
 
 function getToolProgressSnapshot(): ToolProgressSnapshot[] {
   return Array.from(toolProgressMap.values());
@@ -170,6 +176,7 @@ function getRealtimeToolsSnapshot(): RealtimeToolState[] {
       inUse: tool.activeInvocations > 0,
       lastStartedAt: tool.lastStartedAt,
       lastFinishedAt: tool.lastFinishedAt,
+      lastRequestArgs: tool.lastRequestArgs,
       lastResult: tool.lastResult,
       invocationHistory: [...tool.invocationHistory]
     }))
@@ -209,6 +216,10 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
       agent.activeTools.push(event.name);
     }
 
+    if (event.args) {
+      invocationArgsMap.set(event.invocationId, event.args);
+    }
+
     diagnosticsSnapshotBroadcaster?.();
     return;
   }
@@ -221,6 +232,15 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
     tool.lastResult = event.result;
   }
 
+  // Clear any lingering progress for this invocation when the tool finishes
+  const existingProgress = toolProgressMap.get(event.invocationId);
+  const storedArgs = invocationArgsMap.get(event.invocationId);
+  invocationArgsMap.delete(event.invocationId);
+
+  if (storedArgs) {
+    tool.lastRequestArgs = storedArgs;
+  }
+
   const historyRecord: ToolInvocationRecord = {
     invocationId: event.invocationId,
     agentId: event.agentId,
@@ -229,6 +249,7 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
     endedAt: event.endedAt ?? Date.now(),
     elapsedMs: event.elapsedMs ?? 0,
     success: event.success ?? true,
+    requestArgs: storedArgs,
     result: event.result
   };
   tool.invocationHistory = [historyRecord, ...tool.invocationHistory].slice(0, 10);
@@ -241,15 +262,29 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
     agent.activeTools = [];
   }
 
-  // Clear any lingering progress for this invocation when the tool finishes
-  const existingProgress = toolProgressMap.get(event.invocationId);
+  let responseResult: Record<string, unknown> | undefined;
+  if (event.result) {
+    try {
+      const resultStr = JSON.stringify(event.result);
+      responseResult = resultStr.length <= 50000
+        ? event.result as Record<string, unknown>
+        : { _truncated: true, size: resultStr.length };
+    } catch {
+      responseResult = { _error: 'not serializable' };
+    }
+  }
+
+  const completedAt = Date.now();
   toolProgressMap.set(event.invocationId, {
     invocationId: event.invocationId,
     toolName: event.name,
     stage: 'completed',
     transferredBytes: existingProgress?.totalBytes ?? existingProgress?.transferredBytes ?? 0,
     totalBytes: existingProgress?.totalBytes ?? existingProgress?.transferredBytes ?? 0,
-    startedAt: event.startedAt
+    startedAt: event.startedAt,
+    completedAt,
+    requestArgs: storedArgs,
+    responseResult
   });
 
   const previousCleanupTimer = toolProgressCleanupTimers.get(event.invocationId);
@@ -832,6 +867,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     let activeSessions: SetupActiveSession[] = [];
     let activeSessionsHeartbeat: NodeJS.Timeout | null = null;
     let wifiReconnectInFlight = false;
+    let mdnsAutoConnectInFlight = false;
+    let mdnsReconnectInFlight = false;
     let lastMdnsAutoConnectAttemptMs = 0;
     let lastMdnsReconnectAttemptMs = 0;
 
@@ -1144,8 +1181,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         if (activeSessions.length === 0) {
           if (connectedDevices.length > 0) {
             setActiveSessions(sessionsFromConnectedDevices(connectedDevices, preferredSource));
-          } else if (Date.now() - lastMdnsAutoConnectAttemptMs >= 10000) {
+          } else if (!mdnsAutoConnectInFlight && Date.now() - lastMdnsAutoConnectAttemptMs >= 10000) {
             lastMdnsAutoConnectAttemptMs = Date.now();
+            mdnsAutoConnectInFlight = true;
             // No devices in adb list — probe mDNS for _adb-tls-connect services
             // and auto-connect. This handles the case where the phone shows
             // "Currently connected" but the ADB server hasn't established the
@@ -1177,6 +1215,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                 }
               } catch {
                 // Best-effort scan — ignore errors
+              } finally {
+                mdnsAutoConnectInFlight = false;
               }
             })();
           }
@@ -1254,9 +1294,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         if (
           offlineWifiSessions.length > 0
           && connectedDevices.length === 0
+          && !mdnsReconnectInFlight
           && Date.now() - lastMdnsReconnectAttemptMs >= 10000
         ) {
           lastMdnsReconnectAttemptMs = Date.now();
+          mdnsReconnectInFlight = true;
           void (async () => {
             try {
               // Extract IP hosts from offline sessions (endpoint or serial may
@@ -1316,6 +1358,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               }
             } catch {
               // Best-effort reconnect — ignore errors
+            } finally {
+              mdnsReconnectInFlight = false;
             }
           })();
         }
@@ -4260,6 +4304,10 @@ async function main(): Promise<void> {
     updateRealtimeUsage(event);
   });
   setToolProgressReporter((event) => {
+    // Fix: don't let a late progress event override the 'completed' state (race-condition)
+    const existingEntry = toolProgressMap.get(event.invocationId);
+    if (existingEntry?.stage === 'completed') return;
+
     const existingCleanupTimer = toolProgressCleanupTimers.get(event.invocationId);
     if (existingCleanupTimer) {
       clearTimeout(existingCleanupTimer);

@@ -41,6 +41,25 @@
       "command": "pkill -f 'node dist/index.js' || true",
       "group": "none",
       "problemMatcher": []
+    },
+    {
+      "label": "MCP: Run Tests on Emulator",
+      "detail": "Runs the full test suite (npm test) pinned to a connected Android emulator (AVD). Fails with a helpful message if no emulator is online.",
+      "type": "shell",
+      "command": "npm run test:emulator",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Run Test on Android Device",
+      "detail": "Runs the full test suite (npm test) pinned to a connected real Android device (USB or ADB-over-Wi-Fi). Fails with a helpful message if no real device is online.",
+      "type": "shell",
+      "command": "npm run test:device",
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }

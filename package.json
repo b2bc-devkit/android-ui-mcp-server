@@ -12,7 +12,12 @@
     "dev": "tsx src/index.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
     "clean": "rm -rf dist",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:emulator": "node scripts/run-tests-on-target.mjs emulator",
+    "test:device": "node scripts/run-tests-on-target.mjs device"
   },
   "keywords": [
     "android",
@@ -61,9 +66,11 @@
     "@types/react-dom": "^19.2.3",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^5.1.4",
+    "@vitest/coverage-v8": "^4.1.9",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vitest": "^4.1.9"
   },
   "overrides": {
     "yauzl": "3.2.1"

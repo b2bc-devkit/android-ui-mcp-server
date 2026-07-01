@@ -38,7 +38,7 @@ export interface WifiQrPairingPayload {
   qrPayload: string;
 }
 
-function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
+export function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
   const lines = String(output || '')
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -86,24 +86,24 @@ function getServerPort(): number {
   return 5037;
 }
 
-function normalizeAddress(address: string): string {
+export function normalizeAddress(address: string): string {
   const trimmed = address.trim();
   if (!trimmed) return trimmed;
   return trimmed.includes(':') ? trimmed : `${trimmed}:5555`;
 }
 
-function isMdnsTransportSerial(value: string): boolean {
+export function isMdnsTransportSerial(value: string): boolean {
   const normalized = String(value || '').trim().toLowerCase();
   return normalized.includes('._adb-tls-connect._tcp') || normalized.includes('._adb-tls-pairing._tcp');
 }
 
-function normalizeWifiDisconnectTarget(target: string): string {
+export function normalizeWifiDisconnectTarget(target: string): string {
   const trimmed = String(target || '').trim();
   if (!trimmed) return trimmed;
   return isMdnsTransportSerial(trimmed) ? trimmed : normalizeAddress(trimmed);
 }
 
-function decodeMdnsEscapes(value: string): string {
+export function decodeMdnsEscapes(value: string): string {
   return value
     .replace(/\\([0-9]{3})/g, (_full, octal: string) => {
       const code = Number.parseInt(octal, 8);
@@ -113,7 +113,7 @@ function decodeMdnsEscapes(value: string): string {
     .replace(/\\(.)/g, '$1');
 }
 
-function normalizeMdnsServiceName(value: string): string {
+export function normalizeMdnsServiceName(value: string): string {
   let normalized = decodeMdnsEscapes(String(value || '').trim().toLowerCase());
 
   normalized = normalized.replace(/\._adb-tls-pairing\._tcp\.?$/i, '');
@@ -128,7 +128,7 @@ function toErrorMessage(error: unknown, fallback: string): string {
   return err?.message || fallback;
 }
 
-function isRecoverablePairingError(message: string): boolean {
+export function isRecoverablePairingError(message: string): boolean {
   const normalized = String(message || '').toLowerCase();
   return normalized.includes('unable to start pairing client')
     || normalized.includes('protocol fault')

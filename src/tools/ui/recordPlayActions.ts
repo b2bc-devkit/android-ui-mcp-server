@@ -66,7 +66,7 @@ function startPhysicalCapture(serial?: string): void {
     swipeStartTime: null
   };
 
-  const proc = spawn(adb, adbArgs, { stdio: ['ignore', 'pipe', 'ignore'] });
+  const proc = spawn(adb, adbArgs, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   physicalCaptureProcess = proc;
 
   let lineBuf = '';

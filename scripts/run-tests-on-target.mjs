@@ -9,11 +9,13 @@
  * skipped by default, and only activates when MCP_TEST_SERIAL (exported by
  * this script) is set, which is exactly what these two flows are for.
  *
- * This script:
- *   - fails fast with a clear message if the kind of target requested
- *     (emulator vs. real device) isn't actually online, and
- *   - exports the selected device serial as ANDROID_SERIAL / MCP_TEST_SERIAL
- *     so the real-device e2e suite runs against that exact target.
+ * Emulator target: always uses one dedicated, predictable AVD (see
+ * scripts/ensureEmulator.mjs). If it isn't already running, it is created
+ * (once) and booted automatically - no manual `emulator -avd ...` step
+ * needed.
+ *
+ * Device target: cannot be created automatically (real hardware); fails
+ * fast with a clear message if no physical/Wi-Fi device is online.
  *
  * Usage:
  *   node scripts/run-tests-on-target.mjs emulator
@@ -21,6 +23,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { ensureDedicatedEmulatorRunning, hiddenSpawnSync } from './ensureEmulator.mjs';
 
 const TARGET = process.argv[2];
 
@@ -39,7 +42,7 @@ function listAdbTargets() {
   const adb = getAdbExecutable();
   let output;
   try {
-    output = execFileSync(adb, ['devices'], { encoding: 'utf8' });
+    output = execFileSync(adb, ['devices'], { encoding: 'utf8', windowsHide: true, shell: false });
   } catch (error) {
     console.error(`[ERROR] Failed to run "${adb} devices". Is the Android SDK platform-tools on PATH?`);
     console.error(error.message || error);
@@ -62,52 +65,66 @@ function isEmulatorSerial(serial) {
   return /^emulator-\d+$/i.test(serial);
 }
 
-const allTargets = listAdbTargets();
-const onlineTargets = allTargets.filter((t) => t.state === 'device');
+function runTestsAgainst(serial) {
+  console.log(`[INFO] Running tests against ${TARGET}: ${serial}`);
 
-const matching = onlineTargets.filter((t) =>
-  TARGET === 'emulator' ? isEmulatorSerial(t.serial) : !isEmulatorSerial(t.serial)
-);
-
-if (matching.length === 0) {
-  const label = TARGET === 'emulator' ? 'Android emulator (AVD)' : 'physical/Wi-Fi Android device';
-  console.error(`[ERROR] No online ${label} found via "${getAdbExecutable()} devices".`);
-
-  if (allTargets.length > 0) {
-    console.error('Currently visible ADB targets:');
-    for (const t of allTargets) {
-      console.error(`  - ${t.serial} (${t.state})`);
+  const result = spawnSync('npm', ['test'], {
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ANDROID_SERIAL: serial,
+      MCP_TEST_SERIAL: serial,
+      MCP_TEST_TARGET: TARGET
     }
-  } else {
-    console.error('No ADB targets are visible at all.');
-  }
+  });
 
+  process.exit(result.status ?? 1);
+}
+
+async function main() {
   if (TARGET === 'emulator') {
-    console.error('Start an AVD first, e.g.: emulator -avd <name>');
-  } else {
+    // Always target one dedicated, predictable AVD: reuse it if already
+    // running, otherwise create (if needed) and boot it automatically.
+    try {
+      const serial = await ensureDedicatedEmulatorRunning(getAdbExecutable());
+      runTestsAgainst(serial);
+    } catch (error) {
+      console.error(`[ERROR] Failed to set up the dedicated emulator automatically: ${error.message || error}`);
+      process.exit(1);
+    }
+    return;
+  }
+
+  // Real, physical/Wi-Fi device: can't be created automatically, so fail
+  // fast with a clear message if none is online.
+  const allTargets = listAdbTargets();
+  const onlineTargets = allTargets.filter((t) => t.state === 'device');
+  const matching = onlineTargets.filter((t) => !isEmulatorSerial(t.serial));
+
+  if (matching.length === 0) {
+    console.error(`[ERROR] No online physical/Wi-Fi Android device found via "${getAdbExecutable()} devices".`);
+
+    if (allTargets.length > 0) {
+      console.error('Currently visible ADB targets:');
+      for (const t of allTargets) {
+        console.error(`  - ${t.serial} (${t.state})`);
+      }
+    } else {
+      console.error('No ADB targets are visible at all.');
+    }
+
     console.error('Connect a device via USB with debugging enabled, or use adb_wifi_connect to pair over Wi-Fi.');
+    process.exit(1);
   }
 
-  process.exit(1);
-}
-
-if (matching.length > 1) {
-  console.warn(`[WARN] Multiple ${TARGET} targets found, using the first one: ${matching[0].serial}`);
-  console.warn(`Set ANDROID_SERIAL explicitly to pick a different one from: ${matching.map((t) => t.serial).join(', ')}`);
-}
-
-const selectedSerial = matching[0].serial;
-console.log(`[INFO] Running tests against ${TARGET}: ${selectedSerial}`);
-
-const result = spawnSync('npm', ['test'], {
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-  env: {
-    ...process.env,
-    ANDROID_SERIAL: selectedSerial,
-    MCP_TEST_SERIAL: selectedSerial,
-    MCP_TEST_TARGET: TARGET
+  if (matching.length > 1) {
+    console.warn(`[WARN] Multiple device targets found, using the first one: ${matching[0].serial}`);
+    console.warn(`Set ANDROID_SERIAL explicitly to pick a different one from: ${matching.map((t) => t.serial).join(', ')}`);
   }
-});
 
-process.exit(result.status ?? 1);
+  runTestsAgainst(matching[0].serial);
+}
+
+main();

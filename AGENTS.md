@@ -29,14 +29,30 @@ npm run test:device    # select a connected real device (USB or ADB-over-Wi-Fi),
                         # run the full suite against it for real (including tests/e2e)
 ```
 
-`test:emulator` / `test:device` (see `scripts/run-tests-on-target.mjs`) query `adb devices`,
-pick a matching online target (`emulator-*` serial vs. a real device serial - failing fast
-with a clear error if none of that kind is connected), export it as
-`ANDROID_SERIAL`/`MCP_TEST_SERIAL`, and then run `npm test`. With that env var set, the
-`tests/e2e/realDevice.test.ts` suite activates and genuinely exercises `adb_devices`,
-`ui_getDeviceInfo`, `ui_getTree`, and `ui_pressKey` against the selected device/emulator
-(all read-only/non-destructive). The same two flows are available as VS Code tasks:
-**MCP: Run Tests on Emulator** and **MCP: Run Test on Android Device**.
+`test:device` (see `scripts/run-tests-on-target.mjs`) queries `adb devices` and picks a
+matching online real device (failing fast with a clear error if none is connected).
+
+`test:emulator` always targets one dedicated, predictable AVD named `mcp_test_avd` (see
+`scripts/ensureEmulator.mjs`), fully automatically:
+- If it's already running, it's reused as-is (fast path).
+- If it exists but isn't running, it's booted headlessly (`-no-window -no-audio`).
+- If it doesn't exist yet, it's created from whatever Android system image is already
+  installed in the SDK (or, if none is installed, one is downloaded via `sdkmanager`).
+- If the SDK's cmdline-tools (`avdmanager`/`sdkmanager`) aren't installed at all, they're
+  downloaded and installed automatically too (scraped from developer.android.com, since
+  the download URL's version number changes over time).
+
+Override the name/timeout/system-image via `MCP_EMULATOR_AVD_NAME`,
+`MCP_EMULATOR_BOOT_TIMEOUT_MS`, `MCP_EMULATOR_SYSTEM_IMAGE`. Requires `ANDROID_SDK_ROOT`/
+`ANDROID_HOME` (or the SDK in its default per-OS location) and the "emulator" SDK package;
+if `JAVA_HOME` points at a JDK older than 17 (common when juggling multiple JDKs),
+it's ignored in favor of PATH's `java` when invoking avdmanager/sdkmanager.
+
+Both flows export the selected serial as `ANDROID_SERIAL`/`MCP_TEST_SERIAL` and then run
+`npm test`. With that env var set, `tests/e2e/realDevice.test.ts` activates and genuinely
+exercises `adb_devices`, `ui_getDeviceInfo`, `ui_getTree`, and `ui_pressKey` against the
+selected device/emulator (all read-only/non-destructive). The same two flows are available
+as VS Code tasks: **MCP: Run Tests on Emulator** and **MCP: Run Test on Android Device**.
 
 Test layout:
 - `tests/unit/` — pure logic (XML/UI-tree parsing, selector resolution, ADB helper parsing functions).

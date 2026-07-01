@@ -782,7 +782,8 @@ async function runNpmBuildUi(cwd: string): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn(npmExecutable, ['run', 'build:ui'], {
       cwd,
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
     });
 
     child.stdout?.on('data', (chunk) => logPrefixedOutput('[UI BUILD]', chunk));

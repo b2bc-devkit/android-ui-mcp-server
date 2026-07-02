@@ -24,6 +24,10 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { ensureDedicatedEmulatorRunning, hiddenSpawnSync } from './ensureEmulator.mjs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const TARGET = process.argv[2];
 
@@ -68,19 +72,36 @@ function isEmulatorSerial(serial) {
 function runTestsAgainst(serial) {
   console.log(`[INFO] Running tests against ${TARGET}: ${serial}`);
 
+  const testEnv = {
+    ...process.env,
+    ANDROID_SERIAL: serial,
+    MCP_TEST_SERIAL: serial,
+    MCP_TEST_TARGET: TARGET
+  };
+
   const result = spawnSync('npm', ['test'], {
     stdio: 'inherit',
     shell: process.platform === 'win32',
     windowsHide: true,
-    env: {
-      ...process.env,
-      ANDROID_SERIAL: serial,
-      MCP_TEST_SERIAL: serial,
-      MCP_TEST_TARGET: TARGET
-    }
+    env: testEnv
   });
 
-  process.exit(result.status ?? 1);
+  // After the mocked/scripted suite finishes, also connect a real MCP client
+  // ("test agent") to the (auto-started if needed) MCP server over its TCP
+  // bridge and drive every tool through the real protocol against this same
+  // target, so the invocations show up live in the server's admin UI. This
+  // is best-effort and does not affect the overall exit code unless it
+  // fails to even connect/start the server (see scripts/testAgent.mjs).
+  console.log(`[INFO] Running the real MCP test agent against ${TARGET}: ${serial}`);
+  const testAgentResult = spawnSync(process.execPath, [path.join(SCRIPT_DIR, 'testAgent.mjs'), TARGET, serial], {
+    stdio: 'inherit',
+    windowsHide: true,
+    env: testEnv
+  });
+
+  const testExitCode = result.status ?? 1;
+  const testAgentExitCode = testAgentResult.status ?? 1;
+  process.exit(testExitCode !== 0 ? testExitCode : testAgentExitCode);
 }
 
 async function main() {

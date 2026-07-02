@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:emulator": "node scripts/run-tests-on-target.mjs emulator",
-    "test:device": "node scripts/run-tests-on-target.mjs device"
+    "test:device": "node scripts/run-tests-on-target.mjs device",
+    "test:agent": "node scripts/testAgent.mjs"
   },
   "keywords": [
     "android",

@@ -27,7 +27,7 @@ const PREFERRED_ABIS = process.arch === 'arm64'
   ? ['arm64-v8a', 'x86_64', 'x86']
   : ['x86_64', 'x86', 'arm64-v8a'];
 
-function isWindows() {
+export function isWindows() {
   return process.platform === 'win32';
 }
 
@@ -87,13 +87,13 @@ export function hiddenSpawn(cmd, args, opts = {}) {
 // instead - and skip the (occasionally buggy) version self-check as a
 // last-resort safety net.
 const { JAVA_HOME: _ignoredJavaHome, ...envWithoutJavaHome } = process.env;
-const CMDLINE_TOOLS_ENV = { ...envWithoutJavaHome, SKIP_JDK_VERSION_CHECK: '1' };
+export const CMDLINE_TOOLS_ENV = { ...envWithoutJavaHome, SKIP_JDK_VERSION_CHECK: '1' };
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function findAndroidSdkRoot() {
+export function findAndroidSdkRoot() {
   const candidates = [
     process.env.ANDROID_SDK_ROOT,
     process.env.ANDROID_HOME,
@@ -119,7 +119,7 @@ function findCmdlineToolsBinDirs(sdkRoot) {
   return dirs.filter((d) => existsSync(d));
 }
 
-function findCmdlineTool(sdkRoot, toolName) {
+export function findCmdlineTool(sdkRoot, toolName) {
   const names = isWindows() ? [`${toolName}.bat`] : [toolName];
   for (const dir of findCmdlineToolsBinDirs(sdkRoot)) {
     for (const name of names) {
@@ -142,7 +142,7 @@ function findEmulatorBinary(sdkRoot) {
  * developer.android.com download page (the version number in the filename
  * changes over time, so it can't be hardcoded).
  */
-async function downloadAndInstallCmdlineTools(sdkRoot) {
+export async function downloadAndInstallCmdlineTools(sdkRoot) {
   const platformSlug = isWindows() ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
   console.log('[INFO] Android cmdline-tools (avdmanager/sdkmanager) not found - downloading them automatically...');
 

@@ -54,6 +54,42 @@ exercises `adb_devices`, `ui_getDeviceInfo`, `ui_getTree`, and `ui_pressKey` aga
 selected device/emulator (all read-only/non-destructive). The same two flows are available
 as VS Code tasks: **MCP: Run Tests on Emulator** and **MCP: Run Test on Android Device**.
 
+### Real MCP test agent (visible in the admin UI)
+
+After the vitest suite above, `test:emulator`/`test:device` also run
+`scripts/testAgent.mjs` against the same target. Unlike `tests/e2e/realDevice.test.ts`
+(which imports tool implementations directly), this connects a genuine
+`@modelcontextprotocol/sdk` `Client` to the MCP server's TCP JSON-RPC bridge
+(`MCP_PORT`, default `7333`) and drives every registered tool through the real protocol
+with best-effort synthesized arguments, tagged with a distinct agent identity
+(`Test Agent (Emulator/Urządzenie <serial>)`). Because it attaches to the TCP bridge
+rather than spawning its own server over stdio, its invocations show up live in the
+admin UI of whichever server instance is already running (the "Agenci"/"Narzędzia"
+panels) — attaching over stdio isn't possible here since stdio only works between a
+process and a child it directly spawned, not to an already-running external process.
+
+- If no MCP server answers on `127.0.0.1:$MCP_PORT` yet, it is started automatically
+  (building the project first via `npm run build` if `dist/index.js` is missing).
+- Most tools are expected to genuinely succeed (device/app queries, screenshots, UI
+  tree/element inspection, ...); tools needing very specific context (an open WebView,
+  a matching UI element, ...) are expected to fail cleanly — the goal is that every
+  tool was really invoked, not that all of them succeed.
+- Package-lifecycle tools (`adb_install`, `adb_clearAppData`, `adb_uninstall`, and
+  anything else needing a `packageName`, e.g. `adb_getAppInfo`/`adb_setPermission`) are
+  run for real too, but always against a throwaway, dedicated test APK built on the fly
+  by `scripts/ensureTestApk.mjs` (package `com.mcp.testagent.dummy`) — never against a
+  real, user-installed app. `adb_install` runs first, everything else that needs a
+  `packageName` uses that test app, and `adb_clearAppData`/`adb_uninstall` run last to
+  tear it back down. Building the APK requires Android build-tools + a platform
+  `android.jar` (auto-installed via `sdkmanager` if missing, same as the emulator system
+  image above) and a JDK for `keytool`; if that tooling can't be found, those specific
+  tools are skipped (logged) rather than failing the whole run.
+- `adb_wifi_disconnect` is run for real too (there's no way to sandbox it against a
+  test app), but always dead last, since it may drop the ADB-over-WiFi link the rest of
+  the sweep depends on.
+- Run it standalone with `npm run test:agent -- <emulator|device> <serial>` (or set
+  `MCP_TEST_TARGET`/`MCP_TEST_SERIAL`/`ANDROID_SERIAL`).
+
 Test layout:
 - `tests/unit/` — pure logic (XML/UI-tree parsing, selector resolution, ADB helper parsing functions).
 - `tests/contract/` — validates every registered MCP tool's schema/name/description, plus a

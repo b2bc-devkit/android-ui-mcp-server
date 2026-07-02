@@ -1,28 +1,27 @@
-<!-- TODO: translate to Français -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Trouver un élément UI en correspondant une image modèle sur l'écran.
 
 ## Description
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Prend une image modèle (soit depuis un chemin de fichier, soit encodée en base64) et la recherche sur l'écran actuel de l'appareil en utilisant la correspondance de modèle. Renvoie la ou les coordonnées à l'écran où le modèle a été trouvé.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| templatePath | string | (ou base64) | — | Chemin du fichier image modèle |
+| templateBase64 | string | (ou path) | — | Image modèle encodée en base64 |
+| threshold | number | | 0.8 | Seuil de correspondance (0–1). Plus élevé = correspondance plus stricte |
+| returnAll | boolean | | false | Renvoyer toutes les correspondances au-dessus du seuil. Par défaut, renvoie uniquement la meilleure correspondance. |
+| serial | string | | — | Numéro de série optionnel de l'appareil |
 
 ## Notes
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- L'image modèle doit être une portion recadrée de l'écran à la même résolution que l'appareil.
+- Des valeurs de `threshold` plus basses permettent une correspondance plus tolérante mais peuvent renvoyer des faux positifs.
 
-## Examples
+## Exemples
 
 ```json
 {

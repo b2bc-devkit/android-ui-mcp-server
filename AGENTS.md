@@ -2,12 +2,148 @@
 
 Notes for AI agents (and humans) working in this repository.
 
+## Architecture
+
+All MCP tools follow a **class-based, object-oriented** convention:
+
+- Each tool is a class implementing the `McpTool` interface (`src/tools/McpTool.ts`).
+- **One class per file**, file name = class name (PascalCase), e.g. `DevicesTool.ts` → tool name `adb_devices`.
+- Tools are registered centrally in `src/tools/registry.ts` by importing and instantiating each class.
+- 82 tools total across three categories:
+  - `src/tools/adb/` — 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, etc.)
+  - `src/tools/ui/` — 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, etc.)
+  - `src/tools/pw/` — 28 Playwright/WebView tools (click, eval, React tree, scroll, etc.)
+
+```
+src/
+├── index.ts                  # MCP server entry point (stdio transport + TCP bridge + admin UI)
+├── adb/                      # ADB client (yume-chan/adb), daemon launcher
+├── ui/                       # UIAutomator2 bridge, selector engine, XML parser
+├── webview/                  # Chrome DevTools Protocol bridge for WebView
+├── playwright/               # Playwright controller (CDP-based)
+├── tools/                    # All MCP tool implementations
+│   ├── McpTool.ts            # Common interface
+│   ├── registry.ts           # Central registration
+│   ├── invocationContext.ts  # AsyncLocalStorage context for logging
+│   ├── toolProgress.ts       # Progress reporting
+│   ├── adb/                  # 22 ADB tool classes
+│   ├── ui/                   # 32 UI tool classes
+│   └── pw/                   # 28 Playwright tool classes
+└── types/                    # Type declarations (tesseract.js)
+
+ui/src/
+├── App.tsx                   # Root component — wires hooks + components (~600 lines)
+├── types.ts                  # Shared types (Snapshot, ActiveSession, SetupPhase, …)
+├── i18n/                     # Internationalization (12 languages)
+│   ├── index.ts              # Aggregator: UI_STRINGS, t(), detectLocale()
+│   ├── types.ts              # Locale, LocaleOption
+│   └── ui/                   # UI string bundles (~160 keys × 12 locales, en = source of truth)
+├── hooks/                    # React hooks (one file per concern)
+│   ├── useSocket.ts          # Socket.io: diagnostic-snapshot, diagnostic-log, connect_error
+│   ├── useBootstrap.ts       # /bootstrap fetch (TanStack Query, no-store, retry: false)
+│   ├── useWizard.ts          # Wizard state + 5 API handlers + auto-submit/auto-reset effects
+│   ├── useSessions.ts        # Session management: stop/restart/disconnect/reconnect/quick-reconnect
+│   ├── useConsole.ts         # Console auto-scroll + SimpleBar ref + onConsoleScroll
+│   ├── useConnectLookup.ts   # Connect-lookup info alert show/hide/fade animation
+│   └── useTools.ts           # Tool expansion state + MD docs fetch (per-locale)
+├── components/               # UI components (one component per file, all with JSDoc)
+│   ├── Header.tsx            # Title, logo, ADB widget, language/theme selectors, pin
+│   ├── InfoSection.tsx       # Manual status alert + setup-completed banner
+│   ├── SessionsList.tsx      # Active sessions + quick reconnect form
+│   ├── Wizard.tsx            # 4-step wizard (transport → pairing → QR/manual → connect)
+│   ├── AgentsList.tsx        # AI agents with status badges and active tools
+│   ├── ToolProgress.tsx      # Tool calls history with progress bars and countdown timers
+│   ├── ToolsList.tsx         # Collapsible tool list with MD docs, last call, invocation history
+│   └── Diagnostics.tsx       # Diagnostics panel: phase, socket, console log with SimpleBar
+├── utils/                    # Pure helpers (no React dependency)
+│   ├── sessionHelpers.ts     # getSessionDedupKey, normalizeSnapshot
+│   ├── logHelpers.ts         # parseLogs, translateUiLogMessage (30+ regex patterns)
+│   ├── formatHelpers.ts      # formatTemplate, formatJson, escapeRegex
+│   └── phaseHelpers.ts       # getPhaseDisplay, getSocketDisplay, logBadgeColor, levelColor
+```
+
+```
+electron/
+└── main.cjs                  # Electron main process — thin UI shell, reads dashboard port from temp file
+```
+
+## Electron UI
+
+The admin dashboard runs in a dedicated **Electron** desktop app (v43) instead
+of the system's default browser. The MCP server (`src/index.ts`) is the main
+process — when it starts, it binds an HTTP port for the admin UI, writes that
+port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), then
+spawns the Electron process as a **detached child** (`stdio: 'ignore'`) so it
+doesn't interfere with the MCP stdio transport used by AI agents.
+
+Electron's `main.cjs` reads the port file, creates a `BrowserWindow` pointing
+at `http://127.0.0.1:{port}/`, and that's it — all the real UI logic (React,
+Ant Design, Socket.io, i18n, tool docs) is served by the existing HTTP server.
+
+If Electron is not installed (e.g. in CI or headless environments), the server
+falls back to opening the default browser via `openUrlInBrowser()`.
+
+```
+npm run electron       # launch Electron standalone (reads port file, connects to running server)
+npm start              # start MCP server (auto-spawns Electron UI on startup)
+npm run dev            # dev mode (tsx, also spawns Electron)
+```
+
 ## Build
 
 ```
-npm run build       # tsc typecheck + emit, plus the admin UI (vite build)
-npm run build:ui    # only build the admin UI bundle
+npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blocking)
+npm run build:ui      # only build the admin UI bundle
+npm run build:full    # build + Trivy CVE vulnerability scan
+npm run knip          # standalone dead-code scan (knip)
+npm run dev           # dev mode (tsx, no build needed)
+npm start             # run compiled server (node dist/index.js)
 ```
+
+## Security (Trivy CVE scan)
+
+The project uses [Trivy](https://aquasecurity.github.io/trivy/) to scan npm
+dependencies and the source tree for known CVEs. The scan focuses on
+HIGH and CRITICAL severity vulnerabilities that have a known fix
+(`--ignore-unfixed` filters out CVEs with no available patch).
+
+```
+npm run security:scan        # scan for HIGH/CRITICAL CVEs (table output)
+npm run security:scan:json   # write JSON report to trivy-report.json
+npm run security:scan:html   # write HTML report to trivy-report.html
+```
+
+Trivy must be available on PATH. If it's not, the scan script
+(`scripts/trivyScan.mjs`) automatically downloads the latest release from
+`https://github.com/aquasecurity/trivy/releases/latest/` into `build/trivy/`
+and uses that binary — no package manager or manual installation required.
+The `build/` directory is gitignored.
+
+You can also install Trivy manually if preferred:
+- macOS: `brew install trivy`
+- Linux: `curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh`
+- Windows: `choco install trivy` or `scoop install trivy`
+
+In CI (`.github/workflows/ci.yml`), the `security-scan` job runs Trivy
+automatically on every push/PR to `main`, uploads JSON + HTML reports as
+artifacts (30-day retention), and fails the workflow if HIGH/CRITICAL CVEs
+are found.
+
+## Dead code analysis (Knip)
+
+The project uses [Knip](https://knip.dev/) to detect unused files, exports,
+dependencies, and types. Knip runs as a **blocking step** in `npm run build`
+(after `tsc`), so any dead code (unused exports, unused files, unused
+dependencies) will fail the build both locally and in CI.
+
+```
+npm run knip              # standalone scan (exit code 1 if issues found)
+npx knip --no-exit-code   # report without exit code
+```
+
+Configuration lives in `knip.json`. Entry points: `scripts/*.mjs`,
+`ui/src/App.tsx`, `tests/**/*.test.ts` (knip auto-detects `src/index.ts` and
+`ui/src/main.tsx` from `package.json`/`tsconfig.json`).
 
 ## Tests
 
@@ -109,4 +245,5 @@ is a local-only, developer-driven flow via the commands/tasks above.
 
 `.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest` and
 `windows-latest` (the project has Windows-specific ADB fallback code), and runs
-`npm ci && npm run build && npm run test:coverage`.
+`npm ci && npm run build && npm run test:coverage`. A separate `security-scan` job
+runs Trivy in parallel and fails on HIGH/CRITICAL CVEs.

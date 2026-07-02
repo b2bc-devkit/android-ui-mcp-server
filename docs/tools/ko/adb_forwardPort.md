@@ -1,30 +1,29 @@
-<!-- TODO: translate to 한국어 -->
 # adb_forwardPort
 
-Manage ADB port forwarding between the host machine and the Android device.
+호스트 머신과 Android 기기 간의 ADB 포트 포워딩을 관리합니다.
 
-## Description
+## 설명
 
-Forward a local TCP port on the host machine to a port or abstract socket on the device. Also supports reverse forwarding (device → host) and listing or removing existing forwards.
+호스트 머신의 로컬 TCP 포트를 기기의 포트 또는 abstract 소켓으로 포워딩합니다. 역방향 포워딩(기기 → 호스트)과 기존 포워딩 나열 또는 제거도 지원합니다.
 
-### Actions
+### 액션
 
-| Action | Description |
+| 액션 | 설명 |
 |--------|-------------|
-| `add` | Forward `host tcp:<localPort>` → `device <remote>` |
-| `remove` | Remove a forwarding rule for `localPort` |
-| `list` | List all active port forwards |
+| `add` | `호스트 tcp:<localPort>` → `기기 <remote>` 포워딩 |
+| `remove` | `localPort`에 대한 포워딩 규칙 제거 |
+| `list` | 활성 포트 포워딩 전체 나열 |
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`, `remove`, 또는 `list` |
+| localPort | number | (add/remove) | 호스트 측 TCP 포트 |
+| remote | string | (add) | 기기 대상, 예: `tcp:8080` 또는 `localabstract:my_socket` |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "action": "add", "localPort": 8080, "remote": "tcp:8080" }

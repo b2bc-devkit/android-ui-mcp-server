@@ -1,33 +1,32 @@
-<!-- TODO: translate to 日本語 -->
 # ui_ocr
 
-Extract text from the screen using OCR (Optical Character Recognition).
+OCR（光学式文字認識）を使用して画面からテキストを抽出します。
 
-## Description
+## 説明
 
-Captures a screenshot and runs OCR to extract visible text from the screen or a specific region. Returns text along with bounding box coordinates for each detected text block.
+スクリーンショットをキャプチャし、OCRを実行して画面全体または特定の領域から表示可能なテキストを抽出します。検出された各テキストブロックのバウンディングボックス座標とともにテキストを返します。
 
-Useful for reading text rendered in images, custom fonts, or dynamically drawn views where UIAutomator accessibility tree has no text attributes.
+画像、カスタムフォント、または動的に描画されたビューでレンダリングされたテキストで、UIAutomatorアクセシビリティツリーにテキスト属性がない場合の読み取りに役立ちます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+| region | object | | OCRの前に特定の画面領域にクロップします |
+| region.x | number | | 左端のピクセル座標 |
+| region.y | number | | 上端のピクセル座標 |
+| region.width | number | | 幅（ピクセル） |
+| region.height | number | | 高さ（ピクセル） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
-Full screen OCR:
+画面全体のOCR:
 ```json
 {}
 ```
 
-Region OCR:
+領域指定OCR:
 ```json
 {
   "region": { "x": 0, "y": 200, "width": 1080, "height": 300 }

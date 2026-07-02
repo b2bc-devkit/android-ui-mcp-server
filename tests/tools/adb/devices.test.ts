@@ -7,7 +7,8 @@ vi.mock('../../../src/adb/adbClient.js', () => ({
   getAdbClient: vi.fn(() => ({ listDevices, shell }))
 }));
 
-const { executeDevices } = await import('../../../src/tools/adb/devices.js');
+const { DevicesTool } = await import('../../../src/tools/adb/DevicesTool.js');
+const executeDevices = (args: Record<string, unknown>) => new DevicesTool().execute(args);
 
 describe('executeDevices', () => {
   beforeEach(() => {

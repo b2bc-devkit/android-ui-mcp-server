@@ -1,24 +1,23 @@
-<!-- TODO: translate to 中文 -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+回放之前录制的 UI 操作序列。
 
-## Description
+## 描述
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+在设备上回放一系列 UI 操作（点击、轻触、滑动、文本输入、按键、等待）。操作可以直接提供，也可以从之前保存的录制会话中加载。
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+操作按原始时序顺序回放（可选速度倍率）。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | （或 sessionId） | 要回放的操作对象数组 |
+| sessionId | string | （或 actions） | 要回放的之前录制会话的 ID |
+| speedMultiplier | number | | 回放速度倍率（例如 `2` = 2 倍速，`0.5` = 半速） |
+| serial | string | | 可选设备序列号 |
 
-## Action Format
+## 操作格式
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## 示例
 
 ```json
 {

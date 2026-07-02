@@ -1,22 +1,21 @@
-<!-- TODO: translate to Polish -->
 # adb_getMemoryUsage
 
-Get memory usage statistics for an Android app.
+Pobierz statystyki użycia pamięci dla aplikacji Android.
 
-## Description
+## Opis
 
-Returns PSS (Proportional Set Size) breakdown including native heap, Dalvik heap, graphics, stack, and total memory. All values are in kilobytes.
+Zwraca podział PSS (Proportional Set Size) obejmujący stertę natywną, stertę Dalvik, grafikę, stos oraz całkowitą pamięć. Wszystkie wartości są w kilobajtach.
 
-Uses `adb shell dumpsys meminfo <packageName>` under the hood.
+Wykorzystuje `adb shell dumpsys meminfo <packageName>` pod spodem.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| packageName | string | ✓ | App package name, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| packageName | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Examples
+## Przykłady
 
 ```json
 { "packageName": "com.example.myapp" }

@@ -2,38 +2,38 @@
 
 الحصول على سجلات شاملة ومصنّفة من تطبيق Android.
 
-## Description
+## الوصف
 
-Retrieves logs from multiple sources and organizes them into categories: Java/Kotlin application logs, WebView/React Native/Capacitor JavaScript console logs, native C/C++ NDK logs, system logs (ActivityManager, PackageManager), and crash logs (FATAL EXCEPTIONS, ANR, native crashes).
+يسترجع السجلات من مصادر متعددة وينظّمها في فئات: سجلات تطبيقات Java/Kotlin، سجلات وحدة تحكم JavaScript الخاصة بـ WebView/React Native/Capacitor، سجلات NDK الأصلية C/C++، سجلات النظام (ActivityManager، PackageManager)، وسجلات الأعطال (FATAL EXCEPTIONS، ANR، الأعطال الأصلية).
 
-Supports incremental polling (`incrementalMode`) so you only get logs since the last call — useful for continuous monitoring without duplicate entries.
+يدعم الاستعلام التزايدي (`incrementalMode`) بحيث تحصل فقط على السجلات منذ آخر استدعاء — مفيد للمراقبة المستمرة دون إدخالات مكررة.
 
-Log filtering uses `adb logcat` with PID-based filtering derived from the package name, ensuring only logs from the target app are returned.
+يستخدم تصفية السجلات `adb logcat` مع تصفية قائمة على PID مشتقة من اسم الحزمة، مما يضمن إرجاع السجلات من التطبيق المستهدف فقط.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the application, e.g. `com.example.myapp` |
-| lines | number | | 200 | Max log lines per category |
-| logLevel | string | | `DEBUG` | Minimum level: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Include Java/Kotlin application logs |
-| includeWebViewLogs | boolean | | true | Include WebView/React Native JS console logs |
-| includeNativeLogs | boolean | | true | Include native C/C++ NDK logs |
-| includeSystemLogs | boolean | | true | Include system logs related to the app |
-| includeCrashLogs | boolean | | true | Include crash logs and stack traces |
-| since | string | | — | Only return logs since this timestamp (e.g. `"MM-DD HH:MM:SS.mmm"`, or relative like `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Only return logs since the last call to this tool for this package |
-| clearBuffer | boolean | | false | Clear logcat buffer before reading |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| packageName | string | ✓ | — | اسم حزمة التطبيق، مثل `com.example.myapp` |
+| lines | number | | 200 | الحد الأقصى لأسطر السجل لكل فئة |
+| logLevel | string | | `DEBUG` | الحد الأدنى للمستوى: `VERBOSE`، `DEBUG`، `INFO`، `WARN`، `ERROR`، `FATAL` |
+| includeAppLogs | boolean | | true | تضمين سجلات تطبيقات Java/Kotlin |
+| includeWebViewLogs | boolean | | true | تضمين سجلات وحدة تحكم JS الخاصة بـ WebView/React Native |
+| includeNativeLogs | boolean | | true | تضمين سجلات NDK الأصلية C/C++ |
+| includeSystemLogs | boolean | | true | تضمين سجلات النظام المتعلقة بالتطبيق |
+| includeCrashLogs | boolean | | true | تضمين سجلات الأعطال وتتبعات المكدس |
+| since | string | | — | إرجاع السجلات منذ هذا الطابع الزمني فقط (مثل `"MM-DD HH:MM:SS.mmm"`، أو نسبي مثل `"1h"`، `"30m"`، `"5s"`) |
+| incrementalMode | boolean | | false | إرجاع السجلات منذ آخر استدعاء لهذه الأداة لهذه الحزمة فقط |
+| clearBuffer | boolean | | false | مسح مخزن logcat المؤقت قبل القراءة |
+| serial | string | | — | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
 
-## Notes
+## ملاحظات
 
-- WebView logs may contain duplicate entries if both `includeWebViewLogs` and `includeAppLogs` are enabled.
-- `incrementalMode` tracks the last poll timestamp per package in-memory for the MCP server session lifetime.
-- Use `since` for one-shot historical queries; use `incrementalMode` for repeated polling loops.
+- قد تحتوي سجلات WebView على إدخالات مكررة إذا كان كل من `includeWebViewLogs` و `includeAppLogs` مُفعّلًا.
+- يتتبع `incrementalMode` طابع زمني آخر استعلام لكل حزمة في الذاكرة طوال عمر جلسة خادم MCP.
+- استخدم `since` للاستعلامات التاريخية لمرة واحدة؛ استخدم `incrementalMode` لحلقات الاستعلام المتكررة.
 
-## Examples
+## أمثلة
 
 ```json
 { "packageName": "com.example.myapp" }

@@ -1,47 +1,46 @@
-<!-- TODO: translate to 中文 -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+使用 Chrome DevTools Protocol (CDP) 与 WebView 内容交互。
 
-## Description
+## 描述
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+提供多命令接口，用于自动化 Android WebView 内的 Web 内容。支持通过包名连接特定 WebView、执行 JavaScript、查询 DOM 元素、导航、截取屏幕截图以及读取控制台日志。
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+此工具能够自动化通过标准 UIAutomator 无法访问的 Web 内容，包括混合应用、应用内浏览器、React Native、Cordova 和其他基于 Web 的 UI 框架。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | 以下之一：`list`、`connect`、`disconnect`、`querySelector`、`click`、`type`、`evaluate`、`getText`、`findByText`、`screenshot`、`getSource`、`navigate`、`getConsoleLog`、`clearConsoleLog` |
+| packageName | string | | — | 用于 `connect` 的包名。如果省略，则自动连接第一个可用的 WebView |
+| selector | string | | — | 用于 `querySelector` / `click` 的 CSS 选择器 |
+| text | string | | — | 用于 `type` / `findByText` 的文本 |
+| script | string | | — | 用于 `evaluate` 的 JavaScript 代码 |
+| url | string | | — | 用于 `navigate` 的 URL |
+| lines | number | | 100 | `getConsoleLog` 返回的最近日志行数 |
+| serial | string | | — | 可选设备序列号 |
 
-## Commands
+## 命令
 
-| Command | Description |
+| 命令 | 描述 |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | 列出所有可调试的 WebView |
+| `connect` | 连接到特定 WebView（通过包名） |
+| `disconnect` | 断开当前 WebView 连接 |
+| `querySelector` | 通过 CSS 选择器查找元素 |
+| `click` | 通过 CSS 选择器点击元素 |
+| `type` | 在聚焦的元素中输入文本 |
+| `evaluate` | 执行 JavaScript 并返回结果 |
+| `getText` | 获取页面的所有文本内容 |
+| `findByText` | 查找包含特定文本的元素 |
+| `screenshot` | 截取 WebView 内容的屏幕截图 |
+| `getSource` | 获取页面的完整 HTML 源码 |
+| `navigate` | 导航到指定 URL |
+| `getConsoleLog` | 获取已捕获的控制台日志条目 |
+| `clearConsoleLog` | 清除控制台日志缓冲区 |
 
-## Examples
+## 示例
 
 ```json
 { "command": "list" }

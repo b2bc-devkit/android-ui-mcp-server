@@ -1,19 +1,18 @@
-<!-- TODO: translate to العربية -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+قراءة المحتوى الحالي لحافظة Android.
 
-## Description
+## الوصف
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+يُرجع النص الحالي المخزن في حافظة الجهاز. يستخدم APK مساعد أو آلية ADB shell للوصول إلى الحافظة من سياق الخلفية.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 {}

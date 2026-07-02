@@ -1,23 +1,22 @@
-<!-- TODO: translate to Español -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+Conecta a un dispositivo Android vía ADB WiFi.
 
-## Description
+## Descripción
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+Establece una conexión ADB a un dispositivo a través de la red. El dispositivo debe tener **Depuración inalámbrica** (Android 11+) o **ADB over WiFi** habilitado en Opciones de desarrollador.
 
-Either `ip` or `host` can be used interchangeably.
+Se puede usar `ip` o `host` indistintamente.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (o host) | — | Dirección IP del dispositivo, p. ej. `192.168.1.100`. Puede incluir puerto: `192.168.1.100:5555`. Alias de `host`. |
+| host | string | (o ip) | — | Nombre de host o dirección IP del dispositivo. Alias de `ip`. |
+| port | number | | 5555 | Puerto ADB en el dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 { "ip": "192.168.1.100" }

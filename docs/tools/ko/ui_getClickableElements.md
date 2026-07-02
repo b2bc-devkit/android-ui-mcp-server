@@ -1,23 +1,22 @@
-<!-- TODO: translate to 한국어 -->
 # ui_getClickableElements
 
-Get all interactive (clickable/focusable) elements from the current UI hierarchy.
+현재 UI 계층 구조에서 모든 상호작용 가능한(클릭 가능/포커스 가능) 요소를 가져옵니다.
 
-## Description
+## 설명
 
-Dumps the current UI hierarchy and returns only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates.
+현재 UI 계층 구조를 덤프하고 클릭 가능하거나 포커스 가능한 요소만 텍스트 라벨, 리소스 ID, 콘텐츠 설명 및 중앙 탭 좌표와 함께 반환합니다.
 
-Use this when you need to quickly find all interactive elements without parsing the full UI tree.
+전체 UI 트리를 파싱하지 않고 모든 상호작용 가능한 요소를 빠르게 찾아야 할 때 사용하세요.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+| includeFocusable | boolean | | true | 명시적으로 클릭 가능하지 않은 포커스 가능한 요소도 포함 |
+| packageName | string | | — | 패키지 이름으로 필터링 — 이 패키지의 요소만 반환 |
+| serial | string | | — | 기기 시리얼 (선택적, 생략 시 첫 번째 기기 사용) |
 
-## Examples
+## 예제
 
 ```json
 {}

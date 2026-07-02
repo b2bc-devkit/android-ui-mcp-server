@@ -1,47 +1,46 @@
-<!-- TODO: translate to 한국어 -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+Chrome DevTools Protocol (CDP)을 사용하여 WebView 콘텐츠와 상호작용합니다.
 
-## Description
+## 설명
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+Android WebView 내부의 웹 콘텐츠를 자동화하기 위한 다중 명령 인터페이스를 제공합니다. 패키지 이름으로 특정 WebView에 연결, JavaScript 실행, DOM 요소 쿼리, 탐색, 스크린샷 캡처 및 콘솔 로그 읽기를 지원합니다.
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+이 도구는 하이브리드 앱, 인앱 브라우저, React Native, Cordova 및 기타 웹 기반 UI 프레임워크를 포함하여 표준 UIAutomator로 접근할 수 없는 웹 콘텐츠의 자동화를 가능하게 합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | 다음 중 하나: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| packageName | string | | — | `connect`용 패키지 이름. 생략 시 첫 번째 사용 가능한 WebView에 자동으로 연결 |
+| selector | string | | — | `querySelector` / `click`용 CSS 셀렉터 |
+| text | string | | — | `type` / `findByText`용 텍스트 |
+| script | string | | — | `evaluate`용 JavaScript 코드 |
+| url | string | | — | `navigate`용 URL |
+| lines | number | | 100 | `getConsoleLog`용 최근 로그 라인 수 |
+| serial | string | | — | 선택적 기기 시리얼 |
 
-## Commands
+## 명령
 
-| Command | Description |
+| 명령 | 설명 |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | 디버깅 가능한 모든 WebView 나열 |
+| `connect` | 특정 WebView에 연결 (패키지 이름으로) |
+| `disconnect` | 현재 WebView에서 연결 해제 |
+| `querySelector` | CSS 셀렉터로 요소 찾기 |
+| `click` | CSS 셀렉터로 요소 클릭 |
+| `type` | 포커스된 요소에 텍스트 입력 |
+| `evaluate` | JavaScript 실행 및 결과 반환 |
+| `getText` | 페이지의 모든 텍스트 콘텐츠 가져오기 |
+| `findByText` | 특정 텍스트를 포함하는 요소 찾기 |
+| `screenshot` | WebView 콘텐츠 스크린샷 찍기 |
+| `getSource` | 페이지의 전체 HTML 소스 가져오기 |
+| `navigate` | URL로 탐색 |
+| `getConsoleLog` | 캡처된 콘솔 로그 항목 가져오기 |
+| `clearConsoleLog` | 콘솔 로그 버퍼 지우기 |
 
-## Examples
+## 예제
 
 ```json
 { "command": "list" }

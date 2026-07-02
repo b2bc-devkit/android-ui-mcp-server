@@ -1,20 +1,19 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_highlightElement
 
-Visually highlight a UI element on the device screen.
+डिवाइस स्क्रीन पर किसी UI एलिमेंट को दृश्य रूप से हाइलाइट करें।
 
-## Description
+## विवरण
 
-Draws a colored overlay or border on a UI element identified by XPath. Useful for screenshot debugging — take a screenshot after highlighting to visually confirm which element was targeted.
+XPath द्वारा पहचाने गए UI एलिमेंट पर रंगीन ओवरले या बॉर्डर खींचता है। स्क्रीनशॉट डिबगिंग के लिए उपयोगी है — हाइलाइट करने के बाद स्क्रीनशॉट लें ताकि दृश्य रूप से पुष्टि हो सके कि किस एलिमेंट को टारगेट किया गया था।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector identifying the element to highlight |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | हाइलाइट करने के लिए एलिमेंट की पहचान करने वाला XPath सिलेक्टर |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "//node[@text='Login']" }

@@ -1,20 +1,19 @@
-<!-- TODO: translate to Polish -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Ustaw zawartość schowka Android na podaną wartość tekstową.
 
-## Description
+## Opis
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Zapisuje podany tekst do schowka urządzenia. Tekst może następnie zostać wklejony przez użytkownika lub przez automatyzację używającą Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| text | string | ✓ | Tekst do zapisania w schowku |
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Examples
+## Przykłady
 
 ```json
 { "text": "Hello from clipboard!" }

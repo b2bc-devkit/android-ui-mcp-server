@@ -1,30 +1,29 @@
-<!-- TODO: translate to Español -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+Hace clic en un elemento de UI nativo coincidiendo con su texto visible.
 
-## Description
+## Descripción
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+Busca en la jerarquía de UI actual un elemento cuyo texto o descripción de contenido coincida con la cadena dada, luego hace clic en él. Soporta coincidencia exacta y parcial de texto.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | Texto a coincidir |
+| exact | boolean | | true | Si es `true`, el texto debe coincidir exactamente. Si es `false`, se usa coincidencia parcial. |
+| includeContentDescription | boolean | | true | Buscar también en `contentDescription` / etiqueta de accesibilidad |
+| clickableOnly | boolean | | true | Solo coincidir con elementos marcados como clickeables |
+| serial | string | | — | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
-Exact match:
+Coincidencia exacta:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+Coincidencia parcial:
 ```json
 { "text": "Sign", "exact": false }
 ```

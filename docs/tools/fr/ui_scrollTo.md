@@ -1,30 +1,29 @@
-<!-- TODO: translate to Français -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+Faire défiler l'écran ou un conteneur défilant pour amener un élément dans la vue.
 
 ## Description
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+Fait défiler dans la direction spécifiée jusqu'à ce que l'élément cible soit visible, ou fait défiler vers un élément spécifique identifié par un sélecteur. Prend en charge les conteneurs UI natifs défilants.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| selector | string | | Sélecteur XPath de l'élément cible vers lequel faire défiler |
+| direction | string | | Direction du défilement : `up`, `down`, `left`, `right` |
+| scrollSteps | number | | Nombre d'étapes de défilement (par défaut : 5) |
+| containerSelector | string | | XPath du conteneur défilant (par défaut : première vue défilante) |
+| serial | string | | Numéro de série de l'appareil (facultatif) |
 
-## Examples
+## Exemples
 
-Scroll down until element is visible:
+Faire défiler vers le bas jusqu'à ce que l'élément soit visible :
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+Faire défiler vers la gauche dans une liste horizontale :
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

@@ -1,37 +1,36 @@
-<!-- TODO: translate to 日本語 -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+接続されたAndroidデバイスのスクリーンショットをキャプチャします。
 
-## Description
+## 説明
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+現在の画面をキャプチャし、base64エンコードされたPNGとして返します。オプションで画面の特定領域にクロップできます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | スクリーンショットを保存するローカルパス（オプション — 指定がない場合はテンポラリディレクトリを使用） |
+| region | object | | ピクセル単位で特定の画面領域にクロップ |
+| region.x | number | (region指定時) | 領域の左端（ピクセル） |
+| region.y | number | (region指定時) | 領域の上端（ピクセル） |
+| region.width | number | (region指定時) | 領域の幅（ピクセル） |
+| region.height | number | (region指定時) | 領域の高さ（ピクセル） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Notes
+## 注意
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- `outputPath` の有無に関わらず、常にbase64エンコードされたPNGを返します。
+- クロップしたスクリーンショットには `region` を使用します（例: 特定のUI要素領域のみをキャプチャ）。
 
-## Examples
+## 例
 
-Full screen:
+フルスクリーン:
 ```json
 {}
 ```
 
-Cropped region:
+クロップ領域:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

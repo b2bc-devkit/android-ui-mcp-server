@@ -1,23 +1,22 @@
-<!-- TODO: translate to Русский -->
 # adb_run_as_shell
 
-Execute a shell command on the device using Android `run-as` (application UID context).
+Выполнить shell-команду на устройстве с использованием Android `run-as` (в контексте UID приложения).
 
-## Description
+## Описание
 
-Runs a shell command as if it were executed by the app itself, in its own UID context. This is useful for reading app-private files, accessing the app's internal storage, or running app-bundled binaries.
+Выполняет shell-команду так, как если бы она была запущена самим приложением, в его собственном контексте UID. Это полезно для чтения приватных файлов приложения, доступа к внутреннему хранилищу приложения или запуска бинарных файлов, входящих в состав приложения.
 
-> **Note**: `run-as` only works for debuggable apps. Release builds or system apps may reject it.
+> **Примечание**: `run-as` работает только для отлаживаемых приложений. Release-сборки или системные приложения могут отклонить его.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Android package name to run as, e.g. `com.example.myapp` |
-| command | string | ✓ | Shell command to execute under run-as context |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | Имя Android-пакета для запуска от его имени, например `com.example.myapp` |
+| command | string | ✓ | Shell-команда для выполнения в контексте run-as |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {

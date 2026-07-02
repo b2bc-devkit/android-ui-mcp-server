@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # adb_startActivity
 
-Start an Android Activity via `adb shell am start`.
+`adb shell am start` 経由でAndroid Activityを起動します。
 
-## Description
+## 説明
 
-Launches an activity using explicit (component) or implicit (action/data) intents. Supports intent extras (string, integer, boolean), intent flags, and waiting until the activity has fully launched.
+明示的（コンポーネント）または暗黙的（アクション/データ）インテントを使用してActivityを起動します。インテントextras（文字列、整数、ブール値）、インテントフラグ、Activityが完全に起動するまでの待機をサポートします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | (or action) | App package name, e.g. `com.example.myapp`. Required unless `action` is set. |
-| activity | string | | Activity class name, e.g. `.MainActivity` or `com.example.app.MainActivity`. Combined with `packageName` to form the component. |
-| action | string | | Intent action, e.g. `android.intent.action.VIEW`. Use alone or alongside `packageName`/`activity`. |
-| data | string | | Intent data URI, e.g. `https://example.com` or `package:com.example.app`. |
-| extras | object | | Key-value pairs to pass as string extras. Numbers are passed as `--ei`, booleans as `--ez`. |
-| flags | string | | Intent flags as hex, e.g. `0x10000000` (FLAG_ACTIVITY_NEW_TASK). |
-| waitForLaunch | boolean | | If `true`, include `-W` flag so the command waits until the activity has fully launched. |
-| serial | string | | Optional device serial when multiple devices are connected. |
+| packageName | string | (またはaction) | アプリのパッケージ名（例: `com.example.myapp`）。`action` が設定されていない場合は必須。 |
+| activity | string | | Activityクラス名（例: `.MainActivity` または `com.example.app.MainActivity`）。`packageName` と組み合わせてコンポーネントを形成します。 |
+| action | string | | インテントアクション（例: `android.intent.action.VIEW`）。単独または `packageName`/`activity` と併用。 |
+| data | string | | インテントデータURI（例: `https://example.com` または `package:com.example.app`）。 |
+| extras | object | | 文字列extrasとして渡すキーと値のペア。数値は `--ei`、ブール値は `--ez` として渡されます。 |
+| flags | string | | 16進数のインテントフラグ（例: `0x10000000`（FLAG_ACTIVITY_NEW_TASK））。 |
+| waitForLaunch | boolean | | `true` の場合、`-W` フラグを付けてActivityが完全に起動するまでコマンドが待機します。 |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル。 |
 
-## Examples
+## 例
 
-Open a specific activity:
+特定のActivityを開く:
 ```json
 {
   "packageName": "com.example.app",
@@ -30,7 +29,7 @@ Open a specific activity:
 }
 ```
 
-Open a URL:
+URLを開く:
 ```json
 {
   "action": "android.intent.action.VIEW",
@@ -38,7 +37,7 @@ Open a URL:
 }
 ```
 
-Open app settings:
+アプリ設定を開く:
 ```json
 {
   "action": "android.settings.APPLICATION_DETAILS_SETTINGS",
@@ -46,7 +45,7 @@ Open app settings:
 }
 ```
 
-Pass extras:
+extrasを渡す:
 ```json
 {
   "packageName": "com.example.app",

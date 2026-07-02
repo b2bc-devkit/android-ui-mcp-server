@@ -1,30 +1,29 @@
-<!-- TODO: translate to 한국어 -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+요소가 보이도록 화면 또는 스크롤 가능한 컨테이너를 스크롤합니다.
 
-## Description
+## 설명
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+지정된 방향으로 대상 요소가 보일 때까지 스크롤하거나, 셀렉터로 식별된 특정 요소까지 스크롤합니다. 네이티브 UI 스크롤 가능 컨테이너를 지원합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | 스크롤할 대상 요소의 XPath 셀렉터 |
+| direction | string | | 스크롤 방향: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | 스크롤 단계 수 (기본값: 5) |
+| containerSelector | string | | 스크롤 가능 컨테이너의 XPath (기본값: 첫 번째 스크롤 가능 뷰) |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
-Scroll down until element is visible:
+요소가 보일 때까지 아래로 스크롤:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+가로 목록에서 왼쪽으로 스크롤:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

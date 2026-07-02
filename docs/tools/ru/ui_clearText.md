@@ -1,33 +1,32 @@
-<!-- TODO: translate to Русский -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+Очистить текст в поле ввода по селектору (нативный UI или WebView DOM).
 
-## Description
+## Описание
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+В **нативном режиме**: находит поле по селектору, кликает по нему, выделяет весь текст и удаляет его. Если селектор не находит совпадений, автоматически пытается найти текущий сфокусированный `EditText` в качестве запасного варианта.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+В **режиме WebView** (`webview: true`): очищает текст в DOM подключённого WebView с использованием CSS-селектора.
 
-### Selector Formats (Native Mode)
+### Форматы селекторов (нативный режим)
 
-| Format | Example |
+| Формат | Пример |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
+| Простой текст (текущее значение поля) | `Hello World` |
 | Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
+| Имя класса | `@class:android.widget.EditText` |
 | Content description | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | Селектор (см. форматы выше). Для режима WebView используйте CSS-селектор. |
+| webview | boolean | | Если `true`, очистить текст в DOM подключённого WebView с использованием CSS-селектора |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

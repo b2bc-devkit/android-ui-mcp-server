@@ -2,38 +2,38 @@
 
 Obter logs abrangentes e categorizados de um aplicativo Android.
 
-## Description
+## Descrição
 
-Retrieves logs from multiple sources and organizes them into categories: Java/Kotlin application logs, WebView/React Native/Capacitor JavaScript console logs, native C/C++ NDK logs, system logs (ActivityManager, PackageManager), and crash logs (FATAL EXCEPTIONS, ANR, native crashes).
+Recupera logs de múltiplas fontes e os organiza em categorias: logs de aplicativos Java/Kotlin, logs de console JavaScript de WebView/React Native/Capacitor, logs nativos C/C++ NDK, logs do sistema (ActivityManager, PackageManager) e logs de falhas (FATAL EXCEPTIONS, ANR, falhas nativas).
 
-Supports incremental polling (`incrementalMode`) so you only get logs since the last call — useful for continuous monitoring without duplicate entries.
+Suporta sondagem incremental (`incrementalMode`) para que você obtenha apenas os logs desde a última chamada — útil para monitoramento contínuo sem entradas duplicadas.
 
-Log filtering uses `adb logcat` with PID-based filtering derived from the package name, ensuring only logs from the target app are returned.
+A filtragem de logs usa `adb logcat` com filtragem baseada em PID derivada do nome do pacote, garantindo que apenas os logs do aplicativo alvo sejam retornados.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the application, e.g. `com.example.myapp` |
-| lines | number | | 200 | Max log lines per category |
-| logLevel | string | | `DEBUG` | Minimum level: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Include Java/Kotlin application logs |
-| includeWebViewLogs | boolean | | true | Include WebView/React Native JS console logs |
-| includeNativeLogs | boolean | | true | Include native C/C++ NDK logs |
-| includeSystemLogs | boolean | | true | Include system logs related to the app |
-| includeCrashLogs | boolean | | true | Include crash logs and stack traces |
-| since | string | | — | Only return logs since this timestamp (e.g. `"MM-DD HH:MM:SS.mmm"`, or relative like `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Only return logs since the last call to this tool for this package |
-| clearBuffer | boolean | | false | Clear logcat buffer before reading |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| packageName | string | ✓ | — | Nome do pacote do aplicativo, ex.: `com.example.myapp` |
+| lines | number | | 200 | Máximo de linhas de log por categoria |
+| logLevel | string | | `DEBUG` | Nível mínimo: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
+| includeAppLogs | boolean | | true | Incluir logs de aplicativos Java/Kotlin |
+| includeWebViewLogs | boolean | | true | Incluir logs de console JS de WebView/React Native |
+| includeNativeLogs | boolean | | true | Incluir logs nativos C/C++ NDK |
+| includeSystemLogs | boolean | | true | Incluir logs do sistema relacionados ao aplicativo |
+| includeCrashLogs | boolean | | true | Incluir logs de falhas e rastreamentos de pilha |
+| since | string | | — | Retornar apenas logs desde este carimbo de data/hora (ex.: `"MM-DD HH:MM:SS.mmm"`, ou relativo como `"1h"`, `"30m"`, `"5s"`) |
+| incrementalMode | boolean | | false | Retornar apenas logs desde a última chamada a esta ferramenta para este pacote |
+| clearBuffer | boolean | | false | Limpar o buffer do logcat antes da leitura |
+| serial | string | | — | Serial do dispositivo alvo quando múltiplos dispositivos estão conectados |
 
-## Notes
+## Notas
 
-- WebView logs may contain duplicate entries if both `includeWebViewLogs` and `includeAppLogs` are enabled.
-- `incrementalMode` tracks the last poll timestamp per package in-memory for the MCP server session lifetime.
-- Use `since` for one-shot historical queries; use `incrementalMode` for repeated polling loops.
+- Logs do WebView podem conter entradas duplicadas se tanto `includeWebViewLogs` quanto `includeAppLogs` estiverem ativados.
+- `incrementalMode` rastreia o carimbo de data/hora da última sondagem por pacote na memória durante a sessão do servidor MCP.
+- Use `since` para consultas históricas únicas; use `incrementalMode` para loops de sondagem repetidos.
 
-## Examples
+## Exemplos
 
 ```json
 { "packageName": "com.example.myapp" }

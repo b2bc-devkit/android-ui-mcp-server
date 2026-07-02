@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # ui_back
 
-Press the Android Back button.
+按下 Android 返回键。
 
-## Description
+## 描述
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+向设备发送 `KEYCODE_BACK` 事件，等同于按下物理或虚拟返回键。在 activity 栈中向后导航或关闭对话框/抽屉。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

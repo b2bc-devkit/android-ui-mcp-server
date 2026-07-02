@@ -1,47 +1,46 @@
-<!-- TODO: translate to العربية -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+التفاعل مع محتوى WebView باستخدام Chrome DevTools Protocol (CDP).
 
-## Description
+## الوصف
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+يوفر واجهة متعددة الأوامر لأتمتة محتوى الويب داخل WebViews على Android. يدعم الاتصال بـ WebView محدد بواسطة اسم الحزمة، وتنفيذ JavaScript، والاستعلام عن عناصر DOM، والتنقل، والتقاط لقطات الشاشة، وقراءة سجلات وحدة التحكم.
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+تُمكّن هذه الأداة من أتمتة محتوى الويب الذي لا يمكن الوصول إليه عبر UIAutomator القياسي، بما في ذلك التطبيقات الهجينة، والمتصفحات داخل التطبيق، و React Native، و Cordova، وأطر عمل واجهة المستخدم الأخرى القائمة على الويب.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | الافتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | أحد: `list`، `connect`، `disconnect`، `querySelector`، `click`، `type`، `evaluate`، `getText`، `findByText`، `screenshot`، `getSource`، `navigate`، `getConsoleLog`، `clearConsoleLog` |
+| packageName | string | | — | اسم الحزمة لـ `connect`. إذا تم حذفه، يتم الاتصال بأول WebView متاح تلقائياً |
+| selector | string | | — | محدد CSS لـ `querySelector` / `click` |
+| text | string | | — | النص لـ `type` / `findByText` |
+| script | string | | — | كود JavaScript لـ `evaluate` |
+| url | string | | — | URL لـ `navigate` |
+| lines | number | | 100 | عدد أسطر السجل الحديثة لـ `getConsoleLog` |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Commands
+## الأوامر
 
-| Command | Description |
+| الأمر | الوصف |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | سرد جميع WebViews المتاحة للتصحيح |
+| `connect` | الاتصال بـ WebView محدد (بواسطة اسم الحزمة) |
+| `disconnect` | قطع الاتصال بـ WebView الحالي |
+| `querySelector` | البحث عن عنصر بواسطة محدد CSS |
+| `click` | النقر على عنصر بواسطة محدد CSS |
+| `type` | كتابة نص في العنصر الذي يحمل التركيز |
+| `evaluate` | تنفيذ JavaScript وإرجاع النتيجة |
+| `getText` | الحصول على جميع محتوى النص من الصفحة |
+| `findByText` | البحث عن عناصر تحتوي على نص محدد |
+| `screenshot` | التقاط لقطة شاشة لمحتوى WebView |
+| `getSource` | الحصول على مصدر HTML الكامل للصفحة |
+| `navigate` | الانتقال إلى URL |
+| `getConsoleLog` | الحصول على إدخالات سجل وحدة التحكم الملتقطة |
+| `clearConsoleLog` | مسح مخزن سجل وحدة التحكم |
 
-## Examples
+## أمثلة
 
 ```json
 { "command": "list" }

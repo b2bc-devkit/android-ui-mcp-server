@@ -1,37 +1,36 @@
-<!-- TODO: translate to العربية -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+التقاط لقطة شاشة لجهاز Android المتصل.
 
-## Description
+## الوصف
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+يلتقط الشاشة الحالية ويُرجعها كـ PNG بترميز base64. يقوم اختياريًا بقص منطقة محددة من الشاشة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | المسار المحلي لحفظ لقطة الشاشة (اختياري — يستخدم دليل مؤقت إذا لم يتم توفيره) |
+| region | object | | القص إلى منطقة شاشة محددة بالبكسل |
+| region.x | number | (إذا كان region) | الحافة اليسرى للمنطقة بالبكسل |
+| region.y | number | (إذا كان region) | الحافة العلوية للمنطقة بالبكسل |
+| region.width | number | (إذا كان region) | عرض المنطقة بالبكسل |
+| region.height | number | (إذا كان region) | ارتفاع المنطقة بالبكسل |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Notes
+## ملاحظات
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- يُرجع دائمًا PNG بترميز base64 بغض النظر عن `outputPath`.
+- استخدم `region` للقطات شاشة مقصوصة، مثل التقاط منطقة عنصر UI محدد فقط.
 
-## Examples
+## أمثلة
 
-Full screen:
+شاشة كاملة:
 ```json
 {}
 ```
 
-Cropped region:
+منطقة مقصوصة:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

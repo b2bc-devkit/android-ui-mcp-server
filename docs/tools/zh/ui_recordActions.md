@@ -1,37 +1,36 @@
-<!-- TODO: translate to 中文 -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+开始或停止录制设备上的 UI 交互事件。
 
-## Description
+## 描述
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+启动一个录制会话，从设备的事件流中捕获用户发起的 UI 交互（轻触、滑动、按键、文本输入）。录制的内容随后可通过 `ui_playActions` 回放。
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+物理交互通过 `getevent` 捕获，因此录制期间由 ADB 工具发起的事件也会被捕获。
 
-### Actions
+### 操作
 
-| Action | Description |
+| 操作 | 描述 |
 |--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| `start` | 开始新的录制会话 |
+| `stop` | 结束当前录制会话并返回录制的操作 |
+| `status` | 检查当前是否有正在进行的录制 |
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `start`、`stop` 或 `status` |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Start recording:
+开始录制：
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+停止并获取录制的操作：
 ```json
 { "action": "stop" }
 ```

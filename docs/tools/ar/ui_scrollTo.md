@@ -1,30 +1,29 @@
-<!-- TODO: translate to العربية -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+تمرير الشاشة أو حاوية قابلة للتمرير لإظهار عنصر في العرض.
 
-## Description
+## الوصف
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+يُمرّر في الاتجاه المحدد حتى يصبح العنصر الهدف مرئياً، أو يُمرّر إلى عنصر محدد محدد بواسطة محدد. يدعم حاويات التمرير لواجهة المستخدم الأصلية.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | محدد XPath للعنصر الهدف للتمرير إليه |
+| direction | string | | اتجاه التمرير: `up` أو `down` أو `left` أو `right` |
+| scrollSteps | number | | عدد خطوات التمرير (الافتراضي: 5) |
+| containerSelector | string | | XPath للحاوية القابلة للتمرير (يكون الافتراضي هو أول عرض قابل للتمرير) |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
-Scroll down until element is visible:
+التمرير لأسفل حتى يصبح العنصر مرئياً:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+التمرير لليسار في قائمة أفقية:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_clearConsoleLog
 
-Clear the captured console log buffer for the connected WebView.
+कनेक्टेड WebView के लिए कैप्चर किए गए कंसोल लॉग बफर को साफ़ करें।
 
-## Description
+## विवरण
 
-Resets the in-memory console log buffer that accumulates entries from the connected WebView. After clearing, `pw_getConsoleLog` will only return entries logged after this call.
+कनेक्टेड WebView से प्रविष्टियाँ एकत्र करने वाले इन-मेमोरी कंसोल लॉग बफर को रीसेट करता है। साफ़ करने के बाद, `pw_getConsoleLog` केवल इस कॉल के बाद लॉग की गई प्रविष्टियाँ लौटाएगा।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optional package name (reserved for future use) |
+| packageName | string | | — | वैकल्पिक पैकेज नाम (भविष्य के उपयोग के लिए आरक्षित) |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

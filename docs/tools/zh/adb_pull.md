@@ -1,21 +1,20 @@
-<!-- TODO: translate to 中文 -->
 # adb_pull
 
-Pull a file from the connected Android device to the local machine.
+从已连接的 Android 设备拉取文件到本地机器。
 
-## Description
+## 描述
 
-Transfers a file from the device's filesystem to a local path using `adb pull`.
+使用 `adb pull` 将文件从设备文件系统传输到本地路径。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Path on the device, e.g. `/sdcard/DCIM/photo.jpg` |
-| localPath | string | ✓ | Local path where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| remotePath | string | ✓ | 设备上的路径，例如 `/sdcard/DCIM/photo.jpg` |
+| localPath | string | ✓ | 文件保存的本地路径 |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

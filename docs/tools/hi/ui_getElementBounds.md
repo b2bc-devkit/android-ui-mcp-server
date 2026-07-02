@@ -1,27 +1,26 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+किसी UI एलिमेंट का बाउंडिंग बॉक्स और सेंटर निर्देशांक प्राप्त करें।
 
-## Description
+## विवरण
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+UI पदानुक्रम में दिए गए मानदंड से मैच करने वाले एलिमेंट को खोजता है और उसके स्क्रीन बाउंड्स (`left`, `top`, `right`, `bottom`) और सेंटर निर्देशांक (`centerX`, `centerY`) लौटाता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| className | string | | Android क्लास नाम, जैसे `android.widget.Button` |
+| text | string | | सटीक टेक्स्ट मैच |
+| resourceId | string | | रिसोर्स ID, जैसे `com.example:id/submit` |
+| contentDesc | string | | कंटेंट डिस्क्रिप्शन / एक्सेसिबिलिटी लेबल |
+| packageName | string | | पैकेज नाम फ़िल्टर |
+| xpath | string | | रॉ XPath, जैसे `//node[@text="OK"]` |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-At least one filter criterion must be provided.
+कम से कम एक फ़िल्टर मानदंड प्रदान किया जाना चाहिए।
 
-## Examples
+## उदाहरण
 
 ```json
 { "text": "Login" }

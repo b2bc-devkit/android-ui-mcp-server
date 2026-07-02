@@ -1,22 +1,21 @@
-<!-- TODO: translate to 日本語 -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+インストール済みアプリのAndroidランタイムパーミッションを付与または取り消します。
 
-## Description
+## 説明
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+内部で `adb shell pm grant/revoke <package> <permission>` を使用します。パーミッションはアプリの `AndroidManifest.xml` に宣言されている必要があります。このツールは `dangerous` タイプのパーミッション（ランタイムパーミッション）のみ動作します。normal および signature パーミッションはこの方法では変更できません。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | アプリのパッケージ名（例: `com.example.myapp`） |
+| permission | string | ✓ | — | 完全なパーミッション名（例: `android.permission.CAMERA`） |
+| action | string | | `grant` | `grant` でパーミッションを許可、`revoke` で拒否 |
+| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {

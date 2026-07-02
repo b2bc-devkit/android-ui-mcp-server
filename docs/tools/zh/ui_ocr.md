@@ -1,33 +1,32 @@
-<!-- TODO: translate to 中文 -->
 # ui_ocr
 
-Extract text from the screen using OCR (Optical Character Recognition).
+使用 OCR（光学字符识别）从屏幕中提取文本。
 
-## Description
+## 描述
 
-Captures a screenshot and runs OCR to extract visible text from the screen or a specific region. Returns text along with bounding box coordinates for each detected text block.
+截取屏幕截图并运行 OCR，从整个屏幕或特定区域中提取可见文本。返回文本以及每个检测到的文本块的边界框坐标。
 
-Useful for reading text rendered in images, custom fonts, or dynamically drawn views where UIAutomator accessibility tree has no text attributes.
+适用于读取以图片、自定义字体或动态绘制的视图中渲染的文本，这些场景下 UIAutomator 无障碍树中没有文本属性。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+| region | object | | OCR 前裁剪到特定屏幕区域 |
+| region.x | number | | 左边缘，以像素为单位 |
+| region.y | number | | 上边缘，以像素为单位 |
+| region.width | number | | 宽度，以像素为单位 |
+| region.height | number | | 高度，以像素为单位 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Full screen OCR:
+全屏 OCR：
 ```json
 {}
 ```
 
-Region OCR:
+区域 OCR：
 ```json
 {
   "region": { "x": 0, "y": 200, "width": 1080, "height": 300 }

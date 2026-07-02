@@ -1,30 +1,29 @@
-<!-- TODO: translate to Русский -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+Горячая перезагрузка пересобранного APK с сохранением данных и разрешений приложения.
 
-## Description
+## Описание
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+Устанавливает новый APK поверх существующей установки (с сохранением данных и разрешений приложения), затем останавливает и перезапускает приложение. Это быстрее, чем полная переустановка, и позволяет избежать потери пользовательских данных или повторного предоставления разрешений.
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+Инструмент кэширует последние использованные `apkPath` и `packageName` в памяти на время жизни сессии MCP-сервера. При повторных вызовах в рамках одной сессии вы можете опустить оба параметра, и будут использованы кэшированные значения — просто вызовите `adb_hot_reload` без аргументов после первого вызова.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (первый вызов) | Путь к пересобранному файлу APK. Необязателен, если был предоставлен ранее — последний использованный путь кэшируется автоматически. |
+| packageName | string | (первый вызов) | Имя пакета приложения. Обязательно при первом вызове; кэшируется для последующих вызовов. |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Notes
+## Примечания
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- Если приложение ещё не было установлено, инструмент выполняет свежую установку.
+- Кэширование действует только в течение текущей сессии MCP-сервера; перезапустите сервер для сброса.
 
-## Examples
+## Примеры
 
-First call:
+Первый вызов:
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+Последующие вызовы — повторный запуск с кэшированным путём:
 ```json
 {}
 ```

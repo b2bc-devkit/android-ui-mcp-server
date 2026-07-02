@@ -1,37 +1,36 @@
-<!-- TODO: translate to Português -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Enviar um evento de tecla ao dispositivo Android.
 
-## Description
+## Descrição
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+Envia um evento `KEYCODE_*` via `adb shell input keyevent`. Suporta teclas nomeadas (ex.: `home`, `back`, `enter`, `volume_up`) e códigos de tecla numéricos diretos.
 
-### Common Key Names
+### Nomes de Teclas Comuns
 
-| Key | Description |
-|-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
+| Tecla | Descrição |
+|-------|-----------|
+| `home` | Botão Home (KEYCODE_HOME) |
+| `back` | Botão Voltar (KEYCODE_BACK) |
+| `enter` | Tecla Enter |
+| `space` | Barra de espaço |
 | `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `volume_up` / `volume_down` | Teclas de volume |
+| `power` | Botão Power |
+| `dpad_up/down/left/right` | Navegação D-pad |
+| `copy` / `paste` / `cut` | Atalhos da área de transferência |
+| `screenshot` | Tecla de captura de tela |
+| `app_switch` | Tecla de aplicativos recentes |
+| `escape` | Tecla Escape |
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|------------|-----------|
+| key | string | ✓ | Nome da tecla (veja a tabela) ou um código de tecla numérico do Android |
+| serial | string | | Serial opcional do dispositivo |
 
-## Examples
+## Exemplos
 
 ```json
 { "key": "home" }

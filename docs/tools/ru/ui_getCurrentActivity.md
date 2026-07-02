@@ -1,19 +1,18 @@
-<!-- TODO: translate to Русский -->
 # ui_getCurrentActivity
 
-Get the current foreground activity name.
+Получить имя текущей foreground activity.
 
-## Description
+## Описание
 
-Returns the fully qualified name of the currently visible Android Activity, e.g. `com.example.app/.MainActivity`. Useful for understanding navigation state or confirming that the correct screen is displayed.
+Возвращает полное имя текущей видимой Android Activity, например `com.example.app/.MainActivity`. Полезно для понимания состояния навигации или подтверждения, что отображается правильный экран.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

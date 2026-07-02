@@ -1,22 +1,21 @@
-<!-- TODO: translate to 中文 -->
 # ui_waitForActivity
 
-Wait until a specific Android Activity becomes the foreground activity.
+等待直到特定的 Android Activity 成为前台 Activity。
 
-## Description
+## 描述
 
-Polls the foreground activity at regular intervals until it matches the expected activity name or the timeout is reached. Useful for waiting after a navigation event before interacting with the new screen.
+以固定间隔轮询前台 Activity，直到匹配预期的 Activity 名称或达到超时时间。适用于在导航事件后等待，再与新屏幕交互。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Activity name to wait for, e.g. `com.example.app/.MainActivity` or just `.MainActivity` |
-| timeout | number | | 10000 | Maximum wait time in milliseconds |
-| interval | number | | 500 | Polling interval in milliseconds |
-| serial | string | | — | Optional device serial |
+| activity | string | ✓ | — | 要等待的 Activity 名称，例如 `com.example.app/.MainActivity` 或仅 `.MainActivity` |
+| timeout | number | | 10000 | 最大等待时间，以毫秒为单位 |
+| interval | number | | 500 | 轮询间隔，以毫秒为单位 |
+| serial | string | | — | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

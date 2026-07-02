@@ -1,22 +1,21 @@
-<!-- TODO: translate to 한국어 -->
 # ui_waitForActivity
 
-Wait until a specific Android Activity becomes the foreground activity.
+특정 Android Activity가 포그라운드 Activity가 될 때까지 대기합니다.
 
-## Description
+## 설명
 
-Polls the foreground activity at regular intervals until it matches the expected activity name or the timeout is reached. Useful for waiting after a navigation event before interacting with the new screen.
+정기적인 간격으로 포그라운드 Activity를 폴링하여 예상한 Activity 이름과 일치하거나 타임아웃에 도달할 때까지 확인합니다. 탐색 이벤트 이후 새 화면과 상호작용하기 전에 대기하는 데 유용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Activity name to wait for, e.g. `com.example.app/.MainActivity` or just `.MainActivity` |
-| timeout | number | | 10000 | Maximum wait time in milliseconds |
-| interval | number | | 500 | Polling interval in milliseconds |
-| serial | string | | — | Optional device serial |
+| activity | string | ✓ | — | 대기할 Activity 이름, 예: `com.example.app/.MainActivity` 또는 `.MainActivity` |
+| timeout | number | | 10000 | 최대 대기 시간 (밀리초) |
+| interval | number | | 500 | 폴링 간격 (밀리초) |
+| serial | string | | — | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Español -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+Rellena un elemento de entrada con un valor usando un selector estilo Playwright.
 
-## Description
+## Descripción
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+Localiza un elemento input/textarea en el WebView conectado a través del motor de automatización Playwright inyectado, lo borra y escribe el valor especificado.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Selector estilo Playwright dirigido al elemento de entrada |
+| value | string | ✓ | — | Valor a rellenar en la entrada |
+| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar cuando el WebView o la página tardan en responder |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- Borra el valor existente antes de rellenar
+- Use `pw_press` con `Enter` después de rellenar para enviar formularios
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

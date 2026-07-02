@@ -1,22 +1,21 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_install
 
-Install an APK file on the connected Android device.
+कनेक्टेड Android डिवाइस पर APK फ़ाइल इंस्टॉल करें।
 
-## Description
+## विवरण
 
-Installs the given APK using `adb install`. Supports reinstalling over an existing version (keeping data) and granting all runtime permissions automatically at install time.
+दिए गए APK को `adb install` का उपयोग करके इंस्टॉल करता है। मौजूदा वर्ज़न पर पुनःइंस्टॉल (डेटा बनाए रखते हुए) और इंस्टॉल के समय सभी रनटाइम अनुमतियाँ स्वचालित रूप से प्रदान करने का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | Path to the APK file to install |
-| reinstall | boolean | | false | Reinstall if already installed (keeps data) |
-| grantPermissions | boolean | | false | Grant all runtime permissions during install |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| apkPath | string | ✓ | — | इंस्टॉल करने के लिए APK फ़ाइल का पाथ |
+| reinstall | boolean | | false | पहले से इंस्टॉल होने पर पुनःइंस्टॉल करें (डेटा बनाए रखता है) |
+| grantPermissions | boolean | | false | इंस्टॉल के दौरान सभी रनटाइम अनुमतियाँ प्रदान करें |
+| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "apkPath": "/path/to/app-debug.apk" }

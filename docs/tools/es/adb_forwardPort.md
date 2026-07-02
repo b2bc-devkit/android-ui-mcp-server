@@ -1,30 +1,29 @@
-<!-- TODO: translate to Español -->
 # adb_forwardPort
 
-Manage ADB port forwarding between the host machine and the Android device.
+Gestiona el reenvío de puertos ADB entre la máquina host y el dispositivo Android.
 
-## Description
+## Descripción
 
-Forward a local TCP port on the host machine to a port or abstract socket on the device. Also supports reverse forwarding (device → host) and listing or removing existing forwards.
+Reenvía un puerto TCP local en la máquina host a un puerto o socket abstracto en el dispositivo. También soporta reenvío inverso (dispositivo → host) y listar o eliminar reenvíos existentes.
 
-### Actions
+### Acciones
 
-| Action | Description |
+| Acción | Descripción |
 |--------|-------------|
-| `add` | Forward `host tcp:<localPort>` → `device <remote>` |
-| `remove` | Remove a forwarding rule for `localPort` |
-| `list` | List all active port forwards |
+| `add` | Reenviar `host tcp:<localPort>` → `dispositivo <remote>` |
+| `remove` | Eliminar una regla de reenvío para `localPort` |
+| `list` | Listar todos los reenvíos de puerto activos |
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`, `remove`, o `list` |
+| localPort | number | (add/remove) | Puerto TCP del lado del host |
+| remote | string | (add) | Destino en el dispositivo, p. ej. `tcp:8080` o `localabstract:my_socket` |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 { "action": "add", "localPort": 8080, "remote": "tcp:8080" }

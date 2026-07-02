@@ -1,27 +1,26 @@
-<!-- TODO: translate to Français -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+Obtenir le rectangle de délimitation et les coordonnées du centre d'un élément UI.
 
 ## Description
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+Recherche dans la hiérarchie UI un élément correspondant aux critères donnés et renvoie ses limites à l'écran (`left`, `top`, `right`, `bottom`) et les coordonnées du centre (`centerX`, `centerY`).
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| className | string | | Nom de classe Android, par ex. `android.widget.Button` |
+| text | string | | Correspondance de texte exacte |
+| resourceId | string | | Resource ID, par ex. `com.example:id/submit` |
+| contentDesc | string | | Description de contenu / étiquette d'accessibilité |
+| packageName | string | | Filtre par nom de package |
+| xpath | string | | XPath brut, par ex. `//node[@text="OK"]` |
+| serial | string | | Numéro de série optionnel de l'appareil |
 
-At least one filter criterion must be provided.
+Au moins un critère de filtre doit être fourni.
 
-## Examples
+## Exemples
 
 ```json
 { "text": "Login" }

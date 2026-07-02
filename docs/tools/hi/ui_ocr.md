@@ -1,33 +1,32 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_ocr
 
-Extract text from the screen using OCR (Optical Character Recognition).
+OCR (ऑप्टिकल कैरेक्टर रिकग्निशन) का उपयोग करके स्क्रीन से टेक्स्ट निकालें।
 
-## Description
+## विवरण
 
-Captures a screenshot and runs OCR to extract visible text from the screen or a specific region. Returns text along with bounding box coordinates for each detected text block.
+स्क्रीनशॉट कैप्चर करता है और स्क्रीन या किसी विशिष्ट क्षेत्र से दृश्यमान टेक्स्ट निकालने के लिए OCR चलाता है। प्रत्येक खोजे गए टेक्स्ट ब्लॉक के लिए टेक्स्ट के साथ बाउंडिंग बॉक्स निर्देशांक लौटाता है।
 
-Useful for reading text rendered in images, custom fonts, or dynamically drawn views where UIAutomator accessibility tree has no text attributes.
+इमेज, कस्टम फ़ॉन्ट, या डायनामिक रूप से तैयार किए गए व्यू में रेंडर किए गए टेक्स्ट को पढ़ने के लिए उपयोगी है जहाँ UIAutomator एक्सेसिबिलिटी ट्री में कोई टेक्स्ट एट्रिब्यूट नहीं होता।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+| region | object | | OCR से पहले किसी विशिष्ट स्क्रीन क्षेत्र में क्रॉप करें |
+| region.x | number | | पिक्सेल में बायाँ किनारा |
+| region.y | number | | पिक्सेल में ऊपरी किनारा |
+| region.width | number | | पिक्सेल में चौड़ाई |
+| region.height | number | | पिक्सेल में ऊँचाई |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Full screen OCR:
+पूर्ण स्क्रीन OCR:
 ```json
 {}
 ```
 
-Region OCR:
+क्षेत्र OCR:
 ```json
 {
   "region": { "x": 0, "y": 200, "width": 1080, "height": 300 }

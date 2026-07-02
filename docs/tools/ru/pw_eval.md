@@ -1,27 +1,26 @@
-<!-- TODO: translate to Русский -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+Выполнить JavaScript-выражение в контексте подключённого WebView.
 
-## Description
+## Описание
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+Выполняет JavaScript внутри WebView через внедрённый движок автоматизации Playwright. Значения одного выражения передаются как есть. Многострочный код или код, содержащий объявления переменных (`var`/`let`/`const`) или операторы `return`, автоматически оборачивается в IIFE (`(function(){...})()`), если только выражение уже не начинается с него.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | JavaScript-выражение для выполнения |
+| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах. Увеличьте для скриптов, которые медленно возвращают результат |
+| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
 
-## Notes
+## Примечания
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- Возвращаемое значение сериализуется в JSON
+- Используйте `pw_injectScript` для более сложных скриптов, требующих `await` на верхнем уровне
+- Автоматическое обёртывание в IIFE обрабатывает большинство многострочных случаев автоматически
 
-## Examples
+## Примеры
 
 ```json
 { "expression": "document.title" }

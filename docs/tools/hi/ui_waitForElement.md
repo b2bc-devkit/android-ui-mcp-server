@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+स्क्रीन पर किसी UI एलिमेंट के प्रकट होने की प्रतीक्षा करें।
 
-## Description
+## विवरण
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+निर्दिष्ट एलिमेंट के दृश्यमान होने या टाइमआउट होने तक पोल करता है। नेटिव UIAutomator मोड और WebView DOM मोड दोनों में काम करता है। नेविगेशन, कंटेंट लोडिंग, या एसिंक्रोनस स्टेट परिवर्तन के बाद प्रतीक्षा करने के लिए उपयोगी है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | नेटिव: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, या सादा टेक्स्ट। `webview: true` होने पर CSS सिलेक्टर |
+| timeoutMs | number | | 10000 | मिलीसेकंड में अधिकतम प्रतीक्षा समय |
+| webview | boolean | | false | यदि `true`, तो कनेक्टेड WebView DOM में CSS सिलेक्टर की प्रतीक्षा करें |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Notes
+## टिप्पणियाँ
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- WebView मोड में, पहले `ui_webview connect` कॉल किया जाना चाहिए
+- सफलता पर एलिमेंट जानकारी (बाउंड्स, एट्रिब्यूट) लौटाता है
+- एलिमेंट ढूँढे बिना टाइमआउट होने पर त्रुटि लौटाता है
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

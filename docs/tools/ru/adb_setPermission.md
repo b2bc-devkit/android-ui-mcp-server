@@ -1,22 +1,21 @@
-<!-- TODO: translate to Русский -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+Предоставить или отозвать runtime-разрешение Android для установленного приложения.
 
-## Description
+## Описание
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+Использует `adb shell pm grant/revoke <package> <permission>` под капотом. Разрешение должно быть заявлено в `AndroidManifest.xml` приложения. Этот инструмент работает только с разрешениями типа `dangerous` (runtime-разрешения); обычные и подписные разрешения нельзя изменить таким способом.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | Имя пакета приложения, например `com.example.myapp` |
+| permission | string | ✓ | — | Полное имя разрешения, например `android.permission.CAMERA` |
+| action | string | | `grant` | `grant` для предоставления разрешения, `revoke` для отзыва |
+| serial | string | | — | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {

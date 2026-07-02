@@ -1,31 +1,30 @@
-<!-- TODO: translate to 日本語 -->
 # adb_logcat
 
-View raw logs from the connected Android device.
+接続されたAndroidデバイスの生ログを表示します。
 
-## Description
+## 説明
 
-Retrieves recent logcat output, optionally filtered by log level, package name, or a logcat filter spec. When `packageName` is provided and `strict` is `true`, only logs from that app's PID are returned.
+最近のlogcat出力を取得します。ログレベル、パッケージ名、またはlogcatフィルタ仕様でオプションフィルタリングできます。`packageName` が指定され `strict` が `true` の場合、そのアプリのPIDからのログのみが返されます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+| lines | number | | 100 | 取得する最近のログ行数 |
+| filter | string | | — | logcatフィルタ仕様（例: エラーのみ `*:E`、特定タグ `MyTag:D *:S`） |
+| packageName | string | | — | 特定のアプリパッケージのログをフィルタ |
+| strict | boolean | | false | `true` かつ `packageName` 設定時、アプリのPID専用でフィルタ |
+| serial | string | | — | オプションのデバイスシリアル |
 
-## Filter Examples
+## フィルタ例
 
-| Filter | Meaning |
+| フィルタ | 意味 |
 |--------|---------|
-| `*:E` | Only error-level and above from any tag |
-| `MyTag:D *:S` | Debug from `MyTag`, silence everything else |
-| `ActivityManager:I *:S` | Info from ActivityManager only |
+| `*:E` | 任意のタグのエラーレベル以上のみ |
+| `MyTag:D *:S` | `MyTag` のデバッグ、それ以外はすべてサイレンス |
+| `ActivityManager:I *:S` | ActivityManagerの情報のみ |
 
-## Examples
+## 例
 
 ```json
 { "lines": 200, "filter": "*:E" }

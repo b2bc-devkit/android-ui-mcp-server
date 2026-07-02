@@ -1,31 +1,30 @@
-<!-- TODO: translate to 日本語 -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+現在フォーカスされている、または選択されている入力フィールドにテキストを入力します。
 
-## Description
+## 説明
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+デバイスにテキスト入力を送信します。セレクタで特定の要素をターゲットにすることも、セレクタが指定されていない場合は現在フォーカスされているフィールドに入力することもできます。
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+ネイティブAndroid入力とWebView DOM入力の両方をサポートします。WebViewモードでは、value属性を設定し、input/changeイベントをディスパッチします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | 入力するテキスト |
+| selector | string | | 入力前にフォーカスするXPathセレクタ（ネイティブ）またはCSSセレクタ（WebView） |
+| webview | boolean | | `true` の場合、WebView DOM要素に入力します |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
-Type into focused field:
+フォーカスされたフィールドに入力:
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+特定の要素をターゲット:
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+WebViewに入力:
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

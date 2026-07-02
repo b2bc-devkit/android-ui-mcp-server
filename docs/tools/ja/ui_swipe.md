@@ -1,31 +1,30 @@
-<!-- TODO: translate to 日本語 -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Androidデバイス画面でスワイプジェスチャーを実行します。
 
-## Description
+## 説明
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+ある座標から別の座標へのスワイプをシミュレートします。スクロール、カードのスワイプ、通知の消去、その他のジェスチャーベースのインタラクションに使用できます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | 開始X座標（ピクセル） |
+| startY | number | ✓ | 開始Y座標（ピクセル） |
+| endX | number | ✓ | 終了X座標（ピクセル） |
+| endY | number | ✓ | 終了Y座標（ピクセル） |
+| duration | number | | スワイプ時間（ミリ秒）（デフォルト: 300） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
-Swipe up (scroll down):
+上にスワイプ（下にスクロール）:
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+右にスワイプ（戻る）:
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

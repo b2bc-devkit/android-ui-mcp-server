@@ -1,27 +1,26 @@
-<!-- TODO: translate to 日本語 -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+接続されたWebViewコンテキストでJavaScript式を評価します。
 
-## Description
+## 説明
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+注入されたPlaywright自動化エンジン経由でWebView内でJavaScriptを実行します。単一式の値はそのまま渡されます。複文のコード、または変数宣言（`var`/`let`/`const`）や `return` 文を含むコードは、式が既にIIFEで始まっていない限り、自動的にIIFE（`(function(){...})()`）でラップされます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | 評価するJavaScript式 |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。結果がゆっくり生成されるスクリプトの場合は増やしてください |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- 戻り値はJSONにシリアライズされます
+- トップレベルで `await` が必要なより複雑なスクリプトには `pw_injectScript` を使用してください
+- IIFE自動ラップにより、ほとんどの複文ケースが自動的に処理されます
 
-## Examples
+## 例
 
 ```json
 { "expression": "document.title" }

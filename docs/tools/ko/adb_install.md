@@ -1,22 +1,21 @@
-<!-- TODO: translate to 한국어 -->
 # adb_install
 
-Install an APK file on the connected Android device.
+연결된 Android 기기에 APK 파일을 설치합니다.
 
-## Description
+## 설명
 
-Installs the given APK using `adb install`. Supports reinstalling over an existing version (keeping data) and granting all runtime permissions automatically at install time.
+`adb install`을 사용하여 지정된 APK를 설치합니다. 기존 버전 위에 재설치(데이터 유지) 및 설치 시 모든 런타임 권한 자동 부여를 지원합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | Path to the APK file to install |
-| reinstall | boolean | | false | Reinstall if already installed (keeps data) |
-| grantPermissions | boolean | | false | Grant all runtime permissions during install |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| apkPath | string | ✓ | — | 설치할 APK 파일 경로 |
+| reinstall | boolean | | false | 이미 설치된 경우 재설치 (데이터 유지) |
+| grantPermissions | boolean | | false | 설치 중 모든 런타임 권한 부여 |
+| serial | string | | — | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "apkPath": "/path/to/app-debug.apk" }

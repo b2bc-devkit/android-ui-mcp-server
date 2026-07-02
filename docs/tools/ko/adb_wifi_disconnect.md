@@ -1,27 +1,26 @@
-<!-- TODO: translate to 한국어 -->
 # adb_wifi_disconnect
 
-Disconnect from an ADB WiFi device.
+ADB WiFi 기기에서 연결을 해제합니다.
 
-## Description
+## 설명
 
-Disconnects an active ADB WiFi connection. If no IP is provided, disconnects from all connected WiFi devices.
+활성 ADB WiFi 연결을 해제합니다. IP가 제공되지 않은 경우, 연결된 모든 WiFi 기기에서 연결을 해제합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| ip | string | | — | IP address to disconnect from. Omit to disconnect from all WiFi devices. |
-| port | number | | 5555 | ADB port |
+| ip | string | | — | 연결을 해제할 IP 주소. 모든 WiFi 기기에서 연결 해제하려면 생략하세요. |
+| port | number | | 5555 | ADB 포트 |
 
-## Examples
+## 예제
 
-Disconnect from a specific device:
+특정 기기에서 연결 해제:
 ```json
 { "ip": "192.168.1.100" }
 ```
 
-Disconnect from all WiFi devices:
+모든 WiFi 기기에서 연결 해제:
 ```json
 {}
 ```

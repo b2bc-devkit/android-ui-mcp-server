@@ -1,39 +1,39 @@
 # adb_app_logs
 
-Android アプリケーションから包括的な分類ログを取得します。
+Androidアプリケーションから包括的でカテゴリ別のログを取得します。
 
-## Description
+## 説明
 
-Retrieves logs from multiple sources and organizes them into categories: Java/Kotlin application logs, WebView/React Native/Capacitor JavaScript console logs, native C/C++ NDK logs, system logs (ActivityManager, PackageManager), and crash logs (FATAL EXCEPTIONS, ANR, native crashes).
+複数のソースからログを取得し、カテゴリ別に整理します: Java/Kotlinアプリケーションログ、WebView/React Native/CapacitorのJavaScriptコンソールログ、ネイティブC/C++ NDKログ、システムログ（ActivityManager、PackageManager）、およびクラッシュログ（FATAL EXCEPTIONS、ANR、ネイティブクラッシュ）。
 
-Supports incremental polling (`incrementalMode`) so you only get logs since the last call — useful for continuous monitoring without duplicate entries.
+増分ポーリング（`incrementalMode`）をサポートしており、前回の呼び出し以降のログのみを取得できます — 重複エントリなしの継続的モニタリングに便利です。
 
-Log filtering uses `adb logcat` with PID-based filtering derived from the package name, ensuring only logs from the target app are returned.
+ログのフィルタリングはパッケージ名から派生したPIDベースのフィルタリングを使用して `adb logcat` で行われ、ターゲットアプリからのログのみが返されます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the application, e.g. `com.example.myapp` |
-| lines | number | | 200 | Max log lines per category |
-| logLevel | string | | `DEBUG` | Minimum level: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Include Java/Kotlin application logs |
-| includeWebViewLogs | boolean | | true | Include WebView/React Native JS console logs |
-| includeNativeLogs | boolean | | true | Include native C/C++ NDK logs |
-| includeSystemLogs | boolean | | true | Include system logs related to the app |
-| includeCrashLogs | boolean | | true | Include crash logs and stack traces |
-| since | string | | — | Only return logs since this timestamp (e.g. `"MM-DD HH:MM:SS.mmm"`, or relative like `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Only return logs since the last call to this tool for this package |
-| clearBuffer | boolean | | false | Clear logcat buffer before reading |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| packageName | string | ✓ | — | アプリケーションのパッケージ名（例: `com.example.myapp`） |
+| lines | number | | 200 | カテゴリごとの最大ログ行数 |
+| logLevel | string | | `DEBUG` | 最小レベル: `VERBOSE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL` |
+| includeAppLogs | boolean | | true | Java/Kotlinアプリケーションログを含める |
+| includeWebViewLogs | boolean | | true | WebView/React Native JSコンソールログを含める |
+| includeNativeLogs | boolean | | true | ネイティブC/C++ NDKログを含める |
+| includeSystemLogs | boolean | | true | アプリに関連するシステムログを含める |
+| includeCrashLogs | boolean | | true | クラッシュログとスタックトレースを含める |
+| since | string | | — | このタイムスタンプ以降のログのみ返す（例: `"MM-DD HH:MM:SS.mmm"`、または `"1h"`、`"30m"`、`"5s"` のような相対指定） |
+| incrementalMode | boolean | | false | このパッケージに対する前回のツール呼び出し以降のログのみ返す |
+| clearBuffer | boolean | | false | 読み取り前にlogcatバッファをクリアする |
+| serial | string | | — | 複数デバイス接続時のターゲットデバイスシリアル |
 
-## Notes
+## 注意
 
-- WebView logs may contain duplicate entries if both `includeWebViewLogs` and `includeAppLogs` are enabled.
-- `incrementalMode` tracks the last poll timestamp per package in-memory for the MCP server session lifetime.
-- Use `since` for one-shot historical queries; use `incrementalMode` for repeated polling loops.
+- `includeWebViewLogs` と `includeAppLogs` の両方が有効な場合、WebViewログに重複エントリが含まれる可能性があります。
+- `incrementalMode` はMCPサーバーセッションの存続期間中、パッケージごとに最後のポールタイムスタンプをメモリ内で追跡します。
+- 一回限りの履歴クエリには `since` を使用し、繰り返しのポーリングループには `incrementalMode` を使用してください。
 
-## Examples
+## 例
 
 ```json
 { "packageName": "com.example.myapp" }

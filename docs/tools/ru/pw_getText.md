@@ -1,21 +1,20 @@
-<!-- TODO: translate to Русский -->
 # pw_getText
 
-Get the text content of an element in the WebView.
+Получить текстовое содержимое элемента в WebView.
 
-## Description
+## Описание
 
-Locates the element via the injected Playwright automation engine and returns its full text content (`element.textContent`), trimmed of leading/trailing whitespace.
+Находит элемент через внедрённый движок автоматизации Playwright и возвращает его полное текстовое содержимое (`element.textContent`), обрезанное от начальных/конечных пробелов.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-подобный селектор |
+| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах |
+| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "h1" }

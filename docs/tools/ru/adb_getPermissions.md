@@ -1,22 +1,21 @@
-<!-- TODO: translate to Русский -->
 # adb_getPermissions
 
-List all permissions declared and requested by a package, including grant status.
+Получить список всех разрешений, заявленных и запрошенных пакетом, включая статус предоставления.
 
-## Description
+## Описание
 
-Returns all permissions declared in the app's `AndroidManifest.xml`, whether each is granted or denied, and the permission type (`dangerous`, `normal`, `signature`, or `unknown`).
+Возвращает все разрешения, заявленные в `AndroidManifest.xml` приложения, статус каждого (предоставлено или отклонено) и тип разрешения (`dangerous`, `normal`, `signature` или `unknown`).
 
-Useful for debugging permission-related issues without reading logcat noise.
+Полезно для отладки проблем, связанных с разрешениями, без необходимости просматривать шум в logcat.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| packageName | string | ✓ | Имя пакета, например `com.example.app` |
+| serial | string | | Серийный номер устройства (необязательно, используется первое устройство, если опущено) |
 
-## Examples
+## Примеры
 
 ```json
 { "packageName": "com.example.app" }

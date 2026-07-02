@@ -1,30 +1,29 @@
-<!-- TODO: translate to Русский -->
 # adb_forwardPort
 
-Manage ADB port forwarding between the host machine and the Android device.
+Управление пробросом портов ADB между хост-машиной и Android-устройством.
 
-## Description
+## Описание
 
-Forward a local TCP port on the host machine to a port or abstract socket on the device. Also supports reverse forwarding (device → host) and listing or removing existing forwards.
+Пробрасывает локальный TCP-порт на хост-машине к порту или абстрактному сокету на устройстве. Также поддерживает обратный проброс (устройство → хост) и вывод списка или удаление существующих правил проброса.
 
-### Actions
+### Действия
 
-| Action | Description |
+| Действие | Описание |
 |--------|-------------|
-| `add` | Forward `host tcp:<localPort>` → `device <remote>` |
-| `remove` | Remove a forwarding rule for `localPort` |
-| `list` | List all active port forwards |
+| `add` | Проброс `host tcp:<localPort>` → `device <remote>` |
+| `remove` | Удалить правило проброса для `localPort` |
+| `list` | Вывести список всех активных пробросов портов |
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`, `remove` или `list` |
+| localPort | number | (add/remove) | TCP-порт на стороне хоста |
+| remote | string | (add) | Цель на устройстве, например `tcp:8080` или `localabstract:my_socket` |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
 ```json
 { "action": "add", "localPort": 8080, "remote": "tcp:8080" }

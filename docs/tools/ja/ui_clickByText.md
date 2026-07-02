@@ -1,30 +1,29 @@
-<!-- TODO: translate to 日本語 -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+表示テキストに一致するネイティブUI要素をクリックします。
 
-## Description
+## 説明
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+現在のUI階層内でテキストまたはコンテンツ説明が指定された文字列に一致する要素を検索し、クリックします。完全一致と部分一致をサポートします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | 一致させるテキスト |
+| exact | boolean | | true | `true` の場合、テキストは完全一致する必要あり。`false` の場合、部分一致を使用。 |
+| includeContentDescription | boolean | | true | `contentDescription` / アクセシビリティラベルも検索 |
+| clickableOnly | boolean | | true | クリック可能とマークされた要素のみ一致 |
+| serial | string | | — | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
-Exact match:
+完全一致:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+部分一致:
 ```json
 { "text": "Sign", "exact": false }
 ```

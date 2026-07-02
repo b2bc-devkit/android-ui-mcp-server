@@ -1,28 +1,27 @@
-<!-- TODO: translate to Español -->
 # pw_waitForSelector
 
-Wait for an element matching a Playwright-style selector to appear in the WebView.
+Espera a que aparezca en el WebView un elemento que coincida con un selector estilo Playwright.
 
-## Description
+## Descripción
 
-Uses the injected Playwright automation engine to poll until the specified element is in the desired state (`attached` or `visible`). Throws if the timeout is reached.
+Usa el motor de automatización Playwright inyectado para sondear hasta que el elemento especificado esté en el estado deseado (`attached` o `visible`). Lanza una excepción si se alcanza el tiempo de espera.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Selector estilo Playwright |
+| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar cuando el WebView o la página tardan en responder |
+| state | string | | — | `attached` o `visible`. El predeterminado es el de Playwright (`visible`) |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- `attached` — element exists in DOM (may be hidden)
-- `visible` — element is visible in the viewport
+- `attached` — el elemento existe en el DOM (puede estar oculto)
+- `visible` — el elemento es visible en el viewport
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": ".spinner", "state": "attached", "timeout": 5000 }

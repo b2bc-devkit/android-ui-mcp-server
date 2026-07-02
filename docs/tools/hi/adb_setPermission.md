@@ -1,22 +1,21 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+इंस्टॉल किए गए ऐप के लिए Android रनटाइम अनुमति प्रदान या रद्द करें।
 
-## Description
+## विवरण
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+आंतरिक रूप से `adb shell pm grant/revoke <package> <permission>` का उपयोग करता है। अनुमति ऐप के `AndroidManifest.xml` में घोषित होनी चाहिए। यह टूल केवल `dangerous`-प्रकार की अनुमतियों (रनटाइम अनुमतियों) के लिए काम करता है; सामान्य और सिग्नेचर अनुमतियाँ इस तरह बदली नहीं जा सकतीं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | ऐप का पैकेज नाम, जैसे `com.example.myapp` |
+| permission | string | ✓ | — | पूर्ण अनुमति नाम, जैसे `android.permission.CAMERA` |
+| action | string | | `grant` | अनुमति देने के लिए `grant`, अस्वीकार करने के लिए `revoke` |
+| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {

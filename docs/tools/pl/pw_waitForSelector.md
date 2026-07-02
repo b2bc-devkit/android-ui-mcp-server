@@ -1,28 +1,27 @@
-<!-- TODO: translate to Polish -->
 # pw_waitForSelector
 
-Wait for an element matching a Playwright-style selector to appear in the WebView.
+Czekaj na pojawienie się elementu pasującego do selektora w stylu Playwright w WebView.
 
-## Description
+## Opis
 
-Uses the injected Playwright automation engine to poll until the specified element is in the desired state (`attached` or `visible`). Throws if the timeout is reached.
+Używa wstrzykniętego silnika automatyzacji Playwright do odpytywania, aż określony element osiągnie pożądany stan (`attached` lub `visible`). Rzuca błąd po przekroczeniu limitu czasu.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| selector | string | ✓ | — | Selektor w stylu Playwright |
+| timeout | number | | domyślny przeglądarki | Limit czasu operacji Playwright w milisekundach |
+| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ, gdy WebView lub strona wolno odpowiada |
+| state | string | | — | `attached` lub `visible`. Domyślnie wartość domyślna Playwright (`visible`) |
+| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
 
-## Notes
+## Uwagi
 
-- `attached` — element exists in DOM (may be hidden)
-- `visible` — element is visible in the viewport
+- `attached` — element istnieje w DOM (może być ukryty)
+- `visible` — element jest widoczny w obszarze widoku
 
-## Examples
+## Przykłady
 
 ```json
 { "selector": ".spinner", "state": "attached", "timeout": 5000 }

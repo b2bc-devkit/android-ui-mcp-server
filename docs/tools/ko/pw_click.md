@@ -1,28 +1,27 @@
-<!-- TODO: translate to 한국어 -->
 # pw_click
 
-Click on an element in a WebView using a Playwright-style selector.
+Playwright 스타일 셀렉터를 사용하여 WebView의 요소를 클릭합니다.
 
-## Description
+## 설명
 
-Locates the element via the injected Playwright automation engine, then clicks it. Supports all Playwright selector types including CSS, XPath, text, and role selectors.
+주입된 Playwright 자동화 엔진을 통해 요소를 찾은 후 클릭합니다. CSS, XPath, 텍스트 및 역할 셀렉터를 포함한 모든 Playwright 셀렉터 타입을 지원합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright 스타일 셀렉터 (CSS, XPath, `text=`, `role=` 등) |
+| timeout | number | | 브라우저 기본값 | Playwright 작업 타임아웃 (밀리초) |
+| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초). WebView 또는 페이지 응답이 느린 경우 증가시키세요 |
+| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
 
-## Notes
+## 참고
 
-- Requires an active WebView connection (use `ui_webview connect` or any `pw_*` tool first)
-- Use `timeout` to control how long Playwright waits for the element to be clickable
-- Use `timeoutMs` to control how long to wait for the injected script to respond
+- 활성 WebView 연결이 필요합니다 (`ui_webview connect` 또는 다른 `pw_*` 도구를 먼저 사용하세요)
+- `timeout`으로 Playwright가 요소 클릭 가능 상태를 기다리는 시간을 제어하세요
+- `timeoutMs`로 주입된 스크립트의 응답 대기 시간을 제어하세요
 
-## Examples
+## 예제
 
 ```json
 { "selector": "#submit-button" }

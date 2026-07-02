@@ -1,28 +1,27 @@
-<!-- TODO: translate to Español -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Encuentra un elemento de UI coincidiendo una imagen de plantilla en la pantalla.
 
-## Description
+## Descripción
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Toma una imagen de plantilla (ya sea desde una ruta de archivo o codificada en base64) y la busca en la pantalla actual del dispositivo usando coincidencia de plantillas. Devuelve las coordenadas de pantalla donde se encontró la plantilla.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (o base64) | — | Ruta al archivo de imagen de plantilla |
+| templateBase64 | string | (o path) | — | Imagen de plantilla codificada en base64 |
+| threshold | number | | 0.8 | Umbral de coincidencia (0–1). Mayor = coincidencia más estricta |
+| returnAll | boolean | | false | Devolver todas las coincidencias sobre el umbral. El predeterminado devuelve solo la mejor coincidencia. |
+| serial | string | | — | Número de serie opcional del dispositivo |
 
-## Notes
+## Notas
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- La imagen de plantilla debe ser una porción recortada de la pantalla a la misma resolución que el dispositivo.
+- Valores menores de `threshold` permiten coincidencias más permisivas pero pueden devolver falsos positivos.
 
-## Examples
+## Ejemplos
 
 ```json
 {

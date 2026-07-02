@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+读取 Android 剪贴板的当前内容。
 
-## Description
+## 描述
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+返回设备剪贴板中存储的当前文本。使用辅助 APK 或 ADB shell 机制从后台上下文访问剪贴板。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

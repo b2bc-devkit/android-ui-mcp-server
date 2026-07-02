@@ -1,20 +1,19 @@
-<!-- TODO: translate to 中文 -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+将 Android 剪贴板内容设置为给定的文本值。
 
-## Description
+## 描述
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+将给定文本写入设备剪贴板。之后用户或自动化可以通过 Ctrl+V / `ui_pressKey paste` 粘贴该文本。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | 要写入剪贴板的文本 |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "text": "Hello from clipboard!" }

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Polish -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Znajdź element interfejsu dopasowując obraz szablonu na ekranie.
 
-## Description
+## Opis
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Pobiera obraz szablonu (ze ścieżki pliku lub zakodowany w base64) i wyszukuje go na aktualnym ekranie urządzenia używając dopasowywania szablonów. Zwraca współrzędne ekranu, gdzie szablon został znaleziony.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| templatePath | string | (lub base64) | — | Ścieżka do pliku obrazu szablonu |
+| templateBase64 | string | (lub path) | — | Obraz szablonu zakodowany w base64 |
+| threshold | number | | 0.8 | Próg dopasowania (0–1). Wyższy = bardziej rygorystyczne dopasowanie |
+| returnAll | boolean | | false | Zwróć wszystkie dopasowania powyżej progu. Domyślnie zwraca tylko najlepsze dopasowanie. |
+| serial | string | | — | Opcjonalny numer seryjny urządzenia |
 
-## Notes
+## Uwagi
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- Obraz szablonu powinien być przyciętym fragmentem ekranu w tej samej rozdzielczości co urządzenie.
+- Niższe wartości `threshold` pozwalają na bardziej łagodne dopasowanie, ale mogą zwracać fałszywe dopasowania.
 
-## Examples
+## Przykłady
 
 ```json
 {

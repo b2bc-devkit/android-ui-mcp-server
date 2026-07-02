@@ -1,31 +1,30 @@
-<!-- TODO: translate to Español -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+Escribe texto en el campo de entrada actualmente enfocado o seleccionado.
 
-## Description
+## Descripción
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+Envía entrada de texto al dispositivo. Puede dirigirse a un elemento específico por selector, o escribir en el campo actualmente enfocado si no se proporciona selector.
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+Soporta entrada nativa de Android y entrada DOM de WebView. En modo WebView, establece el atributo value y despacha eventos input/change.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | Texto a escribir |
+| selector | string | | Selector XPath (nativo) o selector CSS (WebView) para enfocar antes de escribir |
+| webview | boolean | | Si es `true`, escribe en un elemento DOM del WebView |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
-Type into focused field:
+Escribir en el campo enfocado:
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+Dirigirse a un elemento específico:
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+Escribir en WebView:
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

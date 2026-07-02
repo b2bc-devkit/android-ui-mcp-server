@@ -1,20 +1,19 @@
-<!-- TODO: translate to العربية -->
 # ui_launchApp
 
-Launch an app on the Android device by package name.
+تشغيل تطبيق على جهاز Android باسم الحزمة.
 
-## Description
+## الوصف
 
-Starts the given app using the package manager to find and launch its main launcher activity. Equivalent to tapping the app icon on the home screen.
+يبدأ التطبيق المعطى باستخدام مدير الحزم لإيجاد وتشغيل نشاط المشغل الرئيسي الخاص به. يكافئ النقر على أيقونة التطبيق على الشاشة الرئيسية.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app to launch, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | اسم حزمة التطبيق المراد تشغيله، مثل `com.example.myapp` |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 { "packageName": "com.example.myapp" }

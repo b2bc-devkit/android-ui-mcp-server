@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # pw_waitForNetworkIdle
 
-Wait until the WebView has no pending XHR or fetch requests.
+等待 WebView 没有挂起的 XHR 或 fetch 请求。
 
-## Description
+## 描述
 
-Monitors active network requests from the connected WebView and resolves once there have been no pending XHR or fetch requests for the specified idle time. Useful for waiting after page navigation or actions that trigger network activity.
+监控已连接 WebView 的活动网络请求，在指定空闲时间内没有挂起的 XHR 或 fetch 请求时完成。适用于在页面导航或触发网络活动的操作之后等待。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | Maximum time to wait in milliseconds |
-| idleTime | number | | 500 | Minimum duration with no pending requests to consider the network idle (ms) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| timeout | number | | 10000 | 最大等待时间（毫秒） |
+| idleTime | number | | 500 | 认为网络空闲的最小无挂起请求持续时间（毫秒） |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Only monitors XHR and fetch — does not track WebSockets or other protocols
-- Use after navigation or button presses that trigger API calls
-- Increase `timeout` for slow network conditions
+- 仅监控 XHR 和 fetch——不跟踪 WebSocket 或其他协议
+- 在导航或触发 API 调用的按钮按下之后使用
+- 对于慢速网络条件增加 `timeout`
 
-## Examples
+## 示例
 
 ```json
 {}

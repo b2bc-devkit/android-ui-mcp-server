@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # ui_home
 
-Press the Android Home button.
+按下 Android Home 键。
 
-## Description
+## 描述
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+向设备发送 `KEYCODE_HOME` 事件，返回主屏幕。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

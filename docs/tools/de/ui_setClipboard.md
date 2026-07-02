@@ -1,20 +1,19 @@
-<!-- TODO: translate to Deutsch -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Den Inhalt der Android-Zwischenablage auf einen bestimmten Textwert setzen.
 
-## Description
+## Beschreibung
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Schreibt den angegebenen Text in die Zwischenablage des Geräts. Der Text kann anschließend vom Benutzer oder durch Automatisierung mit Ctrl+V / `ui_pressKey paste` eingefügt werden.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | Text, der in die Zwischenablage geschrieben werden soll |
+| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
 
-## Examples
+## Beispiele
 
 ```json
 { "text": "Hello from clipboard!" }

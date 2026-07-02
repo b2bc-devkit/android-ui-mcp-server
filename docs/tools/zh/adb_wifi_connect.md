@@ -1,23 +1,22 @@
-<!-- TODO: translate to 中文 -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+通过 ADB WiFi 连接到 Android 设备。
 
-## Description
+## 描述
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+通过网络建立与设备的 ADB 连接。设备必须在开发者选项中启用 **无线调试**（Android 11+）或 **ADB over WiFi**。
 
-Either `ip` or `host` can be used interchangeably.
+`ip` 或 `host` 可互换使用。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (或 host) | — | 设备的 IP 地址，例如 `192.168.1.100`。可包含端口：`192.168.1.100:5555`。`host` 的别名。 |
+| host | string | (或 ip) | — | 设备的主机名或 IP 地址。`ip` 的别名。 |
+| port | number | | 5555 | 设备上的 ADB 端口 |
 
-## Examples
+## 示例
 
 ```json
 { "ip": "192.168.1.100" }

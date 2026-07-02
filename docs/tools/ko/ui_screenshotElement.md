@@ -1,20 +1,19 @@
-<!-- TODO: translate to 한국어 -->
 # ui_screenshotElement
 
-Take a screenshot of a specific UI element.
+특정 UI 요소의 스크린샷을 찍습니다.
 
-## Description
+## 설명
 
-Captures only the area of the screen occupied by the UI element identified by the given XPath selector. Returns a base64-encoded PNG of the cropped element region.
+주어진 XPath 셀렉터로 식별된 UI 요소가 차지하는 화면 영역만 캡처합니다. 크롭된 요소 영역의 base64 인코딩된 PNG를 반환합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector to identify the element |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | 요소를 식별하기 위한 XPath 셀렉터 |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "selector": "//node[@resource-id='com.example:id/profileImage']" }

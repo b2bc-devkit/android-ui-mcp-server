@@ -1,37 +1,36 @@
-<!-- TODO: translate to Polish -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+Rozpocznij lub zatrzymaj nagrywanie zdarzeń interakcji z interfejsem na urządzeniu.
 
-## Description
+## Opis
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+Rozpoczyna sesję nagraniową, która przechwytuje interakcje użytkownika z interfejsem (stuknięcia, przesunięcia, naciśnięcia klawiszy, wprowadzanie tekstu) ze strumienia zdarzeń urządzenia. Nagranie można następnie odtworzyć za pomocą `ui_playActions`.
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+Interakcje fizyczne są przechwytywane przez `getevent`, więc zdarzenia inicjowane przez narzędzia ADB podczas nagrywania również są przechwytywane.
 
-### Actions
+### Akcje
 
-| Action | Description |
-|--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| Akcja | Opis |
+|-------|------|
+| `start` | Rozpocznij nową sesję nagraniową |
+| `stop` | Zakończ aktywną sesję nagraniową i zwróć nagrane akcje |
+| `status` | Sprawdź, czy nagrywanie jest aktualnie aktywne |
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| action | string | ✓ | `start`, `stop` lub `status` |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
-Start recording:
+Rozpocznij nagrywanie:
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+Zatrzymaj i pobierz akcje:
 ```json
 { "action": "stop" }
 ```

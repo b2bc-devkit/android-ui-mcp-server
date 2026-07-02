@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+获取 UI 元素的边界框和中心坐标。
 
-## Description
+## 描述
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+在 UI 层次结构中搜索匹配给定条件的元素，并返回其屏幕边界（`left`、`top`、`right`、`bottom`）和中心坐标（`centerX`、`centerY`）。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| className | string | | Android 类名，例如 `android.widget.Button` |
+| text | string | | 精确文本匹配 |
+| resourceId | string | | 资源 ID，例如 `com.example:id/submit` |
+| contentDesc | string | | 内容描述 / 无障碍标签 |
+| packageName | string | | 包名过滤器 |
+| xpath | string | | 原始 XPath，例如 `//node[@text="OK"]` |
+| serial | string | | 可选设备序列号 |
 
-At least one filter criterion must be provided.
+至少需要提供一个过滤条件。
 
-## Examples
+## 示例
 
 ```json
 { "text": "Login" }

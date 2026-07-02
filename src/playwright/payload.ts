@@ -1,5 +1,13 @@
+/** Semantic version of the injected Playwright RPC payload. Used to detect stale injections. */
 export const PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION = '1.2.0';
 
+/**
+ * JavaScript payload injected into the WebView to establish a Playwright-like
+ * RPC bridge (`window.__MCP_PW_RPC`). Provides selector engines (css, text,
+ * role, data-testid, react), React fiber/props inspection, console log
+ * capture, network idle tracking, and a JSON-RPC request/response mechanism
+ * that the PlaywrightController uses to drive the WebView.
+ */
 export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   if (window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}') {
     return;

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Русский -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Найти элемент UI путём сопоставления изображения-шаблона на экране.
 
-## Description
+## Описание
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Принимает изображение-шаблон (из пути к файлу или в кодировке base64) и ищет его на текущем экране устройства с использованием сопоставления шаблонов. Возвращает координаты экрана, где шаблон был найден.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (или base64) | — | Путь к файлу изображения-шаблона |
+| templateBase64 | string | (или path) | — | Изображение-шаблон в кодировке base64 |
+| threshold | number | | 0.8 | Порог совпадения (0–1). Выше = более строгое сопоставление |
+| returnAll | boolean | | false | Возвращать все совпадения выше порога. По умолчанию возвращается только лучшее совпадение. |
+| serial | string | | — | Необязательный серийный номер устройства |
 
-## Notes
+## Примечания
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- Изображение-шаблон должно быть обрезанной частью экрана в том же разрешении, что и устройство.
+- Более низкие значения `threshold` допускают более гибкое сопоставление, но могут возвращать ложные совпадения.
 
-## Examples
+## Примеры
 
 ```json
 {

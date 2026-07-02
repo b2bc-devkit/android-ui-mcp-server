@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+UI要素が画面に表示されるまで待機します。
 
-## Description
+## 説明
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+指定された要素が表示されるか、タイムアウトに達するまでポーリングします。ネイティブUIAutomatorモードとWebView DOMモードの両方で動作します。ナビゲーション、コンテンツの読み込み、または非同期状態変更後の待機に役立ちます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | ネイティブ: XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:`、またはプレーンテキスト。`webview: true` の場合はCSSセレクタ |
+| timeoutMs | number | | 10000 | 最大待機時間（ミリ秒） |
+| webview | boolean | | false | `true` の場合、接続されたWebView DOM内のCSSセレクタを待機します |
+| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Notes
+## 注意
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- WebViewモードでは、事前に `ui_webview connect` を呼び出す必要があります
+- 成功時に要素情報（bounds、属性）を返します
+- タイムアウトに達して要素が見つからなかった場合はエラーを返します
 
-## Examples
+## 例
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

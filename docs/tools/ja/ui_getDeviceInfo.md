@@ -1,26 +1,25 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getDeviceInfo
 
-Get comprehensive information about the connected Android device.
+接続されたAndroidデバイスの包括的な情報を取得します。
 
-## Description
+## 説明
 
-Returns detailed device information including:
-- Device model, manufacturer, brand
-- Android OS version and API level
-- Screen resolution and density
-- Available storage
-- Battery level and status
-- Network connectivity (WiFi SSID, IP address)
-- Current locale
+以下の詳細なデバイス情報を返します:
+- デバイスモデル、メーカー、ブランド
+- Android OSバージョンとAPIレベル
+- 画面解像度と密度
+- 利用可能ストレージ
+- バッテリーレベルとステータス
+- ネットワーク接続性（WiFi SSID、IPアドレス）
+- 現在のロケール
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

@@ -1,19 +1,18 @@
-<!-- TODO: translate to Русский -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+Прочитать текущее содержимое буфера обмена Android.
 
-## Description
+## Описание
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+Возвращает текущий текст, хранящийся в буфере обмена устройства. Использует вспомогательный APK или механизм ADB shell для доступа к буферу обмена из фонового контекста.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

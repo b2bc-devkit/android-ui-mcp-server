@@ -1,24 +1,23 @@
-<!-- TODO: translate to 日本語 -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+以前に録画したUIアクションのシーケンスを再生します。
 
-## Description
+## 説明
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+デバイス上でUIアクションのリスト（クリック、タップ、スワイプ、テキスト入力、キー押下、待機）を再生します。アクションは直接指定するか、以前に保存された録画セッションから読み込むことができます。
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+アクションは元のタイミングで順番に再生されます（オプションの速度倍率あり）。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | (またはsessionId) | 再生するアクションオブジェクトの配列 |
+| sessionId | string | (またはactions) | 再生する以前に録画されたセッションのID |
+| speedMultiplier | number | | 再生速度倍率（例: `2` = 2倍速、`0.5` = 半速） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Action Format
+## アクションフォーマット
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## 例
 
 ```json
 {

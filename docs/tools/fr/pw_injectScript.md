@@ -1,26 +1,25 @@
-<!-- TODO: translate to Français -->
 # pw_injectScript
 
-Inject and execute JavaScript in the connected WebView via Chrome DevTools Protocol.
+Injecter et exécuter du JavaScript dans le WebView connecté via le Chrome DevTools Protocol.
 
 ## Description
 
-Executes arbitrary JavaScript code in the WebView page context using CDP's `Runtime.evaluate`. Supports `await` for async operations. Unlike `pw_eval`, the script is executed directly without IIFE wrapping, giving full control over execution context.
+Exécute du code JavaScript arbitraire dans le contexte de la page du WebView en utilisant `Runtime.evaluate` de CDP. Prend en charge `await` pour les opérations asynchrones. Contrairement à `pw_eval`, le script est exécuté directement sans enveloppement IIFE, offrant un contrôle total sur le contexte d'exécution.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | JavaScript code to execute. May use `await` |
-| packageName | string | | — | Optional package name for explicit WebView selection when multiple WebViews are present |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| script | string | ✓ | — | Code JavaScript à exécuter. Peut utiliser `await` |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView lorsque plusieurs WebViews sont présents |
 
 ## Notes
 
-- Script runs in the WebView's page context with access to `window`, `document`, etc.
-- Supports `await` at the top level (CDP handles async evaluation)
-- Return value is serialized and returned as the result
+- Le script s'exécute dans le contexte de la page du WebView avec accès à `window`, `document`, etc.
+- Prend en charge `await` au niveau supérieur (CDP gère l'évaluation asynchrone)
+- La valeur de retour est sérialisée et renvoyée comme résultat
 
-## Examples
+## Exemples
 
 ```json
 { "script": "document.querySelector('#counter').textContent" }

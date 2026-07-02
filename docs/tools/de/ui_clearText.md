@@ -1,33 +1,32 @@
-<!-- TODO: translate to Deutsch -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+Text aus einem Eingabefeld anhand eines Selektors löschen (native UI oder WebView DOM).
 
-## Description
+## Beschreibung
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+Im **nativen Modus**: Löst das Feld anhand des Selektors auf, klickt es an, wählt den gesamten Text aus und löscht ihn. Wenn der Selektor nicht übereinstimmt, wird automatisch versucht, das aktuell fokussierte `EditText` als Fallback zu finden.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+Im **WebView-Modus** (`webview: true`): Löscht Text im verbundenen WebView-DOM mit einem CSS-Selektor.
 
-### Selector Formats (Native Mode)
+### Selektor-Formate (Nativer Modus)
 
-| Format | Example |
+| Format | Beispiel |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
+| Klartext (aktueller Feldwert) | `Hello World` |
 | Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| Klassenname | `@class:android.widget.EditText` |
+| Content-Beschreibung | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | Selektor (siehe Formate oben). Für den WebView-Modus einen CSS-Selektor verwenden. |
+| webview | boolean | | Wenn `true`, Text im verbundenen WebView-DOM mit CSS-Selektor löschen |
+| serial | string | | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

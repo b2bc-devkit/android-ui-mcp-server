@@ -1,20 +1,19 @@
-<!-- TODO: translate to Polish -->
 # adb_getAppInfo
 
-Get detailed information about an installed Android app.
+Pobierz szczegółowe informacje o zainstalowanej aplikacji Android.
 
-## Description
+## Opis
 
-Returns version name, version code, install path, data directory, split APKs, and declared permissions. Uses `adb shell dumpsys package` and `adb shell pm path` under the hood.
+Zwraca nazwę wersji, kod wersji, ścieżkę instalacji, katalog danych, podzielone pliki APK oraz zadeklarowane uprawnienia. Wykorzystuje `adb shell dumpsys package` i `adb shell pm path` pod spodem.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| packageName | string | ✓ | App package name, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| packageName | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Examples
+## Przykłady
 
 ```json
 { "packageName": "com.example.myapp" }

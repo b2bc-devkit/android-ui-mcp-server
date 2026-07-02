@@ -1,27 +1,26 @@
-<!-- TODO: translate to العربية -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+استرجاع إدخالات سجل وحدة التحكم الملتقطة من WebView المتصل.
 
-## Description
+## الوصف
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+يُرجع إدخالات سجل وحدة التحكم التي تم التقاطها من WebView المتصل منذ آخر اتصال أو مسح للمخزن. تتضمن الإدخالات مستوى السجل والرسالة والطابع الزمني وموقع المصدر عند توفره.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | الحد الأقصى لعدد الإدخالات المراد إرجاعها (الأحدث) |
+| level | string | | — | تصفية بمستوى السجل (`log`، `info`، `warn`، `error`، `debug`). يُرجع جميع المستويات إذا تم حذفه |
+| packageName | string | | — | اسم الحزمة الاختياري (محجوز للاستخدام المستقبلي) |
 
-## Notes
+## ملاحظات
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- يبدأ التقاط السجل عند إنشاء اتصال WebView
+- استخدم `pw_clearConsoleLog` لإعادة تعيين المخزن
+- يُمسح المخزن تلقائيًا عند قطع الاتصال
 
-## Examples
+## أمثلة
 
 ```json
 { "limit": 50 }

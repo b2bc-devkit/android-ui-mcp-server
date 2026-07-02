@@ -1,21 +1,20 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getTree
 
-Dump the full UI accessibility tree of the current screen.
+現在の画面の完全なUIアクセシビリティツリーをダンプします。
 
-## Description
+## 説明
 
-Returns the raw UIAutomator2 XML hierarchy of all visible UI elements. Useful for understanding the full screen structure, inspecting element attributes, and building XPath selectors.
+すべての表示可能なUI要素の生のUIAutomator2 XML階層を返します。画面全体の構造の理解、要素属性の検査、XPathセレクタの構築に役立ちます。
 
-The output can be large for complex screens. Use `ui_findElements` or `ui_getClickableElements` for targeted queries.
+複雑な画面では出力が大きくなる場合があります。ターゲットを絞ったクエリには `ui_findElements` または `ui_getClickableElements` を使用してください。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

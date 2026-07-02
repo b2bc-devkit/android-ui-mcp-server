@@ -9,36 +9,54 @@ import { AdbClient, getAdbClient } from '../adb/adbClient.js';
 import { parseUiXml, UiTree, UiNode } from './xmlParser.js';
 import { queryByXPath, findFirstByXPath, ElementMatch, isValidXPath } from './selectorEngine.js';
 
+/** Configuration options for the UiAutomatorBridge. */
 export interface UiAutomatorConfig {
+  /** Timeout (ms) for a single UI hierarchy dump attempt. */
   dumpTimeout?: number;
+  /** Number of retry attempts for UI hierarchy dumps. */
   retryAttempts?: number;
+  /** Delay (ms) between retry attempts. */
   retryDelay?: number;
 }
 
+/** Result of a click operation. */
 export interface ClickResult {
   success: boolean;
+  /** X coordinate that was tapped. */
   x?: number;
+  /** Y coordinate that was tapped. */
   y?: number;
+  /** The element that was clicked (when resolved by selector). */
   element?: UiNode;
   error?: string;
 }
 
+/** Result of a swipe operation. */
 export interface SwipeResult {
   success: boolean;
   error?: string;
 }
 
+/** Result of a text input operation. */
 export interface InputTextResult {
   success: boolean;
   error?: string;
 }
 
+/** Result of an app launch operation. */
 export interface LaunchAppResult {
   success: boolean;
   output?: string;
   error?: string;
 }
 
+/**
+ * High-level bridge for UI automation via UIAutomator2.
+ *
+ * Wraps {@link AdbClient} to provide XPath-based element finding, clicking,
+ * text input, swiping, app launching, and element wait operations.
+ * Caches the UI hierarchy XML for a short TTL to avoid redundant dumps.
+ */
 export class UiAutomatorBridge {
   private adb: AdbClient;
   private config: UiAutomatorConfig;
@@ -47,6 +65,11 @@ export class UiAutomatorBridge {
   private cacheTimestamp: number = 0;
   private readonly cacheTtlMs = 500; // Cache valid for 500ms
 
+  /**
+   * Creates a new UiAutomatorBridge.
+   * @param adb - Optional AdbClient instance (defaults to the singleton).
+   * @param config - Optional configuration for dump timeout and retries.
+   */
   constructor(adb?: AdbClient, config?: UiAutomatorConfig) {
     this.adb = adb || getAdbClient();
     this.config = {
@@ -57,7 +80,9 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Dump UI hierarchy and get raw XML
+   * Dumps the UI hierarchy XML from the device, with caching and retries.
+   * @returns The raw XML string of the current UI hierarchy.
+   * @throws Error if all retry attempts fail.
    */
   async dumpUiHierarchy(): Promise<string> {
     const now = Date.now();
@@ -108,7 +133,8 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Get parsed UI tree
+   * Gets the parsed UI tree, using a cached version when still valid.
+   * @returns The parsed {@link UiTree}.
    */
   async getUiTree(): Promise<UiTree> {
     const now = Date.now();
@@ -127,7 +153,7 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Clear cached UI data
+   * Clears the cached UI hierarchy XML and parsed tree.
    */
   clearCache(): void {
     this.cachedXml = null;
@@ -136,7 +162,10 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Find elements by XPath selector
+   * Finds all elements matching an XPath selector.
+   * @param selector - XPath expression.
+   * @returns Array of matching elements.
+   * @throws Error if the XPath is invalid.
    */
   async findByXPath(selector: string): Promise<ElementMatch[]> {
     if (!isValidXPath(selector)) {
@@ -148,7 +177,10 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Find first element by XPath selector
+   * Finds the first element matching an XPath selector.
+   * @param selector - XPath expression.
+   * @returns The first match, or `null` if none found.
+   * @throws Error if the XPath is invalid.
    */
   async findFirstByXPath(selector: string): Promise<ElementMatch | null> {
     if (!isValidXPath(selector)) {
@@ -160,7 +192,9 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Click on element by XPath selector
+   * Clicks on an element identified by XPath selector.
+   * @param selector - XPath expression identifying the element to click.
+   * @returns Result indicating success with tap coordinates, or failure.
    */
   async click(selector: string): Promise<ClickResult> {
     try {
@@ -220,7 +254,10 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Click at specific coordinates
+   * Clicks at specific screen coordinates.
+   * @param x - X coordinate.
+   * @param y - Y coordinate.
+   * @returns Result indicating success with tap coordinates, or failure.
    */
   async clickAt(x: number, y: number): Promise<ClickResult> {
     try {
@@ -251,7 +288,11 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Input text into element
+   * Inputs text into an element identified by XPath selector.
+   * First clicks the element to focus it, then types the text.
+   * @param selector - XPath expression identifying the input field.
+   * @param text - The text to type.
+   * @returns Result indicating success or failure.
    */
   async inputText(selector: string, text: string): Promise<InputTextResult> {
     try {
@@ -295,7 +336,9 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Input text without focusing (assumes element is already focused)
+   * Inputs text directly without focusing an element first (assumes focus is already set).
+   * @param text - The text to type.
+   * @returns Result indicating success or failure.
    */
   async inputTextDirect(text: string): Promise<InputTextResult> {
     try {
@@ -322,7 +365,13 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Perform swipe gesture
+   * Performs a swipe gesture between two coordinates.
+   * @param fromX - Start X coordinate.
+   * @param fromY - Start Y coordinate.
+   * @param toX - End X coordinate.
+   * @param toY - End Y coordinate.
+   * @param durationMs - Optional swipe duration in milliseconds.
+   * @returns Result indicating success or failure.
    */
   async swipe(fromX: number, fromY: number, toX: number, toY: number, durationMs?: number): Promise<SwipeResult> {
     try {
@@ -349,7 +398,11 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Swipe on element (start from element center)
+   * Swipes from the center of an element in a given direction.
+   * @param selector - XPath expression identifying the element.
+   * @param direction - Swipe direction: 'up', 'down', 'left', or 'right'.
+   * @param distance - Optional swipe distance in pixels (default 300).
+   * @returns Result indicating success or failure.
    */
   async swipeOnElement(selector: string, direction: 'up' | 'down' | 'left' | 'right', distance?: number): Promise<SwipeResult> {
     try {
@@ -394,7 +447,9 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Launch an application by package name
+   * Launches an application by package name using `monkey`.
+   * @param packageName - The Android package name to launch.
+   * @returns Result indicating success or failure.
    */
   async launchApp(packageName: string): Promise<LaunchAppResult> {
     try {
@@ -427,14 +482,18 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Get screen size
+   * Gets the device screen resolution.
+   * @returns `{ width, height }` or `null` if it cannot be determined.
    */
   async getScreenSize(): Promise<{ width: number; height: number } | null> {
     return this.adb.getScreenSize();
   }
 
   /**
-   * Wait for element to appear
+   * Waits for an element matching the selector to appear in the UI hierarchy.
+   * @param selector - XPath expression to poll for.
+   * @param timeoutMs - Optional timeout in milliseconds (default 10000).
+   * @returns The matched element, or `null` if it does not appear within the timeout.
    */
   async waitForElement(selector: string, timeoutMs?: number): Promise<ElementMatch | null> {
     const timeout = timeoutMs || 10000;
@@ -456,7 +515,10 @@ export class UiAutomatorBridge {
   }
 
   /**
-   * Wait for element to disappear
+   * Waits for an element matching the selector to disappear from the UI hierarchy.
+   * @param selector - XPath expression to poll for.
+   * @param timeoutMs - Optional timeout in milliseconds (default 10000).
+   * @returns `true` if the element disappeared within the timeout, `false` otherwise.
    */
   async waitForElementGone(selector: string, timeoutMs?: number): Promise<boolean> {
     const timeout = timeoutMs || 10000;
@@ -488,13 +550,13 @@ export class UiAutomatorBridge {
 // Singleton instance
 let bridgeInstance: UiAutomatorBridge | null = null;
 
+/**
+ * Returns the singleton UiAutomatorBridge instance.
+ * @returns The shared UiAutomatorBridge.
+ */
 export function getUiAutomatorBridge(): UiAutomatorBridge {
   if (!bridgeInstance) {
     bridgeInstance = new UiAutomatorBridge();
   }
   return bridgeInstance;
-}
-
-export function createUiAutomatorBridge(adb?: AdbClient, config?: UiAutomatorConfig): UiAutomatorBridge {
-  return new UiAutomatorBridge(adb, config);
 }

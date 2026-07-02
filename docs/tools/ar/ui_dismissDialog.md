@@ -1,40 +1,39 @@
-<!-- TODO: translate to العربية -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+إيجاد ونقر زر في حوار أو نافذة صلاحيات تلقائيًا.
 
-## Description
+## الوصف
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+يفحص التسلسل الهرمي لـ UI عن تسميات أزرار الحوار/النافذة الشائعة وينقر على المناسب. تتعامل هذه الأداة مع حوارات صلاحيات النظام، وحوارات التأكيد، وحوارات التنبيه المخصصة دون الحاجة لمعرفة نص الزر بالضبط.
 
-### Built-in Label Sets
+### مجموعات التسميات المدمجة
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **قبول** (افتراضي): Allow، OK، Grant، Accept، Yes، Confirm، Continue، Proceed، Agree، Sure، Done
+- **رفض**: Deny، Cancel، No، Decline، Disagree، Close، Dismiss، Skip، Not Now، Never
 
-Custom labels are checked before the built-in sets.
+تُفحص التسميات المخصصة قبل المجموعات المدمجة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` ينقر على Allow/OK/Grant/إلخ. `reject` ينقر على Deny/Cancel/إلخ. |
+| customLabels | string[] | | — | تسميات أزرار مخصصة للبحث عنها (تُفحص قبل التسميات المدمجة) |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
-Accept a permission dialog:
+قبول حوار صلاحيات:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+رفض/إلغاء حوار:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+تسمية زر مخصصة:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

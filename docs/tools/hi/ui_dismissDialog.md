@@ -1,40 +1,39 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+किसी डायलॉग या अनुमति पॉपअप में स्वचालित रूप से बटन ढूँढकर क्लिक करें।
 
-## Description
+## विवरण
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+UI पदानुक्रम को सामान्य डायलॉग/पॉपअप बटन लेबल के लिए स्कैन करता है और उपयुक्त बटन पर क्लिक करता है। यह टूल सिस्टम अनुमति डायलॉग, पुष्टि डायलॉग, और कस्टम अलर्ट डायलॉग को सटीक बटन टेक्स्ट जाने बिना हैंडल करता है।
 
-### Built-in Label Sets
+### बिल्ट-इन लेबल सेट
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **स्वीकार** (डिफ़ॉल्ट): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
+- **अस्वीकार**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
 
-Custom labels are checked before the built-in sets.
+कस्टम लेबल बिल्ट-इन सेट से पहले जाँचे जाते हैं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` Allow/OK/Grant आदि पर क्लिक करता है। `reject` Deny/Cancel आदि पर क्लिक करता है। |
+| customLabels | string[] | | — | खोजने के लिए कस्टम बटन लेबल (बिल्ट-इन लेबल से पहले जाँचे जाते हैं) |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Accept a permission dialog:
+अनुमति डायलॉग स्वीकारें:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+डायलॉग बंद करें/रद्द करें:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+कस्टम बटन लेबल:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

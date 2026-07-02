@@ -1,39 +1,39 @@
 # adb_app_logs
 
-Android एप्लिकेशन से व्यापक, वर्गीकृत लॉग प्राप्त करें।
+Android एप्लिकेशन से व्यापक, श्रेणीबद्ध लॉग प्राप्त करें।
 
-## Description
+## विवरण
 
-Retrieves logs from multiple sources and organizes them into categories: Java/Kotlin application logs, WebView/React Native/Capacitor JavaScript console logs, native C/C++ NDK logs, system logs (ActivityManager, PackageManager), and crash logs (FATAL EXCEPTIONS, ANR, native crashes).
+कई स्रोतों से लॉग पुनर्प्राप्त करता है और उन्हें श्रेणियों में व्यवस्थित करता है: Java/Kotlin एप्लिकेशन लॉग, WebView/React Native/Capacitor JavaScript कंसोल लॉग, नेटिव C/C++ NDK लॉग, सिस्टम लॉग (ActivityManager, PackageManager), और क्रैश लॉग (FATAL EXCEPTIONS, ANR, नेटिव क्रैश)।
 
-Supports incremental polling (`incrementalMode`) so you only get logs since the last call — useful for continuous monitoring without duplicate entries.
+इंक्रीमेंटल पोलिंग (`incrementalMode`) का समर्थन करता है ताकि आपको केवल पिछली कॉल के बाद के लॉग मिलें — डुप्लिकेट प्रविष्टियों के बिना निरंतर निगरानी के लिए उपयोगी।
 
-Log filtering uses `adb logcat` with PID-based filtering derived from the package name, ensuring only logs from the target app are returned.
+लॉग फ़िल्टरिंग पैकेज नाम से प्राप्त PID-आधारित फ़िल्टरिंग के साथ `adb logcat` का उपयोग करती है, यह सुनिश्चित करते हुए कि केवल लक्षित ऐप के लॉग लौटाए जाते हैं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the application, e.g. `com.example.myapp` |
-| lines | number | | 200 | Max log lines per category |
-| logLevel | string | | `DEBUG` | Minimum level: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Include Java/Kotlin application logs |
-| includeWebViewLogs | boolean | | true | Include WebView/React Native JS console logs |
-| includeNativeLogs | boolean | | true | Include native C/C++ NDK logs |
-| includeSystemLogs | boolean | | true | Include system logs related to the app |
-| includeCrashLogs | boolean | | true | Include crash logs and stack traces |
-| since | string | | — | Only return logs since this timestamp (e.g. `"MM-DD HH:MM:SS.mmm"`, or relative like `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Only return logs since the last call to this tool for this package |
-| clearBuffer | boolean | | false | Clear logcat buffer before reading |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| packageName | string | ✓ | — | एप्लिकेशन का पैकेज नाम, जैसे `com.example.myapp` |
+| lines | number | | 200 | प्रति श्रेणी अधिकतम लॉग लाइनें |
+| logLevel | string | | `DEBUG` | न्यूनतम स्तर: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
+| includeAppLogs | boolean | | true | Java/Kotlin एप्लिकेशन लॉग शामिल करें |
+| includeWebViewLogs | boolean | | true | WebView/React Native JS कंसोल लॉग शामिल करें |
+| includeNativeLogs | boolean | | true | नेटिव C/C++ NDK लॉग शामिल करें |
+| includeSystemLogs | boolean | | true | ऐप से संबंधित सिस्टम लॉग शामिल करें |
+| includeCrashLogs | boolean | | true | क्रैश लॉग और स्टैक ट्रेस शामिल करें |
+| since | string | | — | केवल इस टाइमस्टैम्प के बाद के लॉग लौटाएं (जैसे `"MM-DD HH:MM:SS.mmm"`, या सापेक्ष जैसे `"1h"`, `"30m"`, `"5s"`) |
+| incrementalMode | boolean | | false | केवल इस पैकेज के लिए इस टूल की पिछली कॉल के बाद के लॉग लौटाएं |
+| clearBuffer | boolean | | false | पढ़ने से पहले logcat बफर साफ़ करें |
+| serial | string | | — | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
 
-## Notes
+## टिप्पणियाँ
 
-- WebView logs may contain duplicate entries if both `includeWebViewLogs` and `includeAppLogs` are enabled.
-- `incrementalMode` tracks the last poll timestamp per package in-memory for the MCP server session lifetime.
-- Use `since` for one-shot historical queries; use `incrementalMode` for repeated polling loops.
+- यदि `includeWebViewLogs` और `includeAppLogs` दोनों सक्षम हैं तो WebView लॉग में डुप्लिकेट प्रविष्टियाँ हो सकती हैं।
+- `incrementalMode` MCP सर्वर सत्र के जीवनकाल के लिए प्रति पैकेज अंतिम पोल टाइमस्टैम्प को इन-मेमोरी ट्रैक करता है।
+- वन-शॉट ऐतिहासिक क्वेरी के लिए `since` का उपयोग करें; बार-बार पोलिंग लूप के लिए `incrementalMode` का उपयोग करें।
 
-## Examples
+## उदाहरण
 
 ```json
 { "packageName": "com.example.myapp" }

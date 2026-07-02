@@ -1,30 +1,29 @@
-<!-- TODO: translate to Français -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+Recharger à chaud un APK reconstruit, en préservant les données et les permissions de l'application.
 
 ## Description
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+Installe le nouvel APK par-dessus l'installation existante (en conservant les données et les permissions de l'application), puis arrête et relance l'application. Ceci est plus rapide qu'une réinstallation complète et évite de perdre les données utilisateur ou de devoir réaccorder les permissions.
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+L'outil met en cache les derniers `apkPath` et `packageName` utilisés en mémoire pendant la durée de vie de la session du serveur MCP. Lors d'appels répétés dans la même session, vous pouvez omettre les deux et les valeurs en cache seront réutilisées — appelez simplement `adb_hot_reload` sans arguments après le premier appel.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| apkPath | string | (premier appel) | Chemin du fichier APK reconstruit. Optionnel si déjà fourni — le dernier chemin utilisé est mis en cache automatiquement. |
+| packageName | string | (premier appel) | Nom du package de l'application. Requis au premier appel ; mis en cache pour les appels suivants. |
+| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
 
 ## Notes
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- Si l'application n'a pas encore été installée, l'outil effectue une installation neuve.
+- La mise en cache ne dure que pour la session actuelle du serveur MCP ; redémarrez le serveur pour réinitialiser.
 
-## Examples
+## Exemples
 
-First call:
+Premier appel :
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+Appels suivants — réexécution avec le chemin en cache :
 ```json
 {}
 ```

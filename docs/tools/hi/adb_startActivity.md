@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_startActivity
 
-Start an Android Activity via `adb shell am start`.
+`adb shell am start` के माध्यम से Android Activity प्रारंभ करें।
 
-## Description
+## विवरण
 
-Launches an activity using explicit (component) or implicit (action/data) intents. Supports intent extras (string, integer, boolean), intent flags, and waiting until the activity has fully launched.
+स्पष्ट (कंपोनेंट) या अस्पष्ट (एक्शन/डेटा) इंटेंट का उपयोग करके एक Activity लॉन्च करता है। इंटेंट एक्स्ट्रा (स्ट्रिंग, इंटीजर, बूलियन), इंटेंट फ्लैग्स, और Activity के पूरी तरह लॉन्च होने तक प्रतीक्षा का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| packageName | string | (or action) | App package name, e.g. `com.example.myapp`. Required unless `action` is set. |
-| activity | string | | Activity class name, e.g. `.MainActivity` or `com.example.app.MainActivity`. Combined with `packageName` to form the component. |
-| action | string | | Intent action, e.g. `android.intent.action.VIEW`. Use alone or alongside `packageName`/`activity`. |
-| data | string | | Intent data URI, e.g. `https://example.com` or `package:com.example.app`. |
-| extras | object | | Key-value pairs to pass as string extras. Numbers are passed as `--ei`, booleans as `--ez`. |
-| flags | string | | Intent flags as hex, e.g. `0x10000000` (FLAG_ACTIVITY_NEW_TASK). |
-| waitForLaunch | boolean | | If `true`, include `-W` flag so the command waits until the activity has fully launched. |
-| serial | string | | Optional device serial when multiple devices are connected. |
+| packageName | string | (या action) | ऐप पैकेज नाम, जैसे `com.example.myapp`। `action` सेट न होने पर आवश्यक। |
+| activity | string | | Activity क्लास नाम, जैसे `.MainActivity` या `com.example.app.MainActivity`। कंपोनेंट बनाने के लिए `packageName` के साथ मिलाया जाता है। |
+| action | string | | इंटेंट एक्शन, जैसे `android.intent.action.VIEW`। अकेले या `packageName`/`activity` के साथ उपयोग करें। |
+| data | string | | इंटेंट डेटा URI, जैसे `https://example.com` या `package:com.example.app`। |
+| extras | object | | स्ट्रिंग एक्स्ट्रा के रूप में पास करने के लिए की-वैल्यू जोड़े। नंबर `--ei` के रूप में, बूलियन `--ez` के रूप में पास किए जाते हैं। |
+| flags | string | | हेक्स के रूप में इंटेंट फ्लैग्स, जैसे `0x10000000` (FLAG_ACTIVITY_NEW_TASK)। |
+| waitForLaunch | boolean | | यदि `true`, तो `-W` फ्लैग शामिल करें ताकि कमांड Activity के पूरी तरह लॉन्च होने तक प्रतीक्षा करे। |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल। |
 
-## Examples
+## उदाहरण
 
-Open a specific activity:
+एक विशिष्ट Activity खोलें:
 ```json
 {
   "packageName": "com.example.app",
@@ -30,7 +29,7 @@ Open a specific activity:
 }
 ```
 
-Open a URL:
+URL खोलें:
 ```json
 {
   "action": "android.intent.action.VIEW",
@@ -38,7 +37,7 @@ Open a URL:
 }
 ```
 
-Open app settings:
+ऐप सेटिंग्स खोलें:
 ```json
 {
   "action": "android.settings.APPLICATION_DETAILS_SETTINGS",
@@ -46,7 +45,7 @@ Open app settings:
 }
 ```
 
-Pass extras:
+एक्स्ट्रा पास करें:
 ```json
 {
   "packageName": "com.example.app",

@@ -28,7 +28,8 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
   });
 
   it('adb_devices reports the target as online and authorized', async () => {
-    const { executeDevices } = await import('../../src/tools/adb/devices.js');
+    const { DevicesTool } = await import('../../src/tools/adb/DevicesTool.js');
+    const executeDevices = (args: Record<string, unknown>) => new DevicesTool().execute(args);
     const result = (await executeDevices({})) as {
       success: boolean;
       devices: Array<{ serial: string; state: string }>;
@@ -41,7 +42,8 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
   }, 20000);
 
   it('ui_getDeviceInfo returns real, non-placeholder device/screen data', async () => {
-    const { executeGetDeviceInfo } = await import('../../src/tools/ui/getDeviceInfo.js');
+    const { GetDeviceInfoTool } = await import('../../src/tools/ui/GetDeviceInfoTool.js');
+    const executeGetDeviceInfo = (args: Record<string, unknown>) => new GetDeviceInfoTool().execute(args);
     const result = (await executeGetDeviceInfo({ serial: targetSerial })) as {
       success: boolean;
       device?: { screen: { width: number; height: number } };
@@ -53,7 +55,8 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
   }, 20000);
 
   it('ui_getTree dumps a real, non-empty UI hierarchy from the device', async () => {
-    const { executeGetUiTree } = await import('../../src/tools/ui/getUiTree.js');
+    const { GetUiTreeTool } = await import('../../src/tools/ui/GetUiTreeTool.js');
+    const executeGetUiTree = (args: Record<string, unknown>) => new GetUiTreeTool().execute(args);
     const result = (await executeGetUiTree({})) as {
       success: boolean;
       nodes?: unknown[];
@@ -65,7 +68,8 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
   }, 30000);
 
   it('ui_pressKey HOME succeeds against the real device (safe, non-destructive)', async () => {
-    const { executePressKey } = await import('../../src/tools/ui/pressKey.js');
+    const { PressKeyTool } = await import('../../src/tools/ui/PressKeyTool.js');
+    const executePressKey = (args: Record<string, unknown>) => new PressKeyTool().execute(args);
     const result = (await executePressKey({ key: 'home', serial: targetSerial })) as {
       success: boolean;
       error?: string;

@@ -1,27 +1,26 @@
-<!-- TODO: translate to Polish -->
 # adb_wifi_disconnect
 
-Disconnect from an ADB WiFi device.
+Odłącz się od urządzenia ADB WiFi.
 
-## Description
+## Opis
 
-Disconnects an active ADB WiFi connection. If no IP is provided, disconnects from all connected WiFi devices.
+Rozłącza aktywne połączenie ADB WiFi. Jeśli nie podano adresu IP, rozłącza wszystkie połączone urządzenia WiFi.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| ip | string | | — | IP address to disconnect from. Omit to disconnect from all WiFi devices. |
-| port | number | | 5555 | ADB port |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| ip | string | | — | Adres IP, od którego się odłączyć. Pomiń, aby odłączyć wszystkie urządzenia WiFi. |
+| port | number | | 5555 | Port ADB |
 
-## Examples
+## Przykłady
 
-Disconnect from a specific device:
+Odłącz od konkretnego urządzenia:
 ```json
 { "ip": "192.168.1.100" }
 ```
 
-Disconnect from all WiFi devices:
+Odłącz od wszystkich urządzeń WiFi:
 ```json
 {}
 ```

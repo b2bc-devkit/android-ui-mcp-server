@@ -1,28 +1,27 @@
-<!-- TODO: translate to Português -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Encontrar um elemento de UI correspondendo a uma imagem de modelo na tela.
 
-## Description
+## Descrição
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Pega uma imagem de modelo (seja de um caminho de arquivo ou codificada em base64) e a procura na tela atual do dispositivo usando correspondência de modelo. Retorna a(s) coordenada(s) da tela onde o modelo foi encontrado.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (ou base64) | — | Caminho para o arquivo de imagem de modelo |
+| templateBase64 | string | (ou path) | — | Imagem de modelo codificada em base64 |
+| threshold | number | | 0.8 | Limiar de correspondência (0–1). Maior = correspondência mais rigorosa |
+| returnAll | boolean | | false | Retornar todas as correspondências acima do limiar. O padrão retorna apenas a melhor correspondência. |
+| serial | string | | — | Serial do dispositivo opcional |
 
-## Notes
+## Notas
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- A imagem de modelo deve ser uma porção recortada da tela na mesma resolução do dispositivo.
+- Valores menores de `threshold` permitem correspondência mais tolerante, mas podem retornar falsos positivos.
 
-## Examples
+## Exemplos
 
 ```json
 {

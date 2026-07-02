@@ -1,20 +1,19 @@
-<!-- TODO: translate to 日本語 -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Androidのクリップボードの内容を指定されたテキスト値に設定します。
 
-## Description
+## 説明
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+指定されたテキストをデバイスのクリップボードに書き込みます。テキストはユーザーまたは自動化によってCtrl+V / `ui_pressKey paste` で貼り付けることができます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | クリップボードに書き込むテキスト |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "text": "Hello from clipboard!" }

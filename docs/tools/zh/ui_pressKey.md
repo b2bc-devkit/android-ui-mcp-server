@@ -1,37 +1,36 @@
-<!-- TODO: translate to 中文 -->
 # ui_pressKey
 
-Send a key event to the Android device.
+向 Android 设备发送按键事件。
 
-## Description
+## 描述
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+通过 `adb shell input keyevent` 发送 `KEYCODE_*` 事件。支持命名按键（例如 `home`、`back`、`enter`、`volume_up`）和直接数字键码。
 
-### Common Key Names
+### 常用按键名称
 
-| Key | Description |
+| 按键 | 描述 |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | Home 键（KEYCODE_HOME） |
+| `back` | 返回键（KEYCODE_BACK） |
+| `enter` | 回车键 |
+| `space` | 空格键 |
+| `delete` / `backspace` | 删除/退格键 |
+| `volume_up` / `volume_down` | 音量键 |
+| `power` | 电源键 |
+| `dpad_up/down/left/right` | 方向键导航 |
+| `copy` / `paste` / `cut` | 剪贴板快捷键 |
+| `screenshot` | 截屏键 |
+| `app_switch` | 最近应用键 |
+| `escape` | Esc 键 |
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | 按键名称（见上表）或数字 Android 键码 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "key": "home" }

@@ -1,20 +1,19 @@
-<!-- TODO: translate to Português -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Definir o conteúdo da área de transferência do Android para um valor de texto fornecido.
 
-## Description
+## Descrição
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Escreve o texto fornecido na área de transferência do dispositivo. O texto pode então ser colado pelo usuário ou por automação usando Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|------------|-----------|
+| text | string | ✓ | Texto a escrever na área de transferência |
+| serial | string | | Serial opcional do dispositivo quando vários dispositivos estão conectados |
 
-## Examples
+## Exemplos
 
 ```json
 { "text": "Hello from clipboard!" }

@@ -1,30 +1,29 @@
-<!-- TODO: translate to Português -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+Rolar a tela ou um contêiner rolável para trazer um elemento à vista.
 
-## Description
+## Descrição
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+Rola na direção especificada até que o elemento alvo esteja visível, ou rola até um elemento específico identificado por um seletor. Suporta contêineres roláveis nativos de UI.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|------------|-----------|
+| selector | string | | Seletor XPath do elemento alvo para o qual rolar |
+| direction | string | | Direção de rolagem: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | Número de passos de rolagem (padrão: 5) |
+| containerSelector | string | | XPath do contêiner rolável (padrão: primeira view rolável) |
+| serial | string | | Serial opcional do dispositivo |
 
-## Examples
+## Exemplos
 
-Scroll down until element is visible:
+Rolar para baixo até o elemento ficar visível:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+Rolar para a esquerda em uma lista horizontal:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

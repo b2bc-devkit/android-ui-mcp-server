@@ -1,47 +1,46 @@
-<!-- TODO: translate to Português -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+Interagir com conteúdo WebView usando o Chrome DevTools Protocol (CDP).
 
-## Description
+## Descrição
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+Fornece uma interface de múltiplos comandos para automatizar conteúdo web dentro de WebViews Android. Suporta conectar a um WebView específico por nome de pacote, executar JavaScript, consultar elementos DOM, navegar, tirar capturas de tela e ler logs do console.
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+Esta ferramenta permite a automação de conteúdo web que não é acessível através do UIAutomator padrão, incluindo aplicativos híbridos, navegadores in-app, React Native, Cordova e outras frameworks de UI baseadas na web.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
+|-----------|------|------------|--------|-----------|
+| command | string | ✓ | — | Um de: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| packageName | string | | — | Nome do pacote para `connect`. Se omitido, o primeiro WebView disponível é conectado automaticamente |
+| selector | string | | — | Seletor CSS para `querySelector` / `click` |
+| text | string | | — | Texto para `type` / `findByText` |
+| script | string | | — | Código JavaScript para `evaluate` |
+| url | string | | — | URL para `navigate` |
+| lines | number | | 100 | Número de linhas de log recentes para `getConsoleLog` |
+| serial | string | | — | Serial opcional do dispositivo |
 
-## Commands
+## Comandos
 
-| Command | Description |
-|---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| Comando | Descrição |
+|---------|-----------|
+| `list` | Listar todos os WebViews disponíveis para depuração |
+| `connect` | Conectar a um WebView específico (por nome de pacote) |
+| `disconnect` | Desconectar do WebView atual |
+| `querySelector` | Encontrar elemento por seletor CSS |
+| `click` | Clicar em elemento por seletor CSS |
+| `type` | Digitar texto no elemento fococado |
+| `evaluate` | Executar JavaScript e retornar o resultado |
+| `getText` | Obter todo o conteúdo de texto da página |
+| `findByText` | Encontrar elementos contendo texto específico |
+| `screenshot` | Tirar captura de tela do conteúdo do WebView |
+| `getSource` | Obter o código-fonte HTML completo da página |
+| `navigate` | Navegar para uma URL |
+| `getConsoleLog` | Obter entradas de log do console capturadas |
+| `clearConsoleLog` | Limpar o buffer de log do console |
 
-## Examples
+## Exemplos
 
 ```json
 { "command": "list" }

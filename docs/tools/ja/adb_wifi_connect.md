@@ -1,23 +1,22 @@
-<!-- TODO: translate to 日本語 -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+ADB WiFi経由でAndroidデバイスに接続します。
 
-## Description
+## 説明
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+ネットワーク経由でデバイスにADB接続を確立します。デバイスの開発者オプションで**ワイヤレス デバッグ**（Android 11+）または**ADB over WiFi**が有効になっている必要があります。
 
-Either `ip` or `host` can be used interchangeably.
+`ip` または `host` は相互に代用可能です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (またはhost) | — | デバイスのIPアドレス（例: `192.168.1.100`）。ポートを含めることも可能: `192.168.1.100:5555`。`host` のエイリアス。 |
+| host | string | (またはip) | — | デバイスのホスト名またはIPアドレス。`ip` のエイリアス。 |
+| port | number | | 5555 | デバイスのADBポート |
 
-## Examples
+## 例
 
 ```json
 { "ip": "192.168.1.100" }

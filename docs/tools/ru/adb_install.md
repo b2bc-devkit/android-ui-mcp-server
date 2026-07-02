@@ -1,22 +1,21 @@
-<!-- TODO: translate to Русский -->
 # adb_install
 
-Install an APK file on the connected Android device.
+Установить APK-файл на подключённое Android-устройство.
 
-## Description
+## Описание
 
-Installs the given APK using `adb install`. Supports reinstalling over an existing version (keeping data) and granting all runtime permissions automatically at install time.
+Устанавливает указанный APK с помощью `adb install`. Поддерживает переустановку поверх существующей версии (с сохранением данных) и автоматическое предоставление всех runtime-разрешений во время установки.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | Path to the APK file to install |
-| reinstall | boolean | | false | Reinstall if already installed (keeps data) |
-| grantPermissions | boolean | | false | Grant all runtime permissions during install |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| apkPath | string | ✓ | — | Путь к APK-файлу для установки |
+| reinstall | boolean | | false | Переустановить, если уже установлено (сохраняет данные) |
+| grantPermissions | boolean | | false | Предоставить все runtime-разрешения во время установки |
+| serial | string | | — | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 { "apkPath": "/path/to/app-debug.apk" }

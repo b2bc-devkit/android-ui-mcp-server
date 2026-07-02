@@ -1,28 +1,27 @@
-<!-- TODO: translate to Português -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Definir o valor de um elemento de entrada no WebView usando um seletor no estilo Playwright.
 
-## Description
+## Descrição
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+Define diretamente a propriedade `.value` de um elemento de entrada através do motor de automação Playwright injetado e despacha os eventos apropriados (`input`, `change`). Ao contrário de `pw_fill`, isso é de nível mais baixo e pode ignorar alguns manipuladores de eventos no nível do framework.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Seletor no estilo Playwright |
+| value | string | ✓ | — | Valor a definir no elemento de entrada |
+| timeout | number | | padrão do navegador | Timeout da operação Playwright em milissegundos |
+| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos |
+| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
 
-## Notes
+## Notas
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- Prefira `pw_fill` para inputs de React/Angular/Vue para disparar adequadamente a detecção de mudanças do framework
+- Use `pw_setValue` quando atribuição direta de propriedade for necessária
 
-## Examples
+## Exemplos
 
 ```json
 { "selector": "input#quantity", "value": "5" }

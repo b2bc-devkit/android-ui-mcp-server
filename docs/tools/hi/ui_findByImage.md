@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+स्क्रीन पर टेम्पलेट इमेज मैच करके UI एलिमेंट ढूँढें।
 
-## Description
+## विवरण
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+एक टेम्पलेट इमेज (फ़ाइल पाथ या base64-एन्कोडेड) लेता है और टेम्पलेट मैचिंग का उपयोग करके वर्तमान डिवाइस स्क्रीन पर उसे खोजता है। टेम्पलेट जहाँ पाया गया वहाँ के स्क्रीन निर्देशांक लौटाता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (या base64) | — | टेम्पलेट इमेज फ़ाइल का पाथ |
+| templateBase64 | string | (या path) | — | Base64-एन्कोडेड टेम्पलेट इमेज |
+| threshold | number | | 0.8 | मैच थ्रेशोल्ड (0–1)। उच्च = अधिक सख्त मैचिंग |
+| returnAll | boolean | | false | थ्रेशोल्ड से ऊपर सभी मैच लौटाएँ। डिफ़ॉल्ट केवल सर्वश्रेष्ठ मैच लौटाता है। |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Notes
+## टिप्पणियाँ
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- टेम्पलेट इमेज डिवाइस के समान रिज़ॉल्यूशन पर स्क्रीन का क्रॉप किया गया हिस्सा होना चाहिए।
+- निम्न `threshold` मान अधिक लचीली मैचिंग की अनुमति देते हैं लेकिन गलत पॉज़िटिव लौटा सकते हैं।
 
-## Examples
+## उदाहरण
 
 ```json
 {

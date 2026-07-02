@@ -1,27 +1,26 @@
-<!-- TODO: translate to Deutsch -->
 # pw_waitForNetworkIdle
 
-Wait until the WebView has no pending XHR or fetch requests.
+Warten, bis die WebView keine ausstehenden XHR- oder Fetch-Anfragen mehr hat.
 
-## Description
+## Beschreibung
 
-Monitors active network requests from the connected WebView and resolves once there have been no pending XHR or fetch requests for the specified idle time. Useful for waiting after page navigation or actions that trigger network activity.
+Überwacht aktive Netzwerkanfragen aus der verbundenen WebView und wird aufgelöst, sobald für die angegebene Leerlaufzeit keine ausstehenden XHR- oder Fetch-Anfragen mehr vorhanden sind. Nützlich zum Warten nach Seitennavigation oder Aktionen, die Netzwerkaktivität auslösen.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | Maximum time to wait in milliseconds |
-| idleTime | number | | 500 | Minimum duration with no pending requests to consider the network idle (ms) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| timeout | number | | 10000 | Maximale Wartezeit in Millisekunden |
+| idleTime | number | | 500 | Mindestdauer ohne ausstehende Anfragen, um das Netzwerk als leerlaufend zu betrachten (ms) |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- Only monitors XHR and fetch — does not track WebSockets or other protocols
-- Use after navigation or button presses that trigger API calls
-- Increase `timeout` for slow network conditions
+- Überwacht nur XHR und Fetch — verfolgt keine WebSockets oder andere Protokolle
+- Verwenden Sie nach Navigation oder Schaltflächenklicks, die API-Aufrufe auslösen
+- Erhöhen Sie `timeout` bei langsamen Netzwerkbedingungen
 
-## Examples
+## Beispiele
 
 ```json
 {}

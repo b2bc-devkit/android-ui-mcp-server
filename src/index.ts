@@ -8,7 +8,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as http from 'http';
-import { promises as fs, readFileSync } from 'node:fs';
+import { promises as fs, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
@@ -38,11 +38,17 @@ const SERVER_VERSION = '1.0.0';
 const CURRENT_FILE_PATH = fileURLToPath(import.meta.url);
 const PROJECT_ROOT = path.resolve(path.dirname(CURRENT_FILE_PATH), '..');
 const UI_DIST_DIR = path.resolve(PROJECT_ROOT, 'ui', 'dist');
+// The admin dashboard binds to an OS-assigned (random) port each startup, so
+// external tools (e.g. scripts/showServer.mjs / "MCP: Show Server" task)
+// that want to find an already-running instance's dashboard URL can't guess
+// the port - it's published here instead, and re-written on every startup.
+const DASHBOARD_PORT_FILE = path.join(os.tmpdir(), 'android-ui-mcp-server.dashboard-port');
 
 let terminalMirrorSink: ((line: string) => void) | null = null;
 const originalConsoleError = console.error.bind(console);
 const originalConsoleLog = console.log.bind(console);
 
+/** Represents an active device setup session (USB or WiFi) tracked by the admin UI. */
 interface SetupActiveSession {
   id: string;
   transport: 'usb' | 'wifi';
@@ -55,6 +61,7 @@ interface SetupActiveSession {
   disconnectedManually?: boolean;
 }
 
+/** Record of a single tool invocation, stored in the realtime tool's history. */
 interface ToolInvocationRecord {
   invocationId: number;
   agentId?: string;
@@ -67,6 +74,7 @@ interface ToolInvocationRecord {
   result?: object;
 }
 
+/** Realtime state of a single tool, tracked for the admin dashboard. */
 interface RealtimeToolState {
   name: string;
   description: string;
@@ -79,6 +87,7 @@ interface RealtimeToolState {
   invocationHistory: ToolInvocationRecord[];
 }
 
+/** Realtime state of a single agent, tracked for the admin dashboard. */
 interface RealtimeAgentState {
   id: string;
   label: string;
@@ -88,6 +97,7 @@ interface RealtimeAgentState {
   lastSeenAt: number;
 }
 
+/** Snapshot of a tool's progress (for file transfers, installs, etc.). */
 interface ToolProgressSnapshot {
   invocationId: number;
   toolName: string;
@@ -111,7 +121,9 @@ const realtimeAgents = new Map<string, RealtimeAgentState>();
 const toolProgressMap = new Map<number, ToolProgressSnapshot>();
 const toolProgressCleanupTimers = new Map<number, NodeJS.Timeout>();
 const invocationArgsMap = new Map<number, Record<string, unknown>>();
-const TOOL_PROGRESS_RETENTION_MS = 15000;
+const TOOL_PROGRESS_RETENTION_MS = 300000; // 5 minutes — entries stay visible
+// (collapsed) in the UI after the 15s countdown expires, so the tool call
+// history remains browsable. The UI handles the countdown + collapse logic.
 
 function getToolProgressSnapshot(): ToolProgressSnapshot[] {
   return Array.from(toolProgressMap.values());
@@ -199,6 +211,12 @@ function getRealtimeAgentsSnapshot(): RealtimeAgentState[] {
     });
 }
 
+/**
+ * Updates the realtime tool/agent state maps based on a tool activity event.
+ * Handles start (increment counters, store args) and end (decrement, record
+ * history, schedule progress cleanup) phases.
+ * @param event - The tool activity event (start or end).
+ */
 function updateRealtimeUsage(event: ToolActivityEvent): void {
   const tool = ensureRealtimeTool(event.name);
   const agent = ensureRealtimeAgent(event.agentId, event.agentLabel);
@@ -349,6 +367,7 @@ console.log = (...args: unknown[]): void => {
   }
 };
 
+/** WiFi connection/pairing configuration gathered at startup. */
 interface StartupWifiConfig {
   connectAddress?: string;
   pairingAddress?: string;
@@ -356,12 +375,18 @@ interface StartupWifiConfig {
   alreadyPaired?: boolean;
 }
 
+/** Runtime info about the ADB installation (installed flag, version, message). */
 interface AdbRuntimeInfo {
   installed: boolean;
   version?: string;
   message?: string;
 }
 
+/**
+ * Checks whether the ADB server is reachable and returns version info.
+ * @param adbClient - The AdbClient to probe.
+ * @returns Runtime info about the ADB installation.
+ */
 async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> {
   const installed = await adbClient.verifyAdb();
   if (!installed) {
@@ -385,6 +410,7 @@ async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> 
   };
 }
 
+/** Parsed CLI arguments for WiFi pairing/connect at startup. */
 interface CliWifiArgs {
   pairingAddress?: string;
   pairingIp?: string;
@@ -724,6 +750,82 @@ async function validateConnectedDeviceState(adbClient: AdbClient, expectedAddres
   return false;
 }
 
+/**
+ * Launches the Electron desktop app to display the admin dashboard UI.
+ *
+ * The MCP server writes its HTTP port to DASHBOARD_PORT_FILE, then spawns
+ * the Electron process which reads that file and loads the dashboard URL.
+ * Electron runs as a detached child process with no stdio connection so it
+ * doesn't interfere with the MCP stdio transport used by AI agents.
+ *
+ * Falls back to opening the default browser if Electron is not available.
+ */
+async function launchElectronUI(url: string): Promise<boolean> {
+  const electronBinary = await resolveElectronBinary();
+  if (electronBinary) {
+    try {
+      const electronMainPath = path.resolve(PROJECT_ROOT, 'electron', 'main.cjs');
+      // ELECTRON_RUN_AS_NODE makes Electron behave as plain Node.js (no GUI).
+      // Remove it so the Electron binary gets its full BrowserWindow API.
+      const env = { ...process.env };
+      delete env.ELECTRON_RUN_AS_NODE;
+      const child = spawn(electronBinary, [electronMainPath], {
+        detached: true,
+        stdio: 'ignore',
+        env,
+        windowsHide: false
+      });
+      child.unref();
+      return true;
+    } catch {
+      // Fall through to browser fallback
+    }
+  }
+
+  // Fallback: open in default browser
+  return openUrlInBrowser(url);
+}
+
+/**
+ * Resolves the path to the Electron binary.
+ * Reads path.txt from the electron package (written during postinstall)
+ * to find the binary in node_modules/electron/dist/.
+ * Falls back to node_modules/.bin/electron on Unix systems.
+ */
+async function resolveElectronBinary(): Promise<string | null> {
+  try {
+    // The electron package writes path.txt during postinstall, containing
+    // the relative binary name (e.g. "electron.exe" on Windows, "electron"
+    // on Linux/macOS). The actual binary is in node_modules/electron/dist/.
+    const electronDir = path.join(PROJECT_ROOT, 'node_modules', 'electron');
+    const pathTxtPath = path.join(electronDir, 'path.txt');
+    try {
+      const pathTxt = readFileSync(pathTxtPath, 'utf8').trim();
+      const binaryPath = path.join(electronDir, 'dist', pathTxt);
+      await fs.access(binaryPath);
+      return binaryPath;
+    } catch {
+      // path.txt or binary missing — try .bin fallback (Unix only)
+    }
+
+    // Fallback: .bin symlink (works on Linux/macOS, not reliable on Windows)
+    if (process.platform !== 'win32') {
+      const { realpath } = await fs;
+      const binPath = path.join(PROJECT_ROOT, 'node_modules', '.bin', 'electron');
+      try {
+        await fs.access(binPath);
+        return await realpath(binPath);
+      } catch {
+        // .bin not available either
+      }
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function openUrlInBrowser(url: string): Promise<boolean> {
   try {
     if (process.platform === 'win32') {
@@ -830,6 +932,13 @@ async function ensureStartupUiBuildArtifacts(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Runs the interactive QR-code WiFi pairing wizard. Generates a pairing
+ * payload, displays a QR code in the terminal/admin UI, and polls for the
+ * device to appear via mDNS discovery.
+ * @param adbClient - The AdbClient to use for pairing.
+ * @returns The resulting WiFi config on success, or `null` on failure/cancel.
+ */
 async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfig | null> {
   const previousTerminalMirrorSink = terminalMirrorSink;
   let keepWebUiActive = false;
@@ -1528,7 +1637,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     const startupUiReady = await ensureStartupUiBuildArtifacts();
     if (!startupUiReady) {
-      pushDiagnostic('warn', 'Startup UI build is unavailable. Browser may show fallback message with manual build hint.');
+      pushDiagnostic('warn', 'Startup UI build is unavailable. Electron app may show fallback message with manual build hint.');
     }
 
     let qrPayload = adbClient.createWifiQrPairingPayload();
@@ -3337,12 +3446,20 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     });
 
     const setupUrl = `http://127.0.0.1:${localPort}/`;
-    const opened = await openUrlInBrowser(setupUrl);
+
+    try {
+      writeFileSync(DASHBOARD_PORT_FILE, String(localPort), 'utf8');
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      console.error(`[WARN] Could not write dashboard port file "${DASHBOARD_PORT_FILE}": ${err.message || 'unknown error'}`);
+    }
+
+    const opened = await launchElectronUI(setupUrl);
 
     if (opened) {
-      pushDiagnostic('info', `Opened startup WiFi setup in browser: ${setupUrl}`);
+      pushDiagnostic('info', `Launched Electron UI dashboard: ${setupUrl}`);
     } else {
-      pushDiagnostic('warn', `Could not auto-open browser. Open manually: ${setupUrl}`);
+      pushDiagnostic('warn', `Could not auto-open UI. Open manually: ${setupUrl}`);
     }
 
     updateSetupStatus('waiting-choice', 'info', 'Czekam na wybór transportu (USB/WiFi).');
@@ -3659,6 +3776,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
   }
 }
 
+/**
+ * Resolves the WiFi connection/pairing configuration for startup, combining
+ * CLI arguments, environment variables, and interactive wizard results.
+ * @param adbClient - The AdbClient to use for device discovery.
+ * @returns The resolved startup WiFi config, or `null` if none is needed.
+ */
 async function getStartupWifiConfig(adbClient: AdbClient): Promise<StartupWifiConfig | null> {
   const cli = getCliWifiConfig();
   const cliPairingAddress = cli.pairingAddress || composeAddress(cli.pairingIp, cli.pairingPort);
@@ -3703,12 +3826,14 @@ async function getStartupWifiConfig(adbClient: AdbClient): Promise<StartupWifiCo
     return null;
   }
 
-  console.error('\n[SETUP] Android WiFi startup setup will open in browser (QR + manual 5 fields).');
+  console.error('\n[SETUP] Android WiFi startup setup will open in Electron app (QR + manual 5 fields).');
   return runQrPairingSetup(adbClient);
 }
 
 /**
- * Initialize and verify ADB connection
+ * Initializes and verifies the ADB connection at startup. Checks server
+ * reachability, cleans up stale connections, and optionally connects to a
+ * WiFi device if startup configuration is provided.
  */
 async function verifyAdbSetup(): Promise<void> {
   const adb = getAdbClient();
@@ -3865,6 +3990,7 @@ async function verifyAdbSetup(): Promise<void> {
   }
 }
 
+/** Returns the first non-empty trimmed string from the given values, or `undefined`. */
 function getFirstNonEmptyString(...values: unknown[]): string | undefined {
   for (const value of values) {
     if (typeof value !== 'string') continue;
@@ -3874,6 +4000,12 @@ function getFirstNonEmptyString(...values: unknown[]): string | undefined {
   return undefined;
 }
 
+/**
+ * Extracts agent identity (id and label) from an MCP request's metadata,
+ * falling back to environment variables and defaults.
+ * @param request - The MCP request object with optional params/meta.
+ * @returns `{ id, label }` identifying the calling agent.
+ */
 function extractAgentInfoFromRequest(request: { params?: unknown; method?: string }): { id: string; label: string } {
   const params = (request.params && typeof request.params === 'object')
     ? request.params as Record<string, unknown>
@@ -3909,6 +4041,7 @@ function extractAgentInfoFromRequest(request: { params?: unknown; method?: strin
   return { id: agentId, label: agentLabel };
 }
 
+/** Populates the realtime tool catalog from the registry (called once at startup). */
 function initializeRealtimeToolCatalog(): void {
   const tools = listTools();
   for (const tool of tools) {
@@ -3916,8 +4049,10 @@ function initializeRealtimeToolCatalog(): void {
   }
 }
 
+/** JSON-RPC 2.0 id type (string, number, or null). */
 type JsonRpcId = string | number | null;
 
+/** A JSON-RPC 2.0 request object. */
 interface JsonRpcRequest {
   jsonrpc?: string;
   id?: JsonRpcId;
@@ -3925,6 +4060,7 @@ interface JsonRpcRequest {
   params?: unknown;
 }
 
+/** A JSON-RPC 2.0 response object. */
 interface JsonRpcResponse {
   jsonrpc: '2.0';
   id: JsonRpcId;
@@ -3936,6 +4072,11 @@ interface JsonRpcResponse {
   };
 }
 
+/**
+ * Converts a tool result object into MCP content blocks (text and/or image).
+ * @param result - The raw result from tool execution.
+ * @returns Array of content blocks for the MCP response.
+ */
 function createToolResultContent(result: object): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
   const resultObj = result as Record<string, unknown>;
   const hasImage = resultObj.success === true
@@ -3962,6 +4103,13 @@ function createToolResultContent(result: object): Array<{ type: string; text?: s
   ];
 }
 
+/**
+ * Executes a tool by name for an MCP request, wrapping the result in MCP content blocks.
+ * @param toolName - The MCP tool name to execute.
+ * @param args - Arguments object from the MCP request.
+ * @param requestForAgentMeta - The raw request (used to extract agent identity).
+ * @returns MCP-formatted response with content blocks.
+ */
 async function executeToolForMcp(
   toolName: string,
   args: unknown,
@@ -4007,6 +4155,12 @@ async function executeToolForMcp(
   }
 }
 
+/**
+ * Handles a JSON-RPC request over the TCP bridge, dispatching `tools/list`
+ * and `tools/call` methods. Returns `null` for notifications (no response expected).
+ * @param request - The parsed JSON-RPC request.
+ * @returns A JSON-RPC response, or `null` for notifications.
+ */
 async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcResponse | null> {
   const method = typeof request.method === 'string' ? request.method : '';
 
@@ -4113,6 +4267,11 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
   }
 }
 
+/**
+ * Returns the MCP TCP bridge port from the `MCP_PORT` env var.
+ * Defaults to `7333` when unset; returns `null` when set to `0` (disabled).
+ * @returns The port number, or `null` to disable the TCP bridge.
+ */
 function getMcpTcpPortFromEnv(): number | null {
   const raw = process.env.MCP_PORT?.trim();
   if (!raw) return 7333;
@@ -4127,6 +4286,10 @@ function getMcpTcpPortFromEnv(): number | null {
   return parsed;
 }
 
+/**
+ * Starts the MCP TCP JSON-RPC bridge server if `MCP_PORT` is configured.
+ * @returns The started net.Server, or `null` if the TCP bridge is disabled.
+ */
 function startMcpTcpServerIfConfigured(): net.Server | null {
   const tcpPort = getMcpTcpPortFromEnv();
   if (!tcpPort) {
@@ -4254,7 +4417,9 @@ function loadToolDescriptionFromMd(toolName: string, fallback: string): string {
 }
 
 /**
- * Create and configure the MCP server
+ * Creates and configures the MCP Server instance with tool-list and tool-call
+ * request handlers. Tool descriptions are loaded from markdown docs when available.
+ * @returns A configured MCP Server.
  */
 function createServer(): Server {
   const server = new Server(
@@ -4292,7 +4457,9 @@ function createServer(): Server {
 }
 
 /**
- * Main entry point
+ * Main entry point. Initializes the realtime tool catalog, sets up activity
+ * and progress reporters, optionally connects to a WiFi device, starts the
+ * MCP server over stdio (and optionally TCP), and serves the admin dashboard.
  */
 async function main(): Promise<void> {
   console.error('='.repeat(50));

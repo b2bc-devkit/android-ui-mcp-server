@@ -1,33 +1,32 @@
-<!-- TODO: translate to Español -->
 # ui_click
 
-Click on a UI element on the Android device.
+Hace clic en un elemento de UI en el dispositivo Android.
 
-## Description
+## Descripción
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+Hace clic en un elemento de UI identificado por un selector XPath, o toca en coordenadas específicas de la pantalla. Los selectores XPath se evalúan contra el volcado en vivo de la jerarquía de UI de UIAutomator2.
 
-### Common XPath Patterns
+### Patrones Comunes de XPath
 
-| Pattern | Example |
+| Patrón | Ejemplo |
 |---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| Por texto | `//node[@text='Button Text']` |
+| Por resource ID | `//node[@resource-id='com.example:id/submit']` |
+| Por clase | `//node[@class='android.widget.Button']` |
+| Por content-desc | `//node[@content-desc='Menu']` |
+| Combinado | `//node[@class='android.widget.Button' and @text='OK']` |
+| Contiene texto | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| selector | string | (o x/y) | Selector XPath para encontrar el elemento |
+| x | number | (o selector) | Coordenada X para toque directo |
+| y | number | (o selector) | Coordenada Y para toque directo |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": "//node[@text='Login']" }

@@ -1,24 +1,23 @@
-<!-- TODO: translate to Español -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+Reproduce una secuencia previamente grabada de acciones de UI.
 
-## Description
+## Descripción
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+Reproduce una lista de acciones de UI (clics, toques, deslizamientos, entrada de texto, pulsaciones de teclas, esperas) en el dispositivo. Las acciones pueden proporcionarse directamente o cargarse desde una sesión de grabación guardada previamente.
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+Las acciones se reproducen en orden con su sincronización original (con un multiplicador de velocidad opcional).
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | (o sessionId) | Array de objetos de acción a reproducir |
+| sessionId | string | (o actions) | ID de una sesión previamente grabada para reproducir |
+| speedMultiplier | number | | Factor de velocidad de reproducción (p. ej., `2` = 2× más rápido, `0.5` = mitad de velocidad) |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Action Format
+## Formato de Acción
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## Ejemplos
 
 ```json
 {

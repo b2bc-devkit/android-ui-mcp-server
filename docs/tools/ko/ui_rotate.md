@@ -1,20 +1,19 @@
-<!-- TODO: translate to 한국어 -->
 # ui_rotate
 
-Rotate the device screen.
+기기 화면을 회전합니다.
 
-## Description
+## 설명
 
-Sets the screen orientation to portrait, landscape, or auto-rotation mode.
+화면 방향을 세로, 가로 또는 자동 회전 모드로 설정합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, or `auto` |
-| serial | string | | Optional device serial |
+| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, 또는 `auto` |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "orientation": "landscape" }

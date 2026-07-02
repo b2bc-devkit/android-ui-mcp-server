@@ -1,37 +1,36 @@
-<!-- TODO: translate to Polish -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Wyślij zdarzenie klawisza do urządzenia Android.
 
-## Description
+## Opis
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+Wysyła zdarzenie `KEYCODE_*` przez `adb shell input keyevent`. Obsługuje nazwane klawisze (np. `home`, `back`, `enter`, `volume_up`) oraz bezpośrednie numeryczne kody klawiszy.
 
-### Common Key Names
+### Typowe nazwy klawiszy
 
-| Key | Description |
-|-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
+| Klawisz | Opis |
+|---------|------|
+| `home` | Przycisk Home (KEYCODE_HOME) |
+| `back` | Przycisk Back (KEYCODE_BACK) |
+| `enter` | Klawisz Enter |
+| `space` | Spacja |
 | `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `volume_up` / `volume_down` | Klawisze głośności |
+| `power` | Przycisk zasilania |
+| `dpad_up/down/left/right` | Nawigacja D-pad |
+| `copy` / `paste` / `cut` | Skróty schowka |
+| `screenshot` | Klawisz zrzutu ekranu |
+| `app_switch` | Klawisz ostatnich aplikacji |
+| `escape` | Klawisz Escape |
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| key | string | ✓ | Nazwa klawisza (patrz tabela) lub numeryczny kod klawisza Android |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
 ```json
 { "key": "home" }

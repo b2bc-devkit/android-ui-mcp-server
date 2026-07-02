@@ -1,30 +1,29 @@
-<!-- TODO: translate to Deutsch -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+Den Bildschirm oder einen scrollbaren Container scrollen, um ein Element in den sichtbaren Bereich zu bringen.
 
-## Description
+## Beschreibung
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+Scrollt in die angegebene Richtung, bis das Zielelement sichtbar ist, oder scrollt zu einem bestimmten, durch einen Selektor identifizierten Element. Unterstützt native scrollbare UI-Container.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | XPath-Selektor des Zielelements, zu dem gescrollt werden soll |
+| direction | string | | Scrollrichtung: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | Anzahl der Scroll-Schritte (Standard: 5) |
+| containerSelector | string | | XPath des scrollbaren Containers (Standard: erste scrollbare Ansicht) |
+| serial | string | | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
-Scroll down until element is visible:
+Nach unten scrollen, bis das Element sichtbar ist:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+In einer horizontalen Liste nach links scrollen:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

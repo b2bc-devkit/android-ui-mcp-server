@@ -1,21 +1,20 @@
-<!-- TODO: translate to Español -->
 # ui_grantPermission
 
-Grant a runtime permission to an app via a system dialog or ADB.
+Concede un permiso de tiempo de ejecución a una aplicación vía un diálogo del sistema o ADB.
 
-## Description
+## Descripción
 
-Attempts to grant a runtime permission to an app. First tries to find and click the appropriate button in a visible permission dialog. If no dialog is present, falls back to `adb shell pm grant`.
+Intenta conceder un permiso de tiempo de ejecución a una aplicación. Primero intenta encontrar y hacer clic en el botón apropiado en un diálogo de permisos visible. Si no hay ningún diálogo presente, recurre a `adb shell pm grant`.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | Full permission name, e.g. `android.permission.CAMERA` |
-| serial | string | | Optional device serial |
+| packageName | string | ✓ | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
+| permission | string | ✓ | Nombre completo del permiso, p. ej. `android.permission.CAMERA` |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 {

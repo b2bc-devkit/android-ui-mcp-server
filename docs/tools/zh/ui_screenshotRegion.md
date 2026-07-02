@@ -1,23 +1,22 @@
-<!-- TODO: translate to 中文 -->
 # ui_screenshotRegion
 
-Capture a screenshot of a specific region of the screen.
+截取屏幕特定区域的屏幕截图。
 
-## Description
+## 描述
 
-Takes a screenshot of the full screen and crops it to the specified pixel region. Returns a base64-encoded PNG. Useful for capturing specific areas without needing a UI element selector.
+截取全屏截图并裁剪到指定的像素区域。返回 base64 编码的 PNG 图片。适用于无需 UI 元素选择器即可截取特定区域。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| x | number | ✓ | 区域左边缘，以像素为单位 |
+| y | number | ✓ | 区域上边缘，以像素为单位 |
+| width | number | ✓ | 区域宽度，以像素为单位 |
+| height | number | ✓ | 区域高度，以像素为单位 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "x": 0, "y": 0, "width": 540, "height": 200 }

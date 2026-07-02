@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+画面上のテンプレート画像の一致によりUI要素を検索します。
 
-## Description
+## 説明
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+テンプレート画像（ファイルパスまたはbase64エンコードのいずれか）を取得し、テンプレートマッチングを使用して現在のデバイス画面上で検索します。テンプレートが見つかった画面座標を返します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (またはbase64) | — | テンプレート画像ファイルのパス |
+| templateBase64 | string | (またはpath) | — | base64エンコードされたテンプレート画像 |
+| threshold | number | | 0.8 | 一致しきい値（0–1）。高い = より厳密なマッチング |
+| returnAll | boolean | | false | しきい値以上のすべての一致を返す。デフォルトは最良の一致のみ返す。 |
+| serial | string | | — | オプションのデバイスシリアル |
 
-## Notes
+## 注意
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- テンプレート画像はデバイスと同じ解像度で画面のクロップ部分である必要があります。
+- `threshold` を低くするとより緩やかなマッチングが可能ですが、誤検出が返される可能性があります。
 
-## Examples
+## 例
 
 ```json
 {

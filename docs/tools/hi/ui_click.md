@@ -1,33 +1,32 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_click
 
-Click on a UI element on the Android device.
+Android डिवाइस पर किसी UI एलिमेंट पर क्लिक करें।
 
-## Description
+## विवरण
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+XPath सिलेक्टर द्वारा पहचाने गए UI एलिमेंट पर क्लिक करता है, या विशिष्ट स्क्रीन निर्देशांक पर टैप करता है। XPath सिलेक्टर लाइव UIAutomator2 UI पदानुक्रम डंप के विरुद्ध मूल्यांकन किए जाते हैं।
 
-### Common XPath Patterns
+### सामान्य XPath पैटर्न
 
-| Pattern | Example |
+| पैटर्न | उदाहरण |
 |---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| टेक्स्ट द्वारा | `//node[@text='Button Text']` |
+| रिसोर्स ID द्वारा | `//node[@resource-id='com.example:id/submit']` |
+| क्लास द्वारा | `//node[@class='android.widget.Button']` |
+| content-desc द्वारा | `//node[@content-desc='Menu']` |
+| संयुक्त | `//node[@class='android.widget.Button' and @text='OK']` |
+| टेक्स्ट समावेशन | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| selector | string | (या x/y) | एलिमेंट ढूँढने के लिए XPath सिलेक्टर |
+| x | number | (या selector) | सीधे टैप के लिए X निर्देशांक |
+| y | number | (या selector) | सीधे टैप के लिए Y निर्देशांक |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "//node[@text='Login']" }

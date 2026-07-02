@@ -1,20 +1,19 @@
-<!-- TODO: translate to 中文 -->
 # ui_launchApp
 
-Launch an app on the Android device by package name.
+通过包名在 Android 设备上启动应用。
 
-## Description
+## 描述
 
-Starts the given app using the package manager to find and launch its main launcher activity. Equivalent to tapping the app icon on the home screen.
+使用包管理器查找并启动给定应用的主启动器 Activity。等同于在主屏幕上点击应用图标。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app to launch, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | 要启动的应用包名，例如 `com.example.myapp` |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "packageName": "com.example.myapp" }

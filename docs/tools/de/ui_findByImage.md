@@ -1,28 +1,27 @@
-<!-- TODO: translate to Deutsch -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+Ein UI-Element durch Übereinstimmung eines Template-Bildes auf dem Bildschirm finden.
 
-## Description
+## Beschreibung
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+Nimmt ein Template-Bild (entweder aus einem Dateipfad oder base64-kodiert) und sucht es auf dem aktuellen Gerätebildschirm mittels Template-Matching. Gibt die Bildschirmkoordinate(n) zurück, an denen das Template gefunden wurde.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (oder base64) | — | Pfad zur Template-Bilddatei |
+| templateBase64 | string | (oder path) | — | Base64-kodiertes Template-Bild |
+| threshold | number | | 0.8 | Übereinstimmungsschwelle (0–1). Höher = strengere Übereinstimmung |
+| returnAll | boolean | | false | Alle Übereinstimmungen über dem Schwellenwert zurückgeben. Standardmäßig wird nur die beste Übereinstimmung zurückgegeben. |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Notes
+## Hinweise
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- Das Template-Bild sollte ein zugeschnittener Ausschnitt des Bildschirms in derselben Auflösung wie das Gerät sein.
+- Niedrigere `threshold`-Werte ermöglichen eine nachsichtigere Übereinstimmung, können jedoch falsch positive Ergebnisse liefern.
 
-## Examples
+## Beispiele
 
 ```json
 {

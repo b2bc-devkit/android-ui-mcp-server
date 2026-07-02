@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Playwright-शैली सेलेक्टर का उपयोग करके WebView में इनपुट एलिमेंट का मान सेट करें।
 
-## Description
+## विवरण
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+इंजेक्ट किए गए Playwright ऑटोमेशन इंजन के माध्यम से इनपुट एलिमेंट की `.value` प्रॉपर्टी सीधे सेट करता है और उपयुक्त इवेंट्स (`input`, `change`) डिस्पैच करता है। `pw_fill` के विपरीत, यह निम्न-स्तरीय है और कुछ फ्रेमवर्क-स्तरीय इवेंट हैंडलर को बायपास कर सकता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-शैली सेलेक्टर |
+| value | string | ✓ | — | इनपुट एलिमेंट पर सेट करने के लिए मान |
+| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Notes
+## टिप्पणियाँ
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- फ्रेमवर्क चेंज डिटेक्शन को उचित रूप से ट्रिगर करने के लिए React/Angular/Vue इनपुट के लिए `pw_fill` को प्राथमिकता दें
+- जब सीधे प्रॉपर्टी असाइनमेंट आवश्यक हो तब `pw_setValue` का उपयोग करें
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "input#quantity", "value": "5" }

@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_home
 
-Press the Android Home button.
+Android Home बटन दबाएँ।
 
-## Description
+## विवरण
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+डिवाइस पर एक `KEYCODE_HOME` इवेंट भेजता है, जो होम स्क्रीन पर लौटता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

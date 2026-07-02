@@ -1,31 +1,30 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+वर्तमान में फ़ोकस्ड या चयनित इनपुट फ़ील्ड में टेक्स्ट टाइप करें।
 
-## Description
+## विवरण
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+डिवाइस पर टेक्स्ट इनपुट भेजता है। सिलेक्टर द्वारा किसी विशिष्ट एलिमेंट को टारगेट कर सकता है, या यदि कोई सिलेक्टर नहीं दिया गया है तो वर्तमान में फ़ोकस्ड फ़ील्ड में टाइप कर सकता है।
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+नेटिव Android इनपुट और WebView DOM इनपुट का समर्थन करता है। WebView मोड में, value एट्रिब्यूट सेट करता है और input/change इवेंट डिस्पैच करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | टाइप करने के लिए टेक्स्ट |
+| selector | string | | टाइप करने से पहले फ़ोकस करने के लिए XPath सिलेक्टर (नेटिव) या CSS सिलेक्टर (WebView) |
+| webview | boolean | | यदि `true`, तो WebView DOM एलिमेंट में टाइप करें |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Type into focused field:
+फ़ोकस्ड फ़ील्ड में टाइप करें:
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+विशिष्ट एलिमेंट को टारगेट करें:
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+WebView में टाइप करें:
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

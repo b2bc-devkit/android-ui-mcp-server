@@ -1,26 +1,25 @@
-<!-- TODO: translate to 한국어 -->
 # ui_getDeviceInfo
 
-Get comprehensive information about the connected Android device.
+연결된 Android 기기에 대한 포괄적인 정보를 가져옵니다.
 
-## Description
+## 설명
 
-Returns detailed device information including:
-- Device model, manufacturer, brand
-- Android OS version and API level
-- Screen resolution and density
-- Available storage
-- Battery level and status
-- Network connectivity (WiFi SSID, IP address)
-- Current locale
+다음을 포함한 상세 기기 정보를 반환합니다:
+- 기기 모델, 제조사, 브랜드
+- Android OS 버전 및 API 레벨
+- 화면 해상도 및 밀도
+- 사용 가능한 저장 공간
+- 배터리 잔량 및 상태
+- 네트워크 연결 상태 (WiFi SSID, IP 주소)
+- 현재 로케일
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

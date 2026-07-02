@@ -1,47 +1,46 @@
-<!-- TODO: translate to Deutsch -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+Mit WebView-Inhalten über das Chrome DevTools Protocol (CDP) interagieren.
 
-## Description
+## Beschreibung
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+Bietet eine Mehrbefehls-Schnittstelle zur Automatisierung von Webinhalten in Android-WebViews. Unterstützt das Verbinden mit einem bestimmten WebView anhand des Paketnamens, das Ausführen von JavaScript, das Abfragen von DOM-Elementen, die Navigation, das Aufnehmen von Screenshots und das Auslesen von Konsolenprotokollen.
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+Dieses Tool ermöglicht die Automatisierung von Webinhalten, die über den Standard-UIAutomator nicht zugänglich sind, einschließlich Hybrid-Apps, In-App-Browsern, React Native, Cordova und anderen webbasierten UI-Frameworks.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | Einer von: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| packageName | string | | — | Paketname für `connect`. Wenn weggelassen, wird automatisch das erste verfügbare WebView verbunden |
+| selector | string | | — | CSS-Selektor für `querySelector` / `click` |
+| text | string | | — | Text für `type` / `findByText` |
+| script | string | | — | JavaScript-Code für `evaluate` |
+| url | string | | — | URL für `navigate` |
+| lines | number | | 100 | Anzahl der letzten Protokollzeilen für `getConsoleLog` |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Commands
+## Befehle
 
-| Command | Description |
+| Befehl | Beschreibung |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | Alle verfügbaren WebViews zum Debuggen auflisten |
+| `connect` | Mit einem bestimmten WebView verbinden (anhand des Paketnamens) |
+| `disconnect` | Vom aktuellen WebView trennen |
+| `querySelector` | Element anhand eines CSS-Selektors finden |
+| `click` | Element anhand eines CSS-Selektors anklicken |
+| `type` | Text in das fokussierte Element eingeben |
+| `evaluate` | JavaScript ausführen und Ergebnis zurückgeben |
+| `getText` | Gesamten Textinhalt der Seite abrufen |
+| `findByText` | Elemente finden, die einen bestimmten Text enthalten |
+| `screenshot` | Screenshot des WebView-Inhalts aufnehmen |
+| `getSource` | Vollständigen HTML-Quellcode der Seite abrufen |
+| `navigate` | Zu einer URL navigieren |
+| `getConsoleLog` | Erfasste Konsolenprotokoll-Einträge abrufen |
+| `clearConsoleLog` | Den Konsolenprotokoll-Puffer leeren |
 
-## Examples
+## Beispiele
 
 ```json
 { "command": "list" }

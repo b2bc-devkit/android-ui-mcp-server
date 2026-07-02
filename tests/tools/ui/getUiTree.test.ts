@@ -8,7 +8,8 @@ vi.mock('../../../src/ui/uiAutomatorBridge.js', () => ({
   getUiAutomatorBridge: vi.fn(() => ({ getUiTree, clearCache }))
 }));
 
-const { executeGetUiTree } = await import('../../../src/tools/ui/getUiTree.js');
+const { GetUiTreeTool } = await import('../../../src/tools/ui/GetUiTreeTool.js');
+const executeGetUiTree = (args: Record<string, unknown>) => new GetUiTreeTool().execute(args);
 
 function makeNode(overrides: Partial<UiNode>): UiNode {
   return {

@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_devices
 
-List all connected Android devices with their connection status.
+सभी कनेक्टेड Android डिवाइस को उनकी कनेक्शन स्थिति के साथ सूचीबद्ध करें।
 
-## Description
+## विवरण
 
-Returns a list of all Android devices currently connected via USB or WiFi ADB, along with their serial numbers and status (e.g. `device`, `offline`, `unauthorized`, `no permissions`).
+USB या WiFi ADB के माध्यम से वर्तमान में कनेक्टेड सभी Android डिवाइस की सूची उनके सीरियल नंबर और स्थिति (जैसे `device`, `offline`, `unauthorized`, `no permissions`) के साथ लौटाता है।
 
-Use this to discover serial numbers before targeting a specific device with the `serial` parameter available in most other tools.
+किसी विशिष्ट डिवाइस को टारगेट करने से पहले सीरियल नंबर खोजने के लिए इसका उपयोग करें — अधिकांश अन्य टूल में उपलब्ध `serial` पैरामीटर के साथ।
 
-## Parameters
+## पैरामीटर
 
-No parameters required.
+कोई पैरामीटर आवश्यक नहीं है।
 
-## Examples
+## उदाहरण
 
 ```json
 {}

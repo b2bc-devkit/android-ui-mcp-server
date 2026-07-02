@@ -1,37 +1,36 @@
-<!-- TODO: translate to 日本語 -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+デバイス上のUIインタラクションイベントの録画を開始または停止します。
 
-## Description
+## 説明
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+デバイスのイベントストリームからユーザー主導のUIインタラクション（タップ、スワイプ、キー押下、テキスト入力）をキャプチャする録画セッションを開始します。録画は `ui_playActions` で再生できます。
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+物理的なインタラクションは `getevent` 経由でキャプチャされるため、録画中にADBツールによって開始されたイベントもキャプチャされます。
 
-### Actions
+### アクション
 
-| Action | Description |
+| アクション | 説明 |
 |--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| `start` | 新しい録画セッションを開始します |
+| `stop` | アクティブな録画セッションを終了し、録画されたアクションを返します |
+| `status` | 録画が現在アクティブかどうかを確認します |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `start`、`stop`、または `status` |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
-Start recording:
+録画を開始:
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+停止してアクションを取得:
 ```json
 { "action": "stop" }
 ```

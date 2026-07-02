@@ -1,30 +1,29 @@
-<!-- TODO: translate to 日本語 -->
 # adb_reversePort
 
-Manage ADB reverse port forwarding from the device to the host machine.
+デバイスからホストマシンへのADBリバースポートフォワーディングを管理します。
 
-## Description
+## 説明
 
-Reverse-forward a port on the Android device to a port on the host machine. This lets apps running on the device connect to services running on the development machine (e.g., a local API server).
+Androidデバイス上のポートをホストマシン上のポートにリバースフォワードします。これにより、デバイス上で実行されるアプリが開発マシン上で実行されるサービス（例: ローカルAPIサーバー）に接続できます。
 
-### Actions
+### アクション
 
-| Action | Description |
+| アクション | 説明 |
 |--------|-------------|
-| `add` | Forward `device tcp:<remotePort>` → `host tcp:<localPort>` |
-| `remove` | Remove a reverse forwarding rule |
-| `list` | List all active reverse forwards |
+| `add` | `device tcp:<remotePort>` → `host tcp:<localPort>` のフォワード |
+| `remove` | リバースフォワーディングルールを削除 |
+| `list` | すべてのアクティブなリバースフォワードを一覧表示 |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| remotePort | number | (add/remove) | Device-side TCP port |
-| localPort | number | (add) | Host-side TCP port to forward to |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`、`remove`、または `list` |
+| remotePort | number | (add/remove) | デバイス側のTCPポート |
+| localPort | number | (add) | フォワード先のホスト側TCPポート |
+| serial | string | | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "action": "add", "remotePort": 3000, "localPort": 3000 }

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Français -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Définir la valeur d'un élément de saisie dans le WebView avec un sélecteur de style Playwright.
 
 ## Description
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+Définit directement la propriété `.value` d'un élément de saisie via le moteur d'automatisation Playwright injecté et déclenche les événements appropriés (`input`, `change`). Contrairement à `pw_fill`, ceci est de plus bas niveau et peut contourner certains gestionnaires d'événements au niveau du framework.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| selector | string | ✓ | — | Sélecteur de style Playwright |
+| value | string | ✓ | — | Valeur à définir sur l'élément de saisie |
+| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- Préférez `pw_fill` pour les champs React/Angular/Vue afin de déclencher correctement la détection de changement du framework
+- Utilisez `pw_setValue` lorsqu'une affectation directe de propriété est requise
 
-## Examples
+## Exemples
 
 ```json
 { "selector": "input#quantity", "value": "5" }

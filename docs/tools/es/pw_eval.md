@@ -1,27 +1,26 @@
-<!-- TODO: translate to Español -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+Evalúa una expresión JavaScript en el contexto del WebView conectado.
 
-## Description
+## Descripción
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+Ejecuta JavaScript dentro del WebView a través del motor de automatización Playwright inyectado. Los valores de expresión única se pasan tal cual. El código con múltiples sentencias o que contiene declaraciones de variables (`var`/`let`/`const`) o sentencias `return` se envuelve automáticamente en una IIFE (`(function(){...})()`), a menos que la expresión ya comience con una.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | Expresión JavaScript a evaluar |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar para scripts que producen resultados lentamente |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- El valor de retorno se serializa a JSON
+- Use `pw_injectScript` para scripts más complejos que necesitan `await` en el nivel superior
+- El envoltorio automático IIFE maneja la mayoría de los casos de múltiples sentencias automáticamente
 
-## Examples
+## Ejemplos
 
 ```json
 { "expression": "document.title" }

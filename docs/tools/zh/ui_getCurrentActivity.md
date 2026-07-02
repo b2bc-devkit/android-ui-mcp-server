@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # ui_getCurrentActivity
 
-Get the current foreground activity name.
+获取当前前台 activity 名称。
 
-## Description
+## 描述
 
-Returns the fully qualified name of the currently visible Android Activity, e.g. `com.example.app/.MainActivity`. Useful for understanding navigation state or confirming that the correct screen is displayed.
+返回当前可见 Android Activity 的完全限定名称，例如 `com.example.app/.MainActivity`。适用于了解导航状态或确认正确的屏幕已显示。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

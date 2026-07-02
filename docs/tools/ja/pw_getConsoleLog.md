@@ -1,27 +1,26 @@
-<!-- TODO: translate to 日本語 -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+接続されたWebViewからキャプチャされたコンソールログエントリを取得します。
 
-## Description
+## 説明
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+最後の接続またはバッファクリア以降に接続されたWebViewからキャプチャされたコンソールログエントリを返します。エントリにはログレベル、メッセージ、タイムスタンプ、および利用可能な場合はソースロケーションが含まれます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | 返すエントリの最大数（最新順） |
+| level | string | | — | ログレベルでフィルタ（`log`、`info`、`warn`、`error`、`debug`）。省略時はすべてのレベルを返す |
+| packageName | string | | — | オプションパッケージ名（将来の使用のために予約） |
 
-## Notes
+## 注意
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- ログキャプチャはWebView接続の確立時に開始されます
+- バッファをリセットするには `pw_clearConsoleLog` を使用してください
+- バッファは切断時に自動的にクリアされます
 
-## Examples
+## 例
 
 ```json
 { "limit": 50 }

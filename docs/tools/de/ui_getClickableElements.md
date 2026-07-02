@@ -1,23 +1,22 @@
-<!-- TODO: translate to Deutsch -->
 # ui_getClickableElements
 
-Get all interactive (clickable/focusable) elements from the current UI hierarchy.
+Alle interaktiven (klickbaren/fokussierbaren) Elemente aus der aktuellen UI-Hierarchie abrufen.
 
-## Description
+## Beschreibung
 
-Dumps the current UI hierarchy and returns only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates.
+Dumpet die aktuelle UI-Hierarchie und gibt nur Elemente zurück, die klickbar oder fokussierbar sind, mit ihren Text-Labels, Resource-IDs, Content-Beschreibungen und zentralen Tipp-Koordinaten.
 
-Use this when you need to quickly find all interactive elements without parsing the full UI tree.
+Verwenden Sie dies, wenn Sie schnell alle interaktiven Elemente finden müssen, ohne den vollständigen UI-Baum zu parsen.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+| includeFocusable | boolean | | true | Auch fokussierbare Elemente einbeziehen, die nicht explizit klickbar sind |
+| packageName | string | | — | Nach Paketname filtern — nur Elemente aus diesem Paket zurückgeben |
+| serial | string | | — | Seriennummer des Geräts (optional, verwendet das erste Gerät, falls weggelassen) |
 
-## Examples
+## Beispiele
 
 ```json
 {}

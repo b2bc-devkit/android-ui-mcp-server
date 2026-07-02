@@ -1,20 +1,19 @@
-<!-- TODO: translate to Español -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Establecer el contenido del portapapeles de Android a un valor de texto dado.
 
-## Description
+## Descripción
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Escribe el texto dado en el portapapeles del dispositivo. El texto puede luego ser pegado por el usuario o por automatización usando Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | Texto a escribir en el portapapeles |
+| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
 
-## Examples
+## Ejemplos
 
 ```json
 { "text": "Hello from clipboard!" }

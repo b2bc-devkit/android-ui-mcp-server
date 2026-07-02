@@ -1,25 +1,24 @@
-<!-- TODO: translate to 日本語 -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+`adb shell am broadcast` 経由でAndroidブロードキャストインテントを送信します。
 
-## Description
+## 説明
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+アプリまたはシステム全体にブロードキャストインテントを送信します。システムイベントのトリガー、ブロードキャストレシーバーのテスト、インテント経由で公開された非公開機能の呼び出しに便利です。
 
-Supports string, integer, boolean, and float extras.
+文字列、整数、ブール、浮動小数点のextrasをサポートします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| action | string | ✓ | — | インテントアクション（例: `android.intent.action.BOOT_COMPLETED`） |
+| packageName | string | | — | ブロードキャストを制限するターゲットパッケージ |
+| component | string | | — | 明示的コンポーネント（例: `com.example.app/.MyReceiver`） |
+| extras | object | | — | キーと値のextras（文字列、数値、ブール値） |
+| serial | string | | — | 複数デバイス接続時のターゲットデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {

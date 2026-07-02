@@ -6,9 +6,15 @@ import { DOMParser } from '@xmldom/xmldom';
 import xpath from 'xpath';
 import { UiNode } from './xmlParser.js';
 
+/**
+ * A matched element with its center coordinates and the underlying UiNode.
+ */
 export interface ElementMatch {
+  /** The parsed UI node that matched the selector. */
   node: UiNode;
+  /** X coordinate of the element's center. */
   centerX: number;
+  /** Y coordinate of the element's center. */
   centerY: number;
 }
 
@@ -17,7 +23,7 @@ export interface ElementMatch {
  */
 function createDomFromXml(xmlContent: string): Document {
   const parser = new DOMParser();
-  return parser.parseFromString(xmlContent, 'text/xml');
+  return parser.parseFromString(xmlContent, 'text/xml') as unknown as Document;
 }
 
 /**
@@ -50,7 +56,11 @@ function calculateCenter(bounds: { left: number; top: number; right: number; bot
 }
 
 /**
- * Execute XPath query on UI XML and return matching elements with coordinates
+ * Executes an XPath query on UIAutomator XML and returns matching elements
+ * with their center coordinates.
+ * @param xmlContent - Raw UI hierarchy XML.
+ * @param xpathSelector - XPath expression to evaluate.
+ * @returns Array of matched elements (empty if none or on error).
  */
 export function queryByXPath(xmlContent: string, xpathSelector: string): ElementMatch[] {
   const doc = createDomFromXml(xmlContent);
@@ -109,7 +119,10 @@ export function queryByXPath(xmlContent: string, xpathSelector: string): Element
 }
 
 /**
- * Find first matching element by XPath
+ * Finds the first element matching an XPath selector.
+ * @param xmlContent - Raw UI hierarchy XML.
+ * @param xpathSelector - XPath expression to evaluate.
+ * @returns The first match, or `null` if none found.
  */
 export function findFirstByXPath(xmlContent: string, xpathSelector: string): ElementMatch | null {
   const matches = queryByXPath(xmlContent, xpathSelector);
@@ -118,10 +131,17 @@ export function findFirstByXPath(xmlContent: string, xpathSelector: string): Ele
 
 // ─── Unified Selector Resolution ──────────────────────────────────────────────
 
-export type SelectorType = 'xpath' | 'resourceId' | 'contentDesc' | 'className' | 'text';
+/** The type of selector resolved by {@link resolveSelector}. */
+type SelectorType = 'xpath' | 'resourceId' | 'contentDesc' | 'className' | 'text';
 
+/**
+ * The result of resolving a unified selector string into a typed selector
+ * with a ready-to-use XPath expression.
+ */
 export interface ResolvedSelector {
+  /** The resolved selector type. */
   type: SelectorType;
+  /** The original selector string as provided by the caller. */
   original: string;
   /** Ready-to-use XPath expression derived from the selector */
   xpath: string;
@@ -266,11 +286,13 @@ export function isValidSelector(selector: string): boolean {
 // ─── End Unified Selector Resolution ──────────────────────────────────────────
 
 /**
- * Build XPath selector for common scenarios
+ * Fluent builder for constructing XPath selectors from common conditions.
+ * Chainable methods accumulate predicates that are joined with `and`.
  */
 export class SelectorBuilder {
   private conditions: string[] = [];
-  
+
+  /** Adds an exact `@text` match condition. */
   byText(text: string): SelectorBuilder {
     this.conditions.push(`@text=${xpathStringLiteral(text)}`);
     return this;
@@ -331,6 +353,10 @@ export class SelectorBuilder {
     return this;
   }
   
+  /**
+   * Builds the final XPath expression from accumulated conditions.
+   * @returns An XPath string like `//node[@text='...' and @clickable='true']`.
+   */
   build(): string {
     if (this.conditions.length === 0) {
       return '//node';
@@ -340,20 +366,23 @@ export class SelectorBuilder {
 }
 
 /**
- * Create a new selector builder
+ * Creates a new {@link SelectorBuilder} instance for fluent XPath construction.
+ * @returns A fresh SelectorBuilder.
  */
 export function selector(): SelectorBuilder {
   return new SelectorBuilder();
 }
 
 /**
- * Validate XPath syntax
+ * Validates XPath syntax by test-compiling the expression against a minimal document.
+ * @param xpathSelector - The XPath expression to validate.
+ * @returns `true` if the expression is syntactically valid.
  */
 export function isValidXPath(xpathSelector: string): boolean {
   try {
     // Create a minimal document to test the XPath
     const parser = new DOMParser();
-    const doc = parser.parseFromString('<root/>', 'text/xml');
+    const doc = parser.parseFromString('<root/>', 'text/xml') as unknown as Document;
     xpath.select(xpathSelector, doc);
     return true;
   } catch {
@@ -362,7 +391,8 @@ export function isValidXPath(xpathSelector: string): boolean {
 }
 
 /**
- * Common XPath patterns
+ * Common XPath patterns for frequently used UI element queries.
+ * Each property is a function that returns a ready-to-use XPath string.
  */
 export const XPathPatterns = {
   // Find by exact text

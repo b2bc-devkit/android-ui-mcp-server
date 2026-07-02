@@ -1,30 +1,29 @@
-<!-- TODO: translate to 中文 -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+热重载已重新构建的 APK，保留应用数据和权限。
 
-## Description
+## 描述
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+在现有安装之上安装新 APK（保留应用数据和权限），然后停止并重新启动应用。这比完全重新安装更快，并且避免丢失用户数据或重新授予权限。
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+此工具在 MCP 服务器会话生命周期内将上次使用的 `apkPath` 和 `packageName` 缓存在内存中。在同一会话中重复调用时，可以省略两者并重用缓存值——只需在首次调用后不带参数调用 `adb_hot_reload` 即可。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (首次调用) | 重新构建的 APK 文件路径。如果之前已提供则为可选——上次使用的路径会自动缓存。 |
+| packageName | string | (首次调用) | 应用的包名。首次调用时必填；后续调用会缓存。 |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Notes
+## 注意事项
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- 如果应用尚未安装，工具将回退到全新安装。
+- 缓存仅在当前 MCP 服务器会话期间持续；重启服务器以重置。
 
-## Examples
+## 示例
 
-First call:
+首次调用：
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+后续调用——使用缓存路径重新运行：
 ```json
 {}
 ```

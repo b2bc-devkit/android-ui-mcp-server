@@ -1,22 +1,21 @@
-<!-- TODO: translate to Français -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+Accorder ou révoquer une permission d'exécution Android pour une application installée.
 
 ## Description
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+Utilise `adb shell pm grant/revoke <package> <permission>` en interne. La permission doit être déclarée dans le `AndroidManifest.xml` de l'application. Cet outil ne fonctionne qu'avec les permissions de type `dangerous` (permissions d'exécution) ; les permissions normal et signature ne peuvent pas être modifiées de cette façon.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| packageName | string | ✓ | — | Nom du package de l'application, par ex. `com.example.myapp` |
+| permission | string | ✓ | — | Nom complet de la permission, par ex. `android.permission.CAMERA` |
+| action | string | | `grant` | `grant` pour accorder la permission, `revoke` pour la refuser |
+| serial | string | | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
 
-## Examples
+## Exemples
 
 ```json
 {

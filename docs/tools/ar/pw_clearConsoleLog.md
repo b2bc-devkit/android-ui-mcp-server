@@ -1,19 +1,18 @@
-<!-- TODO: translate to العربية -->
 # pw_clearConsoleLog
 
-Clear the captured console log buffer for the connected WebView.
+مسح مخزن سجل وحدة التحكم الملتقط لـ WebView المتصل.
 
-## Description
+## الوصف
 
-Resets the in-memory console log buffer that accumulates entries from the connected WebView. After clearing, `pw_getConsoleLog` will only return entries logged after this call.
+يُعيد تعيين مخزن سجل وحدة التحكم في الذاكرة الذي يجمع الإدخالات من WebView المتصل. بعد المسح، لن يُرجع `pw_getConsoleLog` إلا الإدخالات المسجلة بعد هذا الاستدعاء.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optional package name (reserved for future use) |
+| packageName | string | | — | اسم الحزمة الاختياري (محجوز للاستخدام المستقبلي) |
 
-## Examples
+## أمثلة
 
 ```json
 {}

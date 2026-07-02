@@ -1,30 +1,29 @@
-<!-- TODO: translate to 한국어 -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+앱 데이터와 권한을 보존하면서 재빌드된 APK를 핫 리로드합니다.
 
-## Description
+## 설명
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+기존 설치 위에 새 APK를 설치하고(앱 데이터와 권한 유지), 앱을 중지한 후 다시 시작합니다. 전체 재설치보다 빠르며 사용자 데이터 손실이나 권한 재부여를 방지합니다.
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+이 도구는 MCP 서버 세션 수명 동안 마지막으로 사용한 `apkPath`와 `packageName`을 메모리에 캐시합니다. 동일한 세션 내에서 반복 호출 시 둘 다 생략할 수 있으며 캐시된 값이 재사용됩니다 — 첫 번째 호출 후 인수 없이 `adb_hot_reload`를 호출하면 됩니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (첫 호출) | 재빌드된 APK 파일 경로. 이전에 제공된 경우 선택적 — 마지막으로 사용한 경로가 자동으로 캐시됩니다. |
+| packageName | string | (첫 호출) | 앱의 패키지 이름. 첫 호출 시 필수; 이후 호출을 위해 캐시됩니다. |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Notes
+## 참고
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- 앱이 아직 설치되지 않은 경우, 도구는 새로운 설치로 대체됩니다.
+- 캐싱은 현재 MCP 서버 세션 동안만 지속됩니다; 서버를 재시작하면 초기화됩니다.
 
-## Examples
+## 예제
 
-First call:
+첫 번째 호출:
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+이후 호출 — 캐시된 경로로 재실행:
 ```json
 {}
 ```

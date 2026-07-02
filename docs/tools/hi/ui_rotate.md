@@ -1,20 +1,19 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_rotate
 
-Rotate the device screen.
+डिवाइस स्क्रीन को घुमाएँ।
 
-## Description
+## विवरण
 
-Sets the screen orientation to portrait, landscape, or auto-rotation mode.
+स्क्रीन ओरिएंटेशन को पोर्ट्रेट, लैंडस्केप, या ऑटो-रोटेशन मोड पर सेट करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, or `auto` |
-| serial | string | | Optional device serial |
+| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, या `auto` |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "orientation": "landscape" }

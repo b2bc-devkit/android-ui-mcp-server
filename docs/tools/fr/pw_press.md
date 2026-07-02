@@ -1,23 +1,22 @@
-<!-- TODO: translate to Français -->
 # pw_press
 
-Press a keyboard key in the context of a selected element in the WebView.
+Appuyer sur une touche du clavier dans le contexte d'un élément sélectionné dans le WebView.
 
 ## Description
 
-Locates the element via the injected Playwright automation engine and presses the specified keyboard key. Useful for submitting forms (Enter), toggling checkboxes (Space), or triggering keyboard shortcuts.
+Localise l'élément via le moteur d'automatisation Playwright injecté et appuie sur la touche de clavier spécifiée. Utile pour soumettre des formulaires (Enter), basculer des cases à cocher (Space) ou déclencher des raccourcis clavier.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector for the target element |
-| key | string | ✓ | — | Keyboard key to press (e.g. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| selector | string | ✓ | — | Sélecteur de style Playwright pour l'élément cible |
+| key | string | ✓ | — | Touche de clavier à appuyer (par ex. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
-## Examples
+## Exemples
 
 ```json
 { "selector": "input[type='text']", "key": "Enter" }

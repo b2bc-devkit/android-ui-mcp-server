@@ -1,19 +1,18 @@
-<!-- TODO: translate to 한국어 -->
 # adb_devices
 
-List all connected Android devices with their connection status.
+연결된 모든 Android 기기와 연결 상태를 나열합니다.
 
-## Description
+## 설명
 
-Returns a list of all Android devices currently connected via USB or WiFi ADB, along with their serial numbers and status (e.g. `device`, `offline`, `unauthorized`, `no permissions`).
+USB 또는 WiFi ADB를 통해 현재 연결된 모든 Android 기기의 목록을 시리얼 번호 및 상태(예: `device`, `offline`, `unauthorized`, `no permissions`)와 함께 반환합니다.
 
-Use this to discover serial numbers before targeting a specific device with the `serial` parameter available in most other tools.
+다른 대부분의 도구에서 사용 가능한 `serial` 파라미터로 특정 기기를 지정하기 전에 시리얼 번호를 확인하는 데 사용하세요.
 
-## Parameters
+## 파라미터
 
-No parameters required.
+파라미터가 필요하지 않습니다.
 
-## Examples
+## 예제
 
 ```json
 {}

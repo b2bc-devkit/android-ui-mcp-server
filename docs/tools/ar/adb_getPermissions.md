@@ -1,22 +1,21 @@
-<!-- TODO: translate to العربية -->
 # adb_getPermissions
 
-List all permissions declared and requested by a package, including grant status.
+سرد جميع الصلاحيات المُعلنة والمطلوبة من حزمة، بما في ذلك حالة المنح.
 
-## Description
+## الوصف
 
-Returns all permissions declared in the app's `AndroidManifest.xml`, whether each is granted or denied, and the permission type (`dangerous`, `normal`, `signature`, or `unknown`).
+يُرجع جميع الصلاحيات المُعلنة في `AndroidManifest.xml` الخاص بالتطبيق، وما إذا كانت كل صلاحية ممنوحة أو مرفوضة، ونوع الصلاحية (`dangerous`، `normal`، `signature`، أو `unknown`).
 
-Useful for debugging permission-related issues without reading logcat noise.
+مفيد لتصحيح المشكلات المتعلقة بالصلاحيات دون قراءة ضجيج logcat.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| packageName | string | ✓ | اسم الحزمة، مثل `com.example.app` |
+| serial | string | | الرقم التسلسلي للجهاز (اختياري، يستخدم الجهاز الأول إذا تم حذفه) |
 
-## Examples
+## أمثلة
 
 ```json
 { "packageName": "com.example.app" }

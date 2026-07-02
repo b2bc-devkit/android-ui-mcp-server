@@ -1,31 +1,30 @@
-<!-- TODO: translate to Español -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Realizar un gesto de deslizamiento en la pantalla del dispositivo Android.
 
-## Description
+## Descripción
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+Simula un deslizamiento de una coordenada a otra. Puede usarse para desplazarse, deslizar tarjetas, descartar notificaciones y otras interacciones basadas en gestos.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | Coordenada X inicial en píxeles |
+| startY | number | ✓ | Coordenada Y inicial en píxeles |
+| endX | number | ✓ | Coordenada X final en píxeles |
+| endY | number | ✓ | Coordenada Y final en píxeles |
+| duration | number | | Duración del deslizamiento en milisegundos (predeterminado: 300) |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
-Swipe up (scroll down):
+Deslizar hacia arriba (desplazar hacia abajo):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+Deslizar hacia la derecha (volver):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

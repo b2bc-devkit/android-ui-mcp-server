@@ -1,20 +1,19 @@
-<!-- TODO: translate to 한국어 -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Android 클립보드 콘텐츠를 주어진 텍스트 값으로 설정합니다.
 
-## Description
+## 설명
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+주어진 텍스트를 기기 클립보드에 씁니다. 이 텍스트는 사용자 또는 자동화에서 Ctrl+V / `ui_pressKey paste`를 사용하여 붙여넣을 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | 클립보드에 쓸 텍스트 |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "text": "Hello from clipboard!" }

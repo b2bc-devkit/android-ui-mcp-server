@@ -1,37 +1,36 @@
-<!-- TODO: translate to Français -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Envoyer un événement de touche à l'appareil Android.
 
 ## Description
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+Envoie un événement `KEYCODE_*` via `adb shell input keyevent`. Prend en charge les touches nommées (par ex., `home`, `back`, `enter`, `volume_up`) et les codes de touche numériques directs.
 
-### Common Key Names
+### Noms de touches courants
 
-| Key | Description |
-|-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| Touche | Description |
+|--------|-------------|
+| `home` | Bouton Accueil (KEYCODE_HOME) |
+| `back` | Bouton Retour (KEYCODE_BACK) |
+| `enter` | Touche Entrée |
+| `space` | Barre d'espace |
+| `delete` / `backspace` | Supprimer/retour arrière |
+| `volume_up` / `volume_down` | Touches de volume |
+| `power` | Bouton d'alimentation |
+| `dpad_up/down/left/right` | Navigation D-pad |
+| `copy` / `paste` / `cut` | Raccourcis presse-papiers |
+| `screenshot` | Touche de capture d'écran |
+| `app_switch` | Touche des applications récentes |
+| `escape` | Touche Échap |
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| key | string | ✓ | Nom de la touche (voir le tableau) ou un code de touche Android numérique |
+| serial | string | | Numéro de série optionnel de l'appareil |
 
-## Examples
+## Exemples
 
 ```json
 { "key": "home" }

@@ -1,25 +1,24 @@
-<!-- TODO: translate to 한국어 -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+`adb shell am broadcast`를 통해 Android 브로드캐스트 인텐트를 전송합니다.
 
-## Description
+## 설명
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+앱 또는 전체 시스템에 브로드캐스트 인텐트를 전송합니다. 시스템 이벤트 트리거, 브로드캐스트 리시버 테스트, 인텐트를 통해 노출된 숨겨진 기능 호출에 유용합니다.
 
-Supports string, integer, boolean, and float extras.
+문자열, 정수, 불리언 및 실수 extras를 지원합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| action | string | ✓ | — | 인텐트 액션, 예: `android.intent.action.BOOT_COMPLETED` |
+| packageName | string | | — | 브로드캐스트를 제한할 대상 패키지 |
+| component | string | | — | 명시적 컴포넌트, 예: `com.example.app/.MyReceiver` |
+| extras | object | | — | 키-값 extras (문자열, 숫자, 불리언) |
+| serial | string | | — | 여러 기기가 연결된 경우 대상 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {

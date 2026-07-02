@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # pw_clearConsoleLog
 
-Clear the captured console log buffer for the connected WebView.
+清除已连接 WebView 的已捕获控制台日志缓冲区。
 
-## Description
+## 描述
 
-Resets the in-memory console log buffer that accumulates entries from the connected WebView. After clearing, `pw_getConsoleLog` will only return entries logged after this call.
+重置从已连接 WebView 累积条目的内存控制台日志缓冲区。清除后，`pw_getConsoleLog` 将仅返回在此调用之后记录的条目。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optional package name (reserved for future use) |
+| packageName | string | | — | 可选包名（保留供将来使用） |
 
-## Examples
+## 示例
 
 ```json
 {}

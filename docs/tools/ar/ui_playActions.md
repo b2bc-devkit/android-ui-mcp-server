@@ -1,24 +1,23 @@
-<!-- TODO: translate to العربية -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+إعادة تشغيل سلسلة مسجّلة مسبقًا من إجراءات UI.
 
-## Description
+## الوصف
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+يعيد تشغيل قائمة من إجراءات UI (نقرات، لمسات، سحبات، إدخال نص، ضغط مفاتيح، انتظارات) على الجهاز. يمكن توفير الإجراءات مباشرة أو تحميلها من جلسة تسجيل محفوظة مسبقًا.
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+تُعاد الإجراءات بالترتيب مع توقيتها الأصلي (مع مضاعف سرعة اختياري).
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | (أو sessionId) | مصفوفة من كائنات الإجراءات لإعادة التشغيل |
+| sessionId | string | (أو actions) | معرف جلسة مسجّلة مسبقًا لإعادة تشغيلها |
+| speedMultiplier | number | | عامل سرعة إعادة التشغيل (مثل `2` = أسرع 2×، `0.5` = نصف السرعة) |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Action Format
+## صيغة الإجراء
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## أمثلة
 
 ```json
 {

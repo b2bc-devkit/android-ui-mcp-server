@@ -1,37 +1,36 @@
-<!-- TODO: translate to 한국어 -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+기기에서 UI 상호작용 이벤트 기록을 시작하거나 중지합니다.
 
-## Description
+## 설명
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+기기의 이벤트 스트림에서 사용자가 시작한 UI 상호작용(탭, 스와이프, 키 누름, 텍스트 입력)을 캡처하는 기록 세션을 시작합니다. 기록은 `ui_playActions`로 재생할 수 있습니다.
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+물리적 상호작용은 `getevent`를 통해 캡처되므로, 기록 중에 ADB 도구로 시작된 이벤트도 캡처됩니다.
 
-### Actions
+### 액션
 
-| Action | Description |
+| 액션 | 설명 |
 |--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| `start` | 새 기록 세션 시작 |
+| `stop` | 활성 기록 세션을 종료하고 기록된 액션 반환 |
+| `status` | 현재 기록이 활성 상태인지 확인 |
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `start`, `stop`, 또는 `status` |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
-Start recording:
+기록 시작:
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+기록 중지 및 액션 가져오기:
 ```json
 { "action": "stop" }
 ```

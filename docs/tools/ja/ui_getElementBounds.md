@@ -1,27 +1,26 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+UI要素のバウンディングボックスと中心座標を取得します。
 
-## Description
+## 説明
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+UI階層内で指定された条件に一致する要素を検索し、その画面バウンディングボックス（`left`、`top`、`right`、`bottom`）と中心座標（`centerX`、`centerY`）を返します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| className | string | | Androidクラス名（例: `android.widget.Button`） |
+| text | string | | 完全テキスト一致 |
+| resourceId | string | | リソースID（例: `com.example:id/submit`） |
+| contentDesc | string | | コンテンツ説明 / アクセシビリティラベル |
+| packageName | string | | パッケージ名フィルタ |
+| xpath | string | | 生のXPath（例: `//node[@text="OK"]`） |
+| serial | string | | オプションのデバイスシリアル |
 
-At least one filter criterion must be provided.
+少なくとも1つのフィルタ条件を指定する必要があります。
 
-## Examples
+## 例
 
 ```json
 { "text": "Login" }

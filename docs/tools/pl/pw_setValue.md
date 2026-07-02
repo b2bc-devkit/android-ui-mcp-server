@@ -1,28 +1,27 @@
-<!-- TODO: translate to Polish -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Ustaw wartość elementu wejściowego w WebView używając selektora w stylu Playwright.
 
-## Description
+## Opis
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+Bezpośrednio ustawia właściwość `.value` elementu wejściowego za pomocą wstrzykniętego silnika automatyzacji Playwright i wywołuje odpowiednie zdarzenia (`input`, `change`). W przeciwieństwie do `pw_fill`, jest to niższego poziomu i może ominąć niektóre procedury obsługi zdarzeń na poziomie frameworka.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| selector | string | ✓ | — | Selektor w stylu Playwright |
+| value | string | ✓ | — | Wartość do ustawienia na elemencie wejściowym |
+| timeout | number | | domyślny przeglądarki | Limit czasu operacji Playwright w milisekundach |
+| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
+| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
 
-## Notes
+## Uwagi
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- Preferuj `pw_fill` dla pól React/Angular/Vue, aby prawidłowo wyzwolić detekcję zmian frameworka
+- Użyj `pw_setValue`, gdy wymagane jest bezpośrednie przypisanie właściwości
 
-## Examples
+## Przykłady
 
 ```json
 { "selector": "input#quantity", "value": "5" }

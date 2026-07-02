@@ -1,44 +1,43 @@
-<!-- TODO: translate to Español -->
 # ui_findElements
 
-Find all UI elements matching given criteria in the current view hierarchy.
+Encuentra todos los elementos de UI que coinciden con criterios dados en la jerarquía de vista actual.
 
-## Description
+## Descripción
 
-Searches the UIAutomator2 UI hierarchy (or WebView DOM) for elements matching one or more criteria. Supports XPath, class name, text, resource ID, content description, package name, and clickability filters.
+Busca en la jerarquía de UI de UIAutomator2 (o DOM de WebView) elementos que coincidan con uno o más criterios. Soporta filtros por XPath, nombre de clase, texto, resource ID, descripción de contenido, nombre de paquete y clickeabilidad.
 
-When `webview: true`, queries the connected WebView DOM using a CSS selector.
+Cuando `webview: true`, consulta el DOM del WebView conectado usando un selector CSS.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| xpath | string | | Raw XPath expression. Elements are `<node>` tags: `//node[@class="..."]` |
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| textContains | string | | Partial text match (substring) |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter, e.g. `com.example.app` |
-| clickable | boolean | | Only return clickable elements |
-| maxResults | number | | Max elements to return (default: 50) |
-| webview | boolean | | Search in connected WebView DOM instead of native UI |
-| cssSelector | string | | CSS selector for WebView mode (used when `webview: true`) |
-| serial | string | | Optional device serial (native UI mode only) |
+| xpath | string | | Expresión XPath sin procesar. Los elementos son etiquetas `<node>`: `//node[@class="..."]` |
+| className | string | | Nombre de clase de Android, p. ej. `android.widget.Button` |
+| text | string | | Coincidencia exacta de texto |
+| textContains | string | | Coincidencia parcial de texto (subcadena) |
+| resourceId | string | | Resource ID, p. ej. `com.example:id/submit` |
+| contentDesc | string | | Descripción de contenido / etiqueta de accesibilidad |
+| packageName | string | | Filtro por nombre de paquete, p. ej. `com.example.app` |
+| clickable | boolean | | Solo devolver elementos clickeables |
+| maxResults | number | | Máximo de elementos a devolver (predeterminado: 50) |
+| webview | boolean | | Buscar en el DOM del WebView conectado en lugar de la UI nativa |
+| cssSelector | string | | Selector CSS para modo WebView (usado cuando `webview: true`) |
+| serial | string | | Número de serie opcional del dispositivo (solo modo UI nativa) |
 
-## Examples
+## Ejemplos
 
-Find all buttons:
+Encuentra todos los botones:
 ```json
 { "className": "android.widget.Button" }
 ```
 
-Find by text:
+Buscar por texto:
 ```json
 { "text": "Login" }
 ```
 
-Find in WebView by CSS:
+Buscar en WebView por CSS:
 ```json
 { "webview": true, "cssSelector": "button.submit" }
 ```

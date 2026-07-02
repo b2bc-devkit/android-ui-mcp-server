@@ -1,22 +1,21 @@
-<!-- TODO: translate to العربية -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+منح أو إلغاء صلاحية وقت تشغيل Android لتطبيق مثبت.
 
-## Description
+## الوصف
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+يستخدم `adb shell pm grant/revoke <package> <permission>` في الخلفية. يجب أن تكون الصلاحية مُعلنة في `AndroidManifest.xml` الخاص بالتطبيق. تعمل هذه الأداة فقط مع الصلاحيات من نوع `dangerous` (صلاحيات وقت التشغيل)؛ لا يمكن تغيير الصلاحيات العادية وصلاحيات التوقيع بهذه الطريقة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | اسم حزمة التطبيق، مثل `com.example.myapp` |
+| permission | string | ✓ | — | اسم الصلاحية الكامل، مثل `android.permission.CAMERA` |
+| action | string | | `grant` | `grant` للسماح بالصلاحية، `revoke` لإلغائها |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 {

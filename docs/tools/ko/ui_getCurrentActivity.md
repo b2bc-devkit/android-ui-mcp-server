@@ -1,19 +1,18 @@
-<!-- TODO: translate to 한국어 -->
 # ui_getCurrentActivity
 
-Get the current foreground activity name.
+현재 포그라운드 Activity 이름을 가져옵니다.
 
-## Description
+## 설명
 
-Returns the fully qualified name of the currently visible Android Activity, e.g. `com.example.app/.MainActivity`. Useful for understanding navigation state or confirming that the correct screen is displayed.
+현재 표시되는 Android Activity의 완전히 한정된 이름을 반환합니다. 예: `com.example.app/.MainActivity`. 탐색 상태를 파악하거나 올바른 화면이 표시되고 있는지 확인하는 데 유용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

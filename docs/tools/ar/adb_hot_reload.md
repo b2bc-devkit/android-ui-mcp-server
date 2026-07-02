@@ -1,30 +1,29 @@
-<!-- TODO: translate to العربية -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+إعادة تحميل ساخنة لـ APK مُعاد بناؤه، مع الحفاظ على بيانات التطبيق والصلاحيات.
 
-## Description
+## الوصف
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+يُثبّت APK الجديد فوق التثبيت الحالي (مع الحفاظ على بيانات التطبيق والصلاحيات)، ثم يوقف التطبيق ويعيد تشغيله. هذا أسرع من إعادة التثبيت الكاملة ويتجنب فقدان بيانات المستخدم أو الحاجة إلى إعادة منح الصلاحيات.
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+تقوم الأداة بتخزين آخر `apkPath` و `packageName` مستخدمين في الذاكرة طوال عمر جلسة خادم MCP. في الاستدعاءات المتكررة ضمن نفس الجلسة يمكنك حذف كليهما وسيتم إعادة استخدام القيم المخزّنة — فقط استدعِ `adb_hot_reload` بدون وسائط بعد الاستدعاء الأول.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (الاستدعاء الأول) | مسار ملف APK المُعاد بناؤه. اختياري إذا تم توفيره سابقًا — يتم تخزين آخر مسار مستخدم تلقائيًا. |
+| packageName | string | (الاستدعاء الأول) | اسم حزمة التطبيق. مطلوب في الاستدعاء الأول؛ يُخزّن للاستدعاءات اللاحقة. |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Notes
+## ملاحظات
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- إذا لم يكن التطبيق مثبتًا بعد، تعود الأداة إلى تثبيت جديد.
+- التخزين المؤقت يستمر فقط لجلسة خادم MCP الحالية؛ أعد تشغيل الخادم لإعادة التعيين.
 
-## Examples
+## أمثلة
 
-First call:
+الاستدعاء الأول:
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+الاستدعاءات اللاحقة — إعادة تشغيل بالمسار المخزّن:
 ```json
 {}
 ```

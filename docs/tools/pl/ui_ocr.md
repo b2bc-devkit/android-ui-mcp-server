@@ -1,33 +1,32 @@
-<!-- TODO: translate to Polish -->
 # ui_ocr
 
-Extract text from the screen using OCR (Optical Character Recognition).
+Rozpoznaj tekst na ekranie używając OCR (optycznego rozpoznawania znaków).
 
-## Description
+## Opis
 
-Captures a screenshot and runs OCR to extract visible text from the screen or a specific region. Returns text along with bounding box coordinates for each detected text block.
+Przechwytuje zrzut ekranu i uruchamia OCR, aby rozpoznać widoczny tekst na ekranie lub w określonym regionie. Zwraca tekst wraz ze współrzędnymi prostokąta ograniczającego dla każdego wykrytego bloku tekstu.
 
-Useful for reading text rendered in images, custom fonts, or dynamically drawn views where UIAutomator accessibility tree has no text attributes.
+Przydatne do odczytywania tekstu renderowanego w obrazach, niestandardowych czcionkach lub dynamicznie rysowanych widokach, gdzie drzewo dostępności UIAutomator nie ma atrybutów tekstowych.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| region | object | | Przytnij do określonego regionu ekranu przed OCR |
+| region.x | number | | Lewa krawędź w pikselach |
+| region.y | number | | Górna krawędź w pikselach |
+| region.width | number | | Szerokość w pikselach |
+| region.height | number | | Wysokość w pikselach |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
-Full screen OCR:
+OCR całego ekranu:
 ```json
 {}
 ```
 
-Region OCR:
+OCR wybranego regionu:
 ```json
 {
   "region": { "x": 0, "y": 200, "width": 1080, "height": 300 }

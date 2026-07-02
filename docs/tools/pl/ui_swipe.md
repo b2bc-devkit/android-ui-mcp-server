@@ -1,31 +1,30 @@
-<!-- TODO: translate to Polish -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Wykonaj gest przesunięcia na ekranie urządzenia Android.
 
-## Description
+## Opis
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+Symuluje przesunięcie z jednej współrzędnej do drugiej. Może być używane do przewijania, przesuwania kart, odrzucania powiadomień i innych interakcji opartych na gestach.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| startX | number | ✓ | Początkowa współrzędna X w pikselach |
+| startY | number | ✓ | Początkowa współrzędna Y w pikselach |
+| endX | number | ✓ | Końcowa współrzędna X w pikselach |
+| endY | number | ✓ | Końcowa współrzędna Y w pikselach |
+| duration | number | | Czas trwania przesunięcia w milisekundach (domyślnie: 300) |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
-Swipe up (scroll down):
+Przesunięcie w górę (przewinięcie w dół):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+Przesunięcie w prawo (powrót):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Русский -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+Ожидать появления элемента UI на экране.
 
-## Description
+## Описание
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+Опрашивает, пока указанный элемент не станет видимым или пока не будет достигнут тайм-аут. Работает как в нативном режиме UIAutomator, так и в режиме DOM WebView. Полезно для ожидания после навигации, загрузки контента или асинхронных изменений состояния.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | Нативный: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:` или простой текст. CSS-селектор при `webview: true` |
+| timeoutMs | number | | 10000 | Максимальное время ожидания в миллисекундах |
+| webview | boolean | | false | Если `true`, ожидать CSS-селектор в подключённом DOM WebView |
+| serial | string | | — | Необязательный серийный номер устройства |
 
-## Notes
+## Примечания
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- В режиме WebView сначала необходимо вызвать `ui_webview connect`
+- Возвращает информацию об элементе (границы, атрибуты) при успехе
+- Возвращает ошибку, если тайм-аут достигнут, а элемент не найден
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

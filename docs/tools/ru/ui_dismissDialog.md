@@ -1,40 +1,39 @@
-<!-- TODO: translate to Русский -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+Автоматически найти и нажать кнопку в диалоге или всплывающем окне разрешений.
 
-## Description
+## Описание
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+Сканирует иерархию UI на наличие общих надписей на кнопках диалогов/всплывающих окон и нажимает соответствующую. Этот инструмент обрабатывает системные диалоги разрешений, диалоги подтверждения и пользовательские диалоги без необходимости знать точный текст кнопки.
 
-### Built-in Label Sets
+### Встроенные наборы надписей
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **Принять** (по умолчанию): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
+- **Отклонить**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
 
-Custom labels are checked before the built-in sets.
+Пользовательские надписи проверяются перед встроенными наборами.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` нажимает Allow/OK/Grant и т.д. `reject` нажимает Deny/Cancel и т.д. |
+| customLabels | string[] | | — | Пользовательские надписи кнопок для поиска (проверяются перед встроенными) |
+| serial | string | | — | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Accept a permission dialog:
+Принять диалог разрешений:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+Отклонить/закрыть диалог:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+Пользовательская надпись кнопки:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

@@ -1,30 +1,29 @@
-<!-- TODO: translate to Русский -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+Кликнуть по нативному элементу UI по совпадению с его видимым текстом.
 
-## Description
+## Описание
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+Ищет в текущей иерархии UI элемент, текст или content description которого совпадает с заданной строкой, затем кликает по нему. Поддерживает точное и частичное совпадение текста.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | Текст для поиска |
+| exact | boolean | | true | Если `true`, текст должен совпадать точно. Если `false`, используется частичное совпадение. |
+| includeContentDescription | boolean | | true | Также искать в `contentDescription` / метке доступности |
+| clickableOnly | boolean | | true | Совпадать только с элементами, отмеченными как кликабельные |
+| serial | string | | — | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Exact match:
+Точное совпадение:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+Частичное совпадение:
 ```json
 { "text": "Sign", "exact": false }
 ```

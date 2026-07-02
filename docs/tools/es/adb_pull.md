@@ -1,21 +1,20 @@
-<!-- TODO: translate to Español -->
 # adb_pull
 
-Pull a file from the connected Android device to the local machine.
+Extrae un archivo del dispositivo Android conectado a la máquina local.
 
-## Description
+## Descripción
 
-Transfers a file from the device's filesystem to a local path using `adb pull`.
+Transfiere un archivo del sistema de archivos del dispositivo a una ruta local usando `adb pull`.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Path on the device, e.g. `/sdcard/DCIM/photo.jpg` |
-| localPath | string | ✓ | Local path where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| remotePath | string | ✓ | Ruta en el dispositivo, p. ej. `/sdcard/DCIM/photo.jpg` |
+| localPath | string | ✓ | Ruta local donde se debe guardar el archivo |
+| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
 
-## Examples
+## Ejemplos
 
 ```json
 {

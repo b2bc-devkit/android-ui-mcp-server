@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # ui_recentApps
 
-Open the Recent Apps (app switcher) screen.
+打开最近应用（应用切换器）屏幕。
 
-## Description
+## 描述
 
-Sends a `KEYCODE_APP_SWITCH` event to open the recent apps / multitasking view, equivalent to pressing the Recents button.
+发送 `KEYCODE_APP_SWITCH` 事件以打开最近应用/多任务视图，等同于按下最近应用键。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

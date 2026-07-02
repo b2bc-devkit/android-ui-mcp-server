@@ -1,19 +1,18 @@
-<!-- TODO: translate to 日本語 -->
 # ui_recentApps
 
-Open the Recent Apps (app switcher) screen.
+最近使ったアプリ（アプリスイッチャー）画面を開きます。
 
-## Description
+## 説明
 
-Sends a `KEYCODE_APP_SWITCH` event to open the recent apps / multitasking view, equivalent to pressing the Recents button.
+`KEYCODE_APP_SWITCH` イベントを送信して、最近使ったアプリ/マルチタスクビューを開きます。最近使ったアプリボタンを押すのと同等です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

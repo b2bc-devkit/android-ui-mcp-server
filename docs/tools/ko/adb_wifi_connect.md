@@ -1,23 +1,22 @@
-<!-- TODO: translate to 한국어 -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+ADB WiFi를 통해 Android 기기에 연결합니다.
 
-## Description
+## 설명
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+네트워크를 통해 기기에 ADB 연결을 설정합니다. 기기의 개발자 옵션에서 **무선 디버깅**(Android 11+) 또는 **ADB over WiFi**가 활성화되어 있어야 합니다.
 
-Either `ip` or `host` can be used interchangeably.
+`ip` 또는 `host`는 서로 교환하여 사용할 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (또는 host) | — | 기기의 IP 주소, 예: `192.168.1.100`. 포트 포함 가능: `192.168.1.100:5555`. `host`의 별칭. |
+| host | string | (또는 ip) | — | 기기의 호스트네임 또는 IP 주소. `ip`의 별칭. |
+| port | number | | 5555 | 기기의 ADB 포트 |
 
-## Examples
+## 예제
 
 ```json
 { "ip": "192.168.1.100" }

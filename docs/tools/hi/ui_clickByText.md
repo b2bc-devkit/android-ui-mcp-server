@@ -1,30 +1,29 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+दृश्यमान टेक्स्ट को मैच करके किसी नेटिव UI एलिमेंट पर क्लिक करें।
 
-## Description
+## विवरण
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+वर्तमान UI पदानुक्रम में उस एलिमेंट को खोजता है जिसका टेक्स्ट या कंटेंट डिस्क्रिप्शन दी गई स्ट्रिंग से मैच करता है, फिर उस पर क्लिक करता है। सटीक और आंशिक टेक्स्ट मैचिंग का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | मैच करने के लिए टेक्स्ट |
+| exact | boolean | | true | यदि `true`, तो टेक्स्ट सटीक रूप से मैच होना चाहिए। यदि `false`, तो आंशिक मैच का उपयोग होता है। |
+| includeContentDescription | boolean | | true | `contentDescription` / एक्सेसिबिलिटी लेबल में भी खोजें |
+| clickableOnly | boolean | | true | केवल उन एलिमेंट को मैच करें जो क्लिक करने योग्य के रूप में चिह्नित हैं |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Exact match:
+सटीक मैच:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+आंशिक मैच:
 ```json
 { "text": "Sign", "exact": false }
 ```

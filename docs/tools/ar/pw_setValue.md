@@ -1,28 +1,27 @@
-<!-- TODO: translate to العربية -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+ضبط قيمة عنصر إدخال في WebView باستخدام محدد بنمط Playwright.
 
-## Description
+## الوصف
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+يضبط مباشرة خاصية `.value` لعنصر إدخال عبر محرك أتمتة Playwright المُحقن ويُرسل الأحداث المناسبة (`input`، `change`). على عكس `pw_fill`، هذا أقل مستوى وقد يتجاوز بعض معالجات الأحداث على مستوى الإطار.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | محدد بنمط Playwright |
+| value | string | ✓ | — | القيمة المراد ضبطها على عنصر الإدخال |
+| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
+| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
+| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
 
-## Notes
+## ملاحظات
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- فضّل `pw_fill` لمدخلات React/Angular/Vue لتشغيل كشف التغييرات الخاص بالإطار بشكل صحيح
+- استخدم `pw_setValue` عندما يكون تعيين الخاصية المباشر مطلوبًا
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "input#quantity", "value": "5" }

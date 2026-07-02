@@ -1,20 +1,19 @@
-<!-- TODO: translate to العربية -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+ضبط محتوى حافظة Android على قيمة نصية معينة.
 
-## Description
+## الوصف
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+يكتب النص المعطى إلى حافظة الجهاز. يمكن بعد ذلك لصق النص بواسطة المستخدم أو بواسطة الأتمتة باستخدام Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | النص المراد كتابته إلى الحافظة |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال عدة أجهزة |
 
-## Examples
+## أمثلة
 
 ```json
 { "text": "Hello from clipboard!" }

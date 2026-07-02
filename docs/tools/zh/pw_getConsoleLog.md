@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+检索从已连接 WebView 捕获的控制台日志条目。
 
-## Description
+## 描述
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+返回自上次连接或清除缓冲区以来从已连接 WebView 捕获的控制台日志条目。条目包括日志级别、消息、时间戳，以及可用时的源位置。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | 要返回的最大条目数（最近的） |
+| level | string | | — | 按日志级别过滤（`log`、`info`、`warn`、`error`、`debug`）。省略时返回所有级别 |
+| packageName | string | | — | 可选包名（保留供将来使用） |
 
-## Notes
+## 注意事项
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- 日志捕获在建立 WebView 连接时开始
+- 使用 `pw_clearConsoleLog` 重置缓冲区
+- 断开连接时缓冲区会自动清除
 
-## Examples
+## 示例
 
 ```json
 { "limit": 50 }

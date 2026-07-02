@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+从已连接的 WebView 获取 React 组件树。
 
-## Description
+## 描述
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+通过注入的 Playwright 自动化引擎遍历 React Fiber 树，并返回组件层级的 JSON 表示。适用于检查混合或基于 React 的 Android 应用中的 React 组件结构、props 和 state。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| maxDepth | number | | — | 要遍历的最大组件树深度 |
+| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。对于大型树或慢速 WebView 增加此值 |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- 要求应用在 WebView 中使用 React
+- 大型树可能需要更长时间序列化——相应增加 `timeoutMs`
+- 然后使用 `pw_selectReactComponent` 与特定组件交互
 
-## Examples
+## 示例
 
 ```json
 { "maxDepth": 5 }

@@ -1,26 +1,25 @@
-<!-- TODO: translate to Français -->
 # pw_waitForReactUpdate
 
-Wait for a React Fiber update to occur in the connected WebView.
+Attendre qu'une mise à jour de React Fiber se produise dans le WebView connecté.
 
 ## Description
 
-Listens for React Fiber commit events via the injected automation engine. Resolves when a React state/props update cycle completes. Useful for synchronizing automation with async React state changes.
+Écoute les événements de commit React Fiber via le moteur d'automatisation injecté. Se résout lorsqu'un cycle de mise à jour d'état/props React se termine. Utile pour synchroniser l'automatisation avec les changements d'état React asynchrones.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximum time in milliseconds to wait for a React Fiber update (Playwright-side) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Should be greater than `timeout` |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| timeout | number | | — | Temps maximum en millisecondes pour attendre une mise à jour React Fiber (côté Playwright) |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Doit être supérieur à `timeout` |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- `timeoutMs` should always be larger than `timeout` to avoid CDP timeout before Playwright timeout
-- Useful after triggering actions that cause async React state changes (e.g., button clicks, API calls)
+- `timeoutMs` doit toujours être supérieur à `timeout` pour éviter un délai d'attente CDP avant le délai d'attente Playwright
+- Utile après avoir déclenché des actions qui provoquent des changements d'état React asynchrones (par ex., clics de bouton, appels API)
 
-## Examples
+## Exemples
 
 ```json
 { "timeout": 5000, "timeoutMs": 10000 }

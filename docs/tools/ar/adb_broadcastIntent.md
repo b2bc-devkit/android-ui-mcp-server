@@ -1,25 +1,24 @@
-<!-- TODO: translate to العربية -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+إرسال intent بث من Android عبر `adb shell am broadcast`.
 
-## Description
+## الوصف
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+يُرسل intent بث إلى تطبيق أو النظام بأكمله. مفيد لتشغيل أحداث النظام، أو اختبار مستقبلات البث، أو استدعاء وظائف مخفية مكشوفة عبر intents.
 
-Supports string, integer, boolean, and float extras.
+يدعم إضافات السلاسل النصية والأعداد الصحيحة والقيم المنطقية والأعداد العشرية.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| action | string | ✓ | — | إجراء intent، مثل `android.intent.action.BOOT_COMPLETED` |
+| packageName | string | | — | الحزمة المستهدفة لتقييد البث |
+| component | string | | — | مكوّن صريح، مثل `com.example.app/.MyReceiver` |
+| extras | object | | — | إضافات بقيم مفاتيح (سلاسل نصية، أعداد، قيم منطقية) |
+| serial | string | | — | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 {

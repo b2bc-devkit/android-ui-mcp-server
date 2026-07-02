@@ -1,27 +1,26 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+`react=` सेलेक्टर का उपयोग करके WebView में React कंपोनेंट चुनें।
 
-## Description
+## विवरण
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+Playwright `react=` सेलेक्टर सिंटैक्स का उपयोग करके कनेक्टेड WebView में React कंपोनेंट ढूँढता है और चुनता है। कंपोनेंट इंस्टेंस, उसके props, और DOM नोड के बारे में जानकारी लौटाता है। React-विशिष्ट एलिमेंट के साथ इंटरैक्ट करने से पहले पहले चरण के रूप में उपयोगी।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| query | string | ✓ | — | `react=ComponentName[prop=value]` प्रारूप में React सेलेक्टर क्वेरी |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Notes
+## टिप्पणियाँ
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- कंपोनेंट नाम केस-सेंसिटिव होते हैं
+- Prop फ़िल्टर (`[prop=value]`) वैकल्पिक हैं
+- कंपोनेंट नाम खोजने के लिए पहले `pw_getReactTree` का उपयोग करें
 
-## Examples
+## उदाहरण
 
 ```json
 { "query": "react=Button" }

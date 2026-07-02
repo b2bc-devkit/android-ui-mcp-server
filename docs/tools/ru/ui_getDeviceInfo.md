@@ -1,26 +1,25 @@
-<!-- TODO: translate to Русский -->
 # ui_getDeviceInfo
 
-Get comprehensive information about the connected Android device.
+Получить подробную информацию о подключённом Android-устройстве.
 
-## Description
+## Описание
 
-Returns detailed device information including:
-- Device model, manufacturer, brand
-- Android OS version and API level
-- Screen resolution and density
-- Available storage
-- Battery level and status
-- Network connectivity (WiFi SSID, IP address)
-- Current locale
+Возвращает детальную информацию об устройстве, включая:
+- Модель устройства, производителя, бренд
+- Версию ОС Android и уровень API
+- Разрешение и плотность экрана
+- Доступное хранилище
+- Уровень заряда батареи и статус
+- Сетевое подключение (SSID WiFi, IP-адрес)
+- Текущую локаль
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

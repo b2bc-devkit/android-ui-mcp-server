@@ -1,28 +1,27 @@
-<!-- TODO: translate to العربية -->
 # ui_findByImage
 
-Find a UI element by matching a template image on the screen.
+إيجاد عنصر UI بمطابقة صورة قالب على الشاشة.
 
-## Description
+## الوصف
 
-Takes a template image (either from a file path or base64-encoded) and searches for it on the current device screen using template matching. Returns the screen coordinate(s) where the template was found.
+يأخذ صورة قالب (إما من مسار ملف أو بترميز base64) ويبحث عنها على شاشة الجهاز الحالية باستخدام مطابقة القوالب. يُرجع إحداثيات الشاشة حيث وُجد القالب.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+| templatePath | string | (أو base64) | — | مسار ملف صورة القالب |
+| templateBase64 | string | (أو path) | — | صورة قالب بترميز base64 |
+| threshold | number | | 0.8 | عتبة المطابقة (0–1). أعلى = مطابقة أكثر صرامة |
+| returnAll | boolean | | false | إرجاع جميع المطابقات فوق العتبة. الافتراضي يُرجع أفضل مطابقة فقط. |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Notes
+## ملاحظات
 
-- The template image should be a cropped portion of the screen at the same resolution as the device.
-- Lower `threshold` values allow more lenient matching but may return false positives.
+- يجب أن تكون صورة القالب جزءًا مقصوصًا من الشاشة بنفس دقة الجهاز.
+- قيم `threshold` الأقل تسمح بمطابقة أكثر تساهلاً ولكن قد تُرجع إيجابيات خاطئة.
 
-## Examples
+## أمثلة
 
 ```json
 {

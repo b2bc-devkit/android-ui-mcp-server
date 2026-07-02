@@ -1,44 +1,43 @@
-<!-- TODO: translate to 中文 -->
 # ui_findElements
 
-Find all UI elements matching given criteria in the current view hierarchy.
+在当前视图层级中查找匹配给定条件的所有 UI 元素。
 
-## Description
+## 描述
 
-Searches the UIAutomator2 UI hierarchy (or WebView DOM) for elements matching one or more criteria. Supports XPath, class name, text, resource ID, content description, package name, and clickability filters.
+搜索 UIAutomator2 UI 层级（或 WebView DOM）以查找匹配一个或多个条件的元素。支持 XPath、类名、文本、资源 ID、内容描述、包名和可点击性过滤。
 
-When `webview: true`, queries the connected WebView DOM using a CSS selector.
+当 `webview: true` 时，使用 CSS 选择器查询已连接的 WebView DOM。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| xpath | string | | Raw XPath expression. Elements are `<node>` tags: `//node[@class="..."]` |
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| textContains | string | | Partial text match (substring) |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter, e.g. `com.example.app` |
-| clickable | boolean | | Only return clickable elements |
-| maxResults | number | | Max elements to return (default: 50) |
-| webview | boolean | | Search in connected WebView DOM instead of native UI |
-| cssSelector | string | | CSS selector for WebView mode (used when `webview: true`) |
-| serial | string | | Optional device serial (native UI mode only) |
+| xpath | string | | 原始 XPath 表达式。元素为 `<node>` 标签：`//node[@class="..."]` |
+| className | string | | Android 类名，例如 `android.widget.Button` |
+| text | string | | 精确文本匹配 |
+| textContains | string | | 部分文本匹配（子字符串） |
+| resourceId | string | | 资源 ID，例如 `com.example:id/submit` |
+| contentDesc | string | | 内容描述/无障碍标签 |
+| packageName | string | | 包名过滤，例如 `com.example.app` |
+| clickable | boolean | | 仅返回可点击的元素 |
+| maxResults | number | | 要返回的最大元素数（默认：50） |
+| webview | boolean | | 在已连接的 WebView DOM 中搜索而非原生 UI |
+| cssSelector | string | | WebView 模式的 CSS 选择器（当 `webview: true` 时使用） |
+| serial | string | | 可选设备序列号（仅原生 UI 模式） |
 
-## Examples
+## 示例
 
-Find all buttons:
+查找所有按钮：
 ```json
 { "className": "android.widget.Button" }
 ```
 
-Find by text:
+按文本查找：
 ```json
 { "text": "Login" }
 ```
 
-Find in WebView by CSS:
+在 WebView 中按 CSS 查找：
 ```json
 { "webview": true, "cssSelector": "button.submit" }
 ```

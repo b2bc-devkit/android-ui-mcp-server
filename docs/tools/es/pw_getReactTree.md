@@ -1,27 +1,26 @@
-<!-- TODO: translate to Español -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+Obtiene el árbol de componentes React del WebView conectado.
 
-## Description
+## Descripción
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+Recorre el árbol de React Fiber a través del motor de automatización Playwright inyectado y devuelve una representación JSON de la jerarquía de componentes. Útil para inspeccionar la estructura, props y estado de los componentes React en aplicaciones Android híbridas o basadas en React.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| maxDepth | number | | — | Profundidad máxima del árbol de componentes a recorrer |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar para árboles grandes o WebViews lentos |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- Requiere que la aplicación esté usando React en el WebView
+- Los árboles grandes pueden tardar más en serializarse — aumente `timeoutMs` en consecuencia
+- Use `pw_selectReactComponent` para luego interactuar con un componente específico
 
-## Examples
+## Ejemplos
 
 ```json
 { "maxDepth": 5 }

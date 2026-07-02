@@ -1,23 +1,22 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_screenshotRegion
 
-Capture a screenshot of a specific region of the screen.
+स्क्रीन के किसी विशिष्ट क्षेत्र का स्क्रीनशॉट कैप्चर करें।
 
-## Description
+## विवरण
 
-Takes a screenshot of the full screen and crops it to the specified pixel region. Returns a base64-encoded PNG. Useful for capturing specific areas without needing a UI element selector.
+पूर्ण स्क्रीन का स्क्रीनशॉट लेता है और उसे निर्दिष्ट पिक्सेल क्षेत्र में क्रॉप करता है। Base64-एन्कोडेड PNG लौटाता है। UI एलिमेंट सिलेक्टर की आवश्यकता के बिना विशिष्ट क्षेत्र कैप्चर करने के लिए उपयोगी है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| x | number | ✓ | पिक्सेल में क्षेत्र का बायाँ किनारा |
+| y | number | ✓ | पिक्सेल में क्षेत्र का ऊपरी किनारा |
+| width | number | ✓ | पिक्सेल में क्षेत्र की चौड़ाई |
+| height | number | ✓ | पिक्सेल में क्षेत्र की ऊँचाई |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "x": 0, "y": 0, "width": 540, "height": 200 }

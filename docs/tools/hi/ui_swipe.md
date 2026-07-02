@@ -1,31 +1,30 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Android डिवाइस स्क्रीन पर स्वाइप जेस्चर करें।
 
-## Description
+## विवरण
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+एक निर्देशांक से दूसरे तक स्वाइप का अनुकरण करता है। स्क्रॉलिंग, कार्ड स्वाइप करने, नोटिफ़िकेशन खारिज करने, और अन्य जेस्चर-आधारित इंटरैक्शन के लिए उपयोग किया जा सकता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | पिक्सेल में प्रारंभिक X निर्देशांक |
+| startY | number | ✓ | पिक्सेल में प्रारंभिक Y निर्देशांक |
+| endX | number | ✓ | पिक्सेल में अंतिम X निर्देशांक |
+| endY | number | ✓ | पिक्सेल में अंतिम Y निर्देशांक |
+| duration | number | | मिलीसेकंड में स्वाइप अवधि (डिफ़ॉल्ट: 300) |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Swipe up (scroll down):
+ऊपर स्वाइप करें (नीचे स्क्रॉल करें):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+दाएँ स्वाइप करें (वापस जाएँ):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

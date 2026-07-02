@@ -1,19 +1,18 @@
-<!-- TODO: translate to Deutsch -->
 # ui_home
 
-Press the Android Home button.
+Die Android-Home-Taste drücken.
 
-## Description
+## Beschreibung
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+Sendet ein `KEYCODE_HOME`-Ereignis an das Gerät und kehrt zum Startbildschirm zurück.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
 
-## Examples
+## Beispiele
 
 ```json
 {}

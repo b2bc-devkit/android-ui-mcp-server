@@ -1,30 +1,29 @@
-<!-- TODO: translate to 中文 -->
 # adb_forwardPort
 
-Manage ADB port forwarding between the host machine and the Android device.
+管理主机与 Android 设备之间的 ADB 端口转发。
 
-## Description
+## 描述
 
-Forward a local TCP port on the host machine to a port or abstract socket on the device. Also supports reverse forwarding (device → host) and listing or removing existing forwards.
+将主机上的本地 TCP 端口转发到设备上的端口或抽象 socket。还支持反向转发（设备 → 主机）以及列出或删除现有转发规则。
 
-### Actions
+### 操作
 
-| Action | Description |
+| 操作 | 描述 |
 |--------|-------------|
-| `add` | Forward `host tcp:<localPort>` → `device <remote>` |
-| `remove` | Remove a forwarding rule for `localPort` |
-| `list` | List all active port forwards |
+| `add` | 转发 `host tcp:<localPort>` → `device <remote>` |
+| `remove` | 删除 `localPort` 的转发规则 |
+| `list` | 列出所有活动的端口转发 |
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`、`remove` 或 `list` |
+| localPort | number | (add/remove) | 主机端 TCP 端口 |
+| remote | string | (add) | 设备目标，例如 `tcp:8080` 或 `localabstract:my_socket` |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "action": "add", "localPort": 8080, "remote": "tcp:8080" }

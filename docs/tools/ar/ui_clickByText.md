@@ -1,30 +1,29 @@
-<!-- TODO: translate to العربية -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+النقر على عنصر UI أصلي بمطابقة نصه المرئي.
 
-## Description
+## الوصف
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+يبحث في التسلسل الهرمي لـ UI الحالي عن عنصر نصه أو وصف محتواه يطابق السلسلة المعطاة، ثم ينقر عليه. يدعم المطابقة الدقيقة والجزئية للنص.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | النص للمطابقة |
+| exact | boolean | | true | إذا كان `true`، يجب أن يطابق النص بدقة. إذا كان `false`، تُستخدم المطابقة الجزئية. |
+| includeContentDescription | boolean | | true | البحث أيضًا في `contentDescription` / تسمية الوصول |
+| clickableOnly | boolean | | true | مطابقة العناصر المُعلّمة كقابلة للنقر فقط |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
-Exact match:
+مطابقة دقيقة:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+مطابقة جزئية:
 ```json
 { "text": "Sign", "exact": false }
 ```

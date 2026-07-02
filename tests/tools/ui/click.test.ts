@@ -12,7 +12,8 @@ vi.mock('../../../src/ui/uiAutomatorBridge.js', () => ({
   getUiAutomatorBridge: vi.fn(() => ({ clickAt, click }))
 }));
 
-const { executeClick } = await import('../../../src/tools/ui/click.js');
+const { ClickTool } = await import('../../../src/tools/ui/ClickTool.js');
+const executeClick = (args: Record<string, unknown>) => new ClickTool().execute(args);
 
 describe('executeClick', () => {
   beforeEach(() => {

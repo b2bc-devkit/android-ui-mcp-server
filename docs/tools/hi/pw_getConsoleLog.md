@@ -1,27 +1,26 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+कनेक्टेड WebView से कैप्चर किए गए कंसोल लॉग प्रविष्टियाँ पुनर्प्राप्त करें।
 
-## Description
+## विवरण
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+अंतिम कनेक्शन या बफर साफ़ करने के बाद से कनेक्टेड WebView से कैप्चर की गई कंसोल लॉग प्रविष्टियाँ लौटाता है। प्रविष्टियों में लॉग स्तर, संदेश, टाइमस्टैम्प, और उपलब्ध होने पर स्रोत स्थान शामिल होते हैं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | लौटाने के लिए अधिकतम प्रविष्टियों की संख्या (सबसे हाल की) |
+| level | string | | — | लॉग स्तर द्वारा फ़िल्टर करें (`log`, `info`, `warn`, `error`, `debug`)। छोड़ने पर सभी स्तर लौटाता है |
+| packageName | string | | — | वैकल्पिक पैकेज नाम (भविष्य के उपयोग के लिए आरक्षित) |
 
-## Notes
+## टिप्पणियाँ
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- WebView कनेक्शन स्थापित होने पर लॉग कैप्चर शुरू होता है
+- बफर रीसेट करने के लिए `pw_clearConsoleLog` का उपयोग करें
+- डिस्कनेक्ट होने पर बफर स्वचालित रूप से साफ़ हो जाता है
 
-## Examples
+## उदाहरण
 
 ```json
 { "limit": 50 }

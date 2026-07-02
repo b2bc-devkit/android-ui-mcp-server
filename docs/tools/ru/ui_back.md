@@ -1,19 +1,18 @@
-<!-- TODO: translate to Русский -->
 # ui_back
 
-Press the Android Back button.
+Нажать кнопку «Назад» на Android.
 
-## Description
+## Описание
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+Отправляет событие `KEYCODE_BACK` на устройство, что эквивалентно нажатию физической или виртуальной кнопки «Назад». Выполняет навигацию назад по стеку activity или закрывает диалоги/выдвижные панели.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

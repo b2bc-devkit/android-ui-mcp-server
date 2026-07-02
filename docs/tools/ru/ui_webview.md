@@ -1,47 +1,46 @@
-<!-- TODO: translate to Русский -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+Взаимодействовать с содержимым WebView через Chrome DevTools Protocol (CDP).
 
-## Description
+## Описание
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+Предоставляет мультикомандный интерфейс для автоматизации веб-контента внутри Android WebView. Поддерживает подключение к конкретному WebView по имени пакета, выполнение JavaScript, запрос DOM-элементов, навигацию, создание скриншотов и чтение журналов консоли.
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+Этот инструмент позволяет автоматизировать веб-контент, недоступный через стандартный UIAutomator, включая гибридные приложения, встроенные браузеры, React Native, Cordova и другие веб-фреймворки UI.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | Один из: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| packageName | string | | — | Имя пакета для `connect`. Если опущено, автоматически подключается первый доступный WebView |
+| selector | string | | — | CSS-селектор для `querySelector` / `click` |
+| text | string | | — | Текст для `type` / `findByText` |
+| script | string | | — | Код JavaScript для `evaluate` |
+| url | string | | — | URL для `navigate` |
+| lines | number | | 100 | Количество последних строк журнала для `getConsoleLog` |
+| serial | string | | — | Необязательный серийный номер устройства |
 
-## Commands
+## Команды
 
-| Command | Description |
+| Команда | Описание |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | Показать все доступные WebView для отладки |
+| `connect` | Подключиться к конкретному WebView (по имени пакета) |
+| `disconnect` | Отключиться от текущего WebView |
+| `querySelector` | Найти элемент по CSS-селектору |
+| `click` | Кликнуть по элементу по CSS-селектору |
+| `type` | Ввести текст в активный элемент |
+| `evaluate` | Выполнить JavaScript и вернуть результат |
+| `getText` | Получить всё текстовое содержимое страницы |
+| `findByText` | Найти элементы, содержащие указанный текст |
+| `screenshot` | Сделать скриншот содержимого WebView |
+| `getSource` | Получить полный HTML-исходник страницы |
+| `navigate` | Перейти по URL |
+| `getConsoleLog` | Получить захваченные записи журнала консоли |
+| `clearConsoleLog` | Очистить буфер журнала консоли |
 
-## Examples
+## Примеры
 
 ```json
 { "command": "list" }

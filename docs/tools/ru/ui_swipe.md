@@ -1,31 +1,30 @@
-<!-- TODO: translate to Русский -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Выполнить жест свайпа на экране Android-устройства.
 
-## Description
+## Описание
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+Имитирует свайп от одной координаты к другой. Может использоваться для прокрутки, свайпа карточек, закрытия уведомлений и других взаимодействий на основе жестов.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | Начальная координата X в пикселях |
+| startY | number | ✓ | Начальная координата Y в пикселях |
+| endX | number | ✓ | Конечная координата X в пикселях |
+| endY | number | ✓ | Конечная координата Y в пикселях |
+| duration | number | | Длительность свайпа в миллисекундах (по умолчанию: 300) |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Swipe up (scroll down):
+Свайп вверх (прокрутка вниз):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+Свайп вправо (назад):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

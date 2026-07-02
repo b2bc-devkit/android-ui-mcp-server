@@ -1,31 +1,30 @@
-<!-- TODO: translate to Français -->
 # adb_logcat
 
-View raw logs from the connected Android device.
+Afficher les journaux bruts de l'appareil Android connecté.
 
 ## Description
 
-Retrieves recent logcat output, optionally filtered by log level, package name, or a logcat filter spec. When `packageName` is provided and `strict` is `true`, only logs from that app's PID are returned.
+Récupère la sortie récente de logcat, éventuellement filtrée par niveau de journal, nom de package ou une spécification de filtre logcat. Lorsque `packageName` est fourni et que `strict` est `true`, seuls les journaux du PID de cette application sont renvoyés.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| lines | number | | 100 | Nombre de lignes de journal récentes à récupérer |
+| filter | string | | — | Spécification de filtre logcat, par ex. `*:E` pour les erreurs uniquement, `MyTag:D *:S` pour un tag spécifique |
+| packageName | string | | — | Filtrer les journaux pour un package d'application spécifique |
+| strict | boolean | | false | Lorsque `true` et `packageName` est défini, filtrer exclusivement par le PID de l'application |
+| serial | string | | — | Numéro de série optionnel de l'appareil |
 
-## Filter Examples
+## Exemples de filtres
 
-| Filter | Meaning |
-|--------|---------|
-| `*:E` | Only error-level and above from any tag |
-| `MyTag:D *:S` | Debug from `MyTag`, silence everything else |
-| `ActivityManager:I *:S` | Info from ActivityManager only |
+| Filtre | Signification |
+|--------|---------------|
+| `*:E` | Uniquement le niveau erreur et au-dessus, quel que soit le tag |
+| `MyTag:D *:S` | Debug de `MyTag`, silencer tout le reste |
+| `ActivityManager:I *:S` | Info d'ActivityManager uniquement |
 
-## Examples
+## Exemples
 
 ```json
 { "lines": 200, "filter": "*:E" }

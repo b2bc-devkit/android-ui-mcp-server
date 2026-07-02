@@ -1,23 +1,22 @@
-<!-- TODO: translate to 한국어 -->
 # ui_screenshotRegion
 
-Capture a screenshot of a specific region of the screen.
+화면의 특정 영역 스크린샷을 캡처합니다.
 
-## Description
+## 설명
 
-Takes a screenshot of the full screen and crops it to the specified pixel region. Returns a base64-encoded PNG. Useful for capturing specific areas without needing a UI element selector.
+전체 화면의 스크린샷을 찍고 지정된 픽셀 영역으로 크롭합니다. base64 인코딩된 PNG를 반환합니다. UI 요소 셀렉터 없이 특정 영역을 캡처하는 데 유용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| x | number | ✓ | 영역의 왼쪽 가장자리 (픽셀) |
+| y | number | ✓ | 영역의 상단 가장자리 (픽셀) |
+| width | number | ✓ | 영역의 너비 (픽셀) |
+| height | number | ✓ | 영역의 높이 (픽셀) |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "x": 0, "y": 0, "width": 540, "height": 200 }

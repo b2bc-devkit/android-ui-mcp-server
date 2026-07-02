@@ -30,34 +30,3 @@ declare module 'tesseract.js' {
     options?: RecognizeOptions
   ): Promise<RecognizeResult>;
 }
-
-declare module 'ws' {
-  import { EventEmitter } from 'events';
-
-  export type Data = string | Buffer | ArrayBuffer | Buffer[];
-
-  class WebSocket extends EventEmitter {
-    constructor(address: string);
-    send(data: string): void;
-    close(): void;
-    on(event: 'open', listener: () => void): this;
-    on(event: 'message', listener: (data: Data) => void): this;
-    on(event: 'error', listener: (error: Error) => void): this;
-    on(event: 'close', listener: () => void): this;
-  }
-
-  export default WebSocket;
-}
-
-declare module 'pixelmatch' {
-  function pixelmatch(
-    img1: Buffer | Uint8Array,
-    img2: Buffer | Uint8Array,
-    output: Buffer | Uint8Array | null,
-    width: number,
-    height: number,
-    options?: { threshold?: number }
-  ): number;
-
-  export default pixelmatch;
-}

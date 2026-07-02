@@ -1,20 +1,19 @@
-<!-- TODO: translate to 日本語 -->
 # ui_rotate
 
-Rotate the device screen.
+デバイス画面を回転します。
 
-## Description
+## 説明
 
-Sets the screen orientation to portrait, landscape, or auto-rotation mode.
+画面の向きをポートレート、ランドスケープ、または自動回転モードに設定します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, or `auto` |
-| serial | string | | Optional device serial |
+| orientation | string | ✓ | `portrait`、`landscape`、`portrait_reverse`、`landscape_reverse`、または `auto` |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "orientation": "landscape" }

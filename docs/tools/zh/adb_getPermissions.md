@@ -1,22 +1,21 @@
-<!-- TODO: translate to 中文 -->
 # adb_getPermissions
 
-List all permissions declared and requested by a package, including grant status.
+列出包声明和请求的所有权限，包括授权状态。
 
-## Description
+## 描述
 
-Returns all permissions declared in the app's `AndroidManifest.xml`, whether each is granted or denied, and the permission type (`dangerous`, `normal`, `signature`, or `unknown`).
+返回应用 `AndroidManifest.xml` 中声明的所有权限、每个权限是被授予还是被拒绝，以及权限类型（`dangerous`、`normal`、`signature` 或 `unknown`）。
 
-Useful for debugging permission-related issues without reading logcat noise.
+无需阅读 logcat 噪音即可调试权限相关问题。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| packageName | string | ✓ | 包名，例如 `com.example.app` |
+| serial | string | | 设备序列号（可选，省略时使用第一个设备） |
 
-## Examples
+## 示例
 
 ```json
 { "packageName": "com.example.app" }

@@ -1,27 +1,26 @@
-<!-- TODO: translate to Português -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+Obter a árvore de componentes React do WebView conectado.
 
-## Description
+## Descrição
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+Percorre a árvore React Fiber através do motor de automação Playwright injetado e retorna uma representação JSON da hierarquia de componentes. Útil para inspecionar a estrutura, props e state de componentes React em aplicativos Android híbridos ou baseados em React.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| maxDepth | number | | — | Profundidade máxima da árvore de componentes a percorrer |
+| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Aumente para árvores grandes ou WebViews lentos |
+| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
 
-## Notes
+## Notas
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- Requer que o aplicativo esteja usando React no WebView
+- Árvores grandes podem levar mais tempo para serializar — aumente `timeoutMs` conforme necessário
+- Use `pw_selectReactComponent` para então interagir com um componente específico
 
-## Examples
+## Exemplos
 
 ```json
 { "maxDepth": 5 }

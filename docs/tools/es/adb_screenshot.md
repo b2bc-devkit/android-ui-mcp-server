@@ -1,37 +1,36 @@
-<!-- TODO: translate to Español -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+Captura una captura de pantalla del dispositivo Android conectado.
 
-## Description
+## Descripción
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+Captura la pantalla actual y la devuelve como un PNG codificado en base64. Opcionalmente recorta a una región específica de la pantalla.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | Ruta local para guardar la captura de pantalla (opcional — usa un directorio temporal si no se proporciona) |
+| region | object | | Recortar a una región específica de la pantalla en píxeles |
+| region.x | number | (si region) | Borde izquierdo de la región en píxeles |
+| region.y | number | (si region) | Borde superior de la región en píxeles |
+| region.width | number | (si region) | Ancho de la región en píxeles |
+| region.height | number | (si region) | Alto de la región en píxeles |
+| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
 
-## Notes
+## Notas
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- Siempre devuelve un PNG codificado en base64 independientemente de `outputPath`.
+- Use `region` para capturas de pantalla recortadas, p. ej. para capturar solo el área de un elemento de UI específico.
 
-## Examples
+## Ejemplos
 
-Full screen:
+Pantalla completa:
 ```json
 {}
 ```
 
-Cropped region:
+Región recortada:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

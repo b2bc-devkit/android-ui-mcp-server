@@ -1,21 +1,20 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_uninstall
 
-Uninstall an application from the connected Android device.
+कनेक्टेड Android डिवाइस से एप्लिकेशन अनइंस्टॉल करें।
 
-## Description
+## विवरण
 
-Removes the specified app from the device using `adb uninstall`. Optionally keeps the app's data and cache directories after uninstallation.
+`adb uninstall` का उपयोग करके निर्दिष्ट ऐप को डिवाइस से हटाता है। वैकल्पिक रूप से अनइंस्टॉल के बाद ऐप के डेटा और कैश डायरेक्टरी बनाए रखता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app to uninstall, e.g. `com.example.app` |
-| keepData | boolean | | false | Keep the app data and cache directories after uninstall |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | अनइंस्टॉल करने के लिए ऐप का पैकेज नाम, जैसे `com.example.app` |
+| keepData | boolean | | false | अनइंस्टॉल के बाद ऐप डेटा और कैश डायरेक्टरी बनाए रखें |
+| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "packageName": "com.example.app" }

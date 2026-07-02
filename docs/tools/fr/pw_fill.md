@@ -1,28 +1,27 @@
-<!-- TODO: translate to Français -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+Remplir un élément de saisie avec une valeur en utilisant un sélecteur de style Playwright.
 
 ## Description
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+Localise un élément input/textarea dans le WebView connecté via le moteur d'automatisation Playwright injecté, l'efface, et saisit la valeur spécifiée.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| selector | string | ✓ | — | Sélecteur de style Playwright ciblant l'élément de saisie |
+| value | string | ✓ | — | Valeur à remplir dans le champ |
+| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez lorsque le WebView ou la page est lent à répondre |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- Efface la valeur existante avant de remplir
+- Utilisez `pw_press` avec `Enter` après le remplissage pour soumettre les formulaires
 
-## Examples
+## Exemples
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

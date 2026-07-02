@@ -205,6 +205,21 @@ body,
   margin-top: var(--section-gap);
 }
 
+.tool-calls-history-card .ant-card-body {
+  padding-right: 6px !important;
+}
+
+.tool-calls-collapsed-entry {
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+
+.tool-calls-collapsed-entry:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .info-section {
   margin-top: var(--section-gap);
 }

@@ -1,20 +1,19 @@
-<!-- TODO: translate to Русский -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Установить содержимое буфера обмена Android в заданное текстовое значение.
 
-## Description
+## Описание
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Записывает заданный текст в буфер обмена устройства. Текст затем может быть вставлен пользователем или автоматизацией с помощью Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | Текст для записи в буфер обмена |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 { "text": "Hello from clipboard!" }

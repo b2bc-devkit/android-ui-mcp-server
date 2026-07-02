@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_recentApps
 
-Open the Recent Apps (app switcher) screen.
+हाल के ऐप्स (ऐप स्विचर) स्क्रीन खोलें।
 
-## Description
+## विवरण
 
-Sends a `KEYCODE_APP_SWITCH` event to open the recent apps / multitasking view, equivalent to pressing the Recents button.
+हाल के ऐप्स / मल्टीटास्किंग व्यू खोलने के लिए एक `KEYCODE_APP_SWITCH` इवेंट भेजता है, जो Recents बटन दबाने के समान है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

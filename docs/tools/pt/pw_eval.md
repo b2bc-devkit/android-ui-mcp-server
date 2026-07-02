@@ -1,27 +1,26 @@
-<!-- TODO: translate to Português -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+Avaliar uma expressão JavaScript no contexto do WebView conectado.
 
-## Description
+## Descrição
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+Executa JavaScript dentro do WebView através do motor de automação Playwright injetado. Valores de expressão única são passados como estão. Código com múltiplas instruções ou contendo declarações de variáveis (`var`/`let`/`const`) ou instruções `return` é automaticamente envolvido em uma IIFE (`(function(){...})()`), a menos que a expressão já comece com uma.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | Expressão JavaScript a avaliar |
+| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Aumente para scripts que produzem resultados lentamente |
+| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
 
-## Notes
+## Notas
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- O valor de retorno é serializado para JSON
+- Use `pw_injectScript` para scripts mais complexos que precisam de `await` no nível superior
+- O auto-envolvimento em IIFE trata a maioria dos casos de múltiplas instruções automaticamente
 
-## Examples
+## Exemplos
 
 ```json
 { "expression": "document.title" }

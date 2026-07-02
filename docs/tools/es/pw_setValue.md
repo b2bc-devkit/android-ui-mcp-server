@@ -1,28 +1,27 @@
-<!-- TODO: translate to Español -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Establece el valor de un elemento de entrada en el WebView usando un selector estilo Playwright.
 
-## Description
+## Descripción
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+Establece directamente la propiedad `.value` de un elemento de entrada a través del motor de automatización Playwright inyectado y despacha los eventos apropiados (`input`, `change`). A diferencia de `pw_fill`, esto es de nivel inferior y puede omitir algunos manejadores de eventos a nivel de framework.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Selector estilo Playwright |
+| value | string | ✓ | — | Valor a establecer en el elemento de entrada |
+| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- Prefiera `pw_fill` para entradas de React/Angular/Vue para activar correctamente la detección de cambios del framework
+- Use `pw_setValue` cuando se requiere asignación directa de propiedades
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": "input#quantity", "value": "5" }

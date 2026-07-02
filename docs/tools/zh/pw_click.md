@@ -1,28 +1,27 @@
-<!-- TODO: translate to 中文 -->
 # pw_click
 
-Click on an element in a WebView using a Playwright-style selector.
+使用 Playwright 风格的选择器点击 WebView 中的元素。
 
-## Description
+## 描述
 
-Locates the element via the injected Playwright automation engine, then clicks it. Supports all Playwright selector types including CSS, XPath, text, and role selectors.
+通过注入的 Playwright 自动化引擎定位元素，然后点击它。支持所有 Playwright 选择器类型，包括 CSS、XPath、text 和 role 选择器。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright 风格的选择器（CSS、XPath、`text=`、`role=` 等） |
+| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
+| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Requires an active WebView connection (use `ui_webview connect` or any `pw_*` tool first)
-- Use `timeout` to control how long Playwright waits for the element to be clickable
-- Use `timeoutMs` to control how long to wait for the injected script to respond
+- 需要活动的 WebView 连接（先使用 `ui_webview connect` 或任何 `pw_*` 工具）
+- 使用 `timeout` 控制 Playwright 等待元素可点击的时间
+- 使用 `timeoutMs` 控制等待注入脚本响应的时间
 
-## Examples
+## 示例
 
 ```json
 { "selector": "#submit-button" }

@@ -1,37 +1,36 @@
-<!-- TODO: translate to العربية -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+بدء أو إيقاف تسجيل أحداث تفاعل واجهة المستخدم على الجهاز.
 
-## Description
+## الوصف
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+يبدأ جلسة تسجيل تلتقط تفاعلات واجهة المستخدم التي يبدأها المستخدم (النقرات، السحب، ضغط المفاتيح، إدخال النص) من تدفق أحداث الجهاز. يمكن بعد ذلك إعادة تشغيل التسجيل باستخدام `ui_playActions`.
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+يتم التقاط التفاعلات المادية عبر `getevent`، لذا فإن الأحداث التي يبدأها أدوات ADB أثناء التسجيل يتم التقاطها أيضاً.
 
-### Actions
+### الإجراءات
 
-| Action | Description |
+| الإجراء | الوصف |
 |--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| `start` | بدء جلسة تسجيل جديدة |
+| `stop` | إنهاء جلسة التسجيل النشطة وإرجاع الإجراءات المسجلة |
+| `status` | التحقق مما إذا كان التسجيل نشطاً حالياً |
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `start` أو `stop` أو `status` |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
-Start recording:
+بدء التسجيل:
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+الإيقاف واسترجاع الإجراءات:
 ```json
 { "action": "stop" }
 ```

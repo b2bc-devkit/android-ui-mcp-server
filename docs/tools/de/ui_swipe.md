@@ -1,31 +1,30 @@
-<!-- TODO: translate to Deutsch -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Eine Wischgeste auf dem Bildschirm des Android-Geräts ausführen.
 
-## Description
+## Beschreibung
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+Simuliert eine Wischgeste von einer Koordinate zu einer anderen. Kann für Scrollen, Wischen von Karten, Verwerfen von Benachrichtigungen und andere gestenbasierte Interaktionen verwendet werden.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | X-Startkoordinate in Pixeln |
+| startY | number | ✓ | Y-Startkoordinate in Pixeln |
+| endX | number | ✓ | X-Endkoordinate in Pixeln |
+| endY | number | ✓ | Y-Endkoordinate in Pixeln |
+| duration | number | | Wischdauer in Millisekunden (Standard: 300) |
+| serial | string | | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
-Swipe up (scroll down):
+Nach oben wischen (nach unten scrollen):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+Nach rechts wischen (zurück gehen):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

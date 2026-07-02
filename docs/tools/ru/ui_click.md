@@ -1,33 +1,32 @@
-<!-- TODO: translate to Русский -->
 # ui_click
 
-Click on a UI element on the Android device.
+Кликнуть по элементу UI на Android-устройстве.
 
-## Description
+## Описание
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+Выполняет клик по элементу UI, найденному с помощью XPath-селектора, или нажатие по указанным координатам экрана. XPath-селекторы вычисляются на основе актуального дампа иерархии UI UIAutomator2.
 
-### Common XPath Patterns
+### Частые XPath-шаблоны
 
-| Pattern | Example |
+| Шаблон | Пример |
 |---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| По тексту | `//node[@text='Button Text']` |
+| По resource ID | `//node[@resource-id='com.example:id/submit']` |
+| По классу | `//node[@class='android.widget.Button']` |
+| По content-desc | `//node[@content-desc='Menu']` |
+| Комбинированный | `//node[@class='android.widget.Button' and @text='OK']` |
+| Содержит текст | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| selector | string | (или x/y) | XPath-селектор для поиска элемента |
+| x | number | (или selector) | Координата X для прямого нажатия |
+| y | number | (или selector) | Координата Y для прямого нажатия |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "//node[@text='Login']" }

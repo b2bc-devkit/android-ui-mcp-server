@@ -1,30 +1,29 @@
-<!-- TODO: translate to 日本語 -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+要素が表示されるように、画面またはスクロール可能なコンテナをスクロールします。
 
-## Description
+## 説明
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+指定された方向にスクロールし、ターゲット要素が表示されるまで、またはセレクタで特定された特定の要素までスクロールします。ネイティブUIのスクロール可能コンテナをサポートします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | スクロール先のターゲット要素のXPathセレクタ |
+| direction | string | | スクロール方向: `up`、`down`、`left`、`right` |
+| scrollSteps | number | | スクロールステップ数（デフォルト: 5） |
+| containerSelector | string | | スクロール可能コンテナのXPath（デフォルトは最初のスクロール可能ビュー） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
-Scroll down until element is visible:
+要素が表示されるまで下にスクロール:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+水平リストで左にスクロール:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

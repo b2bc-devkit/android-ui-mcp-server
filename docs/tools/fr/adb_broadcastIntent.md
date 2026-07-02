@@ -1,25 +1,24 @@
-<!-- TODO: translate to Français -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+Envoyer un broadcast intent Android via `adb shell am broadcast`.
 
 ## Description
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+Envoie un broadcast intent à une application ou à tout le système. Utile pour déclencher des événements système, tester des broadcast receivers ou invoquer des fonctionnalités cachées exposées via des intents.
 
-Supports string, integer, boolean, and float extras.
+Prend en charge les extras de type chaîne, entier, booléen et flottant.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| action | string | ✓ | — | Action de l'intent, par ex. `android.intent.action.BOOT_COMPLETED` |
+| packageName | string | | — | Package cible pour restreindre le broadcast |
+| component | string | | — | Composant explicite, par ex. `com.example.app/.MyReceiver` |
+| extras | object | | — | Extras clé-valeur (chaînes, nombres, booléens) |
+| serial | string | | — | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
 
-## Examples
+## Exemples
 
 ```json
 {

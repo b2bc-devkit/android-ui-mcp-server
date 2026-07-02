@@ -1,37 +1,37 @@
 # adb_app_logs
 
-Récupérer des logs complets et catégorisés d'une application Android.
+Obtenir des journaux complets et catégorisés d'une application Android.
 
 ## Description
 
-Récupère les logs de plusieurs sources et les organise en catégories : logs d'application Java/Kotlin, logs de console JavaScript WebView/React Native/Capacitor, logs NDK C/C++ natifs, logs système (ActivityManager, PackageManager) et logs de plantage (FATAL EXCEPTIONS, ANR, plantages natifs).
+Récupère les journaux provenant de plusieurs sources et les organise en catégories : journaux d'application Java/Kotlin, journaux de console JavaScript WebView/React Native/Capacitor, journaux natifs C/C++ NDK, journaux système (ActivityManager, PackageManager) et journaux de crash (FATAL EXCEPTIONS, ANR, crashes natifs).
 
-Prend en charge le polling incrémental (`incrementalMode`) pour n'obtenir que les logs depuis le dernier appel – utile pour la surveillance continue sans doublons.
+Prend en charge l'interrogation incrémentale (`incrementalMode`) afin de n'obtenir que les journaux depuis le dernier appel — utile pour une surveillance continue sans entrées en double.
 
-Le filtrage des logs utilise `adb logcat` avec un filtrage basé sur le PID dérivé du nom de package pour s'assurer que seuls les logs de l'application cible sont renvoyés.
+Le filtrage des journaux utilise `adb logcat` avec un filtrage basé sur le PID dérivé du nom du package, garantissant que seuls les journaux de l'application cible sont renvoyés.
 
 ## Paramètres
 
 | Paramètre | Type | Requis | Défaut | Description |
 |-----------|------|--------|--------|-------------|
-| packageName | string | ✓ | — | Nom de package de l'application, ex. `com.example.myapp` |
-| lines | number | | 200 | Nombre max de lignes de log par catégorie |
+| packageName | string | ✓ | — | Nom du package de l'application, par ex. `com.example.myapp` |
+| lines | number | | 200 | Nombre maximum de lignes de journal par catégorie |
 | logLevel | string | | `DEBUG` | Niveau minimum : `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Inclure les logs d'application Java/Kotlin |
-| includeWebViewLogs | boolean | | true | Inclure les logs de console JS WebView/React Native |
-| includeNativeLogs | boolean | | true | Inclure les logs NDK C/C++ natifs |
-| includeSystemLogs | boolean | | true | Inclure les logs système liés à l'app |
-| includeCrashLogs | boolean | | true | Inclure les logs de plantage et traces de pile |
-| since | string | | — | Retourner uniquement les logs depuis cet horodatage (ex. `"MM-DD HH:MM:SS.mmm"` ou relatif `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Retourner uniquement les logs depuis le dernier appel pour ce package |
+| includeAppLogs | boolean | | true | Inclure les journaux d'application Java/Kotlin |
+| includeWebViewLogs | boolean | | true | Inclure les journaux de console JS WebView/React Native |
+| includeNativeLogs | boolean | | true | Inclure les journaux natifs C/C++ NDK |
+| includeSystemLogs | boolean | | true | Inclure les journaux système liés à l'application |
+| includeCrashLogs | boolean | | true | Inclure les journaux de crash et les traces de pile |
+| since | string | | — | Ne renvoyer que les journaux depuis cet horodatage (par ex. `"MM-DD HH:MM:SS.mmm"`, ou relatif comme `"1h"`, `"30m"`, `"5s"`) |
+| incrementalMode | boolean | | false | Ne renvoyer que les journaux depuis le dernier appel à cet outil pour ce package |
 | clearBuffer | boolean | | false | Vider le tampon logcat avant la lecture |
-| serial | string | | — | Numéro de série du périphérique cible quand plusieurs sont connectés |
+| serial | string | | — | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
 
 ## Notes
 
-- Les logs WebView peuvent contenir des doublons si `includeWebViewLogs` et `includeAppLogs` sont tous deux activés.
-- `incrementalMode` suit le dernier horodatage de sondage par package en mémoire pour la durée de la session du serveur MCP.
-- Utilisez `since` pour des requêtes historiques ponctuelles ; utilisez `incrementalMode` pour des boucles de polling répétées.
+- Les journaux WebView peuvent contenir des entrées en double si `includeWebViewLogs` et `includeAppLogs` sont tous deux activés.
+- `incrementalMode` suit l'horodatage de la dernière interrogation par package en mémoire pendant la durée de vie de la session du serveur MCP.
+- Utilisez `since` pour des requêtes historiques ponctuelles ; utilisez `incrementalMode` pour des boucles d'interrogation répétées.
 
 ## Exemples
 

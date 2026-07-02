@@ -1,0 +1,190 @@
+/**
+ * Shared type definitions for the admin UI.
+ *
+ * All types used across components, hooks, and utilities live here so that
+ * any module can import them without creating circular dependencies.
+ */
+
+// ─── Setup phases ──────────────────────────────────────────────────────────
+
+/** Ordered list of all possible setup wizard phases. */
+export const SETUP_PHASES = [
+  'init',
+  'waiting-choice',
+  'waiting-pairing-method',
+  'discovering-pairing-endpoint',
+  'pairing',
+  'discovering-connect-endpoint',
+  'waiting-connect-endpoint',
+  'waiting-manual-fallback',
+  'completed',
+  'finished',
+  'timeout',
+  'error'
+] as const;
+
+/** A single setup phase value. */
+export type SetupPhase = (typeof SETUP_PHASES)[number];
+
+// ─── Status / transport / theme ────────────────────────────────────────────
+
+/** Log severity level used in the diagnostics console. */
+export type SetupStatusLevel = 'info' | 'warn' | 'error';
+
+/** Transport choice in the wizard: USB cable or WiFi. */
+export type TransportChoice = 'usb' | 'wifi' | null;
+
+/** Pairing method choice: QR code or manual IP/PORT/CODE entry. */
+type PairingMethodChoice = 'qr' | 'manual' | null;
+
+/** UI theme mode. */
+export type ThemeMode = 'light' | 'dark';
+
+/** Pin toggle label key. */
+export type PinLabelKey = 'pin' | 'unpin';
+
+/** Socket.io connection state. */
+export type SocketState = 'connecting' | 'connected' | 'error' | 'inactive';
+
+// ─── Snapshot ──────────────────────────────────────────────────────────────
+
+/** A single active ADB session (USB or WiFi). */
+export interface ActiveSession {
+  id: string;
+  transport: 'usb' | 'wifi';
+  state: 'connected' | 'pending';
+  source?: 'wizard' | 'detected';
+  label: string;
+  serial?: string;
+  endpoint?: string;
+  online?: boolean;
+}
+
+/** A single invocation history entry for a tool. */
+interface ToolInvocationEntry {
+  invocationId: number;
+  agentId?: string;
+  agentLabel?: string;
+  startedAt: number;
+  endedAt: number;
+  elapsedMs: number;
+  success: boolean;
+  requestArgs?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+}
+
+/** An active MCP tool with its realtime state and history. */
+export interface ActiveTool {
+  name: string;
+  description: string;
+  activeInvocations: number;
+  inUse: boolean;
+  lastStartedAt?: number;
+  lastFinishedAt?: number;
+  lastRequestArgs?: Record<string, unknown>;
+  lastResult?: Record<string, unknown>;
+  invocationHistory?: ToolInvocationEntry[];
+}
+
+/** An AI agent currently connected to the MCP server. */
+export interface AiAgent {
+  id: string;
+  label: string;
+  activeInvocations: number;
+  activeTools: string[];
+  inUse: boolean;
+  lastSeenAt: number;
+}
+
+/** A tool progress event (e.g. file transfer progress). */
+export interface ToolProgressEntry {
+  invocationId: number;
+  toolName: string;
+  stage: string;
+  transferredBytes: number;
+  totalBytes: number;
+  startedAt: number;
+  completedAt?: number;
+  requestArgs?: Record<string, unknown>;
+  responseResult?: Record<string, unknown>;
+}
+
+/**
+ * The complete diagnostic snapshot received from the server via
+ * bootstrap, socket events, or polling.
+ */
+export interface Snapshot {
+  phase: SetupPhase;
+  statusLevel: SetupStatusLevel;
+  statusMessage: string;
+  elapsedMs: number;
+  timeoutMs: number;
+  logs: string[];
+  highlightConnectManual: boolean;
+  showConnectStep: boolean;
+  transport: TransportChoice;
+  pairingMethod: PairingMethodChoice;
+  suggestedConnectAddress?: string;
+  activeSessions: ActiveSession[];
+  activeTools: ActiveTool[];
+  aiAgents: AiAgent[];
+  toolProgress?: ToolProgressEntry[];
+}
+
+/** Bootstrap payload received on initial page load. */
+export interface BootstrapPayload {
+  qrImageDataUrl: string;
+  serviceName: string;
+  adb?: {
+    installed: boolean;
+    version?: string;
+    message?: string;
+  };
+  diagnostics: Snapshot;
+}
+
+/** ADB runtime info (installed status, version, message). */
+export interface AdbRuntime {
+  installed: boolean;
+  version?: string;
+  message?: string;
+}
+
+// ─── Parsed log entry ──────────────────────────────────────────────────────
+
+/** A parsed log line with timestamp, level, and translated message. */
+export interface ParsedLogEntry {
+  id: string;
+  level: string;
+  terminalSeverity: string | null;
+  message: string;
+  localizedDate: string;
+  localizedTime: string;
+  raw: string;
+}
+
+// ─── Constants ─────────────────────────────────────────────────────────────
+
+/** Minimum time the connect-lookup info alert stays visible (ms). */
+export const CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS = 2000;
+
+/** Fade-out duration for the connect-lookup info alert (ms). */
+export const CONNECT_LOOKUP_INFO_FADE_OUT_MS = 320;
+
+/** Empty snapshot used as the initial state and fallback. */
+export const EMPTY_SNAPSHOT: Snapshot = {
+  phase: 'init',
+  statusLevel: 'info',
+  statusMessage: '',
+  elapsedMs: 0,
+  timeoutMs: 0,
+  logs: [],
+  highlightConnectManual: false,
+  showConnectStep: false,
+  transport: null,
+  pairingMethod: null,
+  activeSessions: [],
+  activeTools: [],
+  aiAgents: [],
+  toolProgress: []
+};

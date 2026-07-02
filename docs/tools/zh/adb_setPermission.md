@@ -1,22 +1,21 @@
-<!-- TODO: translate to 中文 -->
 # adb_setPermission
 
-Grant or revoke an Android runtime permission for an installed app.
+为已安装的应用授予或撤销 Android 运行时权限。
 
-## Description
+## 描述
 
-Uses `adb shell pm grant/revoke <package> <permission>` under the hood. The permission must be declared in the app's `AndroidManifest.xml`. This tool only works for `dangerous`-type permissions (runtime permissions); normal and signature permissions cannot be changed this way.
+底层使用 `adb shell pm grant/revoke <package> <permission>`。权限必须在应用的 `AndroidManifest.xml` 中声明。此工具仅适用于 `dangerous` 类型权限（运行时权限）；normal 和 signature 权限无法通过此方式更改。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | — | Full permission name, e.g. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` to allow the permission, `revoke` to deny it |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | 应用的包名，例如 `com.example.myapp` |
+| permission | string | ✓ | — | 完整权限名，例如 `android.permission.CAMERA` |
+| action | string | | `grant` | `grant` 授予权限，`revoke` 撤销权限 |
+| serial | string | | — | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

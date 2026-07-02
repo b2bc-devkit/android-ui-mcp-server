@@ -1,33 +1,32 @@
-<!-- TODO: translate to Español -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+Borra texto de un campo de entrada por selector (UI nativa o DOM de WebView).
 
-## Description
+## Descripción
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+En **modo nativo**: resuelve el campo por selector, hace clic en él, selecciona todo el texto y lo elimina. Si el selector no coincide, intenta automáticamente encontrar el `EditText` actualmente enfocado como alternativa.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+En **modo WebView** (`webview: true`): borra texto en el DOM del WebView conectado usando un selector CSS.
 
-### Selector Formats (Native Mode)
+### Formatos de Selector (Modo Nativo)
 
-| Format | Example |
+| Formato | Ejemplo |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
+| Texto plano (valor actual del campo) | `Hello World` |
 | Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| Nombre de clase | `@class:android.widget.EditText` |
+| Descripción de contenido | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | Selector (ver formatos arriba). Para modo WebView, use un selector CSS. |
+| webview | boolean | | Si es `true`, borra texto en el DOM del WebView conectado usando selector CSS |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

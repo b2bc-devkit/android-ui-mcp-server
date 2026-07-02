@@ -1,30 +1,29 @@
-<!-- TODO: translate to Deutsch -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+Ein natives UI-Element durch Übereinstimmung mit seinem sichtbaren Text anklicken.
 
-## Description
+## Beschreibung
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+Durchsucht die aktuelle UI-Hierarchie nach einem Element, dessen Text oder Content-Beschreibung mit der angegebenen Zeichenfolge übereinstimmt, und klickt es an. Unterstützt exakte und teilweise Textübereinstimmung.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | Zu übereinstimmender Text |
+| exact | boolean | | true | Wenn `true`, muss der Text exakt übereinstimmen. Wenn `false`, wird teilweise Übereinstimmung verwendet. |
+| includeContentDescription | boolean | | true | Auch in `contentDescription` / Accessibility-Label suchen |
+| clickableOnly | boolean | | true | Nur Elemente berücksichtigen, die als klickbar markiert sind |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
-Exact match:
+Exakte Übereinstimmung:
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+Teilweise Übereinstimmung:
 ```json
 { "text": "Sign", "exact": false }
 ```

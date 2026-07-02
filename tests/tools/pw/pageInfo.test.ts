@@ -7,7 +7,8 @@ vi.mock('../../../src/webview/chromeDevTools.js', () => ({
   getChromeDevToolsBridge: vi.fn(() => ({ isConnected, getPageInfo }))
 }));
 
-const { executePwGetPageInfo } = await import('../../../src/tools/pw/pageInfo.js');
+const { GetPageInfoTool } = await import('../../../src/tools/pw/GetPageInfoTool.js');
+const executePwGetPageInfo = (args: Record<string, unknown>) => new GetPageInfoTool().execute(args);
 
 describe('executePwGetPageInfo', () => {
   beforeEach(() => {

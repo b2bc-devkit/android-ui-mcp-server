@@ -1,21 +1,20 @@
-<!-- TODO: translate to 中文 -->
 # ui_grantPermission
 
-Grant a runtime permission to an app via a system dialog or ADB.
+通过系统对话框或 ADB 向应用授予运行时权限。
 
-## Description
+## 描述
 
-Attempts to grant a runtime permission to an app. First tries to find and click the appropriate button in a visible permission dialog. If no dialog is present, falls back to `adb shell pm grant`.
+尝试向应用授予运行时权限。首先尝试查找并点击可见权限对话框中的相应按钮。如果没有对话框，则回退到 `adb shell pm grant`。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | Full permission name, e.g. `android.permission.CAMERA` |
-| serial | string | | Optional device serial |
+| packageName | string | ✓ | 应用的包名，例如 `com.example.myapp` |
+| permission | string | ✓ | 完整权限名称，例如 `android.permission.CAMERA` |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

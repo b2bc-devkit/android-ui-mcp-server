@@ -1,33 +1,32 @@
-<!-- TODO: translate to Polish -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+Wyczyść tekst z pola wejściowego według selektora (natywny interfejs lub DOM WebView).
 
-## Description
+## Opis
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+W **trybie natywnym**: lokalizuje pole według selektora, klika je, zaznacza cały tekst i usuwa go. Jeśli selektor nie pasuje, automatycznie próbuje znaleźć aktualnie aktywny `EditText` jako rozwiązanie zapasowe.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+W **trybie WebView** (`webview: true`): czyści tekst w połączonym DOM WebView używając selektora CSS.
 
-### Selector Formats (Native Mode)
+### Formaty selektorów (tryb natywny)
 
-| Format | Example |
-|--------|---------|
-| Plain text (current field value) | `Hello World` |
+| Format | Przykład |
+|--------|----------|
+| Zwykły tekst (aktualna wartość pola) | `Hello World` |
 | Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
+| Nazwa klasy | `@class:android.widget.EditText` |
 | Content description | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| selector | string | ✓ | Selektor (zobacz formaty powyżej). Dla trybu WebView użyj selektora CSS. |
+| webview | boolean | | Jeśli `true`, wyczyść tekst w połączonym DOM WebView używając selektora CSS |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

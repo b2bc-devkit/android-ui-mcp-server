@@ -1,33 +1,32 @@
-<!-- TODO: translate to العربية -->
 # ui_click
 
-Click on a UI element on the Android device.
+النقر على عنصر UI على جهاز Android.
 
-## Description
+## الوصف
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+ينقر على عنصر UI محدد بمحدد XPath، أو ينقر عند إحداثيات شاشة محددة. تُقيّم محددات XPath مقابل تفريغ التسلسل الهرمي لـ UIAutomator2 الحي.
 
-### Common XPath Patterns
+### أنماط XPath الشائعة
 
-| Pattern | Example |
+| النمط | مثال |
 |---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| بالنص | `//node[@text='Button Text']` |
+| بمعرف المورد | `//node[@resource-id='com.example:id/submit']` |
+| بالفئة | `//node[@class='android.widget.Button']` |
+| بـ content-desc | `//node[@content-desc='Menu']` |
+| مُركّب | `//node[@class='android.widget.Button' and @text='OK']` |
+| يحتوي على نص | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| selector | string | (أو x/y) | محدد XPath لإيجاد العنصر |
+| x | number | (أو selector) | إحداثية X للنقر المباشر |
+| y | number | (أو selector) | إحداثية Y للنقر المباشر |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "//node[@text='Login']" }

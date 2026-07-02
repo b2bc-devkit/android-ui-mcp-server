@@ -1,19 +1,18 @@
-<!-- TODO: translate to 日本語 -->
 # ui_home
 
-Press the Android Home button.
+Androidのホームボタンを押します。
 
-## Description
+## 説明
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+デバイスに `KEYCODE_HOME` イベントを送信し、ホーム画面に戻ります。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

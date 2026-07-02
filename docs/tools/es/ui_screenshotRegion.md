@@ -1,23 +1,22 @@
-<!-- TODO: translate to Español -->
 # ui_screenshotRegion
 
-Capture a screenshot of a specific region of the screen.
+Capturar una captura de pantalla de una región específica de la pantalla.
 
-## Description
+## Descripción
 
-Takes a screenshot of the full screen and crops it to the specified pixel region. Returns a base64-encoded PNG. Useful for capturing specific areas without needing a UI element selector.
+Toma una captura de pantalla de la pantalla completa y la recorta a la región de píxeles especificada. Devuelve un PNG codificado en base64. Útil para capturar áreas específicas sin necesidad de un selector de elemento de UI.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Description |
+| Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| x | number | ✓ | Borde izquierdo de la región en píxeles |
+| y | number | ✓ | Borde superior de la región en píxeles |
+| width | number | ✓ | Ancho de la región en píxeles |
+| height | number | ✓ | Alto de la región en píxeles |
+| serial | string | | Número de serie opcional del dispositivo |
 
-## Examples
+## Ejemplos
 
 ```json
 { "x": 0, "y": 0, "width": 540, "height": 200 }

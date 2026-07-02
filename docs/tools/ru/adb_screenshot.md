@@ -1,37 +1,36 @@
-<!-- TODO: translate to Русский -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+Сделать снимок экрана подключённого Android-устройства.
 
-## Description
+## Описание
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+Захватывает текущий экран и возвращает его как PNG в кодировке base64. Опционально обрезает до указанной области экрана.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | Локальный путь для сохранения снимка экрана (необязательно — используется временная директория, если не указано) |
+| region | object | | Обрезка до указанной области экрана в пикселях |
+| region.x | number | (если region) | Левая граница области в пикселях |
+| region.y | number | (если region) | Верхняя граница области в пикселях |
+| region.width | number | (если region) | Ширина области в пикселях |
+| region.height | number | (если region) | Высота области в пикселях |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Notes
+## Примечания
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- Всегда возвращает PNG в кодировке base64 независимо от `outputPath`.
+- Используйте `region` для обрезанных снимков экрана, например, чтобы захватить только область конкретного элемента UI.
 
-## Examples
+## Примеры
 
-Full screen:
+Полный экран:
 ```json
 {}
 ```
 
-Cropped region:
+Обрезанная область:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

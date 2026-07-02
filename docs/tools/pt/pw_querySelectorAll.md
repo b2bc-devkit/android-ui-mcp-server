@@ -1,21 +1,20 @@
-<!-- TODO: translate to Português -->
 # pw_querySelectorAll
 
-Find all DOM elements matching a Playwright-style selector in the WebView.
+Encontrar todos os elementos DOM correspondentes a um seletor no estilo Playwright no WebView.
 
-## Description
+## Descrição
 
-Uses the injected Playwright automation engine to locate all elements that match the selector. Returns a list of elements with their properties, attributes, and bounding boxes.
+Usa o motor de automação Playwright injetado para localizar todos os elementos que correspondem ao seletor. Retorna uma lista de elementos com suas propriedades, atributos e caixas delimitadoras.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Seletor no estilo Playwright (CSS, XPath, `text=`, `role=`, etc.) |
+| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos |
+| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
 
-## Examples
+## Exemplos
 
 ```json
 { "selector": "li.item" }

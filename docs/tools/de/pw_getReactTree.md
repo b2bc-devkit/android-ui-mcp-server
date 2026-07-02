@@ -1,27 +1,26 @@
-<!-- TODO: translate to Deutsch -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+Den React-Komponentenbaum aus der verbundenen WebView abrufen.
 
-## Description
+## Beschreibung
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+Durchläuft den React-Fiber-Baum über die injizierte Playwright-Automatisierungs-Engine und gibt eine JSON-Repräsentation der Komponentenhierarchie zurück. Nützlich zum Inspizieren der React-Komponentenstruktur, Props und State in hybriden oder React-basierten Android-Apps.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| maxDepth | number | | — | Maximale Tiefe des Komponentenbaums zum Durchlaufen |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen für große Bäume oder langsame WebViews |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- Erfordert, dass die App React in der WebView verwendet
+- Große Bäume können länger zum Serialisieren dauern — `timeoutMs` entsprechend erhöhen
+- Verwenden Sie `pw_selectReactComponent`, um dann mit einer bestimmten Komponente zu interagieren
 
-## Examples
+## Beispiele
 
 ```json
 { "maxDepth": 5 }

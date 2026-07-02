@@ -1,0 +1,310 @@
+/**
+ * React hook that encapsulates all setup-wizard state and handlers for the
+ * admin UI.
+ *
+ * The wizard guides the user through pairing and connecting an Android device
+ * (over WiFi or USB). This hook owns the local form state (pairing IP/port/code,
+ * connect IP/port, manual status message, and the "setup completed" banner
+ * visibility) plus the async handlers that POST to the wizard REST endpoints.
+ *
+ * Two automatic side-effects are driven by the incoming {@link Snapshot}:
+ *
+ * 1. **Auto-submit connect endpoint** — when the wizard reaches the
+ *    `'waiting-connect-endpoint'` phase over WiFi and the server has suggested
+ *    a connect address, the endpoint is submitted automatically (once per
+ *    endpoint key, tracked via {@link autoSubmittedConnectEndpointRef}).
+ * 2. **Auto-reset wizard** — once a wizard-sourced session reaches the
+ *    `'connected'` state and the wizard phase becomes `'completed'` or
+ *    `'finished'`, the local form state is cleared, the "setup completed"
+ *    banner is shown, and a `POST /wizard/reset` is issued (once per session
+ *    key, tracked via {@link wizardAutoResetSessionRef}).
+ *
+ * @param snapshot - The latest normalized diagnostic snapshot from the server.
+ * @param t - Translation function used for human-readable status messages.
+ * @param setSnapshot - Setter for the snapshot state (currently unused by this
+ *   hook but accepted to keep the wiring symmetric with other hooks).
+ * @returns An object containing the wizard form state, setters, the
+ *   `autoSubmittedConnectEndpointRef` ref, and the async API handlers.
+ */
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Snapshot } from '../types.js';
+import { getSessionDedupKey } from '../utils/sessionHelpers.js';
+
+export function useWizard(
+  snapshot: Snapshot,
+  t: (key: string) => string,
+  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>
+): {
+  pairingIp: string;
+  setPairingIp: React.Dispatch<React.SetStateAction<string>>;
+  pairingPort: string;
+  setPairingPort: React.Dispatch<React.SetStateAction<string>>;
+  pairingCode: string;
+  setPairingCode: React.Dispatch<React.SetStateAction<string>>;
+  connectIp: string;
+  setConnectIp: React.Dispatch<React.SetStateAction<string>>;
+  connectPort: string;
+  setConnectPort: React.Dispatch<React.SetStateAction<string>>;
+  manualStatus: string;
+  setManualStatus: React.Dispatch<React.SetStateAction<string>>;
+  setupCompletedBannerVisible: boolean;
+  setSetupCompletedBannerVisible: React.Dispatch<React.SetStateAction<boolean>>;
+  autoSubmittedConnectEndpointRef: React.RefObject<string | null>;
+  onSelectTransport: (transport: 'usb' | 'wifi') => Promise<void>;
+  onSelectPairingMethod: (method: 'qr' | 'manual') => Promise<void>;
+  onSubmitManualPair: () => Promise<void>;
+  onSubmitConnect: () => Promise<void>;
+  onSubmitUsbConnect: () => Promise<void>;
+} {
+  const [pairingIp, setPairingIp] = useState('');
+  const [pairingPort, setPairingPort] = useState('');
+  const [pairingCode, setPairingCode] = useState('');
+  const [connectIp, setConnectIp] = useState('');
+  const [connectPort, setConnectPort] = useState('');
+  const [manualStatus, setManualStatus] = useState('');
+  const [setupCompletedBannerVisible, setSetupCompletedBannerVisible] = useState(false);
+
+  const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
+  const wizardAutoResetSessionRef = useRef<string | null>(null);
+
+  // The setSnapshot parameter is accepted for API symmetry with other hooks.
+  // It is intentionally not invoked here; the wizard handlers update server
+  // state via REST calls and rely on the socket/polling snapshot stream.
+  void setSnapshot;
+
+  /**
+   * POST a JSON body to the given wizard endpoint and return the parsed
+   * response. Throws when the HTTP status is not ok or the server reports
+   * `success: false`.
+   *
+   * @param url - The wizard REST endpoint (e.g. `/wizard/transport`).
+   * @param body - The JSON-serializable request payload.
+   * @returns The parsed response data on success.
+   */
+  const postJson = async (url: string, body: Record<string, unknown>) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = (await response.json()) as { success?: boolean; error?: string };
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || `Request failed: ${response.status}`);
+    }
+    return data;
+  };
+
+  /**
+   * Submit the transport choice (USB or WiFi) to the wizard.
+   *
+   * On success the manual status is cleared; on failure the error message is
+   * surfaced via `manualStatus`.
+   *
+   * @param transport - The selected transport: `'usb'` or `'wifi'`.
+   */
+  const onSelectTransport = async (transport: 'usb' | 'wifi') => {
+    try {
+      await postJson('/wizard/transport', { transport });
+      setManualStatus('');
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Submit the pairing method choice (QR code or manual entry) to the wizard.
+   *
+   * On success the manual status is cleared; on failure the error message is
+   * surfaced via `manualStatus`.
+   *
+   * @param method - The selected pairing method: `'qr'` or `'manual'`.
+   */
+  const onSelectPairingMethod = async (method: 'qr' | 'manual') => {
+    try {
+      await postJson('/wizard/pairing-method', { method });
+      setManualStatus('');
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Submit the manually-entered pairing credentials (IP, port, and code) to the
+   * wizard.
+   *
+   * On success a localized "accepted" message is shown; on failure the error
+   * message is surfaced via `manualStatus`.
+   */
+  const onSubmitManualPair = async () => {
+    try {
+      await postJson('/wizard/pair-manual', { pairingIp, pairingPort, pairingCode });
+      setManualStatus(t('statusManualAccepted'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Submit the connect endpoint (IP and port) to the wizard.
+   *
+   * On success a localized "accepted" message is shown; on failure the error
+   * message is surfaced via `manualStatus`.
+   */
+  const onSubmitConnect = async () => {
+    try {
+      await postJson('/wizard/connect', { connectIp, connectPort });
+      setManualStatus(t('statusConnectAccepted'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Request a USB connect via the wizard.
+   *
+   * On success a localized "requested" message is shown; on failure the error
+   * message is surfaced via `manualStatus`.
+   */
+  const onSubmitUsbConnect = async () => {
+    try {
+      await postJson('/wizard/usb-connect', {});
+      setManualStatus(t('logUsbConnectRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  // Auto-submit the suggested connect endpoint once the wizard reaches the
+  // waiting-connect-endpoint phase over WiFi. The endpoint is submitted only
+  // once per unique `ip:port` key (tracked in
+  // `autoSubmittedConnectEndpointRef`) to avoid duplicate POSTs when the
+  // snapshot updates. On failure the ref is cleared so a retry is possible.
+  useEffect(() => {
+    if (snapshot.transport !== 'wifi') return;
+    if (snapshot.phase !== 'waiting-connect-endpoint') return;
+
+    const suggestedAddress = snapshot.suggestedConnectAddress?.trim();
+    if (!suggestedAddress || !suggestedAddress.includes(':')) return;
+
+    const [ip, port] = suggestedAddress.split(':');
+    if (!ip || !port) return;
+
+    const endpointKey = `${ip}:${port}`;
+    if (autoSubmittedConnectEndpointRef.current === endpointKey) return;
+
+    autoSubmittedConnectEndpointRef.current = endpointKey;
+
+    setConnectIp((prev) => prev || ip);
+    setConnectPort((prev) => prev || port);
+
+    void (async () => {
+      try {
+        const response = await fetch('/wizard/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ connectIp: ip, connectPort: port })
+        });
+
+        const data = (await response.json()) as { success?: boolean; error?: string };
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `Request failed: ${response.status}`);
+        }
+
+        setManualStatus(t('statusConnectAccepted'));
+      } catch (error) {
+        autoSubmittedConnectEndpointRef.current = null;
+        setManualStatus(String(error));
+      }
+    })();
+  }, [snapshot.transport, snapshot.phase, snapshot.suggestedConnectAddress, t]);
+
+  // Dedup key for all wizard-sourced, connected, online sessions. Used to
+  // detect when a new session has finished connecting so the wizard can be
+  // auto-reset exactly once per session set.
+  const connectedWizardSessionKey = useMemo(
+    () =>
+      snapshot.activeSessions
+        .filter(
+          (session) =>
+            session.source === 'wizard' &&
+            session.state === 'connected' &&
+            session.online !== false
+        )
+        .map((session) => getSessionDedupKey(session))
+        .sort()
+        .join('|'),
+    [snapshot.activeSessions]
+  );
+
+  // Auto-reset the wizard once a wizard-sourced session is connected and the
+  // wizard phase reaches 'completed' or 'finished'. The reset is performed only
+  // once per `connectedWizardSessionKey` (tracked in
+  // `wizardAutoResetSessionRef`): local form state is cleared, the "setup
+  // completed" banner is shown, and a `POST /wizard/reset` is issued. On
+  // failure the ref is cleared so a retry is possible.
+  useEffect(() => {
+    const shouldAutoResetWizard =
+      Boolean(connectedWizardSessionKey) &&
+      (snapshot.phase === 'completed' || snapshot.phase === 'finished');
+
+    if (!shouldAutoResetWizard) {
+      return;
+    }
+
+    if (wizardAutoResetSessionRef.current === connectedWizardSessionKey) {
+      return;
+    }
+
+    wizardAutoResetSessionRef.current = connectedWizardSessionKey;
+    setSetupCompletedBannerVisible(true);
+    setManualStatus('');
+    setPairingIp('');
+    setPairingPort('');
+    setPairingCode('');
+    setConnectIp('');
+    setConnectPort('');
+    autoSubmittedConnectEndpointRef.current = null;
+
+    void (async () => {
+      try {
+        const response = await fetch('/wizard/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+
+        const data = (await response.json()) as { success?: boolean; error?: string };
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || `Request failed: ${response.status}`);
+        }
+      } catch (error) {
+        wizardAutoResetSessionRef.current = null;
+        setManualStatus(String(error));
+      }
+    })();
+  }, [connectedWizardSessionKey, snapshot.phase]);
+
+  return {
+    pairingIp,
+    setPairingIp,
+    pairingPort,
+    setPairingPort,
+    pairingCode,
+    setPairingCode,
+    connectIp,
+    setConnectIp,
+    connectPort,
+    setConnectPort,
+    manualStatus,
+    setManualStatus,
+    setupCompletedBannerVisible,
+    setSetupCompletedBannerVisible,
+    autoSubmittedConnectEndpointRef,
+    onSelectTransport,
+    onSelectPairingMethod,
+    onSubmitManualPair,
+    onSubmitConnect,
+    onSubmitUsbConnect
+  };
+}

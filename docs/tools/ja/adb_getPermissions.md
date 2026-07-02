@@ -1,22 +1,21 @@
-<!-- TODO: translate to 日本語 -->
 # adb_getPermissions
 
-List all permissions declared and requested by a package, including grant status.
+パッケージが宣言および要求するすべてのパーミッションと、付与ステータスを一覧表示します。
 
-## Description
+## 説明
 
-Returns all permissions declared in the app's `AndroidManifest.xml`, whether each is granted or denied, and the permission type (`dangerous`, `normal`, `signature`, or `unknown`).
+アプリの `AndroidManifest.xml` に宣言されたすべてのパーミッション、それぞれが付与されているか拒否されているか、およびパーミッションの種類（`dangerous`、`normal`、`signature`、または `unknown`）を返します。
 
-Useful for debugging permission-related issues without reading logcat noise.
+logcatのノイズを読まずにパーミッション関連の問題をデバッグするのに便利です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| packageName | string | ✓ | パッケージ名（例: `com.example.app`） |
+| serial | string | | デバイスシリアル番号（オプション、省略時は最初のデバイスを使用） |
 
-## Examples
+## 例
 
 ```json
 { "packageName": "com.example.app" }

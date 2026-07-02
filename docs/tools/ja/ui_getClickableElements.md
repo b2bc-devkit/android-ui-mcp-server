@@ -1,23 +1,22 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getClickableElements
 
-Get all interactive (clickable/focusable) elements from the current UI hierarchy.
+現在のUI階層からすべてのインタラクティブ（クリック可能/フォーカス可能）な要素を取得します。
 
-## Description
+## 説明
 
-Dumps the current UI hierarchy and returns only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates.
+現在のUI階層をダンプし、クリック可能またはフォーカス可能な要素のみを、テキストラベル、リソースID、コンテンツ説明、中心タップ座標とともに返します。
 
-Use this when you need to quickly find all interactive elements without parsing the full UI tree.
+完全なUIツリーをパースせずに、すべてのインタラクティブ要素を素早く見つけたい場合に使用します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+| includeFocusable | boolean | | true | 明示的にクリック可能でないフォーカス可能な要素も含める |
+| packageName | string | | — | パッケージ名でフィルタ — このパッケージの要素のみ返す |
+| serial | string | | — | デバイスシリアル（オプション、省略時は最初のデバイスを使用） |
 
-## Examples
+## 例
 
 ```json
 {}

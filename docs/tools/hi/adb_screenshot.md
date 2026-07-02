@@ -1,37 +1,36 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+कनेक्टेड Android डिवाइस का स्क्रीनशॉट कैप्चर करें।
 
-## Description
+## विवरण
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+वर्तमान स्क्रीन को कैप्चर करता है और इसे base64-एन्कोडेड PNG के रूप में लौटाता है। वैकल्पिक रूप से स्क्रीन के किसी विशिष्ट क्षेत्र में क्रॉप करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | स्क्रीनशॉट सहेजने के लिए लोकल पाथ (वैकल्पिक — न दिए जाने पर टेम्प डायरेक्टरी का उपयोग करता है) |
+| region | object | | पिक्सेल में किसी विशिष्ट स्क्रीन क्षेत्र में क्रॉप करें |
+| region.x | number | (यदि region) | पिक्सेल में क्षेत्र का बायाँ किनारा |
+| region.y | number | (यदि region) | पिक्सेल में क्षेत्र का ऊपरी किनारा |
+| region.width | number | (यदि region) | पिक्सेल में क्षेत्र की चौड़ाई |
+| region.height | number | (यदि region) | पिक्सेल में क्षेत्र की ऊँचाई |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Notes
+## टिप्पणियाँ
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- `outputPath` के बावजूद हमेशा base64-एन्कोडेड PNG लौटाता है।
+- क्रॉप किए गए स्क्रीनशॉट के लिए `region` का उपयोग करें, जैसे केवल किसी विशिष्ट UI एलिमेंट क्षेत्र को कैप्चर करने के लिए।
 
-## Examples
+## उदाहरण
 
-Full screen:
+पूरी स्क्रीन:
 ```json
 {}
 ```
 
-Cropped region:
+क्रॉप किया गया क्षेत्र:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

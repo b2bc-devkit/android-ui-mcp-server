@@ -1,26 +1,25 @@
-<!-- TODO: translate to 日本語 -->
 # pw_injectScript
 
-Inject and execute JavaScript in the connected WebView via Chrome DevTools Protocol.
+Chrome DevTools Protocol経由で接続されたWebViewにJavaScriptを注入して実行します。
 
-## Description
+## 説明
 
-Executes arbitrary JavaScript code in the WebView page context using CDP's `Runtime.evaluate`. Supports `await` for async operations. Unlike `pw_eval`, the script is executed directly without IIFE wrapping, giving full control over execution context.
+CDPの `Runtime.evaluate` を使用してWebViewのページコンテキストで任意のJavaScriptコードを実行します。非同期操作の `await` をサポートします。`pw_eval` とは異なり、スクリプトはIIFEラップなしで直接実行され、実行コンテキストを完全に制御できます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | JavaScript code to execute. May use `await` |
-| packageName | string | | — | Optional package name for explicit WebView selection when multiple WebViews are present |
+| script | string | ✓ | — | 実行するJavaScriptコード。`await` 使用可能 |
+| packageName | string | | — | 複数のWebViewが存在する場合の明示的なWebView選択用オプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Script runs in the WebView's page context with access to `window`, `document`, etc.
-- Supports `await` at the top level (CDP handles async evaluation)
-- Return value is serialized and returned as the result
+- スクリプトは `window`、`document` などにアクセスできるWebViewのページコンテキストで実行されます
+- トップレベルの `await` をサポートします（CDPが非同期評価を処理）
+- 戻り値はシリアライズされて結果として返されます
 
-## Examples
+## 例
 
 ```json
 { "script": "document.querySelector('#counter').textContent" }

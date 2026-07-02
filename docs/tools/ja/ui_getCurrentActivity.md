@@ -1,19 +1,18 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getCurrentActivity
 
-Get the current foreground activity name.
+現在のフォアグラウンドActivity名を取得します。
 
-## Description
+## 説明
 
-Returns the fully qualified name of the currently visible Android Activity, e.g. `com.example.app/.MainActivity`. Useful for understanding navigation state or confirming that the correct screen is displayed.
+現在表示されているAndroid Activityの完全修飾名を返します（例: `com.example.app/.MainActivity`）。ナビゲーション状態の理解や、正しい画面が表示されていることの確認に便利です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

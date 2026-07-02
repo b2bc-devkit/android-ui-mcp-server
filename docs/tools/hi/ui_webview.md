@@ -1,47 +1,46 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_webview
 
-Interact with WebView content using Chrome DevTools Protocol (CDP).
+Chrome DevTools Protocol (CDP) का उपयोग करके WebView कंटेंट के साथ इंटरैक्ट करें।
 
-## Description
+## विवरण
 
-Provides a multi-command interface for automating web content inside Android WebViews. Supports connecting to a specific WebView by package name, executing JavaScript, querying DOM elements, navigating, taking screenshots, and reading console logs.
+Android WebView के अंदर वेब कंटेंट को स्वचालित करने के लिए मल्टी-कमांड इंटरफ़ेस प्रदान करता है। पैकेज नाम द्वारा किसी विशिष्ट WebView से कनेक्ट करने, JavaScript निष्पादित करने, DOM एलिमेंट क्वेरी करने, नेविगेट करने, स्क्रीनशॉट लेने, और कंसोल लॉग पढ़ने का समर्थन करता है।
 
-This tool enables automation of web content that is not accessible through standard UIAutomator, including hybrid apps, in-app browsers, React Native, Cordova, and other web-based UI frameworks.
+यह टूल उस वेब कंटेंट का स्वचालन सक्षम बनाता है जो मानक UIAutomator के माध्यम से एक्सेस नहीं किया जा सकता, जिसमें हाइब्रिड ऐप्स, इन-ऐप ब्राउज़र, React Native, Cordova, और अन्य वेब-आधारित UI फ़्रेमवर्क शामिल हैं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+| command | string | ✓ | — | इनमें से एक: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| packageName | string | | — | `connect` के लिए पैकेज नाम। न दिए जाने पर पहला उपलब्ध WebView स्वचालित रूप से कनेक्ट होता है |
+| selector | string | | — | `querySelector` / `click` के लिए CSS सिलेक्टर |
+| text | string | | — | `type` / `findByText` के लिए टेक्स्ट |
+| script | string | | — | `evaluate` के लिए JavaScript कोड |
+| url | string | | — | `navigate` के लिए URL |
+| lines | number | | 100 | `getConsoleLog` के लिए हाल की लॉग लाइनों की संख्या |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Commands
+## कमांड
 
-| Command | Description |
+| कमांड | विवरण |
 |---------|-------------|
-| `list` | List all available WebViews for debugging |
-| `connect` | Connect to a specific WebView (by package name) |
-| `disconnect` | Disconnect from current WebView |
-| `querySelector` | Find element by CSS selector |
-| `click` | Click element by CSS selector |
-| `type` | Type text into focused element |
-| `evaluate` | Execute JavaScript and return result |
-| `getText` | Get all text content from the page |
-| `findByText` | Find elements containing specific text |
-| `screenshot` | Take screenshot of WebView content |
-| `getSource` | Get full HTML source of the page |
-| `navigate` | Navigate to a URL |
-| `getConsoleLog` | Get captured console log entries |
-| `clearConsoleLog` | Clear the console log buffer |
+| `list` | डिबगिंग के लिए सभी उपलब्ध WebView सूचीबद्ध करें |
+| `connect` | किसी विशिष्ट WebView से कनेक्ट करें (पैकेज नाम द्वारा) |
+| `disconnect` | वर्तमान WebView से डिस्कनेक्ट करें |
+| `querySelector` | CSS सिलेक्टर द्वारा एलिमेंट ढूँढें |
+| `click` | CSS सिलेक्टर द्वारा एलिमेंट पर क्लिक करें |
+| `type` | फ़ोकस्ड एलिमेंट में टेक्स्ट टाइप करें |
+| `evaluate` | JavaScript निष्पादित करें और परिणाम लौटाएँ |
+| `getText` | पेज से सभी टेक्स्ट कंटेंट प्राप्त करें |
+| `findByText` | विशिष्ट टेक्स्ट वाले एलिमेंट ढूँढें |
+| `screenshot` | WebView कंटेंट का स्क्रीनशॉट लें |
+| `getSource` | पेज का पूर्ण HTML सोर्स प्राप्त करें |
+| `navigate` | किसी URL पर नेविगेट करें |
+| `getConsoleLog` | कैप्चर किए गए कंसोल लॉग प्रविष्टियाँ प्राप्त करें |
+| `clearConsoleLog` | कंसोल लॉग बफ़र साफ़ करें |
 
-## Examples
+## उदाहरण
 
 ```json
 { "command": "list" }

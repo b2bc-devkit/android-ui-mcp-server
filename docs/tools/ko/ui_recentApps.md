@@ -1,19 +1,18 @@
-<!-- TODO: translate to 한국어 -->
 # ui_recentApps
 
-Open the Recent Apps (app switcher) screen.
+최근 앱(앱 전환기) 화면을 엽니다.
 
-## Description
+## 설명
 
-Sends a `KEYCODE_APP_SWITCH` event to open the recent apps / multitasking view, equivalent to pressing the Recents button.
+`KEYCODE_APP_SWITCH` 이벤트를 전송하여 최근 앱 / 멀티태스킹 보기를 엽니다. 최근 앱 버튼을 누르는 것과 동일합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

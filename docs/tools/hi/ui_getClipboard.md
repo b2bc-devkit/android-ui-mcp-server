@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+Android क्लिपबोर्ड का वर्तमान कंटेंट पढ़ें।
 
-## Description
+## विवरण
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+डिवाइस क्लिपबोर्ड में संग्रहीत वर्तमान टेक्स्ट लौटाता है। बैकग्राउंड संदर्भ से क्लिपबोर्ड तक पहुँचने के लिए हेल्पर APK या ADB शेल मैकेनिज़्म का उपयोग करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

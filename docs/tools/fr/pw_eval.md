@@ -1,27 +1,26 @@
-<!-- TODO: translate to Français -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+Évaluer une expression JavaScript dans le contexte du WebView connecté.
 
 ## Description
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+Exécute du JavaScript dans le WebView via le moteur d'automatisation Playwright injecté. Les valeurs à expression unique sont transmises telles quelles. Le code multi-instructions ou le code contenant des déclarations de variables (`var`/`let`/`const`) ou des instructions `return` est automatiquement enveloppé dans une IIFE (`(function(){...})()`), sauf si l'expression commence déjà par une.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| expression | string | ✓ | — | Expression JavaScript à évaluer |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez pour les scripts qui produisent des résultats lentement |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- La valeur de retour est sérialisée en JSON
+- Utilisez `pw_injectScript` pour des scripts plus complexes nécessitant `await` au niveau supérieur
+- L'enveloppement automatique en IIFE gère la plupart des cas multi-instructions automatiquement
 
-## Examples
+## Exemples
 
 ```json
 { "expression": "document.title" }

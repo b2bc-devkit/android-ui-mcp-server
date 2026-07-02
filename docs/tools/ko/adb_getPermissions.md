@@ -1,22 +1,21 @@
-<!-- TODO: translate to 한국어 -->
 # adb_getPermissions
 
-List all permissions declared and requested by a package, including grant status.
+패키지가 선언하고 요청한 모든 권한과 부여 상태를 나열합니다.
 
-## Description
+## 설명
 
-Returns all permissions declared in the app's `AndroidManifest.xml`, whether each is granted or denied, and the permission type (`dangerous`, `normal`, `signature`, or `unknown`).
+앱의 `AndroidManifest.xml`에 선언된 모든 권한, 각 권한의 부여 또는 거부 여부, 권한 타입(`dangerous`, `normal`, `signature` 또는 `unknown`)을 반환합니다.
 
-Useful for debugging permission-related issues without reading logcat noise.
+logcat 노이즈를 읽지 않고 권한 관련 문제를 디버깅하는 데 유용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| packageName | string | ✓ | 패키지 이름, 예: `com.example.app` |
+| serial | string | | 기기 시리얼 번호 (선택적, 생략 시 첫 번째 기기 사용) |
 
-## Examples
+## 예제
 
 ```json
 { "packageName": "com.example.app" }

@@ -1,26 +1,25 @@
-<!-- TODO: translate to Polish -->
 # pw_injectScript
 
-Inject and execute JavaScript in the connected WebView via Chrome DevTools Protocol.
+Wstrzyknij i wykonaj JavaScript w połączonym WebView przez Chrome DevTools Protocol.
 
-## Description
+## Opis
 
-Executes arbitrary JavaScript code in the WebView page context using CDP's `Runtime.evaluate`. Supports `await` for async operations. Unlike `pw_eval`, the script is executed directly without IIFE wrapping, giving full control over execution context.
+Wykonuje dowolny kod JavaScript w kontekście strony WebView używając `Runtime.evaluate` CDP. Obsługuje `await` dla operacji asynchronicznych. W przeciwieństwie do `pw_eval`, skrypt jest wykonywany bezpośrednio bez opakowywania w IIFE, dając pełną kontrolę nad kontekstem wykonania.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | JavaScript code to execute. May use `await` |
-| packageName | string | | — | Optional package name for explicit WebView selection when multiple WebViews are present |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| script | string | ✓ | — | Kod JavaScript do wykonania. Może używać `await` |
+| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView, gdy obecnych jest wiele WebView |
 
-## Notes
+## Uwagi
 
-- Script runs in the WebView's page context with access to `window`, `document`, etc.
-- Supports `await` at the top level (CDP handles async evaluation)
-- Return value is serialized and returned as the result
+- Skrypt działa w kontekście strony WebView z dostępem do `window`, `document`, itp.
+- Obsługuje `await` na najwyższym poziomie (CDP obsługuje ewaluację asynchroniczną)
+- Wartość zwracana jest serializowana i zwracana jako wynik
 
-## Examples
+## Przykłady
 
 ```json
 { "script": "document.querySelector('#counter').textContent" }

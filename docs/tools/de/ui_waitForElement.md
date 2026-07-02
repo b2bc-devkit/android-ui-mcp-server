@@ -1,28 +1,27 @@
-<!-- TODO: translate to Deutsch -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+Warten, bis ein UI-Element auf dem Bildschirm erscheint.
 
-## Description
+## Beschreibung
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+Fragt ab, bis das angegebene Element sichtbar wird oder das Timeout erreicht ist. Funktioniert sowohl im nativen UIAutomator-Modus als auch im WebView-DOM-Modus. Nützlich, um nach Navigation, Inhaltsladen oder asynchronen Zustandsänderungen zu warten.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | Nativ: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:` oder Klartext. CSS-Selektor, wenn `webview: true` |
+| timeoutMs | number | | 10000 | Maximale Wartezeit in Millisekunden |
+| webview | boolean | | false | Wenn `true`, auf einen CSS-Selektor im verbundenen WebView-DOM warten |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Notes
+## Hinweise
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- Im WebView-Modus muss zunächst `ui_webview connect` aufgerufen werden
+- Gibt bei Erfolg Elementinformationen (Begrenzungen, Attribute) zurück
+- Gibt einen Fehler zurück, wenn das Timeout erreicht wird, ohne das Element zu finden
 
-## Examples
+## Beispiele
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

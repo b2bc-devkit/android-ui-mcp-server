@@ -1,30 +1,29 @@
-<!-- TODO: translate to Português -->
 # adb_reversePort
 
-Manage ADB reverse port forwarding from the device to the host machine.
+Gerenciar encaminhamento reverso de portas ADB do dispositivo para a máquina host.
 
-## Description
+## Descrição
 
-Reverse-forward a port on the Android device to a port on the host machine. This lets apps running on the device connect to services running on the development machine (e.g., a local API server).
+Encaminha reversamente uma porta no dispositivo Android para uma porta na máquina host. Isso permite que aplicativos em execução no dispositivo se conectem a serviços em execução na máquina de desenvolvimento (ex.: um servidor de API local).
 
-### Actions
+### Ações
 
-| Action | Description |
+| Ação | Descrição |
 |--------|-------------|
-| `add` | Forward `device tcp:<remotePort>` → `host tcp:<localPort>` |
-| `remove` | Remove a reverse forwarding rule |
-| `list` | List all active reverse forwards |
+| `add` | Encaminhar `device tcp:<remotePort>` → `host tcp:<localPort>` |
+| `remove` | Remover uma regra de encaminhamento reverso |
+| `list` | Listar todos os encaminhamentos reversos ativos |
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Description |
+| Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| remotePort | number | (add/remove) | Device-side TCP port |
-| localPort | number | (add) | Host-side TCP port to forward to |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`, `remove`, ou `list` |
+| remotePort | number | (add/remove) | Porta TCP do lado do dispositivo |
+| localPort | number | (add) | Porta TCP do lado do host para encaminhar |
+| serial | string | | Serial do dispositivo opcional |
 
-## Examples
+## Exemplos
 
 ```json
 { "action": "add", "remotePort": 3000, "localPort": 3000 }

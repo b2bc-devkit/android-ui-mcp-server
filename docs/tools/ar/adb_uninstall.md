@@ -1,21 +1,20 @@
-<!-- TODO: translate to العربية -->
 # adb_uninstall
 
-Uninstall an application from the connected Android device.
+إلغاء تثبيت تطبيق من جهاز Android المتصل.
 
-## Description
+## الوصف
 
-Removes the specified app from the device using `adb uninstall`. Optionally keeps the app's data and cache directories after uninstallation.
+يزيل التطبيق المحدد من الجهاز باستخدام `adb uninstall`. يحافظ اختياريًا على أدلة بيانات التطبيق وذاكرة التخزين المؤقت بعد إلغاء التثبيت.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app to uninstall, e.g. `com.example.app` |
-| keepData | boolean | | false | Keep the app data and cache directories after uninstall |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | اسم حزمة التطبيق المراد إلغاء تثبيته، مثل `com.example.app` |
+| keepData | boolean | | false | الاحتفاظ بأدلة بيانات التطبيق وذاكرة التخزين المؤقت بعد إلغاء التثبيت |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 { "packageName": "com.example.app" }

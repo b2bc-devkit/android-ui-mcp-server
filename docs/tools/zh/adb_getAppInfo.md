@@ -1,20 +1,19 @@
-<!-- TODO: translate to 中文 -->
 # adb_getAppInfo
 
-Get detailed information about an installed Android app.
+获取已安装 Android 应用的详细信息。
 
-## Description
+## 描述
 
-Returns version name, version code, install path, data directory, split APKs, and declared permissions. Uses `adb shell dumpsys package` and `adb shell pm path` under the hood.
+返回版本名、版本号、安装路径、数据目录、拆分 APK 和声明的权限。底层使用 `adb shell dumpsys package` 和 `adb shell pm path`。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | App package name, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | 应用包名，例如 `com.example.myapp` |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "packageName": "com.example.myapp" }

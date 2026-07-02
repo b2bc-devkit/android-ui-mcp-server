@@ -1,20 +1,19 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Android क्लिपबोर्ड कंटेंट को दिए गए टेक्स्ट मान पर सेट करें।
 
-## Description
+## विवरण
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+दिए गए टेक्स्ट को डिवाइस क्लिपबोर्ड पर लिखता है। इस टेक्स्ट को उपयोगकर्ता या ऑटोमेशन द्वारा Ctrl+V / `ui_pressKey paste` का उपयोग करके पेस्ट किया जा सकता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| text | string | ✓ | क्लिपबोर्ड पर लिखने के लिए टेक्स्ट |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "text": "Hello from clipboard!" }

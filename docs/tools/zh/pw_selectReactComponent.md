@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+使用 react= 选择器在 WebView 中选择 React 组件。
 
-## Description
+## 描述
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+使用 Playwright `react=` 选择器语法在已连接的 WebView 中查找并选择 React 组件。返回有关组件实例、其 props 和 DOM 节点的信息。在与 React 特定元素交互之前，此工具作为第一步很有用。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| query | string | ✓ | — | 格式为 `react=ComponentName[prop=value]` 的 React 选择器查询 |
+| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒） |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- 组件名称区分大小写
+- Prop 过滤器（`[prop=value]`）是可选的
+- 先使用 `pw_getReactTree` 发现组件名称
 
-## Examples
+## 示例
 
 ```json
 { "query": "react=Button" }

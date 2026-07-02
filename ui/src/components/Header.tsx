@@ -1,0 +1,163 @@
+/**
+ * Header component for the admin UI.
+ *
+ * Renders the top meta card containing the app title/logo, the ADB version
+ * widget with optional server controls (stop/restart), the language and theme
+ * selectors, and the pin/unpin toggle for the header.
+ */
+import type React from 'react';
+import { Button, Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
+import { PushpinFilled, PushpinOutlined } from '@ant-design/icons';
+
+import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
+import type { LocaleOption } from '../i18n/index.js';
+
+/**
+ * Props for the {@link Header} component.
+ */
+export interface HeaderProps {
+  /** Translation function for the active locale. */
+  t: (key: string) => string;
+  /** Currently active locale code. */
+  activeLocale: string;
+  /** Sets the active locale. */
+  setActiveLocale: (locale: string) => void;
+  /** Current theme mode. */
+  themeMode: ThemeMode;
+  /** Sets the theme mode. */
+  setThemeMode: (mode: ThemeMode) => void;
+  /** Whether the top meta card is pinned. */
+  isTopMetaPinned: boolean;
+  /** Setter for the top meta pin state. */
+  setIsTopMetaPinned: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Whether the top meta card is sticky. */
+  isTopMetaSticky: boolean;
+  /** Locale options for the language selector. */
+  localeOptions: readonly LocaleOption[];
+  /** ADB runtime info (installed status, version, message). */
+  adbRuntime: AdbRuntime | null;
+  /** Title (tooltip) text for the ADB version widget. */
+  adbWidgetTitle: string;
+  /** Visible text for the ADB version widget. */
+  adbWidgetText: string;
+  /** Whether to show the ADB server stop/restart controls. */
+  showServerControls: boolean;
+  /** Callback invoked when the user clicks "stop server". */
+  onStopServer: () => void;
+  /** Callback invoked when the user clicks "restart server". */
+  onRestartServer: () => void;
+  /** App logo image URL. */
+  appLogo: string;
+}
+
+/**
+ * Renders the header section of the admin UI.
+ *
+ * @param props - The {@link HeaderProps} for the component.
+ * @returns The header JSX element.
+ */
+export function Header({
+  t,
+  activeLocale,
+  setActiveLocale,
+  themeMode,
+  setThemeMode,
+  isTopMetaPinned,
+  setIsTopMetaPinned,
+  isTopMetaSticky,
+  localeOptions,
+  adbRuntime,
+  adbWidgetTitle,
+  adbWidgetText,
+  showServerControls,
+  onStopServer,
+  onRestartServer,
+  appLogo
+}: HeaderProps): React.ReactElement {
+  const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
+
+  return (
+    <Card
+      className={`section-card top-meta-card ${isTopMetaPinned ? 'is-pinned' : ''} ${isTopMetaSticky ? 'is-sticky' : ''}`.trim()}
+      variant="borderless"
+    >
+      <Row justify="center" align="middle" gutter={[16, 12]}>
+        <Col span={24}>
+          <div className="header-title-block">
+            <Space className="header-title-wrap" align="center" size={10}>
+              <img className="header-logo" src={appLogo} alt={t('appLogoAlt')} />
+              <Typography.Title level={2} className="title header-title-centered">
+                {t('title')}
+              </Typography.Title>
+            </Space>
+          </div>
+        </Col>
+        <Col span={24}>
+          <div className="header-controls-row">
+          <Space wrap size={20}>
+            <Space size={10} className="top-control top-control-adb">
+              <span
+                className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
+                title={adbWidgetTitle}
+              >
+                {adbWidgetText}
+              </span>
+              {showServerControls && (
+                <>
+                  <Divider type="vertical" className="header-separator" />
+                  <Space className="header-server-controls" size={8}>
+                    <Button className="adb-server-btn adb-stop-btn" danger onClick={onStopServer}>{t('stopServer')}</Button>
+                    <Button className="adb-server-btn adb-restart-btn" type="primary" onClick={onRestartServer}>{t('restartServer')}</Button>
+                  </Space>
+                </>
+              )}
+            </Space>
+
+            <Divider type="vertical" className="header-separator" />
+
+            <Space size={10} className="top-control top-control-language">
+              <Typography.Text type="secondary">{t('language')}</Typography.Text>
+              <Select
+                value={activeLocale}
+                onChange={setActiveLocale}
+                options={[...localeOptions]}
+                style={{ minWidth: 170 }}
+                showSearch
+                optionFilterProp="label"
+              />
+            </Space>
+
+            <Divider type="vertical" className="header-separator" />
+
+            <Space size={10} className="top-control top-control-theme">
+              <Typography.Text type="secondary">{t('theme')}</Typography.Text>
+              <Select
+                value={themeMode}
+                onChange={(value) => setThemeMode(value as ThemeMode)}
+                options={[
+                  { value: 'light', label: t('light') },
+                  { value: 'dark', label: t('dark') }
+                ]}
+                style={{ minWidth: 120 }}
+              />
+            </Space>
+
+            <Divider type="vertical" className="header-separator" />
+
+            <Button
+              className={`pin-toggle-btn ${isTopMetaPinned ? 'is-pinned' : ''}`}
+              type="default"
+              icon={isTopMetaPinned ? <PushpinFilled /> : <PushpinOutlined />}
+              onClick={() => setIsTopMetaPinned((prev) => !prev)}
+              aria-label={topMetaPinLabel}
+              title={topMetaPinLabel}
+            >
+              {topMetaPinLabel}
+            </Button>
+          </Space>
+          </div>
+        </Col>
+      </Row>
+    </Card>
+  );
+}

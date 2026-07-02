@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_click
 
-Click on an element in a WebView using a Playwright-style selector.
+Playwright-शैली सेलेक्टर का उपयोग करके WebView में किसी एलिमेंट पर क्लिक करें।
 
-## Description
+## विवरण
 
-Locates the element via the injected Playwright automation engine, then clicks it. Supports all Playwright selector types including CSS, XPath, text, and role selectors.
+इंजेक्ट किए गए Playwright ऑटोमेशन इंजन के माध्यम से एलिमेंट का पता लगाता है, फिर उस पर क्लिक करता है। CSS, XPath, text, और role सेलेक्टर सहित सभी Playwright सेलेक्टर प्रकारों का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
+| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। WebView या पेज के धीरे प्रतिक्रिया देने पर बढ़ाएँ |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Notes
+## टिप्पणियाँ
 
-- Requires an active WebView connection (use `ui_webview connect` or any `pw_*` tool first)
-- Use `timeout` to control how long Playwright waits for the element to be clickable
-- Use `timeoutMs` to control how long to wait for the injected script to respond
+- सक्रिय WebView कनेक्शन आवश्यक है (पहले `ui_webview connect` या कोई भी `pw_*` टूल उपयोग करें)
+| Playwright के एलिमेंट क्लिक करने योग्य होने तक प्रतीक्षा को नियंत्रित करने के लिए `timeout` का उपयोग करें
+- इंजेक्ट किए गए स्क्रिप्ट की प्रतिक्रिया की प्रतीक्षा को नियंत्रित करने के लिए `timeoutMs` का उपयोग करें
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "#submit-button" }

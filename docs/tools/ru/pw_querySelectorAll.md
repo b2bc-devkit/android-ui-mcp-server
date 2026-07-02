@@ -1,21 +1,20 @@
-<!-- TODO: translate to Русский -->
 # pw_querySelectorAll
 
-Find all DOM elements matching a Playwright-style selector in the WebView.
+Найти все DOM-элементы, соответствующие Playwright-подобному селектору в WebView.
 
-## Description
+## Описание
 
-Uses the injected Playwright automation engine to locate all elements that match the selector. Returns a list of elements with their properties, attributes, and bounding boxes.
+Использует внедрённый движок автоматизации Playwright для поиска всех элементов, соответствующих селектору. Возвращает список элементов с их свойствами, атрибутами и ограничивающими прямоугольниками.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-подобный селектор (CSS, XPath, `text=`, `role=` и т.д.) |
+| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах |
+| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "li.item" }

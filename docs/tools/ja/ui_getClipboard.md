@@ -1,19 +1,18 @@
-<!-- TODO: translate to 日本語 -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+Androidクリップボードの現在のコンテンツを読み取ります。
 
-## Description
+## 説明
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+デバイスクリップボードに保存されている現在のテキストを返します。バックグラウンドコンテキストからクリップボードにアクセスするために、ヘルパーAPKまたはADBシェルメカニズムを使用します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {}

@@ -1,33 +1,32 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+सिलेक्टर द्वारा इनपुट फ़ील्ड से टेक्स्ट साफ़ करें (नेटिव UI या WebView DOM)।
 
-## Description
+## विवरण
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+**नेटिव मोड** में: सिलेक्टर द्वारा फ़ील्ड को ढूँढता है, उस पर क्लिक करता है, सभी टेक्स्ट को चुनता है, और उसे डिलीट करता है। यदि सिलेक्टर मैच नहीं करता है, तो वर्तमान में फ़ोकस्ड `EditText` को फ़ॉलबैक के रूप में ढूँढने का प्रयास करता है।
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+**WebView मोड** में (`webview: true`): CSS सिलेक्टर का उपयोग करके कनेक्टेड WebView DOM में टेक्स्ट साफ़ करता है।
 
-### Selector Formats (Native Mode)
+### सिलेक्टर फ़ॉर्मेट (नेटिव मोड)
 
-| Format | Example |
+| फ़ॉर्मेट | उदाहरण |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
-| Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| सादा टेक्स्ट (वर्तमान फ़ील्ड मान) | `Hello World` |
+| रिसोर्स ID | `@id:com.example:id/emailInput` |
+| क्लास नाम | `@class:android.widget.EditText` |
+| कंटेंट डिस्क्रिप्शन | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | सिलेक्टर (ऊपर दिए गए फ़ॉर्मेट देखें)। WebView मोड के लिए CSS सिलेक्टर का उपयोग करें। |
+| webview | boolean | | यदि `true`, तो CSS सिलेक्टर का उपयोग करके कनेक्टेड WebView DOM में टेक्स्ट साफ़ करें |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

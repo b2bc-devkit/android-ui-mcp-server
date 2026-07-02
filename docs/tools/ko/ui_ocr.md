@@ -1,33 +1,32 @@
-<!-- TODO: translate to 한국어 -->
 # ui_ocr
 
-Extract text from the screen using OCR (Optical Character Recognition).
+OCR(광학 문자 인식)을 사용하여 화면에서 텍스트를 추출합니다.
 
-## Description
+## 설명
 
-Captures a screenshot and runs OCR to extract visible text from the screen or a specific region. Returns text along with bounding box coordinates for each detected text block.
+스크린샷을 캡처하고 OCR을 실행하여 화면 또는 특정 영역에서 표시되는 텍스트를 추출합니다. 감지된 각 텍스트 블록에 대해 텍스트와 바운딩 박스 좌표를 반환합니다.
 
-Useful for reading text rendered in images, custom fonts, or dynamically drawn views where UIAutomator accessibility tree has no text attributes.
+이미지, 커스텀 폰트 또는 동적으로 그려진 뷰로 렌더링된 텍스트를 읽는 데 유용합니다. 이러한 경우 UIAutomator 접근성 트리에는 텍스트 속성이 없습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+| region | object | | OCR 전 특정 화면 영역으로 크롭 |
+| region.x | number | | 왼쪽 가장자리 (픽셀) |
+| region.y | number | | 상단 가장자리 (픽셀) |
+| region.width | number | | 너비 (픽셀) |
+| region.height | number | | 높이 (픽셀) |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
-Full screen OCR:
+전체 화면 OCR:
 ```json
 {}
 ```
 
-Region OCR:
+영역 OCR:
 ```json
 {
   "region": { "x": 0, "y": 200, "width": 1080, "height": 300 }

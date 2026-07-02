@@ -1,23 +1,22 @@
-<!-- TODO: translate to Polish -->
 # adb_run_as_shell
 
-Execute a shell command on the device using Android `run-as` (application UID context).
+Wykonaj polecenie powłoki na urządzeniu używając Android `run-as` (kontekst UID aplikacji).
 
-## Description
+## Opis
 
-Runs a shell command as if it were executed by the app itself, in its own UID context. This is useful for reading app-private files, accessing the app's internal storage, or running app-bundled binaries.
+Uruchamia polecenie powłoki tak, jakby zostało wykonane przez samą aplikację, w jej własnym kontekście UID. Jest to przydatne do odczytu plików prywatnych aplikacji, dostępu do wewnętrznej pamięci aplikacji lub uruchamiania programów dołączonych do aplikacji.
 
-> **Note**: `run-as` only works for debuggable apps. Release builds or system apps may reject it.
+> **Uwaga**: `run-as` działa tylko dla aplikacji debugowalnych. Wersje release lub aplikacje systemowe mogą to odrzucić.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| packageName | string | ✓ | Android package name to run as, e.g. `com.example.myapp` |
-| command | string | ✓ | Shell command to execute under run-as context |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| packageName | string | ✓ | Nazwa pakietu Android, w którego kontekście uruchomić, np. `com.example.myapp` |
+| command | string | ✓ | Polecenie powłoki do wykonania w kontekście run-as |
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Examples
+## Przykłady
 
 ```json
 {

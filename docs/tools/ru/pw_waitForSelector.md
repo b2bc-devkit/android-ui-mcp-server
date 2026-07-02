@@ -1,28 +1,27 @@
-<!-- TODO: translate to Русский -->
 # pw_waitForSelector
 
-Wait for an element matching a Playwright-style selector to appear in the WebView.
+Дождаться появления элемента, соответствующего Playwright-подобному селектору, в WebView.
 
-## Description
+## Описание
 
-Uses the injected Playwright automation engine to poll until the specified element is in the desired state (`attached` or `visible`). Throws if the timeout is reached.
+Использует внедрённый движок автоматизации Playwright для опроса, пока указанный элемент не окажется в желаемом состоянии (`attached` или `visible`). Выбрасывает исключение при превышении таймаута.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-подобный селектор |
+| timeout | number | | по умолч. браузера | Таймаут операции Playwright в миллисекундах |
+| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах. Увеличьте, если WebView или страница медленно отвечает |
+| state | string | | — | `attached` или `visible`. По умолчанию используется значение Playwright (`visible`) |
+| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
 
-## Notes
+## Примечания
 
-- `attached` — element exists in DOM (may be hidden)
-- `visible` — element is visible in the viewport
+- `attached` — элемент существует в DOM (может быть скрыт)
+- `visible` — элемент виден в области просмотра
 
-## Examples
+## Примеры
 
 ```json
 { "selector": ".spinner", "state": "attached", "timeout": 5000 }

@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # pw_waitForSelector
 
-Wait for an element matching a Playwright-style selector to appear in the WebView.
+Playwrightスタイルのセレクタに一致する要素がWebViewに表示されるまで待機します。
 
-## Description
+## 説明
 
-Uses the injected Playwright automation engine to poll until the specified element is in the desired state (`attached` or `visible`). Throws if the timeout is reached.
+注入されたPlaywright自動化エンジンを使用して、指定された要素が目的の状態（`attached` または `visible`）になるまでポーリングします。タイムアウトに達した場合はエラーをスローします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwrightスタイルのセレクタ |
+| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
+| state | string | | — | `attached` または `visible`。デフォルトはPlaywrightのデフォルト（`visible`） |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- `attached` — element exists in DOM (may be hidden)
-- `visible` — element is visible in the viewport
+- `attached` — 要素がDOMに存在（非表示の可能性あり）
+- `visible` — 要素がビューポートに表示されている
 
-## Examples
+## 例
 
 ```json
 { "selector": ".spinner", "state": "attached", "timeout": 5000 }

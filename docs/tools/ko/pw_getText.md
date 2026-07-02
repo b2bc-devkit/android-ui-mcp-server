@@ -1,21 +1,20 @@
-<!-- TODO: translate to 한국어 -->
 # pw_getText
 
-Get the text content of an element in the WebView.
+WebView 내 요소의 텍스트 콘텐츠를 가져옵니다.
 
-## Description
+## 설명
 
-Locates the element via the injected Playwright automation engine and returns its full text content (`element.textContent`), trimmed of leading/trailing whitespace.
+주입된 Playwright 자동화 엔진을 통해 요소를 찾고 전체 텍스트 콘텐츠(`element.textContent`)를 반환하며, 앞뒤 공백을 제거합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright 스타일 셀렉터 |
+| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
+| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
 
-## Examples
+## 예제
 
 ```json
 { "selector": "h1" }

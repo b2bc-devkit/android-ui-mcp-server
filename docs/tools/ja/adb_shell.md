@@ -1,31 +1,30 @@
-<!-- TODO: translate to 日本語 -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+接続されたAndroidデバイス上でシェルコマンドを実行します。
 
-## Description
+## 説明
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+`adb shell` 経由で任意のシェルコマンドを実行し、その出力を返します。デバイス状態の照会、パッケージの管理、ファイルシステムの調査などに使用できます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | 実行するシェルコマンド |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Common Commands
+## 主なコマンド
 
-| Command | Description |
+| コマンド | 説明 |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | インストール済みのすべてのパッケージを一覧表示 |
+| `pm list packages -3` | サードパーティパッケージのみ一覧表示 |
+| `dumpsys battery` | バッテリー状態 |
+| `getprop ro.build.version.release` | Androidバージョン |
+| `settings get global airplane_mode_on` | グローバル設定を取得 |
+| `input keyevent 26` | 電源ボタンを押下 |
 
-## Examples
+## 例
 
 ```json
 { "command": "pm list packages -3" }

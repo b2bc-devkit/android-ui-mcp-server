@@ -1,31 +1,30 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_logcat
 
-View raw logs from the connected Android device.
+कनेक्टेड Android डिवाइस से रॉ लॉग देखें।
 
-## Description
+## विवरण
 
-Retrieves recent logcat output, optionally filtered by log level, package name, or a logcat filter spec. When `packageName` is provided and `strict` is `true`, only logs from that app's PID are returned.
+हाल का logcat आउटपुट पुनर्प्राप्त करता है, वैकल्पिक रूप से लॉग स्तर, पैकेज नाम, या logcat फ़िल्टर स्पेक द्वारा फ़िल्टर किया गया। जब `packageName` दिया जाता है और `strict` `true` होता है, तो केवल उस ऐप के PID के लॉग लौटाए जाते हैं।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+| lines | number | | 100 | पुनर्प्राप्त करने के लिए हाल की लॉग लाइनों की संख्या |
+| filter | string | | — | logcat फ़िल्टर स्पेक, जैसे केवल त्रुटियों के लिए `*:E`, विशिष्ट टैग के लिए `MyTag:D *:S` |
+| packageName | string | | — | किसी विशिष्ट ऐप पैकेज के लिए लॉग फ़िल्टर करें |
+| strict | boolean | | false | जब `true` और `packageName` सेट हो, तो केवल ऐप के PID द्वारा फ़िल्टर करें |
+| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
 
-## Filter Examples
+## फ़िल्टर उदाहरण
 
-| Filter | Meaning |
+| फ़िल्टर | अर्थ |
 |--------|---------|
-| `*:E` | Only error-level and above from any tag |
-| `MyTag:D *:S` | Debug from `MyTag`, silence everything else |
-| `ActivityManager:I *:S` | Info from ActivityManager only |
+| `*:E` | किसी भी टैग से केवल त्रुटि-स्तर और उससे ऊपर |
+| `MyTag:D *:S` | `MyTag` से डिबग, बाकी सब शांत |
+| `ActivityManager:I *:S` | केवल ActivityManager से जानकारी |
 
-## Examples
+## उदाहरण
 
 ```json
 { "lines": 200, "filter": "*:E" }

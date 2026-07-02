@@ -1,27 +1,26 @@
-<!-- TODO: translate to Français -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+Sélectionner un composant React dans le WebView avec un sélecteur react=.
 
 ## Description
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+Recherche et sélectionne un composant React dans le WebView connecté en utilisant la syntaxe de sélecteur `react=` de Playwright. Renvoie des informations sur l'instance du composant, ses props et son nœud DOM. Utile comme première étape avant d'interagir avec des éléments spécifiques à React.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| query | string | ✓ | — | Requête de sélecteur React au format `react=ComponentName[prop=value]` |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- Les noms de composants sont sensibles à la casse
+- Les filtres de props (`[prop=value]`) sont optionnels
+- Utilisez `pw_getReactTree` d'abord pour découvrir les noms de composants
 
-## Examples
+## Exemples
 
 ```json
 { "query": "react=Button" }

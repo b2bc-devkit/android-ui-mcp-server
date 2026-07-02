@@ -1,37 +1,37 @@
 # adb_app_logs
 
-Umfassende, kategorisierte Logs einer Android-Anwendung abrufen.
+Umfassende, kategorisierte Protokolle aus einer Android-Anwendung abrufen.
 
 ## Beschreibung
 
-Ruft Logs aus mehreren Quellen ab und kategorisiert sie: Java/Kotlin-Anwendungslogs, WebView/React Native/Capacitor JavaScript-Konsolenlogs, native C/C++ NDK-Logs, Systemlogs (ActivityManager, PackageManager) und Absturzlogs (FATAL EXCEPTIONS, ANR, native Abstürze).
+Ruft Protokolle aus mehreren Quellen ab und ordnet sie in Kategorien ein: Java/Kotlin-Anwendungsprotokolle, WebView/React Native/Capacitor JavaScript-Konsolenprotokolle, native C/C++ NDK-Protokolle, Systemprotokolle (ActivityManager, PackageManager) und Absturzprotokolle (FATAL EXCEPTIONS, ANR, native Abstürze).
 
-Unterstützt inkrementelles Polling (`incrementalMode`), sodass nur Logs seit dem letzten Aufruf zurückgegeben werden – nützlich für kontinuierliche Überwachung ohne Duplikate.
+Unterstützt inkrementelles Abfragen (`incrementalMode`), sodass Sie nur Protokolle seit dem letzten Aufruf erhalten — nützlich für die kontinuierliche Überwachung ohne doppelte Einträge.
 
-Die Log-Filterung nutzt `adb logcat` mit PID-basierter Filterung, abgeleitet aus dem Paketnamen, um sicherzustellen, dass nur Logs der Zielanwendung zurückgegeben werden.
+Die Protokollfilterung verwendet `adb logcat` mit PID-basierter Filterung, die aus dem Paketnamen abgeleitet wird, sodass nur Protokolle der Ziel-App zurückgegeben werden.
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standard | Beschreibung |
-|-----------|-----|-------------|----------|-------------- |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
+|-----------|------|----------|---------|-------------|
 | packageName | string | ✓ | — | Paketname der Anwendung, z. B. `com.example.myapp` |
-| lines | number | | 200 | Max. Logzeilen pro Kategorie |
-| logLevel | string | | `DEBUG` | Mindestlevel: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Java/Kotlin-Anwendungslogs einschließen |
-| includeWebViewLogs | boolean | | true | WebView/React Native JS-Konsolenlogs einschließen |
-| includeNativeLogs | boolean | | true | Native C/C++ NDK-Logs einschließen |
-| includeSystemLogs | boolean | | true | Systemlogs der App einschließen |
-| includeCrashLogs | boolean | | true | Absturzlogs und Stack Traces einschließen |
-| since | string | | — | Nur Logs seit diesem Zeitstempel zurückgeben (z. B. `"MM-DD HH:MM:SS.mmm"` oder relativ wie `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Nur Logs seit dem letzten Toolaufruf für dieses Paket zurückgeben |
+| lines | number | | 200 | Maximale Protokollzeilen pro Kategorie |
+| logLevel | string | | `DEBUG` | Mindeststufe: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
+| includeAppLogs | boolean | | true | Java/Kotlin-Anwendungsprotokolle einbeziehen |
+| includeWebViewLogs | boolean | | true | WebView/React Native JS-Konsolenprotokolle einbeziehen |
+| includeNativeLogs | boolean | | true | Native C/C++ NDK-Protokolle einbeziehen |
+| includeSystemLogs | boolean | | true | Systemprotokolle in Bezug auf die App einbeziehen |
+| includeCrashLogs | boolean | | true | Absturzprotokolle und Stack-Traces einbeziehen |
+| since | string | | — | Nur Protokolle seit diesem Zeitstempel zurückgeben (z. B. `"MM-DD HH:MM:SS.mmm"` oder relativ wie `"1h"`, `"30m"`, `"5s"`) |
+| incrementalMode | boolean | | false | Nur Protokolle seit dem letzten Aufruf dieses Tools für dieses Paket zurückgeben |
 | clearBuffer | boolean | | false | Logcat-Puffer vor dem Lesen leeren |
-| serial | string | | — | Geräteseriennummer bei mehreren verbundenen Geräten |
+| serial | string | | — | Seriennummer des Zielgeräts, wenn mehrere Geräte verbunden sind |
 
 ## Hinweise
 
-- WebView-Logs können Duplikate enthalten, wenn sowohl `includeWebViewLogs` als auch `includeAppLogs` aktiviert sind.
-- `incrementalMode` speichert den letzten Abfragezeitpunkt pro Paket im Speicher der MCP-Serversitzung.
-- `since` für einmalige historische Abfragen verwenden; `incrementalMode` für wiederholte Polling-Schleifen.
+- WebView-Protokolle können doppelte Einträge enthalten, wenn sowohl `includeWebViewLogs` als auch `includeAppLogs` aktiviert sind.
+- `incrementalMode` verfolgt den letzten Abfrage-Zeitstempel pro Paket im Speicher für die Lebensdauer der MCP-Server-Sitzung.
+- Verwenden Sie `since` für einmalige historische Abfragen; verwenden Sie `incrementalMode` für wiederholte Abfrage-Schleifen.
 
 ## Beispiele
 

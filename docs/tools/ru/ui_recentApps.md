@@ -1,19 +1,18 @@
-<!-- TODO: translate to Русский -->
 # ui_recentApps
 
-Open the Recent Apps (app switcher) screen.
+Открыть экран недавних приложений (переключатель приложений).
 
-## Description
+## Описание
 
-Sends a `KEYCODE_APP_SWITCH` event to open the recent apps / multitasking view, equivalent to pressing the Recents button.
+Отправляет событие `KEYCODE_APP_SWITCH` для открытия просмотра недавних приложений / многозадачности, что эквивалентно нажатию кнопки недавних приложений.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

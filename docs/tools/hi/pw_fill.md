@@ -1,28 +1,27 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+Playwright-शैली सेलेक्टर का उपयोग करके इनपुट एलिमेंट को एक मान से भरें।
 
-## Description
+## विवरण
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+कनेक्टेड WebView में इंजेक्ट किए गए Playwright ऑटोमेशन इंजन के माध्यम से इनपुट/textarea एलिमेंट का पता लगाता है, उसे साफ़ करता है, और निर्दिष्ट मान टाइप करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | इनपुट एलिमेंट को टारगेट करने वाला Playwright-शैली सेलेक्टर |
+| value | string | ✓ | — | इनपुट में भरने के लिए मान |
+| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। WebView या पेज के धीरे प्रतिक्रिया देने पर बढ़ाएँ |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Notes
+## टिप्पणियाँ
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- भरने से पहले मौजूदा मान साफ़ करता है
+- फॉर्म जमा करने के लिए भरने के बाद `Enter` के साथ `pw_press` का उपयोग करें
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

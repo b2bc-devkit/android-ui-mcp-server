@@ -1,23 +1,22 @@
-<!-- TODO: translate to 日本語 -->
 # ui_screenshotRegion
 
-Capture a screenshot of a specific region of the screen.
+画面の特定の領域のスクリーンショットをキャプチャします。
 
-## Description
+## 説明
 
-Takes a screenshot of the full screen and crops it to the specified pixel region. Returns a base64-encoded PNG. Useful for capturing specific areas without needing a UI element selector.
+画面全体のスクリーンショットを撮影し、指定されたピクセル領域にクロップします。base64エンコードされたPNGを返します。UI要素セレクタを必要とせずに特定の領域をキャプチャするのに役立ちます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| x | number | ✓ | 領域の左端のピクセル座標 |
+| y | number | ✓ | 領域の上端のピクセル座標 |
+| width | number | ✓ | 領域の幅（ピクセル） |
+| height | number | ✓ | 領域の高さ（ピクセル） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "x": 0, "y": 0, "width": 540, "height": 200 }

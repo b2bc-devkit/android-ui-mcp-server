@@ -1,26 +1,25 @@
-<!-- TODO: translate to 한국어 -->
 # pw_waitForReactUpdate
 
-Wait for a React Fiber update to occur in the connected WebView.
+연결된 WebView에서 React Fiber 업데이트가 발생할 때까지 대기합니다.
 
-## Description
+## 설명
 
-Listens for React Fiber commit events via the injected automation engine. Resolves when a React state/props update cycle completes. Useful for synchronizing automation with async React state changes.
+주입된 자동화 엔진을 통해 React Fiber 커밋 이벤트를 수신합니다. React state/props 업데이트 사이클이 완료되면 완료됩니다. 비동기 React state 변경과 자동화를 동기화하는 데 유용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximum time in milliseconds to wait for a React Fiber update (Playwright-side) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Should be greater than `timeout` |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| timeout | number | | — | React Fiber 업데이트를 기다릴 최대 시간 (밀리초, Playwright 측) |
+| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초). `timeout`보다 커야 합니다 |
+| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
 
-## Notes
+## 참고
 
-- `timeoutMs` should always be larger than `timeout` to avoid CDP timeout before Playwright timeout
-- Useful after triggering actions that cause async React state changes (e.g., button clicks, API calls)
+- Playwright 타임아웃 전에 CDP 타임아웃이 발생하는 것을 방지하려면 `timeoutMs`가 항상 `timeout`보다 커야 합니다
+- 비동기 React state 변경을 유발하는 작업(예: 버튼 클릭, API 호출)을 트리거한 후에 유용합니다
 
-## Examples
+## 예제
 
 ```json
 { "timeout": 5000, "timeoutMs": 10000 }

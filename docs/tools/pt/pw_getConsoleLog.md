@@ -1,27 +1,26 @@
-<!-- TODO: translate to Português -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+Recuperar entradas de log de console capturadas do WebView conectado.
 
-## Description
+## Descrição
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+Retorna entradas de log de console que foram capturadas do WebView conectado desde a última conexão ou limpeza do buffer. As entradas incluem nível de log, mensagem, carimbo de data/hora e localização de origem quando disponível.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | Número máximo de entradas a retornar (mais recentes) |
+| level | string | | — | Filtrar por nível de log (`log`, `info`, `warn`, `error`, `debug`). Retorna todos os níveis se omitido |
+| packageName | string | | — | Nome do pacote opcional (reservado para uso futuro) |
 
-## Notes
+## Notas
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- A captura de logs começa quando uma conexão WebView é estabelecida
+- Use `pw_clearConsoleLog` para redefinir o buffer
+- O buffer é limpo automaticamente ao desconectar
 
-## Examples
+## Exemplos
 
 ```json
 { "limit": 50 }

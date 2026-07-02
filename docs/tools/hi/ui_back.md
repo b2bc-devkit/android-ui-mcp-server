@@ -1,19 +1,18 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_back
 
-Press the Android Back button.
+Android Back बटन दबाएँ।
 
-## Description
+## विवरण
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+डिवाइस पर एक `KEYCODE_BACK` इवेंट भेजता है, जो भौतिक या वर्चुअल Back बटन दबाने के समान है। यह एक्टिविटी स्टैक में पीछे नेविगेट करता है या डायलॉग/ड्रॉअर को बंद करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

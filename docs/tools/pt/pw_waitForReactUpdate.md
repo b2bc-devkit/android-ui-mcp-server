@@ -1,26 +1,25 @@
-<!-- TODO: translate to Português -->
 # pw_waitForReactUpdate
 
-Wait for a React Fiber update to occur in the connected WebView.
+Aguardar a ocorrência de uma atualização do React Fiber no WebView conectado.
 
-## Description
+## Descrição
 
-Listens for React Fiber commit events via the injected automation engine. Resolves when a React state/props update cycle completes. Useful for synchronizing automation with async React state changes.
+Escuta eventos de commit do React Fiber através do motor de automação injetado. Resolve quando um ciclo de atualização de state/props do React é concluído. Útil para sincronizar a automação com mudanças assíncronas de state do React.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximum time in milliseconds to wait for a React Fiber update (Playwright-side) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Should be greater than `timeout` |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| timeout | number | | — | Tempo máximo em milissegundos para aguardar uma atualização do React Fiber (lado do Playwright) |
+| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Deve ser maior que `timeout` |
+| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
 
-## Notes
+## Notas
 
-- `timeoutMs` should always be larger than `timeout` to avoid CDP timeout before Playwright timeout
-- Useful after triggering actions that cause async React state changes (e.g., button clicks, API calls)
+- `timeoutMs` deve ser sempre maior que `timeout` para evitar timeout do CDP antes do timeout do Playwright
+- Útil após disparar ações que causam mudanças assíncronas de state do React (ex.: cliques em botões, chamadas de API)
 
-## Examples
+## Exemplos
 
 ```json
 { "timeout": 5000, "timeoutMs": 10000 }

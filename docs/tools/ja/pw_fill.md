@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+Playwrightスタイルのセレクタを使用して入力要素に値を入力します。
 
-## Description
+## 説明
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+注入されたPlaywright自動化エンジン経由で接続されたWebView内のinput/textarea要素を特定し、クリアしてから指定された値を入力します。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | 入力要素をターゲットとするPlaywrightスタイルのセレクタ |
+| value | string | ✓ | — | 入力に入力する値 |
+| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- 入力前に既存の値をクリアします
+- フォームを送信するには入力後に `pw_press` で `Enter` を押してください
 
-## Examples
+## 例
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

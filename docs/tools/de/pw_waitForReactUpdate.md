@@ -1,26 +1,25 @@
-<!-- TODO: translate to Deutsch -->
 # pw_waitForReactUpdate
 
-Wait for a React Fiber update to occur in the connected WebView.
+Auf das Auftreten eines React-Fiber-Updates in der verbundenen WebView warten.
 
-## Description
+## Beschreibung
 
-Listens for React Fiber commit events via the injected automation engine. Resolves when a React state/props update cycle completes. Useful for synchronizing automation with async React state changes.
+Lauscht auf React-Fiber-Commit-Ereignisse über die injizierte Automatisierungs-Engine. Wird aufgelöst, wenn ein React-State/Props-Update-Zyklus abgeschlossen ist. Nützlich zum Synchronisieren der Automatisierung mit asynchronen React-State-Änderungen.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximum time in milliseconds to wait for a React Fiber update (Playwright-side) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Should be greater than `timeout` |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| timeout | number | | — | Maximale Zeit in Millisekunden zum Warten auf ein React-Fiber-Update (Playwright-Seite) |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Sollte größer als `timeout` sein |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- `timeoutMs` should always be larger than `timeout` to avoid CDP timeout before Playwright timeout
-- Useful after triggering actions that cause async React state changes (e.g., button clicks, API calls)
+- `timeoutMs` sollte immer größer als `timeout` sein, um ein CDP-Timeout vor dem Playwright-Timeout zu vermeiden
+- Nützlich nach dem Auslösen von Aktionen, die asynchrone React-State-Änderungen verursachen (z. B. Schaltflächenklicks, API-Aufrufe)
 
-## Examples
+## Beispiele
 
 ```json
 { "timeout": 5000, "timeoutMs": 10000 }

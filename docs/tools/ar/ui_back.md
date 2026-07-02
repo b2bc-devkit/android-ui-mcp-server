@@ -1,19 +1,18 @@
-<!-- TODO: translate to العربية -->
 # ui_back
 
-Press the Android Back button.
+الضغط على زر الرجوع في Android.
 
-## Description
+## الوصف
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+يُرسل حدث `KEYCODE_BACK` إلى الجهاز، ويساوي الضغط على زر الرجوع المادي أو الافتراضي. يتنقل للخلف في مكدس الأنشطة أو يرفض الحوارات/الأدراج.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 {}

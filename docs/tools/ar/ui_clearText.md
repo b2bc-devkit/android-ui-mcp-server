@@ -1,33 +1,32 @@
-<!-- TODO: translate to العربية -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+مسح النص من حقل إدخال عبر محدد (واجهة UI أصلية أو DOM لـ WebView).
 
-## Description
+## الوصف
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+في **الوضع الأصلي**: يحدد الحقل عبر المحدد، ينقر عليه، يحدد كل النص، ويحذفه. إذا لم يطابق المحدد، يحاول تلقائيًا إيجاد `EditText` المُركّز حاليًا كحل بديل.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+في **وضع WebView** (`webview: true`): يمسح النص في DOM لـ WebView المتصل باستخدام محدد CSS.
 
-### Selector Formats (Native Mode)
+### صيغ المحددات (الوضع الأصلي)
 
-| Format | Example |
+| الصيغة | مثال |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
-| Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| نص عادي (قيمة الحقل الحالية) | `Hello World` |
+| معرف المورد | `@id:com.example:id/emailInput` |
+| اسم الفئة | `@class:android.widget.EditText` |
+| وصف المحتوى | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | المحدد (انظر الصيغ أعلاه). لوضع WebView، استخدم محدد CSS. |
+| webview | boolean | | إذا كان `true`، امسح النص في DOM لـ WebView المتصل باستخدام محدد CSS |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

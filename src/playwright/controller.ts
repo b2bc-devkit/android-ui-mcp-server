@@ -1,7 +1,16 @@
-import { executeWebview } from '../tools/ui/webview.js';
+import { WebviewTool } from '../tools/ui/WebviewTool.js';
 import { PLAYWRIGHT_WEBVIEW_PAYLOAD, PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION } from './payload.js';
 import { getChromeDevToolsBridge } from '../webview/chromeDevTools.js';
 
+// Shared WebviewTool instance used by the Playwright controller to drive the
+// Chrome DevTools/WebView bridge (list/connect/evaluate commands).
+const webviewTool = new WebviewTool();
+const executeWebview = (args: Record<string, unknown>) => webviewTool.execute(args);
+
+/**
+ * Error codes that {@link PlaywrightBootstrapError} can carry, indicating
+ * which stage of WebView bootstrap failed.
+ */
 export type PlaywrightBootstrapErrorCode =
   | 'WEBVIEW_ENUMERATION_FAILED'
   | 'NO_WEBVIEW_AVAILABLE'
@@ -9,11 +18,21 @@ export type PlaywrightBootstrapErrorCode =
   | 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND'
   | 'WEBVIEW_CONNECT_FAILED';
 
+/**
+ * Error thrown when Playwright/WebView bootstrap (connection or payload
+ * injection) fails. Carries a structured code and the list of available
+ * packages so callers can present actionable diagnostics.
+ */
 export class PlaywrightBootstrapError extends Error {
   readonly code: PlaywrightBootstrapErrorCode;
   readonly preferredPackageName?: string;
   readonly availablePackages: string[];
 
+  /**
+   * @param code - One of {@link PlaywrightBootstrapErrorCode}.
+   * @param message - Human-readable error message.
+   * @param options - Optional preferred package name and available packages list.
+   */
   constructor(
     code: PlaywrightBootstrapErrorCode,
     message: string,
@@ -30,10 +49,16 @@ export class PlaywrightBootstrapError extends Error {
   }
 }
 
+/**
+ * Type guard for {@link PlaywrightBootstrapError}.
+ * @param error - Any unknown value.
+ * @returns `true` if the value is a PlaywrightBootstrapError.
+ */
 export function isPlaywrightBootstrapError(error: unknown): error is PlaywrightBootstrapError {
   return error instanceof PlaywrightBootstrapError;
 }
 
+/** JSON-RPC 2.0 response envelope returned by the in-WebView RPC bridge. */
 export interface PlaywrightRpcResponse {
   jsonrpc: '2.0';
   id: number;
@@ -41,6 +66,12 @@ export interface PlaywrightRpcResponse {
   error?: { message: string };
 }
 
+/**
+ * Singleton controller that drives a WebView via the injected Playwright-like
+ * RPC payload. Serializes all requests through a queue, auto-connects to the
+ * appropriate WebView, injects the payload, and sends JSON-RPC requests
+ * that are handled inside the WebView by `window.__MCP_PW_RPC`.
+ */
 export class PlaywrightController {
   private static instance: PlaywrightController | null = null;
   private lastId = 0;
@@ -51,6 +82,10 @@ export class PlaywrightController {
     ? Math.max(1000, Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
     : 20000;
 
+  /**
+   * Returns the singleton PlaywrightController instance, starting the heartbeat on first access.
+   * @returns The shared PlaywrightController.
+   */
   static getInstance(): PlaywrightController {
     if (!PlaywrightController.instance) {
       PlaywrightController.instance = new PlaywrightController();
@@ -158,6 +193,12 @@ export class PlaywrightController {
     return (result as { result?: unknown }).result;
   }
 
+  /**
+   * Ensures the Playwright RPC payload is injected into the connected WebView.
+   * Re-injects if the version is missing or stale, and installs React helper hooks.
+   * @param preferredPackageName - Optional package name to connect to.
+   * @throws PlaywrightBootstrapError if connection or injection fails.
+   */
   async ensureInjected(preferredPackageName?: string): Promise<void> {
     await this.ensureConnected(preferredPackageName);
     const checkScript = `(() => Boolean(window.__MCP_PW_RPC && window.__MCP_PW_RPC.version === '${PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION}'))()`;
@@ -286,6 +327,15 @@ export class PlaywrightController {
     }
   }
 
+  /**
+   * Sends a JSON-RPC request to the WebView RPC bridge and awaits the response.
+   * Requests are serialized through a queue. Auto-reconnects on transient errors.
+   * @param method - The RPC method name (handled by `window.__MCP_PW_RPC`).
+   * @param params - Parameters object for the method.
+   * @param timeoutMs - Response timeout in milliseconds (default 30000).
+   * @returns The JSON-RPC response from the WebView.
+   * @throws Error if the request times out or the WebView is unreachable.
+   */
   async request(method: string, params: Record<string, unknown>, timeoutMs = 30000): Promise<PlaywrightRpcResponse> {
     return this.runSerialized(async () => {
       const preferredPackageName = typeof params.packageName === 'string' ? params.packageName : undefined;

@@ -1,0 +1,201 @@
+/**
+ * `useSessions` — manages session-related state and control handlers.
+ *
+ * Owns the quick-reconnect IP/port inputs, the in-flight session action
+ * tracker, and the async handlers for stopping/restarting the ADB server,
+ * disconnecting/reconnecting individual sessions, and triggering a quick
+ * reconnect to a saved endpoint. Also auto-fills the quick-reconnect fields
+ * from the first WiFi session's endpoint when they are empty.
+ */
+
+import { useEffect, useState } from 'react';
+import type { Snapshot } from '../types.js';
+import { getSessionDedupKey } from '../utils/sessionHelpers.js';
+
+/**
+ * @param snapshot - The current diagnostic snapshot from the server.
+ * @param t - Translation function used for status messages.
+ * @param setSnapshot - State setter for the snapshot.
+ * @param setManualStatus - State setter for the manual status banner.
+ * @returns An object with quick-reconnect state, the in-flight action key,
+ *   and the five session/server control handlers.
+ */
+export function useSessions(
+  snapshot: Snapshot,
+  t: (key: string) => string,
+  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
+  setManualStatus: React.Dispatch<React.SetStateAction<string>>
+): {
+  quickConnectIp: string;
+  setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
+  quickConnectPort: string;
+  setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
+  sessionActionInFlight: string | null;
+  onStopServer: () => Promise<void>;
+  onRestartServer: () => Promise<void>;
+  onDisconnectSession: (sessionId: string) => Promise<void>;
+  onReconnectSession: (sessionId: string) => Promise<void>;
+  onQuickReconnectEndpoint: () => Promise<void>;
+} {
+  const [quickConnectIp, setQuickConnectIp] = useState('');
+  const [quickConnectPort, setQuickConnectPort] = useState('');
+  const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
+
+  /**
+   * POST a JSON payload to the given URL and throw on non-OK or
+   * `success: false` responses.
+   *
+   * @param url - The control endpoint path.
+   * @param payload - The JSON-serializable request body.
+   * @returns The parsed JSON response.
+   */
+  const postJson = async <T = { success?: boolean; error?: string }>(
+    url: string,
+    payload: unknown
+  ): Promise<T> => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = (await response.json()) as { success?: boolean; error?: string };
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || `Request failed: ${response.status}`);
+    }
+    return data as T;
+  };
+
+  // Auto-fill quick reconnect fields from the first WiFi session endpoint.
+  useEffect(() => {
+    const firstWifiSession = snapshot.activeSessions.find((session) => session.transport === 'wifi');
+    const endpoint = firstWifiSession?.endpoint || firstWifiSession?.serial;
+    if (!endpoint || !endpoint.includes(':')) return;
+
+    const [ip, port] = endpoint.split(':');
+    if (ip) {
+      setQuickConnectIp((prev) => prev || ip);
+    }
+    if (port) {
+      setQuickConnectPort((prev) => prev || port);
+    }
+  }, [snapshot.activeSessions]);
+
+  /**
+   * Request the server to stop the ADB daemon and surface the result in the
+   * manual status banner.
+   */
+  const onStopServer = async () => {
+    try {
+      await postJson('/control/stop', {});
+      setManualStatus(t('stopServerRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Request the server to restart the ADB daemon and surface the result in
+   * the manual status banner.
+   */
+  const onRestartServer = async () => {
+    try {
+      await postJson('/control/restart', {});
+      setManualStatus(t('restartServerRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    }
+  };
+
+  /**
+   * Disconnect a specific session by id. Removes the matching session (and
+   * any duplicates sharing its dedup key) from the local snapshot
+   * optimistically, then reports the result via the manual status banner.
+   *
+   * @param sessionId - The id of the session to disconnect.
+   */
+  const onDisconnectSession = async (sessionId: string) => {
+    const actionKey = `disconnect:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/disconnect', { id: sessionId });
+      const removedSession = snapshot.activeSessions.find((session) => session.id === sessionId);
+      const removedSessionKey = removedSession ? getSessionDedupKey(removedSession) : null;
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.filter((session) => {
+          if (session.id === sessionId) return false;
+          if (removedSessionKey) {
+            return getSessionDedupKey(session) !== removedSessionKey;
+          }
+          return true;
+        })
+      }));
+      setManualStatus(t('disconnectSessionRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Reconnect a specific session by id. Optimistically marks the matching
+   * session as connected/online in the local snapshot, then reports the
+   * result via the manual status banner.
+   *
+   * @param sessionId - The id of the session to reconnect.
+   */
+  const onReconnectSession = async (sessionId: string) => {
+    const actionKey = `reconnect:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/reconnect', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) => (
+          session.id === sessionId
+            ? { ...session, state: 'connected', online: true }
+            : session
+        ))
+      }));
+      setManualStatus(t('reconnectSessionRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Trigger a quick reconnect to the endpoint stored in the quick-reconnect
+   * IP/port fields, then report the result via the manual status banner.
+   */
+  const onQuickReconnectEndpoint = async () => {
+    const actionKey = 'quick-reconnect-endpoint';
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/reconnect-endpoint', {
+        connectIp: quickConnectIp,
+        connectPort: quickConnectPort
+      });
+      setManualStatus(t('quickReconnectRequested'));
+    } catch (error) {
+      setManualStatus(String(error));
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  return {
+    quickConnectIp,
+    setQuickConnectIp,
+    quickConnectPort,
+    setQuickConnectPort,
+    sessionActionInFlight,
+    onStopServer,
+    onRestartServer,
+    onDisconnectSession,
+    onReconnectSession,
+    onQuickReconnectEndpoint
+  };
+}

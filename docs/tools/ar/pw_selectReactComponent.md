@@ -1,27 +1,26 @@
-<!-- TODO: translate to العربية -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+تحديد مكوّن React في WebView باستخدام محدد react=.
 
-## Description
+## الوصف
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+يبحث ويحدد مكوّن React في WebView المتصل باستخدام صيغة محدد `react=` الخاصة بـ Playwright. يُرجع معلومات حول نسخة المكوّن وخصائصه وعقدة DOM. مفيد كخطوة أولى قبل التفاعل مع عناصر React المحددة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| query | string | ✓ | — | استعلام محدد React بالصيغة `react=ComponentName[prop=value]` |
+| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
+| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
 
-## Notes
+## ملاحظات
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- أسماء المكوّنات حساسة لحالة الأحرف
+- مرشحات الخصائص (`[prop=value]`) اختيارية
+- استخدم `pw_getReactTree` أولاً لاكتشاف أسماء المكوّنات
 
-## Examples
+## أمثلة
 
 ```json
 { "query": "react=Button" }

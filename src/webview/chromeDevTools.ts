@@ -10,20 +10,28 @@ import net from 'net';
 import WebSocket from 'ws';
 import { getAdbClient, AdbClient, AdbResult } from '../adb/adbClient.js';
 
+/** Information about a debuggable WebView discovered on the device. */
 export interface WebViewInfo {
+  /** Package name of the app hosting the WebView. */
   packageName: string;
+  /** Abstract socket name (e.g. `com.example_devtools_remote`). */
   socketName: string;
+  /** Process id of the WebView host, or 0 if unknown. */
   pid: number;
+  /** Optional page title (populated after connecting). */
   title?: string;
+  /** Optional page URL (populated after connecting). */
   url?: string;
 }
 
+/** A DOM element as returned by the Chrome DevTools Protocol. */
 export interface WebViewElement {
   nodeId: number;
   nodeName: string;
   nodeType: number;
   nodeValue?: string;
   attributes?: Record<string, string>;
+  /** Bounding box in CSS pixels relative to the page. */
   boundingBox?: {
     x: number;
     y: number;
@@ -33,13 +41,15 @@ export interface WebViewElement {
   children?: WebViewElement[];
 }
 
-export interface CDPResponse {
+/** Response to a CDP command (has an `id` matching the request). */
+interface CDPResponse {
   id: number;
   result?: unknown;
   error?: { code: number; message: string };
 }
 
-export interface CDPEvent {
+/** Unsolicited CDP event (no `id`). */
+interface CDPEvent {
   method: string;
   params?: unknown;
 }
@@ -69,7 +79,11 @@ async function findFreePort(rangeStart = 9200, rangeEnd = 9299): Promise<number>
 }
 
 /**
- * Chrome DevTools Protocol client for WebView automation
+ * Chrome DevTools Protocol client for WebView automation.
+ *
+ * Connects to an Android WebView via ADB port-forwarding and a WebSocket,
+ * enabling DOM inspection, CSS selector queries, JavaScript evaluation,
+ * screenshots, navigation, and console log capture.
  */
 export class ChromeDevToolsBridge {
   private adb: AdbClient;
@@ -89,12 +103,17 @@ export class ChromeDevToolsBridge {
   private connectedPageUrl: string | null = null;
   private connectedPageTitle: string | null = null;
 
+  /**
+   * Creates a new ChromeDevToolsBridge.
+   * @param adb - Optional AdbClient instance (defaults to the singleton).
+   */
   constructor(adb?: AdbClient) {
     this.adb = adb || getAdbClient();
   }
 
   /**
-   * List all WebViews available for debugging
+   * Lists all WebViews available for debugging on the connected device.
+   * @returns Array of discovered WebView info objects.
    */
   async listWebViews(): Promise<WebViewInfo[]> {
     const result = await this.adb.shell('cat /proc/net/unix | grep webview');
@@ -376,7 +395,11 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Send a CDP command
+   * Sends a CDP command and awaits its response.
+   * @param method - The CDP method name (e.g. `DOM.getDocument`).
+   * @param params - Optional parameters object.
+   * @returns The result field of the CDP response.
+   * @throws Error if not connected or the command times out (30s).
    */
   async sendCommand<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> {
     if (!this.ws || !this.connected) {
@@ -405,7 +428,8 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Get DOM document for WebView
+   * Gets the full DOM document of the WebView.
+   * @returns The root {@link WebViewElement}, or `null` on failure.
    */
   async getDocument(): Promise<WebViewElement | null> {
     try {
@@ -420,7 +444,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Find elements by CSS selector in WebView
+   * Finds elements by CSS selector in the WebView.
+   * @param selector - CSS selector string.
+   * @returns Array of matching node IDs (empty on failure).
    */
   async querySelectorAll(selector: string): Promise<number[]> {
     try {
@@ -439,7 +465,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Get bounding box for a node
+   * Gets the bounding box for a DOM node by its CDP node ID.
+   * @param nodeId - The CDP node ID.
+   * @returns Bounding box `{ x, y, width, height }`, or `null` on failure.
    */
   async getNodeBounds(nodeId: number): Promise<{ x: number; y: number; width: number; height: number } | null> {
     try {
@@ -464,7 +492,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Click element in WebView by CSS selector
+   * Clicks an element in the WebView by CSS selector (dispatches mouse events via CDP).
+   * @param selector - CSS selector string.
+   * @returns `true` if the click was dispatched, `false` otherwise.
    */
   async clickElement(selector: string): Promise<boolean> {
     try {
@@ -501,7 +531,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Type text into focused element in WebView
+   * Types text into the currently focused element in the WebView.
+   * @param text - The text to type character by character.
+   * @returns `true` on success, `false` on failure.
    */
   async typeText(text: string): Promise<boolean> {
     try {
@@ -518,7 +550,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Evaluate JavaScript in WebView
+   * Evaluates a JavaScript expression in the WebView.
+   * @param expression - JavaScript code to evaluate.
+   * @returns The evaluation result value, or `null` on failure.
    */
   async evaluate<T = unknown>(expression: string): Promise<T | null> {
     try {
@@ -534,7 +568,8 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Take screenshot of WebView content
+   * Takes a PNG screenshot of the WebView content.
+   * @returns Base64-encoded PNG data, or `null` on failure.
    */
   async captureScreenshot(): Promise<string | null> {
     try {
@@ -548,14 +583,17 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Get all text content from WebView
+   * Gets all text content from the WebView body.
+   * @returns The `innerText` of the page body, or empty string on failure.
    */
   async getAllText(): Promise<string> {
     return await this.evaluate<string>('document.body.innerText') || '';
   }
 
   /**
-   * Find elements containing specific text
+   * Finds elements containing specific text via XPath.
+   * @param text - The text to search for.
+   * @returns Array of `{ selector, bounds }` for each matching element.
    */
   async findByText(text: string): Promise<Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }>> {
     const results: Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }> = [];
@@ -624,7 +662,8 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Get full HTML source of the WebView page
+   * Gets the full HTML source of the WebView page.
+   * @returns The `outerHTML` of `documentElement`, or `null` on failure.
    */
   async getPageSource(): Promise<string | null> {
     try {
@@ -636,7 +675,9 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Navigate to a URL
+   * Navigates the WebView to a URL.
+   * @param url - The URL to navigate to.
+   * @returns `true` on success, `false` on failure.
    */
   async navigate(url: string): Promise<boolean> {
     try {
@@ -648,14 +689,16 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Get captured console log entries
+   * Returns captured console log entries from the WebView.
+   * @param limit - Maximum number of entries to return (default 100).
+   * @returns Array of `{ level, text, timestamp }` entries.
    */
   getConsoleLogs(limit: number = 100): Array<{ level: string; text: string; timestamp: number }> {
     return this.consoleLogBuffer.slice(-limit);
   }
 
   /**
-   * Clear console log buffer
+   * Clears the console log buffer.
    */
   clearConsoleLogs(): void {
     this.consoleLogBuffer = [];
@@ -759,12 +802,17 @@ export class ChromeDevToolsBridge {
   }
 
   /**
-   * Check if connected to WebView
+   * Checks whether the bridge is currently connected to a WebView.
+   * @returns `true` if connected.
    */
   isConnected(): boolean {
     return this.connected;
   }
 
+  /**
+   * Returns the package name of the currently connected WebView, or `null`.
+   * @returns The connected package name, or `null`.
+   */
   getConnectedPackageName(): string | null {
     return this.connectedPackageName;
   }
@@ -773,13 +821,13 @@ export class ChromeDevToolsBridge {
 // Singleton instance
 let chromeDevToolsBridgeInstance: ChromeDevToolsBridge | null = null;
 
+/**
+ * Returns the singleton ChromeDevToolsBridge instance.
+ * @returns The shared ChromeDevToolsBridge.
+ */
 export function getChromeDevToolsBridge(): ChromeDevToolsBridge {
   if (!chromeDevToolsBridgeInstance) {
     chromeDevToolsBridgeInstance = new ChromeDevToolsBridge();
   }
   return chromeDevToolsBridgeInstance;
-}
-
-export function createChromeDevToolsBridge(adb?: AdbClient): ChromeDevToolsBridge {
-  return new ChromeDevToolsBridge(adb);
 }

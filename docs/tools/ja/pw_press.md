@@ -1,23 +1,22 @@
-<!-- TODO: translate to 日本語 -->
 # pw_press
 
-Press a keyboard key in the context of a selected element in the WebView.
+WebView内の選択された要素のコンテキストでキーボードキーを押下します。
 
-## Description
+## 説明
 
-Locates the element via the injected Playwright automation engine and presses the specified keyboard key. Useful for submitting forms (Enter), toggling checkboxes (Space), or triggering keyboard shortcuts.
+注入されたPlaywright自動化エンジン経由で要素を特定し、指定されたキーボードキーを押下します。フォームの送信（Enter）、チェックボックスの切り替え（Space）、キーボードショートカットのトリガーに便利です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector for the target element |
-| key | string | ✓ | — | Keyboard key to press (e.g. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | ターゲット要素のPlaywrightスタイルセレクタ |
+| key | string | ✓ | — | 押下するキーボードキー（例: `Enter`、`Space`、`Tab`、`Escape`、`ArrowDown`） |
+| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒） |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Examples
+## 例
 
 ```json
 { "selector": "input[type='text']", "key": "Enter" }

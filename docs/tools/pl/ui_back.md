@@ -1,19 +1,18 @@
-<!-- TODO: translate to Polish -->
 # ui_back
 
-Press the Android Back button.
+Naciśnij przycisk Wstecz Android.
 
-## Description
+## Opis
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+Wysyła zdarzenie `KEYCODE_BACK` do urządzenia, odpowiednik naciśnięcia fizycznego lub wirtualnego przycisku Wstecz. Nawiguje wstecz na stosie activity lub zamyka okna dialogowe/szuflady.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Examples
+## Przykłady
 
 ```json
 {}

@@ -1,30 +1,29 @@
-<!-- TODO: translate to 日本語 -->
 # adb_forwardPort
 
-Manage ADB port forwarding between the host machine and the Android device.
+ホストマシンとAndroidデバイス間のADBポートフォワーディングを管理します。
 
-## Description
+## 説明
 
-Forward a local TCP port on the host machine to a port or abstract socket on the device. Also supports reverse forwarding (device → host) and listing or removing existing forwards.
+ホストマシンのローカルTCPポートをデバイスのポートまたは抽象ソケットにフォワードします。リバースフォワーディング（デバイス → ホスト）や、既存のフォワードのリスト表示・削除もサポートします。
 
-### Actions
+### アクション
 
-| Action | Description |
+| アクション | 説明 |
 |--------|-------------|
-| `add` | Forward `host tcp:<localPort>` → `device <remote>` |
-| `remove` | Remove a forwarding rule for `localPort` |
-| `list` | List all active port forwards |
+| `add` | `host tcp:<localPort>` → `device <remote>` のフォワード |
+| `remove` | `localPort` のフォワーディングルールを削除 |
+| `list` | すべてのアクティブなポートフォワードを一覧表示 |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`、`remove`、または `list` |
+| localPort | number | (add/remove) | ホスト側のTCPポート |
+| remote | string | (add) | デバイスのターゲット（例: `tcp:8080` または `localabstract:my_socket`） |
+| serial | string | | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "action": "add", "localPort": 8080, "remote": "tcp:8080" }

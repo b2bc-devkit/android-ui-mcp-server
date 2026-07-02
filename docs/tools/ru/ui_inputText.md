@@ -1,31 +1,30 @@
-<!-- TODO: translate to Русский -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+Ввести текст в текущее активное или выбранное поле ввода.
 
-## Description
+## Описание
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+Отправляет текстовый ввод на устройство. Может нацеливаться на конкретный элемент по селектору или вводить текст в текущее активное поле, если селектор не указан.
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+Поддерживает нативный ввод Android и ввод в DOM WebView. В режиме WebView устанавливает атрибут value и инициирует события input/change.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | Текст для ввода |
+| selector | string | | XPath-селектор (нативный) или CSS-селектор (WebView) для фокусировки перед вводом |
+| webview | boolean | | Если `true`, вводить текст в DOM-элемент WebView |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Type into focused field:
+Ввод в активное поле:
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+Нацеливание на конкретный элемент:
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+Ввод в WebView:
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

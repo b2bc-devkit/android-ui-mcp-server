@@ -1,31 +1,30 @@
-<!-- TODO: translate to العربية -->
 # adb_logcat
 
-View raw logs from the connected Android device.
+عرض السجلات الخام من جهاز Android المتصل.
 
-## Description
+## الوصف
 
-Retrieves recent logcat output, optionally filtered by log level, package name, or a logcat filter spec. When `packageName` is provided and `strict` is `true`, only logs from that app's PID are returned.
+يسترجع مخرجات logcat الأخيرة، مع تصفية اختيارية بمستوى السجل أو اسم الحزمة أو مواصفات تصفية logcat. عند توفير `packageName` وضبط `strict` على `true`، يتم إرجاع السجلات من PID الخاص بذلك التطبيق فقط.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+| lines | number | | 100 | عدد أسطر السجل الأخيرة المراد استرجاعها |
+| filter | string | | — | مواصفات تصفية logcat، مثل `*:E` للأخطاء فقط، `MyTag:D *:S` لعلامة محددة |
+| packageName | string | | — | تصفية السجلات لحزمة تطبيق محددة |
+| strict | boolean | | false | عند `true` وضبط `packageName`، التصفية حصريًا بواسطة PID الخاص بالتطبيق |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Filter Examples
+## أمثلة التصفية
 
-| Filter | Meaning |
+| التصفية | المعنى |
 |--------|---------|
-| `*:E` | Only error-level and above from any tag |
-| `MyTag:D *:S` | Debug from `MyTag`, silence everything else |
-| `ActivityManager:I *:S` | Info from ActivityManager only |
+| `*:E` | مستوى الخطأ فأعلى فقط من أي علامة |
+| `MyTag:D *:S` | تصحيح من `MyTag`، كتم كل شيء آخر |
+| `ActivityManager:I *:S` | معلومات من ActivityManager فقط |
 
-## Examples
+## أمثلة
 
 ```json
 { "lines": 200, "filter": "*:E" }

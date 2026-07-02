@@ -1,37 +1,36 @@
-<!-- TODO: translate to 日本語 -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Androidデバイスにキーイベントを送信します。
 
-## Description
+## 説明
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+`adb shell input keyevent` 経由で `KEYCODE_*` イベントを送信します。名前付きキー（例: `home`、`back`、`enter`、`volume_up`）と直接の数値キーコードをサポートします。
 
-### Common Key Names
+### 一般的なキー名
 
-| Key | Description |
+| キー | 説明 |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | ホームボタン（KEYCODE_HOME） |
+| `back` | 戻るボタン（KEYCODE_BACK） |
+| `enter` | Enterキー |
+| `space` | スペースバー |
+| `delete` / `backspace` | Delete/バックスペース |
+| `volume_up` / `volume_down` | 音量キー |
+| `power` | 電源ボタン |
+| `dpad_up/down/left/right` | D-padナビゲーション |
+| `copy` / `paste` / `cut` | クリップボードショートカット |
+| `screenshot` | スクリーンショットキー |
+| `app_switch` | 最近使ったアプリキー |
+| `escape` | Escapeキー |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | キー名（表を参照）または数値のAndroidキーコード |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "key": "home" }

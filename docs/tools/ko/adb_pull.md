@@ -1,21 +1,20 @@
-<!-- TODO: translate to 한국어 -->
 # adb_pull
 
-Pull a file from the connected Android device to the local machine.
+연결된 Android 기기에서 로컬 머신으로 파일을 가져옵니다.
 
-## Description
+## 설명
 
-Transfers a file from the device's filesystem to a local path using `adb pull`.
+`adb pull`을 사용하여 기기의 파일 시스템에서 로컬 경로로 파일을 전송합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Path on the device, e.g. `/sdcard/DCIM/photo.jpg` |
-| localPath | string | ✓ | Local path where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| remotePath | string | ✓ | 기기의 경로, 예: `/sdcard/DCIM/photo.jpg` |
+| localPath | string | ✓ | 파일이 저장될 로컬 경로 |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {

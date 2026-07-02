@@ -1,30 +1,29 @@
-<!-- TODO: translate to 日本語 -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+アプリデータとパーミッションを保持したまま、リビルドしたAPKをホットリロードします。
 
-## Description
+## 説明
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+既存のインストールの上に新しいAPKをインストールし（アプリデータとパーミッションを保持）、アプリを停止して再起動します。完全な再インストールより速く、ユーザーデータの喪失やパーミッションの再付与を回避できます。
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+このツールはMCPサーバーセッションの存続期間中、最後に使用した `apkPath` と `packageName` をメモリ内にキャッシュします。同じセッション内での繰り返し呼び出しでは両方を省略でき、キャッシュされた値が再利用されます — 最初の呼び出し後に引数なしで `adb_hot_reload` を呼び出すだけです。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (初回呼び出し) | リビルドしたAPKファイルのパス。以前に指定済みの場合は省略可能 — 最後に使用したパスが自動的にキャッシュされます。 |
+| packageName | string | (初回呼び出し) | アプリのパッケージ名。初回呼び出し時に必須。以降の呼び出しではキャッシュされます。 |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Notes
+## 注意
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- アプリがまだインストールされていない場合、ツールは新規インストールにフォールバックします。
+- キャッシュは現在のMCPサーバーセッション中のみ有効です。リセットするにはサーバーを再起動してください。
 
-## Examples
+## 例
 
-First call:
+初回呼び出し:
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+以降の呼び出し — キャッシュされたパスで再実行:
 ```json
 {}
 ```

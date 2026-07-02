@@ -1,40 +1,39 @@
-<!-- TODO: translate to 日本語 -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+ダイアログまたはパーミッションポップアップ内のボタンを自動的に検索してクリックします。
 
-## Description
+## 説明
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+UI階層をスキャンして一般的なダイアログ/ポップアップボタンラベルを探し、適切なものをクリックします。このツールは、ボタンテキストを知る必要なく、システムパーミッションダイアログ、確認ダイアログ、カスタムアラートダイアログを処理します。
 
-### Built-in Label Sets
+### 組み込みラベルセット
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **Accept**（デフォルト）: Allow、OK、Grant、Accept、Yes、Confirm、Continue、Proceed、Agree、Sure、Done
+- **Reject**: Deny、Cancel、No、Decline、Disagree、Close、Dismiss、Skip、Not Now、Never
 
-Custom labels are checked before the built-in sets.
+カスタムラベルは組み込みセットより先にチェックされます。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` はAllow/OK/Grantなどをクリック。`reject` はDeny/Cancelなどをクリック。 |
+| customLabels | string[] | | — | 検索するカスタムボタンラベル（組み込みラベルより先にチェック） |
+| serial | string | | — | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
-Accept a permission dialog:
+パーミッションダイアログを許可:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+ダイアログを閉じる/キャンセル:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+カスタムボタンラベル:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

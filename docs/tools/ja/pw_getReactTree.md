@@ -1,27 +1,26 @@
-<!-- TODO: translate to 日本語 -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+接続されたWebViewからReactコンポーネントツリーを取得します。
 
-## Description
+## 説明
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+注入されたPlaywright自動化エンジン経由でReact Fiberツリーをトラバースし、コンポーネント階層のJSON表現を返します。ハイブリッドまたはReactベースのAndroidアプリでReactコンポーネントの構造、props、stateを調査するのに便利です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| maxDepth | number | | — | トラバースするコンポーネントツリーの最大深度 |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。大きなツリーや遅いWebViewの場合は増やしてください |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- WebView内でアプリがReactを使用している必要があります
+- 大きなツリーはシリアライズに時間がかかる場合があります — 必要に応じて `timeoutMs` を増やしてください
+- 特定のコンポーネントを操作するには `pw_selectReactComponent` を使用してください
 
-## Examples
+## 例
 
 ```json
 { "maxDepth": 5 }

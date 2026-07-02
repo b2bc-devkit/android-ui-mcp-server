@@ -1,27 +1,26 @@
-<!-- TODO: translate to 한국어 -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+UI 요소의 바운딩 박스와 중심 좌표를 가져옵니다.
 
-## Description
+## 설명
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+UI 계층 구조에서 주어진 조건과 일치하는 요소를 검색하고 화면 바운드(`left`, `top`, `right`, `bottom`)와 중심 좌표(`centerX`, `centerY`)를 반환합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| className | string | | Android 클래스 이름, 예: `android.widget.Button` |
+| text | string | | 정확한 텍스트 일치 |
+| resourceId | string | | 리소스 ID, 예: `com.example:id/submit` |
+| contentDesc | string | | 콘텐츠 설명 / 접근성 라벨 |
+| packageName | string | | 패키지 이름 필터 |
+| xpath | string | | 원시 XPath, 예: `//node[@text="OK"]` |
+| serial | string | | 선택적 기기 시리얼 |
 
-At least one filter criterion must be provided.
+최소 하나의 필터 조건이 제공되어야 합니다.
 
-## Examples
+## 예제
 
 ```json
 { "text": "Login" }

@@ -1,24 +1,23 @@
-<!-- TODO: translate to Русский -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+Воспроизвести ранее записанную последовательность действий UI.
 
-## Description
+## Описание
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+Воспроизводит список действий UI (клики, нажатия, свайпы, ввод текста, нажатия клавиш, ожидания) на устройстве. Действия могут быть предоставлены напрямую или загружены из ранее сохранённой сессии записи.
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+Действия воспроизводятся по порядку с их исходными временными интервалами (с необязательным множителем скорости).
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | (или sessionId) | Массив объектов действий для воспроизведения |
+| sessionId | string | (или actions) | ID ранее записанной сессии для воспроизведения |
+| speedMultiplier | number | | Множитель скорости воспроизведения (например, `2` = в 2 раза быстрее, `0.5` = половинная скорость) |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Action Format
+## Формат действия
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## Примеры
 
 ```json
 {

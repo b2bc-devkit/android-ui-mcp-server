@@ -1,28 +1,27 @@
-<!-- TODO: translate to 中文 -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+等待 UI 元素在屏幕上出现。
 
-## Description
+## 描述
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+轮询直到指定元素变为可见或达到超时时间。同时支持原生 UIAutomator 模式和 WebView DOM 模式。适用于在导航、内容加载或异步状态变更后等待。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | 原生：XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:` 或纯文本。当 `webview: true` 时使用 CSS 选择器 |
+| timeoutMs | number | | 10000 | 最大等待时间，以毫秒为单位 |
+| webview | boolean | | false | 如果为 `true`，在已连接的 WebView DOM 中等待 CSS 选择器 |
+| serial | string | | — | 可选设备序列号 |
 
-## Notes
+## 注意事项
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- 在 WebView 模式下，必须先调用 `ui_webview connect`
+- 成功时返回元素信息（边界、属性）
+- 如果超时仍未找到元素，则返回错误
 
-## Examples
+## 示例
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

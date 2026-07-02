@@ -1,21 +1,20 @@
-<!-- TODO: translate to 日本語 -->
 # ui_grantPermission
 
-Grant a runtime permission to an app via a system dialog or ADB.
+システムダイアログまたはADB経由でアプリにランタイムパーミッションを付与します。
 
-## Description
+## 説明
 
-Attempts to grant a runtime permission to an app. First tries to find and click the appropriate button in a visible permission dialog. If no dialog is present, falls back to `adb shell pm grant`.
+アプリにランタイムパーミッションの付与を試みます。まず、表示中のパーミッションダイアログ内の適切なボタンを検索してクリックします。ダイアログが存在しない場合は、`adb shell pm grant` にフォールバックします。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app, e.g. `com.example.myapp` |
-| permission | string | ✓ | Full permission name, e.g. `android.permission.CAMERA` |
-| serial | string | | Optional device serial |
+| packageName | string | ✓ | アプリのパッケージ名（例: `com.example.myapp`） |
+| permission | string | ✓ | 完全なパーミッション名（例: `android.permission.CAMERA`） |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {

@@ -1,37 +1,36 @@
-<!-- TODO: translate to Deutsch -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Ein Tastenereignis an das Android-Gerät senden.
 
-## Description
+## Beschreibung
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+Sendet ein `KEYCODE_*`-Ereignis über `adb shell input keyevent`. Unterstützt benannte Tasten (z. B. `home`, `back`, `enter`, `volume_up`) und direkte numerische Tastencodes.
 
-### Common Key Names
+### Häufige Tastennamen
 
-| Key | Description |
+| Taste | Beschreibung |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | Home-Taste (KEYCODE_HOME) |
+| `back` | Zurück-Taste (KEYCODE_BACK) |
+| `enter` | Enter-Taste |
+| `space` | Leertaste |
+| `delete` / `backspace` | Löschen/Rücktaste |
+| `volume_up` / `volume_down` | Lautstärketasten |
+| `power` | Power-Taste |
+| `dpad_up/down/left/right` | D-Pad-Navigation |
+| `copy` / `paste` / `cut` | Zwischenablage-Kürzel |
+| `screenshot` | Screenshot-Taste |
+| `app_switch` | Letzte-Apps-Taste |
+| `escape` | Escape-Taste |
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | Tastenname (siehe Tabelle) oder ein numerischer Android-Tastencode |
+| serial | string | | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
 ```json
 { "key": "home" }

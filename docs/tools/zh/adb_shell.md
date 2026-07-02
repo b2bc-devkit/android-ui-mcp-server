@@ -1,31 +1,30 @@
-<!-- TODO: translate to 中文 -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+在已连接的 Android 设备上执行 shell 命令。
 
-## Description
+## 描述
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+通过 `adb shell` 运行任意 shell 命令并返回其输出。可用于查询设备状态、管理包、检查文件系统等。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | 要执行的 shell 命令 |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Common Commands
+## 常用命令
 
-| Command | Description |
+| 命令 | 描述 |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | 列出所有已安装的包 |
+| `pm list packages -3` | 仅列出第三方包 |
+| `dumpsys battery` | 电池状态 |
+| `getprop ro.build.version.release` | Android 版本 |
+| `settings get global airplane_mode_on` | 获取全局设置 |
+| `input keyevent 26` | 按下电源键 |
 
-## Examples
+## 示例
 
 ```json
 { "command": "pm list packages -3" }

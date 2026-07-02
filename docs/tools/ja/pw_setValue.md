@@ -1,28 +1,27 @@
-<!-- TODO: translate to 日本語 -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+Playwrightスタイルのセレクタを使用してWebView内の入力要素の値を設定します。
 
-## Description
+## 説明
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+注入されたPlaywright自動化エンジン経由で入力要素の `.value` プロパティを直接設定し、適切なイベント（`input`、`change`）をディスパッチします。`pw_fill` とは異なり、より低レベルであり、一部のフレームワークレベルのイベントハンドラをバイパスする場合があります。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwrightスタイルのセレクタ |
+| value | string | ✓ | — | 入力要素に設定する値 |
+| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒） |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- React/Angular/Vueの入力にはフレームワークの変更検出を適切にトリガーする `pw_fill` を推奨
+- 直接のプロパティ割り当てが必要な場合は `pw_setValue` を使用
 
-## Examples
+## 例
 
 ```json
 { "selector": "input#quantity", "value": "5" }

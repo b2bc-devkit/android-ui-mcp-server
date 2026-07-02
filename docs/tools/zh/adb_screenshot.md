@@ -1,37 +1,36 @@
-<!-- TODO: translate to 中文 -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+截取已连接 Android 设备的屏幕截图。
 
-## Description
+## 描述
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+截取当前屏幕并返回 base64 编码的 PNG。可选裁剪到屏幕的特定区域。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string | | 保存截图的本地路径（可选——未提供时使用临时目录） |
+| region | object | | 裁剪到特定的屏幕区域（像素） |
+| region.x | number | (如果使用 region) | 区域左边缘（像素） |
+| region.y | number | (如果使用 region) | 区域上边缘（像素） |
+| region.width | number | (如果使用 region) | 区域宽度（像素） |
+| region.height | number | (如果使用 region) | 区域高度（像素） |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Notes
+## 注意事项
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- 无论是否设置 `outputPath`，始终返回 base64 编码的 PNG。
+- 使用 `region` 进行裁剪截图，例如仅截取特定 UI 元素区域。
 
-## Examples
+## 示例
 
-Full screen:
+全屏：
 ```json
 {}
 ```
 
-Cropped region:
+裁剪区域：
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

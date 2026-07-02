@@ -1,28 +1,27 @@
-<!-- TODO: translate to Español -->
 # pw_click
 
-Click on an element in a WebView using a Playwright-style selector.
+Hace clic en un elemento de un WebView usando un selector estilo Playwright.
 
-## Description
+## Descripción
 
-Locates the element via the injected Playwright automation engine, then clicks it. Supports all Playwright selector types including CSS, XPath, text, and role selectors.
+Localiza el elemento a través del motor de automatización Playwright inyectado, luego hace clic en él. Soporta todos los tipos de selectores de Playwright incluyendo CSS, XPath, texto y selectores de rol.
 
-## Parameters
+## Parámetros
 
-| Parameter | Type | Required | Default | Description |
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Selector estilo Playwright (CSS, XPath, `text=`, `role=`, etc.) |
+| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
+| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar cuando el WebView o la página tardan en responder |
+| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
 
-## Notes
+## Notas
 
-- Requires an active WebView connection (use `ui_webview connect` or any `pw_*` tool first)
-- Use `timeout` to control how long Playwright waits for the element to be clickable
-- Use `timeoutMs` to control how long to wait for the injected script to respond
+- Requiere una conexión WebView activa (use `ui_webview connect` o cualquier herramienta `pw_*` primero)
+- Use `timeout` para controlar cuánto tiempo espera Playwright a que el elemento sea clickeable
+- Use `timeoutMs` para controlar cuánto tiempo esperar a que el script inyectado responda
 
-## Examples
+## Ejemplos
 
 ```json
 { "selector": "#submit-button" }

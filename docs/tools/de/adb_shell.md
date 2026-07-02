@@ -1,31 +1,30 @@
-<!-- TODO: translate to Deutsch -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+Einen Shell-Befehl auf dem verbundenen Android-Gerät ausführen.
 
-## Description
+## Beschreibung
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+Führt einen beliebigen Shell-Befehl über `adb shell` aus und gibt dessen Ausgabe zurück. Kann zum Abfragen des Gerätezustands, Verwalten von Paketen, Inspizieren des Dateisystems und mehr verwendet werden.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | Der auszuführende Shell-Befehl |
+| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
 
-## Common Commands
+## Häufige Befehle
 
-| Command | Description |
+| Befehl | Beschreibung |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | Alle installierten Pakete auflisten |
+| `pm list packages -3` | Nur Drittanbieter-Pakete auflisten |
+| `dumpsys battery` | Batteriezustand |
+| `getprop ro.build.version.release` | Android-Version |
+| `settings get global airplane_mode_on` | Eine globale Einstellung abrufen |
+| `input keyevent 26` | Power-Taste drücken |
 
-## Examples
+## Beispiele
 
 ```json
 { "command": "pm list packages -3" }

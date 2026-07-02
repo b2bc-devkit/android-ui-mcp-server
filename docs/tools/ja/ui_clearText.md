@@ -1,33 +1,32 @@
-<!-- TODO: translate to 日本語 -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+セレクタで入力フィールドのテキストをクリアします（ネイティブUIまたはWebView DOM）。
 
-## Description
+## 説明
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+**ネイティブモード**: セレクタでフィールドを特定し、クリックして、すべてのテキストを選択して削除します。セレクタが一致しない場合、フォールバックとして現在フォーカスされている `EditText` を自動的に検索します。
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+**WebViewモード**（`webview: true`）: CSSセレクタを使用して接続されたWebView DOM内のテキストをクリアします。
 
-### Selector Formats (Native Mode)
+### セレクタフォーマット（ネイティブモード）
 
-| Format | Example |
+| フォーマット | 例 |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
-| Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| プレーンテキスト（現在のフィールド値） | `Hello World` |
+| リソースID | `@id:com.example:id/emailInput` |
+| クラス名 | `@class:android.widget.EditText` |
+| コンテンツ説明 | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | セレクタ（上記フォーマットを参照）。WebViewモードの場合はCSSセレクタを使用。 |
+| webview | boolean | | `true` の場合、CSSセレクタを使用して接続されたWebView DOM内のテキストをクリア |
+| serial | string | | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

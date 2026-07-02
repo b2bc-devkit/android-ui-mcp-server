@@ -1,27 +1,26 @@
-<!-- TODO: translate to Русский -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+Получить записи лога консоли, захваченные из подключённого WebView.
 
-## Description
+## Описание
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+Возвращает записи лога консоли, захваченные из подключённого WebView с момента последнего подключения или очистки буфера. Записи включают уровень лога, сообщение, временную метку и местоположение источника, если оно доступно.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | Максимальное количество возвращаемых записей (самые последние) |
+| level | string | | — | Фильтр по уровню лога (`log`, `info`, `warn`, `error`, `debug`). Возвращает все уровни, если опущено |
+| packageName | string | | — | Необязательное имя пакета (зарезервировано для будущего использования) |
 
-## Notes
+## Примечания
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- Захват логов начинается при установлении подключения к WebView
+- Используйте `pw_clearConsoleLog` для сброса буфера
+- Буфер автоматически очищается при отключении
 
-## Examples
+## Примеры
 
 ```json
 { "limit": 50 }

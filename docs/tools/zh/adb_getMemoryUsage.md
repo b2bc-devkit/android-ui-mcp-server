@@ -1,22 +1,21 @@
-<!-- TODO: translate to 中文 -->
 # adb_getMemoryUsage
 
-Get memory usage statistics for an Android app.
+获取 Android 应用的内存使用统计信息。
 
-## Description
+## 描述
 
-Returns PSS (Proportional Set Size) breakdown including native heap, Dalvik heap, graphics, stack, and total memory. All values are in kilobytes.
+返回 PSS（比例集大小）明细，包括原生堆、Dalvik 堆、图形、栈和总内存。所有值以千字节为单位。
 
-Uses `adb shell dumpsys meminfo <packageName>` under the hood.
+底层使用 `adb shell dumpsys meminfo <packageName>`。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | App package name, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | 应用包名，例如 `com.example.myapp` |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "packageName": "com.example.myapp" }

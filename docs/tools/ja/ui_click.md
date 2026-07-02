@@ -1,33 +1,32 @@
-<!-- TODO: translate to 日本語 -->
 # ui_click
 
-Click on a UI element on the Android device.
+Androidデバイス上のUI要素をクリックします。
 
-## Description
+## 説明
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+XPathセレクタで特定されたUI要素をクリックするか、特定の画面座標をタップします。XPathセレクタはライブUIAutomator2 UI階層ダンプに対して評価されます。
 
-### Common XPath Patterns
+### 一般的なXPathパターン
 
-| Pattern | Example |
+| パターン | 例 |
 |---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| テキストで | `//node[@text='Button Text']` |
+| リソースIDで | `//node[@resource-id='com.example:id/submit']` |
+| クラスで | `//node[@class='android.widget.Button']` |
+| content-descで | `//node[@content-desc='Menu']` |
+| 組み合わせ | `//node[@class='android.widget.Button' and @text='OK']` |
+| テキストを含む | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| selector | string | (またはx/y) | 要素を検索するXPathセレクタ |
+| x | number | (またはselector) | 直接タップのX座標 |
+| y | number | (またはselector) | 直接タップのY座標 |
+| serial | string | | オプションのデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 { "selector": "//node[@text='Login']" }

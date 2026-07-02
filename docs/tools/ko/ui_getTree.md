@@ -1,21 +1,20 @@
-<!-- TODO: translate to 한국어 -->
 # ui_getTree
 
-Dump the full UI accessibility tree of the current screen.
+현재 화면의 전체 UI 접근성 트리를 덤프합니다.
 
-## Description
+## 설명
 
-Returns the raw UIAutomator2 XML hierarchy of all visible UI elements. Useful for understanding the full screen structure, inspecting element attributes, and building XPath selectors.
+표시되는 모든 UI 요소의 원시 UIAutomator2 XML 계층 구조를 반환합니다. 전체 화면 구조 파악, 요소 속성 검사, XPath 셀렉터 작성에 유용합니다.
 
-The output can be large for complex screens. Use `ui_findElements` or `ui_getClickableElements` for targeted queries.
+복잡한 화면의 경우 출력이 클 수 있습니다. 대상 쿼리에는 `ui_findElements` 또는 `ui_getClickableElements`를 사용하세요.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

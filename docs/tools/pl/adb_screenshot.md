@@ -1,37 +1,36 @@
-<!-- TODO: translate to Polish -->
 # adb_screenshot
 
-Capture a screenshot of the connected Android device.
+Zrób zrzut ekranu podłączonego urządzenia Android.
 
-## Description
+## Opis
 
-Captures the current screen and returns it as a base64-encoded PNG. Optionally crops to a specific region of the screen.
+Przechwytuje aktualny ekran i zwraca go jako PNG zakodowany w base64. Opcjonalnie przycina do określonego regionu ekranu.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| outputPath | string | | Lokalna ścieżka do zapisania zrzutu ekranu (opcjonalne — używa katalogu tymczasowego, jeśli nie podano) |
+| region | object | | Przytnij do określonego regionu ekranu w pikselach |
+| region.x | number | (jeśli region) | Lewa krawędź regionu w pikselach |
+| region.y | number | (jeśli region) | Górna krawędź regionu w pikselach |
+| region.width | number | (jeśli region) | Szerokość regionu w pikselach |
+| region.height | number | (jeśli region) | Wysokość regionu w pikselach |
+| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 
-## Notes
+## Uwagi
 
-- Always returns a base64-encoded PNG regardless of `outputPath`.
-- Use `region` for cropped screenshots, e.g. to capture only a specific UI element area.
+- Zawsze zwraca PNG zakodowany w base64 niezależnie od `outputPath`.
+- Użyj `region` do przyciętych zrzutów ekranu, np. aby przechwycić tylko obszar konkretnego elementu interfejsu.
 
-## Examples
+## Przykłady
 
-Full screen:
+Pełny ekran:
 ```json
 {}
 ```
 
-Cropped region:
+Przytnij region:
 ```json
 {
   "region": { "x": 0, "y": 0, "width": 400, "height": 200 }

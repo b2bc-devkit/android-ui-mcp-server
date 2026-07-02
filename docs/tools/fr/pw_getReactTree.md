@@ -1,27 +1,26 @@
-<!-- TODO: translate to Français -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+Obtenir l'arbre des composants React depuis le WebView connecté.
 
 ## Description
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+Parcourt l'arbre React Fiber via le moteur d'automatisation Playwright injecté et renvoie une représentation JSON de la hiérarchie des composants. Utile pour inspecter la structure, les props et l'état des composants React dans les applications Android hybrides ou basées sur React.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|--------|--------|-------------|
+| maxDepth | number | | — | Profondeur maximale de l'arbre des composants à parcourir |
+| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez pour les grands arbres ou les WebViews lents |
+| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
 
 ## Notes
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- Nécessite que l'application utilise React dans le WebView
+- Les grands arbres peuvent prendre plus de temps à sérialiser — augmentez `timeoutMs` en conséquence
+- Utilisez `pw_selectReactComponent` pour ensuite interagir avec un composant spécifique
 
-## Examples
+## Exemples
 
 ```json
 { "maxDepth": 5 }

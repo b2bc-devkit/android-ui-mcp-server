@@ -1,27 +1,26 @@
-<!-- TODO: translate to 한국어 -->
 # pw_getConsoleLog
 
-Retrieve console log entries captured from the connected WebView.
+연결된 WebView에서 캡처된 콘솔 로그 항목을 가져옵니다.
 
-## Description
+## 설명
 
-Returns console log entries that have been captured from the connected WebView since the last connection or buffer clear. Entries include log level, message, timestamp, and source location when available.
+마지막 연결 또는 버퍼 클리어 이후 연결된 WebView에서 캡처된 콘솔 로그 항목을 반환합니다. 항목에는 로그 레벨, 메시지, 타임스탬프 및 가능한 경우 소스 위치가 포함됩니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximum number of entries to return (most recent) |
-| level | string | | — | Filter by log level (`log`, `info`, `warn`, `error`, `debug`). Returns all levels if omitted |
-| packageName | string | | — | Optional package name (reserved for future use) |
+| limit | number | | 100 | 반환할 최대 항목 수 (가장 최근 항목) |
+| level | string | | — | 로그 레벨로 필터링 (`log`, `info`, `warn`, `error`, `debug`). 생략 시 모든 레벨 반환 |
+| packageName | string | | — | 선택적 패키지 이름 (향후 사용을 위해 예약됨) |
 
-## Notes
+## 참고
 
-- Log capture begins when a WebView connection is established
-- Use `pw_clearConsoleLog` to reset the buffer
-- The buffer is cleared automatically on disconnect
+- 로그 캡처는 WebView 연결이 설정되면 시작됩니다
+- 버퍼를 초기화하려면 `pw_clearConsoleLog`를 사용하세요
+- 버퍼는 연결 해제 시 자동으로 클리어됩니다
 
-## Examples
+## 예제
 
 ```json
 { "limit": 50 }

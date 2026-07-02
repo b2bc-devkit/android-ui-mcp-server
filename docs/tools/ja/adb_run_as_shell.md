@@ -1,23 +1,22 @@
-<!-- TODO: translate to 日本語 -->
 # adb_run_as_shell
 
-Execute a shell command on the device using Android `run-as` (application UID context).
+Androidの `run-as`（アプリケーションUIDコンテキスト）を使用してデバイス上でシェルコマンドを実行します。
 
-## Description
+## 説明
 
-Runs a shell command as if it were executed by the app itself, in its own UID context. This is useful for reading app-private files, accessing the app's internal storage, or running app-bundled binaries.
+アプリ自体によって実行されたかのように、アプリ自身のUIDコンテキストでシェルコマンドを実行します。アプリプライベートファイルの読み取り、アプリの内部ストレージへのアクセス、アプリバンドルのバイナリの実行に便利です。
 
-> **Note**: `run-as` only works for debuggable apps. Release builds or system apps may reject it.
+> **注意**: `run-as` はデバッグ可能なアプリでのみ動作します。リリースビルドやシステムアプリでは拒否される場合があります。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Description |
+| パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Android package name to run as, e.g. `com.example.myapp` |
-| command | string | ✓ | Shell command to execute under run-as context |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | run-asで実行するAndroidパッケージ名（例: `com.example.myapp`） |
+| command | string | ✓ | run-asコンテキスト下で実行するシェルコマンド |
+| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
 
-## Examples
+## 例
 
 ```json
 {

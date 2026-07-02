@@ -1,23 +1,22 @@
-<!-- TODO: translate to العربية -->
 # ui_getClickableElements
 
-Get all interactive (clickable/focusable) elements from the current UI hierarchy.
+الحصول على جميع العناصر التفاعلية (قابلة للنقر/قابلة للتركيز) من التسلسل الهرمي لـ UI الحالي.
 
-## Description
+## الوصف
 
-Dumps the current UI hierarchy and returns only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates.
+يفري التسلسل الهرمي لـ UI الحالي ويُرجع فقط العناصر القابلة للنقر أو القابلة للتركيز، مع تسمياتها النصية ومعرفات الموارد وأوصاف المحتوى وإحداثيات النقر المركزية.
 
-Use this when you need to quickly find all interactive elements without parsing the full UI tree.
+استخدم هذا عندما تحتاج إلى إيجاد جميع العناصر التفاعلية بسرعة دون تحليل شجرة UI الكاملة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+| includeFocusable | boolean | | true | تضمين أيضًا العناصر القابلة للتركيز غير القابلة للنقر صراحةً |
+| packageName | string | | — | تصفية باسم الحزمة — إرجاع العناصر من هذه الحزمة فقط |
+| serial | string | | — | الرقم التسلسلي للجهاز (اختياري، يستخدم الجهاز الأول إذا تم حذفه) |
 
-## Examples
+## أمثلة
 
 ```json
 {}

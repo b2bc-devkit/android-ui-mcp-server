@@ -1,21 +1,20 @@
-<!-- TODO: translate to Deutsch -->
 # pw_querySelector
 
-Find the first DOM element matching a Playwright-style selector in the WebView.
+Das erste DOM-Element finden, das einem Playwright-artigen Selektor in der WebView entspricht.
 
-## Description
+## Beschreibung
 
-Uses the injected Playwright automation engine to locate the first element that matches the selector. Returns the element's properties, attributes, and bounding box.
+Verwendet die injizierte Playwright-Automatisierungs-Engine, um das erste Element zu lokalisieren, das dem Selektor entspricht. Gibt die Eigenschaften, Attribute und die Bounding-Box des Elements zurück.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-artiger Selektor (CSS, XPath, `text=`, `role=`, etc.) |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Examples
+## Beispiele
 
 ```json
 { "selector": "h1" }

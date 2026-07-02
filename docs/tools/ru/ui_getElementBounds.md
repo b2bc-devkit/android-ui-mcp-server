@@ -1,27 +1,26 @@
-<!-- TODO: translate to Русский -->
 # ui_getElementBounds
 
-Get the bounding box and center coordinates of a UI element.
+Получить ограничивающий прямоугольник и центральные координаты элемента UI.
 
-## Description
+## Описание
 
-Searches the UI hierarchy for an element matching the given criteria and returns its screen bounds (`left`, `top`, `right`, `bottom`) and center coordinates (`centerX`, `centerY`).
+Ищет в иерархии UI элемент, соответствующий заданным критериям, и возвращает его экранные границы (`left`, `top`, `right`, `bottom`) и центральные координаты (`centerX`, `centerY`).
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter |
-| xpath | string | | Raw XPath, e.g. `//node[@text="OK"]` |
-| serial | string | | Optional device serial |
+| className | string | | Имя класса Android, например `android.widget.Button` |
+| text | string | | Точное совпадение текста |
+| resourceId | string | | Resource ID, например `com.example:id/submit` |
+| contentDesc | string | | Content description / метка доступности |
+| packageName | string | | Фильтр по имени пакета |
+| xpath | string | | Сырое XPath, например `//node[@text="OK"]` |
+| serial | string | | Необязательный серийный номер устройства |
 
-At least one filter criterion must be provided.
+Должен быть указан хотя бы один критерий фильтрации.
 
-## Examples
+## Примеры
 
 ```json
 { "text": "Login" }

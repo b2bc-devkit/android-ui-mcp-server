@@ -1,21 +1,20 @@
-<!-- TODO: translate to 한국어 -->
 # adb_uninstall
 
-Uninstall an application from the connected Android device.
+연결된 Android 기기에서 애플리케이션을 제거합니다.
 
-## Description
+## 설명
 
-Removes the specified app from the device using `adb uninstall`. Optionally keeps the app's data and cache directories after uninstallation.
+`adb uninstall`을 사용하여 지정된 앱을 기기에서 제거합니다. 제거 후 앱의 데이터 및 캐시 디렉토리를 유지하도록 선택할 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Default | Description |
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app to uninstall, e.g. `com.example.app` |
-| keepData | boolean | | false | Keep the app data and cache directories after uninstall |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | 제거할 앱의 패키지 이름, 예: `com.example.app` |
+| keepData | boolean | | false | 제거 후 앱 데이터 및 캐시 디렉토리 유지 |
+| serial | string | | — | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "packageName": "com.example.app" }

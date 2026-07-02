@@ -1,28 +1,27 @@
-<!-- TODO: translate to العربية -->
 # ui_waitForElement
 
-Wait for a UI element to appear on the screen.
+الانتظار حتى يظهر عنصر واجهة مستخدم على الشاشة.
 
-## Description
+## الوصف
 
-Polls until the specified element becomes visible or the timeout is reached. Works in both native UIAutomator mode and WebView DOM mode. Useful for waiting after navigation, content loading, or async state changes.
+يستعلم حتى يصبح العنصر المحدد مرئياً أو يتم بلوغ المهلة. يعمل في كل من وضع UIAutomator الأصلي ووضع WebView DOM. مفيد للانتظار بعد التنقل، أو تحميل المحتوى، أو تغييرات الحالة غير المتزامنة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | الافتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+| selector | string | ✓ | — | أصلي: XPath (`//...`)، `@id:`، `@desc:`، `@class:`، `@text:`، أو نص عادي. محدد CSS عند `webview: true` |
+| timeoutMs | number | | 10000 | أقصى وقت انتظار بالمللي ثانية |
+| webview | boolean | | false | إذا كان `true`، انتظر محدد CSS في DOM الخاص بـ WebView المتصل |
+| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
 
-## Notes
+## ملاحظات
 
-- In WebView mode, `ui_webview connect` must be called first
-- Returns element info (bounds, attributes) on success
-- Returns an error if the timeout is reached without finding the element
+- في وضع WebView، يجب استدعاء `ui_webview connect` أولاً
+- يُرجع معلومات العنصر (الحدود، السمات) عند النجاح
+- يُرجع خطأً إذا تم بلوغ المهلة دون العثور على العنصر
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "@id:loadingSpinner", "timeoutMs": 15000 }

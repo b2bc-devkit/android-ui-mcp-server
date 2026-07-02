@@ -1,21 +1,20 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_querySelectorAll
 
-Find all DOM elements matching a Playwright-style selector in the WebView.
+WebView में Playwright-शैली सेलेक्टर से मेल खाने वाले सभी DOM एलिमेंट खोजें।
 
-## Description
+## विवरण
 
-Uses the injected Playwright automation engine to locate all elements that match the selector. Returns a list of elements with their properties, attributes, and bounding boxes.
+सेलेक्टर से मेल खाने वाले सभी एलिमेंट का पता लगाने के लिए इंजेक्ट किए गए Playwright ऑटोमेशन इंजन का उपयोग करता है। एलिमेंट की सूची उनके गुण, एट्रिब्यूट्स, और बाउंडिंग बॉक्स के साथ लौटाता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "li.item" }

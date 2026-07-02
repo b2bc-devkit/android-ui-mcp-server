@@ -1,30 +1,29 @@
-<!-- TODO: translate to 中文 -->
 # ui_clickByText
 
-Click a native UI element by matching its visible text.
+通过匹配可见文本点击原生 UI 元素。
 
-## Description
+## 描述
 
-Searches the current UI hierarchy for an element whose text or content description matches the given string, then clicks it. Supports exact and partial text matching.
+在当前 UI 层级中搜索文本或内容描述匹配给定字符串的元素，然后点击它。支持精确和部分文本匹配。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Text to match |
-| exact | boolean | | true | If `true`, text must match exactly. If `false`, partial match is used. |
-| includeContentDescription | boolean | | true | Also search in `contentDescription` / accessibility label |
-| clickableOnly | boolean | | true | Only match elements that are marked as clickable |
-| serial | string | | — | Optional device serial |
+| text | string | ✓ | — | 要匹配的文本 |
+| exact | boolean | | true | 如果为 `true`，文本必须精确匹配。如果为 `false`，使用部分匹配。 |
+| includeContentDescription | boolean | | true | 同时在 `contentDescription`/无障碍标签中搜索 |
+| clickableOnly | boolean | | true | 仅匹配标记为可点击的元素 |
+| serial | string | | — | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Exact match:
+精确匹配：
 ```json
 { "text": "Sign In" }
 ```
 
-Partial match:
+部分匹配：
 ```json
 { "text": "Sign", "exact": false }
 ```

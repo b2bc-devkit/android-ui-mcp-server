@@ -1,21 +1,20 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_push
 
-Push a file from the local machine to the connected Android device.
+लोकल मशीन से कनेक्टेड Android डिवाइस पर फ़ाइल पुश करें।
 
-## Description
+## विवरण
 
-Transfers a local file to the device's filesystem using `adb push`.
+`adb push` का उपयोग करके एक लोकल फ़ाइल को डिवाइस के फ़ाइल सिस्टम पर स्थानांतरित करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| localPath | string | ✓ | Local path of the file to push |
-| remotePath | string | ✓ | Remote path on the device where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| localPath | string | ✓ | पुश करने के लिए फ़ाइल का लोकल पाथ |
+| remotePath | string | ✓ | डिवाइस पर रिमोट पाथ जहाँ फ़ाइल सहेजी जानी चाहिए |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {

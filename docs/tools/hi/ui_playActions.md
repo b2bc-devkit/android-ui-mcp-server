@@ -1,24 +1,23 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_playActions
 
-Play back a previously recorded sequence of UI actions.
+पहले से रिकॉर्ड किए गए UI एक्शन अनुक्रम को चलाएँ।
 
-## Description
+## विवरण
 
-Replays a list of UI actions (clicks, taps, swipes, text input, key presses, waits) on the device. Actions can be provided directly or loaded from a previously saved recording session.
+डिवाइस पर UI एक्शन (क्लिक, टैप, स्वाइप, टेक्स्ट इनपुट, की प्रेस, प्रतीक्षा) की सूची को फिर से चलाता है। एक्शन सीधे प्रदान किए जा सकते हैं या पहले से सहेजे गए रिकॉर्डिंग सत्र से लोड किए जा सकते हैं।
 
-Actions are replayed in order with their original timing (with an optional speed multiplier).
+एक्शन उनके मूल टाइमिंग के साथ क्रम में फिर से चलाए जाते हैं (वैकल्पिक स्पीड मल्टीप्लायर के साथ)।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| actions | array | (or sessionId) | Array of action objects to replay |
-| sessionId | string | (or actions) | ID of a previously recorded session to replay |
-| speedMultiplier | number | | Replay speed factor (e.g., `2` = 2× faster, `0.5` = half speed) |
-| serial | string | | Optional device serial |
+| actions | array | (या sessionId) | फिर से चलाने के लिए एक्शन ऑब्जेक्ट की ऐरे |
+| sessionId | string | (या actions) | फिर से चलाने के लिए पहले से रिकॉर्ड किए गए सत्र की ID |
+| speedMultiplier | number | | रीप्ले स्पीड फ़ैक्टर (जैसे, `2` = 2× तेज़, `0.5` = आधी स्पीड) |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Action Format
+## एक्शन फ़ॉर्मेट
 
 ```json
 {
@@ -28,7 +27,7 @@ Actions are replayed in order with their original timing (with an optional speed
 }
 ```
 
-## Examples
+## उदाहरण
 
 ```json
 {

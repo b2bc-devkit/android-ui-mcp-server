@@ -1,20 +1,19 @@
-<!-- TODO: translate to Русский -->
 # ui_launchApp
 
-Launch an app on the Android device by package name.
+Запустить приложение на Android-устройстве по имени пакета.
 
-## Description
+## Описание
 
-Starts the given app using the package manager to find and launch its main launcher activity. Equivalent to tapping the app icon on the home screen.
+Запускает заданное приложение, используя менеджер пакетов для поиска и запуска его главной активности запуска. Эквивалентно нажатию на значок приложения на главном экране.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app to launch, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | Имя пакета запускаемого приложения, например `com.example.myapp` |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 { "packageName": "com.example.myapp" }

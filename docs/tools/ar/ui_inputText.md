@@ -1,31 +1,30 @@
-<!-- TODO: translate to العربية -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+كتابة نص في حقل الإدخال المُركّز أو المحدد حاليًا.
 
-## Description
+## الوصف
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+يُرسل إدخال نص إلى الجهاز. يمكن استهداف عنصر محدد بمحدد، أو الكتابة في الحقل المُركّز حاليًا إذا لم يُعطَ محدد.
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+يدعم إدخال Android الأصلي وإدخال DOM لـ WebView. في وضع WebView، يضبط سمة القيمة ويُرسل أحداث input/change.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | النص للكتابة |
+| selector | string | | محدد XPath (أصلي) أو محدد CSS (WebView) للتركيز قبل الكتابة |
+| webview | boolean | | إذا كان `true`، الكتابة في عنصر DOM لـ WebView |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
-Type into focused field:
+الكتابة في حقل مُركّز:
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+استهداف عنصر محدد:
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+الكتابة في WebView:
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

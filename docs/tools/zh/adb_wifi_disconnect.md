@@ -1,27 +1,26 @@
-<!-- TODO: translate to 中文 -->
 # adb_wifi_disconnect
 
-Disconnect from an ADB WiFi device.
+断开 ADB WiFi 设备连接。
 
-## Description
+## 描述
 
-Disconnects an active ADB WiFi connection. If no IP is provided, disconnects from all connected WiFi devices.
+断开活动的 ADB WiFi 连接。如果未提供 IP，则断开所有已连接的 WiFi 设备。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| ip | string | | — | IP address to disconnect from. Omit to disconnect from all WiFi devices. |
-| port | number | | 5555 | ADB port |
+| ip | string | | — | 要断开连接的 IP 地址。省略以断开所有 WiFi 设备。 |
+| port | number | | 5555 | ADB 端口 |
 
-## Examples
+## 示例
 
-Disconnect from a specific device:
+断开特定设备：
 ```json
 { "ip": "192.168.1.100" }
 ```
 
-Disconnect from all WiFi devices:
+断开所有 WiFi 设备：
 ```json
 {}
 ```

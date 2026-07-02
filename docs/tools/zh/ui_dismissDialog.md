@@ -1,40 +1,39 @@
-<!-- TODO: translate to 中文 -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+自动查找并点击对话框或权限弹窗中的按钮。
 
-## Description
+## 描述
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+扫描 UI 层级以查找常见的对话框/弹窗按钮标签，并点击适当的按钮。此工具处理系统权限对话框、确认对话框和自定义警告对话框，无需知道确切的按钮文本。
 
-### Built-in Label Sets
+### 内置标签集
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **接受**（默认）：Allow、OK、Grant、Accept、Yes、Confirm、Continue、Proceed、Agree、Sure、Done
+- **拒绝**：Deny、Cancel、No、Decline、Disagree、Close、Dismiss、Skip、Not Now、Never
 
-Custom labels are checked before the built-in sets.
+自定义标签在内置集之前检查。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` 点击 Allow/OK/Grant 等。`reject` 点击 Deny/Cancel 等。 |
+| customLabels | string[] | | — | 要搜索的自定义按钮标签（在内置标签之前检查） |
+| serial | string | | — | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Accept a permission dialog:
+接受权限对话框：
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+关闭/取消对话框：
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+自定义按钮标签：
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

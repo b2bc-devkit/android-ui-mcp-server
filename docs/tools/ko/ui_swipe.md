@@ -1,31 +1,30 @@
-<!-- TODO: translate to 한국어 -->
 # ui_swipe
 
-Perform a swipe gesture on the Android device screen.
+Android 기기 화면에서 스와이프 제스처를 수행합니다.
 
-## Description
+## 설명
 
-Simulates a swipe from one coordinate to another. Can be used for scrolling, swiping cards, dismissing notifications, and other gesture-based interactions.
+한 좌표에서 다른 좌표로의 스와이프를 시뮬레이션합니다. 스크롤, 카드 스와이프, 알림 닫기 및 기타 제스처 기반 상호작용에 사용할 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | Starting X coordinate in pixels |
-| startY | number | ✓ | Starting Y coordinate in pixels |
-| endX | number | ✓ | Ending X coordinate in pixels |
-| endY | number | ✓ | Ending Y coordinate in pixels |
-| duration | number | | Swipe duration in milliseconds (default: 300) |
-| serial | string | | Optional device serial |
+| startX | number | ✓ | 시작 X 좌표 (픽셀) |
+| startY | number | ✓ | 시작 Y 좌표 (픽셀) |
+| endX | number | ✓ | 끝 X 좌표 (픽셀) |
+| endY | number | ✓ | 끝 Y 좌표 (픽셀) |
+| duration | number | | 스와이프 지속 시간 (밀리초, 기본값: 300) |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
-Swipe up (scroll down):
+위로 스와이프 (아래로 스크롤):
 ```json
 { "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
 ```
 
-Swipe right (go back):
+오른쪽으로 스와이프 (뒤로 가기):
 ```json
 { "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
 ```

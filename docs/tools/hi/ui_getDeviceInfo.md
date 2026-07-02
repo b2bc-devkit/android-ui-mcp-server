@@ -1,26 +1,25 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_getDeviceInfo
 
-Get comprehensive information about the connected Android device.
+कनेक्टेड Android डिवाइस के बारे में विस्तृत जानकारी प्राप्त करें।
 
-## Description
+## विवरण
 
-Returns detailed device information including:
-- Device model, manufacturer, brand
-- Android OS version and API level
-- Screen resolution and density
-- Available storage
-- Battery level and status
-- Network connectivity (WiFi SSID, IP address)
-- Current locale
+निम्नलिखित विस्तृत डिवाइस जानकारी लौटाता है:
+- डिवाइस मॉडल, निर्माता, ब्रांड
+- Android OS संस्करण और API स्तर
+- स्क्रीन रिज़ॉल्यूशन और घनत्व
+- उपलब्ध स्टोरेज
+- बैटरी स्तर और स्थिति
+- नेटवर्क कनेक्टिविटी (WiFi SSID, IP पता)
+- वर्तमान लोकेल
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

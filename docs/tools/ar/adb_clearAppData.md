@@ -1,25 +1,24 @@
-<!-- TODO: translate to العربية -->
 # adb_clearAppData
 
-Clear an app's user data and cache using `adb shell pm clear`.
+مسح بيانات المستخدم وذاكرة التخزين المؤقت لتطبيق باستخدام `adb shell pm clear`.
 
-## Description
+## الوصف
 
-Equivalent to going to **Settings → Apps → [App] → Clear Storage**. The app is reset to its factory state: all files, databases, SharedPreferences, and cache are deleted. The app is not uninstalled; it remains installed with no user data.
+يكافئ الذهاب إلى **الإعدادات ← التطبيقات ← [التطبيق] ← مسح التخزين**. تتم إعادة التطبيق إلى حالته الأصلية: تُحذف جميع الملفات وقواعد البيانات وSharedPreferences وذاكرة التخزين المؤقت. لا يتم إلغاء تثبيت التطبيق؛ يبقى مثبتًا دون بيانات المستخدم.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app to clear, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | اسم حزمة التطبيق المراد مسحه، مثل `com.example.myapp` |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Notes
+## ملاحظات
 
-- This action is irreversible — all app data will be permanently deleted.
-- The app will not be stopped before clearing; Android handles this automatically.
+- هذا الإجراء لا يمكن التراجع عنه — سيتم حذف جميع بيانات التطبيق نهائيًا.
+- لن يتم إيقاف التطبيق قبل المسح؛ يعالج Android ذلك تلقائيًا.
 
-## Examples
+## أمثلة
 
 ```json
 { "packageName": "com.example.myapp" }

@@ -1,27 +1,26 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_eval
 
-Evaluate a JavaScript expression in the connected WebView context.
+कनेक्टेड WebView संदर्भ में JavaScript एक्सप्रेशन का मूल्यांकन करें।
 
-## Description
+## विवरण
 
-Executes JavaScript inside the WebView via the injected Playwright automation engine. Single-expression values are passed as-is. Multi-statement code or code containing variable declarations (`var`/`let`/`const`) or `return` statements is automatically wrapped in an IIFE (`(function(){...})()`), unless the expression already starts with one.
+इंजेक्ट किए गए Playwright ऑटोमेशन इंजन के माध्यम से WebView के अंदर JavaScript निष्पादित करता है। सिंगल-एक्सप्रेशन मान जैसे हैं वैसे ही पास किए जाते हैं। मल्टी-स्टेटमेंट कोड या वेरिएबल डिक्लरेशन (`var`/`let`/`const`) या `return` स्टेटमेंट वाले कोड को स्वचालित रूप से IIFE (`(function(){...})()`) में लपेटा जाता है, जब तक कि एक्सप्रेशन पहले से इससे शुरू न हो।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript expression to evaluate |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for scripts that produce results slowly |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | मूल्यांकन के लिए JavaScript एक्सप्रेशन |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। धीरे परिणाम देने वाले स्क्रिप्ट के लिए बढ़ाएँ |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Notes
+## टिप्पणियाँ
 
-- Return value is serialized to JSON
-- Use `pw_injectScript` for more complex scripts that need `await` at top level
-- IIFE auto-wrapping handles most multi-statement cases automatically
+- रिटर्न मान JSON में सीरियलाइज़ किया जाता है
+- अधिक जटिल स्क्रिप्ट के लिए `pw_injectScript` का उपयोग करें जिन्हें टॉप लेवल पर `await` की आवश्यकता है
+- IIFE ऑटो-रैपिंग अधिकांश मल्टी-स्टेटमेंट मामलों को स्वचालित रूप से संभालती है
 
-## Examples
+## उदाहरण
 
 ```json
 { "expression": "document.title" }

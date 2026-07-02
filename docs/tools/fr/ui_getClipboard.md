@@ -1,19 +1,18 @@
-<!-- TODO: translate to Français -->
 # ui_getClipboard
 
-Read the current content of the Android clipboard.
+Lire le contenu actuel du presse-papiers Android.
 
 ## Description
 
-Returns the current text stored in the device clipboard. Uses a helper APK or ADB shell mechanism to access the clipboard from a background context.
+Renvoie le texte actuellement stocké dans le presse-papiers de l'appareil. Utilise un APK auxiliaire ou un mécanisme ADB shell pour accéder au presse-papiers depuis un contexte d'arrière-plan.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
 
-## Examples
+## Exemples
 
 ```json
 {}

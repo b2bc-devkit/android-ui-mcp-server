@@ -1,21 +1,20 @@
-<!-- TODO: translate to हिन्दी -->
 # pw_getText
 
-Get the text content of an element in the WebView.
+WebView में किसी एलिमेंट का टेक्स्ट कंटेंट प्राप्त करें।
 
-## Description
+## विवरण
 
-Locates the element via the injected Playwright automation engine and returns its full text content (`element.textContent`), trimmed of leading/trailing whitespace.
+इंजेक्ट किए गए Playwright ऑटोमेशन इंजन के माध्यम से एलिमेंट का पता लगाता है और उसका पूरा टेक्स्ट कंटेंट (`element.textContent`) लौटाता है, अग्र/पश्च व्हाइटस्पेस ट्रिम किया गया।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-शैली सेलेक्टर |
+| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
+| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "h1" }

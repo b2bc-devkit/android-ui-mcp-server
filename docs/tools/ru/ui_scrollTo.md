@@ -1,30 +1,29 @@
-<!-- TODO: translate to Русский -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+Прокрутить экран или прокручиваемый контейнер, чтобы сделать элемент видимым.
 
-## Description
+## Описание
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+Прокручивает в указанном направлении, пока целевой элемент не станет видимым, или прокручивает к конкретному элементу, идентифицированному селектором. Поддерживает нативные прокручиваемые контейнеры UI.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | XPath-селектор целевого элемента для прокрутки |
+| direction | string | | Направление прокрутки: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | Количество шагов прокрутки (по умолчанию: 5) |
+| containerSelector | string | | XPath прокручиваемого контейнера (по умолчанию — первый прокручиваемый контейнер) |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Scroll down until element is visible:
+Прокрутить вниз, пока элемент не станет видимым:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+Прокрутить влево в горизонтальном списке:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

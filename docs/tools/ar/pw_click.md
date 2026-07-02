@@ -1,28 +1,27 @@
-<!-- TODO: translate to العربية -->
 # pw_click
 
-Click on an element in a WebView using a Playwright-style selector.
+النقر على عنصر في WebView باستخدام محدد بنمط Playwright.
 
-## Description
+## الوصف
 
-Locates the element via the injected Playwright automation engine, then clicks it. Supports all Playwright selector types including CSS, XPath, text, and role selectors.
+يحدد موقع العنصر عبر محرك أتمتة Playwright المُحقن، ثم ينقر عليه. يدعم جميع أنواع محددات Playwright بما في ذلك CSS وXPath ومحددات النص والدور.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | محدد بنمط Playwright (CSS، XPath، `text=`، `role=`، إلخ.) |
+| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
+| timeoutMs | number | | 30000 | مهة CDP RPC بالميلي ثانية. زيّدها عندما يكون WebView أو الصفحة بطيئة في الاستجابة |
+| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
 
-## Notes
+## ملاحظات
 
-- Requires an active WebView connection (use `ui_webview connect` or any `pw_*` tool first)
-- Use `timeout` to control how long Playwright waits for the element to be clickable
-- Use `timeoutMs` to control how long to wait for the injected script to respond
+- يتطلب اتصال WebView نشط (استخدم `ui_webview connect` أو أي أداة `pw_*` أولاً)
+- استخدم `timeout` للتحكم في مدة انتظار Playwright حتى يصبح العنصر قابلاً للنقر
+- استخدم `timeoutMs` للتحكم في مدة الانتظار حتى يستجيب السكربت المُحقن
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "#submit-button" }

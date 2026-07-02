@@ -1,23 +1,22 @@
-<!-- TODO: translate to Русский -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+Подключиться к Android-устройству через ADB WiFi.
 
-## Description
+## Описание
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+Устанавливает ADB-подключение к устройству по сети. На устройстве должна быть включена **Беспроводная отладка** (Android 11+) или **ADB over WiFi** в параметрах разработчика.
 
-Either `ip` or `host` can be used interchangeably.
+`ip` и `host` могут использоваться взаимозаменяемо.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (или host) | — | IP-адрес устройства, например `192.168.1.100`. Может включать порт: `192.168.1.100:5555`. Псевдоним для `host`. |
+| host | string | (или ip) | — | Имя хоста или IP-адрес устройства. Псевдоним для `ip`. |
+| port | number | | 5555 | ADB-порт на устройстве |
 
-## Examples
+## Примеры
 
 ```json
 { "ip": "192.168.1.100" }

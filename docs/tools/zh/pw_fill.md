@@ -1,28 +1,27 @@
-<!-- TODO: translate to 中文 -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+使用 Playwright 风格的选择器用值填充输入元素。
 
-## Description
+## 描述
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+通过注入的 Playwright 自动化引擎在已连接的 WebView 中定位 input/textarea 元素，清除它，然后输入指定值。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | 定位输入元素的 Playwright 风格选择器 |
+| value | string | ✓ | — | 要填充到输入框中的值 |
+| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
+| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- 填充前清除现有值
+- 填充后使用 `pw_press` 配合 `Enter` 提交表单
 
-## Examples
+## 示例
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

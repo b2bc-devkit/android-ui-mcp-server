@@ -1,27 +1,26 @@
-<!-- TODO: translate to Polish -->
 # pw_getReactTree
 
-Get the React component tree from the connected WebView.
+Pobierz drzewo komponentów React z połączonego WebView.
 
-## Description
+## Opis
 
-Traverses the React Fiber tree via the injected Playwright automation engine and returns a JSON representation of the component hierarchy. Useful for inspecting React component structure, props, and state in hybrid or React-based Android apps.
+Przechodzi drzewo React Fiber za pomocą wstrzykniętego silnika automatyzacji Playwright i zwraca reprezentację JSON hierarchii komponentów. Przydatne do inspekcji struktury komponentów React, propsów i stanu w hybrydowych lub opartych na React aplikacjach Android.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| maxDepth | number | | — | Maksymalna głębokość drzewa komponentów do przejścia |
+| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ dla dużych drzew lub wolnych WebView |
+| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
 
-## Notes
+## Uwagi
 
-- Requires the app to be using React in the WebView
-- Large trees may take longer to serialize — increase `timeoutMs` accordingly
-- Use `pw_selectReactComponent` to then interact with a specific component
+- Wymaga, aby aplikacja używała React w WebView
+- Duże drzewa mogą wymagać więcej czasu na serializację — zwiększ `timeoutMs` odpowiednio
+- Użyj `pw_selectReactComponent`, aby następnie współdziałać z konkretnym komponentem
 
-## Examples
+## Przykłady
 
 ```json
 { "maxDepth": 5 }

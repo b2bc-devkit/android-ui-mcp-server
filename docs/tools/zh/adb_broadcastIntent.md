@@ -1,25 +1,24 @@
-<!-- TODO: translate to 中文 -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+通过 `adb shell am broadcast` 发送 Android 广播 intent。
 
-## Description
+## 描述
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+向应用或整个系统发送广播 intent。可用于触发系统事件、测试广播接收器，或调用通过 intent 暴露的隐藏功能。
 
-Supports string, integer, boolean, and float extras.
+支持 string、integer、boolean 和 float 类型的 extras。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| action | string | ✓ | — | Intent action，例如 `android.intent.action.BOOT_COMPLETED` |
+| packageName | string | | — | 限制广播的目标包 |
+| component | string | | — | 显式 component，例如 `com.example.app/.MyReceiver` |
+| extras | object | | — | 键值对 extras（字符串、数字、布尔值） |
+| serial | string | | — | 连接多个设备时的目标设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

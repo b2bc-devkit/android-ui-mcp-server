@@ -1,28 +1,27 @@
-<!-- TODO: translate to 中文 -->
 # pw_setValue
 
-Set the value of an input element in the WebView using a Playwright-style selector.
+使用 Playwright 风格的选择器设置 WebView 中输入元素的值。
 
-## Description
+## 描述
 
-Directly sets the `.value` property of an input element via the injected Playwright automation engine and dispatches appropriate events (`input`, `change`). Unlike `pw_fill`, this is lower-level and may bypass some framework-level event handlers.
+通过注入的 Playwright 自动化引擎直接设置 input 元素的 `.value` 属性，并分发相应的事件（`input`、`change`）。与 `pw_fill` 不同，这是更底层的操作，可能绕过某些框架级别的事件处理器。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| value | string | ✓ | — | Value to set on the input element |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright 风格的选择器 |
+| value | string | ✓ | — | 要设置在输入元素上的值 |
+| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
+| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒） |
+| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
 
-## Notes
+## 注意事项
 
-- Prefer `pw_fill` for React/Angular/Vue inputs to properly trigger framework change detection
-- Use `pw_setValue` when direct property assignment is required
+- 对于 React/Angular/Vue 输入框，优先使用 `pw_fill` 以正确触发框架变更检测
+- 当需要直接属性赋值时使用 `pw_setValue`
 
-## Examples
+## 示例
 
 ```json
 { "selector": "input#quantity", "value": "5" }

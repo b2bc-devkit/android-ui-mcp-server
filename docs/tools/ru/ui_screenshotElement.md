@@ -1,20 +1,19 @@
-<!-- TODO: translate to Русский -->
 # ui_screenshotElement
 
-Take a screenshot of a specific UI element.
+Сделать скриншот конкретного элемента UI.
 
-## Description
+## Описание
 
-Captures only the area of the screen occupied by the UI element identified by the given XPath selector. Returns a base64-encoded PNG of the cropped element region.
+Захватывает только ту область экрана, которую занимает элемент UI, идентифицированный заданным XPath-селектором. Возвращает PNG в кодировке base64 обрезанной области элемента.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector to identify the element |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | XPath-селектор для идентификации элемента |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "//node[@resource-id='com.example:id/profileImage']" }

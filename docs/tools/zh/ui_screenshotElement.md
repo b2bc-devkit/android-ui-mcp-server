@@ -1,20 +1,19 @@
-<!-- TODO: translate to 中文 -->
 # ui_screenshotElement
 
-Take a screenshot of a specific UI element.
+截取特定 UI 元素的屏幕截图。
 
-## Description
+## 描述
 
-Captures only the area of the screen occupied by the UI element identified by the given XPath selector. Returns a base64-encoded PNG of the cropped element region.
+仅截取由给定 XPath 选择器标识的 UI 元素所占用的屏幕区域。返回裁剪后元素区域的 base64 编码 PNG 图片。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector to identify the element |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | 用于标识元素的 XPath 选择器 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "selector": "//node[@resource-id='com.example:id/profileImage']" }

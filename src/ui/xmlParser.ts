@@ -4,39 +4,68 @@
 
 import { XMLParser } from 'fast-xml-parser';
 
+/**
+ * Represents a single node in the parsed UI hierarchy tree.
+ * Mirrors the attributes of a `<node>` element from `uiautomator dump`.
+ */
 export interface UiNode {
+  /** Zero-based position among siblings. */
   index: number;
+  /** Visible text content of the element. */
   text: string;
+  /** Android resource identifier (e.g. `com.example:id/button`). */
   resourceId: string;
+  /** Fully-qualified Android widget class name. */
   className: string;
+  /** Package name of the running application. */
   packageName: string;
+  /** Accessibility content description. */
   contentDesc: string;
+  /** Whether the element is checkable. */
   checkable: boolean;
+  /** Whether the element is currently checked. */
   checked: boolean;
+  /** Whether the element responds to click events. */
   clickable: boolean;
+  /** Whether the element is enabled. */
   enabled: boolean;
+  /** Whether the element can receive focus. */
   focusable: boolean;
+  /** Whether the element currently has focus. */
   focused: boolean;
+  /** Whether the element is scrollable. */
   scrollable: boolean;
+  /** Whether the element supports long-click. */
   longClickable: boolean;
+  /** Whether the element masks input (password field). */
   password: boolean;
+  /** Whether the element is currently selected. */
   selected: boolean;
+  /** Whether the element has a non-zero visible bounds. */
   visible: boolean;
+  /** Bounding rectangle in screen pixels. */
   bounds: {
     left: number;
     top: number;
     right: number;
     bottom: number;
   };
+  /** Pre-calculated center point of the bounding rectangle. */
   center: {
     x: number;
     y: number;
   };
+  /** Child nodes in document order. */
   children: UiNode[];
 }
 
+/**
+ * The root of a parsed UI hierarchy: screen rotation plus top-level nodes.
+ */
 export interface UiTree {
+  /** Screen rotation in degrees (0, 90, 180, 270). */
   rotation: number;
+  /** Top-level node(s) from the `<hierarchy>` element. */
   nodes: UiNode[];
 }
 
@@ -118,7 +147,9 @@ function parseNode(xmlNode: Record<string, unknown>): UiNode {
 }
 
 /**
- * Parse UIAutomator2 XML dump to structured tree
+ * Parses a UIAutomator2 XML dump into a structured {@link UiTree}.
+ * @param xmlContent - Raw XML string from `uiautomator dump`.
+ * @returns Parsed tree with rotation and top-level nodes.
  */
 export function parseUiXml(xmlContent: string): UiTree {
   const parser = new XMLParser({
@@ -160,7 +191,9 @@ export function parseUiXml(xmlContent: string): UiTree {
 }
 
 /**
- * Flatten UI tree to array of nodes
+ * Flattens a nested UI tree into a flat array of all nodes (depth-first).
+ * @param nodes - The top-level nodes to traverse.
+ * @returns Flat array containing every node in the tree.
  */
 export function flattenUiTree(nodes: UiNode[]): UiNode[] {
   const result: UiNode[] = [];
@@ -179,7 +212,10 @@ export function flattenUiTree(nodes: UiNode[]): UiNode[] {
 }
 
 /**
- * Find nodes by text (exact match)
+ * Finds all nodes whose `text` attribute exactly matches the given string.
+ * @param nodes - The top-level nodes to search.
+ * @param text - The exact text to match.
+ * @returns Matching nodes.
  */
 export function findByText(nodes: UiNode[], text: string): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -187,7 +223,10 @@ export function findByText(nodes: UiNode[], text: string): UiNode[] {
 }
 
 /**
- * Find nodes by text (contains)
+ * Finds all nodes whose `text` attribute contains the given substring.
+ * @param nodes - The top-level nodes to search.
+ * @param text - The substring to search for.
+ * @returns Matching nodes.
  */
 export function findByTextContains(nodes: UiNode[], text: string): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -195,7 +234,10 @@ export function findByTextContains(nodes: UiNode[], text: string): UiNode[] {
 }
 
 /**
- * Find nodes by resource ID
+ * Finds all nodes whose `resourceId` matches (exact or suffix match after `/`).
+ * @param nodes - The top-level nodes to search.
+ * @param resourceId - The resource id to match (full or short form).
+ * @returns Matching nodes.
  */
 export function findByResourceId(nodes: UiNode[], resourceId: string): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -203,7 +245,10 @@ export function findByResourceId(nodes: UiNode[], resourceId: string): UiNode[] 
 }
 
 /**
- * Find nodes by class name
+ * Finds all nodes whose `className` matches (exact or suffix match after `.`).
+ * @param nodes - The top-level nodes to search.
+ * @param className - The class name to match (full or simple form).
+ * @returns Matching nodes.
  */
 export function findByClassName(nodes: UiNode[], className: string): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -211,7 +256,10 @@ export function findByClassName(nodes: UiNode[], className: string): UiNode[] {
 }
 
 /**
- * Find nodes by content description
+ * Finds all nodes whose `contentDesc` exactly matches the given string.
+ * @param nodes - The top-level nodes to search.
+ * @param contentDesc - The content description to match.
+ * @returns Matching nodes.
  */
 export function findByContentDesc(nodes: UiNode[], contentDesc: string): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -219,7 +267,9 @@ export function findByContentDesc(nodes: UiNode[], contentDesc: string): UiNode[
 }
 
 /**
- * Find clickable nodes
+ * Finds all nodes that are both clickable and enabled.
+ * @param nodes - The top-level nodes to search.
+ * @returns Matching nodes.
  */
 export function findClickable(nodes: UiNode[]): UiNode[] {
   const flat = flattenUiTree(nodes);
@@ -227,7 +277,9 @@ export function findClickable(nodes: UiNode[]): UiNode[] {
 }
 
 /**
- * Convert UiTree to simplified JSON for output
+ * Converts a {@link UiTree} to a plain JSON-serializable object.
+ * @param tree - The parsed UI tree.
+ * @returns An object with `rotation` and `nodes` properties.
  */
 export function treeToJson(tree: UiTree): object {
   return {

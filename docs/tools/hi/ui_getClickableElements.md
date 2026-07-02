@@ -1,23 +1,22 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_getClickableElements
 
-Get all interactive (clickable/focusable) elements from the current UI hierarchy.
+वर्तमान UI पदानुक्रम से सभी इंटरैक्टिव (क्लिक करने योग्य/फ़ोकस करने योग्य) एलिमेंट प्राप्त करें।
 
-## Description
+## विवरण
 
-Dumps the current UI hierarchy and returns only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates.
+वर्तमान UI पदानुक्रम को डंप करता है और केवल उन एलिमेंट को लौटाता है जो क्लिक करने योग्य या फ़ोकस करने योग्य हैं, उनके टेक्स्ट लेबल, रिसोर्स ID, कंटेंट डिस्क्रिप्शन, और सेंटर टैप निर्देशांक के साथ।
 
-Use this when you need to quickly find all interactive elements without parsing the full UI tree.
+जब आपको पूर्ण UI ट्री पार्स किए बिना सभी इंटरैक्टिव एलिमेंट जल्दी खोजने की आवश्यकता हो तब इसका उपयोग करें।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+| includeFocusable | boolean | | true | उन फ़ोकस करने योग्य एलिमेंट को भी शामिल करें जो स्पष्ट रूप से क्लिक करने योग्य नहीं हैं |
+| packageName | string | | — | पैकेज नाम से फ़िल्टर करें — केवल इस पैकेज के एलिमेंट लौटाएँ |
+| serial | string | | — | डिवाइस सीरियल (वैकल्पिक, न दिए जाने पर पहला डिवाइस उपयोग करता है) |
 
-## Examples
+## उदाहरण
 
 ```json
 {}

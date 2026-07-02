@@ -1,28 +1,27 @@
-<!-- TODO: translate to Deutsch -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+Ein Eingabeelement mit einem Wert über einen Playwright-artigen Selektor ausfüllen.
 
-## Description
+## Beschreibung
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+Lokalisiert ein Eingabe-/Textarea-Element in der verbundenen WebView über die injizierte Playwright-Automatisierungs-Engine, leert es und tippt den angegebenen Wert ein.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-artiger Selektor für das Eingabeelement |
+| value | string | ✓ | — | In das Eingabefeld einzutragender Wert |
+| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen, wenn WebView oder Seite langsam reagiert |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- Leert den vorhandenen Wert vor dem Ausfüllen
+- Verwenden Sie `pw_press` mit `Enter` nach dem Ausfüllen, um Formulare abzusenden
 
-## Examples
+## Beispiele
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

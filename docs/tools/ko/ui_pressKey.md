@@ -1,37 +1,36 @@
-<!-- TODO: translate to 한국어 -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Android 기기에 키 이벤트를 전송합니다.
 
-## Description
+## 설명
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+`adb shell input keyevent`를 통해 `KEYCODE_*` 이벤트를 전송합니다. 이름이 지정된 키(예: `home`, `back`, `enter`, `volume_up`)와 직접 숫자 키 코드를 지원합니다.
 
-### Common Key Names
+### 일반 키 이름
 
-| Key | Description |
+| 키 | 설명 |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | 홈 버튼 (KEYCODE_HOME) |
+| `back` | 뒤로 버튼 (KEYCODE_BACK) |
+| `enter` | Enter 키 |
+| `space` | 스페이스바 |
+| `delete` / `backspace` | Delete/백스페이스 |
+| `volume_up` / `volume_down` | 볼륨 키 |
+| `power` | 전원 버튼 |
+| `dpad_up/down/left/right` | D-pad 탐색 |
+| `copy` / `paste` / `cut` | 클립보드 단축키 |
+| `screenshot` | 스크린샷 키 |
+| `app_switch` | 최근 앱 키 |
+| `escape` | Escape 키 |
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | 키 이름 (표 참조) 또는 숫자 Android 키 코드 |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "key": "home" }

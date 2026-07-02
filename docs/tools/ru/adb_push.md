@@ -1,21 +1,20 @@
-<!-- TODO: translate to Русский -->
 # adb_push
 
-Push a file from the local machine to the connected Android device.
+Загрузить файл с локальной машины на подключённое Android-устройство.
 
-## Description
+## Описание
 
-Transfers a local file to the device's filesystem using `adb push`.
+Передаёт локальный файл в файловую систему устройства с помощью `adb push`.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| localPath | string | ✓ | Local path of the file to push |
-| remotePath | string | ✓ | Remote path on the device where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| localPath | string | ✓ | Локальный путь файла для загрузки |
+| remotePath | string | ✓ | Удалённый путь на устройстве, куда следует сохранить файл |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {

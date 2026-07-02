@@ -1,19 +1,18 @@
-<!-- TODO: translate to 한국어 -->
 # ui_home
 
-Press the Android Home button.
+Android 홈 버튼을 누릅니다.
 
-## Description
+## 설명
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+기기에 `KEYCODE_HOME` 이벤트를 전송하여 홈 화면으로 돌아갑니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

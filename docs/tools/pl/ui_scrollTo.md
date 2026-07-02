@@ -1,30 +1,29 @@
-<!-- TODO: translate to Polish -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+Przewiń ekran lub przewijalny kontener, aby przenieść element w widoczny obszar.
 
-## Description
+## Opis
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+Przewija w określonym kierunku, aż element docelowy stanie się widoczny, lub przewija do konkretnego elementu zidentyfikowanego przez selektor. Obsługuje natywne przewijalne kontenery interfejsu.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| selector | string | | Selektor XPath elementu docelowego, do którego należy przewinąć |
+| direction | string | | Kierunek przewijania: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | Liczba kroków przewijania (domyślnie: 5) |
+| containerSelector | string | | XPath przewijalnego kontenera (domyślnie pierwszy przewijalny widok) |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
-Scroll down until element is visible:
+Przewiń w dół, aż element będzie widoczny:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+Przewiń w lewo na liście poziomej:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

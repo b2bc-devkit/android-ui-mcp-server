@@ -1,30 +1,29 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_hot_reload
 
-Hot reload a rebuilt APK, preserving app data and permissions.
+ऐप डेटा और अनुमतियाँ सुरक्षित रखते हुए पुनर्निर्मित APK को हॉट रीलोड करें।
 
-## Description
+## विवरण
 
-Installs the new APK over the existing installation (keeping app data and permissions), then stops and relaunches the app. This is faster than a full reinstall and avoids losing user data or having to re-grant permissions.
+नए APK को मौजूदा इंस्टॉलेशन पर इंस्टॉल करता है (ऐप डेटा और अनुमतियाँ बनाए रखते हुए), फिर ऐप को रोकता है और पुनः लॉन्च करता है। यह पूर्ण पुनःइंस्टॉल से तेज़ है और उपयोगकर्ता डेटा खोने या अनुमतियाँ पुनः प्रदान करने से बचता है।
 
-The tool caches the last used `apkPath` and `packageName` in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call `adb_hot_reload` with no args after the first call.
+यह टूल MCP सर्वर सत्र के जीवनकाल के लिए अंतिम उपयोग किए गए `apkPath` और `packageName` को इन-मेमोरी कैश करता है। उसी सत्र के भीतर बार-बार कॉल पर आप दोनों को छोड़ सकते हैं और कैश किए गए मान पुनः उपयोग किए जाएंगे — पहली कॉल के बाद बिना आर्ग्युमेंट के केवल `adb_hot_reload` कॉल करें।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| apkPath | string | (पहली कॉल) | पुनर्निर्मित APK फ़ाइल का पाथ। पहले दिए जाने पर वैकल्पिक — अंतिम उपयोग किया गया पाथ स्वचालित रूप से कैश हो जाता है। |
+| packageName | string | (पहली कॉल) | ऐप का पैकेज नाम। पहली कॉल पर आवश्यक; बाद की कॉल के लिए कैश किया जाता है। |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Notes
+## टिप्पणियाँ
 
-- If the app has not been installed yet, the tool falls back to a fresh install.
-- Caching only lasts for the current MCP server session; restart the server to reset.
+- यदि ऐप अभी तक इंस्टॉल नहीं किया गया है, तो टूल एक नए इंस्टॉल पर वापस चला जाता है।
+- कैशिंग केवल वर्तमान MCP सर्वर सत्र तक रहता है; रीसेट करने के लिए सर्वर पुनः आरंभ करें।
 
-## Examples
+## उदाहरण
 
-First call:
+पहली कॉल:
 ```json
 {
   "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
@@ -32,7 +31,7 @@ First call:
 }
 ```
 
-Subsequent calls — reruns with cached path:
+बाद की कॉल — कैश किए गए पाथ से पुनः चलाएँ:
 ```json
 {}
 ```

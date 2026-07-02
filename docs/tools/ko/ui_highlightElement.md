@@ -1,20 +1,19 @@
-<!-- TODO: translate to 한국어 -->
 # ui_highlightElement
 
-Visually highlight a UI element on the device screen.
+기기 화면에서 UI 요소를 시각적으로 강조 표시합니다.
 
-## Description
+## 설명
 
-Draws a colored overlay or border on a UI element identified by XPath. Useful for screenshot debugging — take a screenshot after highlighting to visually confirm which element was targeted.
+XPath로 식별된 UI 요소에 색상 오버레이 또는 테두리를 그립니다. 스크린샷 디버깅에 유용합니다 — 강조 표시 후 스크린샷을 찍어 어떤 요소가 대상이었는지 시각적으로 확인할 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector identifying the element to highlight |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | 강조 표시할 요소를 식별하는 XPath 셀렉터 |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "selector": "//node[@text='Login']" }

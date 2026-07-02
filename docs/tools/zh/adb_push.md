@@ -1,21 +1,20 @@
-<!-- TODO: translate to 中文 -->
 # adb_push
 
-Push a file from the local machine to the connected Android device.
+从本地机器推送文件到已连接的 Android 设备。
 
-## Description
+## 描述
 
-Transfers a local file to the device's filesystem using `adb push`.
+使用 `adb push` 将本地文件传输到设备文件系统。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| localPath | string | ✓ | Local path of the file to push |
-| remotePath | string | ✓ | Remote path on the device where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| localPath | string | ✓ | 要推送的文件本地路径 |
+| remotePath | string | ✓ | 文件保存的设备上的远程路径 |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {

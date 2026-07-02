@@ -1,27 +1,26 @@
-<!-- TODO: translate to Deutsch -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+Eine React-Komponente in der WebView mit einem react=-Selektor auswählen.
 
-## Description
+## Beschreibung
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+Findet und wählt eine React-Komponente in der verbundenen WebView mit der Playwright `react=`-Selektor-Syntax. Gibt Informationen über die Komponenteninstanz, ihre Props und den DOM-Knoten zurück. Nützlich als erster Schritt vor der Interaktion mit React-spezifischen Elementen.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| query | string | ✓ | — | React-Selektor-Abfrage im Format `react=ComponentName[prop=value]` |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- Komponentennamen unterscheiden zwischen Groß- und Kleinschreibung
+- Prop-Filter (`[prop=value]`) sind optional
+- Verwenden Sie zuerst `pw_getReactTree`, um Komponentennamen zu ermitteln
 
-## Examples
+## Beispiele
 
 ```json
 { "query": "react=Button" }

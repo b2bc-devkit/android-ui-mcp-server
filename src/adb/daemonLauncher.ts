@@ -1,16 +1,31 @@
 import { execa } from 'execa';
 
-export interface AdbDaemonStartResult {
+/** Result of an `adb start-server` invocation. */
+interface AdbDaemonStartResult {
   success: boolean;
   exitCode?: number;
   output?: string;
 }
 
+/**
+ * Abstraction over spawning the ADB daemon (`adb start-server`).
+ * Allows tests to inject a mock launcher without spawning a real process.
+ */
 export interface AdbDaemonLauncher {
+  /**
+   * Starts the ADB daemon using the given executable.
+   * @param adbExecutable - Path to or name of the `adb` binary.
+   * @param env - Optional environment variables for the child process.
+   * @returns The result of the `adb start-server` command.
+   */
   startServer(adbExecutable: string, env?: NodeJS.ProcessEnv): Promise<AdbDaemonStartResult>;
 }
 
-export class ExecaAdbDaemonLauncher implements AdbDaemonLauncher {
+/**
+ * Default {@link AdbDaemonLauncher} implementation that shells out to the
+ * `adb` binary via `execa`.
+ */
+class ExecaAdbDaemonLauncher implements AdbDaemonLauncher {
   async startServer(adbExecutable: string, env: NodeJS.ProcessEnv = process.env): Promise<AdbDaemonStartResult> {
     const result = await execa(adbExecutable, ['start-server'], {
       reject: false,
@@ -28,6 +43,10 @@ export class ExecaAdbDaemonLauncher implements AdbDaemonLauncher {
   }
 }
 
+/**
+ * Creates the default {@link AdbDaemonLauncher} backed by `execa`.
+ * @returns A new launcher instance.
+ */
 export function createDefaultAdbDaemonLauncher(): AdbDaemonLauncher {
   return new ExecaAdbDaemonLauncher();
 }

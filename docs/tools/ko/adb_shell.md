@@ -1,31 +1,30 @@
-<!-- TODO: translate to 한국어 -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+연결된 Android 기기에서 쉘 명령을 실행합니다.
 
-## Description
+## 설명
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+`adb shell`을 통해 임의의 쉘 명령을 실행하고 출력을 반환합니다. 기기 상태 조회, 패키지 관리, 파일 시스템 검사 등에 사용할 수 있습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | 실행할 쉘 명령 |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Common Commands
+## 주요 명령어
 
-| Command | Description |
+| 명령어 | 설명 |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | 설치된 모든 패키지 나열 |
+| `pm list packages -3` | 서드파티 패키지만 나열 |
+| `dumpsys battery` | 배터리 상태 |
+| `getprop ro.build.version.release` | Android 버전 |
+| `settings get global airplane_mode_on` | 전역 설정 가져오기 |
+| `input keyevent 26` | 전원 버튼 누르기 |
 
-## Examples
+## 예제
 
 ```json
 { "command": "pm list packages -3" }

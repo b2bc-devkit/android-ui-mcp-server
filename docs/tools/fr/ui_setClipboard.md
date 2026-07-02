@@ -1,20 +1,19 @@
-<!-- TODO: translate to Français -->
 # ui_setClipboard
 
-Set the Android clipboard content to a given text value.
+Définir le contenu du presse-papiers Android avec une valeur de texte donnée.
 
 ## Description
 
-Writes the given text to the device clipboard. The text can then be pasted by the user or by automation using Ctrl+V / `ui_pressKey paste`.
+Écrit le texte donné dans le presse-papiers de l'appareil. Le texte peut ensuite être collé par l'utilisateur ou par automatisation via Ctrl+V / `ui_pressKey paste`.
 
-## Parameters
+## Paramètres
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| Paramètre | Type | Requis | Description |
+|-----------|------|--------|-------------|
+| text | string | ✓ | Texte à écrire dans le presse-papiers |
+| serial | string | | Numéro de série de l'appareil lorsque plusieurs appareils sont connectés (facultatif) |
 
-## Examples
+## Exemples
 
 ```json
 { "text": "Hello from clipboard!" }

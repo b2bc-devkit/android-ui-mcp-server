@@ -1,37 +1,36 @@
-<!-- TODO: translate to Русский -->
 # ui_recordActions
 
-Start or stop recording UI interaction events on the device.
+Начать или остановить запись событий взаимодействия с UI на устройстве.
 
-## Description
+## Описание
 
-Starts a recording session that captures user-initiated UI interactions (taps, swipes, key presses, text input) from the device's event stream. The recording can then be replayed with `ui_playActions`.
+Запускает сессию записи, которая фиксирует инициированные пользователем взаимодействия с UI (нажатия, свайпы, нажатия клавиш, ввод текста) из потока событий устройства. Запись затем может быть воспроизведена с помощью `ui_playActions`.
 
-Physical interactions are captured via `getevent`, so events initiated by ADB tools during recording are also captured.
+Физические взаимодействия фиксируются через `getevent`, поэтому события, инициированные инструментами ADB во время записи, также фиксируются.
 
-### Actions
+### Действия
 
-| Action | Description |
+| Действие | Описание |
 |--------|-------------|
-| `start` | Begin a new recording session |
-| `stop` | End the active recording session and return the recorded actions |
-| `status` | Check if a recording is currently active |
+| `start` | Начать новую сессию записи |
+| `stop` | Завершить активную сессию записи и вернуть записанные действия |
+| `status` | Проверить, активна ли в данный момент запись |
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `start`, `stop` или `status` |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
-Start recording:
+Начать запись:
 ```json
 { "action": "start" }
 ```
 
-Stop and retrieve actions:
+Остановить и получить действия:
 ```json
 { "action": "stop" }
 ```

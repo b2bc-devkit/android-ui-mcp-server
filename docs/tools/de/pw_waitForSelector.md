@@ -1,28 +1,27 @@
-<!-- TODO: translate to Deutsch -->
 # pw_waitForSelector
 
-Wait for an element matching a Playwright-style selector to appear in the WebView.
+Auf das Erscheinen eines Elements warten, das einem Playwright-artigen Selektor in der WebView entspricht.
 
-## Description
+## Beschreibung
 
-Uses the injected Playwright automation engine to poll until the specified element is in the desired state (`attached` or `visible`). Throws if the timeout is reached.
+Verwendet die injizierte Playwright-Automatisierungs-Engine, um abzufragen, bis das angegebene Element den gewünschten Zustand erreicht (`attached` oder `visible`). Löst einen Fehler aus, wenn das Timeout erreicht wird.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-artiger Selektor |
+| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
+| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen, wenn WebView oder Seite langsam reagiert |
+| state | string | | — | `attached` oder `visible`. Standard ist Playwrights Standardwert (`visible`) |
+| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
 
-## Notes
+## Hinweise
 
-- `attached` — element exists in DOM (may be hidden)
-- `visible` — element is visible in the viewport
+- `attached` — Element existiert im DOM (kann versteckt sein)
+- `visible` — Element ist im Viewport sichtbar
 
-## Examples
+## Beispiele
 
 ```json
 { "selector": ".spinner", "state": "attached", "timeout": 5000 }

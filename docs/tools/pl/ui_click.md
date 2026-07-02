@@ -1,33 +1,32 @@
-<!-- TODO: translate to Polish -->
 # ui_click
 
-Click on a UI element on the Android device.
+Kliknij element interfejsu na urządzeniu Android.
 
-## Description
+## Opis
 
-Clicks a UI element identified by an XPath selector, or taps at specific screen coordinates. XPath selectors are evaluated against the live UIAutomator2 UI hierarchy dump.
+Klika element interfejsu zidentyfikowany przez selektor XPath lub stuka w konkretne współrzędne ekranu. Selektory XPath są ewaluowane względem aktualnego zrzutu hierarchii UIAutomator2.
 
-### Common XPath Patterns
+### Typowe wzorce XPath
 
-| Pattern | Example |
-|---------|---------|
-| By text | `//node[@text='Button Text']` |
-| By resource ID | `//node[@resource-id='com.example:id/submit']` |
-| By class | `//node[@class='android.widget.Button']` |
-| By content-desc | `//node[@content-desc='Menu']` |
-| Combined | `//node[@class='android.widget.Button' and @text='OK']` |
-| Contains text | `//node[contains(@text, 'Hello')]` |
+| Wzorzec | Przykład |
+|---------|----------|
+| Według tekstu | `//node[@text='Button Text']` |
+| Według resource ID | `//node[@resource-id='com.example:id/submit']` |
+| Według klasy | `//node[@class='android.widget.Button']` |
+| Według content-desc | `//node[@content-desc='Menu']` |
+| Połączone | `//node[@class='android.widget.Button' and @text='OK']` |
+| Zawiera tekst | `//node[contains(@text, 'Hello')]` |
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| selector | string | (or x/y) | XPath selector to find the element |
-| x | number | (or selector) | X coordinate for direct tap |
-| y | number | (or selector) | Y coordinate for direct tap |
-| serial | string | | Optional device serial |
+| Parametr | Typ | Wymagany | Opis |
+|----------|-----|----------|------|
+| selector | string | (lub x/y) | Selektor XPath do znalezienia elementu |
+| x | number | (lub selector) | Współrzędna X dla bezpośredniego stuknięcia |
+| y | number | (lub selector) | Współrzędna Y dla bezpośredniego stuknięcia |
+| serial | string | | Opcjonalny numer seryjny urządzenia |
 
-## Examples
+## Przykłady
 
 ```json
 { "selector": "//node[@text='Login']" }

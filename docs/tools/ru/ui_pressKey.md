@@ -1,37 +1,36 @@
-<!-- TODO: translate to Русский -->
 # ui_pressKey
 
-Send a key event to the Android device.
+Отправить событие клавиши на Android-устройство.
 
-## Description
+## Описание
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+Отправляет событие `KEYCODE_*` через `adb shell input keyevent`. Поддерживает именованные клавиши (например, `home`, `back`, `enter`, `volume_up`) и прямые числовые коды клавиш.
 
-### Common Key Names
+### Распространённые имена клавиш
 
-| Key | Description |
+| Клавиша | Описание |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | Кнопка Home (KEYCODE_HOME) |
+| `back` | Кнопка Back (KEYCODE_BACK) |
+| `enter` | Клавиша Enter |
+| `space` | Пробел |
+| `delete` / `backspace` | Delete/Backspace |
+| `volume_up` / `volume_down` | Клавиши громкости |
+| `power` | Кнопка питания |
+| `dpad_up/down/left/right` | Навигация D-pad |
+| `copy` / `paste` / `cut` | Ярлыки буфера обмена |
+| `screenshot` | Клавиша скриншота |
+| `app_switch` | Клавиша недавних приложений |
+| `escape` | Клавиша Escape |
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | Имя клавиши (см. таблицу) или числовой код клавиши Android |
+| serial | string | | Необязательный серийный номер устройства |
 
-## Examples
+## Примеры
 
 ```json
 { "key": "home" }

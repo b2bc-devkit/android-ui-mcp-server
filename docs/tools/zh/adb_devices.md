@@ -1,19 +1,18 @@
-<!-- TODO: translate to 中文 -->
 # adb_devices
 
-List all connected Android devices with their connection status.
+列出所有已连接的 Android 设备及其连接状态。
 
-## Description
+## 描述
 
-Returns a list of all Android devices currently connected via USB or WiFi ADB, along with their serial numbers and status (e.g. `device`, `offline`, `unauthorized`, `no permissions`).
+返回当前通过 USB 或 WiFi ADB 连接的所有 Android 设备列表，包含其序列号和状态（例如 `device`、`offline`、`unauthorized`、`no permissions`）。
 
-Use this to discover serial numbers before targeting a specific device with the `serial` parameter available in most other tools.
+在大多数其他工具中使用 `serial` 参数指定目标设备之前，可使用此工具发现序列号。
 
-## Parameters
+## 参数
 
-No parameters required.
+无需参数。
 
-## Examples
+## 示例
 
 ```json
 {}

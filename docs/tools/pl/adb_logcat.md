@@ -1,31 +1,30 @@
-<!-- TODO: translate to Polish -->
 # adb_logcat
 
-View raw logs from the connected Android device.
+Wyświetl surowe logi z podłączonego urządzenia Android.
 
-## Description
+## Opis
 
-Retrieves recent logcat output, optionally filtered by log level, package name, or a logcat filter spec. When `packageName` is provided and `strict` is `true`, only logs from that app's PID are returned.
+Pobiera ostatnie wyjście logcat, opcjonalnie filtrowane według poziomu logu, nazwy pakietu lub specyfikacji filtra logcat. Gdy podano `packageName`, a `strict` jest `true`, zwracane są tylko logi z PID tej aplikacji.
 
-## Parameters
+## Parametry
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|----------|-----|----------|-----------|------|
+| lines | number | | 100 | Liczba ostatnich wierszy logów do pobrania |
+| filter | string | | — | Specyfikacja filtra logcat, np. `*:E` dla samych błędów, `MyTag:D *:S` dla konkretnego tagu |
+| packageName | string | | — | Filtruj logi dla konkretnego pakietu aplikacji |
+| strict | boolean | | false | Gdy `true` i ustawiono `packageName`, filtruj wyłącznie po PID aplikacji |
+| serial | string | | — | Opcjonalny numer seryjny urządzenia |
 
-## Filter Examples
+## Przykłady filtrów
 
-| Filter | Meaning |
-|--------|---------|
-| `*:E` | Only error-level and above from any tag |
-| `MyTag:D *:S` | Debug from `MyTag`, silence everything else |
-| `ActivityManager:I *:S` | Info from ActivityManager only |
+| Filtr | Znaczenie |
+|-------|-----------|
+| `*:E` | Tylko poziom błędu i wyższy z dowolnego tagu |
+| `MyTag:D *:S` | Debug z `MyTag`, wycisz wszystko inne |
+| `ActivityManager:I *:S` | Tylko Info z ActivityManager |
 
-## Examples
+## Przykłady
 
 ```json
 { "lines": 200, "filter": "*:E" }

@@ -1,21 +1,20 @@
-<!-- TODO: translate to العربية -->
 # ui_getTree
 
-Dump the full UI accessibility tree of the current screen.
+تفريغ شجرة إمكانية الوصول الكاملة لـ UI للشاشة الحالية.
 
-## Description
+## الوصف
 
-Returns the raw UIAutomator2 XML hierarchy of all visible UI elements. Useful for understanding the full screen structure, inspecting element attributes, and building XPath selectors.
+يُرجع التسلسل الهرمي XML الخام لـ UIAutomator2 لجميع عناصر UI المرئية. مفيد لفهم بنية الشاشة الكاملة، وفحص سمات العناصر، وبناء محددات XPath.
 
-The output can be large for complex screens. Use `ui_findElements` or `ui_getClickableElements` for targeted queries.
+قد تكون المخرجات كبيرة للشاشات المعقدة. استخدم `ui_findElements` أو `ui_getClickableElements` للاستعلامات المستهدفة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Examples
+## أمثلة
 
 ```json
 {}

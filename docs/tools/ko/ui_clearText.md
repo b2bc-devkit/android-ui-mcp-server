@@ -1,33 +1,32 @@
-<!-- TODO: translate to 한국어 -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+셀렉터로 입력 필드의 텍스트를 지웁니다 (네이티브 UI 또는 WebView DOM).
 
-## Description
+## 설명
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+**네이티브 모드**: 셀렉터로 필드를 찾고, 클릭하고, 모든 텍스트를 선택하고 삭제합니다. 셀렉터가 일치하지 않으면, 현재 포커스된 `EditText`를 폴백으로 자동으로 찾습니다.
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+**WebView 모드**(`webview: true`): CSS 셀렉터를 사용하여 연결된 WebView DOM에서 텍스트를 지웁니다.
 
-### Selector Formats (Native Mode)
+### 셀렉터 형식 (네이티브 모드)
 
-| Format | Example |
+| 형식 | 예제 |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
-| Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| 일반 텍스트 (현재 필드 값) | `Hello World` |
+| 리소스 ID | `@id:com.example:id/emailInput` |
+| 클래스 이름 | `@class:android.widget.EditText` |
+| 콘텐츠 설명 | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | 셀렉터 (위 형식 참조). WebView 모드의 경우 CSS 셀렉터를 사용하세요. |
+| webview | boolean | | `true`인 경우, CSS 셀렉터를 사용하여 연결된 WebView DOM에서 텍스트 클리어 |
+| serial | string | | 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

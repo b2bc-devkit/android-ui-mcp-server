@@ -1,26 +1,25 @@
-<!-- TODO: translate to 中文 -->
 # ui_getDeviceInfo
 
-Get comprehensive information about the connected Android device.
+获取已连接 Android 设备的全面信息。
 
-## Description
+## 描述
 
-Returns detailed device information including:
-- Device model, manufacturer, brand
-- Android OS version and API level
-- Screen resolution and density
-- Available storage
-- Battery level and status
-- Network connectivity (WiFi SSID, IP address)
-- Current locale
+返回详细设备信息，包括：
+- 设备型号、制造商、品牌
+- Android OS 版本和 API 级别
+- 屏幕分辨率和密度
+- 可用存储
+- 电池电量和状态
+- 网络连接（WiFi SSID、IP 地址）
+- 当前区域设置
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 {}

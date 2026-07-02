@@ -1,31 +1,30 @@
-<!-- TODO: translate to 中文 -->
 # ui_inputText
 
-Type text into the currently focused or selected input field.
+在当前聚焦或选中的输入框中输入文本。
 
-## Description
+## 描述
 
-Sends text input to the device. Can target a specific element by selector, or type into the currently focused field if no selector is given.
+向设备发送文本输入。可以通过选择器定位特定元素，如果未提供选择器则在当前聚焦的输入框中输入。
 
-Supports native Android input and WebView DOM input. In WebView mode, sets the value attribute and dispatches input/change events.
+支持原生 Android 输入和 WebView DOM 输入。在 WebView 模式下，会设置 value 属性并触发 input/change 事件。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| text | string | ✓ | 要输入的文本 |
+| selector | string | | 输入前聚焦的 XPath 选择器（原生）或 CSS 选择器（WebView） |
+| webview | boolean | | 如果为 `true`，则在 WebView DOM 元素中输入 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Type into focused field:
+在聚焦的输入框中输入：
 ```json
 { "text": "hello@example.com" }
 ```
 
-Target a specific element:
+定位特定元素：
 ```json
 {
   "text": "hello@example.com",
@@ -33,7 +32,7 @@ Target a specific element:
 }
 ```
 
-Type in WebView:
+在 WebView 中输入：
 ```json
 { "text": "search query", "selector": "#search-input", "webview": true }
 ```

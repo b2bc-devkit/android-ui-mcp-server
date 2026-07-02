@@ -1,30 +1,29 @@
-<!-- TODO: translate to 中文 -->
 # adb_reversePort
 
-Manage ADB reverse port forwarding from the device to the host machine.
+管理从设备到主机的 ADB 反向端口转发。
 
-## Description
+## 描述
 
-Reverse-forward a port on the Android device to a port on the host machine. This lets apps running on the device connect to services running on the development machine (e.g., a local API server).
+将 Android 设备上的端口反向转发到主机上的端口。这允许设备上运行的应用连接到开发机器上运行的服务（例如本地 API 服务器）。
 
-### Actions
+### 操作
 
-| Action | Description |
+| 操作 | 描述 |
 |--------|-------------|
-| `add` | Forward `device tcp:<remotePort>` → `host tcp:<localPort>` |
-| `remove` | Remove a reverse forwarding rule |
-| `list` | List all active reverse forwards |
+| `add` | 转发 `device tcp:<remotePort>` → `host tcp:<localPort>` |
+| `remove` | 删除反向转发规则 |
+| `list` | 列出所有活动的反向转发 |
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| remotePort | number | (add/remove) | Device-side TCP port |
-| localPort | number | (add) | Host-side TCP port to forward to |
-| serial | string | | Optional device serial |
+| action | string | ✓ | `add`、`remove` 或 `list` |
+| remotePort | number | (add/remove) | 设备端 TCP 端口 |
+| localPort | number | (add) | 要转发到的主机端 TCP 端口 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "action": "add", "remotePort": 3000, "localPort": 3000 }

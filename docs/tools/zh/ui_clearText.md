@@ -1,33 +1,32 @@
-<!-- TODO: translate to 中文 -->
 # ui_clearText
 
-Clear text from an input field by selector (native UI or WebView DOM).
+通过选择器清除输入框中的文本（原生 UI 或 WebView DOM）。
 
-## Description
+## 描述
 
-In **native mode**: resolves the field by selector, clicks it, selects all text, and deletes it. If the selector does not match, automatically tries to find the currently focused `EditText` as fallback.
+在 **原生模式**下：通过选择器定位字段，点击它，全选文本，然后删除。如果选择器不匹配，自动尝试查找当前聚焦的 `EditText` 作为回退。
 
-In **WebView mode** (`webview: true`): clears text in the connected WebView DOM using a CSS selector.
+在 **WebView 模式**（`webview: true`）下：使用 CSS 选择器在已连接的 WebView DOM 中清除文本。
 
-### Selector Formats (Native Mode)
+### 选择器格式（原生模式）
 
-| Format | Example |
+| 格式 | 示例 |
 |--------|---------|
-| Plain text (current field value) | `Hello World` |
-| Resource ID | `@id:com.example:id/emailInput` |
-| Class name | `@class:android.widget.EditText` |
-| Content description | `@desc:Email address` |
+| 纯文本（当前字段值） | `Hello World` |
+| 资源 ID | `@id:com.example:id/emailInput` |
+| 类名 | `@class:android.widget.EditText` |
+| 内容描述 | `@desc:Email address` |
 | XPath | `//node[@text='...']` |
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector (see formats above). For WebView mode, use a CSS selector. |
-| webview | boolean | | If `true`, clear text in connected WebView DOM using CSS selector |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | 选择器（见上方格式）。对于 WebView 模式，使用 CSS 选择器。 |
+| webview | boolean | | 如果为 `true`，使用 CSS 选择器在已连接的 WebView DOM 中清除文本 |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "selector": "@id:com.example:id/emailInput" }

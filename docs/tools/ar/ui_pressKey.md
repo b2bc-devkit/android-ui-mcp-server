@@ -1,37 +1,36 @@
-<!-- TODO: translate to العربية -->
 # ui_pressKey
 
-Send a key event to the Android device.
+إرسال حدث مفتاح إلى جهاز Android.
 
-## Description
+## الوصف
 
-Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e.g., `home`, `back`, `enter`, `volume_up`) and direct numeric key codes.
+يُرسل حدث `KEYCODE_*` عبر `adb shell input keyevent`. يدعم المفاتيح المسماة (مثل `home`، `back`، `enter`، `volume_up`) وأكواد المفاتيح الرقمية المباشرة.
 
-### Common Key Names
+### أسماء المفاتيح الشائعة
 
-| Key | Description |
+| المفتاح | الوصف |
 |-----|-------------|
-| `home` | Home button (KEYCODE_HOME) |
-| `back` | Back button (KEYCODE_BACK) |
-| `enter` | Enter key |
-| `space` | Space bar |
-| `delete` / `backspace` | Delete/backspace |
-| `volume_up` / `volume_down` | Volume keys |
-| `power` | Power button |
-| `dpad_up/down/left/right` | D-pad navigation |
-| `copy` / `paste` / `cut` | Clipboard shortcuts |
-| `screenshot` | Screenshot key |
-| `app_switch` | Recent apps key |
-| `escape` | Escape key |
+| `home` | زر الرئيسية (KEYCODE_HOME) |
+| `back` | زر الرجوع (KEYCODE_BACK) |
+| `enter` | مفتاح Enter |
+| `space` | مفتاح المسافة |
+| `delete` / `backspace` | حذف/مسافة للخلف |
+| `volume_up` / `volume_down` | مفاتيح الصوت |
+| `power` | زر الطاقة |
+| `dpad_up/down/left/right` | تنقل D-pad |
+| `copy` / `paste` / `cut` | اختصارات الحافظة |
+| `screenshot` | مفتاح لقطة الشاشة |
+| `app_switch` | مفتاح التطبيقات الأخيرة |
+| `escape` | مفتاح Escape |
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| key | string | ✓ | اسم المفتاح (انظر الجدول) أو كود مفتاح Android رقمي |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز |
 
-## Examples
+## أمثلة
 
 ```json
 { "key": "home" }

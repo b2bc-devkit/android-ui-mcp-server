@@ -1,20 +1,19 @@
-<!-- TODO: translate to 한국어 -->
 # adb_getAppInfo
 
-Get detailed information about an installed Android app.
+설치된 Android 앱에 대한 상세 정보를 가져옵니다.
 
-## Description
+## 설명
 
-Returns version name, version code, install path, data directory, split APKs, and declared permissions. Uses `adb shell dumpsys package` and `adb shell pm path` under the hood.
+버전 이름, 버전 코드, 설치 경로, 데이터 디렉토리, 분할 APK 및 선언된 권한을 반환합니다. 내부적으로 `adb shell dumpsys package`와 `adb shell pm path`를 사용합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | App package name, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | 앱 패키지 이름, 예: `com.example.myapp` |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 { "packageName": "com.example.myapp" }

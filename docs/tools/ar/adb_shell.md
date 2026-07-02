@@ -1,31 +1,30 @@
-<!-- TODO: translate to العربية -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+تنفيذ أمر shell على جهاز Android المتصل.
 
-## Description
+## الوصف
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+يشغل أمر shell عشوائي عبر `adb shell` ويُرجع مخرجاته. يمكن استخدامه للاستعلام عن حالة الجهاز، أو إدارة الحزم، أو فحص نظام الملفات، والمزيد.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Description |
+| المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | أمر shell المراد تنفيذه |
+| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
 
-## Common Commands
+## أوامر شائعة
 
-| Command | Description |
+| الأمر | الوصف |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | سرد جميع الحزم المثبتة |
+| `pm list packages -3` | سرد حزم الطرف الثالث فقط |
+| `dumpsys battery` | حالة البطارية |
+| `getprop ro.build.version.release` | إصدار Android |
+| `settings get global airplane_mode_on` | الحصول على إعداد عام |
+| `input keyevent 26` | الضغط على زر الطاقة |
 
-## Examples
+## أمثلة
 
 ```json
 { "command": "pm list packages -3" }

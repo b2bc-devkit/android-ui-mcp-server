@@ -1,0 +1,167 @@
+/**
+ * Active sessions list component for the admin UI.
+ *
+ * Renders the "active sessions" card containing per-session alerts with
+ * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
+ */
+import type React from 'react';
+import { Alert, Button, Card, Col, Divider, Input, Row, Space, Tag, Typography } from 'antd';
+
+import type { ActiveSession } from '../types.js';
+
+/**
+ * Props for the {@link SessionsList} component.
+ */
+export interface SessionsListProps {
+  /** Translation function for the active locale. */
+  t: (key: string) => string;
+  /** List of active ADB sessions. */
+  activeSessions: ActiveSession[];
+  /** In-flight session action key, or null when idle. */
+  sessionActionInFlight: string | null;
+  /** Callback invoked when the user clicks "disconnect" for a session. */
+  onDisconnectSession: (id: string) => void;
+  /** Callback invoked when the user clicks "reconnect" for a session. */
+  onReconnectSession: (id: string) => void;
+  /** Quick reconnect IP input value. */
+  quickConnectIp: string;
+  /** Setter for the quick reconnect IP input. */
+  setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
+  /** Quick reconnect port input value. */
+  quickConnectPort: string;
+  /** Setter for the quick reconnect port input. */
+  setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
+  /** Callback invoked when the user submits the quick reconnect form. */
+  onQuickReconnectEndpoint: () => void;
+}
+
+/**
+ * Renders the active sessions section of the admin UI.
+ *
+ * @param props - The {@link SessionsListProps} for the component.
+ * @returns The sessions list JSX element.
+ */
+export function SessionsList({
+  t,
+  activeSessions,
+  sessionActionInFlight,
+  onDisconnectSession,
+  onReconnectSession,
+  quickConnectIp,
+  setQuickConnectIp,
+  quickConnectPort,
+  setQuickConnectPort,
+  onQuickReconnectEndpoint
+}: SessionsListProps): React.ReactElement {
+  /**
+   * Builds a human-readable description for a single session, combining the
+   * connection state, online status, serial, and endpoint.
+   *
+   * @param session - The active session to describe.
+   * @returns The formatted description string.
+   */
+  const formatSessionDescription = (session: ActiveSession): string => {
+    const parts = [
+      session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending'),
+      session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes')
+    ];
+
+    const details = [session.serial?.trim(), session.endpoint?.trim()]
+      .filter((value): value is string => Boolean(value))
+      .filter((value, index, values) => values.findIndex((candidate) => candidate === value) === index);
+
+    return [...parts, ...details].join(' • ');
+  };
+
+  return (
+    <Card className="section-card stacked-section" title={t('activeSessions')}>
+      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        {activeSessions.length === 0 && (
+          <Typography.Text type="secondary">{t('noActiveSessions')}</Typography.Text>
+        )}
+        {activeSessions.map((session) => {
+          const disconnectKey = `disconnect:${session.id}`;
+          const reconnectKey = `reconnect:${session.id}`;
+          const isWifi = session.transport === 'wifi';
+          const sourceLabel = session.source === 'detected'
+            ? t('sessionSourceDetected')
+            : session.source === 'wizard'
+              ? t('sessionSourceWizard')
+              : null;
+
+          return (
+            <Alert
+              key={session.id}
+              showIcon
+              type={session.online === false ? 'error' : (session.state === 'connected' ? 'success' : 'info')}
+              message={(
+                <Space size={8} wrap>
+                  <Typography.Text strong>{session.label}</Typography.Text>
+                  <Tag color={isWifi ? 'geekblue' : 'purple'}>{isWifi ? t('wifi') : t('usb')}</Tag>
+                  {sourceLabel && (
+                    <Tag color={session.source === 'detected' ? 'cyan' : 'gold'}>{sourceLabel}</Tag>
+                  )}
+                </Space>
+              )}
+              description={formatSessionDescription(session)}
+              action={(
+                <Space>
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => onDisconnectSession(session.id)}
+                    loading={sessionActionInFlight === disconnectKey}
+                    disabled={!isWifi || sessionActionInFlight !== null}
+                  >
+                    {t('disconnect')}
+                  </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => onReconnectSession(session.id)}
+                    loading={sessionActionInFlight === reconnectKey}
+                    disabled={!isWifi || sessionActionInFlight !== null}
+                  >
+                    {t('reconnect')}
+                  </Button>
+                </Space>
+              )}
+            />
+          );
+        })}
+
+        {activeSessions.length === 0 && (
+          <>
+            <Divider style={{ margin: '6px 0' }} />
+            <Typography.Text strong>{t('quickReconnectTitle')}</Typography.Text>
+            <Typography.Text type="secondary">{t('quickReconnectHint')}</Typography.Text>
+            <Row gutter={[10, 10]}>
+              <Col xs={24} md={12}>
+                <Input
+                  value={quickConnectIp}
+                  onChange={(event) => setQuickConnectIp(event.target.value)}
+                  placeholder={t('connectIpPlaceholder')}
+                />
+              </Col>
+              <Col xs={24} md={12}>
+                <Input
+                  value={quickConnectPort}
+                  onChange={(event) => setQuickConnectPort(event.target.value)}
+                  placeholder={t('connectPortPlaceholder')}
+                />
+              </Col>
+            </Row>
+            <Button
+              type="primary"
+              onClick={onQuickReconnectEndpoint}
+              loading={sessionActionInFlight === 'quick-reconnect-endpoint'}
+              disabled={sessionActionInFlight !== null}
+            >
+              {t('quickReconnectButton')}
+            </Button>
+          </>
+        )}
+      </Space>
+    </Card>
+  );
+}

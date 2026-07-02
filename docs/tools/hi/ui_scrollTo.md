@@ -1,30 +1,29 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+किसी एलिमेंट को दृश्यमान बनाने के लिए स्क्रीन या किसी स्क्रॉल करने योग्य कंटेनर को स्क्रॉल करें।
 
-## Description
+## विवरण
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+निर्दिष्ट दिशा में तब तक स्क्रॉल करता है जब तक टारगेट एलिमेंट दृश्यमान न हो जाए, या सिलेक्टर द्वारा पहचाने गए किसी विशिष्ट एलिमेंट तक स्क्रॉल करता है। नेटिव UI स्क्रॉल करने योग्य कंटेनर का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | स्क्रॉल करने के लिए टारगेट एलिमेंट का XPath सिलेक्टर |
+| direction | string | | स्क्रॉल दिशा: `up`, `down`, `left`, `right` |
+| scrollSteps | number | | स्क्रॉल स्टेप की संख्या (डिफ़ॉल्ट: 5) |
+| containerSelector | string | | स्क्रॉल करने योग्य कंटेनर का XPath (डिफ़ॉल्ट रूप से पहला स्क्रॉल करने योग्य व्यू) |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
-Scroll down until element is visible:
+एलिमेंट दृश्यमान होने तक नीचे स्क्रॉल करें:
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+क्षैतिज सूची में बाईं ओर स्क्रॉल करें:
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

@@ -1,23 +1,22 @@
-<!-- TODO: translate to Русский -->
 # pw_press
 
-Press a keyboard key in the context of a selected element in the WebView.
+Нажать клавишу клавиатуры в контексте выбранного элемента в WebView.
 
-## Description
+## Описание
 
-Locates the element via the injected Playwright automation engine and presses the specified keyboard key. Useful for submitting forms (Enter), toggling checkboxes (Space), or triggering keyboard shortcuts.
+Находит элемент через внедрённый движок автоматизации Playwright и нажимает указанную клавишу клавиатуры. Полезно для отправки форм (Enter), переключения чекбоксов (Space) или вызова горячих клавиш.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Default | Description |
+| Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector for the target element |
-| key | string | ✓ | — | Keyboard key to press (e.g. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | Playwright-подобный селектор для целевого элемента |
+| key | string | ✓ | — | Клавиша клавиатуры для нажатия (например, `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| timeout | number | | по умолч. браузера | Таймаут операции Playwright в миллисекундах |
+| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах |
+| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
 
-## Examples
+## Примеры
 
 ```json
 { "selector": "input[type='text']", "key": "Enter" }

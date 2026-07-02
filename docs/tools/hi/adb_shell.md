@@ -1,31 +1,30 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_shell
 
-Execute a shell command on the connected Android device.
+कनेक्टेड Android डिवाइस पर शेल कमांड निष्पादित करें।
 
-## Description
+## विवरण
 
-Runs an arbitrary shell command via `adb shell` and returns its output. Can be used for querying device state, managing packages, inspecting filesystem, and more.
+`adb shell` के माध्यम से कोई भी शेल कमांड चलाता है और उसका आउटपुट लौटाता है। डिवाइस स्थिति क्वेरी करने, पैकेज प्रबंधित करने, फ़ाइल सिस्टम निरीक्षण, और अधिक के लिए उपयोग किया जा सकता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | निष्पादित करने के लिए शेल कमांड |
+| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
 
-## Common Commands
+## सामान्य कमांड
 
-| Command | Description |
+| कमांड | विवरण |
 |---------|-------------|
-| `pm list packages` | List all installed packages |
-| `pm list packages -3` | List third-party packages only |
-| `dumpsys battery` | Battery state |
-| `getprop ro.build.version.release` | Android version |
-| `settings get global airplane_mode_on` | Get a global setting |
-| `input keyevent 26` | Press power button |
+| `pm list packages` | सभी इंस्टॉल किए गए पैकेज की सूची बनाएँ |
+| `pm list packages -3` | केवल थर्ड-पार्टी पैकेज की सूची बनाएँ |
+| `dumpsys battery` | बैटरी स्थिति |
+| `getprop ro.build.version.release` | Android वर्ज़न |
+| `settings get global airplane_mode_on` | एक ग्लोबल सेटिंग प्राप्त करें |
+| `input keyevent 26` | पावर बटन दबाएँ |
 
-## Examples
+## उदाहरण
 
 ```json
 { "command": "pm list packages -3" }

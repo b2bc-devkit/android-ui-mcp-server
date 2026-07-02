@@ -1,27 +1,26 @@
-<!-- TODO: translate to 日本語 -->
 # pw_selectReactComponent
 
-Select a React component in the WebView using a react= selector.
+`react=` セレクタを使用してWebView内のReactコンポーネントを選択します。
 
-## Description
+## 説明
 
-Finds and selects a React component in the connected WebView using the Playwright `react=` selector syntax. Returns information about the component instance, its props, and DOM node. Useful as a first step before interacting with React-specific elements.
+Playwrightの `react=` セレクタ構文を使用して、接続されたWebView内のReactコンポーネントを検索して選択します。コンポーネントインスタンス、そのprops、DOMノードに関する情報を返します。React固有の要素を操作する前の最初のステップとして便利です。
 
-## Parameters
+## パラメータ
 
-| Parameter | Type | Required | Default | Description |
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| query | string | ✓ | — | `react=ComponentName[prop=value]` 形式のReactセレクタクエリ |
+| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒） |
+| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
 
-## Notes
+## 注意
 
-- Component names are case-sensitive
-- Prop filters (`[prop=value]`) are optional
-- Use `pw_getReactTree` first to discover component names
+- コンポーネント名は大文字小文字を区別します
+- Propフィルタ（`[prop=value]`）はオプションです
+- コンポーネント名を確認するにはまず `pw_getReactTree` を使用してください
 
-## Examples
+## 例
 
 ```json
 { "query": "react=Button" }

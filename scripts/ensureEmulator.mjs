@@ -18,7 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 
-export const AVD_NAME = process.env.MCP_EMULATOR_AVD_NAME || 'mcp_test_avd';
+const AVD_NAME = process.env.MCP_EMULATOR_AVD_NAME || 'mcp_test_avd';
 const BOOT_TIMEOUT_MS = Number(process.env.MCP_EMULATOR_BOOT_TIMEOUT_MS) || 180000;
 const DEFAULT_SYSTEM_IMAGE = process.env.MCP_EMULATOR_SYSTEM_IMAGE || 'system-images;android-34;google_apis;x86_64';
 
@@ -69,7 +69,7 @@ export function hiddenSpawnSync(cmd, args, opts = {}) {
  * Wraps spawn (async) with the same window-hiding guarantees as
  * hiddenSpawnSync. Used for the emulator boot.
  */
-export function hiddenSpawn(cmd, args, opts = {}) {
+function hiddenSpawn(cmd, args, opts = {}) {
   if (isWindows()) {
     // On Windows, do NOT use detached:true — it creates a new process
     // group that can cause a console window for the emulator/qemu child.

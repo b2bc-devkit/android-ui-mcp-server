@@ -1,27 +1,26 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_wifi_disconnect
 
-Disconnect from an ADB WiFi device.
+ADB WiFi डिवाइस से डिस्कनेक्ट करें।
 
-## Description
+## विवरण
 
-Disconnects an active ADB WiFi connection. If no IP is provided, disconnects from all connected WiFi devices.
+सक्रिय ADB WiFi कनेक्शन को डिस्कनेक्ट करता है। यदि कोई IP नहीं दी गई है, तो सभी कनेक्टेड WiFi डिवाइस से डिस्कनेक्ट करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| ip | string | | — | IP address to disconnect from. Omit to disconnect from all WiFi devices. |
-| port | number | | 5555 | ADB port |
+| ip | string | | — | जिससे डिस्कनेक्ट करना है वह IP पता। सभी WiFi डिवाइस से डिस्कनेक्ट करने के लिए छोड़ दें। |
+| port | number | | 5555 | ADB पोर्ट |
 
-## Examples
+## उदाहरण
 
-Disconnect from a specific device:
+किसी विशिष्ट डिवाइस से डिस्कनेक्ट करें:
 ```json
 { "ip": "192.168.1.100" }
 ```
 
-Disconnect from all WiFi devices:
+सभी WiFi डिवाइस से डिस्कनेक्ट करें:
 ```json
 {}
 ```

@@ -1,30 +1,29 @@
-<!-- TODO: translate to 中文 -->
 # ui_scrollTo
 
-Scroll the screen or a scrollable container to bring an element into view.
+滚动屏幕或可滚动容器，使元素进入可视区域。
 
-## Description
+## 描述
 
-Scrolls in the specified direction until the target element is visible, or scrolls to a specific element identified by a selector. Supports native UI scrollable containers.
+沿指定方向滚动，直到目标元素可见，或滚动到由选择器标识的特定元素。支持原生 UI 可滚动容器。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Description |
+| 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| selector | string | | 要滚动到的目标元素的 XPath 选择器 |
+| direction | string | | 滚动方向：`up`、`down`、`left`、`right` |
+| scrollSteps | number | | 滚动步数（默认：5） |
+| containerSelector | string | | 可滚动容器的 XPath（默认为第一个可滚动视图） |
+| serial | string | | 可选设备序列号 |
 
-## Examples
+## 示例
 
-Scroll down until element is visible:
+向下滚动直到元素可见：
 ```json
 { "selector": "//node[@text='Footer']", "direction": "down" }
 ```
 
-Scroll left in a horizontal list:
+在水平列表中向左滚动：
 ```json
 { "direction": "left", "scrollSteps": 3 }
 ```

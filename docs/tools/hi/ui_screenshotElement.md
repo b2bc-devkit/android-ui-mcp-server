@@ -1,20 +1,19 @@
-<!-- TODO: translate to हिन्दी -->
 # ui_screenshotElement
 
-Take a screenshot of a specific UI element.
+किसी विशिष्ट UI एलिमेंट का स्क्रीनशॉट लें।
 
-## Description
+## विवरण
 
-Captures only the area of the screen occupied by the UI element identified by the given XPath selector. Returns a base64-encoded PNG of the cropped element region.
+दिए गए XPath सिलेक्टर द्वारा पहचाने गए UI एलिमेंट द्वारा घेरे गए स्क्रीन क्षेत्र को कैप्चर करता है। क्रॉप किए गए एलिमेंट क्षेत्र का base64-एन्कोडेड PNG लौटाता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Description |
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector to identify the element |
-| serial | string | | Optional device serial |
+| selector | string | ✓ | एलिमेंट की पहचान के लिए XPath सिलेक्टर |
+| serial | string | | वैकल्पिक डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 { "selector": "//node[@resource-id='com.example:id/profileImage']" }

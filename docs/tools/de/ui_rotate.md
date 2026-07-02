@@ -1,20 +1,19 @@
-<!-- TODO: translate to Deutsch -->
 # ui_rotate
 
-Rotate the device screen.
+Den Bildschirm des Geräts drehen.
 
-## Description
+## Beschreibung
 
-Sets the screen orientation to portrait, landscape, or auto-rotation mode.
+Setzt die Bildschirmausrichtung auf Hochformat, Querformat oder automatischen Rotationsmodus.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Description |
+| Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, or `auto` |
-| serial | string | | Optional device serial |
+| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse` oder `auto` |
+| serial | string | | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
 ```json
 { "orientation": "landscape" }

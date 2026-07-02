@@ -1,23 +1,22 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_wifi_connect
 
-Connect to an Android device via ADB WiFi.
+ADB WiFi के माध्यम से Android डिवाइस से कनेक्ट करें।
 
-## Description
+## विवरण
 
-Establishes an ADB connection to a device over the network. The device must have **Wireless debugging** (Android 11+) or **ADB over WiFi** enabled in Developer Options.
+नेटवर्क पर डिवाइस से ADB कनेक्शन स्थापित करता है। डिवाइस में डेवलपर विकल्प में **वायरलेस डिबगिंग** (Android 11+) या **ADB over WiFi** सक्षम होना चाहिए।
 
-Either `ip` or `host` can be used interchangeably.
+`ip` या `host` को परस्पर बदलकर उपयोग किया जा सकता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| ip | string | (or host) | — | IP address of the device, e.g. `192.168.1.100`. Can include port: `192.168.1.100:5555`. Alias for `host`. |
-| host | string | (or ip) | — | Hostname or IP address of the device. Alias for `ip`. |
-| port | number | | 5555 | ADB port on the device |
+| ip | string | (या host) | — | डिवाइस का IP पता, जैसे `192.168.1.100`। पोर्ट शामिल हो सकता है: `192.168.1.100:5555`। `host` का उपनाम। |
+| host | string | (या ip) | — | डिवाइस का होस्टनेम या IP पता। `ip` का उपनाम। |
+| port | number | | 5555 | डिवाइस पर ADB पोर्ट |
 
-## Examples
+## उदाहरण
 
 ```json
 { "ip": "192.168.1.100" }

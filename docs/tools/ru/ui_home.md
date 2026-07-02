@@ -1,19 +1,18 @@
-<!-- TODO: translate to Русский -->
 # ui_home
 
-Press the Android Home button.
+Нажать кнопку Home на Android.
 
-## Description
+## Описание
 
-Sends a `KEYCODE_HOME` event to the device, returning to the home screen.
+Отправляет событие `KEYCODE_HOME` на устройство, возвращая на главный экран.
 
-## Parameters
+## Параметры
 
-| Parameter | Type | Required | Description |
+| Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
 
-## Examples
+## Примеры
 
 ```json
 {}

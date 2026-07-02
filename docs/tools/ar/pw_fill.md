@@ -1,28 +1,27 @@
-<!-- TODO: translate to العربية -->
 # pw_fill
 
-Fill an input element with a value using a Playwright-style selector.
+تعبئة عنصر إدخال بقيمة باستخدام محدد بنمط Playwright.
 
-## Description
+## الوصف
 
-Locates an input/textarea element in the connected WebView via the injected Playwright automation engine, clears it, and types the specified value.
+يحدد موقع عنصر إدخال/منطقة نص في WebView المتصل عبر محرك أتمتة Playwright المُحقن، يمسحه، ويكتب القيمة المحددة.
 
-## Parameters
+## المعاملات
 
-| Parameter | Type | Required | Default | Description |
+| المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | محدد بنمط Playwright يستهدف عنصر الإدخال |
+| value | string | ✓ | — | القيمة المراد تعبئتها في الإدخال |
+| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
+| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية. زيّدها عندما يكون WebView أو الصفحة بطيئة في الاستجابة |
+| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
 
-## Notes
+## ملاحظات
 
-- Clears the existing value before filling
-- Use `pw_press` with `Enter` after filling to submit forms
+- يمسح القيمة الموجودة قبل التعبئة
+- استخدم `pw_press` مع `Enter` بعد التعبئة لإرسال النماذج
 
-## Examples
+## أمثلة
 
 ```json
 { "selector": "input[name='email']", "value": "user@example.com" }

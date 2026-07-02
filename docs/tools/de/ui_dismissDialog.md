@@ -1,40 +1,39 @@
-<!-- TODO: translate to Deutsch -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+Automatisch eine Schaltfläche in einem Dialog oder Berechtigungs-Popup finden und anklicken.
 
-## Description
+## Beschreibung
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+Durchsucht die UI-Hierarchie nach häufigen Dialog-/Popup-Schaltflächen-Beschriftungen und klickt die entsprechende. Dieses Tool behandelt System-Berechtigungsdialoge, Bestätigungsdialoge und benutzerdefinierte Alarm-Dialoge, ohne den genauen Schaltflächen-Text kennen zu müssen.
 
-### Built-in Label Sets
+### Eingebaute Label-Sets
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **Akzeptieren** (Standard): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
+- **Ablehnen**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
 
-Custom labels are checked before the built-in sets.
+Benutzerdefinierte Labels werden vor den eingebauten Sets geprüft.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` klickt Allow/OK/Grant/etc. `reject` klickt Deny/Cancel/etc. |
+| customLabels | string[] | | — | Benutzerdefinierte Schaltflächen-Beschriftungen, nach denen gesucht wird (vor eingebauten Labels geprüft) |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
-Accept a permission dialog:
+Einen Berechtigungsdialog akzeptieren:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+Einen Dialog ablehnen/schließen:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+Benutzerdefinierte Schaltflächen-Beschriftung:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

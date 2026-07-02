@@ -12,6 +12,7 @@ import * as os from 'os';
 import { randomBytes } from 'crypto';
 import { promises as fsPromises } from 'fs';
 
+/** Represents a device known to the ADB server. */
 export interface AdbDevice {
   serial: string;
   state: string;
@@ -20,24 +21,32 @@ export interface AdbDevice {
   device?: string;
 }
 
+/** Standard result envelope returned by most AdbClient methods. */
 export interface AdbResult {
   success: boolean;
   output?: string;
   error?: string;
 }
 
+/** An mDNS-advertised ADB service (pairing or connect). */
 export interface MdnsService {
   name: string;
   type: string;
   endpoint: string;
 }
 
+/** Payload for Android Wireless Debugging QR-code pairing. */
 export interface WifiQrPairingPayload {
   serviceName: string;
   password: string;
   qrPayload: string;
 }
 
+/**
+ * Parses `adb mdns services` CLI output into a list of mDNS services.
+ * @param output - Raw stdout/stderr from `adb mdns services`.
+ * @returns Deduplicated array of discovered services.
+ */
 export function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
   const lines = String(output || '')
     .split(/\r?\n/)
@@ -71,13 +80,16 @@ export function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
   });
 }
 
+/** Selector that pins an operation to a specific device serial. */
 type DeviceSelector = { serial: string };
 
+/** Returns the ADB server host from `ADB_SERVER_HOST` env var, defaulting to `127.0.0.1`. */
 function getServerHost(): string {
   const host = process.env.ADB_SERVER_HOST?.trim();
   return host || '127.0.0.1';
 }
 
+/** Returns the ADB server port from `ADB_SERVER_PORT` env var, defaulting to `5037`. */
 function getServerPort(): number {
   const raw = Number(process.env.ADB_SERVER_PORT ?? '5037');
   if (Number.isFinite(raw) && raw >= 1 && raw <= 65535) {
@@ -86,23 +98,46 @@ function getServerPort(): number {
   return 5037;
 }
 
+/**
+ * Normalizes a bare IP/hostname into a `host:port` address, appending the
+ * default ADB port `5555` when no port is present.
+ * @param address - IP or `host:port` string.
+ * @returns Normalized `host:port` address.
+ */
 export function normalizeAddress(address: string): string {
   const trimmed = address.trim();
   if (!trimmed) return trimmed;
   return trimmed.includes(':') ? trimmed : `${trimmed}:5555`;
 }
 
+/**
+ * Returns `true` if the given serial is an mDNS TLS transport serial
+ * (i.e. contains `_adb-tls-connect._tcp` or `_adb-tls-pairing._tcp`).
+ * @param value - The serial string to check.
+ */
 export function isMdnsTransportSerial(value: string): boolean {
   const normalized = String(value || '').trim().toLowerCase();
   return normalized.includes('._adb-tls-connect._tcp') || normalized.includes('._adb-tls-pairing._tcp');
 }
 
+/**
+ * Normalizes a WiFi disconnect target: mDNS serials are kept as-is, while
+ * plain addresses are normalized via {@link normalizeAddress}.
+ * @param target - The serial or address to normalize.
+ * @returns The normalized disconnect target.
+ */
 export function normalizeWifiDisconnectTarget(target: string): string {
   const trimmed = String(target || '').trim();
   if (!trimmed) return trimmed;
   return isMdnsTransportSerial(trimmed) ? trimmed : normalizeAddress(trimmed);
 }
 
+/**
+ * Decodes mDNS escape sequences (octal `\NNN` and backslash escapes) in a
+ * service name.
+ * @param value - The escaped mDNS string.
+ * @returns The decoded string.
+ */
 export function decodeMdnsEscapes(value: string): string {
   return value
     .replace(/\\([0-9]{3})/g, (_full, octal: string) => {
@@ -187,12 +222,24 @@ async function tryReadServerString(connection: Awaited<ReturnType<AdbServerClien
   }
 }
 
+/**
+ * High-level ADB client wrapping the yume-chan ADB library.
+ *
+ * Provides device management, shell execution, file transfer, WiFi
+ * pairing/connect, mDNS discovery, screenshots, and UI hierarchy dumping.
+ * Uses a singleton `AdbServerClient` internally and auto-starts the ADB
+ * daemon when connecting to localhost:5037.
+ */
 export class AdbClient {
   private deviceSerial?: string;
   private static serverClientInstance: AdbServerClient | null = null;
   private static serverStartInFlight: Promise<boolean> | null = null;
   private static daemonLauncher: AdbDaemonLauncher = createDefaultAdbDaemonLauncher();
 
+  /**
+   * Creates a new AdbClient optionally pinned to a specific device serial.
+   * @param deviceSerial - Optional serial to pin all operations to.
+   */
   constructor(deviceSerial?: string) {
     this.deviceSerial = deviceSerial;
   }
@@ -231,6 +278,10 @@ export class AdbClient {
     return process.platform === 'win32' ? 'adb.exe' : 'adb';
   }
 
+  /**
+   * Replaces the daemon launcher (used by tests to inject a mock).
+   * @param launcher - The new launcher implementation.
+   */
   static setDaemonLauncher(launcher: AdbDaemonLauncher): void {
     AdbClient.daemonLauncher = launcher;
   }
@@ -895,6 +946,14 @@ export class AdbClient {
     console.error('[INFO][ADB][wifi-pair][recovery] adb server restart completed.');
   }
 
+  /**
+   * Pair with a device via ADB Wireless Debugging pairing code.
+   * Falls back to CLI, and retries after restarting the ADB server on
+   * recoverable errors.
+   * @param ipAddress - Pairing endpoint address (`host:port`).
+   * @param pairingCode - The 6-digit pairing code.
+   * @returns Result indicating success or failure.
+   */
   async pairWifi(ipAddress: string, pairingCode: string): Promise<AdbResult> {
     const normalizedAddress = normalizeAddress(ipAddress);
     console.error(`[INFO][ADB][wifi-pair] attempting pair to ${normalizedAddress}, codeLength=${pairingCode?.length || 0}`);
@@ -1015,7 +1074,9 @@ export class AdbClient {
   }
 
   /**
-   * Discover _adb-tls-connect endpoint, optionally for specific host
+   * Discover an `_adb-tls-connect` mDNS endpoint, optionally filtered by host.
+   * @param host - Optional host to match against the endpoint.
+   * @returns The matching endpoint string, or `null` if none found.
    */
   async discoverWifiConnectEndpoint(host?: string): Promise<string | null> {
     const services = await this.listMdnsServices();
@@ -1030,7 +1091,10 @@ export class AdbClient {
   }
 
   /**
-   * Disconnect from a WiFi device
+   * Disconnect from a WiFi device. If no address is given, disconnects all
+   * WiFi (TCP) devices known to the ADB server.
+   * @param ipAddress - Optional target address or mDNS serial to disconnect.
+   * @returns Result indicating success or failure.
    */
   async disconnectWifi(ipAddress?: string): Promise<AdbResult> {
     try {
@@ -1136,7 +1200,11 @@ export class AdbClient {
   }
 
   /**
-   * Execute a host-side adb command through ADB server protocol.
+   * Execute a host-side adb command (forward, reverse, kill-server, emu, etc.)
+   * through the ADB server protocol rather than spawning the `adb` CLI.
+   * @param args - Command arguments (e.g. `['forward', 'tcp:9222', 'localabstract:...']`).
+   * @param options - Optional `requireDevice` flag and timeout/buffer hints.
+   * @returns Result indicating success or failure.
    */
   async hostAdb(args: string[], options?: { requireDevice?: boolean; timeoutMs?: number; maxBuffer?: number }): Promise<AdbResult> {
     void options?.timeoutMs;
@@ -1264,7 +1332,10 @@ export class AdbClient {
   }
 
   /**
-   * Install an APK on the device
+   * Installs an APK on the device by pushing it via `adb sync` and running `pm install`.
+   * @param apkPath - Local filesystem path to the `.apk` file.
+   * @param options - Optional flags: `reinstall` (`-r`), `grantPermissions` (`-g`), and `onProgress` callback.
+   * @returns Result indicating success or failure.
    */
   async install(apkPath: string, options?: { reinstall?: boolean; grantPermissions?: boolean; onProgress?: (transferred: number, total: number) => void }): Promise<AdbResult> {
     try {
@@ -1680,6 +1751,11 @@ export class AdbClient {
 // Singleton instance
 let adbClientInstance: AdbClient | null = null;
 
+/**
+ * Returns the singleton AdbClient instance, optionally pinning it to a specific device serial.
+ * @param deviceSerial - Optional serial to pin the client to.
+ * @returns The shared AdbClient instance.
+ */
 export function getAdbClient(deviceSerial?: string): AdbClient {
   if (!adbClientInstance) {
     adbClientInstance = new AdbClient(deviceSerial);
@@ -1687,8 +1763,4 @@ export function getAdbClient(deviceSerial?: string): AdbClient {
     adbClientInstance.setDevice(deviceSerial);
   }
   return adbClientInstance;
-}
-
-export function createAdbClient(deviceSerial?: string): AdbClient {
-  return new AdbClient(deviceSerial);
 }

@@ -1,28 +1,27 @@
-<!-- TODO: translate to Português -->
 # adb_startActivity
 
-Start an Android Activity via `adb shell am start`.
+Iniciar uma Activity do Android via `adb shell am start`.
 
-## Description
+## Descrição
 
-Launches an activity using explicit (component) or implicit (action/data) intents. Supports intent extras (string, integer, boolean), intent flags, and waiting until the activity has fully launched.
+Inicia uma activity usando intents explícitos (componente) ou implícitos (ação/dados). Suporta extras de intent (string, inteiro, booleano), flags de intent e espera até que a activity tenha sido totalmente iniciada.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Description |
+| Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| packageName | string | (or action) | App package name, e.g. `com.example.myapp`. Required unless `action` is set. |
-| activity | string | | Activity class name, e.g. `.MainActivity` or `com.example.app.MainActivity`. Combined with `packageName` to form the component. |
-| action | string | | Intent action, e.g. `android.intent.action.VIEW`. Use alone or alongside `packageName`/`activity`. |
-| data | string | | Intent data URI, e.g. `https://example.com` or `package:com.example.app`. |
-| extras | object | | Key-value pairs to pass as string extras. Numbers are passed as `--ei`, booleans as `--ez`. |
-| flags | string | | Intent flags as hex, e.g. `0x10000000` (FLAG_ACTIVITY_NEW_TASK). |
-| waitForLaunch | boolean | | If `true`, include `-W` flag so the command waits until the activity has fully launched. |
-| serial | string | | Optional device serial when multiple devices are connected. |
+| packageName | string | (ou action) | Nome do pacote do aplicativo, ex.: `com.example.myapp`. Obrigatório a menos que `action` esteja definido. |
+| activity | string | | Nome da classe da activity, ex.: `.MainActivity` ou `com.example.app.MainActivity`. Combinado com `packageName` para formar o componente. |
+| action | string | | Ação do intent, ex.: `android.intent.action.VIEW`. Use sozinho ou junto com `packageName`/`activity`. |
+| data | string | | URI de dados do intent, ex.: `https://example.com` ou `package:com.example.app`. |
+| extras | object | | Pares de chave-valor para passar como extras de string. Números são passados como `--ei`, booleanos como `--ez`. |
+| flags | string | | Flags de intent em hexadecimal, ex.: `0x10000000` (FLAG_ACTIVITY_NEW_TASK). |
+| waitForLaunch | boolean | | Se `true`, inclui a flag `-W` para que o comando aguarde até que a activity tenha sido totalmente iniciada. |
+| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados. |
 
-## Examples
+## Exemplos
 
-Open a specific activity:
+Abrir uma activity específica:
 ```json
 {
   "packageName": "com.example.app",
@@ -30,7 +29,7 @@ Open a specific activity:
 }
 ```
 
-Open a URL:
+Abrir uma URL:
 ```json
 {
   "action": "android.intent.action.VIEW",
@@ -38,7 +37,7 @@ Open a URL:
 }
 ```
 
-Open app settings:
+Abrir configurações do aplicativo:
 ```json
 {
   "action": "android.settings.APPLICATION_DETAILS_SETTINGS",
@@ -46,7 +45,7 @@ Open app settings:
 }
 ```
 
-Pass extras:
+Passar extras:
 ```json
 {
   "packageName": "com.example.app",

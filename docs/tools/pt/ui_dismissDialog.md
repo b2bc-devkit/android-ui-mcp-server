@@ -1,40 +1,39 @@
-<!-- TODO: translate to Português -->
 # ui_dismissDialog
 
-Automatically find and click a button in a dialog or permission popup.
+Encontrar e clicar automaticamente em um botão em um diálogo ou popup de permissão.
 
-## Description
+## Descrição
 
-Scans the UI hierarchy for common dialog/popup button labels and clicks the appropriate one. This tool handles system permission dialogs, confirmation dialogs, and custom alert dialogs without needing to know the exact button text.
+Escaneia a hierarquia de UI em busca de rótulos comuns de botões de diálogo/popup e clica no apropriado. Esta ferramenta lida com diálogos de permissão do sistema, diálogos de confirmação e diálogos de alerta personalizados sem precisar saber o texto exato do botão.
 
-### Built-in Label Sets
+### Conjuntos de Rótulos Integrados
 
-- **Accept** (default): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
-- **Reject**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
+- **Aceitar** (padrão): Allow, OK, Grant, Accept, Yes, Confirm, Continue, Proceed, Agree, Sure, Done
+- **Rejeitar**: Deny, Cancel, No, Decline, Disagree, Close, Dismiss, Skip, Not Now, Never
 
-Custom labels are checked before the built-in sets.
+Rótulos personalizados são verificados antes dos conjuntos integrados.
 
-## Parameters
+## Parâmetros
 
-| Parameter | Type | Required | Default | Description |
+| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+| action | string | | `accept` | `accept` clica em Allow/OK/Grant/etc. `reject` clica em Deny/Cancel/etc. |
+| customLabels | string[] | | — | Rótulos de botão personalizados a procurar (verificados antes dos rótulos integrados) |
+| serial | string | | — | Serial do dispositivo opcional |
 
-## Examples
+## Exemplos
 
-Accept a permission dialog:
+Aceitar um diálogo de permissão:
 ```json
 {}
 ```
 
-Dismiss/cancel a dialog:
+Fechar/cancelar um diálogo:
 ```json
 { "action": "reject" }
 ```
 
-Custom button label:
+Rótulo de botão personalizado:
 ```json
 { "customLabels": ["Got it", "Understood"] }
 ```

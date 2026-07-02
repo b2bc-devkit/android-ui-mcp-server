@@ -1,19 +1,18 @@
-<!-- TODO: translate to 한국어 -->
 # ui_back
 
-Press the Android Back button.
+Android 뒤로 버튼을 누릅니다.
 
-## Description
+## 설명
 
-Sends a `KEYCODE_BACK` event to the device, equivalent to pressing the physical or virtual Back button. Navigates back in the activity stack or dismisses dialogs/drawers.
+기기에 `KEYCODE_BACK` 이벤트를 전송하며, 물리적 또는 가상 뒤로 버튼을 누르는 것과 동일합니다. Activity 스택에서 뒤로 이동하거나 대화상자/드로어를 닫습니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {}

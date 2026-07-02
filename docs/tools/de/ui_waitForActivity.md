@@ -1,22 +1,21 @@
-<!-- TODO: translate to Deutsch -->
 # ui_waitForActivity
 
-Wait until a specific Android Activity becomes the foreground activity.
+Warten, bis eine bestimmte Android-Activity zur Vordergrund-Activity wird.
 
-## Description
+## Beschreibung
 
-Polls the foreground activity at regular intervals until it matches the expected activity name or the timeout is reached. Useful for waiting after a navigation event before interacting with the new screen.
+Fragt die Vordergrund-Activity in regelmäßigen Abständen ab, bis sie mit dem erwarteten Activity-Namen übereinstimmt oder das Timeout erreicht ist. Nützlich, um nach einem Navigationsereignis zu warten, bevor mit dem neuen Bildschirm interagiert wird.
 
-## Parameters
+## Parameter
 
-| Parameter | Type | Required | Default | Description |
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Activity name to wait for, e.g. `com.example.app/.MainActivity` or just `.MainActivity` |
-| timeout | number | | 10000 | Maximum wait time in milliseconds |
-| interval | number | | 500 | Polling interval in milliseconds |
-| serial | string | | — | Optional device serial |
+| activity | string | ✓ | — | Activity-Name, auf den gewartet werden soll, z. B. `com.example.app/.MainActivity` oder nur `.MainActivity` |
+| timeout | number | | 10000 | Maximale Wartezeit in Millisekunden |
+| interval | number | | 500 | Abfrageintervall in Millisekunden |
+| serial | string | | — | Optionale Seriennummer des Geräts |
 
-## Examples
+## Beispiele
 
 ```json
 {

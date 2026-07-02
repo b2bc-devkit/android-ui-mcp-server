@@ -1,25 +1,24 @@
-<!-- TODO: translate to हिन्दी -->
 # adb_broadcastIntent
 
-Send an Android broadcast intent via `adb shell am broadcast`.
+`adb shell am broadcast` के माध्यम से Android ब्रॉडकास्ट इंटेंट भेजें।
 
-## Description
+## विवरण
 
-Sends a broadcast intent to an app or the entire system. Useful for triggering system events, testing broadcast receivers, or invoking hidden functionality exposed via intents.
+किसी ऐप या संपूर्ण सिस्टम को ब्रॉडकास्ट इंटेंट भेजता है। सिस्टम इवेंट ट्रिगर करने, ब्रॉडकास्ट रिसीवर का परीक्षण करने, या इंटेंट के माध्यम से उजागर छिपी हुई कार्यक्षमता को लागू करने के लिए उपयोगी।
 
-Supports string, integer, boolean, and float extras.
+स्ट्रिंग, इंटीजर, बूलियन, और फ्लोट एक्स्ट्रा का समर्थन करता है।
 
-## Parameters
+## पैरामीटर
 
-| Parameter | Type | Required | Default | Description |
+| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action, e.g. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Target package to restrict the broadcast |
-| component | string | | — | Explicit component, e.g. `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (strings, numbers, booleans) |
-| serial | string | | — | Target device serial when multiple devices are connected |
+| action | string | ✓ | — | इंटेंट एक्शन, जैसे `android.intent.action.BOOT_COMPLETED` |
+| packageName | string | | — | ब्रॉडकास्ट को सीमित करने के लिए लक्षित पैकेज |
+| component | string | | — | स्पष्ट कंपोनेंट, जैसे `com.example.app/.MyReceiver` |
+| extras | object | | — | की-वैल्यू एक्स्ट्रा (स्ट्रिंग, नंबर, बूलियन) |
+| serial | string | | — | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
 
-## Examples
+## उदाहरण
 
 ```json
 {

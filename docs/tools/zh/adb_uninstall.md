@@ -1,21 +1,20 @@
-<!-- TODO: translate to 中文 -->
 # adb_uninstall
 
-Uninstall an application from the connected Android device.
+从已连接的 Android 设备卸载应用。
 
-## Description
+## 描述
 
-Removes the specified app from the device using `adb uninstall`. Optionally keeps the app's data and cache directories after uninstallation.
+使用 `adb uninstall` 从设备移除指定应用。可选在卸载后保留应用的数据和缓存目录。
 
-## Parameters
+## 参数
 
-| Parameter | Type | Required | Default | Description |
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the app to uninstall, e.g. `com.example.app` |
-| keepData | boolean | | false | Keep the app data and cache directories after uninstall |
-| serial | string | | — | Optional device serial when multiple devices are connected |
+| packageName | string | ✓ | — | 要卸载的应用包名，例如 `com.example.app` |
+| keepData | boolean | | false | 卸载后保留应用数据和缓存目录 |
+| serial | string | | — | 连接多个设备时的可选设备序列号 |
 
-## Examples
+## 示例
 
 ```json
 { "packageName": "com.example.app" }

@@ -43,6 +43,14 @@
       "problemMatcher": []
     },
     {
+      "label": "MCP: Show Server",
+      "detail": "Opens the admin dashboard if the server is already running; otherwise starts it (same as \"MCP: Start server\") and lets it open its own dashboard.",
+      "type": "shell",
+      "command": "node scripts/showServer.mjs",
+      "group": "none",
+      "problemMatcher": []
+    },
+    {
       "label": "MCP: Run Tests on Emulator",
       "detail": "Runs the full test suite (npm test) pinned to a connected Android emulator (AVD). Fails with a helpful message if no emulator is online.",
       "type": "shell",

@@ -1,21 +1,20 @@
-<!-- TODO: translate to 한국어 -->
 # adb_push
 
-Push a file from the local machine to the connected Android device.
+로컬 머신에서 연결된 Android 기기로 파일을 전송합니다.
 
-## Description
+## 설명
 
-Transfers a local file to the device's filesystem using `adb push`.
+`adb push`를 사용하여 로컬 파일을 기기의 파일 시스템으로 전송합니다.
 
-## Parameters
+## 파라미터
 
-| Parameter | Type | Required | Description |
+| 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| localPath | string | ✓ | Local path of the file to push |
-| remotePath | string | ✓ | Remote path on the device where the file should be saved |
-| serial | string | | Optional device serial when multiple devices are connected |
+| localPath | string | ✓ | 전송할 파일의 로컬 경로 |
+| remotePath | string | ✓ | 파일이 저장될 기기의 원격 경로 |
+| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
 
-## Examples
+## 예제
 
 ```json
 {

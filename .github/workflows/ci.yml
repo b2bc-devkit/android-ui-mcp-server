@@ -90,8 +90,7 @@ jobs:
           severity: 'HIGH,CRITICAL'
           ignore-unfixed: true
           exit-code: '0'
-          format: 'template'
-          template: '@/contrib/html.tpl'
+          format: 'html'
           output: 'trivy-report.html'
 
       - name: Upload Trivy reports

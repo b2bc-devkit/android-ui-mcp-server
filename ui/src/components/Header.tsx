@@ -13,6 +13,7 @@ import {
   GlobalOutlined,
   LoadingOutlined,
   MoonOutlined,
+  PoweroffOutlined,
   PushpinFilled,
   PushpinOutlined,
   SunOutlined
@@ -59,6 +60,10 @@ export interface HeaderProps {
   adbDownloading: boolean;
   /** Callback invoked when the user clicks "download ADB". */
   onDownloadAdb: () => void;
+  /** Whether a server shutdown is in progress. */
+  shuttingDown: boolean;
+  /** Callback invoked when the user clicks "stop MCP server". */
+  onShutdownServer: () => void;
   /** App logo image URL. */
   appLogo: string;
 }
@@ -87,6 +92,8 @@ export function Header({
   onRestartServer,
   adbDownloading,
   onDownloadAdb,
+  shuttingDown,
+  onShutdownServer,
   appLogo
 }: HeaderProps): React.ReactElement {
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
@@ -140,6 +147,17 @@ export function Header({
                   </Space>
                 </>
               )}
+              <Divider type="vertical" className="header-separator" />
+              <Button
+                className="mcp-shutdown-btn"
+                danger
+                type="primary"
+                icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
+                loading={shuttingDown}
+                onClick={onShutdownServer}
+              >
+                {t('stopMcpServer')}
+              </Button>
             </Space>
 
             <Divider type="vertical" className="header-separator" />

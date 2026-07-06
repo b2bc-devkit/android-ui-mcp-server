@@ -148,6 +148,8 @@ export const ko = {
   sessionOnlineNo: '오프라인',
   stopServer: 'ADB 서버 중지',
   restartServer: 'ADB 서버 다시 시작',
+  stopMcpServer: 'MCP 서버 중지',
+  shutdownRequested: '서버 종료가 요청되었습니다. 애플리케이션이 종료됩니다.',
   downloadAdb: 'ADB 다운로드',
   adbDownloaded: 'ADB가 성공적으로 다운로드 및 설치되었습니다.',
   toolCallsHistory: '도구 호출 기록',

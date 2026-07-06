@@ -148,6 +148,8 @@ export const ja = {
   sessionOnlineNo: 'オフライン',
   stopServer: 'ADB サーバーを停止',
   restartServer: 'ADB サーバーを再起動',
+  stopMcpServer: 'MCPサーバーを停止',
+  shutdownRequested: 'サーバーのシャットダウンが要求されました。アプリケーションは終了します。',
   downloadAdb: 'ADBをダウンロード',
   adbDownloaded: 'ADBが正常にダウンロードおよびインストールされました。',
   toolCallsHistory: 'ツール呼び出し履歴',

@@ -148,6 +148,8 @@ export const zh = {
   sessionOnlineNo: '离线',
   stopServer: '停止 ADB 服务器',
   restartServer: '重启 ADB 服务器',
+  stopMcpServer: '停止 MCP 服务器',
+  shutdownRequested: '已请求关闭服务器。应用程序将关闭。',
   downloadAdb: '下载 ADB',
   adbDownloaded: 'ADB 下载并安装成功。',
   toolCallsHistory: '工具调用历史',

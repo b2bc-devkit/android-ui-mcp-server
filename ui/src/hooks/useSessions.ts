@@ -35,6 +35,7 @@ export function useSessions(
   onStopServer: () => Promise<void>;
   onRestartServer: () => Promise<void>;
   onDownloadAdb: () => Promise<void>;
+  onShutdownServer: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
   onKillSession: (sessionId: string) => Promise<void>;
@@ -122,6 +123,31 @@ export function useSessions(
       void result;
     } catch (error) {
       showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Request the server to perform a complete shutdown — kills ADB, closes all
+   * sockets/servers, and exits the process. The UI will become unresponsive
+   * after this call since the server process terminates.
+   */
+  const onShutdownServer = async () => {
+    try {
+      setSessionActionInFlight('shutdown');
+      setManualStatus(t('shutdownRequested'));
+      // Use fetch directly — the server will exit and won't send a proper
+      // JSON response, so we tolerate any network error.
+      try {
+        await fetch('/control/shutdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+      } catch {
+        // Expected — the server process exits before responding
+      }
     } finally {
       setSessionActionInFlight(null);
     }
@@ -240,6 +266,7 @@ export function useSessions(
     onStopServer,
     onRestartServer,
     onDownloadAdb,
+    onShutdownServer,
     onDisconnectSession,
     onReconnectSession,
     onKillSession,

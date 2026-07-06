@@ -989,8 +989,11 @@ body,
 
 /* ── Session details panel ─────────────────────────────────────────────── */
 
+.mcp-shutdown-btn {
+  flex-shrink: 0;
+}
+
 .session-details-collapse {
-  margin-top: 4px;
   background: transparent;
 }
 

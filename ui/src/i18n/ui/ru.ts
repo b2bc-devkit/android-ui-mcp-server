@@ -148,6 +148,8 @@ export const ru = {
   sessionOnlineNo: 'офлайн',
   stopServer: 'Остановить сервер ADB',
   restartServer: 'Перезапустить сервер ADB',
+  stopMcpServer: 'Остановить сервер MCP',
+  shutdownRequested: 'Запрошена остановка сервера. Приложение будет закрыто.',
   downloadAdb: 'Скачать ADB',
   adbDownloaded: 'ADB успешно загружен и установлен.',
   toolCallsHistory: 'История вызовов инструментов',

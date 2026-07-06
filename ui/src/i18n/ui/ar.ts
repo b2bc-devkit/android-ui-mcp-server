@@ -148,6 +148,8 @@ export const ar = {
   sessionOnlineNo: 'غير متصل',
   stopServer: 'إيقاف خادم ADB',
   restartServer: 'إعادة تشغيل خادم ADB',
+  stopMcpServer: 'إيقاف خادم MCP',
+  shutdownRequested: 'تم طلب إيقاف الخادم. سيتم إغلاق التطبيق.',
   downloadAdb: 'تحميل ADB',
   adbDownloaded: 'تم تحميل وتثبيت ADB بنجاح.',
   toolCallsHistory: 'سجل استدعاءات الأدوات',

@@ -148,6 +148,8 @@ export const hi = {
   sessionOnlineNo: 'ऑफलाइन',
   stopServer: 'ADB सर्वर रोकें',
   restartServer: 'ADB सर्वर पुनः चालू करें',
+  stopMcpServer: 'MCP सर्वर बंद करें',
+  shutdownRequested: 'सर्वर बंद करने का अनुरोध किया गया। एप्लिकेशन बंद हो जाएगी।',
   downloadAdb: 'ADB डाउनलोड करें',
   adbDownloaded: 'ADB सफलतापूर्वक डाउनलोड और इंस्टॉल किया गया।',
   toolCallsHistory: 'टूल कॉल इतिहास',

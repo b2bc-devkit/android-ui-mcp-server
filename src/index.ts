@@ -48,6 +48,9 @@ const DASHBOARD_PORT_FILE = path.join(os.tmpdir(), 'android-ui-mcp-server.dashbo
 
 let terminalMirrorSink: ((line: string) => void) | null = null;
 const originalConsoleError = console.error.bind(console);
+
+/** Reference to the TCP MCP bridge server (if running), for graceful shutdown. */
+let tcpServerRef: net.Server | null = null;
 const originalConsoleLog = console.log.bind(console);
 
 /** Represents an active device setup session (USB or WiFi) tracked by the admin UI. */
@@ -3185,6 +3188,66 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/control/shutdown') {
+        // Respond immediately so the UI gets confirmation before the process dies.
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, message: 'Server shutting down' }));
+
+        // Perform graceful shutdown in the background (after the response is sent).
+        setImmediate(async () => {
+          try {
+            pushDiagnostic('info', 'Server shutdown requested from admin UI.');
+            console.error('[INFO] Server shutdown requested from admin UI.');
+
+            // 1. Stop session health heartbeat
+            stopActiveSessionsHeartbeat();
+
+            // 2. Kill ADB server
+            try {
+              await adbClient.hostAdb(['kill-server']);
+            } catch {
+              // Best effort — ADB may already be down
+            }
+            adbClient.clearDevice();
+
+            // 3. Close Socket.io server
+            if (socketServer) {
+              try {
+                socketServer.close();
+              } catch {
+                // Ignore
+              }
+            }
+
+            // 4. Close HTTP server
+            try {
+              setupServer.close();
+            } catch {
+              // Ignore
+            }
+
+            // 5. Close TCP MCP bridge (if running)
+            if (tcpServerRef) {
+              try {
+                tcpServerRef.close();
+              } catch {
+                // Ignore
+              }
+            }
+
+            // 6. Give sockets a moment to flush, then exit
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            console.error('[INFO] Server shutdown complete.');
+            process.exit(0);
+          } catch (shutdownError) {
+            const err = shutdownError as { message?: string };
+            console.error(`[ERROR] Shutdown error: ${err.message || 'unknown'}`);
+            process.exit(1);
+          }
+        });
+        return;
+      }
+
       if (req.method === 'POST' && pathname === '/control/restart') {
         const rememberedSessions = toOfflineRetainedSessions(activeSessions);
         const restartResult = await adbClient.cleanupStaleConnections();
@@ -4698,6 +4761,7 @@ async function main(): Promise<void> {
   // Create and start the MCP server first (do not block initialize on startup wizard)
   const server = createServer();
   const tcpServer = startMcpTcpServerIfConfigured();
+  tcpServerRef = tcpServer;
   const transport = new StdioServerTransport();
 
   console.error('[INFO] Starting MCP server on stdio...');

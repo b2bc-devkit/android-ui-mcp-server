@@ -148,6 +148,8 @@ export const de = {
   sessionOnlineNo: 'offline',
   stopServer: 'ADB-Server stoppen',
   restartServer: 'ADB-Server neu starten',
+  stopMcpServer: 'MCP-Server stoppen',
+  shutdownRequested: 'Server-Herunterfahren angefordert. Die Anwendung wird geschlossen.',
   downloadAdb: 'ADB herunterladen',
   adbDownloaded: 'ADB erfolgreich heruntergeladen und installiert.',
   toolCallsHistory: 'Verlauf der Werkzeugaufrufe',

@@ -77,6 +77,8 @@ export const pl = {
   sessionOnlineNo: 'offline',
   stopServer: 'Zatrzymaj ADB Server',
   restartServer: 'Uruchom ponownie ADB Server',
+  stopMcpServer: 'Zatrzymaj serwer MCP',
+  shutdownRequested: 'Zażądano wyłączenia serwera. Aplikacja zostanie zamknięta.',
   downloadAdb: 'Pobierz ADB',
   adbDownloaded: 'ADB pobrane i zainstalowane pomyślnie.',
   sessionSourceWizard: 'Kreator',

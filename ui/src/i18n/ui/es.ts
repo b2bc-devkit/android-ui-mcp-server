@@ -148,6 +148,8 @@ export const es = {
   sessionOnlineNo: 'desconectado',
   stopServer: 'Detener servidor ADB',
   restartServer: 'Reiniciar servidor ADB',
+  stopMcpServer: 'Detener servidor MCP',
+  shutdownRequested: 'Cierre del servidor solicitado. La aplicación se cerrará.',
   downloadAdb: 'Descargar ADB',
   adbDownloaded: 'ADB descargado e instalado correctamente.',
   toolCallsHistory: 'Historial de llamadas de herramientas',

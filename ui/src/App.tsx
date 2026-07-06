@@ -118,6 +118,7 @@ export function App() {
   const [serviceName, setServiceName] = useState('');
   const [adbRuntime, setAdbRuntime] = useState<AdbRuntime | null>(null);
   const [adbDownloading, setAdbDownloading] = useState(false);
+  const [shuttingDown, setShuttingDown] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // ── UI state ───────────────────────────────────────────────────────────
@@ -195,6 +196,11 @@ export function App() {
       socket.off('adb-download-progress', onAdbDownloadProgress);
     };
   }, [socketRef]);
+
+  // ── Shutdown state tracking ────────────────────────────────────────────
+  useEffect(() => {
+    setShuttingDown(sessions.sessionActionInFlight === 'shutdown');
+  }, [sessions.sessionActionInFlight]);
 
   // ── Bootstrap ──────────────────────────────────────────────────────────
   const { data: bootstrapData, error: bootstrapError, refetch: refetchBootstrap } = useBootstrap();
@@ -526,6 +532,8 @@ export function App() {
             onRestartServer={sessions.onRestartServer}
             adbDownloading={adbDownloading}
             onDownloadAdb={sessions.onDownloadAdb}
+            shuttingDown={shuttingDown}
+            onShutdownServer={sessions.onShutdownServer}
             appLogo={appLogo}
           />
 

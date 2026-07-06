@@ -3294,8 +3294,28 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
+          // USB / emulator disconnect: remove the session from the tracked
+          // active sessions list and clear the active device if it matches.
+          // We can't `adb disconnect` a USB device (that's WiFi-only), but
+          // we can stop tracking it so the server no longer targets it.
+          if (targetSession.transport === 'usb') {
+            const targetSessionKey = getCanonicalSessionKey(targetSession);
+            const currentSerial = adbClient.getDeviceSerial();
+            if (currentSerial && (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)) {
+              adbClient.clearDevice();
+            }
+
+            const nextSessions = activeSessions.filter((session) => getCanonicalSessionKey(session) !== targetSessionKey);
+            setAndTrackActiveSessions(nextSessions);
+            pushDiagnostic('info', `USB session removed from tracking: ${sessionId}`);
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
+            return;
+          }
+
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Disconnect is supported only for WiFi sessions.' }));
+          res.end(JSON.stringify({ success: false, error: 'Disconnect is supported only for WiFi and USB sessions.' }));
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3356,8 +3376,41 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
+          // USB / emulator reconnect: ask the ADB server to reconnect offline
+          // devices, then refresh the sessions list. This is useful when a USB
+          // device shows as "offline" and needs to be reconnected by ADB.
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+            } catch {
+              // Best effort — the device may already be online
+            }
+
+            // Give ADB a moment to process the reconnect
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+
+            await refreshActiveSessionsHealth();
+
+            // Re-detect devices and update sessions
+            try {
+              const devices = await adbClient.listDevices();
+              const connected = devices.filter((device) => device.state === 'device');
+              if (connected.length > 0) {
+                setAndTrackActiveSessions(sessionsFromConnectedDevices(connected));
+              }
+            } catch {
+              // ignore — refresh above already updated status
+            }
+
+            pushDiagnostic('info', `USB session reconnect requested: ${sessionId}`);
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, sessionId }));
+            return;
+          }
+
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi sessions.' }));
+          res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi and USB sessions.' }));
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });

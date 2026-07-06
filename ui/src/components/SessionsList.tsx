@@ -111,7 +111,7 @@ export function SessionsList({
                     danger
                     onClick={() => onDisconnectSession(session.id)}
                     loading={sessionActionInFlight === disconnectKey}
-                    disabled={!isWifi || sessionActionInFlight !== null}
+                    disabled={sessionActionInFlight !== null}
                   >
                     {t('disconnect')}
                   </Button>
@@ -120,7 +120,7 @@ export function SessionsList({
                     type="primary"
                     onClick={() => onReconnectSession(session.id)}
                     loading={sessionActionInFlight === reconnectKey}
-                    disabled={!isWifi || sessionActionInFlight !== null}
+                    disabled={sessionActionInFlight !== null}
                   >
                     {t('reconnect')}
                   </Button>

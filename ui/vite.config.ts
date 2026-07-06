@@ -11,7 +11,11 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
-    chunkSizeWarningLimit: 600,
+    // antd is ~800 kB minified and cannot be safely split into sub-module
+    // chunks due to circular dependencies between its internal modules
+    // (causes TDZ errors at runtime). We accept the size and rely on
+    // React.lazy() for code-splitting our own components instead.
+    chunkSizeWarningLimit: 900,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -44,12 +48,12 @@ export default defineConfig({
             return 'vendor-socket';
           }
 
-          // ── Ant Design icons (large standalone package) ─────────────────
+          // ── Ant Design icons (large standalone package, safe to split) ──
           if (packageName === '@ant-design/icons') {
             return 'vendor-antd-icons';
           }
 
-          // ── Ant Design CSS-in-JS runtime ────────────────────────────────
+          // ── Ant Design CSS-in-JS runtime (safe to split) ────────────────
           if (
             packageName === '@ant-design/cssinjs' ||
             packageName === '@ant-design/icons-svg' ||
@@ -59,49 +63,17 @@ export default defineConfig({
             return 'vendor-antd-cssinjs';
           }
 
-          // ── Ant Design core ─────────────────────────────────────────────
-          if (packageName === 'antd') {
-            // Split heavy antd sub-modules into their own chunks
-            const subPath = modulePath.split('/').slice(2).join('/');
-            if (subPath.startsWith('date-picker') || subPath.startsWith('calendar') || subPath.startsWith('time-picker')) {
-              return 'vendor-antd-date';
-            }
-            if (subPath.startsWith('table') || subPath.startsWith('list')) {
-              return 'vendor-antd-table';
-            }
-            if (subPath.startsWith('form') || subPath.startsWith('input') || subPath.startsWith('input-number')) {
-              return 'vendor-antd-form';
-            }
-            if (subPath.startsWith('modal') || subPath.startsWith('drawer') || subPath.startsWith('popover') || subPath.startsWith('popconfirm') || subPath.startsWith('tooltip')) {
-              return 'vendor-antd-overlay';
-            }
-            if (subPath.startsWith('select') || subPath.startsWith('cascader') || subPath.startsWith('tree-select') || subPath.startsWith('auto-complete')) {
-              return 'vendor-antd-select';
-            }
-            if (subPath.startsWith('upload') || subPath.startsWith('transfer') || subPath.startsWith('tree')) {
-              return 'vendor-antd-data';
-            }
-            // Split remaining antd core into two roughly equal chunks
-            // by first letter to stay under the 600 kB limit.
-            if (subPath && !subPath.startsWith('_util')) {
-              const firstChar = subPath[0];
-              if (firstChar >= 'a' && firstChar <= 'm') {
-                return 'vendor-antd-a-m';
-              }
-              return 'vendor-antd-n-z';
-            }
-            return 'vendor-antd';
-          }
-          if (packageName.startsWith('@ant-design/')) {
-            return 'vendor-antd';
-          }
-
-          // ── rc-* / @rc-component (Ant Design underlying primitives) ─────
+          // ── Ant Design core + rc-* primitives (single chunk — see note) ─
+          // antd internal modules have circular dependencies. Splitting them
+          // into separate chunks causes "Cannot access X before initialization"
+          // TDZ errors at runtime. Keep everything in one chunk.
           if (
+            packageName === 'antd' ||
+            packageName.startsWith('@ant-design/') ||
             packageName.startsWith('@rc-component/') ||
             packageName.startsWith('rc-')
           ) {
-            return 'vendor-rc';
+            return 'vendor-antd';
           }
 
           // ── Markdown rendering ──────────────────────────────────────────

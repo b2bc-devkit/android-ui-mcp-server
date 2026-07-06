@@ -1,44 +1,45 @@
 # android-ui-mcp-server
 
-Android MCP Server do automatyzacji urządzeń Android przez ADB i UIAutomator2.
+Android MCP Server for automating Android devices via ADB and UIAutomator2.
 
-Dostarcza **82 narzędzia MCP** w trzech kategoriach:
+It provides **82 MCP tools** in three categories:
 
-| Kategoria | Prefix | Liczba | Opis |
-|-----------|--------|--------|------|
-| ADB | `adb_*` | 22 | Komunikacja z urządzeniem przez ADB (shell, install, screenshot, logcat, port forwarding, WiFi, etc.) |
-| UI | `ui_*` | 32 | Automatyzacja UI przez UIAutomator2 (click, swipe, getTree, OCR, image matching, clipboard, etc.) |
-| Playwright | `pw_*` | 28 | Automatyzacja WebView przez Chrome DevTools Protocol (click, eval, React tree, scroll, etc.) |
+| Category | Prefix | Count | Description |
+|----------|--------|-------|-------------|
+| ADB | `adb_*` | 22 | Device communication via ADB (shell, install, screenshot, logcat, port forwarding, WiFi, etc.) |
+| UI | `ui_*` | 32 | UI automation via UIAutomator2 (click, swipe, getTree, OCR, image matching, clipboard, etc.) |
+| Playwright | `pw_*` | 28 | WebView automation via Chrome DevTools Protocol (click, eval, React tree, scroll, etc.) |
 
-## Architektura
+## Architecture
 
-Każde narzędzie jest implementowane jako klasa implementująca interfejs `McpTool` (zob. `src/tools/McpTool.ts`), według konwencji Java-like: ** jedna klasa = jeden plik**, nazwa pliku = nazwa klasy (PascalCase), np. `DevicesTool.ts` → `adb_devices`.
+Each tool is implemented as a class implementing the `McpTool` interface (see `src/tools/McpTool.ts`), following a Java-like convention: **one class = one file**, file name = class name (PascalCase), e.g. `DevicesTool.ts` → `adb_devices`.
 
 ```
 src/tools/
-├── McpTool.ts            # Wspólny interfejs
-├── registry.ts           # Centralna rejestracja wszystkich narzędzi
-├── invocationContext.ts  # AsyncLocalStorage context dla logowania
-├── toolProgress.ts       # Reporting postępu
-├── adb/                  # 22 narzędzi ADB
-├── ui/                   # 32 narzędzia UI
-└── pw/                   # 28 narzędzi Playwright/WebView
+├── McpTool.ts            # Common interface
+├── registry.ts           # Central registration of all tools
+├── invocationContext.ts  # AsyncLocalStorage context for logging
+├── toolProgress.ts       # Progress reporting
+├── adb/                  # 22 ADB tools
+├── ui/                   # 32 UI tools
+└── pw/                   # 28 Playwright/WebView tools
 ```
 
-### Admin UI i i18n
+### Admin UI and i18n
 
-Interfejs webowy (panel administracyjny) znajduje się w `ui/src/`. Został przebudowany na
-modułową architekturę React 19 — każdy komponent, hook i util to osobny plik z JSDoc.
+The web interface (admin panel) lives in `ui/src/`. It has been rebuilt on a
+modular React 19 architecture — every component, hook, and util is a separate
+file with JSDoc.
 
 ```
 ui/src/
-├── App.tsx               # Root component — łączy hooki i komponenty (~600 linii)
-├── types.ts              # Wspólne typy (Snapshot, ActiveSession, SetupPhase, …)
-├── i18n/                 # Internacjonalizacja (12 języków)
-│   ├── index.ts          #   Agregacja bundli, t(), detectLocale()
-│   ├── types.ts          #   Typy Locale, LocaleOption
-│   └── ui/               #   Stringi interfejsu (~160 kluczy × 12 języków, en = source of truth)
-├── hooks/                # React hooki (każdy stan/logika w osobnym pliku)
+├── App.tsx               # Root component — wires hooks and components (~600 lines)
+├── types.ts              # Shared types (Snapshot, ActiveSession, SetupPhase, …)
+├── i18n/                 # Internationalization (12 languages)
+│   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
+│   ├── types.ts          #   Locale, LocaleOption types
+│   └── ui/               #   UI strings (~160 keys × 12 languages, en = source of truth)
+├── hooks/                # React hooks (each state/logic in a separate file)
 │   ├── useSocket.ts      #   Socket.io connection + diagnostic-snapshot/log events
 │   ├── useBootstrap.ts   #   Initial /bootstrap fetch (TanStack Query)
 │   ├── useWizard.ts      #   Wizard state + API handlers (transport, pairing, connect)
@@ -46,128 +47,128 @@ ui/src/
 │   ├── useConsole.ts     #   Console auto-scroll + SimpleBar ref
 │   ├── useConnectLookup.ts # Connect-lookup info alert fade animation
 │   └── useTools.ts       #   Tool expansion + MD docs fetch
-├── components/           # Komponenty UI (jeden plik = jeden komponent)
-│   ├── Header.tsx        #   Nagłówek (logo, ADB, język, motyw, pin)
+├── components/           # UI components (one file = one component)
+│   ├── Header.tsx        #   Header (logo, ADB, language, theme, pin)
 │   ├── InfoSection.tsx   #   Status/info banner
-│   ├── SessionsList.tsx  #   Aktywne sesje + quick reconnect
-│   ├── Wizard.tsx        #   4-krokowy kreator parowania (USB/WiFi/QR/Manual/Connect)
-│   ├── AgentsList.tsx    #   Agenci AI z badge'ami
-│   ├── ToolProgress.tsx  #   Historia wywołań z progress bar'ami
-│   ├── ToolsList.tsx     #   Lista narzędzi z MD docs i historią
-│   └── Diagnostics.tsx   #   Panel diagnostyki (console, phase, socket, logi)
-└── utils/                # Pure funkcje pomocnicze (bez zależności React)
+│   ├── SessionsList.tsx  #   Active sessions + quick reconnect
+│   ├── Wizard.tsx        #   4-step pairing wizard (USB/WiFi/QR/Manual/Connect)
+│   ├── AgentsList.tsx    #   AI agents with badges
+│   ├── ToolProgress.tsx  #   Call history with progress bars
+│   ├── ToolsList.tsx     #   Tool list with MD docs and history
+│   └── Diagnostics.tsx   #   Diagnostics panel (console, phase, socket, logs)
+└── utils/                # Pure helper functions (no React dependency)
     ├── sessionHelpers.ts #   dedupeSessions, normalizeSnapshot, getSessionDedupKey
     ├── logHelpers.ts     #   parseLogs, translateUiLogMessage, isNativeLogMessage
     ├── formatHelpers.ts  #   formatTemplate, formatJson, escapeRegex
     └── phaseHelpers.ts   #   getPhaseDisplay, getSocketDisplay, logBadgeColor, …
 ```
 
-Angielski bundle (`i18n/ui/en.ts`) jest źródłem prawdy dla kluczy UI — pozostałe języki
-dziedziczą brakujące klucze z `en` w runtime. Klucze są type-safe (`UiStrings = typeof en`),
-więc literówka w kluczu wychwycona jest już przez `tsc`.
+The English bundle (`i18n/ui/en.ts`) is the source of truth for UI keys — other
+languages inherit missing keys from `en` at runtime. Keys are type-safe
+(`UiStrings = typeof en`), so a typo in a key is caught by `tsc` at compile time.
 
 ### Electron
 
-Panel administracyjny uruchamia się w dedykowanej aplikacji **Electron** (v43)
-zamiast w domyślnej przeglądarce. Serwer MCP jest procesem głównym — po
-uruchomieniu i wybraniu portu HTTP, spawnuje proces Electron jako detached
-child (`stdio: 'ignore'`), który czyta port z pliku tymczasowego i ładuje
-`http://127.0.0.1:{port}/`. Dzięki temu stdio serwera pozostaje połączone
-z agentem AI (protokół MCP), a Electron działa niezależnie jako okno UI.
+The admin panel runs in a dedicated **Electron** app (v43) instead of the
+system's default browser. The MCP server is the main process — after startup
+and selecting an HTTP port, it spawns the Electron process as a detached
+child (`stdio: 'ignore'`), which reads the port from a temp file and loads
+`http://127.0.0.1:{port}/`. This keeps the server's stdio connected to the AI
+agent (MCP protocol), while Electron runs independently as the UI window.
 
-Gdy Electron nie jest dostępny (np. CI, środowisko headless), serwer
-automatycznie otwiera domyślną przeglądarkę jako fallback.
+When Electron is not available (e.g. CI, headless environments), the server
+automatically opens the default browser as a fallback.
 
 ```
 electron/
-└── main.cjs            # Electron main process — thin UI shell, czyta port z pliku
+└── main.cjs            # Electron main process — thin UI shell, reads port from file
 ```
 
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blokujący)
+npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blocking)
 npm run build:ui      # only build the admin UI bundle
 npm run build:full    # build + Trivy CVE vulnerability scan
-npm run knip          # samodzielny skan martwego kodu (knip)
-npm run dev           # uruchamia serwer w trybie developerskim (tsx, auto-spawn Electron)
-npm start             # uruchamia skompilowany serwer (node dist/index.js, auto-spawn Electron)
-npm run electron      # uruchamia sam Electron (łączy się z już działającym serwerem)
+npm run knip          # standalone dead-code scan (knip)
+npm run dev           # run the server in dev mode (tsx, auto-spawn Electron)
+npm start             # run the compiled server (node dist/index.js, auto-spawn Electron)
+npm run electron      # run Electron standalone (connects to an already-running server)
 ```
 
-## Testy
+## Tests
 
 ```
-npm test             # pełny suite (vitest run); e2e pominięte bez MCP_TEST_SERIAL
-npm run test:watch   # tryb watch
+npm test             # full suite (vitest run); e2e skipped without MCP_TEST_SERIAL
+npm run test:watch   # watch mode
 npm run test:coverage
-npm run test:emulator  # uruchom emulator AVD i pełne testy (e2e + test agent)
-npm run test:device    # wybierz realne urządzenie i uruchom pełne testy
+npm run test:emulator  # boot an AVD emulator and run the full tests (e2e + test agent)
+npm run test:device    # select a real device and run the full tests
 ```
 
-Szczegóły w [AGENTS.md](AGENTS.md).
+See [AGENTS.md](AGENTS.md) for details.
 
-## Bezpieczeństwo (Trivy CVE scan)
+## Security (Trivy CVE scan)
 
-Projekt używa [Trivy](https://aquasecurity.github.io/trivy/) do skanowania zależności npm pod kątem znanych CVE.
-Jeśli Trivy nie jest na PATH, skrypt `scripts/trivyScan.mjs` automatycznie pobiera najnowszą wersję z
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) do `build/trivy/` (katalog gitignored).
-
-```
-npm run security:scan        # skan HIGH/CRITICAL (output tabelaryczny)
-npm run security:scan:json   # raport JSON → trivy-report.json
-npm run security:scan:html   # raport HTML → trivy-report.html
-```
-
-W CI (`.github/workflows/ci.yml`) job `security-scan` uruchamia Trivy automatycznie przy każdym push/PR do `main`.
-
-## Analiza martwego kodu (Knip)
-
-Projekt używa [Knip](https://knip.dev/) do wykrywania nieużywanych plików, eksportów, zależności i typów.
-Knip jest **blokującym krokiem** w `npm run build` (po `tsc`), więc każdy martwy kod zawiedzie build
-lokalnie i w CI.
+The project uses [Trivy](https://aquasecurity.github.io/trivy/) to scan npm dependencies for known CVEs.
+If Trivy is not on PATH, the `scripts/trivyScan.mjs` script automatically downloads the latest release from
+[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) into `build/trivy/` (a gitignored directory).
 
 ```
-npm run knip              # samodzielny skan (exit code 1 jeśli znaleziono)
-npx knip --no-exit-code   # raport bez exit code
+npm run security:scan        # HIGH/CRITICAL scan (table output)
+npm run security:scan:json   # JSON report → trivy-report.json
+npm run security:scan:html   # HTML report → trivy-report.html
 ```
 
-Konfiguracja w `knip.json`. Punkty wejścia: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
-(knip auto-detekuje `src/index.ts` i `ui/src/main.tsx` z `package.json`/`tsconfig.json`).
+In CI (`.github/workflows/ci.yml`), the `security-scan` job runs Trivy automatically on every push/PR to `main`.
+
+## Dead code analysis (Knip)
+
+The project uses [Knip](https://knip.dev/) to detect unused files, exports, dependencies, and types.
+Knip is a **blocking step** in `npm run build` (after `tsc`), so any dead code will fail the build
+both locally and in CI.
+
+```
+npm run knip              # standalone scan (exit code 1 if issues found)
+npx knip --no-exit-code   # report without exit code
+```
+
+Configuration lives in `knip.json`. Entry points: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
+(knip auto-detects `src/index.ts` and `ui/src/main.tsx` from `package.json`/`tsconfig.json`).
 
 ## Startup WiFi setup
 
-- Domyślnie interaktywny startup wizard WiFi **uruchamia się zawsze** przy starcie MCP i otwiera Web UI w przeglądarce.
-- Możesz go wyłączyć jawnie przez `ADB_WIFI_STARTUP_PROMPT=0` (lub `false` / `no` / `off`).
-- Gdy wizard jest wyłączony (`ADB_WIFI_STARTUP_PROMPT=0`), serwer może użyć wartości środowiskowych (`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`) bez otwierania UI.
+- By default, the interactive WiFi startup wizard **always runs** at MCP startup and opens the Web UI in a browser.
+- You can disable it explicitly with `ADB_WIFI_STARTUP_PROMPT=0` (or `false` / `no` / `off`).
+- When the wizard is disabled (`ADB_WIFI_STARTUP_PROMPT=0`), the server can use environment variables (`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`) without opening the UI.
 
-Szczegóły w [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md).
+See [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) for details.
 
-## Wybór urządzenia (`serial`)
+## Device selection (`serial`)
 
-Narzędzia wykonujące komendy na urządzeniu wspierają opcjonalne pole `serial`.
+Tools that execute commands on a device support an optional `serial` field.
 
-### Zachowanie
+### Behavior
 
-- jeśli podasz `serial` → komenda idzie na wskazane urządzenie,
-- jeśli `serial` nie podasz i jest dokładnie 1 urządzenie `device` → serwer wybierze je automatycznie,
-- jeśli `serial` nie podasz i jest >1 urządzenie `device` → serwer zwróci czytelny błąd z listą seriali i przykładem.
+- if you provide `serial` → the command targets the specified device,
+- if you omit `serial` and there is exactly 1 `device` → the server selects it automatically,
+- if you omit `serial` and there is more than 1 `device` → the server returns a clear error with a list of serials and an example.
 
-Przykładowy błąd:
+Example error:
 
 `Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
 
 ## `adb_run_as_shell`
 
-Uruchamia komendę w kontekście UID aplikacji przez `run-as`.
+Runs a command in the application's UID context via `run-as`.
 
-### Parametry
+### Parameters
 
-- `packageName` (required) — np. `com.mparted`
-- `command` (required) — komenda shell wykonywana pod `run-as`
-- `serial` (optional) — docelowe urządzenie
+- `packageName` (required) — e.g. `com.mparted`
+- `command` (required) — shell command executed under `run-as`
+- `serial` (optional) — target device
 
-### Przykład użycia
+### Usage example
 
 ```json
 {
@@ -177,32 +178,32 @@ Uruchamia komendę w kontekście UID aplikacji przez `run-as`.
 }
 ```
 
-### Wymagania `run-as`
+### `run-as` requirements
 
-- aplikacja musi być zainstalowana,
-- aplikacja musi wspierać `run-as` (debuggable),
-- komenda wykonywana jest przez `sh -c` (wspiera redirekcje, `;`, `|`, itp.).
+- the app must be installed,
+- the app must support `run-as` (debuggable),
+- the command is executed via `sh -c` (supports redirections, `;`, `|`, etc.).
 
-## WebView i Playwright/React tools (`pw_*`)
+## WebView and Playwright/React tools (`pw_*`)
 
-Narzędzia Playwright/React dla WebView działają na aktywnym połączeniu CDP.
+The Playwright/React tools for WebView operate on an active CDP connection.
 
-### Zachowanie połączenia
+### Connection handling
 
-- jeśli nie ma aktywnego połączenia i wykryto **dokładnie 1** WebView → połączenie zostanie zestawione automatycznie,
-- jeśli wykryto **więcej niż 1** WebView → trzeba wskazać `packageName` (działa we wszystkich narzędziach `pw_*`, np. `pw_getReactTree`, `pw_click`) albo ręcznie użyć `ui_webview` z komendą `connect`,
-- jeśli nie wykryto żadnego WebView → upewnij się, że ekran WebView jest widoczny i `webContentsDebuggingEnabled=true`.
+- if there is no active connection and exactly **1** WebView is detected → the connection is established automatically,
+- if **more than 1** WebView is detected → you must specify `packageName` (works in all `pw_*` tools, e.g. `pw_getReactTree`, `pw_click`) or manually use `ui_webview` with the `connect` command,
+- if no WebView is detected → make sure the WebView screen is visible and `webContentsDebuggingEnabled=true`.
 
-### Równoległe wywołania `pw_*`
+### Parallel `pw_*` invocations
 
-- Żądania `pw_*` są serializowane per sesja kontrolera, aby uniknąć wyścigów RPC przy równoległych callach (np. `pw_eval` + `pw_getReactTree`).
-- Czas oczekiwania na slot kolejki można zmienić przez `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS` (domyślnie `20000`).
+- `pw_*` requests are serialized per controller session to avoid RPC races on parallel calls (e.g. `pw_eval` + `pw_getReactTree`).
+- The queue slot wait time can be changed via `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS` (default `20000`).
 
 ### Smoke scenario (WebView + `pw_*`)
 
-Poniższa sekwencja pozwala szybko zweryfikować, że kanał CDP i narzędzia `pw_*` działają poprawnie.
+The following sequence lets you quickly verify that the CDP channel and `pw_*` tools work correctly.
 
-1) Lista dostępnych WebView
+1) List available WebViews
 
 ```json
 {
@@ -210,7 +211,7 @@ Poniższa sekwencja pozwala szybko zweryfikować, że kanał CDP i narzędzia `p
 }
 ```
 
-2) (Opcjonalnie) jawne połączenie przy wielu WebView
+2) (Optional) explicit connect when multiple WebViews are present
 
 ```json
 {
@@ -219,7 +220,7 @@ Poniższa sekwencja pozwala szybko zweryfikować, że kanał CDP i narzędzia `p
 }
 ```
 
-3) Prosty test JS w WebView
+3) Simple JS test in the WebView
 
 ```json
 {
@@ -228,7 +229,7 @@ Poniższa sekwencja pozwala szybko zweryfikować, że kanał CDP i narzędzia `p
 }
 ```
 
-4) Test React tree
+4) React tree test
 
 ```json
 {
@@ -237,26 +238,26 @@ Poniższa sekwencja pozwala szybko zweryfikować, że kanał CDP i narzędzia `p
 }
 ```
 
-Uwaga: `pw_getReactTree` ma teraz szybki preflight. Gdy w aktualnym WebView nie ma hooka React (`__REACT_DEVTOOLS_GLOBAL_HOOK__`), narzędzie zwróci od razu pustą strukturę i `warning` zamiast czekać na pełny timeout RPC.
+Note: `pw_getReactTree` now has a fast preflight. When the current WebView has no React hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`), the tool immediately returns an empty structure and a `warning` instead of waiting for the full RPC timeout.
 
-Oczekiwany rezultat:
-- brak błędu `Not connected to any WebView`,
-- poprawna odpowiedź dla `pw_eval`,
-- zwrócone drzewo (lub kontrolowany komunikat, jeśli ekran nie jest aplikacją React).
+Expected result:
+- no `Not connected to any WebView` error,
+- a correct response for `pw_eval`,
+- a returned tree (or a controlled message if the screen is not a React app).
 
-W przypadku nieudanego połączenia `connect` odpowiedź zawiera teraz:
-- `error` z konkretną przyczyną (`Reason: ...`),
-- `details` (m.in. `packageName`, `socketName`, hint diagnostyczny).
+On a failed `connect`, the response now includes:
+- `error` with the specific reason (`Reason: ...`),
+- `details` (including `packageName`, `socketName`, a diagnostic hint).
 
-## Dokumentacja narzędzi
+## Tool documentation
 
-Szczegółowa dokumentacja każdego narzędzia (parametry, przykłady) w katalogu `docs/tools/`:
+Detailed documentation for each tool (parameters, examples) lives in the `docs/tools/` directory:
 
-- `docs/tools/ar/` — dokumentacja w języku arabskim
-- `docs/tools/de/` — dokumentacja w języku niemieckim
+- `docs/tools/ar/` — documentation in Arabic
+- `docs/tools/de/` — documentation in German
 
 ## CI
 
-`.github/workflows/ci.yml` uruchamia się przy push/PR do `main`, na `ubuntu-latest` i `windows-latest`:
+`.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest` and `windows-latest`:
 - `npm ci && npm run build && npm run test:coverage`
-- Osobny job `security-scan` uruchamia Trivy CVE scan (HIGH/CRITICAL, `--ignore-unfixed`)
+- A separate `security-scan` job runs the Trivy CVE scan (HIGH/CRITICAL, `--ignore-unfixed`)

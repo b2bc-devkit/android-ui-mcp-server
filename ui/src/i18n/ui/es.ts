@@ -55,6 +55,7 @@ export const es = {
   finished: 'Configuración finalizada correctamente',
   wizardLockedBySessions: 'El asistente está bloqueado por sesiones activas.',
   infoNoStatus: 'Sin información adicional.',
+  aboutApp: 'Acerca de esta aplicación',
   autoScroll: 'Auto Scroll',
   copyLog: 'Copiar log',
   clearLog: 'Borrar log',

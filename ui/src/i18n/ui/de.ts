@@ -55,6 +55,7 @@ export const de = {
   finished: 'Setup erfolgreich abgeschlossen',
   wizardLockedBySessions: 'Der Assistent ist durch aktive Sitzungen gesperrt.',
   infoNoStatus: 'Keine zusätzlichen Informationen.',
+  aboutApp: 'Über diese App',
   autoScroll: 'Auto-Scroll',
   copyLog: 'Log kopieren',
   clearLog: 'Log leeren',

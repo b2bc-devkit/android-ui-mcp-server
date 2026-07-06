@@ -55,6 +55,7 @@ export const ja = {
   finished: 'セットアップが正常に完了しました',
   wizardLockedBySessions: 'アシスタントはアクティブなセッションによってロックされています。',
   infoNoStatus: '追加情報はありません。',
+  aboutApp: 'このアプリについて',
   autoScroll: '自動スクロール',
   copyLog: 'ログをコピー',
   clearLog: 'ログをクリア',

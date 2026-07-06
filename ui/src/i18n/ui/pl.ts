@@ -90,6 +90,7 @@ export const pl = {
   wizardReadonly: 'Informacje',
   wizardLockedBySessions: 'Kreator zablokowany — rozłącz aktywne sesje',
   infoNoStatus: 'Brak dodatkowych informacji.',
+  aboutApp: 'O aplikacji',
   autoScroll: 'Auto Scroll',
   copyLog: 'Kopiuj log',
   clearLog: 'Wyczyść log',

@@ -46,6 +46,7 @@ import { useSessions } from './hooks/useSessions.js';
 import { useConsole } from './hooks/useConsole.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useTools } from './hooks/useTools.js';
+import { useReadme } from './hooks/useReadme.js';
 
 import { Header } from './components/Header.js';
 import { InfoSection } from './components/InfoSection.js';
@@ -249,6 +250,9 @@ export function App() {
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
+
+  // ── README hook (project documentation for the Information section) ────
+  const readme = useReadme();
 
   // ── Parsed logs ────────────────────────────────────────────────────────
   const parsedLogs = useMemo(
@@ -485,6 +489,7 @@ export function App() {
                 hasTrackedSessions={hasTrackedSessions}
                 phase={snapshot.phase}
                 localizedStatusMessage={localizedStatusMessage}
+                readme={readme}
               />
 
               <SessionsList

@@ -55,6 +55,7 @@ export const ko = {
   finished: '설정이 성공적으로 완료되었습니다',
   wizardLockedBySessions: '도움이 활성 세션으로 인해 잠겨 있습니다.',
   infoNoStatus: '추가 정보가 없습니다.',
+  aboutApp: '이 앱에 대하여',
   autoScroll: '자동 스크롤',
   copyLog: '로그 복사',
   clearLog: '로그 지우기',

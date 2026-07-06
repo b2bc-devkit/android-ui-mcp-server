@@ -90,6 +90,7 @@ export const en = {
   wizardReadonly: 'Information',
   wizardLockedBySessions: 'Wizard locked — disconnect active sessions',
   infoNoStatus: 'No additional information.',
+  aboutApp: 'About this app',
   autoScroll: 'Auto Scroll',
   copyLog: 'Copy Log',
   clearLog: 'Clear Log',

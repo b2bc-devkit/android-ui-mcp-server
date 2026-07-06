@@ -55,6 +55,7 @@ export const fr = {
   finished: 'Configuration terminée avec succès',
   wizardLockedBySessions: 'L\'assistant est verrouillé par des sessions actives.',
   infoNoStatus: 'Aucune information supplémentaire.',
+  aboutApp: 'À propos de cette application',
   autoScroll: 'Défilement auto',
   copyLog: 'Copier le log',
   clearLog: 'Effacer le log',

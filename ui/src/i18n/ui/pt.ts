@@ -55,6 +55,7 @@ export const pt = {
   finished: 'Configuração concluída com sucesso',
   wizardLockedBySessions: 'O assistente está bloqueado por sessões ativas.',
   infoNoStatus: 'Nenhuma informação adicional.',
+  aboutApp: 'Sobre este aplicativo',
   autoScroll: 'Rolagem auto',
   copyLog: 'Copiar log',
   clearLog: 'Limpar log',

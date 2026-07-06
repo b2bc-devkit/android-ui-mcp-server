@@ -55,6 +55,7 @@ export const zh = {
   finished: '设置已成功完成',
   wizardLockedBySessions: '向导已被活动会话锁定。',
   infoNoStatus: '没有附加信息。',
+  aboutApp: '关于此应用',
   autoScroll: '自动滚动',
   copyLog: '复制日志',
   clearLog: '清除日志',

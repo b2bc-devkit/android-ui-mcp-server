@@ -2,11 +2,15 @@
  * Info/status section component for the admin UI.
  *
  * Renders the "wizard readonly" card containing the manual status alert
- * (success or error depending on content) and either the setup-completed
- * banner or the localized status message.
+ * (success or error depending on content), either the setup-completed
+ * banner or the localized status message, and the project README.md
+ * (fetched from the server's /readme endpoint) rendered as Markdown so
+ * the section always contains valuable information about the application.
  */
 import type React from 'react';
-import { Alert, Card, Space, Typography } from 'antd';
+import { Alert, Card, Collapse, Skeleton, Space, Typography } from 'antd';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 /**
  * Props for the {@link InfoSection} component.
@@ -28,6 +32,8 @@ export interface InfoSectionProps {
   phase: string;
   /** Localized status message to display when no banner is shown. */
   localizedStatusMessage: string;
+  /** README.md content (`null` = loading, `undefined` = not found, `string` = content). */
+  readme: string | null | undefined;
 }
 
 /**
@@ -44,7 +50,8 @@ export function InfoSection({
   wizardLocked,
   hasTrackedSessions,
   phase,
-  localizedStatusMessage
+  localizedStatusMessage,
+  readme
 }: InfoSectionProps): React.ReactElement {
   return (
     <Card className="section-card stacked-section info-section" title={t('wizardReadonly')}>
@@ -61,6 +68,26 @@ export function InfoSection({
           : !wizardLocked && !(hasTrackedSessions && phase === 'waiting-choice') && (
               <Typography.Text type="secondary">{localizedStatusMessage || t('infoNoStatus')}</Typography.Text>
             )}
+
+        {readme === null ? (
+          <Skeleton active paragraph={{ rows: 6 }} />
+        ) : readme ? (
+          <Collapse
+            size="small"
+            defaultActiveKey={['readme']}
+            items={[{
+              key: 'readme',
+              label: <Typography.Text strong>{t('aboutApp')}</Typography.Text>,
+              children: (
+                <div className="tool-md-description info-readme">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {readme}
+                  </ReactMarkdown>
+                </div>
+              )
+            }]}
+          />
+        ) : null}
       </Space>
     </Card>
   );

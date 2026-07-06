@@ -55,6 +55,7 @@ export const ru = {
   finished: 'Настройка успешно завершена',
   wizardLockedBySessions: 'Мастер заблокирован активными сеансами.',
   infoNoStatus: 'Никакой дополнительной информации.',
+  aboutApp: 'Об этом приложении',
   autoScroll: 'Автопрокрутка',
   copyLog: 'Скопировать лог',
   clearLog: 'Очистить лог',

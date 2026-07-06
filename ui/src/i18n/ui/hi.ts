@@ -55,6 +55,7 @@ export const hi = {
   finished: 'सेटअप सफलतापूर्वक पूरा हुआ',
   wizardLockedBySessions: 'सहायक सक्रिय सत्रों द्वारा लॉक है।',
   infoNoStatus: 'कोई अतिरिक्त जानकारी नहीं.',
+  aboutApp: 'इस ऐप के बारे में',
   autoScroll: 'ऑटो स्क्रॉल',
   copyLog: 'लॉग कॉपी करें',
   clearLog: 'लॉग साफ करें',

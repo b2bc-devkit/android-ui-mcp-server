@@ -55,6 +55,7 @@ export const ar = {
   finished: 'اكتمل الإعداد بنجاح',
   wizardLockedBySessions: 'مساعد الإعداد مقفل بسبب الجلسات النشطة.',
   infoNoStatus: 'لا توجد معلومات إضافية.',
+  aboutApp: 'حول هذا التطبيق',
   autoScroll: 'تمرير تلقائي',
   copyLog: 'نسخ السجل',
   clearLog: 'مسح السجل',

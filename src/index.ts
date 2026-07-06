@@ -3412,6 +3412,22 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      // Serve the project README.md so the admin UI "Information" section
+      // can render valuable app documentation instead of being empty.
+      // GET /readme
+      if (req.method === 'GET' && pathname === '/readme') {
+        const readmePath = path.join(PROJECT_ROOT, 'README.md');
+        try {
+          const content = await fs.readFile(readmePath, 'utf-8');
+          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(content);
+        } catch {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'README not found' }));
+        }
+        return;
+      }
+
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
     });

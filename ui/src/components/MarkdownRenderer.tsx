@@ -8,7 +8,7 @@
  * `data-theme` attribute on `<html>`).
  */
 import type React from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import SimpleBar from 'simplebar-react';
 
@@ -28,7 +28,7 @@ export interface MarkdownRendererProps {
  * Each renderer adds a CSS class so the styles in `styles.css` can
  * target markdown elements precisely and theme-aware.
  */
-const components: React.ComponentsWithoutSlot = {
+const components: Components = {
   table: ({ children, ...props }) => (
     <SimpleBar forceVisible="x" autoHide={false} className="md-table-wrapper">
       <table className="md-table" {...props}>{children}</table>

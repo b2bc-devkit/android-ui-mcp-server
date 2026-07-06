@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useMemo } from 'react';
 import { Card, Collapse, Skeleton, Space, Tag, Typography } from 'antd';
+import { CaretRightOutlined } from '@ant-design/icons';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 import type { ActiveTool } from '../types.js';
 
@@ -107,6 +108,9 @@ export function ToolsList({
           <Collapse
             size="small"
             style={{ marginTop: 4 }}
+            expandIcon={({ isActive }) => (
+              <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 11 }} />
+            )}
             items={(tool.invocationHistory ?? []).map((record) => ({
               key: record.invocationId,
               label: (
@@ -212,6 +216,9 @@ export function ToolsList({
                 setExpandedToolKeys(normalized.map((key) => String(key)));
               }}
               expandIconPosition="end"
+              expandIcon={({ isActive }) => (
+                <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 12 }} />
+              )}
             />
           )}
       </Space>

@@ -9,6 +9,7 @@
  */
 import type React from 'react';
 import { Alert, Card, Collapse, Skeleton, Space, Typography } from 'antd';
+import { CaretRightOutlined } from '@ant-design/icons';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 
 /**
@@ -74,6 +75,9 @@ export function InfoSection({
           <Collapse
             size="small"
             defaultActiveKey={['readme']}
+            expandIcon={({ isActive }) => (
+              <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 12 }} />
+            )}
             items={[{
               key: 'readme',
               label: <Typography.Text strong>{t('aboutApp')}</Typography.Text>,

@@ -24,6 +24,7 @@ import {
   McpError
 } from '@modelcontextprotocol/sdk/types.js';
 import { getAdbClient, type AdbClient } from './adb/adbClient.js';
+import { downloadAndInstallAdb, type DownloadProgressCallback } from './adb/adbDownloader.js';
 import {
   getToolDefinitions,
   executeTool,
@@ -3221,6 +3222,45 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: false, error: restartResult.error || 'Failed to restart ADB server' }));
         return;
+      }
+
+      if (req.method === 'POST' && pathname === '/control/download-adb') {
+        try {
+          const onProgress: DownloadProgressCallback = (info) => {
+            if (socketServer) {
+              socketServer.emit('adb-download-progress', info);
+            }
+          };
+
+          const adbPath = await downloadAndInstallAdb(onProgress);
+
+          // Set ADB_EXECUTABLE so getAdbExecutable() picks it up
+          process.env.ADB_EXECUTABLE = adbPath;
+
+          // Re-detect ADB runtime info with the new binary
+          const updatedInfo = await getAdbRuntimeInfo(adbClient);
+
+          // Emit updated adb runtime info to all connected clients
+          if (socketServer) {
+            socketServer.emit('adb-runtime-update', updatedInfo);
+          }
+
+          updateSetupStatus('finished', 'info', `ADB platform-tools downloaded and installed from Google servers.`);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({
+            success: true,
+            message: 'ADB downloaded and installed successfully',
+            adbPath,
+            adb: updatedInfo
+          }));
+          return;
+        } catch (error) {
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          updateSetupStatus('finished', 'error', `Failed to download ADB: ${errorMsg}`);
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: errorMsg }));
+          return;
+        }
       }
 
       if (req.method === 'POST' && pathname === '/control/session/disconnect') {

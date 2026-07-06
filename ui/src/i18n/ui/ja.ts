@@ -134,6 +134,8 @@ export const ja = {
   sessionOnlineNo: 'オフライン',
   stopServer: 'ADB サーバーを停止',
   restartServer: 'ADB サーバーを再起動',
+  downloadAdb: 'ADBをダウンロード',
+  adbDownloaded: 'ADBが正常にダウンロードおよびインストールされました。',
   toolCallsHistory: 'ツール呼び出し履歴',
   ran: '実行済み',
   running: '実行中',

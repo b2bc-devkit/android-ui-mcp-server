@@ -77,6 +77,8 @@ export const en = {
   sessionOnlineNo: 'offline',
   stopServer: 'Stop ADB Server',
   restartServer: 'Restart ADB Server',
+  downloadAdb: 'Download ADB',
+  adbDownloaded: 'ADB downloaded and installed successfully.',
   stopServerRequested: 'ADB server stop request sent.',
   restartServerRequested: 'ADB server restart request sent.',
   sessionSourceWizard: 'Wizard',

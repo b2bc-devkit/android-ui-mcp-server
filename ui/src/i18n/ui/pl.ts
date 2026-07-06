@@ -77,6 +77,8 @@ export const pl = {
   sessionOnlineNo: 'offline',
   stopServer: 'Zatrzymaj ADB Server',
   restartServer: 'Uruchom ponownie ADB Server',
+  downloadAdb: 'Pobierz ADB',
+  adbDownloaded: 'ADB pobrane i zainstalowane pomyślnie.',
   sessionSourceWizard: 'Kreator',
   sessionSourceDetected: 'Auto-wykryte',
   stopServerRequested: 'Wysłano żądanie zatrzymania ADB server.',

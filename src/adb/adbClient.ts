@@ -7,10 +7,11 @@ import { AdbServerNodeTcpConnector } from '@yume-chan/adb-server-node-tcp';
 import { ReadableStream as AdbReadableStream } from '@yume-chan/stream-extra';
 import { execa } from 'execa';
 import { createDefaultAdbDaemonLauncher, type AdbDaemonLauncher } from './daemonLauncher.js';
+import { getDownloadedAdbPath } from './adbDownloader.js';
 import * as path from 'path';
 import * as os from 'os';
 import { randomBytes } from 'crypto';
-import { promises as fsPromises } from 'fs';
+import { existsSync, promises as fsPromises } from 'fs';
 
 /** Represents a device known to the ADB server. */
 export interface AdbDevice {
@@ -270,12 +271,31 @@ export class AdbClient {
   }
 
   private getAdbExecutable(): string {
+    // 1. Explicit env var override — highest priority
     const configured = process.env.ADB_EXECUTABLE?.trim();
     if (configured) {
       return configured;
     }
 
-    return process.platform === 'win32' ? 'adb.exe' : 'adb';
+    const binaryName = process.platform === 'win32' ? 'adb.exe' : 'adb';
+
+    // 2. Check downloaded platform-tools (~/.android-mcp-server/platform-tools/)
+    const downloaded = getDownloadedAdbPath();
+    if (downloaded) {
+      return downloaded;
+    }
+
+    // 3. Check ANDROID_SDK_ROOT / ANDROID_HOME / platform-tools
+    const sdkRoot = process.env.ANDROID_SDK_ROOT?.trim() || process.env.ANDROID_HOME?.trim();
+    if (sdkRoot) {
+      const sdkAdb = path.join(sdkRoot, 'platform-tools', binaryName);
+      if (existsSync(sdkAdb)) {
+        return sdkAdb;
+      }
+    }
+
+    // 4. Fallback to PATH lookup
+    return binaryName;
   }
 
   /**

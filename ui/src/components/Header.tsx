@@ -7,7 +7,7 @@
  */
 import type React from 'react';
 import { Button, Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
-import { PushpinFilled, PushpinOutlined } from '@ant-design/icons';
+import { DownloadOutlined, LoadingOutlined, PushpinFilled, PushpinOutlined } from '@ant-design/icons';
 
 import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
 import type { LocaleOption } from '../i18n/index.js';
@@ -46,6 +46,10 @@ export interface HeaderProps {
   onStopServer: () => void;
   /** Callback invoked when the user clicks "restart server". */
   onRestartServer: () => void;
+  /** Whether an ADB download is in progress. */
+  adbDownloading: boolean;
+  /** Callback invoked when the user clicks "download ADB". */
+  onDownloadAdb: () => void;
   /** App logo image URL. */
   appLogo: string;
 }
@@ -72,6 +76,8 @@ export function Header({
   showServerControls,
   onStopServer,
   onRestartServer,
+  adbDownloading,
+  onDownloadAdb,
   appLogo
 }: HeaderProps): React.ReactElement {
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
@@ -102,6 +108,20 @@ export function Header({
               >
                 {adbWidgetText}
               </span>
+              {adbRuntime?.installed === false && (
+                <>
+                  <Divider type="vertical" className="header-separator" />
+                  <Button
+                    className="adb-server-btn adb-download-btn"
+                    type="primary"
+                    icon={adbDownloading ? <LoadingOutlined /> : <DownloadOutlined />}
+                    loading={adbDownloading}
+                    onClick={onDownloadAdb}
+                  >
+                    {t('downloadAdb')}
+                  </Button>
+                </>
+              )}
               {showServerControls && (
                 <>
                   <Divider type="vertical" className="header-separator" />

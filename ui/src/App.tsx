@@ -27,7 +27,8 @@ import {
 import type {
   Snapshot,
   ThemeMode,
-  AdbRuntime
+  AdbRuntime,
+  AdbDownloadProgress
 } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { normalizeSnapshot } from './utils/sessionHelpers.js';
@@ -110,6 +111,7 @@ export function App() {
   const [qrImage, setQrImage] = useState('');
   const [serviceName, setServiceName] = useState('');
   const [adbRuntime, setAdbRuntime] = useState<AdbRuntime | null>(null);
+  const [adbDownloading, setAdbDownloading] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // ── UI state ───────────────────────────────────────────────────────────
@@ -148,6 +150,7 @@ export function App() {
   const {
     socketState,
     setSocketState,
+    socketRef,
     transportRef
   } = useSocket(
     (next) => setSnapshot(next),
@@ -159,6 +162,33 @@ export function App() {
       showError(`${t('socketError')}: ${msg}`, msg, { t });
     }
   );
+
+  // ── ADB runtime updates via socket ─────────────────────────────────────
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    const onAdbRuntimeUpdate = (info: AdbRuntime) => {
+      setAdbRuntime(info);
+      setAdbDownloading(false);
+    };
+
+    const onAdbDownloadProgress = (info: AdbDownloadProgress) => {
+      if (info.stage === 'done' || info.stage === 'error') {
+        setAdbDownloading(false);
+      } else {
+        setAdbDownloading(true);
+      }
+    };
+
+    socket.on('adb-runtime-update', onAdbRuntimeUpdate);
+    socket.on('adb-download-progress', onAdbDownloadProgress);
+
+    return () => {
+      socket.off('adb-runtime-update', onAdbRuntimeUpdate);
+      socket.off('adb-download-progress', onAdbDownloadProgress);
+    };
+  }, [socketRef]);
 
   // ── Bootstrap ──────────────────────────────────────────────────────────
   const { data: bootstrapData, error: bootstrapError, refetch: refetchBootstrap } = useBootstrap();
@@ -488,6 +518,8 @@ export function App() {
             showServerControls={showServerControls}
             onStopServer={sessions.onStopServer}
             onRestartServer={sessions.onRestartServer}
+            adbDownloading={adbDownloading}
+            onDownloadAdb={sessions.onDownloadAdb}
             appLogo={appLogo}
           />
 

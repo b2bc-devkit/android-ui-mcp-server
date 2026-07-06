@@ -134,6 +134,8 @@ export const ru = {
   sessionOnlineNo: 'офлайн',
   stopServer: 'Остановить сервер ADB',
   restartServer: 'Перезапустить сервер ADB',
+  downloadAdb: 'Скачать ADB',
+  adbDownloaded: 'ADB успешно загружен и установлен.',
   toolCallsHistory: 'История вызовов инструментов',
   ran: 'Выполнено',
   running: 'Выполняется',

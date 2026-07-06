@@ -34,6 +34,7 @@ export function useSessions(
   sessionActionInFlight: string | null;
   onStopServer: () => Promise<void>;
   onRestartServer: () => Promise<void>;
+  onDownloadAdb: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
   onQuickReconnectEndpoint: () => Promise<void>;
@@ -104,6 +105,24 @@ export function useSessions(
       setManualStatus(t('restartServerRequested'));
     } catch (error) {
       showError(String(error), error, { t });
+    }
+  };
+
+  /**
+   * Request the server to download and install ADB platform-tools from Google's
+   * official servers, then start the ADB daemon. The result is surfaced via
+   * the manual status banner.
+   */
+  const onDownloadAdb = async () => {
+    try {
+      setSessionActionInFlight('download-adb');
+      const result = await postJson<{ success?: boolean; error?: string; adbPath?: string }>('/control/download-adb', {});
+      setManualStatus(t('adbDownloaded'));
+      void result;
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
     }
   };
 
@@ -195,6 +214,7 @@ export function useSessions(
     sessionActionInFlight,
     onStopServer,
     onRestartServer,
+    onDownloadAdb,
     onDisconnectSession,
     onReconnectSession,
     onQuickReconnectEndpoint

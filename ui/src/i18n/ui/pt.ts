@@ -134,6 +134,8 @@ export const pt = {
   sessionOnlineNo: 'off-line',
   stopServer: 'Parar servidor ADB',
   restartServer: 'Reiniciar servidor ADB',
+  downloadAdb: 'Baixar ADB',
+  adbDownloaded: 'ADB baixado e instalado com sucesso.',
   toolCallsHistory: 'Histórico de chamadas de ferramentas',
   ran: 'Executado',
   running: 'Em execução',

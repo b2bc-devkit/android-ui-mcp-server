@@ -134,6 +134,8 @@ export const fr = {
   sessionOnlineNo: 'hors ligne',
   stopServer: 'Arrêter le serveur ADB',
   restartServer: 'Redémarrer le serveur ADB',
+  downloadAdb: 'Télécharger ADB',
+  adbDownloaded: 'ADB téléchargé et installé avec succès.',
   toolCallsHistory: 'Historique des appels d\'outils',
   ran: 'Exécuté',
   running: 'En cours',

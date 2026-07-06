@@ -134,6 +134,8 @@ export const hi = {
   sessionOnlineNo: 'ऑफलाइन',
   stopServer: 'ADB सर्वर रोकें',
   restartServer: 'ADB सर्वर पुनः चालू करें',
+  downloadAdb: 'ADB डाउनलोड करें',
+  adbDownloaded: 'ADB सफलतापूर्वक डाउनलोड और इंस्टॉल किया गया।',
   toolCallsHistory: 'टूल कॉल इतिहास',
   ran: 'चलाया गया',
   running: 'चल रहा है',

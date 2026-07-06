@@ -150,6 +150,13 @@ export interface AdbRuntime {
   message?: string;
 }
 
+/** ADB download progress event from the server. */
+export interface AdbDownloadProgress {
+  stage: 'downloading' | 'extracting' | 'starting' | 'done' | 'error';
+  progress?: number;
+  message?: string;
+}
+
 // ─── Parsed log entry ──────────────────────────────────────────────────────
 
 /** A parsed log line with timestamp, level, and translated message. */

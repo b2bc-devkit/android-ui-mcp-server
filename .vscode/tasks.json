@@ -75,6 +75,62 @@
       "command": "npm run dist",
       "group": "build",
       "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to npm",
+      "detail": "Builds the project and publishes to npm registry. Run 'npm login' first. Use 'npm run publish:npm -- --dry-run' to preview.",
+      "type": "shell",
+      "command": "npm run publish:npm",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to npm (dry run)",
+      "detail": "Previews what would be published to npm without actually publishing.",
+      "type": "shell",
+      "command": "npm run publish:npm -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to Scoop",
+      "detail": "Updates the Scoop manifest with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
+      "type": "shell",
+      "command": "npm run publish:scoop",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to Scoop (dry run)",
+      "detail": "Previews the Scoop manifest update without modifying files.",
+      "type": "shell",
+      "command": "npm run publish:scoop -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to WinGet",
+      "detail": "Updates the WinGet manifests with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
+      "type": "shell",
+      "command": "npm run publish:winget",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to WinGet (dry run)",
+      "detail": "Previews the WinGet manifest update without modifying files.",
+      "type": "shell",
+      "command": "npm run publish:winget -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to All",
+      "detail": "Publishes to npm, Scoop, and WinGet in sequence. Make sure you are logged in to npm and have the installer built.",
+      "type": "shell",
+      "command": "npm run publish:all",
+      "group": "build",
+      "problemMatcher": []
     }
   ]
 }

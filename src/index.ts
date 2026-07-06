@@ -1,6 +1,7 @@
+#!/usr/bin/env node
 /**
  * Android MCP Server - Main Entry Point
- * 
+ *
  * This server provides MCP (Model Context Protocol) tools for Android device
  * automation using ADB and UIAutomator2.
  */

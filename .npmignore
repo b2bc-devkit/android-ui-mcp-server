@@ -1,0 +1,48 @@
+# Source files (only dist/ is published)
+src/
+ui/src/
+
+# Config files
+tsconfig.json
+tsconfig.*.json
+vite.config.ts
+vite.tsconfig.json
+knip.json
+electron-builder.yml
+.eslintrc*
+.prettierrc*
+.editorconfig
+
+# Test files
+tests/
+vitest.config.*
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+
+# Scripts (dev/CI only — not needed at runtime)
+scripts/
+
+# Public manifests (publishing artifacts, not runtime)
+public/
+
+# Electron build output
+release/
+
+# CI / docs / meta
+.github/
+.gitignore
+.gitattributes
+AGENTS.md
+CLAUDE.md
+.vscode/
+.trivy-*
+trivy-report.*
+REGRESSION_REPORT.md
+check-asar.mjs
+test-relaunch-fix.mjs
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+*.log

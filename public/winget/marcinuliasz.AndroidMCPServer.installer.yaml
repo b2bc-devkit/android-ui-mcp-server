@@ -1,0 +1,18 @@
+PackageIdentifier: marcinuliasz.AndroidMCPServer
+PackageVersion: 2.0.0
+InstallerType: nullsoft
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    InstallerUrl: https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v2.0.0/Android-UI-MCP-Server-Setup-2.0.0.exe
+    InstallerSha256: AUTO
+    Scope: user
+    InstallerSwitches:
+      Silent: /S
+      SilentWithProgress: /S
+ManifestType: installer
+ManifestVersion: 1.6.0

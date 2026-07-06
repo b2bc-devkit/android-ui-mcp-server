@@ -37,6 +37,7 @@ export function useSessions(
   onDownloadAdb: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
+  onKillSession: (sessionId: string) => Promise<void>;
   onQuickReconnectEndpoint: () => Promise<void>;
 } {
   const [quickConnectIp, setQuickConnectIp] = useState('');
@@ -187,6 +188,30 @@ export function useSessions(
   };
 
   /**
+   * Forcefully kill a specific session by id. Removes the matching session
+   * from the local snapshot optimistically, then reports the result via the
+   * manual status banner.
+   *
+   * @param sessionId - The id of the session to kill.
+   */
+  const onKillSession = async (sessionId: string) => {
+    const actionKey = `kill:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/kill', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+      }));
+      setManualStatus(t('killSessionRequested'));
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
    * Trigger a quick reconnect to the endpoint stored in the quick-reconnect
    * IP/port fields, then report the result via the manual status banner.
    */
@@ -217,6 +242,7 @@ export function useSessions(
     onDownloadAdb,
     onDisconnectSession,
     onReconnectSession,
+    onKillSession,
     onQuickReconnectEndpoint
   };
 }

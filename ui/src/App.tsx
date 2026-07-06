@@ -549,6 +549,7 @@ export function App() {
                 sessionActionInFlight={sessions.sessionActionInFlight}
                 onDisconnectSession={sessions.onDisconnectSession}
                 onReconnectSession={sessions.onReconnectSession}
+                onKillSession={sessions.onKillSession}
                 quickConnectIp={sessions.quickConnectIp}
                 setQuickConnectIp={sessions.setQuickConnectIp}
                 quickConnectPort={sessions.quickConnectPort}

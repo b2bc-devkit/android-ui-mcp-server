@@ -987,10 +987,41 @@ body,
   }
 }
 
+/* ── Session details panel ─────────────────────────────────────────────── */
+
+.session-details-collapse {
+  margin-top: 4px;
+  background: transparent;
+}
+
+.session-details-collapse .ant-collapse-header {
+  padding: 4px 8px !important;
+  font-size: 13px;
+  color: var(--text-secondary, rgba(0, 0, 0, 0.45));
+}
+
+.session-details-collapse .ant-collapse-content-box {
+  padding: 8px !important;
+}
+
+.session-details-descriptions {
+  font-size: 12px;
+}
+
+.session-details-descriptions .ant-descriptions-item-label {
+  width: 110px;
+  font-weight: 500;
+}
+
+.session-details-descriptions .ant-descriptions-item-content {
+  word-break: break-all;
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  font-size: 11px;
+}
+
 /* ── Lazy-loading fallback ─────────────────────────────────────────────── */
 
 .lazy-fallback {
-  display: flex;
   justify-content: center;
   align-items: center;
   min-height: 120px;

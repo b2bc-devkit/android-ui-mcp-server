@@ -270,6 +270,11 @@ export class AdbClient {
     return isLocalHost && port === 5037;
   }
 
+  /** Returns the resolved ADB executable path used by this client. */
+  getAdbExecutablePath(): string {
+    return this.getAdbExecutable();
+  }
+
   private getAdbExecutable(): string {
     // 1. Explicit env var override — highest priority
     const configured = process.env.ADB_EXECUTABLE?.trim();

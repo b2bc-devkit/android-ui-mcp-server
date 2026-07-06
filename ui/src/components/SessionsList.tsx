@@ -5,7 +5,8 @@
  * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
  */
 import type React from 'react';
-import { Alert, Button, Card, Col, Divider, Input, Row, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Collapse, Descriptions, Divider, Input, Row, Space, Tag, Typography } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 
 import type { ActiveSession } from '../types.js';
 
@@ -23,6 +24,8 @@ export interface SessionsListProps {
   onDisconnectSession: (id: string) => void;
   /** Callback invoked when the user clicks "reconnect" for a session. */
   onReconnectSession: (id: string) => void;
+  /** Callback invoked when the user clicks "kill" for a session. */
+  onKillSession: (id: string) => void;
   /** Quick reconnect IP input value. */
   quickConnectIp: string;
   /** Setter for the quick reconnect IP input. */
@@ -47,6 +50,7 @@ export function SessionsList({
   sessionActionInFlight,
   onDisconnectSession,
   onReconnectSession,
+  onKillSession,
   quickConnectIp,
   setQuickConnectIp,
   quickConnectPort,
@@ -82,12 +86,35 @@ export function SessionsList({
         {activeSessions.map((session) => {
           const disconnectKey = `disconnect:${session.id}`;
           const reconnectKey = `reconnect:${session.id}`;
+          const killKey = `kill:${session.id}`;
           const isWifi = session.transport === 'wifi';
           const sourceLabel = session.source === 'detected'
             ? t('sessionSourceDetected')
             : session.source === 'wizard'
               ? t('sessionSourceWizard')
               : null;
+
+          const sessionDetails = (
+            <Descriptions
+              size="small"
+              column={1}
+              bordered
+              className="session-details-descriptions"
+              items={[
+                { key: 'id', label: t('sessionDetailId'), children: session.id },
+                { key: 'transport', label: t('sessionDetailTransport'), children: isWifi ? t('wifi') : t('usb') },
+                { key: 'state', label: t('sessionDetailState'), children: session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending') },
+                { key: 'source', label: t('sessionDetailSource'), children: sourceLabel || '—' },
+                { key: 'serial', label: t('sessionDetailSerial'), children: session.serial || '—' },
+                { key: 'endpoint', label: t('sessionDetailEndpoint'), children: session.endpoint || '—' },
+                { key: 'model', label: t('sessionDetailModel'), children: session.model || '—' },
+                { key: 'product', label: t('sessionDetailProduct'), children: session.product || '—' },
+                { key: 'device', label: t('sessionDetailDevice'), children: session.device || '—' },
+                { key: 'online', label: t('sessionDetailOnline'), children: session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes') },
+                { key: 'adbPath', label: t('sessionDetailAdbPath'), children: session.adbPath || '—' }
+              ]}
+            />
+          );
 
           return (
             <Alert
@@ -103,26 +130,51 @@ export function SessionsList({
                   )}
                 </Space>
               )}
-              description={formatSessionDescription(session)}
+              description={(
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  <Typography.Text>{formatSessionDescription(session)}</Typography.Text>
+                  <Collapse
+                    size="small"
+                    className="session-details-collapse"
+                    items={[{
+                      key: 'details',
+                      label: (<Space size={4}><InfoCircleOutlined />{t('sessionDetails')}</Space>),
+                      children: sessionDetails
+                    }]}
+                  />
+                </Space>
+              )}
               action={(
-                <Space>
+                <Space direction="vertical" size={4}>
+                  <Space>
+                    <Button
+                      size="small"
+                      danger
+                      onClick={() => onDisconnectSession(session.id)}
+                      loading={sessionActionInFlight === disconnectKey}
+                      disabled={sessionActionInFlight !== null}
+                    >
+                      {t('disconnect')}
+                    </Button>
+                    <Button
+                      size="small"
+                      type="primary"
+                      onClick={() => onReconnectSession(session.id)}
+                      loading={sessionActionInFlight === reconnectKey}
+                      disabled={sessionActionInFlight !== null}
+                    >
+                      {t('reconnect')}
+                    </Button>
+                  </Space>
                   <Button
                     size="small"
                     danger
-                    onClick={() => onDisconnectSession(session.id)}
-                    loading={sessionActionInFlight === disconnectKey}
-                    disabled={sessionActionInFlight !== null}
-                  >
-                    {t('disconnect')}
-                  </Button>
-                  <Button
-                    size="small"
                     type="primary"
-                    onClick={() => onReconnectSession(session.id)}
-                    loading={sessionActionInFlight === reconnectKey}
+                    onClick={() => onKillSession(session.id)}
+                    loading={sessionActionInFlight === killKey}
                     disabled={sessionActionInFlight !== null}
                   >
-                    {t('reconnect')}
+                    {t('killSession')}
                   </Button>
                 </Space>
               )}

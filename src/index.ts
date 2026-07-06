@@ -61,6 +61,14 @@ interface SetupActiveSession {
   endpoint?: string;
   online?: boolean;
   disconnectedManually?: boolean;
+  /** Device model name (from adb devices -l). */
+  model?: string;
+  /** Device product code (from adb devices -l). */
+  product?: string;
+  /** Device transport id (from adb devices -l). */
+  device?: string;
+  /** Path to the ADB executable used for this session. */
+  adbPath?: string;
 }
 
 /** Record of a single tool invocation, stored in the realtime tool's history. */
@@ -1189,9 +1197,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     };
 
     const sessionsFromConnectedDevices = (
-      devices: Array<{ serial: string; model?: string }>,
+      devices: Array<{ serial: string; model?: string; product?: string; device?: string }>,
       source: SetupActiveSession['source'] = 'detected'
     ): SetupActiveSession[] => {
+      const adbPath = adbClient.getAdbExecutablePath();
       return devices.map((device) => {
         const wifi = isLikelyWifiSerial(device.serial);
         return {
@@ -1209,7 +1218,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           serial: device.serial,
           endpoint: wifi ? device.serial : undefined,
           online: true,
-          disconnectedManually: false
+          disconnectedManually: false,
+          model: device.model,
+          product: device.product,
+          device: device.device,
+          adbPath
         } satisfies SetupActiveSession;
       });
     };
@@ -3452,6 +3465,81 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi and USB sessions.' }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload.' }));
+          return;
+        }
+      }
+
+      if (req.method === 'POST' && pathname === '/control/session/kill') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const sessionId = String(parsed.id || '').trim();
+
+          if (!sessionId) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Session id is required.' }));
+            return;
+          }
+
+          const targetSession = activeSessions.find((session) => session.id === sessionId);
+          if (!targetSession) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: `Session not found: ${sessionId}` }));
+            return;
+          }
+
+          const targetSessionKey = getCanonicalSessionKey(targetSession);
+
+          // For WiFi: forcefully disconnect via adb (same as disconnect but
+          // semantically a "kill" — the user wants the session gone now).
+          if (targetSession.transport === 'wifi') {
+            const killTargets = Array.from(
+              new Set(
+                [targetSession.serial, targetSession.endpoint]
+                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+              )
+            );
+
+            for (const killTarget of killTargets) {
+              try {
+                await adbClient.disconnectWifi(killTarget);
+              } catch {
+                // Best effort — continue even if disconnect fails
+              }
+            }
+          }
+
+          // For USB: try `adb reconnect offline` to force ADB to drop the device
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            } catch {
+              // Best effort
+            }
+          }
+
+          // Clear active device if it matches
+          const currentSerial = adbClient.getDeviceSerial();
+          if (currentSerial && (
+            currentSerial === targetSession.serial ||
+            currentSerial === targetSession.endpoint
+          )) {
+            adbClient.clearDevice();
+          }
+
+          // Remove the session from tracking
+          const nextSessions = activeSessions.filter(
+            (session) => getCanonicalSessionKey(session) !== targetSessionKey
+          );
+          setAndTrackActiveSessions(nextSessions);
+          pushDiagnostic('info', `Session killed: ${sessionId}`);
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });

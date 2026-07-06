@@ -58,6 +58,15 @@ export interface ActiveSession {
   serial?: string;
   endpoint?: string;
   online?: boolean;
+  disconnectedManually?: boolean;
+  /** Device model name (from adb devices -l). */
+  model?: string;
+  /** Device product code (from adb devices -l). */
+  product?: string;
+  /** Device transport id (from adb devices -l). */
+  device?: string;
+  /** Path to the ADB executable used for this session. */
+  adbPath?: string;
 }
 
 /** A single invocation history entry for a tool. */

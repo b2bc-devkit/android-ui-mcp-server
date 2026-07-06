@@ -231,45 +231,183 @@ body,
   overflow-y: auto;
 }
 
-.info-readme h1,
-.info-readme h2,
-.info-readme h3 {
-  margin-top: 12px;
-  margin-bottom: 6px;
+/* ─── Markdown renderer styles (shared by InfoSection + ToolsList) ──────── */
+
+.md-renderer {
+  font-size: 13px;
+  line-height: 1.65;
+  word-wrap: break-word;
 }
 
-.info-readme h1 { font-size: 18px; }
-.info-readme h2 { font-size: 16px; }
-.info-readme h3 { font-size: 14px; }
+/* Headings */
+.md-renderer .md-h1,
+.md-renderer .md-h2,
+.md-renderer .md-h3,
+.md-renderer .md-h4 {
+  margin-top: 16px;
+  margin-bottom: 8px;
+  font-weight: 600;
+  line-height: 1.3;
+}
 
-.info-readme table {
+.md-renderer .md-h1 { font-size: 20px; }
+.md-renderer .md-h2 { font-size: 17px; }
+.md-renderer .md-h3 { font-size: 15px; }
+.md-renderer .md-h4 { font-size: 14px; }
+
+.md-renderer .md-h1:first-child,
+.md-renderer .md-h2:first-child,
+.md-renderer .md-h3:first-child {
+  margin-top: 0;
+}
+
+/* Paragraphs + text */
+.md-renderer .md-p {
+  margin: 6px 0;
+}
+
+/* Tables — the centerpiece: elegant, bordered, striped, sticky headers */
+.md-renderer .md-table-wrapper {
+  overflow-x: auto;
+  margin: 10px 0;
+  border-radius: 6px;
+  border: 1px solid var(--md-border, rgba(255, 255, 255, 0.12));
+}
+
+.md-renderer .md-table {
   width: 100%;
   border-collapse: collapse;
-  margin: 8px 0;
-  font-size: 12px;
+  font-size: 12.5px;
+  border: none;
 }
 
-.info-readme th,
-.info-readme td {
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 4px 8px;
+.md-renderer .md-thead .md-th {
+  font-weight: 600;
   text-align: left;
+  padding: 8px 12px;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
-.info-readme th {
-  background: rgba(255, 255, 255, 0.06);
+.md-renderer .md-td {
+  padding: 6px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--md-border, rgba(255, 255, 255, 0.08));
 }
 
-.info-readme pre {
-  background: rgba(0, 0, 0, 0.25);
-  padding: 8px;
-  border-radius: 4px;
+.md-renderer .md-tbody .md-tr:nth-child(even) {
+  background: var(--md-row-alt, rgba(255, 255, 255, 0.03));
+}
+
+.md-renderer .md-tbody .md-tr:hover {
+  background: var(--md-row-hover, rgba(255, 255, 255, 0.07));
+}
+
+/* Code blocks */
+.md-renderer .md-pre {
+  background: var(--md-code-bg, rgba(0, 0, 0, 0.3));
+  padding: 10px 12px;
+  border-radius: 6px;
   overflow-x: auto;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0;
+  border: 1px solid var(--md-border, rgba(255, 255, 255, 0.08));
 }
 
-.info-readme code {
+.md-renderer .md-pre .md-code {
+  background: none;
+  padding: 0;
   font-size: 12px;
+  color: inherit;
+}
+
+/* Inline code */
+.md-renderer .md-p .md-code,
+.md-renderer .md-li .md-code,
+.md-renderer .md-td .md-code {
+  background: var(--md-code-inline-bg, rgba(255, 255, 255, 0.1));
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+}
+
+/* Links */
+.md-renderer .md-link {
+  color: var(--md-link, #38bdf8);
+  text-decoration: none;
+}
+
+.md-renderer .md-link:hover {
+  text-decoration: underline;
+}
+
+/* Lists */
+.md-renderer .md-ul,
+.md-renderer .md-ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.md-renderer .md-li {
+  margin: 3px 0;
+}
+
+/* Blockquote */
+.md-renderer .md-blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--md-border, rgba(255, 255, 255, 0.2));
+  background: var(--md-row-alt, rgba(255, 255, 255, 0.03));
+  border-radius: 0 4px 4px 0;
+  color: var(--md-text-secondary, rgba(255, 255, 255, 0.65));
+}
+
+/* Horizontal rule */
+.md-renderer .md-hr {
+  border: none;
+  border-top: 1px solid var(--md-border, rgba(255, 255, 255, 0.12));
+  margin: 12px 0;
+}
+
+/* ─── Theme overrides ──────────────────────────────────────────────────── */
+
+/* Dark theme (default) */
+[data-theme='dark'] {
+  --md-border: rgba(255, 255, 255, 0.12);
+  --md-row-alt: rgba(255, 255, 255, 0.03);
+  --md-row-hover: rgba(255, 255, 255, 0.07);
+  --md-code-bg: rgba(0, 0, 0, 0.3);
+  --md-code-inline-bg: rgba(255, 255, 255, 0.1);
+  --md-link: #38bdf8;
+  --md-text-secondary: rgba(255, 255, 255, 0.65);
+  --md-th-bg: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='dark'] .md-renderer .md-thead .md-th {
+  background: var(--md-th-bg);
+  border-bottom: 1px solid var(--md-border);
+}
+
+/* Light theme */
+[data-theme='light'] {
+  --md-border: rgba(0, 0, 0, 0.12);
+  --md-row-alt: rgba(0, 0, 0, 0.025);
+  --md-row-hover: rgba(0, 0, 0, 0.06);
+  --md-code-bg: rgba(0, 0, 0, 0.04);
+  --md-code-inline-bg: rgba(0, 0, 0, 0.07);
+  --md-link: #0284c7;
+  --md-text-secondary: rgba(0, 0, 0, 0.6);
+  --md-th-bg: rgba(0, 0, 0, 0.04);
+}
+
+[data-theme='light'] .md-renderer .md-thead .md-th {
+  background: var(--md-th-bg);
+  border-bottom: 1px solid var(--md-border);
 }
 
 .diagnostics-section {

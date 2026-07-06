@@ -9,8 +9,7 @@
  */
 import type React from 'react';
 import { Alert, Card, Collapse, Skeleton, Space, Typography } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { MarkdownRenderer } from './MarkdownRenderer.js';
 
 /**
  * Props for the {@link InfoSection} component.
@@ -79,10 +78,8 @@ export function InfoSection({
               key: 'readme',
               label: <Typography.Text strong>{t('aboutApp')}</Typography.Text>,
               children: (
-                <div className="tool-md-description info-readme">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {readme}
-                  </ReactMarkdown>
+                <div className="info-readme">
+                  <MarkdownRenderer>{readme}</MarkdownRenderer>
                 </div>
               )
             }]}

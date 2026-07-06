@@ -1,8 +1,7 @@
 import type React from 'react';
 import { useMemo } from 'react';
 import { Card, Collapse, Skeleton, Space, Tag, Typography } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { MarkdownRenderer } from './MarkdownRenderer.js';
 import type { ActiveTool } from '../types.js';
 
 /**
@@ -183,9 +182,7 @@ export function ToolsList({
               <Skeleton active paragraph={{ rows: 4 }} />
             ) : toolMdCache[tool.name] ? (
               <div className="tool-md-description">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {toolMdCache[tool.name] as string}
-                </ReactMarkdown>
+                <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
               </div>
             ) : (
               <Typography.Paragraph style={{ marginBottom: 0 }}>

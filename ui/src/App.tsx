@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Row, Col, Card } from 'antd';
+import { ConfigProvider, Row, Col, Card, Spin } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
@@ -51,14 +51,20 @@ import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useTools } from './hooks/useTools.js';
 import { useReadme } from './hooks/useReadme.js';
 
+import { lazy, Suspense } from 'react';
 import { Header } from './components/Header.js';
 import { InfoSection } from './components/InfoSection.js';
 import { SessionsList } from './components/SessionsList.js';
-import { Wizard } from './components/Wizard.js';
-import { AgentsList } from './components/AgentsList.js';
-import { ToolProgress } from './components/ToolProgress.js';
-import { ToolsList } from './components/ToolsList.js';
-import { Diagnostics } from './components/Diagnostics.js';
+
+// Lazy-load below-the-fold / heavy components to reduce initial bundle size.
+// MarkdownRenderer (react-markdown + remark-gfm) is pulled in by ToolsList and
+// InfoSection, so keeping those lazy splits the markdown vendor chunk out of
+// the initial load.
+const Wizard = lazy(() => import('./components/Wizard.js').then((m) => ({ default: m.Wizard })));
+const AgentsList = lazy(() => import('./components/AgentsList.js').then((m) => ({ default: m.AgentsList })));
+const ToolProgress = lazy(() => import('./components/ToolProgress.js').then((m) => ({ default: m.ToolProgress })));
+const ToolsList = lazy(() => import('./components/ToolsList.js').then((m) => ({ default: m.ToolsList })));
+const Diagnostics = lazy(() => import('./components/Diagnostics.js').then((m) => ({ default: m.Diagnostics })));
 
 // ─── Ant Design theme configs ──────────────────────────────────────────────
 
@@ -550,6 +556,7 @@ export function App() {
                 onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
               />
 
+              <Suspense fallback={<div className="lazy-fallback"><Spin size="large" /></div>}>
               <Wizard
                 t={t}
                 snapshot={snapshot}
@@ -584,12 +591,16 @@ export function App() {
                 usbRetryBadgeText={usbRetryBadgeText}
                 usbAttemptNumber={usbAttemptNumber}
               />
+              </Suspense>
 
+              <Suspense fallback={<div className="lazy-fallback"><Spin size="large" /></div>}>
               <AgentsList
                 t={t}
                 aiAgents={snapshot.aiAgents}
               />
+              </Suspense>
 
+              <Suspense fallback={<div className="lazy-fallback"><Spin size="large" /></div>}>
               <ToolProgress
                 t={t}
                 toolProgress={snapshot.toolProgress}
@@ -602,7 +613,9 @@ export function App() {
                 onToolProgressScroll={onToolProgressScroll}
                 scrollToolProgressToBottom={scrollToolProgressToBottom}
               />
+              </Suspense>
 
+              <Suspense fallback={<div className="lazy-fallback"><Spin size="large" /></div>}>
               <ToolsList
                 t={t}
                 activeTools={snapshot.activeTools}
@@ -610,9 +623,11 @@ export function App() {
                 setExpandedToolKeys={tools.setExpandedToolKeys}
                 toolMdCache={tools.toolMdCache}
               />
+              </Suspense>
             </Col>
 
             <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
+              <Suspense fallback={<div className="lazy-fallback"><Spin size="large" /></div>}>
               <Diagnostics
                 t={t}
                 isDiagnosticsPinned={isDiagnosticsPinned}
@@ -639,6 +654,7 @@ export function App() {
                 wizardLocked={wizardLocked}
                 hasTrackedSessions={hasTrackedSessions}
               />
+              </Suspense>
             </Col>
           </Row>
         </Card>

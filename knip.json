@@ -3,6 +3,9 @@
   "entry": [
     "scripts/*.mjs",
     "electron/main.cjs",
+    "electron/launcher.cjs",
+    "electron/wizard-preload.cjs",
+    "electron/wizard.js",
     "src/setup/index.ts",
     "ui/src/App.tsx",
     "tests/**/*.test.ts"

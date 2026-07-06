@@ -68,6 +68,13 @@
       "command": "npm run test:device",
       "group": "test",
       "problemMatcher": []
+    },
+    {
+      "label": "MCP: Build Installer",
+      "type": "shell",
+      "command": "npm run dist",
+      "group": "build",
+      "problemMatcher": []
     }
   ]
 }

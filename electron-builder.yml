@@ -1,0 +1,39 @@
+appId: com.androidmcp.uiserver
+productName: Android UI MCP Server
+directories:
+  output: release
+files:
+  - dist/**
+  - ui/dist/**
+  - electron/**
+  - assets/icons/**
+  - package.json
+asarUnpack:
+  - dist/**
+  - ui/dist/**
+extraMetadata:
+  main: electron/launcher.cjs
+npmRebuild: false
+win:
+  target:
+    - nsis
+  icon: assets/icons/android-ui-mcp-server.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+mac:
+  target:
+    - dmg
+  icon: assets/icons/android-ui-mcp-server.icns
+  category: public.app-category.developer-tools
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: assets/icons
+  category: Development
+  synopsis: Android UI MCP Server
+  description: Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition

@@ -163,7 +163,7 @@ describe('setup runtime helpers', () => {
 
       const results = await applySetupClients(
         ['claude-code'],
-        buildInstalledAppServerSpec({ execPath: '/custom/electron', serverEntry: '/app/dist/index.js' }),
+        buildInstalledAppServerSpec({ execPath: '/custom/electron', serverEntry: '/app.asar.unpacked/dist/index.js' }),
         { platform: 'linux', homeDir, env: {} },
       );
 
@@ -184,7 +184,7 @@ describe('setup runtime helpers', () => {
           other: { command: 'npx' },
           'android-ui-mcp-server': {
             command: '/custom/electron',
-            args: ['/app/dist/index.js'],
+            args: ['/app.asar.unpacked/dist/index.js'],
             env: { ELECTRON_RUN_AS_NODE: '1' },
           },
         },

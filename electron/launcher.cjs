@@ -1,0 +1,268 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  shell,
+  ipcMain,
+} = require('electron');
+
+let serverChild = null;
+let dashboardWindow = null;
+let wizardWindow = null;
+let setupModulePromise = null;
+
+function resolvePackagedAppPath(...segments) {
+  return path.resolve(__dirname, ...segments);
+}
+
+function resolveUnpackedAppPath(...segments) {
+  const baseDir = __dirname.includes('app.asar')
+    ? __dirname.replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked')
+    : __dirname;
+  return path.resolve(baseDir, ...segments);
+}
+
+function getServerEntryPath() {
+  return resolveUnpackedAppPath('..', 'dist', 'index.js');
+}
+
+function getSetupEntryPath() {
+  return resolveUnpackedAppPath('..', 'dist', 'setup', 'index.js');
+}
+
+function getIconPath() {
+  if (process.platform === 'win32') {
+    return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server.ico');
+  }
+  if (process.platform === 'darwin') {
+    return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server.icns');
+  }
+  return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server-512.png');
+}
+
+async function readSetupModule() {
+  if (!setupModulePromise) {
+    setupModulePromise = import(pathToFileURL(getSetupEntryPath()).href);
+  }
+  return setupModulePromise;
+}
+
+function spawnServer() {
+  if (serverChild) {
+    return serverChild;
+  }
+
+  const serverEntry = getServerEntryPath();
+  serverChild = spawn(process.execPath, [serverEntry], {
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      ANDROID_MCP_DISABLE_AUTO_UI: '1',
+    },
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  serverChild.unref();
+  serverChild.on('exit', () => {
+    serverChild = null;
+  });
+  return serverChild;
+}
+
+function wait(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function waitForPortFile(timeoutMs = 15000) {
+  const portFile = path.join(os.tmpdir(), 'android-ui-mcp-server.dashboard-port');
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const raw = fs.readFileSync(portFile, 'utf8').trim();
+      const port = Number.parseInt(raw, 10);
+      if (Number.isInteger(port) && port > 0) {
+        return port;
+      }
+    } catch {
+      // retry
+    }
+    await wait(250);
+  }
+  throw new Error(`Timed out waiting for dashboard port file: ${portFile}`);
+}
+
+function attachExternalLinkHandlers(window) {
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('http://127.0.0.1:') && !url.startsWith('http://localhost:')) {
+      event.preventDefault();
+      shell.openExternal(url).catch(() => {});
+    }
+  });
+}
+
+function buildWindowOptions() {
+  return {
+    width: 1200,
+    height: 860,
+    backgroundColor: '#0b1220',
+    autoHideMenuBar: true,
+    show: false,
+    icon: getIconPath(),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  };
+}
+
+function focusWindow(window) {
+  if (!window || window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
+}
+
+async function openDashboardWindow() {
+  if (dashboardWindow && !dashboardWindow.isDestroyed()) {
+    focusWindow(dashboardWindow);
+    return dashboardWindow;
+  }
+
+  const port = await waitForPortFile();
+  dashboardWindow = new BrowserWindow(buildWindowOptions());
+  attachExternalLinkHandlers(dashboardWindow);
+  dashboardWindow.loadURL(`http://127.0.0.1:${port}/`);
+  dashboardWindow.once('ready-to-show', () => focusWindow(dashboardWindow));
+  dashboardWindow.on('closed', () => {
+    dashboardWindow = null;
+  });
+  return dashboardWindow;
+}
+
+async function openWizardWindow() {
+  if (wizardWindow && !wizardWindow.isDestroyed()) {
+    focusWindow(wizardWindow);
+    return wizardWindow;
+  }
+
+  wizardWindow = new BrowserWindow({
+    width: 1080,
+    height: 820,
+    backgroundColor: '#0b1220',
+    autoHideMenuBar: true,
+    show: false,
+    icon: getIconPath(),
+    webPreferences: {
+      preload: resolvePackagedAppPath('wizard-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+  wizardWindow.loadFile(resolvePackagedAppPath('wizard.html'));
+  wizardWindow.once('ready-to-show', () => focusWindow(wizardWindow));
+  wizardWindow.on('closed', () => {
+    wizardWindow = null;
+  });
+  return wizardWindow;
+}
+
+async function finishSetup() {
+  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
+  try {
+    await fs.promises.mkdir(path.dirname(markerPath), { recursive: true });
+    await fs.promises.writeFile(markerPath, new Date().toISOString(), 'utf8');
+  } catch {
+    // ignore marker write failures
+  }
+  if (wizardWindow && !wizardWindow.isDestroyed()) {
+    wizardWindow.close();
+  }
+  await openDashboardWindow();
+}
+
+function installMenu() {
+  const template = [
+    {
+      label: app.name,
+      submenu: [
+        {
+          label: 'Configure IDEs…',
+          click: () => {
+            openWizardWindow().catch((error) => {
+              console.error('Failed to open setup wizard:', error);
+            });
+          },
+        },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+async function bootstrap() {
+  spawnServer();
+  installMenu();
+
+  ipcMain.handle('setup:detect', async () => {
+    const setup = await readSetupModule();
+    return setup.detectSetupClients();
+  });
+
+  ipcMain.handle('setup:apply', async (_event, ids) => {
+    const setup = await readSetupModule();
+    return setup.applySetupClients(ids, setup.buildInstalledAppServerSpec({ serverEntry: getServerEntryPath() }));
+  });
+
+  ipcMain.on('setup:finish', () => {
+    finishSetup().catch((error) => {
+      console.error('Failed to finish setup:', error);
+    });
+  });
+
+  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
+  if (!fs.existsSync(markerPath)) {
+    await openWizardWindow();
+    return;
+  }
+
+  await openDashboardWindow();
+}
+
+app.whenReady().then(() => {
+  bootstrap().catch((error) => {
+    console.error('Launcher bootstrap failed:', error);
+    app.quit();
+  });
+});
+
+function shutdown() {
+  if (serverChild && !serverChild.killed) {
+    serverChild.kill();
+  }
+  serverChild = null;
+}
+
+app.on('before-quit', shutdown);
+app.on('window-all-closed', () => {
+  shutdown();
+  app.quit();
+});

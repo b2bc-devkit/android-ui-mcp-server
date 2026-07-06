@@ -214,7 +214,7 @@ export function buildInstalledAppServerSpec(options: InstalledServerSpecOptions 
   const execPath = options.execPath ?? process.execPath;
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
     ?? path.resolve(path.dirname(execPath), '..', 'Resources');
-  const serverEntry = options.serverEntry ?? path.join(resourcesPath, 'app.asar', 'dist', 'index.js');
+  const serverEntry = options.serverEntry ?? path.join(resourcesPath, 'app.asar.unpacked', 'dist', 'index.js');
   return {
     command: execPath,
     args: [serverEntry],

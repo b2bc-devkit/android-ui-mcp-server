@@ -4,3 +4,4 @@
 /ui/src/*.js
 /coverage
 /build
+/release

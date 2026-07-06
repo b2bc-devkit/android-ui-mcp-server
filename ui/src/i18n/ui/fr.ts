@@ -61,6 +61,8 @@ export const fr = {
   clearLog: 'Effacer le log',
   on: 'ACTIVÉ',
   off: 'DÉSACTIVÉ',
+  details: 'Détails',
+  close: 'Fermer',
   statusSelectedUsb: 'USB sélectionné.',
   statusSelectedWifi: 'WiFi sélectionné.',
   statusMethodSelected: 'Méthode choisie : {method}.',

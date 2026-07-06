@@ -61,6 +61,8 @@ export const ru = {
   clearLog: 'Очистить лог',
   on: 'ВКЛ',
   off: 'ВЫКЛ',
+  details: 'Подробности',
+  close: 'Закрыть',
   statusSelectedUsb: 'Выбран USB.',
   statusSelectedWifi: 'Выбран WiFi.',
   statusMethodSelected: 'Выбран метод: {method}.',

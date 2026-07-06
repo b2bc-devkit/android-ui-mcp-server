@@ -45,6 +45,7 @@ import { useWizard } from './hooks/useWizard.js';
 import { useSessions } from './hooks/useSessions.js';
 import { useConsole } from './hooks/useConsole.js';
 import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
+import { useErrorToast } from './hooks/useErrorToast.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useTools } from './hooks/useTools.js';
 import { useReadme } from './hooks/useReadme.js';
@@ -152,7 +153,7 @@ export function App() {
       logs: [...prev.logs, line].slice(-1000)
     })),
     (msg) => {
-      setManualStatus(`${t('socketError')}: ${msg}`);
+      showError(`${t('socketError')}: ${msg}`, msg, { t });
     }
   );
 
@@ -194,8 +195,8 @@ export function App() {
   useEffect(() => {
     if (!bootstrapError) return;
     const message = bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
-    setManualStatus(`${t('bootstrapError')}: ${message}`);
-  }, [bootstrapError]);
+    showError(`${t('bootstrapError')}: ${message}`, bootstrapError, { t });
+  }, [bootstrapError, showError, t]);
 
   // ── Polling (HTTP fallback for snapshot) ───────────────────────────────
   const { data: pingSnapshot } = useQuery({
@@ -242,12 +243,15 @@ export function App() {
     transportRef.current = snapshot.transport;
   }, [snapshot.transport]);
 
+  // ── Error toast system ─────────────────────────────────────────────────
+  const { showError } = useErrorToast();
+
   // ── Wizard hook ────────────────────────────────────────────────────────
-  const wizard = useWizard(snapshot, t, setSnapshot);
+  const wizard = useWizard(snapshot, t, setSnapshot, showError);
   const { manualStatus, setManualStatus } = wizard;
 
   // ── Sessions hook ──────────────────────────────────────────────────────
-  const sessions = useSessions(snapshot, t, setSnapshot, setManualStatus);
+  const sessions = useSessions(snapshot, t, setSnapshot, setManualStatus, showError);
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);

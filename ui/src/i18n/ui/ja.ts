@@ -61,6 +61,8 @@ export const ja = {
   clearLog: 'ログをクリア',
   on: 'オン',
   off: 'オフ',
+  details: '詳細',
+  close: '閉じる',
   statusSelectedUsb: 'USB が選択されました。',
   statusSelectedWifi: 'WiFi を選択しました。',
   statusMethodSelected: '方法を選択: {method}。',

@@ -61,6 +61,8 @@ export const pt = {
   clearLog: 'Limpar log',
   on: 'LIG',
   off: 'DESLIG',
+  details: 'Detalhes',
+  close: 'Fechar',
   statusSelectedUsb: 'USB selecionado.',
   statusSelectedWifi: 'WiFi selecionado.',
   statusMethodSelected: 'Método selecionado: {method}.',

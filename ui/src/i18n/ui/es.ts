@@ -61,6 +61,8 @@ export const es = {
   clearLog: 'Borrar log',
   on: 'ENC',
   off: 'APAG',
+  details: 'Detalles',
+  close: 'Cerrar',
   statusSelectedUsb: 'USB seleccionado.',
   statusSelectedWifi: 'WiFi seleccionado.',
   statusMethodSelected: 'Método seleccionado: {method}.',

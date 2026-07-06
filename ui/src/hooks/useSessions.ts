@@ -24,7 +24,8 @@ export function useSessions(
   snapshot: Snapshot,
   t: (key: string) => string,
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
-  setManualStatus: React.Dispatch<React.SetStateAction<string>>
+  setManualStatus: React.Dispatch<React.SetStateAction<string>>,
+  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void
 ): {
   quickConnectIp: string;
   setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
@@ -89,7 +90,7 @@ export function useSessions(
       await postJson('/control/stop', {});
       setManualStatus(t('stopServerRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -102,7 +103,7 @@ export function useSessions(
       await postJson('/control/restart', {});
       setManualStatus(t('restartServerRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -132,7 +133,7 @@ export function useSessions(
       }));
       setManualStatus(t('disconnectSessionRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }
@@ -160,7 +161,7 @@ export function useSessions(
       }));
       setManualStatus(t('reconnectSessionRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }
@@ -180,7 +181,7 @@ export function useSessions(
       });
       setManualStatus(t('quickReconnectRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }

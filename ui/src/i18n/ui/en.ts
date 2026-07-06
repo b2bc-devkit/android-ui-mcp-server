@@ -96,6 +96,8 @@ export const en = {
   clearLog: 'Clear Log',
   on: 'ON',
   off: 'OFF',
+  details: 'Details',
+  close: 'Close',
   statusSelectedUsb: 'USB selected.',
   statusSelectedWifi: 'WiFi selected.',
   statusMethodSelected: 'Method selected: {method}.',

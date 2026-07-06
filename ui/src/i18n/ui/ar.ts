@@ -61,6 +61,8 @@ export const ar = {
   clearLog: 'مسح السجل',
   on: 'تشغيل',
   off: 'إيقاف',
+  details: 'التفاصيل',
+  close: 'إغلاق',
   statusSelectedUsb: 'تم اختيار USB.',
   statusSelectedWifi: 'تم اختيار WiFi.',
   statusMethodSelected: 'تم اختيار الطريقة: {method}.',

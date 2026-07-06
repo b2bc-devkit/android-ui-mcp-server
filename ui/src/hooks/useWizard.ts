@@ -34,7 +34,8 @@ import { getSessionDedupKey } from '../utils/sessionHelpers.js';
 export function useWizard(
   snapshot: Snapshot,
   t: (key: string) => string,
-  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>
+  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
+  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void
 ): {
   pairingIp: string;
   setPairingIp: React.Dispatch<React.SetStateAction<string>>;
@@ -108,7 +109,7 @@ export function useWizard(
       await postJson('/wizard/transport', { transport });
       setManualStatus('');
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -125,7 +126,7 @@ export function useWizard(
       await postJson('/wizard/pairing-method', { method });
       setManualStatus('');
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -141,7 +142,7 @@ export function useWizard(
       await postJson('/wizard/pair-manual', { pairingIp, pairingPort, pairingCode });
       setManualStatus(t('statusManualAccepted'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -156,7 +157,7 @@ export function useWizard(
       await postJson('/wizard/connect', { connectIp, connectPort });
       setManualStatus(t('statusConnectAccepted'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -171,7 +172,7 @@ export function useWizard(
       await postJson('/wizard/usb-connect', {});
       setManualStatus(t('logUsbConnectRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -214,7 +215,7 @@ export function useWizard(
         setManualStatus(t('statusConnectAccepted'));
       } catch (error) {
         autoSubmittedConnectEndpointRef.current = null;
-        setManualStatus(String(error));
+        showError(String(error), error, { t });
       }
     })();
   }, [snapshot.transport, snapshot.phase, snapshot.suggestedConnectAddress, t]);
@@ -280,7 +281,7 @@ export function useWizard(
         }
       } catch (error) {
         wizardAutoResetSessionRef.current = null;
-        setManualStatus(String(error));
+        showError(String(error), error, { t });
       }
     })();
   }, [connectedWizardSessionKey, snapshot.phase]);

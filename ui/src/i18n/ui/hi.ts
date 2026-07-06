@@ -61,6 +61,8 @@ export const hi = {
   clearLog: 'लॉग साफ करें',
   on: 'चालू',
   off: 'बंद',
+  details: 'विवरण',
+  close: 'बंद करें',
   statusSelectedUsb: 'USB चयनित.',
   statusSelectedWifi: 'WiFi चुना गया।',
   statusMethodSelected: 'मेथड चुनी गई: {method}.',

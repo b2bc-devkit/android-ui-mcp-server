@@ -61,6 +61,8 @@ export const zh = {
   clearLog: '清除日志',
   on: '开',
   off: '关',
+  details: '详情',
+  close: '关闭',
   statusSelectedUsb: '已选择 USB。',
   statusSelectedWifi: '已选择 WiFi。',
   statusMethodSelected: '已选择方式：{method}。',

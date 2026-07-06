@@ -61,6 +61,8 @@ export const ko = {
   clearLog: '로그 지우기',
   on: '켜',
   off: '끔',
+  details: '세부정보',
+  close: '닫기',
   statusSelectedUsb: 'USB이(가) 선택되었습니다.',
   statusSelectedWifi: 'WiFi 선택됨.',
   statusMethodSelected: '방법 선택: {method}.',

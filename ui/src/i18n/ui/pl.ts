@@ -96,6 +96,8 @@ export const pl = {
   clearLog: 'Wyczyść log',
   on: 'WŁ',
   off: 'WYŁ',
+  details: 'Szczegóły',
+  close: 'Zamknij',
   statusSelectedUsb: 'Wybrano USB.',
   statusSelectedWifi: 'Wybrano WiFi.',
   statusMethodSelected: 'Wybrano metodę: {method}.',

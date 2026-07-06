@@ -28,7 +28,7 @@
     "test:agent": "node scripts/testAgent.mjs",
     "security:scan": "node scripts/trivyScan.mjs",
     "security:scan:json": "node scripts/trivyScan.mjs --format json --output trivy-report.json",
-    "security:scan:html": "node scripts/trivyScan.mjs --format template --template @contrib/html.tpl --output trivy-report.html"
+    "security:scan:html": "node scripts/trivyScan.mjs --format template --template scripts/trivy-html.tpl --output trivy-report.html"
   },
   "keywords": [
     "android",

@@ -91,7 +91,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '0'
           format: 'template'
-          template: '@contrib/html.tpl'
+          template: 'scripts/trivy-html.tpl'
           output: 'trivy-report.html'
 
       - name: Upload Trivy reports

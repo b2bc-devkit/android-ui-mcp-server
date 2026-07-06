@@ -44,6 +44,7 @@ import { useBootstrap } from './hooks/useBootstrap.js';
 import { useWizard } from './hooks/useWizard.js';
 import { useSessions } from './hooks/useSessions.js';
 import { useConsole } from './hooks/useConsole.js';
+import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useTools } from './hooks/useTools.js';
 import { useReadme } from './hooks/useReadme.js';
@@ -268,6 +269,14 @@ export function App() {
     onConsoleScroll,
     scrollConsoleToBottom
   } = useConsole(parsedLogs);
+
+  const {
+    autoScrollEnabled: toolProgressAutoScroll,
+    setAutoScrollEnabled: setToolProgressAutoScroll,
+    toolProgressSimpleBarRef,
+    onToolProgressScroll,
+    scrollToolProgressToBottom
+  } = useToolProgressScroll(snapshot.toolProgress);
 
   // ── Clear log handler ──────────────────────────────────────────────────
   const onClearLog = async () => {
@@ -551,6 +560,11 @@ export function App() {
                 nowMs={nowMs}
                 expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
                 setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
+                autoScrollEnabled={toolProgressAutoScroll}
+                setAutoScrollEnabled={setToolProgressAutoScroll}
+                toolProgressSimpleBarRef={toolProgressSimpleBarRef}
+                onToolProgressScroll={onToolProgressScroll}
+                scrollToolProgressToBottom={scrollToolProgressToBottom}
               />
 
               <ToolsList

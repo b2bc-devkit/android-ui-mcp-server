@@ -134,7 +134,6 @@ export const ar = {
   sessionOnlineNo: 'غير متصل',
   stopServer: 'إيقاف خادم ADB',
   restartServer: 'إعادة تشغيل خادم ADB',
-  secAgo: 'منذ',
   toolCallsHistory: 'سجل استدعاءات الأدوات',
   ran: 'تم التنفيذ',
   running: 'قيد التنفيذ',

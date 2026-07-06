@@ -141,6 +141,9 @@ export function App() {
     snapshot.transport === 'wifi' || snapshot.transport === 'usb'
   ));
 
+  // ── Error toast system ─────────────────────────────────────────────────
+  const { showError } = useErrorToast();
+
   // ── Socket ─────────────────────────────────────────────────────────────
   const {
     socketState,
@@ -242,9 +245,6 @@ export function App() {
   useEffect(() => {
     transportRef.current = snapshot.transport;
   }, [snapshot.transport]);
-
-  // ── Error toast system ─────────────────────────────────────────────────
-  const { showError } = useErrorToast();
 
   // ── Wizard hook ────────────────────────────────────────────────────────
   const wizard = useWizard(snapshot, t, setSnapshot, showError);

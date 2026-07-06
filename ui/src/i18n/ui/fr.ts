@@ -134,7 +134,6 @@ export const fr = {
   sessionOnlineNo: 'hors ligne',
   stopServer: 'Arrêter le serveur ADB',
   restartServer: 'Redémarrer le serveur ADB',
-  secAgo: 'il y a',
   toolCallsHistory: 'Historique des appels d\'outils',
   ran: 'Exécuté',
   running: 'En cours',

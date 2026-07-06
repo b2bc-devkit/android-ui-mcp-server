@@ -134,7 +134,6 @@ export const ja = {
   sessionOnlineNo: 'オフライン',
   stopServer: 'ADB サーバーを停止',
   restartServer: 'ADB サーバーを再起動',
-  secAgo: '数年前',
   toolCallsHistory: 'ツール呼び出し履歴',
   ran: '実行済み',
   running: '実行中',

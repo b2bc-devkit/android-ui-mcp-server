@@ -134,7 +134,6 @@ export const zh = {
   sessionOnlineNo: '离线',
   stopServer: '停止 ADB 服务器',
   restartServer: '重启 ADB 服务器',
-  secAgo: '过去',
   toolCallsHistory: '工具调用历史',
   ran: '已运行',
   running: '运行中',

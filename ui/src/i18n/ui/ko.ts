@@ -134,7 +134,6 @@ export const ko = {
   sessionOnlineNo: '오프라인',
   stopServer: 'ADB 서버 중지',
   restartServer: 'ADB 서버 다시 시작',
-  secAgo: '몇 년 전',
   toolCallsHistory: '도구 호출 기록',
   ran: '실행됨',
   running: '실행 중',

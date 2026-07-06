@@ -134,7 +134,6 @@ export const de = {
   sessionOnlineNo: 'offline',
   stopServer: 'ADB-Server stoppen',
   restartServer: 'ADB-Server neu starten',
-  secAgo: 'Es ist her',
   toolCallsHistory: 'Verlauf der Werkzeugaufrufe',
   ran: 'Ausgeführt',
   running: 'Wird ausgeführt',

@@ -7,7 +7,16 @@
  */
 import type React from 'react';
 import { Button, Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
-import { DownloadOutlined, LoadingOutlined, PushpinFilled, PushpinOutlined } from '@ant-design/icons';
+import {
+  BgColorsOutlined,
+  DownloadOutlined,
+  GlobalOutlined,
+  LoadingOutlined,
+  MoonOutlined,
+  PushpinFilled,
+  PushpinOutlined,
+  SunOutlined
+} from '@ant-design/icons';
 
 import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
 import type { LocaleOption } from '../i18n/index.js';
@@ -136,27 +145,36 @@ export function Header({
             <Divider type="vertical" className="header-separator" />
 
             <Space size={10} className="top-control top-control-language">
-              <Typography.Text type="secondary">{t('language')}</Typography.Text>
+              <GlobalOutlined className="header-selector-icon" />
               <Select
                 value={activeLocale}
                 onChange={setActiveLocale}
-                options={[...localeOptions]}
+                options={[...localeOptions].map((opt) => ({
+                  value: opt.value,
+                  label: (
+                    <Space size={6}>
+                      <span className="locale-flag">{opt.flag}</span>
+                      <span>{opt.label}</span>
+                    </Space>
+                  ),
+                  searchText: opt.label
+                }))}
                 style={{ minWidth: 170 }}
                 showSearch
-                optionFilterProp="label"
+                optionFilterProp="searchText"
               />
             </Space>
 
             <Divider type="vertical" className="header-separator" />
 
             <Space size={10} className="top-control top-control-theme">
-              <Typography.Text type="secondary">{t('theme')}</Typography.Text>
+              <BgColorsOutlined className="header-selector-icon" />
               <Select
                 value={themeMode}
                 onChange={(value) => setThemeMode(value as ThemeMode)}
                 options={[
-                  { value: 'light', label: t('light') },
-                  { value: 'dark', label: t('dark') }
+                  { value: 'light', label: (<Space size={6}><SunOutlined /><span>{t('light')}</span></Space>) },
+                  { value: 'dark', label: (<Space size={6}><MoonOutlined /><span>{t('dark')}</span></Space>) }
                 ]}
                 style={{ minWidth: 120 }}
               />

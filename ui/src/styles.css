@@ -986,3 +986,23 @@ body,
     column-gap: 8px;
   }
 }
+
+/* ── Header selector icons + locale flags ─────────────────────────────── */
+
+.header-selector-icon {
+  font-size: 16px;
+  color: var(--text-secondary, rgba(0, 0, 0, 0.45));
+  flex-shrink: 0;
+}
+
+.locale-flag {
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Ensure flag + label render inline in the closed Select */
+.top-control-language .ant-select-selection-item .ant-space {
+  gap: 6px !important;
+}

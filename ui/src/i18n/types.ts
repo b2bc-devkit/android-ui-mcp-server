@@ -13,4 +13,6 @@ export type Locale = 'en' | 'pl' | 'de' | 'fr' | 'es' | 'pt' | 'ru' | 'zh' | 'ja
 export interface LocaleOption {
   value: Locale;
   label: string;
+  /** Emoji flag for the language (shown in the dropdown). */
+  flag: string;
 }

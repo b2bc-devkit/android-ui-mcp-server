@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const {
@@ -52,6 +53,48 @@ async function readSetupModule() {
   return setupModulePromise;
 }
 
+function getPortFilePath() {
+  return path.join(os.tmpdir(), 'android-ui-mcp-server.dashboard-port');
+}
+
+/**
+ * Delete the stale dashboard-port temp file so that waitForPortFile() doesn't
+ * pick up a port from a previous server instance. On relaunch (2nd launch),
+ * the old port file would still be present and waitForPortFile would read it
+ * immediately — before the new server has written its own port — causing the
+ * dashboard to load a dead URL (blank window).
+ */
+function deleteStalePortFile() {
+  try {
+    fs.unlinkSync(getPortFilePath());
+  } catch {
+    // ignore — file may not exist
+  }
+}
+
+/**
+ * Probe whether a TCP port on 127.0.0.1 is currently accepting connections.
+ * Used to verify the port from the file actually belongs to a live server
+ * (guards against a stale file written between unlink and server start).
+ */
+function isPortReachable(port, timeoutMs = 500) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+    const done = (result) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(result);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+    socket.connect(port, '127.0.0.1');
+  });
+}
+
 function spawnServer() {
   if (serverChild) {
     return serverChild;
@@ -80,15 +123,26 @@ function wait(ms) {
   });
 }
 
+/**
+ * Wait for the dashboard port file to appear AND verify the port is actually
+ * accepting connections. This prevents loading a stale port from a previous
+ * server instance (blank dashboard on relaunch).
+ */
 async function waitForPortFile(timeoutMs = 15000) {
-  const portFile = path.join(os.tmpdir(), 'android-ui-mcp-server.dashboard-port');
+  const portFile = getPortFilePath();
   const deadline = Date.now() + timeoutMs;
+  let lastPort = 0;
   while (Date.now() < deadline) {
     try {
       const raw = fs.readFileSync(portFile, 'utf8').trim();
       const port = Number.parseInt(raw, 10);
-      if (Number.isInteger(port) && port > 0) {
-        return port;
+      if (Number.isInteger(port) && port > 0 && port !== lastPort) {
+        lastPort = port;
+        // Verify the port is actually live before using it
+        const reachable = await isPortReachable(port);
+        if (reachable) {
+          return port;
+        }
       }
     } catch {
       // retry
@@ -219,6 +273,7 @@ function installMenu() {
 }
 
 async function bootstrap() {
+  deleteStalePortFile();
   spawnServer();
   installMenu();
 

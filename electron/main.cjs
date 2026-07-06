@@ -15,9 +15,10 @@
  */
 
 const { app, BrowserWindow, shell } = require('electron');
-const { readFileSync, existsSync } = require('node:fs');
+const { readFileSync, existsSync, unlinkSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
+const net = require('node:net');
 
 const PORT_FILE = join(tmpdir(), 'android-ui-mcp-server.dashboard-port');
 const ICON_PATH = join(process.cwd(), 'assets', 'icons', 'android-ui-mcp-server-256.png');
@@ -38,15 +39,42 @@ function readDashboardPort() {
 }
 
 /**
- * Wait for the port file to appear (server may not have written it yet).
- * Polls every 200ms up to 10 seconds.
+ * Probe whether a TCP port on 127.0.0.1 is currently accepting connections.
+ * Guards against using a stale port file from a previous server instance.
+ */
+function isPortReachable(port, timeoutMs = 500) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+    const done = (result) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(result);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+    socket.connect(port, '127.0.0.1');
+  });
+}
+
+/**
+ * Wait for the port file to appear (server may not have written it yet) AND
+ * verify the port is actually live. Polls every 200ms up to 10 seconds.
  */
 async function waitForPortFile(timeoutMs = 10000) {
   const intervalMs = 200;
   const deadline = Date.now() + timeoutMs;
+  let lastPort = 0;
   while (Date.now() < deadline) {
     const port = readDashboardPort();
-    if (port > 0) return port;
+    if (port > 0 && port !== lastPort) {
+      lastPort = port;
+      const reachable = await isPortReachable(port);
+      if (reachable) return port;
+    }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
   return 0;

@@ -10,6 +10,7 @@
 import type React from 'react';
 import { Alert, Card, Collapse, Skeleton, Space, Typography } from 'antd';
 import { CaretRightOutlined } from '@ant-design/icons';
+import SimpleBar from 'simplebar-react';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 
 /**
@@ -82,9 +83,11 @@ export function InfoSection({
               key: 'readme',
               label: <Typography.Text strong>{t('aboutApp')}</Typography.Text>,
               children: (
-                <div className="info-readme">
-                  <MarkdownRenderer>{readme}</MarkdownRenderer>
-                </div>
+                <SimpleBar style={{ maxHeight: 400 }} autoHide={false}>
+                  <div className="info-readme">
+                    <MarkdownRenderer>{readme}</MarkdownRenderer>
+                  </div>
+                </SimpleBar>
               )
             }]}
           />

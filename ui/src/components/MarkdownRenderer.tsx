@@ -10,6 +10,7 @@
 import type React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import SimpleBar from 'simplebar-react';
 
 /**
  * Props for the {@link MarkdownRenderer} component.
@@ -29,16 +30,20 @@ export interface MarkdownRendererProps {
  */
 const components: React.ComponentsWithoutSlot = {
   table: ({ children, ...props }) => (
-    <div className="md-table-wrapper">
+    <SimpleBar forceVisible="x" autoHide={false} className="md-table-wrapper">
       <table className="md-table" {...props}>{children}</table>
-    </div>
+    </SimpleBar>
   ),
   thead: ({ children, ...props }) => <thead className="md-thead" {...props}>{children}</thead>,
   tbody: ({ children, ...props }) => <tbody className="md-tbody" {...props}>{children}</tbody>,
   tr: ({ children, ...props }) => <tr className="md-tr" {...props}>{children}</tr>,
   th: ({ children, ...props }) => <th className="md-th" {...props}>{children}</th>,
   td: ({ children, ...props }) => <td className="md-td" {...props}>{children}</td>,
-  pre: ({ children, ...props }) => <pre className="md-pre" {...props}>{children}</pre>,
+  pre: ({ children, ...props }) => (
+    <SimpleBar forceVisible="x" autoHide={false} className="md-pre-wrapper">
+      <pre className="md-pre" {...props}>{children}</pre>
+    </SimpleBar>
+  ),
   code: ({ children, ...props }) => <code className="md-code" {...props}>{children}</code>,
   a: ({ children, href, ...props }) => (
     <a className="md-link" href={href} target="_blank" rel="noopener noreferrer" {...props}>

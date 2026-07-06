@@ -53,7 +53,6 @@ export function ToolProgress({
     background: 'rgba(0,0,0,0.25)',
     borderRadius: 4,
     fontSize: 11,
-    overflowX: 'auto',
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-all'
   };
@@ -143,7 +142,9 @@ export function ToolProgress({
                         <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
                           {t('request')}
                         </Typography.Text>
-                        <pre style={jsonStyle}>{formatJson(entry.requestArgs)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={jsonStyle}>{formatJson(entry.requestArgs)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                     {entry.responseResult && Object.keys(entry.responseResult).length > 0 && (
@@ -151,7 +152,9 @@ export function ToolProgress({
                         <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
                           {t('response')}
                         </Typography.Text>
-                        <pre style={jsonStyle}>{formatJson(entry.responseResult)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={jsonStyle}>{formatJson(entry.responseResult)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                   </div>

@@ -227,8 +227,6 @@ body,
 .info-readme {
   font-size: 13px;
   line-height: 1.6;
-  max-height: 400px;
-  overflow-y: auto;
 }
 
 /* ─── Markdown renderer styles (shared by InfoSection + ToolsList) ──────── */
@@ -268,7 +266,6 @@ body,
 
 /* Tables — the centerpiece: elegant, bordered, striped, sticky headers */
 .md-renderer .md-table-wrapper {
-  overflow-x: auto;
   margin: 10px 0;
   border-radius: 6px;
   border: 1px solid var(--md-border, rgba(255, 255, 255, 0.12));
@@ -307,14 +304,17 @@ body,
 }
 
 /* Code blocks */
+.md-renderer .md-pre-wrapper {
+  margin: 8px 0;
+}
+
 .md-renderer .md-pre {
   background: var(--md-code-bg, rgba(0, 0, 0, 0.3));
   padding: 10px 12px;
   border-radius: 6px;
-  overflow-x: auto;
   font-size: 12px;
   line-height: 1.5;
-  margin: 8px 0;
+  margin: 0;
   border: 1px solid var(--md-border, rgba(255, 255, 255, 0.08));
 }
 

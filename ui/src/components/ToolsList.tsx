@@ -2,6 +2,7 @@ import type React from 'react';
 import { useMemo } from 'react';
 import { Card, Collapse, Skeleton, Space, Tag, Typography } from 'antd';
 import { CaretRightOutlined } from '@ant-design/icons';
+import SimpleBar from 'simplebar-react';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 import type { ActiveTool } from '../types.js';
 
@@ -53,7 +54,6 @@ export function ToolsList({
         background: 'rgba(0,0,0,0.25)',
         borderRadius: 4,
         fontSize: 11,
-        overflowX: 'auto',
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-all'
       };
@@ -75,7 +75,9 @@ export function ToolsList({
                 <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>
                   {t('request')}
                 </Typography.Text>
-                <pre style={jsonPreStyle}>{JSON.stringify(tool.lastRequestArgs, null, 2)}</pre>
+                <SimpleBar forceVisible="x" autoHide={false}>
+                  <pre style={jsonPreStyle}>{JSON.stringify(tool.lastRequestArgs, null, 2)}</pre>
+                </SimpleBar>
               </div>
             )}
             {hasResult && (
@@ -92,7 +94,9 @@ export function ToolsList({
                     />
                   </div>
                 ) : (
-                  <pre style={jsonPreStyle}>{JSON.stringify(result, null, 2)}</pre>
+                  <SimpleBar forceVisible="x" autoHide={false}>
+                    <pre style={jsonPreStyle}>{JSON.stringify(result, null, 2)}</pre>
+                  </SimpleBar>
                 )}
               </div>
             )}
@@ -140,7 +144,6 @@ export function ToolsList({
                   background: 'rgba(0,0,0,0.25)',
                   borderRadius: 4,
                   fontSize: 11,
-                  overflowX: 'auto',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-all'
                 };
@@ -152,13 +155,17 @@ export function ToolsList({
                     {hasReqArgs && (
                       <div>
                         <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>{t('request')}</Typography.Text>
-                        <pre style={histItemStyle}>{JSON.stringify(record.requestArgs, null, 2)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={histItemStyle}>{JSON.stringify(record.requestArgs, null, 2)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                     {hasRes && (
                       <div style={{ marginTop: hasReqArgs ? 8 : 0 }}>
                         <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>{t('response')}</Typography.Text>
-                        <pre style={histItemStyle}>{JSON.stringify(record.result, null, 2)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={histItemStyle}>{JSON.stringify(record.result, null, 2)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                   </div>

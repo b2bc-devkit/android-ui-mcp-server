@@ -33,7 +33,8 @@ linux:
   target:
     - AppImage
     - deb
-  icon: assets/icons
+  icon: assets/icons/android-ui-mcp-server-512.png
+  maintainer: marcin-uliasz <marcin-uliasz@users.noreply.github.com>
   category: Development
   synopsis: Android UI MCP Server
   description: Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition

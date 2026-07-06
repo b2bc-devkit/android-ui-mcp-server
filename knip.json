@@ -3,6 +3,7 @@
   "entry": [
     "scripts/*.mjs",
     "electron/main.cjs",
+    "src/setup/index.ts",
     "ui/src/App.tsx",
     "tests/**/*.test.ts"
   ],

@@ -3454,12 +3454,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       console.error(`[WARN] Could not write dashboard port file "${DASHBOARD_PORT_FILE}": ${err.message || 'unknown error'}`);
     }
 
-    const opened = await launchElectronUI(setupUrl);
-
-    if (opened) {
-      pushDiagnostic('info', `Launched Electron UI dashboard: ${setupUrl}`);
+    if (process.env.ANDROID_MCP_DISABLE_AUTO_UI) {
+      pushDiagnostic('info', 'Auto-UI launch disabled by ANDROID_MCP_DISABLE_AUTO_UI.');
     } else {
-      pushDiagnostic('warn', `Could not auto-open UI. Open manually: ${setupUrl}`);
+      const opened = await launchElectronUI(setupUrl);
+
+      if (opened) {
+        pushDiagnostic('info', `Launched Electron UI dashboard: ${setupUrl}`);
+      } else {
+        pushDiagnostic('warn', `Could not auto-open UI. Open manually: ${setupUrl}`);
+      }
     }
 
     updateSetupStatus('waiting-choice', 'info', 'Czekam na wybór transportu (USB/WiFi).');

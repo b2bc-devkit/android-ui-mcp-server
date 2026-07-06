@@ -5,3 +5,5 @@
 /coverage
 /build
 /release
+/circular-dependency-report
+/.playwright-mcp/

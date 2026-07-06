@@ -3,10 +3,15 @@
   "entry": [
     "scripts/*.mjs",
     "electron/main.cjs",
+    "electron/launcher.cjs",
+    "electron/wizard-preload.cjs",
+    "electron/wizard.js",
+    "src/setup/index.ts",
     "ui/src/App.tsx",
     "tests/**/*.test.ts"
   ],
   "project": ["src/**/*", "ui/src/**/*", "scripts/**/*", "tests/**/*", "electron/**/*"],
   "typescript": true,
-  "exclude": ["unlisted", "binaries"]
+  "exclude": ["unlisted", "binaries"],
+  "ignoreDependencies": ["electron-builder"]
 }

@@ -144,6 +144,36 @@ export function App() {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  // Auto-collapse the agents section when empty and auto-expand when agents appear.
+  const prevAgentCountRef = useRef<number | null>(null);
+  useEffect(() => {
+    const currentCount = snapshot.aiAgents.length;
+    const prevCount = prevAgentCountRef.current;
+    if (prevCount === null) {
+      setCollapsedSections((prev) => ({ ...prev, agents: currentCount === 0 }));
+    } else if (currentCount === 0 && prevCount > 0) {
+      setCollapsedSections((prev) => ({ ...prev, agents: true }));
+    } else if (currentCount > 0 && prevCount === 0) {
+      setCollapsedSections((prev) => ({ ...prev, agents: false }));
+    }
+    prevAgentCountRef.current = currentCount;
+  }, [snapshot.aiAgents.length]);
+
+  // Auto-collapse the tools section when no tool is in use and auto-expand when any tool is in use.
+  const prevToolsInUseRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const anyToolInUse = snapshot.activeTools.some((tool) => tool.inUse);
+    const prevInUse = prevToolsInUseRef.current;
+    if (prevInUse === null) {
+      setCollapsedSections((prev) => ({ ...prev, tools: !anyToolInUse }));
+    } else if (anyToolInUse && !prevInUse) {
+      setCollapsedSections((prev) => ({ ...prev, tools: false }));
+    } else if (!anyToolInUse && prevInUse) {
+      setCollapsedSections((prev) => ({ ...prev, tools: true }));
+    }
+    prevToolsInUseRef.current = anyToolInUse;
+  }, [snapshot.activeTools]);
+
   // ── i18n ───────────────────────────────────────────────────────────────
   const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
 
@@ -321,11 +351,8 @@ export function App() {
   // ── Console hook ───────────────────────────────────────────────────────
   const {
     autoScrollEnabled,
-    setAutoScrollEnabled,
-    consoleSimpleBarRef,
-    onConsoleScroll,
-    scrollConsoleToBottom
-  } = useConsole(parsedLogs);
+    setAutoScrollEnabled
+  } = useConsole();
 
   const {
     autoScrollEnabled: toolProgressAutoScroll,
@@ -698,9 +725,6 @@ export function App() {
                 parsedLogs={parsedLogs}
                 autoScrollEnabled={autoScrollEnabled}
                 setAutoScrollEnabled={setAutoScrollEnabled}
-                consoleSimpleBarRef={consoleSimpleBarRef}
-                onConsoleScroll={onConsoleScroll}
-                scrollConsoleToBottom={scrollConsoleToBottom}
                 onClearLog={onClearLog}
                 onCopyLog={onCopyLog}
                 isFinished={isFinished}

@@ -113,19 +113,6 @@ export function getLogLevelDisplay(level: string, t: (key: string) => string): s
 }
 
 /**
- * Maps a log level string to an Ant Design Badge color token.
- *
- * @param level - Log level (e.g. 'ERROR', 'WARN', 'TERMINAL', 'INFO').
- * @returns Ant Design color token ('red' | 'orange' | 'cyan' | 'blue').
- */
-export function logBadgeColor(level: string): string {
-  if (level === 'ERROR' || level === 'FATAL') return 'red';
-  if (level === 'WARN' || level === 'WARNING') return 'orange';
-  if (level === 'TERMINAL') return 'cyan';
-  return 'blue';
-}
-
-/**
  * Maps a log level string to an Ant Design status color token
  * (used by `<Tag color={...}>`).
  *
@@ -136,16 +123,4 @@ export function levelColor(level: string): string {
   if (level === 'ERROR' || level === 'FATAL') return 'error';
   if (level === 'WARN' || level === 'WARNING') return 'warning';
   return 'processing';
-}
-
-/**
- * Maps a terminal severity string to an Ant Design Badge color token.
- *
- * @param severity - Terminal severity ('ERROR' | 'WARN' | etc.).
- * @returns Ant Design color token.
- */
-export function severityBadgeColor(severity: string): string {
-  if (severity === 'ERROR' || severity === 'FATAL') return 'red';
-  if (severity === 'WARN' || severity === 'WARNING') return 'orange';
-  return 'geekblue';
 }

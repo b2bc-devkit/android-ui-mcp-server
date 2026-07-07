@@ -38,46 +38,94 @@
   },
   "wireit": {
     "build": {
-      "dependencies": ["build:ui", "tsc", "knip", "trivy:scan"]
+      "dependencies": [
+        "build:ui",
+        "tsc",
+        "knip",
+        "trivy:scan"
+      ]
     },
     "build:ui": {
       "command": "vite build --config ui/vite.config.ts",
-      "files": ["ui/src/**/*", "ui/vite.config.ts", "ui/index.html", "package-lock.json"],
-      "output": ["ui/dist/**"]
+      "files": [
+        "ui/src/**/*",
+        "ui/vite.config.ts",
+        "ui/index.html",
+        "package-lock.json"
+      ],
+      "output": [
+        "ui/dist/**"
+      ]
     },
     "tsc": {
       "command": "tsc",
-      "files": ["src/**/*.ts", "ui/src/**/*.ts", "ui/src/**/*.tsx", "tsconfig.json", "package-lock.json"],
-      "output": ["dist/**/*.js", "dist/**/*.d.ts"]
+      "files": [
+        "src/**/*.ts",
+        "ui/src/**/*.ts",
+        "ui/src/**/*.tsx",
+        "tsconfig.json",
+        "package-lock.json"
+      ],
+      "output": [
+        "dist/**/*.js",
+        "dist/**/*.d.ts"
+      ]
     },
     "knip": {
       "command": "knip",
-      "files": ["src/**/*.ts", "ui/src/**/*.ts", "ui/src/**/*.tsx", "scripts/*.mjs", "tests/**/*.ts", "knip.json", "package.json", "package-lock.json"],
+      "files": [
+        "src/**/*.ts",
+        "ui/src/**/*.ts",
+        "ui/src/**/*.tsx",
+        "scripts/*.mjs",
+        "tests/**/*.ts",
+        "knip.json",
+        "package.json",
+        "package-lock.json"
+      ],
       "output": []
     },
     "trivy:scan": {
       "command": "npx @b2bc-devkit/trivy-scan fs --config trivy.yaml .",
-      "files": ["trivy.yaml", "package-lock.json", "package.json", "src/**", "ui/**", "electron/**", "scripts/**"],
+      "files": [
+        "trivy.yaml",
+        "package-lock.json",
+        "package.json",
+        "src/**",
+        "ui/**",
+        "electron/**",
+        "scripts/**"
+      ],
       "output": []
     },
     "build:full": {
-      "dependencies": ["build"]
+      "dependencies": [
+        "build"
+      ]
     },
     "dist": {
       "command": "electron-builder",
-      "dependencies": ["build"]
+      "dependencies": [
+        "build"
+      ]
     },
     "dist:win": {
       "command": "electron-builder --win",
-      "dependencies": ["build"]
+      "dependencies": [
+        "build"
+      ]
     },
     "dist:mac": {
       "command": "electron-builder --mac",
-      "dependencies": ["build"]
+      "dependencies": [
+        "build"
+      ]
     },
     "dist:linux": {
       "command": "electron-builder --linux",
-      "dependencies": ["build"]
+      "dependencies": [
+        "build"
+      ]
     }
   },
   "keywords": [
@@ -117,6 +165,8 @@
     "@tanstack/react-query": "^5.101.2",
     "@types/qrcode": "^1.5.6",
     "@xmldom/xmldom": "^0.9.10",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "@yume-chan/adb": "^2.6.0",
     "@yume-chan/adb-server-node-tcp": "^2.5.2",
     "@yume-chan/stream-extra": "^2.6.1",

@@ -1653,7 +1653,6 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       if (diagnosticsLog.length > 1000) {
         diagnosticsLog.splice(0, diagnosticsLog.length - 1000);
       }
-      console.error(`[${level.toUpperCase()}] ${message}`);
       socketServer?.emit('diagnostic-log', {
         level,
         message,

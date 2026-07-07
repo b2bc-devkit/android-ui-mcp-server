@@ -11,7 +11,7 @@
  * to the left of the collapse toggle.
  */
 import type React from 'react';
-import { Button, Card } from 'antd';
+import { Button, Card, Space } from 'antd';
 import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
 
 /**
@@ -55,7 +55,7 @@ export function CollapsibleSection({
       className={fullClassName}
       title={title}
       extra={(
-        <>
+        <Space size={8}>
           {extra}
           <Button
             className="section-collapse-btn"
@@ -66,7 +66,7 @@ export function CollapsibleSection({
             aria-label={collapsed ? 'Expand' : 'Collapse'}
             title={collapsed ? 'Expand' : 'Collapse'}
           />
-        </>
+        </Space>
       )}
     >
       {!collapsed && children}

@@ -2,17 +2,17 @@ import type React from 'react';
 import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
 import {
   CheckCircleFilled,
+  ClockCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
   PushpinFilled,
   PushpinOutlined,
   SyncOutlined
 } from '@ant-design/icons';
-import SimpleBar from 'simplebar-react';
-import type SimpleBarCore from 'simplebar-core';
 import { CollapsibleSection } from './CollapsibleSection.js';
+import { XtermConsole } from './XtermConsole.js';
 import type { ParsedLogEntry, SetupStatusLevel } from '../types.js';
-import { getLogLevelDisplay, levelColor, logBadgeColor, severityBadgeColor } from '../utils/phaseHelpers.js';
+import { levelColor } from '../utils/phaseHelpers.js';
 
 /**
  * Props for the {@link Diagnostics} component.
@@ -46,10 +46,6 @@ export interface DiagnosticsProps {
   /** Whether auto-scrolling of the console is enabled. */
   autoScrollEnabled: boolean;
   setAutoScrollEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  /** Ref to the console SimpleBar instance for scroll control. */
-  consoleSimpleBarRef: React.RefObject<SimpleBarCore | null>;
-  /** Scroll handler attached to the console scrollable node. */
-  onConsoleScroll: (event: Event) => void;
   /** Handler that clears the console log. */
   onClearLog: () => void;
   /** Handler that copies the console log to the clipboard. */
@@ -62,8 +58,6 @@ export interface DiagnosticsProps {
   hasTrackedSessions: boolean;
   /** Current setup phase value (used to suppress status during waiting-choice). */
   phase: string;
-  /** Callback that scrolls the console to the bottom. */
-  scrollConsoleToBottom: () => void;
   /** Whether the section body is currently collapsed. */
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
@@ -77,7 +71,7 @@ export interface DiagnosticsProps {
  * (success/spinner icon, status level tag, socket badge, phase display,
  * pin toggle button), the elapsed time and localized status message,
  * console controls (auto-scroll toggle, copy log, clear log), and the
- * scrollable console log list with timestamped, level-badged entries.
+ * xterm.js-based scrollable console log with timestamped, level-colored entries.
  *
  * @param props - The {@link DiagnosticsProps} for the component.
  * @returns The diagnostics card element.
@@ -96,15 +90,12 @@ export function Diagnostics({
   parsedLogs,
   autoScrollEnabled,
   setAutoScrollEnabled,
-  consoleSimpleBarRef,
-  onConsoleScroll,
   onClearLog,
   onCopyLog,
   isFinished,
   wizardLocked,
   hasTrackedSessions,
   phase,
-  scrollConsoleToBottom,
   collapsed,
   onToggleCollapse
 }: DiagnosticsProps): React.ReactElement {
@@ -149,8 +140,10 @@ export function Diagnostics({
               <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
             )}
           </Space>
-          <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
+          <Typography.Text><ClockCircleOutlined /> {t('time')}: {elapsedSec}s</Typography.Text>
         </Space>
+
+        <Divider className="diagnostics-separator" />
 
         {!suppressPhaseStatus && (
           <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
@@ -162,12 +155,7 @@ export function Diagnostics({
             <Switch
               size="small"
               checked={autoScrollEnabled}
-              onChange={(checked) => {
-                setAutoScrollEnabled(checked);
-                if (checked) {
-                  requestAnimationFrame(scrollConsoleToBottom);
-                }
-              }}
+              onChange={setAutoScrollEnabled}
               checkedChildren={t('on')}
               unCheckedChildren={t('off')}
             />
@@ -191,38 +179,12 @@ export function Diagnostics({
           </Space>
         </Space>
 
-        <Divider className="diagnostics-separator" />
-
-        <SimpleBar
-          ref={consoleSimpleBarRef}
-          style={{ maxHeight: '52vh' }}
-          autoHide={false}
-          scrollableNodeProps={{ onScroll: onConsoleScroll }}
-        >
-          <div className="console-list">
-            {parsedLogs.map((entry) => (
-              <div key={entry.id} className="console-row">
-                <Space align="start" size={8} wrap>
-                  <span className="console-timestamp" title={`${entry.localizedDate} ${entry.localizedTime}`}>
-                    <span className="console-date">{entry.localizedDate}</span>
-                    <span className="console-time">{entry.localizedTime}</span>
-                  </span>
-                  <Tag color={logBadgeColor(entry.level)}>
-                    {getLogLevelDisplay(entry.level, t)}
-                  </Tag>
-                  {entry.terminalSeverity && (entry.terminalSeverity === 'WARN' || entry.terminalSeverity === 'ERROR' || entry.terminalSeverity === 'FATAL') && (
-                    <Tag color={severityBadgeColor(entry.terminalSeverity)}>
-                      {getLogLevelDisplay(entry.terminalSeverity, t)}
-                    </Tag>
-                  )}
-                </Space>
-                <Typography.Text code className="console-code">
-                  {entry.message || entry.raw}
-                </Typography.Text>
-              </div>
-            ))}
-          </div>
-        </SimpleBar>
+        <XtermConsole
+          t={t}
+          parsedLogs={parsedLogs}
+          autoScrollEnabled={autoScrollEnabled}
+          setAutoScrollEnabled={setAutoScrollEnabled}
+        />
       </Space>
     </CollapsibleSection>
   );

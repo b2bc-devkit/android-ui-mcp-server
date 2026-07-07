@@ -249,14 +249,19 @@ export function useSessions(
   const onKillAndNoReconnectSession = async (sessionId: string) => {
     const actionKey = `kill-nr:${sessionId}`;
     setSessionActionInFlight(actionKey);
+    // Optimistically remove the session from the UI immediately — the server
+    // will confirm (or the socket snapshot will catch up) regardless.
+    setSnapshot((prev) => ({
+      ...prev,
+      activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+    }));
     try {
       await postJson('/control/session/kill-no-reconnect', { id: sessionId });
-      setSnapshot((prev) => ({
-        ...prev,
-        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
-      }));
       showInfo(t('killAndNoReconnectRequested'));
     } catch (error) {
+      // The server may have dropped the HTTP connection (e.g. adb reconnect
+      // offline can briefly disrupt the ADB daemon). The session is already
+      // removed from the UI optimistically, so only warn — don't re-add it.
       showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);

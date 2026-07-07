@@ -169,50 +169,46 @@ export function SessionsList({
                 </Space>
               )}
               action={(
-                <Space direction="vertical" size={4}>
-                  <Space>
-                    <Button
-                      size="small"
-                      danger
-                      onClick={() => onDisconnectSession(session.id)}
-                      loading={sessionActionInFlight === disconnectKey}
-                      disabled={sessionActionInFlight !== null}
-                    >
-                      {t('disconnect')}
-                    </Button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={() => onReconnectSession(session.id)}
-                      loading={sessionActionInFlight === reconnectKey}
-                      disabled={sessionActionInFlight !== null}
-                    >
-                      {t('reconnect')}
-                    </Button>
-                  </Space>
-                  <Space>
-                    <Button
-                      size="small"
-                      danger
-                      type="primary"
-                      onClick={() => onKillSession(session.id)}
-                      loading={sessionActionInFlight === killKey}
-                      disabled={sessionActionInFlight !== null}
-                    >
-                      {t('killSession')}
-                    </Button>
-                    <Button
-                      size="small"
-                      danger
-                      type="primary"
-                      ghost
-                      onClick={() => onKillAndNoReconnectSession(session.id)}
-                      loading={sessionActionInFlight === killNrKey}
-                      disabled={sessionActionInFlight !== null}
-                    >
-                      {t('killAndNoReconnect')}
-                    </Button>
-                  </Space>
+                <Space wrap>
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => onDisconnectSession(session.id)}
+                    loading={sessionActionInFlight === disconnectKey}
+                    disabled={sessionActionInFlight !== null}
+                  >
+                    {t('disconnect')}
+                  </Button>
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => onReconnectSession(session.id)}
+                    loading={sessionActionInFlight === reconnectKey}
+                    disabled={sessionActionInFlight !== null}
+                  >
+                    {t('reconnect')}
+                  </Button>
+                  <Button
+                    size="small"
+                    danger
+                    type="primary"
+                    onClick={() => onKillSession(session.id)}
+                    loading={sessionActionInFlight === killKey}
+                    disabled={sessionActionInFlight !== null}
+                  >
+                    {t('killSession')}
+                  </Button>
+                  <Button
+                    size="small"
+                    danger
+                    type="primary"
+                    ghost
+                    onClick={() => onKillAndNoReconnectSession(session.id)}
+                    loading={sessionActionInFlight === killNrKey}
+                    disabled={sessionActionInFlight !== null}
+                  >
+                    {t('killAndNoReconnect')}
+                  </Button>
                 </Space>
               )}
             />

@@ -358,11 +358,13 @@ export function App() {
   // ── Derived display values ─────────────────────────────────────────────
   const antdTheme = useMemo(() => (themeMode === 'light' ? LIGHT_THEME : DARK_THEME), [themeMode]);
 
-  // Track the server-reported elapsedMs and a local "tick" so the elapsed
-  // seconds counter updates every second even when no new snapshot arrives.
+  // Track the server-reported elapsedMs and update the displayed seconds
+  // counter every second from a single interval. The refs are updated when
+  // a new snapshot arrives; the interval reads them and sets state — this
+  // avoids stale-ref jumps during snapshot-triggered re-renders.
   const serverElapsedRef = useRef(0);
   const serverElapsedAtRef = useRef(Date.now());
-  const [, setTick] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
     serverElapsedRef.current = Math.max(0, snapshot.elapsedMs);
@@ -370,13 +372,12 @@ export function App() {
   }, [snapshot.elapsedMs]);
 
   useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 1000);
+    const timer = setInterval(() => {
+      const total = serverElapsedRef.current + (Date.now() - serverElapsedAtRef.current);
+      setElapsedSec(Math.max(0, Math.round(total / 1000)));
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  const elapsedSec = Math.max(0, Math.round(
-    (serverElapsedRef.current + (Date.now() - serverElapsedAtRef.current)) / 1000
-  ));
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),

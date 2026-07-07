@@ -1,0 +1,75 @@
+/**
+ * `CollapsibleSection` — a wrapper around Ant Design's `Card` that adds a
+ * collapse/expand toggle button in the top-right corner (`extra` area).
+ *
+ * When collapsed, the card body is hidden and the toggle icon points down;
+ * when expanded, the body is visible and the icon points up. The collapsed
+ * state is owned by the parent via `collapsed` / `onToggle` so it can be
+ * persisted or controlled externally.
+ *
+ * Any additional `extra` content (e.g. the Diagnostics pin button) is rendered
+ * to the left of the collapse toggle.
+ */
+import type React from 'react';
+import { Button, Card } from 'antd';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
+
+/**
+ * Props for the {@link CollapsibleSection} component.
+ */
+export interface CollapsibleSectionProps {
+  /** Card title (string or JSX). */
+  title: React.ReactNode;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggle: () => void;
+  /** Additional className(s) to merge with the base `section-card` class. */
+  className?: string;
+  /** Extra content rendered to the left of the collapse toggle (e.g. pin button). */
+  extra?: React.ReactNode;
+  /** Card body content. */
+  children: React.ReactNode;
+}
+
+/**
+ * Renders a collapsible card section with a toggle in the top-right corner.
+ *
+ * @param props - The {@link CollapsibleSectionProps} for the component.
+ * @returns The collapsible section card element.
+ */
+export function CollapsibleSection({
+  title,
+  collapsed,
+  onToggle,
+  className,
+  extra,
+  children
+}: CollapsibleSectionProps): React.ReactElement {
+  const fullClassName = ['section-card', className, collapsed ? 'is-collapsed' : '']
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <Card
+      className={fullClassName}
+      title={title}
+      extra={(
+        <>
+          {extra}
+          <Button
+            className="section-collapse-btn"
+            type="text"
+            size="small"
+            icon={collapsed ? <DownOutlined /> : <UpOutlined />}
+            onClick={onToggle}
+            aria-label={collapsed ? 'Expand' : 'Collapse'}
+            title={collapsed ? 'Expand' : 'Collapse'}
+          />
+        </>
+      )}
+    >
+      {!collapsed && children}
+    </Card>
+  );
+}

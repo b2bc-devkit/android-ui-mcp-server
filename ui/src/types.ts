@@ -67,6 +67,8 @@ export interface ActiveSession {
   device?: string;
   /** Path to the ADB executable used for this session. */
   adbPath?: string;
+  /** Whether the device is an Android emulator (detected via serial/metadata/getprop). */
+  isEmulator?: boolean;
 }
 
 /** A single invocation history entry for a tool. */
@@ -152,11 +154,19 @@ export interface BootstrapPayload {
   diagnostics: Snapshot;
 }
 
-/** ADB runtime info (installed status, version, message). */
+/** ADB runtime info (installed status, version, message, path, pid, host, port). */
 export interface AdbRuntime {
   installed: boolean;
   version?: string;
   message?: string;
+  /** Resolved filesystem path to the `adb` binary (or bare name if PATH-only). */
+  path?: string;
+  /** OS process ID of the running ADB server, or `null` when not determined. */
+  pid?: number | null;
+  /** ADB server host (from `ADB_SERVER_HOST`, default `127.0.0.1`). */
+  host?: string;
+  /** ADB server port (from `ADB_SERVER_PORT`, default `5037`). */
+  port?: number;
 }
 
 /** ADB download progress event from the server. */

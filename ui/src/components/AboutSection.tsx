@@ -1,0 +1,57 @@
+/**
+ * About section component for the admin UI.
+ *
+ * Renders the project README.md (fetched from the server's /readme
+ * endpoint) as Markdown in a dedicated collapsible card.
+ */
+import type React from 'react';
+import { Skeleton } from 'antd';
+import SimpleBar from 'simplebar-react';
+import { CollapsibleSection } from './CollapsibleSection.js';
+import { MarkdownRenderer } from './MarkdownRenderer.js';
+
+/**
+ * Props for the {@link AboutSection} component.
+ */
+export interface AboutSectionProps {
+  /** Translation function for the active locale. */
+  t: (key: string) => string;
+  /** README.md content (`null` = loading, `undefined` = not found, `string` = content). */
+  readme: string | null | undefined;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
+}
+
+/**
+ * Renders the "O aplikacji" section of the admin UI.
+ *
+ * @param props - The {@link AboutSectionProps} for the component.
+ * @returns The about section JSX element.
+ */
+export function AboutSection({
+  t,
+  readme,
+  collapsed,
+  onToggleCollapse
+}: AboutSectionProps): React.ReactElement {
+  return (
+    <CollapsibleSection
+      className="stacked-section about-section"
+      title={t('aboutApp')}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
+      {readme === null ? (
+        <Skeleton active paragraph={{ rows: 6 }} />
+      ) : readme ? (
+        <SimpleBar style={{ maxHeight: 400 }} autoHide={false}>
+          <div className="info-readme">
+            <MarkdownRenderer>{readme}</MarkdownRenderer>
+          </div>
+        </SimpleBar>
+      ) : null}
+    </CollapsibleSection>
+  );
+}

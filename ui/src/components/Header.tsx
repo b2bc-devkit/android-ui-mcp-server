@@ -6,7 +6,7 @@
  * selectors, and the pin/unpin toggle for the header.
  */
 import type React from 'react';
-import { Button, Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
+import { Button, Card, Col, Descriptions, Divider, Popover, Row, Select, Space, Typography } from 'antd';
 import {
   BgColorsOutlined,
   DownloadOutlined,
@@ -118,12 +118,35 @@ export function Header({
           <div className="header-controls-row">
           <Space wrap size={20}>
             <Space size={10} className="top-control top-control-adb">
-              <span
-                className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
-                title={adbWidgetTitle}
+              <Popover
+                trigger="hover"
+                placement="bottomLeft"
+                title={t('adbDetails')}
+                content={adbRuntime?.installed ? (
+                  <Descriptions
+                    size="small"
+                    column={1}
+                    bordered
+                    className="adb-details-descriptions"
+                    items={[
+                      { key: 'version', label: t('adbVersion'), children: adbRuntime.version || '—' },
+                      { key: 'path', label: t('adbPath'), children: adbRuntime.path || '—' },
+                      { key: 'pid', label: t('adbPid'), children: adbRuntime.pid != null ? String(adbRuntime.pid) : '—' },
+                      { key: 'host', label: t('adbHost'), children: adbRuntime.host || '—' },
+                      { key: 'port', label: t('adbPort'), children: adbRuntime.port != null ? String(adbRuntime.port) : '—' }
+                    ]}
+                  />
+                ) : (
+                  <Typography.Text type="secondary">{adbRuntime?.message || t('adbMissing')}</Typography.Text>
+                )}
               >
-                {adbWidgetText}
-              </span>
+                <span
+                  className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
+                  title={adbWidgetTitle}
+                >
+                  {adbWidgetText}
+                </span>
+              </Popover>
               {adbRuntime?.installed === false && (
                 <>
                   <Divider type="vertical" className="header-separator" />

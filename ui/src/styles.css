@@ -134,6 +134,37 @@ body,
   width: 100%;
 }
 
+/* ─── Collapsible section toggle ──────────────────────────────────────── */
+
+.section-collapse-btn.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  width: 28px;
+  border-radius: 6px;
+  color: var(--text-secondary, rgba(255, 255, 255, 0.65));
+}
+
+.section-collapse-btn.ant-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, rgba(255, 255, 255, 0.88));
+}
+
+:root[data-theme='light'] .section-collapse-btn.ant-btn {
+  color: rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='light'] .section-collapse-btn.ant-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(0, 0, 0, 0.88);
+}
+
+/* When collapsed, tighten the card body padding (body is empty but still rendered) */
+.section-card.is-collapsed .ant-card-body {
+  padding: 0 !important;
+}
+
 .pin-toggle-btn.ant-btn {
   display: inline-flex;
   align-items: center;
@@ -182,7 +213,7 @@ body,
 }
 
 .section-card.stacked-section .ant-card-body,
-.section-card.info-section .ant-card-body {
+.section-card.about-section .ant-card-body {
   padding-bottom: 12px !important;
 }
 
@@ -220,7 +251,7 @@ body,
   background: rgba(255, 255, 255, 0.06);
 }
 
-.info-section {
+.about-section {
   margin-top: var(--section-gap);
 }
 
@@ -420,15 +451,6 @@ body,
   z-index: 20;
 }
 
-.wizard-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 12px;
-  padding-right: 20px;
-}
-
 .section-title-icon {
   font-size: 16px;
   line-height: 1;
@@ -457,15 +479,6 @@ body,
 
 :root[data-theme='dark'] .section-title-icon-sync {
   color: #22d3ee;
-}
-
-.wizard-progress-wrap {
-  padding-right: 18px;
-}
-
-.wizard-title-row .ant-progress-circle .ant-progress-text {
-  font-size: 8px !important;
-  font-weight: 600;
 }
 
 .step-card {
@@ -875,6 +888,10 @@ body,
   font-weight: 700;
 }
 
+:root[data-theme='dark'] .ant-divider {
+  border-color: #414753;
+}
+
 @media (max-width: 980px) {
   .top-meta-card.is-pinned {
     top: 0;
@@ -1022,6 +1039,25 @@ body,
   font-size: 11px;
 }
 
+/* ─── ADB details popover ─────────────────────────────────────────────── */
+
+.adb-details-descriptions {
+  font-size: 12px;
+  min-width: 300px;
+  max-width: 500px;
+}
+
+.adb-details-descriptions .ant-descriptions-item-label {
+  width: 80px;
+  font-weight: 500;
+}
+
+.adb-details-descriptions .ant-descriptions-item-content {
+  word-break: break-all;
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  font-size: 11px;
+}
+
 /* ── Lazy-loading fallback ─────────────────────────────────────────────── */
 
 .lazy-fallback {
@@ -1049,4 +1085,45 @@ body,
 /* Ensure flag + label render inline in the closed Select */
 .top-control-language .ant-select-selection-item .ant-space {
   gap: 6px !important;
+}
+
+/* ─── Server shutdown overlay ─────────────────────────────────────────── */
+
+.server-shutdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(4px);
+}
+
+.server-shutdown-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 64px;
+  border-radius: 16px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  text-align: center;
+  max-width: 480px;
+}
+
+.server-shutdown-icon {
+  font-size: 48px;
+  color: #ef4444;
+}
+
+.server-shutdown-title {
+  margin: 0 !important;
+  color: var(--text-strong) !important;
+}
+
+.server-shutdown-message {
+  font-size: 14px;
+  color: var(--text-main);
 }

@@ -5,9 +5,10 @@
  * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
  */
 import type React from 'react';
-import { Alert, Button, Card, Col, Collapse, Descriptions, Divider, Input, Row, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Col, Collapse, Descriptions, Divider, Input, Row, Space, Tag, Typography } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ActiveSession } from '../types.js';
 
 /**
@@ -36,6 +37,10 @@ export interface SessionsListProps {
   setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
   /** Callback invoked when the user submits the quick reconnect form. */
   onQuickReconnectEndpoint: () => void;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -55,7 +60,9 @@ export function SessionsList({
   setQuickConnectIp,
   quickConnectPort,
   setQuickConnectPort,
-  onQuickReconnectEndpoint
+  onQuickReconnectEndpoint,
+  collapsed,
+  onToggleCollapse
 }: SessionsListProps): React.ReactElement {
   /**
    * Builds a human-readable description for a single session, combining the
@@ -78,7 +85,12 @@ export function SessionsList({
   };
 
   return (
-    <Card className="section-card stacked-section" title={t('activeSessions')}>
+    <CollapsibleSection
+      className="stacked-section"
+      title={t('activeSessions')}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeSessions.length === 0 && (
           <Typography.Text type="secondary">{t('noActiveSessions')}</Typography.Text>
@@ -88,6 +100,9 @@ export function SessionsList({
           const reconnectKey = `reconnect:${session.id}`;
           const killKey = `kill:${session.id}`;
           const isWifi = session.transport === 'wifi';
+          const isEmu = session.isEmulator === true;
+          const transportLabel = isEmu ? t('emulator') : (isWifi ? t('wifi') : t('usb'));
+          const transportColor = isEmu ? 'magenta' : (isWifi ? 'geekblue' : 'purple');
           const sourceLabel = session.source === 'detected'
             ? t('sessionSourceDetected')
             : session.source === 'wizard'
@@ -102,7 +117,7 @@ export function SessionsList({
               className="session-details-descriptions"
               items={[
                 { key: 'id', label: t('sessionDetailId'), children: session.id },
-                { key: 'transport', label: t('sessionDetailTransport'), children: isWifi ? t('wifi') : t('usb') },
+                { key: 'transport', label: t('sessionDetailTransport'), children: transportLabel },
                 { key: 'state', label: t('sessionDetailState'), children: session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending') },
                 { key: 'source', label: t('sessionDetailSource'), children: sourceLabel || '—' },
                 { key: 'serial', label: t('sessionDetailSerial'), children: session.serial || '—' },
@@ -124,7 +139,7 @@ export function SessionsList({
               message={(
                 <Space size={8} wrap>
                   <Typography.Text strong>{session.label}</Typography.Text>
-                  <Tag color={isWifi ? 'geekblue' : 'purple'}>{isWifi ? t('wifi') : t('usb')}</Tag>
+                  <Tag color={transportColor}>{transportLabel}</Tag>
                   {sourceLabel && (
                     <Tag color={session.source === 'detected' ? 'cyan' : 'gold'}>{sourceLabel}</Tag>
                   )}
@@ -214,6 +229,6 @@ export function SessionsList({
           </>
         )}
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Badge, Button, Card, Divider, Space, Switch, Tag, Typography } from 'antd';
+import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
 import {
   CheckCircleFilled,
   CopyOutlined,
@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ParsedLogEntry, SetupStatusLevel } from '../types.js';
 import { getLogLevelDisplay, levelColor, logBadgeColor, severityBadgeColor } from '../utils/phaseHelpers.js';
 
@@ -63,6 +64,10 @@ export interface DiagnosticsProps {
   phase: string;
   /** Callback that scrolls the console to the bottom. */
   scrollConsoleToBottom: () => void;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -99,14 +104,16 @@ export function Diagnostics({
   wizardLocked,
   hasTrackedSessions,
   phase,
-  scrollConsoleToBottom
+  scrollConsoleToBottom,
+  collapsed,
+  onToggleCollapse
 }: DiagnosticsProps): React.ReactElement {
   const diagnosticsPinLabel = t(isDiagnosticsPinned ? 'unpin' : 'pin');
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
 
   return (
-    <Card
-      className={`section-card diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
+    <CollapsibleSection
+      className={`diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
       title={(
         <Space>
           {isFinished
@@ -115,6 +122,8 @@ export function Diagnostics({
           {t('diagnostics')}
         </Space>
       )}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
       extra={(
         <Button
           className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}
@@ -213,6 +222,6 @@ export function Diagnostics({
           </div>
         </SimpleBar>
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

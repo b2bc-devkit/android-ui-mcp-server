@@ -11,8 +11,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Row, Col, Card } from 'antd';
+import { ConfigProvider, Row, Col, Card, Typography } from 'antd';
 import type { ThemeConfig } from 'antd';
+import { PoweroffOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 
@@ -52,7 +53,7 @@ import { useTools } from './hooks/useTools.js';
 import { useReadme } from './hooks/useReadme.js';
 
 import { Header } from './components/Header.js';
-import { InfoSection } from './components/InfoSection.js';
+import { AboutSection } from './components/AboutSection.js';
 import { SessionsList } from './components/SessionsList.js';
 import { Wizard } from './components/Wizard.js';
 import { AgentsList } from './components/AgentsList.js';
@@ -121,6 +122,15 @@ export function App() {
   const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
   const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
 
+  // ── Server shutdown state ──────────────────────────────────────────────
+  const [serverShuttingDown, setServerShuttingDown] = useState(false);
+
+  // ── Section collapse state ─────────────────────────────────────────────
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   // ── i18n ───────────────────────────────────────────────────────────────
   const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
 
@@ -144,7 +154,7 @@ export function App() {
   ));
 
   // ── Error toast system ─────────────────────────────────────────────────
-  const { showError } = useErrorToast();
+  const { showError, showSuccess, showInfo } = useErrorToast();
 
   // ── Socket ─────────────────────────────────────────────────────────────
   const {
@@ -277,18 +287,17 @@ export function App() {
   }, [snapshot.transport]);
 
   // ── Wizard hook ────────────────────────────────────────────────────────
-  const wizard = useWizard(snapshot, t, setSnapshot, showError);
-  const { manualStatus, setManualStatus } = wizard;
+  const wizard = useWizard(snapshot, t, setSnapshot, showError, showSuccess, showInfo);
 
   // ── Sessions hook ──────────────────────────────────────────────────────
-  const sessions = useSessions(snapshot, t, setSnapshot, setManualStatus, showError);
+  const sessions = useSessions(snapshot, t, setSnapshot, showSuccess, showInfo, showError);
   const shuttingDown = sessions.sessionActionInFlight === 'shutdown';
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
 
-  // ── README hook (project documentation for the Information section) ────
-  const readme = useReadme();
+  // ── README hook (project documentation for the About section) ─────────
+  const readme = useReadme(activeLocale as Locale);
 
   // ── Parsed logs ────────────────────────────────────────────────────────
   const parsedLogs = useMemo(
@@ -343,19 +352,17 @@ export function App() {
     [snapshot.statusMessage, activeLocale, t]
   );
 
-  const progressRatio = useMemo(() => {
+  const currentStepIndex = useMemo(() => {
     if (snapshot.transport === 'usb') {
-      return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 100 : 50;
+      return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 4 : 2;
     }
-    if (snapshot.transport !== 'wifi') return 0;
-    if (!snapshot.pairingMethod) return 30;
-    if (snapshot.phase === 'waiting-connect-endpoint') return 75;
-    if (snapshot.phase === 'completed' || snapshot.phase === 'finished') return 100;
-    if (snapshot.phase === 'pairing' || snapshot.phase === 'discovering-connect-endpoint') return 60;
-    return 45;
+    if (snapshot.transport !== 'wifi') return 1;
+    if (!snapshot.pairingMethod) return 2;
+    if (snapshot.phase === 'waiting-connect-endpoint') return 3;
+    if (snapshot.phase === 'completed' || snapshot.phase === 'finished') return 4;
+    if (snapshot.phase === 'pairing' || snapshot.phase === 'discovering-connect-endpoint') return 3;
+    return 2;
   }, [snapshot.transport, snapshot.pairingMethod, snapshot.phase]);
-
-  const currentStepIndex = Math.max(1, Math.round((progressRatio / 100) * 4));
 
   const adbVersionShort = useMemo(() => {
     const full = adbRuntime?.version || '';
@@ -522,22 +529,20 @@ export function App() {
             adbDownloading={adbDownloading}
             onDownloadAdb={sessions.onDownloadAdb}
             shuttingDown={shuttingDown}
-            onShutdownServer={sessions.onShutdownServer}
+            onShutdownServer={async () => {
+              setServerShuttingDown(true);
+              await sessions.onShutdownServer();
+            }}
             appLogo={appLogo}
           />
 
           <Row gutter={[0, 0]}>
             <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
-              <InfoSection
+              <AboutSection
                 t={t}
-                manualStatus={manualStatus}
-                setupCompletedBannerVisible={wizard.setupCompletedBannerVisible}
-                isFinished={isFinished}
-                wizardLocked={wizardLocked}
-                hasTrackedSessions={hasTrackedSessions}
-                phase={snapshot.phase}
-                localizedStatusMessage={localizedStatusMessage}
                 readme={readme}
+                collapsed={!!collapsedSections.about}
+                onToggleCollapse={() => toggleSection('about')}
               />
 
               <SessionsList
@@ -552,13 +557,14 @@ export function App() {
                 quickConnectPort={sessions.quickConnectPort}
                 setQuickConnectPort={sessions.setQuickConnectPort}
                 onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
+                collapsed={!!collapsedSections.sessions}
+                onToggleCollapse={() => toggleSection('sessions')}
               />
 
               <Wizard
                 t={t}
                 snapshot={snapshot}
                 currentStepIndex={currentStepIndex}
-                progressRatio={progressRatio}
                 qrImage={qrImage}
                 serviceName={serviceName}
                 pairingIp={wizard.pairingIp}
@@ -587,11 +593,15 @@ export function App() {
                 connectLookupInfoFadingOut={connectLookupInfoFadingOut}
                 usbRetryBadgeText={usbRetryBadgeText}
                 usbAttemptNumber={usbAttemptNumber}
+                collapsed={!!collapsedSections.wizard}
+                onToggleCollapse={() => toggleSection('wizard')}
               />
 
               <AgentsList
                 t={t}
                 aiAgents={snapshot.aiAgents}
+                collapsed={!!collapsedSections.agents}
+                onToggleCollapse={() => toggleSection('agents')}
               />
 
               <ToolProgress
@@ -605,6 +615,8 @@ export function App() {
                 toolProgressSimpleBarRef={toolProgressSimpleBarRef}
                 onToolProgressScroll={onToolProgressScroll}
                 scrollToolProgressToBottom={scrollToolProgressToBottom}
+                collapsed={!!collapsedSections.toolProgress}
+                onToggleCollapse={() => toggleSection('toolProgress')}
               />
 
               <ToolsList
@@ -613,6 +625,8 @@ export function App() {
                 expandedToolKeys={tools.expandedToolKeys}
                 setExpandedToolKeys={tools.setExpandedToolKeys}
                 toolMdCache={tools.toolMdCache}
+                collapsed={!!collapsedSections.tools}
+                onToggleCollapse={() => toggleSection('tools')}
               />
             </Col>
 
@@ -642,11 +656,26 @@ export function App() {
                 isFinished={isFinished}
                 wizardLocked={wizardLocked}
                 hasTrackedSessions={hasTrackedSessions}
+                collapsed={!!collapsedSections.diagnostics}
+                onToggleCollapse={() => toggleSection('diagnostics')}
               />
             </Col>
           </Row>
         </Card>
       </div>
+      {serverShuttingDown && (
+        <div className="server-shutdown-overlay">
+          <div className="server-shutdown-card">
+            <PoweroffOutlined className="server-shutdown-icon" />
+            <Typography.Title level={3} className="server-shutdown-title">
+              {t('serverStopped')}
+            </Typography.Title>
+            <Typography.Text type="secondary" className="server-shutdown-message">
+              {t('serverStoppedMessage')}
+            </Typography.Text>
+          </div>
+        </div>
+      )}
     </ConfigProvider>
   );
 }

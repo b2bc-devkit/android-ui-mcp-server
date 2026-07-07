@@ -16,7 +16,9 @@ import { getSessionDedupKey } from '../utils/sessionHelpers.js';
  * @param snapshot - The current diagnostic snapshot from the server.
  * @param t - Translation function used for status messages.
  * @param setSnapshot - State setter for the snapshot.
- * @param setManualStatus - State setter for the manual status banner.
+ * @param showSuccess - Displays a success toast.
+ * @param showInfo - Displays an info toast.
+ * @param showError - Displays an error toast with a Details button.
  * @returns An object with quick-reconnect state, the in-flight action key,
  *   and the five session/server control handlers.
  */
@@ -24,7 +26,8 @@ export function useSessions(
   snapshot: Snapshot,
   t: (key: string) => string,
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
-  setManualStatus: React.Dispatch<React.SetStateAction<string>>,
+  showSuccess: (title: string) => void,
+  showInfo: (title: string) => void,
   showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void
 ): {
   quickConnectIp: string;
@@ -91,7 +94,7 @@ export function useSessions(
   const onStopServer = async () => {
     try {
       await postJson('/control/stop', {});
-      setManualStatus(t('stopServerRequested'));
+      showInfo(t('stopServerRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     }
@@ -104,7 +107,7 @@ export function useSessions(
   const onRestartServer = async () => {
     try {
       await postJson('/control/restart', {});
-      setManualStatus(t('restartServerRequested'));
+      showInfo(t('restartServerRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     }
@@ -119,7 +122,7 @@ export function useSessions(
     try {
       setSessionActionInFlight('download-adb');
       const result = await postJson<{ success?: boolean; error?: string; adbPath?: string }>('/control/download-adb', {});
-      setManualStatus(t('adbDownloaded'));
+      showSuccess(t('adbDownloaded'));
       void result;
     } catch (error) {
       showError(String(error), error, { t });
@@ -136,7 +139,7 @@ export function useSessions(
   const onShutdownServer = async () => {
     try {
       setSessionActionInFlight('shutdown');
-      setManualStatus(t('shutdownRequested'));
+      showInfo(t('shutdownRequested'));
       // Use fetch directly — the server will exit and won't send a proper
       // JSON response, so we tolerate any network error.
       try {
@@ -177,7 +180,7 @@ export function useSessions(
           return true;
         })
       }));
-      setManualStatus(t('disconnectSessionRequested'));
+      showInfo(t('disconnectSessionRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     } finally {
@@ -205,7 +208,7 @@ export function useSessions(
             : session
         ))
       }));
-      setManualStatus(t('reconnectSessionRequested'));
+      showInfo(t('reconnectSessionRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     } finally {
@@ -229,7 +232,7 @@ export function useSessions(
         ...prev,
         activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
       }));
-      setManualStatus(t('killSessionRequested'));
+      showInfo(t('killSessionRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     } finally {
@@ -249,7 +252,7 @@ export function useSessions(
         connectIp: quickConnectIp,
         connectPort: quickConnectPort
       });
-      setManualStatus(t('quickReconnectRequested'));
+      showInfo(t('quickReconnectRequested'));
     } catch (error) {
       showError(String(error), error, { t });
     } finally {

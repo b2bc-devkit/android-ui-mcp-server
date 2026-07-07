@@ -9,7 +9,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as http from 'http';
-import { promises as fs, readFileSync, writeFileSync } from 'node:fs';
+import { promises as fs, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
@@ -23,7 +23,7 @@ import {
   ErrorCode,
   McpError
 } from '@modelcontextprotocol/sdk/types.js';
-import { getAdbClient, type AdbClient } from './adb/adbClient.js';
+import { getAdbClient, type AdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
 import { downloadAndInstallAdb, type DownloadProgressCallback } from './adb/adbDownloader.js';
 import {
   getToolDefinitions,
@@ -72,6 +72,8 @@ interface SetupActiveSession {
   device?: string;
   /** Path to the ADB executable used for this session. */
   adbPath?: string;
+  /** Whether the device is an Android emulator (detected via serial/metadata/getprop). */
+  isEmulator?: boolean;
 }
 
 /** Record of a single tool invocation, stored in the realtime tool's history. */
@@ -388,11 +390,19 @@ interface StartupWifiConfig {
   alreadyPaired?: boolean;
 }
 
-/** Runtime info about the ADB installation (installed flag, version, message). */
+/** Runtime info about the ADB installation (installed flag, version, message, path, pid, host, port). */
 interface AdbRuntimeInfo {
   installed: boolean;
   version?: string;
   message?: string;
+  /** Resolved filesystem path to the `adb` binary (or bare name if PATH-only). */
+  path?: string;
+  /** OS process ID of the running ADB server, or `null` when not determined. */
+  pid?: number | null;
+  /** ADB server host (from `ADB_SERVER_HOST`, default `127.0.0.1`). */
+  host?: string;
+  /** ADB server port (from `ADB_SERVER_PORT`, default `5037`). */
+  port?: number;
 }
 
 /**
@@ -401,25 +411,42 @@ interface AdbRuntimeInfo {
  * @returns Runtime info about the ADB installation.
  */
 async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> {
+  const host = adbClient.getServerHost();
+  const port = adbClient.getServerPort();
+  const exePath = await adbClient.getAdbExecutablePath();
+
   const installed = await adbClient.verifyAdb();
   if (!installed) {
     return {
       installed: false,
-      message: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)'
+      message: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)',
+      path: exePath,
+      host,
+      port
     };
   }
 
   const versionResult = await adbClient.getAdbVersion();
+  const pid = await adbClient.getServerPid();
+
   if (!versionResult.success) {
     return {
       installed: true,
-      message: versionResult.error || 'ADB detected'
+      message: versionResult.error || 'ADB detected',
+      path: exePath,
+      pid,
+      host,
+      port
     };
   }
 
   return {
     installed: true,
-    version: versionResult.output || 'ADB detected'
+    version: versionResult.output || 'ADB detected',
+    path: exePath,
+    pid,
+    host,
+    port
   };
 }
 
@@ -1076,11 +1103,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       serial?: string;
       endpoint?: string;
       fallbackLabel?: string;
+      isEmulator?: boolean;
     }): string => {
       const model = params.model?.trim();
       const serial = params.serial?.trim();
       const endpoint = params.endpoint?.trim();
       const fallbackLabel = params.fallbackLabel?.trim();
+      const isEmulator = params.isEmulator === true;
 
       if (params.transport === 'wifi') {
         if (model) return model;
@@ -1090,9 +1119,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return 'WiFi';
       }
 
+      // USB transport — emulators are reported as USB by adb
       if (model && serial) return `${model} (${serial})`;
       if (model) return model;
       if (serial) return serial;
+      if (isEmulator) return fallbackLabel || 'Emulator';
       return fallbackLabel || 'USB';
     };
 
@@ -1203,9 +1234,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       devices: Array<{ serial: string; model?: string; product?: string; device?: string }>,
       source: SetupActiveSession['source'] = 'detected'
     ): SetupActiveSession[] => {
-      const adbPath = adbClient.getAdbExecutablePath();
+      const adbPath = adbClient.getAdbExecutableSync();
       return devices.map((device) => {
         const wifi = isLikelyWifiSerial(device.serial);
+        const emulator = isEmulatorByMetadata(device);
         return {
           id: `${wifi ? 'wifi' : 'usb'}:${device.serial}`,
           transport: wifi ? 'wifi' : 'usb',
@@ -1216,7 +1248,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             model: device.model,
             serial: device.serial,
             endpoint: wifi ? device.serial : undefined,
-            fallbackLabel: device.serial
+            fallbackLabel: device.serial,
+            isEmulator: emulator
           }),
           serial: device.serial,
           endpoint: wifi ? device.serial : undefined,
@@ -1225,7 +1258,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           model: device.model,
           product: device.product,
           device: device.device,
-          adbPath
+          adbPath,
+          isEmulator: emulator
         } satisfies SetupActiveSession;
       });
     };
@@ -1379,6 +1413,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             : undefined;
 
           const online = Boolean(matchedSerial);
+          const emulatorFlag = matchedDevice
+            ? isEmulatorByMetadata(matchedDevice)
+            : session.isEmulator;
           return {
             ...session,
             label: buildSessionLabel({
@@ -1386,10 +1423,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               model: matchedDevice?.model,
               serial: matchedSerial ?? session.serial,
               endpoint: session.endpoint,
-              fallbackLabel: session.label
+              fallbackLabel: session.label,
+              isEmulator: emulatorFlag
             }),
             serial: matchedSerial ?? session.serial,
             online,
+            isEmulator: emulatorFlag,
             state: session.transport === 'wifi'
               ? (online ? 'connected' : 'pending')
               : session.state
@@ -3657,11 +3696,24 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
-      // Serve the project README.md so the admin UI "Information" section
-      // can render valuable app documentation instead of being empty.
-      // GET /readme
+      // Serve the project README.md (or a localized variant) so the admin UI
+      // "About" section can render valuable app documentation.
+      // GET /readme          → English README (default)
+      // GET /readme?lang=pl  → Polish README (README.pl.md), falls back to English
       if (req.method === 'GET' && pathname === '/readme') {
-        const readmePath = path.join(PROJECT_ROOT, 'README.md');
+        const readmeSearchParams = new URL(req.url || '/', `http://localhost`).searchParams;
+        const langParam = readmeSearchParams.get('lang');
+        const supportedLocales = ['en', 'pl', 'de', 'fr', 'es', 'pt', 'ru', 'zh', 'ja', 'ko', 'ar', 'hi'];
+        const lang = langParam && supportedLocales.includes(langParam) ? langParam : 'en';
+
+        // Try localized README first (e.g. README.pl.md), fall back to README.md
+        const localizedPath = lang !== 'en'
+          ? path.join(PROJECT_ROOT, `README.${lang}.md`)
+          : null;
+        const readmePath = localizedPath
+          ? (existsSync(localizedPath) ? localizedPath : path.join(PROJECT_ROOT, 'README.md'))
+          : path.join(PROJECT_ROOT, 'README.md');
+
         try {
           const content = await fs.readFile(readmePath, 'utf-8');
           res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -3825,6 +3877,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         adbClient.setDevice(connected.serial);
         updateSetupStatus('completed', 'info', `Połączenie USB gotowe: ${connected.serial}${connected.model ? ` (${connected.model})` : ''}.`);
+        const usbEmulator = isEmulatorByMetadata(connected);
         setAndTrackActiveSessions([
           {
             id: `usb:${connected.serial}`,
@@ -3833,7 +3886,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             source: 'wizard',
             label: connected.model ? `${connected.model} (${connected.serial})` : connected.serial,
             serial: connected.serial,
-            online: true
+            online: true,
+            isEmulator: usbEmulator
           }
         ]);
         keepWebUiActive = true;
@@ -4240,6 +4294,7 @@ async function verifyAdbSetup(): Promise<void> {
   if (device) {
     console.error(`[INFO] Device connected: ${device.serial} (${device.model || 'unknown model'})`);
     adb.setDevice(device.serial);
+    const startupEmulator = isEmulatorByMetadata(device);
     startupSessionReporter?.([
       {
         id: `usb:${device.serial}`,
@@ -4247,7 +4302,8 @@ async function verifyAdbSetup(): Promise<void> {
         state: 'connected',
         source: 'detected',
         label: device.model ? `${device.model} (${device.serial})` : device.serial,
-        serial: device.serial
+        serial: device.serial,
+        isEmulator: startupEmulator
       }
     ]);
   } else {

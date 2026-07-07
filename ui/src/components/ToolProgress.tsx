@@ -1,8 +1,9 @@
 import type React from 'react';
-import { Card, Divider, Progress, Space, Switch, Tag, Typography } from 'antd';
+import { Divider, Progress, Space, Switch, Tag, Typography } from 'antd';
 import { SyncOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ToolProgressEntry } from '../types.js';
 import { formatJson } from '../utils/formatHelpers.js';
 
@@ -28,6 +29,10 @@ export interface ToolProgressProps {
   onToolProgressScroll: (event: Event) => void;
   /** Callback that scrolls the tool progress list to the bottom. */
   scrollToolProgressToBottom: () => void;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /** Retention window (ms) for completed tool progress entries in the UI. */
@@ -75,7 +80,9 @@ export function ToolProgress({
   setAutoScrollEnabled,
   toolProgressSimpleBarRef,
   onToolProgressScroll,
-  scrollToolProgressToBottom
+  scrollToolProgressToBottom,
+  collapsed,
+  onToggleCollapse
 }: ToolProgressProps): React.ReactElement | null {
   if (!toolProgress || toolProgress.length === 0) {
     return null;
@@ -92,7 +99,12 @@ export function ToolProgress({
   };
 
   return (
-    <Card className="section-card stacked-section tool-calls-history-card" title={t('toolCallsHistory')}>
+    <CollapsibleSection
+      className="stacked-section tool-calls-history-card"
+      title={t('toolCallsHistory')}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'flex-end' }} wrap>
           <Space size={8}>
@@ -228,6 +240,6 @@ export function ToolProgress({
           </Space>
         </SimpleBar>
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

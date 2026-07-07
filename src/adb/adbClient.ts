@@ -22,6 +22,53 @@ export interface AdbDevice {
   device?: string;
 }
 
+// ─── Emulator detection ─────────────────────────────────────────────────────
+
+/**
+ * Heuristic patterns that reliably identify Android emulators from device
+ * metadata available via `adb devices -l` (no shell round-trip needed).
+ *
+ * - Serial: `emulator-NNNN` (e.g. `emulator-5554`) — the canonical ADB
+ *   convention for emulator consoles.
+ * - Product: `sdk_*`, `google_sdk_*`, `sdk_phone*`, `sdk_gphone*`, `aosp_*`
+ *   — standard AVD product codes.
+ * - Model: `sdk_*`, `google_sdk_*`, `Pixel *` combined with `sdk` product,
+ *   `Android SDK built for x86*`.
+ * - Device: `generic*`, `ranchu` — the QEMU/ranchu virtual platform IDs.
+ */
+const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
+const EMULATOR_PRODUCT_RE = /^(sdk_|google_sdk_|sdk_phone|sdk_gphone|aosp_|emulator)/i;
+const EMULATOR_MODEL_RE = /^(sdk_|google_sdk_|android sdk built for|emulator)/i;
+const EMULATOR_DEVICE_RE = /^(generic|ranchu)/i;
+
+/**
+ * Fast, zero-round-trip emulator check based purely on device metadata
+ * (serial, product, model, device) returned by `adb devices -l`.
+ *
+ * Detection layers (checked in order, short-circuits on first match):
+ * 1. **Serial**: `emulator-NNNN` (e.g. `emulator-5554`) — the canonical
+ *    ADB convention for emulator consoles. This alone is 100% reliable.
+ * 2. **Product**: `sdk_*`, `google_sdk_*`, `sdk_phone*`, `sdk_gphone*`,
+ *    `aosp_*` — standard AVD product codes.
+ * 3. **Model**: `sdk_*`, `google_sdk_*`, `Android SDK built for x86*`.
+ * 4. **Device**: `generic*`, `ranchu` — QEMU/ranchu virtual platform IDs.
+ *
+ * @param device - The device to check.
+ * @returns `true` if the device metadata strongly suggests an emulator.
+ */
+export function isEmulatorByMetadata(device: {
+  serial: string;
+  product?: string;
+  model?: string;
+  device?: string;
+}): boolean {
+  if (EMULATOR_SERIAL_RE.test(device.serial)) return true;
+  if (device.product && EMULATOR_PRODUCT_RE.test(device.product)) return true;
+  if (device.model && EMULATOR_MODEL_RE.test(device.model)) return true;
+  if (device.device && EMULATOR_DEVICE_RE.test(device.device)) return true;
+  return false;
+}
+
 /** Standard result envelope returned by most AdbClient methods. */
 export interface AdbResult {
   success: boolean;
@@ -270,9 +317,79 @@ export class AdbClient {
     return isLocalHost && port === 5037;
   }
 
-  /** Returns the resolved ADB executable path used by this client. */
-  getAdbExecutablePath(): string {
+  /**
+   * Synchronous version of {@link getAdbExecutablePath} — returns the
+   * configured executable path without resolving bare names via
+   * `where`/`which`. Use this when you need a synchronous value (e.g. in
+   * session metadata); use {@link getAdbExecutablePath} for the full
+   * resolved path in UI display.
+   */
+  getAdbExecutableSync(): string {
     return this.getAdbExecutable();
+  }
+
+  /** Returns the ADB server host (from `ADB_SERVER_HOST` env var, default `127.0.0.1`). */
+  getServerHost(): string {
+    return getServerHost();
+  }
+
+  /** Returns the ADB server port (from `ADB_SERVER_PORT` env var, default `5037`). */
+  getServerPort(): number {
+    return getServerPort();
+  }
+
+  /**
+   * Best-effort lookup of the OS process ID (PID) listening on the ADB
+   * server port. Returns `null` when the PID cannot be determined.
+   *
+   * On Windows uses `netstat -ano`; on Unix uses `lsof -i` (falling back
+   * to `ss -tlnp`). Both are non-fatal — any error returns `null`.
+   */
+  async getServerPid(): Promise<number | null> {
+    const port = getServerPort();
+    try {
+      if (process.platform === 'win32') {
+        // Strategy 1: netstat -ano to find the PID listening on our port
+        const result = await execa('netstat', ['-ano', '-p', 'tcp'], { reject: false });
+        const lines = String(result.stdout || '').split('\n');
+        for (const line of lines) {
+          // Match lines like "  TCP    127.0.0.1:5037    0.0.0.0:0    LISTENING    12345"
+          const match = line.match(/LISTENING\s+(\d+)\s*$/);
+          if (match && line.includes(`:${port}`)) {
+            return Number(match[1]);
+          }
+        }
+
+        // Strategy 2: fallback — find the adb.exe process via tasklist
+        // (less precise, but works when netstat output format is unexpected)
+        const taskResult = await execa('tasklist', ['/FI', 'IMAGENAME eq adb.exe', '/FO', 'CSV', '/NH'], { reject: false });
+        const taskLines = String(taskResult.stdout || '').split('\n').filter(Boolean);
+        if (taskLines.length > 0) {
+          // CSV format: "adb.exe","12345","Console","1","12,345 K"
+          const csvMatch = taskLines[0].match(/"adb\.exe","(\d+)"/i);
+          if (csvMatch) return Number(csvMatch[1]);
+        }
+        return null;
+      }
+
+      // Unix: try lsof first, then ss
+      try {
+        const lsofResult = await execa('lsof', ['-i', `tcp:${port}`, '-t', '-sTCP:LISTEN'], { reject: false });
+        const pid = String(lsofResult.stdout || '').trim().split('\n')[0];
+        if (pid && /^\d+$/.test(pid)) return Number(pid);
+      } catch { /* lsof not available */ }
+
+      const ssResult = await execa('ss', ['-tlnp'], { reject: false });
+      const ssLines = String(ssResult.stdout || '').split('\n');
+      for (const line of ssLines) {
+        const portMatch = line.match(`:${port}\\b`);
+        const pidMatch = line.match(/pid=(\d+)/);
+        if (portMatch && pidMatch) return Number(pidMatch[1]);
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private getAdbExecutable(): string {
@@ -299,8 +416,37 @@ export class AdbClient {
       }
     }
 
-    // 4. Fallback to PATH lookup
+    // 4. Fallback to PATH — return bare name (resolved to full path lazily
+    //    by getAdbExecutablePath() to avoid blocking sync calls)
     return binaryName;
+  }
+
+  /**
+   * Resolves the full filesystem path to the `adb` binary. Unlike
+   * {@link getAdbExecutable} (which may return a bare name like `"adb"` when
+   * only found on PATH), this method performs a `where`/`which` lookup to
+   * return the absolute path. Falls back to the bare name if the lookup
+   * fails.
+   */
+  async getAdbExecutablePath(): Promise<string> {
+    const exe = this.getAdbExecutable();
+    // Already an absolute/relative path (env var, SDK, or downloaded)
+    if (exe !== 'adb' && exe !== 'adb.exe') {
+      return exe;
+    }
+    // Bare name — resolve via where/which
+    try {
+      if (process.platform === 'win32') {
+        const result = await execa('where', [exe], { reject: false });
+        const first = String(result.stdout || '').split('\n').map(l => l.trim()).filter(Boolean)[0];
+        if (first) return first;
+      } else {
+        const result = await execa('which', [exe], { reject: false });
+        const first = String(result.stdout || '').trim().split('\n')[0];
+        if (first) return first;
+      }
+    } catch { /* where/which not available */ }
+    return exe;
   }
 
   /**

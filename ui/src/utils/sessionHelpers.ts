@@ -18,7 +18,8 @@ import { ActiveSession, EMPTY_SNAPSHOT, Snapshot } from '../types.js';
  */
 export const getSessionDedupKey = (session: ActiveSession): string => {
   if (session.transport === 'usb') {
-    return `usb:${session.serial || session.label}`;
+    const prefix = session.isEmulator ? 'emulator' : 'usb';
+    return `${prefix}:${session.serial || session.label}`;
   }
   const endpointLike = [session.endpoint, session.serial].find((value): value is string => (
     typeof value === 'string' && value.trim().length > 0 && value.includes(':')

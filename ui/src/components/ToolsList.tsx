@@ -1,8 +1,9 @@
 import type React from 'react';
 import { useMemo } from 'react';
-import { Card, Collapse, Skeleton, Space, Tag, Typography } from 'antd';
+import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
 import { CaretRightOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
+import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 import type { ActiveTool } from '../types.js';
 
@@ -19,6 +20,10 @@ export interface ToolsListProps {
   setExpandedToolKeys: React.Dispatch<React.SetStateAction<string[]>>;
   /** Cache of Markdown documentation keyed by tool name (`null` = loading/none). */
   toolMdCache: Record<string, string | null>;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -40,7 +45,9 @@ export function ToolsList({
   activeTools,
   expandedToolKeys,
   setExpandedToolKeys,
-  toolMdCache
+  toolMdCache,
+  collapsed,
+  onToggleCollapse
 }: ToolsListProps): React.ReactElement {
   const toolCollapseItems = useMemo(() => (
     activeTools.map((tool) => {
@@ -209,7 +216,12 @@ export function ToolsList({
   ), [activeTools, toolMdCache, t]);
 
   return (
-    <Card className="section-card stacked-section" title={t('tools')}>
+    <CollapsibleSection
+      className="stacked-section"
+      title={t('tools')}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeTools.length === 0
           ? <Typography.Text type="secondary">{t('noTools')}</Typography.Text>
@@ -229,6 +241,6 @@ export function ToolsList({
             />
           )}
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

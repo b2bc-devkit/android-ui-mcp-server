@@ -6,8 +6,9 @@
  * tools per agent.
  */
 import type React from 'react';
-import { Alert, Card, Space, Tag, Typography } from 'antd';
+import { Alert, Space, Tag, Typography } from 'antd';
 
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { AiAgent } from '../types.js';
 
 /**
@@ -18,6 +19,10 @@ export interface AgentsListProps {
   t: (key: string) => string;
   /** List of AI agents currently connected to the MCP server. */
   aiAgents: AiAgent[];
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -26,9 +31,14 @@ export interface AgentsListProps {
  * @param props - The {@link AgentsListProps} for the component.
  * @returns The agents list JSX element.
  */
-export function AgentsList({ t, aiAgents }: AgentsListProps): React.ReactElement {
+export function AgentsList({ t, aiAgents, collapsed, onToggleCollapse }: AgentsListProps): React.ReactElement {
   return (
-    <Card className="section-card stacked-section" title={t('aiAgents')}>
+    <CollapsibleSection
+      className="stacked-section"
+      title={t('aiAgents')}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {aiAgents.length === 0 && (
           <Typography.Text type="secondary">{t('noAgents')}</Typography.Text>
@@ -56,6 +66,6 @@ export function AgentsList({ t, aiAgents }: AgentsListProps): React.ReactElement
           />
         ))}
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

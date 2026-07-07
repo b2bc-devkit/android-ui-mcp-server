@@ -12,6 +12,5 @@
   ],
   "project": ["src/**/*", "ui/src/**/*", "scripts/**/*", "tests/**/*", "electron/**/*"],
   "typescript": true,
-  "exclude": ["unlisted", "binaries"],
-  "ignoreDependencies": ["electron-builder"]
+  "exclude": ["unlisted", "binaries"]
 }

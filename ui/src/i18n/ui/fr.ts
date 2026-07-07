@@ -150,6 +150,7 @@ export const fr = {
   shutdownRequested: 'Arrêt du serveur demandé. L\'application va se fermer.',
   serverStopped: 'Serveur arrêté',
   serverStoppedMessage: 'Le serveur MCP a été arrêté. Vous pouvez fermer cette fenêtre.',
+  autoCloseWindow: 'Fermer automatiquement cette fenêtre',
   downloadAdb: 'Télécharger ADB',
   adbDownloaded: 'ADB téléchargé et installé avec succès.',
   toolCallsHistory: 'Historique des appels d\'outils',

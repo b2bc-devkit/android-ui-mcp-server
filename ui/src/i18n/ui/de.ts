@@ -150,6 +150,7 @@ export const de = {
   shutdownRequested: 'Server-Herunterfahren angefordert. Die Anwendung wird geschlossen.',
   serverStopped: 'Server gestoppt',
   serverStoppedMessage: 'Der MCP-Server wurde heruntergefahren. Sie können dieses Fenster schließen.',
+  autoCloseWindow: 'Dieses Fenster automatisch schließen',
   downloadAdb: 'ADB herunterladen',
   adbDownloaded: 'ADB erfolgreich heruntergeladen und installiert.',
   toolCallsHistory: 'Verlauf der Werkzeugaufrufe',

@@ -150,6 +150,7 @@ export const ja = {
   shutdownRequested: 'サーバーのシャットダウンが要求されました。アプリケーションは終了します。',
   serverStopped: 'サーバーは停止しました',
   serverStoppedMessage: 'MCPサーバーはシャットダウンされました。このウィンドウを閉じることができます。',
+  autoCloseWindow: 'このウィンドウを自動的に閉じる',
   downloadAdb: 'ADBをダウンロード',
   adbDownloaded: 'ADBが正常にダウンロードおよびインストールされました。',
   toolCallsHistory: 'ツール呼び出し履歴',

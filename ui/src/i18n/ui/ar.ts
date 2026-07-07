@@ -150,6 +150,7 @@ export const ar = {
   shutdownRequested: 'تم طلب إيقاف الخادم. سيتم إغلاق التطبيق.',
   serverStopped: 'تم إيقاف الخادم',
   serverStoppedMessage: 'تم إيقاف خادم MCP. يمكنك إغلاق هذه النافذة.',
+  autoCloseWindow: 'إغلاق هذه النافذة تلقائيًا',
   downloadAdb: 'تحميل ADB',
   adbDownloaded: 'تم تحميل وتثبيت ADB بنجاح.',
   toolCallsHistory: 'سجل استدعاءات الأدوات',

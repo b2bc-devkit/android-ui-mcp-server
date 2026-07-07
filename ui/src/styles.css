@@ -1127,3 +1127,8 @@ body,
   font-size: 14px;
   color: var(--text-main);
 }
+
+.server-shutdown-checkbox {
+  margin-top: 16px;
+  color: var(--text-main);
+}

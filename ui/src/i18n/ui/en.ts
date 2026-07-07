@@ -86,6 +86,7 @@ export const en = {
   shutdownRequested: 'Server shutdown requested. The application will close.',
   serverStopped: 'Server stopped',
   serverStoppedMessage: 'The MCP server has been shut down. You can close this window.',
+  autoCloseWindow: 'Automatically close this window',
   downloadAdb: 'Download ADB',
   adbDownloaded: 'ADB downloaded and installed successfully.',
   stopServerRequested: 'ADB server stop request sent.',

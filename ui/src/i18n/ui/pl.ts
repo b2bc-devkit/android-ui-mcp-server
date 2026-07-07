@@ -86,6 +86,7 @@ export const pl = {
   shutdownRequested: 'Zażądano wyłączenia serwera. Aplikacja zostanie zamknięta.',
   serverStopped: 'Serwer zatrzymany',
   serverStoppedMessage: 'Serwer MCP został wyłączony. Możesz zamknąć to okno.',
+  autoCloseWindow: 'Automatycznie zamknij to okno',
   downloadAdb: 'Pobierz ADB',
   adbDownloaded: 'ADB pobrane i zainstalowane pomyślnie.',
   sessionSourceWizard: 'Kreator',

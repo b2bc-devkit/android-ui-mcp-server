@@ -150,6 +150,7 @@ export const pt = {
   shutdownRequested: 'Encerramento do servidor solicitado. O aplicativo será fechado.',
   serverStopped: 'Servidor parado',
   serverStoppedMessage: 'O servidor MCP foi encerrado. Você pode fechar esta janela.',
+  autoCloseWindow: 'Fechar esta janela automaticamente',
   downloadAdb: 'Baixar ADB',
   adbDownloaded: 'ADB baixado e instalado com sucesso.',
   toolCallsHistory: 'Histórico de chamadas de ferramentas',

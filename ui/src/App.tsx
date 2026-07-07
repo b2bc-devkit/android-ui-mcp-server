@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Row, Col, Card, Typography } from 'antd';
+import { ConfigProvider, Row, Col, Card, Typography, Checkbox } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { PoweroffOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
@@ -124,6 +124,19 @@ export function App() {
 
   // ── Server shutdown state ──────────────────────────────────────────────
   const [serverShuttingDown, setServerShuttingDown] = useState(false);
+  const [autoCloseOnShutdown, setAutoCloseOnShutdown] = useState(true);
+
+  // Auto-close the window when the server shuts down (if the user opted in).
+  // In Electron, `window.close()` closes the BrowserWindow. In a browser,
+  // `window.close()` works for tabs/windows opened via script; otherwise it's
+  // a no-op (the browser will show its default "you can close this tab" UI).
+  useEffect(() => {
+    if (!serverShuttingDown || !autoCloseOnShutdown) return;
+    const timer = setTimeout(() => {
+      try { window.close(); } catch { /* no-op */ }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [serverShuttingDown, autoCloseOnShutdown]);
 
   // ── Section collapse state ─────────────────────────────────────────────
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
@@ -673,6 +686,13 @@ export function App() {
             <Typography.Text type="secondary" className="server-shutdown-message">
               {t('serverStoppedMessage')}
             </Typography.Text>
+            <Checkbox
+              checked={autoCloseOnShutdown}
+              onChange={(e) => setAutoCloseOnShutdown(e.target.checked)}
+              className="server-shutdown-checkbox"
+            >
+              {t('autoCloseWindow')}
+            </Checkbox>
           </div>
         </div>
       )}

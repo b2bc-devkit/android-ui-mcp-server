@@ -97,6 +97,8 @@ export const en = {
   reconnectSessionRequested: 'Session reconnect requested.',
   killSessionRequested: 'Session killed forcefully.',
   killSession: 'Kill',
+  killAndNoReconnect: 'Kill (no reconnect)',
+  killAndNoReconnectRequested: 'Session killed and marked as no-reconnect.',
   sessionDetails: 'Session details',
   sessionDetailId: 'Session ID',
   sessionDetailTransport: 'Transport',

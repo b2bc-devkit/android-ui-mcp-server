@@ -11,11 +11,14 @@ import {
   BgColorsOutlined,
   DownloadOutlined,
   GlobalOutlined,
+  InfoCircleOutlined,
   LoadingOutlined,
   MoonOutlined,
   PoweroffOutlined,
   PushpinFilled,
   PushpinOutlined,
+  ReloadOutlined,
+  StopOutlined,
   SunOutlined
 } from '@ant-design/icons';
 
@@ -117,6 +120,7 @@ export function Header({
         <Col span={24}>
           <div className="header-controls-row">
           <Space wrap size={20}>
+            <div className="adb-group">
             <Space size={10} className="top-control top-control-adb">
               <Popover
                 trigger="hover"
@@ -145,6 +149,7 @@ export function Header({
                   title={adbWidgetTitle}
                 >
                   {adbWidgetText}
+                  <InfoCircleOutlined className="adb-info-icon" />
                 </span>
               </Popover>
               {adbRuntime?.installed === false && (
@@ -165,11 +170,13 @@ export function Header({
                 <>
                   <Divider type="vertical" className="header-separator" />
                   <Space className="header-server-controls" size={8}>
-                    <Button className="adb-server-btn adb-stop-btn" danger onClick={onStopServer}>{t('stopServer')}</Button>
-                    <Button className="adb-server-btn adb-restart-btn" type="primary" onClick={onRestartServer}>{t('restartServer')}</Button>
+                    <Button className="adb-server-btn adb-stop-btn" danger icon={<StopOutlined />} onClick={onStopServer}>{t('stopServer')}</Button>
+                    <Button className="adb-server-btn adb-restart-btn" type="primary" icon={<ReloadOutlined />} onClick={onRestartServer}>{t('restartServer')}</Button>
                   </Space>
                 </>
               )}
+            </Space>
+            </div>
               <Divider type="vertical" className="header-separator" />
               <Button
                 className="mcp-shutdown-btn"
@@ -181,7 +188,6 @@ export function Header({
               >
                 {t('stopMcpServer')}
               </Button>
-            </Space>
 
             <Divider type="vertical" className="header-separator" />
 

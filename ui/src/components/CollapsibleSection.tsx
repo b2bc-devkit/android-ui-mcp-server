@@ -12,7 +12,7 @@
  */
 import type React from 'react';
 import { Button, Card } from 'antd';
-import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
 
 /**
  * Props for the {@link CollapsibleSection} component.
@@ -59,9 +59,9 @@ export function CollapsibleSection({
           {extra}
           <Button
             className="section-collapse-btn"
-            type="text"
+            type="default"
             size="small"
-            icon={collapsed ? <DownOutlined /> : <UpOutlined />}
+            icon={collapsed ? <CaretRightOutlined /> : <CaretDownOutlined />}
             onClick={onToggle}
             aria-label={collapsed ? 'Expand' : 'Collapse'}
             title={collapsed ? 'Expand' : 'Collapse'}

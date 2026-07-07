@@ -7,6 +7,7 @@
  */
 import type React from 'react';
 import { Alert, Space, Tag, Typography } from 'antd';
+import { RobotOutlined } from '@ant-design/icons';
 
 import { CollapsibleSection } from './CollapsibleSection.js';
 import type { AiAgent } from '../types.js';
@@ -35,7 +36,12 @@ export function AgentsList({ t, aiAgents, collapsed, onToggleCollapse }: AgentsL
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={t('aiAgents')}
+      title={(
+        <Space>
+          <RobotOutlined className="section-title-icon section-title-icon-agents" />
+          {t('aiAgents')}
+        </Space>
+      )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
     >

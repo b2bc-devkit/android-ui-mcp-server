@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useMemo } from 'react';
 import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
-import { CaretRightOutlined } from '@ant-design/icons';
+import { CaretRightOutlined, ToolOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
@@ -218,7 +218,12 @@ export function ToolsList({
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={t('tools')}
+      title={(
+        <Space>
+          <ToolOutlined className="section-title-icon section-title-icon-tools" />
+          {t('tools')}
+        </Space>
+      )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
     >

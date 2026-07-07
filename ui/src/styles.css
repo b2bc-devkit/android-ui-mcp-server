@@ -100,6 +100,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--panel-border);
+  margin-bottom: 4px;
 }
 
 .header-server-controls {
@@ -140,24 +143,40 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  width: 28px;
+  height: 26px;
+  width: 26px;
+  min-width: 26px;
+  padding: 0;
   border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg, rgba(255, 255, 255, 0.04));
   color: var(--text-secondary, rgba(255, 255, 255, 0.65));
+  font-size: 12px;
+  transition: all 0.15s ease;
 }
 
-.section-collapse-btn.ant-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-primary, rgba(255, 255, 255, 0.88));
+.section-collapse-btn.ant-btn:hover,
+.section-collapse-btn.ant-btn:focus {
+  border-color: var(--primary-color, #3b82f6);
+  background: rgba(59, 130, 246, 0.1);
+  color: var(--primary-color, #3b82f6);
+}
+
+.section-collapse-btn.ant-btn:active {
+  transform: scale(0.95);
 }
 
 :root[data-theme='light'] .section-collapse-btn.ant-btn {
-  color: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--panel-border);
+  background: #fff;
+  color: rgba(0, 0, 0, 0.55);
 }
 
-:root[data-theme='light'] .section-collapse-btn.ant-btn:hover {
-  background: rgba(0, 0, 0, 0.06);
-  color: rgba(0, 0, 0, 0.88);
+:root[data-theme='light'] .section-collapse-btn.ant-btn:hover,
+:root[data-theme='light'] .section-collapse-btn.ant-btn:focus {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.06);
+  color: #2563eb;
 }
 
 /* When collapsed, tighten the card body padding (body is empty but still rendered) */
@@ -469,6 +488,26 @@ body,
   color: #0891b2;
 }
 
+.section-title-icon-about {
+  color: #6366f1;
+}
+
+.section-title-icon-sessions {
+  color: #16a34a;
+}
+
+.section-title-icon-agents {
+  color: #8b5cf6;
+}
+
+.section-title-icon-history {
+  color: #f59e0b;
+}
+
+.section-title-icon-tools {
+  color: #0891b2;
+}
+
 :root[data-theme='dark'] .section-title-icon-wizard {
   color: #38bdf8;
 }
@@ -478,6 +517,26 @@ body,
 }
 
 :root[data-theme='dark'] .section-title-icon-sync {
+  color: #22d3ee;
+}
+
+:root[data-theme='dark'] .section-title-icon-about {
+  color: #818cf8;
+}
+
+:root[data-theme='dark'] .section-title-icon-sessions {
+  color: #4ade80;
+}
+
+:root[data-theme='dark'] .section-title-icon-agents {
+  color: #a78bfa;
+}
+
+:root[data-theme='dark'] .section-title-icon-history {
+  color: #fbbf24;
+}
+
+:root[data-theme='dark'] .section-title-icon-tools {
   color: #22d3ee;
 }
 
@@ -503,6 +562,15 @@ body,
   align-items: center;
 }
 
+.adb-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+}
+
 .top-control-adb {
   flex-wrap: nowrap;
 }
@@ -521,6 +589,7 @@ body,
 .adb-version-widget {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   height: 32px;
   padding: 0 10px;
   border-radius: 8px;
@@ -534,6 +603,12 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.adb-info-icon {
+  font-size: 13px;
+  opacity: 0.6;
+  flex-shrink: 0;
 }
 
 .adb-version-widget.ok {
@@ -1006,8 +1081,10 @@ body,
 
 /* ── Session details panel ─────────────────────────────────────────────── */
 
-.mcp-shutdown-btn {
+.mcp-shutdown-btn.ant-btn {
   flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .session-details-collapse {

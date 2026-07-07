@@ -50,6 +50,8 @@ export const zh = {
   reconnectSessionRequested: '请求会话重新连接。',
   killSessionRequested: '会话已被强制终止。',
   killSession: '终止',
+  killAndNoReconnect: '终止（不重连）',
+  killAndNoReconnectRequested: '会话已终止并标记为不重连。',
   sessionDetails: '会话详情',
   sessionDetailId: '会话ID',
   sessionDetailTransport: '传输方式',

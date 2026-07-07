@@ -50,6 +50,8 @@ export const ar = {
   reconnectSessionRequested: 'تم طلب إعادة الاتصال بالجلسة.',
   killSessionRequested: 'تم إنهاء الجلسة بالقوة.',
   killSession: 'إنهاء',
+  killAndNoReconnect: 'إنهاء (بدون إعادة اتصال)',
+  killAndNoReconnectRequested: 'تم إنهاء الجلسة ووضع علامة عدم إعادة الاتصال.',
   sessionDetails: 'تفاصيل الجلسة',
   sessionDetailId: 'معرف الجلسة',
   sessionDetailTransport: 'النقل',

@@ -50,6 +50,8 @@ export const hi = {
   reconnectSessionRequested: 'सत्र पुनः कनेक्ट करने का अनुरोध किया गया.',
   killSessionRequested: 'सत्र को जबरदस्ती समाप्त कर दिया गया।',
   killSession: 'समाप्त करें',
+  killAndNoReconnect: 'समाप्त करें (पुनः कनेक्ट नहीं)',
+  killAndNoReconnectRequested: 'सत्र समाप्त कर दिया गया और पुनः कनेक्ट न करने के रूप में चिह्नित किया गया।',
   sessionDetails: 'सत्र विवरण',
   sessionDetailId: 'सत्र आईडी',
   sessionDetailTransport: 'परिवहन',

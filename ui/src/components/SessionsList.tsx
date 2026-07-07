@@ -6,7 +6,7 @@
  */
 import type React from 'react';
 import { Alert, Button, Col, Collapse, Descriptions, Divider, Input, Row, Space, Tag, Typography } from 'antd';
-import { InfoCircleOutlined } from '@ant-design/icons';
+import { ApiOutlined, InfoCircleOutlined } from '@ant-design/icons';
 
 import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ActiveSession } from '../types.js';
@@ -27,6 +27,8 @@ export interface SessionsListProps {
   onReconnectSession: (id: string) => void;
   /** Callback invoked when the user clicks "kill" for a session. */
   onKillSession: (id: string) => void;
+  /** Callback invoked when the user clicks "kill and don't reconnect" for a session. */
+  onKillAndNoReconnectSession: (id: string) => void;
   /** Quick reconnect IP input value. */
   quickConnectIp: string;
   /** Setter for the quick reconnect IP input. */
@@ -56,6 +58,7 @@ export function SessionsList({
   onDisconnectSession,
   onReconnectSession,
   onKillSession,
+  onKillAndNoReconnectSession,
   quickConnectIp,
   setQuickConnectIp,
   quickConnectPort,
@@ -87,7 +90,12 @@ export function SessionsList({
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={t('activeSessions')}
+      title={(
+        <Space>
+          <ApiOutlined className="section-title-icon section-title-icon-sessions" />
+          {t('activeSessions')}
+        </Space>
+      )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
     >
@@ -99,6 +107,7 @@ export function SessionsList({
           const disconnectKey = `disconnect:${session.id}`;
           const reconnectKey = `reconnect:${session.id}`;
           const killKey = `kill:${session.id}`;
+          const killNrKey = `kill-nr:${session.id}`;
           const isWifi = session.transport === 'wifi';
           const isEmu = session.isEmulator === true;
           const transportLabel = isEmu ? t('emulator') : (isWifi ? t('wifi') : t('usb'));
@@ -181,16 +190,29 @@ export function SessionsList({
                       {t('reconnect')}
                     </Button>
                   </Space>
-                  <Button
-                    size="small"
-                    danger
-                    type="primary"
-                    onClick={() => onKillSession(session.id)}
-                    loading={sessionActionInFlight === killKey}
-                    disabled={sessionActionInFlight !== null}
-                  >
-                    {t('killSession')}
-                  </Button>
+                  <Space>
+                    <Button
+                      size="small"
+                      danger
+                      type="primary"
+                      onClick={() => onKillSession(session.id)}
+                      loading={sessionActionInFlight === killKey}
+                      disabled={sessionActionInFlight !== null}
+                    >
+                      {t('killSession')}
+                    </Button>
+                    <Button
+                      size="small"
+                      danger
+                      type="primary"
+                      ghost
+                      onClick={() => onKillAndNoReconnectSession(session.id)}
+                      loading={sessionActionInFlight === killNrKey}
+                      disabled={sessionActionInFlight !== null}
+                    >
+                      {t('killAndNoReconnect')}
+                    </Button>
+                  </Space>
                 </Space>
               )}
             />

@@ -50,6 +50,8 @@ export const ja = {
   reconnectSessionRequested: 'セッションの再接続が要求されました。',
   killSessionRequested: 'セッションを強制終了しました。',
   killSession: '強制終了',
+  killAndNoReconnect: '強制終了（再接続なし）',
+  killAndNoReconnectRequested: 'セッションを強制終了し、再接続なしとしてマークしました。',
   sessionDetails: 'セッション詳細',
   sessionDetailId: 'セッションID',
   sessionDetailTransport: 'トランスポート',

@@ -50,6 +50,8 @@ export const pt = {
   reconnectSessionRequested: 'Solicitada reconexão da sessão.',
   killSessionRequested: 'Sessão encerrada à força.',
   killSession: 'Encerrar',
+  killAndNoReconnect: 'Encerrar (sem reconectar)',
+  killAndNoReconnectRequested: 'Sessão encerrada e marcada como sem reconectar.',
   sessionDetails: 'Detalhes da sessão',
   sessionDetailId: 'ID da sessão',
   sessionDetailTransport: 'Transporte',

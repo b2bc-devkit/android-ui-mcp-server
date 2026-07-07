@@ -358,7 +358,25 @@ export function App() {
   // ── Derived display values ─────────────────────────────────────────────
   const antdTheme = useMemo(() => (themeMode === 'light' ? LIGHT_THEME : DARK_THEME), [themeMode]);
 
-  const elapsedSec = Math.max(0, Math.round(snapshot.elapsedMs / 1000));
+  // Track the server-reported elapsedMs and a local "tick" so the elapsed
+  // seconds counter updates every second even when no new snapshot arrives.
+  const serverElapsedRef = useRef(0);
+  const serverElapsedAtRef = useRef(Date.now());
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    serverElapsedRef.current = Math.max(0, snapshot.elapsedMs);
+    serverElapsedAtRef.current = Date.now();
+  }, [snapshot.elapsedMs]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const elapsedSec = Math.max(0, Math.round(
+    (serverElapsedRef.current + (Date.now() - serverElapsedAtRef.current)) / 1000
+  ));
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),
@@ -565,6 +583,7 @@ export function App() {
                 onDisconnectSession={sessions.onDisconnectSession}
                 onReconnectSession={sessions.onReconnectSession}
                 onKillSession={sessions.onKillSession}
+                onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
                 quickConnectIp={sessions.quickConnectIp}
                 setQuickConnectIp={sessions.setQuickConnectIp}
                 quickConnectPort={sessions.quickConnectPort}

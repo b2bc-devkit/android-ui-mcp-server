@@ -1,6 +1,6 @@
 import type React from 'react';
 import { Divider, Progress, Space, Switch, Tag, Typography } from 'antd';
-import { SyncOutlined } from '@ant-design/icons';
+import { CaretRightOutlined, CaretDownOutlined, HistoryOutlined, SyncOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -101,7 +101,12 @@ export function ToolProgress({
   return (
     <CollapsibleSection
       className="stacked-section tool-calls-history-card"
-      title={t('toolCallsHistory')}
+      title={(
+        <Space>
+          <HistoryOutlined className="section-title-icon section-title-icon-history" />
+          {t('toolCallsHistory')}
+        </Space>
+      )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
     >
@@ -165,7 +170,7 @@ export function ToolProgress({
                       <Typography.Text code>{entry.toolName}</Typography.Text>
                       <Tag color="green">{t('ran')}</Tag>
                       <Typography.Text type="secondary" style={{ fontSize: 10 }}>{ts.date} {ts.time}</Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 10 }}>▶</Typography.Text>
+                      <CaretRightOutlined style={{ fontSize: 10, color: 'var(--text-muted)' }} />
                     </Space>
                   </div>
                 );
@@ -190,13 +195,10 @@ export function ToolProgress({
                       />
                     )}
                     {isCollapsed && isManuallyExpanded && (
-                      <Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 10, cursor: 'pointer' }}
+                      <CaretDownOutlined
+                        style={{ fontSize: 10, color: 'var(--text-muted)', cursor: 'pointer' }}
                         onClick={() => setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey))}
-                      >
-                        ▼
-                      </Typography.Text>
+                      />
                     )}
                   </Space>
                   {(hasTransfer ? (

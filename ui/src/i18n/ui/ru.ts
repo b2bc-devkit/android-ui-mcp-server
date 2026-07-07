@@ -50,6 +50,8 @@ export const ru = {
   reconnectSessionRequested: 'Запрошено переподключение сеанса.',
   killSessionRequested: 'Сессия принудительно завершена.',
   killSession: 'Завершить',
+  killAndNoReconnect: 'Завершить (без переподключения)',
+  killAndNoReconnectRequested: 'Сессия завершена и помечена как без переподключения.',
   sessionDetails: 'Детали сессии',
   sessionDetailId: 'ID сессии',
   sessionDetailTransport: 'Транспорт',

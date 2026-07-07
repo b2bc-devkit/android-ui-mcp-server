@@ -241,6 +241,29 @@ export function useSessions(
   };
 
   /**
+   * Forcefully kill a session AND mark it as manually disconnected so the
+   * auto-detection loop won't re-add it when the device reappears.
+   *
+   * @param sessionId - The id of the session to kill permanently.
+   */
+  const onKillAndNoReconnectSession = async (sessionId: string) => {
+    const actionKey = `kill-nr:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/kill-no-reconnect', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+      }));
+      showInfo(t('killAndNoReconnectRequested'));
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
    * Trigger a quick reconnect to the endpoint stored in the quick-reconnect
    * IP/port fields, then report the result via the manual status banner.
    */
@@ -273,6 +296,7 @@ export function useSessions(
     onDisconnectSession,
     onReconnectSession,
     onKillSession,
+    onKillAndNoReconnectSession,
     onQuickReconnectEndpoint
   };
 }

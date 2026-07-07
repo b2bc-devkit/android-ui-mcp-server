@@ -50,6 +50,8 @@ export const fr = {
   reconnectSessionRequested: 'Reconnexion de session demandée.',
   killSessionRequested: 'Session terminée de force.',
   killSession: 'Terminer',
+  killAndNoReconnect: 'Terminer (sans reconnexion)',
+  killAndNoReconnectRequested: 'Session terminée et marquée comme sans reconnexion.',
   sessionDetails: 'Détails de la session',
   sessionDetailId: 'ID de session',
   sessionDetailTransport: 'Transport',

@@ -97,6 +97,8 @@ export const pl = {
   reconnectSessionRequested: 'Wysłano żądanie ponownego połączenia sesji.',
   killSessionRequested: 'Sesja została siłowo zabita.',
   killSession: 'Zabij',
+  killAndNoReconnect: 'Zabij (nie łącz)',
+  killAndNoReconnectRequested: 'Sesja zabita i oznaczona jako nie łącz ponownie.',
   sessionDetails: 'Szczegóły sesji',
   sessionDetailId: 'ID sesji',
   sessionDetailTransport: 'Transport',

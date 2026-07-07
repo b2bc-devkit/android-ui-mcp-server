@@ -50,6 +50,8 @@ export const ko = {
   reconnectSessionRequested: '세션 재연결이 요청되었습니다.',
   killSessionRequested: '세션이 강제로 종료되었습니다.',
   killSession: '강제 종료',
+  killAndNoReconnect: '강제 종료 (재연결 안 함)',
+  killAndNoReconnectRequested: '세션이 강제 종료되고 재연결 안 함으로 표시되었습니다.',
   sessionDetails: '세션 세부정보',
   sessionDetailId: '세션 ID',
   sessionDetailTransport: '전송',

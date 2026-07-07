@@ -139,17 +139,19 @@ export function Diagnostics({
       )}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
-        <Space wrap>
-          <Tag color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}>
-            {statusLevelDisplay}
-          </Tag>
-          <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
-          {!suppressPhaseStatus && (
-            <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
-          )}
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap align="center">
+          <Space wrap>
+            <Tag color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}>
+              {statusLevelDisplay}
+            </Tag>
+            <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
+            {!suppressPhaseStatus && (
+              <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
+            )}
+          </Space>
+          <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
         </Space>
 
-        <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
         {!suppressPhaseStatus && (
           <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
         )}

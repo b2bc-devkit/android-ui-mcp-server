@@ -3650,6 +3650,89 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         }
       }
 
+      // Kill a session AND mark it as disconnectedManually so the auto-
+      // detection loop won't re-add it when the device reappears in
+      // `adb devices`. This is the "Zabij i nie łącz ponownie" button.
+      if (req.method === 'POST' && pathname === '/control/session/kill-no-reconnect') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const sessionId = String(parsed.id || '').trim();
+
+          if (!sessionId) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Session id is required.' }));
+            return;
+          }
+
+          const targetSession = activeSessions.find((session) => session.id === sessionId);
+          if (!targetSession) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: `Session not found: ${sessionId}` }));
+            return;
+          }
+
+          const targetSessionKey = getCanonicalSessionKey(targetSession);
+
+          // For WiFi: forcefully disconnect via adb (best-effort)
+          if (targetSession.transport === 'wifi') {
+            const killTargets = Array.from(
+              new Set(
+                [targetSession.serial, targetSession.endpoint]
+                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+              )
+            );
+
+            for (const killTarget of killTargets) {
+              try {
+                await adbClient.disconnectWifi(killTarget);
+              } catch {
+                // Best effort — continue even if disconnect fails
+              }
+            }
+          }
+
+          // For USB: try `adb reconnect offline` to force ADB to drop the device
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            } catch {
+              // Best effort
+            }
+          }
+
+          // Clear active device if it matches
+          const currentSerial = adbClient.getDeviceSerial();
+          if (currentSerial && (
+            currentSerial === targetSession.serial ||
+            currentSerial === targetSession.endpoint
+          )) {
+            adbClient.clearDevice();
+          }
+
+          // Remove the session from tracking and mark it as manually
+          // disconnected so the auto-detection loop skips it.
+          const nextSessions = activeSessions
+            .filter((session) => getCanonicalSessionKey(session) !== targetSessionKey)
+            .map((session) => ({
+              ...session,
+              disconnectedManually: getCanonicalSessionKey(session) === targetSessionKey
+                ? true
+                : session.disconnectedManually
+            }));
+          setAndTrackActiveSessions(nextSessions);
+          pushDiagnostic('info', `Session killed and marked no-reconnect: ${sessionId}`);
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload.' }));
+          return;
+        }
+      }
+
       if (req.method === 'GET' && (pathname === '/status' || pathname === '/status/')) {
         await refreshActiveSessionsHealth();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

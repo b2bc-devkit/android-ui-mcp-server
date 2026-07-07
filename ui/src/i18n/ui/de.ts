@@ -50,6 +50,8 @@ export const de = {
   reconnectSessionRequested: 'Wiederverbindung der Sitzung angefordert.',
   killSessionRequested: 'Sitzung gewaltsam beendet.',
   killSession: 'Beenden',
+  killAndNoReconnect: 'Beenden (kein Neuverbinden)',
+  killAndNoReconnectRequested: 'Sitzung beendet und als nicht neu verbinden markiert.',
   sessionDetails: 'Sitzungsdetails',
   sessionDetailId: 'Sitzungs-ID',
   sessionDetailTransport: 'Transport',

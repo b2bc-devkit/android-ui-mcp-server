@@ -57,7 +57,7 @@ const OUTPUT_APK_PATH = path.join(CACHE_DIR, `${TEST_APK_PACKAGE}.apk`);
 const BUILD_MARKER_PATH = path.join(CACHE_DIR, 'built-with-version.txt');
 // Bump this whenever the manifest/Java/HTML content below changes, so
 // previously-cached APKs (keyed only on package name before) get rebuilt.
-const APK_CONTENT_VERSION = 'webview-react-v1';
+const APK_CONTENT_VERSION = 'webview-react-v2';
 
 function ensureCacheDir() {
   mkdirSync(CACHE_DIR, { recursive: true });
@@ -254,10 +254,242 @@ function writeHtmlAsset(assetsDir, reactJs, reactDomJs) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>MCP Test WebView</title>
 <style>
-  body { font-family: sans-serif; margin: 0; padding: 16px; }
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #334155;
+    --border: #414753;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --primary-light: #dbeafe;
+    --accent: #8b5cf6;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, var(--bg) 0%, #1a1a2e 100%);
+    color: var(--text);
+    padding: 20px 16px;
+    min-height: 100vh;
+  }
+
+  .app-header {
+    text-align: center;
+    margin-bottom: 24px;
+  }
+
+  .app-header .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 28px;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .app-header .subtitle {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .badge-native { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+  .badge-react { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.3); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .card-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .input-field {
+    width: 100%;
+    padding: 12px 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .input-field:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+  }
+
+  .input-field::placeholder { color: var(--text-muted); }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 24px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: white;
+  }
+  .btn-primary:hover, .btn-primary:active {
+    background: var(--primary-hover);
+    transform: translateY(-1px);
+  }
+
+  .btn-accent {
+    background: var(--accent);
+    color: white;
+  }
+  .btn-accent:hover, .btn-accent:active {
+    background: #7c3aed;
+    transform: translateY(-1px);
+  }
+
+  .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+
+  .item-list {
+    list-style: none;
+    margin-top: 16px;
+  }
+
+  .item-list .item {
+    padding: 12px 16px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: border-color 0.2s;
+  }
+
+  .item-list .item:hover { border-color: var(--primary); }
+
+  .item-list .item::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    flex-shrink: 0;
+  }
+
+  .counter-display {
+    font-size: 48px;
+    font-weight: 800;
+    text-align: center;
+    padding: 20px 0;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .counter-label {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+  }
+
+  .counter-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .status-bar {
+    text-align: center;
+    padding: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-top: 12px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
   #scroll-spacer { height: 3000px; }
+
+  #scroll-target {
+    text-align: center;
+    padding: 40px 20px;
+    background: var(--surface);
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    margin-top: 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--success);
+  }
+
+  .react-counter-wrapper {
+    text-align: center;
+  }
 </style>
 <script>
   // Minimal stand-in for the real React DevTools extension's global hook.
@@ -287,19 +519,30 @@ function writeHtmlAsset(assetsDir, reactJs, reactDomJs) {
 <script src="${reactDomJs}"></script>
 </head>
 <body>
-  <h1 id="native-text">Hello from MCP Test WebView</h1>
+  <div class="app-header">
+    <div class="logo">MCP Test Agent</div>
+    <div class="subtitle">Disposable test app for Android UI MCP Server</div>
+  </div>
 
-  <div id="native-section">
-    <input id="native-input" type="text" placeholder="type here" />
-    <button id="native-button" onclick="document.getElementById('native-text').textContent = 'Clicked!';">Click Me</button>
-    <ul id="native-list">
-      <li class="item">Item 1</li>
-      <li class="item">Item 2</li>
-      <li class="item">Item 3</li>
+  <div id="native-section" class="card">
+    <div class="card-header">
+      <div class="card-title">Native DOM Elements</div>
+      <span class="badge badge-native">HTML</span>
+    </div>
+    <h1 id="native-text" style="font-size: 20px; font-weight: 700; margin-bottom: 16px;">Hello from MCP Test WebView</h1>
+    <label class="field-label" for="native-input">Text Input</label>
+    <input id="native-input" class="input-field" type="text" placeholder="Type something here..." />
+    <div class="btn-row">
+      <button id="native-button" class="btn btn-primary" onclick="document.getElementById('native-text').textContent = 'Clicked!';">Click Me</button>
+    </div>
+    <ul id="native-list" class="item-list">
+      <li class="item">Item 1 — First test element</li>
+      <li class="item">Item 2 — Second test element</li>
+      <li class="item">Item 3 — Third test element</li>
     </ul>
   </div>
 
-  <div id="root"></div>
+  <div id="root" class="card"></div>
 
   <div id="scroll-spacer"></div>
   <div id="scroll-target">Scroll target reached</div>
@@ -310,22 +553,38 @@ function writeHtmlAsset(assetsDir, reactJs, reactDomJs) {
     function ControlledInput() {
       var pair = React.useState('');
       var value = pair[0], setValue = pair[1];
-      return e('input', {
-        id: 'react-input',
-        value: value,
-        onChange: function (event) { setValue(event.target.value); }
-      });
+      return e('div', null,
+        e('label', { className: 'field-label', htmlFor: 'react-input' }, 'React Controlled Input'),
+        e('input', {
+          id: 'react-input',
+          className: 'input-field',
+          type: 'text',
+          placeholder: 'Type to test React state...',
+          value: value,
+          onChange: function (event) { setValue(event.target.value); }
+        })
+      );
     }
 
     function Counter() {
       var pair = React.useState(0);
       var count = pair[0], setCount = pair[1];
       return e('div', { id: 'react-counter' },
-        e('span', { id: 'react-count-value' }, 'Count: ' + count),
-        e('button', {
-          id: 'react-increment-button',
-          onClick: function () { setCount(count + 1); }
-        }, 'Increment'),
+        e('div', { className: 'card-header' },
+          e('div', { className: 'card-title' }, 'React Counter'),
+          e('span', { className: 'badge badge-react' }, 'React 17')
+        ),
+        e('div', { className: 'react-counter-wrapper' },
+          e('div', { className: 'counter-label' }, 'Current Count'),
+          e('div', { id: 'react-count-value', className: 'counter-display' }, count),
+          e('div', { className: 'counter-buttons' },
+            e('button', {
+              id: 'react-increment-button',
+              className: 'btn btn-accent',
+              onClick: function () { setCount(count + 1); }
+            }, '+ Increment')
+          )
+        ),
         e(ControlledInput, null)
       );
     }

@@ -5,7 +5,8 @@
  * endpoint) as Markdown in a dedicated collapsible card.
  */
 import type React from 'react';
-import { Skeleton } from 'antd';
+import { Skeleton, Space } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
@@ -39,7 +40,12 @@ export function AboutSection({
   return (
     <CollapsibleSection
       className="stacked-section about-section"
-      title={t('aboutApp')}
+      title={(
+        <Space>
+          <InfoCircleOutlined className="section-title-icon section-title-icon-about" />
+          {t('aboutApp')}
+        </Space>
+      )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
     >

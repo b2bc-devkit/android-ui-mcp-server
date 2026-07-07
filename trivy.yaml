@@ -1,0 +1,11 @@
+# Trivy configuration used by `npm run trivy:scan`.
+# CLI flags override these values when necessary (e.g. for report generation).
+scan:
+  scanners:
+    - vuln
+severity:
+  - HIGH
+  - CRITICAL
+vulnerability:
+  ignore-unfixed: true
+exit-code: 1

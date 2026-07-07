@@ -9,14 +9,15 @@
   },
   "type": "module",
   "scripts": {
-    "build": "npm run build:ui && tsc && npm run knip",
-    "dist": "npm run build && electron-builder",
-    "dist:win": "npm run build && electron-builder --win",
-    "dist:mac": "npm run build && electron-builder --mac",
-    "dist:linux": "npm run build && electron-builder --linux",
-    "knip": "knip",
-    "build:ui": "vite build --config ui/vite.config.ts",
-    "build:full": "npm run build && npm run security:scan",
+    "build": "wireit",
+    "build:ui": "wireit",
+    "dist": "wireit",
+    "dist:win": "wireit",
+    "dist:mac": "wireit",
+    "dist:linux": "wireit",
+    "knip": "wireit",
+    "tsc": "wireit",
+    "build:full": "wireit",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
@@ -29,13 +30,55 @@
     "test:emulator": "node scripts/run-tests-on-target.mjs emulator",
     "test:device": "node scripts/run-tests-on-target.mjs device",
     "test:agent": "node scripts/testAgent.mjs",
-    "security:scan": "node scripts/trivyScan.mjs",
-    "security:scan:json": "node scripts/trivyScan.mjs --format json --output trivy-report.json",
-    "security:scan:html": "node scripts/trivyScan.mjs --format template --template scripts/trivy-html.tpl --output trivy-report.html",
+    "trivy:scan": "wireit",
     "publish:npm": "node scripts/publish-npm.mjs",
     "publish:scoop": "node scripts/publish-scoop.mjs",
     "publish:winget": "node scripts/publish-winget.mjs",
     "publish:all": "node scripts/publish-npm.mjs && node scripts/publish-scoop.mjs && node scripts/publish-winget.mjs"
+  },
+  "wireit": {
+    "build": {
+      "dependencies": ["build:ui", "tsc", "knip", "trivy:scan"]
+    },
+    "build:ui": {
+      "command": "vite build --config ui/vite.config.ts",
+      "files": ["ui/src/**/*", "ui/vite.config.ts", "ui/index.html", "package-lock.json"],
+      "output": ["ui/dist/**"]
+    },
+    "tsc": {
+      "command": "tsc",
+      "files": ["src/**/*.ts", "ui/src/**/*.ts", "ui/src/**/*.tsx", "tsconfig.json", "package-lock.json"],
+      "output": ["dist/**/*.js", "dist/**/*.d.ts"]
+    },
+    "knip": {
+      "command": "knip",
+      "files": ["src/**/*.ts", "ui/src/**/*.ts", "ui/src/**/*.tsx", "scripts/*.mjs", "tests/**/*.ts", "knip.json", "package.json", "package-lock.json"],
+      "output": []
+    },
+    "trivy:scan": {
+      "command": "npx @b2bc-devkit/trivy-scan fs --config trivy.yaml .",
+      "files": ["trivy.yaml", "package-lock.json", "package.json", "src/**", "ui/**", "electron/**", "scripts/**"],
+      "output": []
+    },
+    "build:full": {
+      "dependencies": ["build"]
+    },
+    "dist": {
+      "command": "electron-builder",
+      "dependencies": ["build"]
+    },
+    "dist:win": {
+      "command": "electron-builder --win",
+      "dependencies": ["build"]
+    },
+    "dist:mac": {
+      "command": "electron-builder --mac",
+      "dependencies": ["build"]
+    },
+    "dist:linux": {
+      "command": "electron-builder --linux",
+      "dependencies": ["build"]
+    }
   },
   "keywords": [
     "android",
@@ -97,11 +140,11 @@
     "xpath": "^0.0.34"
   },
   "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
     "@types/node": "^26.1.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@types/ws": "^8.18.1",
-    "@types/adm-zip": "^0.5.7",
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/coverage-v8": "^4.1.9",
     "electron": "^43.0.0",
@@ -111,7 +154,8 @@
     "typescript": "^6.0.3",
     "vite": "^8.1.3",
     "vite-plugin-circular-dependency": "^0.6.0",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.9",
+    "wireit": "^0.14.13"
   },
   "overrides": {
     "yauzl": "3.2.1"

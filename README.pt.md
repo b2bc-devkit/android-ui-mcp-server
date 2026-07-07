@@ -88,9 +88,9 @@ electron/
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (servidor) + knip (scan de código morto, bloqueante)
+npm run build         # vite build (UI) + tsc (servidor) + knip + trivy:scan (gates bloqueantes)
 npm run build:ui      # apenas builda o bundle da admin UI
-npm run build:full    # build + scan de vulnerabilidades CVE do Trivy
+npm run build:full    # build (mesmo que build, mantido para compatibilidade retroativa)
 npm run knip          # scan de código morto autônomo (knip)
 npm run dev           # executa o servidor em modo dev (tsx, auto-inicia Electron)
 npm start             # executa o servidor compilado (node dist/index.js, auto-inicia Electron)
@@ -111,17 +111,15 @@ Veja [AGENTS.md](AGENTS.md) para detalhes.
 
 ## Segurança (scan de CVE do Trivy)
 
-O projeto usa [Trivy](https://aquasecurity.github.io/trivy/) para escanear dependências npm em busca de CVEs conhecidos.
-Se o Trivy não estiver no PATH, o script `scripts/trivyScan.mjs` baixa automaticamente a versão mais recente do
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) para `build/trivy/` (um diretório gitignored).
+O projeto usa [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) para executar o scanner de vulnerabilidades [Trivy](https://aquasecurity.github.io/trivy/) da Aqua Security. `trivy-scan` faz o download do binário oficial do Trivy para o seu SO/CPU no primeiro uso, verifica sua checksum SHA-256 e o coloca em cache no diretório de cache do usuário. Não é necessária instalação manual.
+
+Existe uma única tarefa `npm run trivy:scan`, configurada via `trivy.yaml`.
 
 ```
-npm run security:scan        # scan HIGH/CRITICAL (saída em tabela)
-npm run security:scan:json   # relatório JSON → trivy-report.json
-npm run security:scan:html   # relatório HTML → trivy-report.html
+npm run trivy:scan  # scan HIGH/CRITICAL (saída em tabela); configurado via trivy.yaml
 ```
 
-No CI (`.github/workflows/ci.yml`), o job `security-scan` executa o Trivy automaticamente a cada push/PR para `main`.
+No CI (`.github/workflows/ci.yml`), o job `test` executa o build completo do Wireit incluindo `trivy:scan` como gate bloqueante, e um job `security-reports` separado gera relatórios JSON + HTML como artefatos.
 
 ## Análise de código morto (Knip)
 

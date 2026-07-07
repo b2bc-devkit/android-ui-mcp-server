@@ -88,9 +88,9 @@ electron/
 ## البناء
 
 ```
-npm run build         # بناء vite (واجهة المستخدم) + tsc (الخادم) + knip (فحص الكود غير المستخدم، مُحجِب)
+npm run build         # بناء vite (واجهة المستخدم) + tsc (الخادم) + knip + trivy:scan (بوابات مُحجِبة)
 npm run build:ui      # بناء حزمة واجهة الإدارة فقط
-npm run build:full    # بناء + فحص الثغرات الأمنية Trivy CVE
+npm run build:full    # بناء (نفس build، مُحافَظ عليه للتوافقية الرجعية)
 npm run knip          # فحص مستقل للكود غير المستخدم (knip)
 npm run dev           # تشغيل الخادم في وضع التطوير (tsx، إطلاق تلقائي لـ Electron)
 npm start             # تشغيل الخادم المُترجم (node dist/index.js، إطلاق تلقائي لـ Electron)
@@ -111,17 +111,15 @@ npm run test:device    # اختيار جهاز حقيقي وتنفيذ الاخ�
 
 ## الأمان (فحص Trivy CVE)
 
-يستخدم المشروع [Trivy](https://aquasecurity.github.io/trivy/) لفحص تبعيات npm بحثًا عن الثغرات الأمنية المعروفة (CVE).
-إذا لم يكن Trivy على PATH، فإن السكربت `scripts/trivyScan.mjs` يقوم تلقائيًا بتنزيل أحدث إصدار من
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) إلى `build/trivy/` (دليل مُستثنى من git).
+يستخدم المشروع [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) لتشغيل ماسح ثغرات [Trivy](https://aquasecurity.github.io/trivy/) الخاص بـ Aqua Security. يقوم `trivy-scan` بتنزيل الثنائي الرسمي لـ Trivy المناسب لنظام التشغيل/المعالج عند الاستخدام الأول، والتحقق من checksum SHA-256 الخاص به، وتخزينه مؤقتًا في دليل ذاكرة التخزين المؤقت للمستخدم. لا يلزم التثبيت اليدوي.
+
+توجد مهمة واحدة `npm run trivy:scan`، يتم تكوينها عبر `trivy.yaml`.
 
 ```
-npm run security:scan        # فحص HIGH/CRITICAL (إخراج جدولي)
-npm run security:scan:json   # تقرير JSON ← trivy-report.json
-npm run security:scan:html   # تقرير HTML ← trivy-report.html
+npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي); مُكوّن عبر trivy.yaml
 ```
 
-في CI (`.github/workflows/ci.yml`)، تقوم مهمة `security-scan` بتشغيل Trivy تلقائيًا عند كل push/PR إلى `main`.
+في CI (`.github/workflows/ci.yml`)، تُشغّل مهمة `test` البناء الكامل لـ Wireit بما في ذلك `trivy:scan` كبوابة مُحجِبة، وتُنشئ مهمة `security-reports` منفصلة تقارير JSON + HTML كمخرجات (artefacts).
 
 ## تحليل الكود غير المستخدم (Knip)
 

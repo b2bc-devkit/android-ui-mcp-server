@@ -87,9 +87,9 @@ electron/
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blocking)
+npm run build         # vite build (UI) + tsc (server) + knip + trivy-scan (blocking gates)
 npm run build:ui      # only build the admin UI bundle
-npm run build:full    # build + Trivy CVE vulnerability scan
+npm run build:full    # build (same as build, kept for backward compatibility)
 npm run knip          # standalone dead-code scan (knip)
 npm run dev           # run the server in dev mode (tsx, auto-spawn Electron)
 npm start             # run the compiled server (node dist/index.js, auto-spawn Electron)
@@ -110,17 +110,17 @@ See [AGENTS.md](AGENTS.md) for details.
 
 ## Security (Trivy CVE scan)
 
-The project uses [Trivy](https://aquasecurity.github.io/trivy/) to scan npm dependencies for known CVEs.
-If Trivy is not on PATH, the `scripts/trivyScan.mjs` script automatically downloads the latest release from
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) into `build/trivy/` (a gitignored directory).
+The project uses [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) to run
+[Aqua Security's Trivy](https://aquasecurity.github.io/trivy/) vulnerability scanner.
+`trivy-scan` downloads the official Trivy binary for your OS/CPU on first use, verifies its SHA-256
+checksum, and caches it in your user cache directory. No manual installation is required.
 
 ```
-npm run security:scan        # HIGH/CRITICAL scan (table output)
-npm run security:scan:json   # JSON report → trivy-report.json
-npm run security:scan:html   # HTML report → trivy-report.html
+npm run trivy:scan  # HIGH/CRITICAL scan (table output); configured via trivy.yaml
 ```
 
-In CI (`.github/workflows/ci.yml`), the `security-scan` job runs Trivy automatically on every push/PR to `main`.
+In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build including `trivy:scan` as a
+blocking gate, and a separate `security-reports` job generates JSON + HTML reports as artifacts.
 
 ## Dead code analysis (Knip)
 

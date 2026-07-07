@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build (typecheck + UI bundle + knip dead-code scan)
+      - name: Build (typecheck + UI bundle + knip + trivy-scan gates)
         run: npm run build
 
       - name: Run test suite (with coverage)
@@ -42,57 +42,29 @@ jobs:
           path: coverage/
           retention-days: 7
 
-  security-scan:
-    name: Trivy CVE scan
+  security-reports:
+    name: Generate Trivy CVE reports
     runs-on: ubuntu-latest
-    # Run in parallel with the test matrix; don't block tests on vuln scan
-    # but do fail the CI workflow if HIGH/CRITICAL CVEs are found.
-    # CI uses the trivy-action directly; for local scans use `npm run security:scan`
-    # which auto-downloads Trivy from GitHub Releases if not on PATH.
+    # Generate JSON/HTML reports independently; the build gate already runs
+    # the blocking trivy-scan via Wireit in the test matrix above.
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install dependencies (generate lockfile for scanning)
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
         run: npm ci
 
-      - name: Run Trivy filesystem scan (HIGH/CRITICAL CVEs)
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln'
-          severity: 'HIGH,CRITICAL'
-          ignore-unfixed: true
-          exit-code: '1'
-          format: 'table'
+      - name: Generate JSON vulnerability report
+        run: npx @b2bc-devkit/trivy-scan fs --config trivy.yaml --exit-code 0 --format json --output trivy-report.json .
 
-      - name: Generate JSON vulnerability report (always, even on failures)
-        if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln'
-          severity: 'HIGH,CRITICAL'
-          ignore-unfixed: true
-          exit-code: '0'
-          format: 'json'
-          output: 'trivy-report.json'
-
-      - name: Generate HTML vulnerability report (always, even on failures)
-        if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln'
-          severity: 'HIGH,CRITICAL'
-          ignore-unfixed: true
-          exit-code: '0'
-          format: 'template'
-          template: 'scripts/trivy-html.tpl'
-          output: 'trivy-report.html'
+      - name: Generate HTML vulnerability report
+        run: npx @b2bc-devkit/trivy-scan fs --config trivy.yaml --exit-code 0 --format template --template scripts/trivy-html.tpl --output trivy-report.html .
 
       - name: Upload Trivy reports
         if: always()

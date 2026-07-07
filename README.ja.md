@@ -77,9 +77,9 @@ electron/
 ## ビルド
 
 ```
-npm run build         # vite build（UI）+ tsc（サーバー）+ knip（デッドコードスキャン、ブロッキング）
+npm run build         # vite build（UI）+ tsc（サーバー）+ knip + trivy:scan（ブロッキングゲート）
 npm run build:ui      # 管理UIバンドルのみビルド
-npm run build:full    # ビルド + Trivy CVE脆弱性スキャン
+npm run build:full    # ビルド（build と同じ、後方互換性のために維持）
 npm run knip          # 単体のデッドコードスキャン（knip）
 npm run dev           # 開発モードでサーバーを実行（tsx、Electron自動起動）
 npm start             # コンパイル済みサーバーを実行（node dist/index.js、Electron自動起動）
@@ -100,16 +100,15 @@ npm run test:device    # 実機を選択してフルテストを実行
 
 ## セキュリティ（Trivy CVEスキャン）
 
-このプロジェクトは[Trivy](https://aquasecurity.github.io/trivy/)を使用して、npm依存関係の既知のCVEをスキャンします。
-TrivyがPATHにない場合、`scripts/trivyScan.mjs`スクリプトが[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/)から最新リリースを`build/trivy/`（gitignore対象ディレクトリ）に自動的にダウンロードします。
+このプロジェクトは [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) を使用して、Aqua Security の [Trivy](https://aquasecurity.github.io/trivy/) 脆弱性スキャナーを実行します。`trivy-scan` は初回使用時に、お使いの OS/CPU 用の公式 Trivy バイナリーをダウンロードし、SHA-256 チェックサムを検証して、ユーザーキャッシュディレクトリにキャッシュします。手動でのインストールは必要ありません。
+
+単一のタスク `npm run trivy:scan` が `trivy.yaml` で設定されています。
 
 ```
-npm run security:scan        # HIGH/CRITICALスキャン（テーブル出力）
-npm run security:scan:json   # JSONレポート → trivy-report.json
-npm run security:scan:html   # HTMLレポート → trivy-report.html
+npm run trivy:scan  # HIGH/CRITICALスキャン（テーブル出力）; trivy.yaml で設定
 ```
 
-CI（`.github/workflows/ci.yml`）では、`security-scan`ジョブが`main`へのpush/PRごとにTrivyを自動的に実行します。
+CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` をブロッキングゲートとして含む完全な Wireit ビルドを実行し、別の `security-reports` ジョブが JSON + HTML レポートをアーティファクトとして生成します。
 
 ## デッドコード解析（Knip）
 

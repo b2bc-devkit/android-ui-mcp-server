@@ -92,9 +92,9 @@ npm run dev            # dev mode (tsx, also spawns Electron)
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blocking)
+npm run build         # vite build (UI) + tsc (server) + knip + trivy-scan (blocking gates)
 npm run build:ui      # only build the admin UI bundle
-npm run build:full    # build + Trivy CVE vulnerability scan
+npm run build:full    # build (same as build, kept for backward compatibility)
 npm run knip          # standalone dead-code scan (knip)
 npm run dev           # dev mode (tsx, no build needed)
 npm start             # run compiled server (node dist/index.js)
@@ -102,32 +102,26 @@ npm start             # run compiled server (node dist/index.js)
 
 ## Security (Trivy CVE scan)
 
-The project uses [Trivy](https://aquasecurity.github.io/trivy/) to scan npm
-dependencies and the source tree for known CVEs. The scan focuses on
-HIGH and CRITICAL severity vulnerabilities that have a known fix
-(`--ignore-unfixed` filters out CVEs with no available patch).
+The project uses [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan)
+to run [Aqua Security's Trivy](https://aquasecurity.github.io/trivy/) vulnerability
+scanner. `trivy-scan` is a transparent wrapper that downloads the official Trivy
+binary for your OS/CPU on first use, verifies its SHA-256 checksum, caches it in
+your user cache directory, and forwards all arguments to the real `trivy` binary.
+No Docker, no package manager, no manual installation is required.
+
+The scan focuses on HIGH and CRITICAL severity vulnerabilities that have a known
+fix (`--ignore-unfixed` filters out CVEs with no available patch).
 
 ```
-npm run security:scan        # scan for HIGH/CRITICAL CVEs (table output)
-npm run security:scan:json   # write JSON report to trivy-report.json
-npm run security:scan:html   # write HTML report to trivy-report.html
+npm run trivy:scan  # scan for HIGH/CRITICAL CVEs (table output); configured via trivy.yaml
 ```
 
-Trivy must be available on PATH. If it's not, the scan script
-(`scripts/trivyScan.mjs`) automatically downloads the latest release from
-`https://github.com/aquasecurity/trivy/releases/latest/` into `build/trivy/`
-and uses that binary — no package manager or manual installation required.
-The `build/` directory is gitignored.
+Use `TRIVY_SCAN_VERSION=pinned` for deterministic, offline-safe CI runs.
 
-You can also install Trivy manually if preferred:
-- macOS: `brew install trivy`
-- Linux: `curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh`
-- Windows: `choco install trivy` or `scoop install trivy`
-
-In CI (`.github/workflows/ci.yml`), the `security-scan` job runs Trivy
-automatically on every push/PR to `main`, uploads JSON + HTML reports as
-artifacts (30-day retention), and fails the workflow if HIGH/CRITICAL CVEs
-are found.
+In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build
+which includes `trivy:scan` as a blocking gate, and a separate
+`security-reports` job generates JSON + HTML reports as artifacts (30-day
+retention).
 
 ## Dead code analysis (Knip)
 

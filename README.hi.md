@@ -87,9 +87,9 @@ electron/
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip (dead-code scan, blocking)
+npm run build         # vite build (UI) + tsc (server) + knip + trivy:scan (blocking gates)
 npm run build:ui      # केवल admin UI bundle बनाएँ
-npm run build:full    # build + Trivy CVE vulnerability scan
+npm run build:full    # build (same as build, kept for backward compatibility)
 npm run knip          # standalone dead-code scan (knip)
 npm run dev           # server को dev mode में चलाएँ (tsx, auto-spawn Electron)
 npm start             # compiled server चलाएँ (node dist/index.js, auto-spawn Electron)
@@ -110,17 +110,15 @@ npm run test:device    # एक real device चुनें और पूरे 
 
 ## Security (Trivy CVE scan)
 
-यह project [Trivy](https://aquasecurity.github.io/trivy/) का उपयोग npm dependencies में ज्ञात CVEs को scan करने के लिए करता है।
-यदि Trivy PATH पर नहीं है, तो `scripts/trivyScan.mjs` script स्वचालित रूप से latest release को
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) से `build/trivy/` (एक gitignored directory) में download करती है।
+The project uses [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) to run [Aqua Security's Trivy](https://aquasecurity.github.io/trivy/) vulnerability scanner. `trivy-scan` downloads the official Trivy binary for your OS/CPU on first use, verifies its SHA-256 checksum, and caches it in your user cache directory. No manual installation is required.
+
+There is one `npm run trivy:scan` task, configured via `trivy.yaml`.
 
 ```
-npm run security:scan        # HIGH/CRITICAL scan (table output)
-npm run security:scan:json   # JSON report → trivy-report.json
-npm run security:scan:html   # HTML report → trivy-report.html
+npm run trivy:scan  # HIGH/CRITICAL scan (table output); configured via trivy.yaml
 ```
 
-CI (`.github/workflows/ci.yml`) में, `security-scan` job हर push/PR पर `main` में स्वचालित रूप से Trivy चलाता है।
+In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build including `trivy:scan` as a blocking gate, and a separate `security-reports` job generates JSON + HTML reports as artifacts.
 
 ## Dead code analysis (Knip)
 

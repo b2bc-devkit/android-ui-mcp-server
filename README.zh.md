@@ -77,9 +77,9 @@ electron/
 ## 构建
 
 ```
-npm run build         # vite build（UI）+ tsc（服务器）+ knip（死代码扫描，阻断性）
+npm run build         # vite build（UI）+ tsc（服务器）+ knip + trivy:scan（阻断性关卡）
 npm run build:ui      # 仅构建管理 UI 包
-npm run build:full    # 构建 + Trivy CVE 漏洞扫描
+npm run build:full    # build（与 build 相同，为向后兼容保留）
 npm run knip          # 独立死代码扫描（knip）
 npm run dev           # 以开发模式运行服务器（tsx，自动生成 Electron）
 npm start             # 运行编译后的服务器（node dist/index.js，自动生成 Electron）
@@ -100,17 +100,15 @@ npm run test:device    # 选择真实设备并运行完整测试
 
 ## 安全（Trivy CVE 扫描）
 
-项目使用 [Trivy](https://aquasecurity.github.io/trivy/) 扫描 npm 依赖中的已知 CVE。
-如果 Trivy 不在 PATH 上，`scripts/trivyScan.mjs` 脚本会自动从
-[GitHub Releases](https://github.com/aquasecurity/trivy/releases/latest/) 下载最新版本到 `build/trivy/`（一个被 gitignore 的目录）。
+项目使用 [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) 来运行 [Aqua Security 的 Trivy](https://aquasecurity.github.io/trivy/) 漏洞扫描器。`trivy-scan` 会在首次使用时为你的操作系统/CPU 下载官方 Trivy 二进制文件，校验其 SHA-256 校验和，并将其缓存在你的用户缓存目录中。无需手动安装。
+
+只有一个 `npm run trivy:scan` 任务，通过 `trivy.yaml` 配置。
 
 ```
-npm run security:scan        # HIGH/CRITICAL 扫描（表格输出）
-npm run security:scan:json   # JSON 报告 → trivy-report.json
-npm run security:scan:html   # HTML 报告 → trivy-report.html
+npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）; 通过 trivy.yaml 配置
 ```
 
-在 CI（`.github/workflows/ci.yml`）中，`security-scan` 作业会在每次推送到 `main` 的 PR 时自动运行 Trivy。
+在 CI（`.github/workflows/ci.yml`）中，`test` 作业会运行完整的 Wireit 构建，包括 `trivy:scan` 作为阻断性关卡，而独立的 `security-reports` 作业会生成 JSON + HTML 报告作为产物。
 
 ## 死代码分析（Knip）
 

@@ -3,6 +3,7 @@
   "tasks": [
     {
       "label": "MCP: Install dependencies",
+      "detail": "Runs 'npm install' to install all project dependencies from package.json.",
       "type": "shell",
       "command": "npm install",
       "group": "build",
@@ -10,6 +11,7 @@
     },
     {
       "label": "MCP: Build server",
+      "detail": "Builds the admin UI (vite) + compiles TypeScript (tsc) + runs knip dead-code analysis. Any unused exports or files will fail the build.",
       "type": "shell",
       "command": "npm run build",
       "group": "build",
@@ -17,6 +19,7 @@
     },
     {
       "label": "MCP: Install + Rebuild",
+      "detail": "Sequence: installs dependencies first, then builds the server. Default build task.",
       "dependsOrder": "sequence",
       "dependsOn": [
         "MCP: Install dependencies",
@@ -30,6 +33,7 @@
     },
     {
       "label": "MCP: Start server",
+      "detail": "Starts the compiled MCP server (node dist/index.js). The server binds an HTTP port for the admin UI and spawns the Electron desktop app automatically.",
       "type": "shell",
       "command": "node dist/index.js",
       "group": "none",
@@ -37,6 +41,7 @@
     },
     {
       "label": "MCP: Stop server",
+      "detail": "Kills any running MCP server process (pkill -f 'node dist/index.js'). Safe to run even if no server is active.",
       "type": "shell",
       "command": "pkill -f 'node dist/index.js' || true",
       "group": "none",
@@ -71,8 +76,65 @@
     },
     {
       "label": "MCP: Build Installer",
+      "detail": "Builds the project and packages it into platform-specific installers (NSIS for Windows, DMG for macOS, AppImage/deb for Linux) using electron-builder. Output goes to release/.",
       "type": "shell",
       "command": "npm run dist",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to npm",
+      "detail": "Builds the project and publishes to npm registry. Run 'npm login' first. Use 'npm run publish:npm -- --dry-run' to preview.",
+      "type": "shell",
+      "command": "npm run publish:npm",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to npm (dry run)",
+      "detail": "Previews what would be published to npm without actually publishing.",
+      "type": "shell",
+      "command": "npm run publish:npm -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to Scoop",
+      "detail": "Updates the Scoop manifest with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
+      "type": "shell",
+      "command": "npm run publish:scoop",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to Scoop (dry run)",
+      "detail": "Previews the Scoop manifest update without modifying files.",
+      "type": "shell",
+      "command": "npm run publish:scoop -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to WinGet",
+      "detail": "Updates the WinGet manifests with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
+      "type": "shell",
+      "command": "npm run publish:winget",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to WinGet (dry run)",
+      "detail": "Previews the WinGet manifest update without modifying files.",
+      "type": "shell",
+      "command": "npm run publish:winget -- --dry-run",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Publish to All",
+      "detail": "Publishes to npm, Scoop, and WinGet in sequence. Make sure you are logged in to npm and have the installer built.",
+      "type": "shell",
+      "command": "npm run publish:all",
       "group": "build",
       "problemMatcher": []
     }

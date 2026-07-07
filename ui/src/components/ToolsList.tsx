@@ -1,8 +1,10 @@
 import type React from 'react';
 import { useMemo } from 'react';
-import { Card, Collapse, Skeleton, Space, Tag, Typography } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
+import { CaretRightOutlined, ToolOutlined } from '@ant-design/icons';
+import SimpleBar from 'simplebar-react';
+import { CollapsibleSection } from './CollapsibleSection.js';
+import { MarkdownRenderer } from './MarkdownRenderer.js';
 import type { ActiveTool } from '../types.js';
 
 /**
@@ -18,6 +20,10 @@ export interface ToolsListProps {
   setExpandedToolKeys: React.Dispatch<React.SetStateAction<string[]>>;
   /** Cache of Markdown documentation keyed by tool name (`null` = loading/none). */
   toolMdCache: Record<string, string | null>;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -39,7 +45,9 @@ export function ToolsList({
   activeTools,
   expandedToolKeys,
   setExpandedToolKeys,
-  toolMdCache
+  toolMdCache,
+  collapsed,
+  onToggleCollapse
 }: ToolsListProps): React.ReactElement {
   const toolCollapseItems = useMemo(() => (
     activeTools.map((tool) => {
@@ -53,7 +61,6 @@ export function ToolsList({
         background: 'rgba(0,0,0,0.25)',
         borderRadius: 4,
         fontSize: 11,
-        overflowX: 'auto',
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-all'
       };
@@ -75,7 +82,9 @@ export function ToolsList({
                 <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>
                   {t('request')}
                 </Typography.Text>
-                <pre style={jsonPreStyle}>{JSON.stringify(tool.lastRequestArgs, null, 2)}</pre>
+                <SimpleBar forceVisible="x" autoHide={false}>
+                  <pre style={jsonPreStyle}>{JSON.stringify(tool.lastRequestArgs, null, 2)}</pre>
+                </SimpleBar>
               </div>
             )}
             {hasResult && (
@@ -92,7 +101,9 @@ export function ToolsList({
                     />
                   </div>
                 ) : (
-                  <pre style={jsonPreStyle}>{JSON.stringify(result, null, 2)}</pre>
+                  <SimpleBar forceVisible="x" autoHide={false}>
+                    <pre style={jsonPreStyle}>{JSON.stringify(result, null, 2)}</pre>
+                  </SimpleBar>
                 )}
               </div>
             )}
@@ -108,6 +119,9 @@ export function ToolsList({
           <Collapse
             size="small"
             style={{ marginTop: 4 }}
+            expandIcon={({ isActive }) => (
+              <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 11 }} />
+            )}
             items={(tool.invocationHistory ?? []).map((record) => ({
               key: record.invocationId,
               label: (
@@ -137,7 +151,6 @@ export function ToolsList({
                   background: 'rgba(0,0,0,0.25)',
                   borderRadius: 4,
                   fontSize: 11,
-                  overflowX: 'auto',
                   whiteSpace: 'pre-wrap',
                   wordBreak: 'break-all'
                 };
@@ -149,13 +162,17 @@ export function ToolsList({
                     {hasReqArgs && (
                       <div>
                         <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>{t('request')}</Typography.Text>
-                        <pre style={histItemStyle}>{JSON.stringify(record.requestArgs, null, 2)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={histItemStyle}>{JSON.stringify(record.requestArgs, null, 2)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                     {hasRes && (
                       <div style={{ marginTop: hasReqArgs ? 8 : 0 }}>
                         <Typography.Text type="secondary" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 1, opacity: 0.7 }}>{t('response')}</Typography.Text>
-                        <pre style={histItemStyle}>{JSON.stringify(record.result, null, 2)}</pre>
+                        <SimpleBar forceVisible="x" autoHide={false}>
+                          <pre style={histItemStyle}>{JSON.stringify(record.result, null, 2)}</pre>
+                        </SimpleBar>
                       </div>
                     )}
                   </div>
@@ -183,9 +200,7 @@ export function ToolsList({
               <Skeleton active paragraph={{ rows: 4 }} />
             ) : toolMdCache[tool.name] ? (
               <div className="tool-md-description">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {toolMdCache[tool.name] as string}
-                </ReactMarkdown>
+                <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
               </div>
             ) : (
               <Typography.Paragraph style={{ marginBottom: 0 }}>
@@ -201,7 +216,17 @@ export function ToolsList({
   ), [activeTools, toolMdCache, t]);
 
   return (
-    <Card className="section-card stacked-section" title={t('tools')}>
+    <CollapsibleSection
+      className="stacked-section"
+      title={(
+        <Space>
+          <ToolOutlined className="section-title-icon section-title-icon-tools" />
+          {t('tools')}
+        </Space>
+      )}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+    >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeTools.length === 0
           ? <Typography.Text type="secondary">{t('noTools')}</Typography.Text>
@@ -215,9 +240,12 @@ export function ToolsList({
                 setExpandedToolKeys(normalized.map((key) => String(key)));
               }}
               expandIconPosition="end"
+              expandIcon={({ isActive }) => (
+                <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 12 }} />
+              )}
             />
           )}
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

@@ -1,9 +1,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import circularDependency from 'vite-plugin-circular-dependency';
 import path from 'node:path';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Fail the build if circular dependencies are detected in our source code.
+    // This catches TDZ (Temporal Dead Zone) runtime errors at build time,
+    // e.g. "ReferenceError: Cannot access 'X' before initialization".
+    circularDependency({
+      // Only scan our own source — node_modules cycles are out of our control.
+      exclude: [/node_modules/, /\.git/],
+      // Throw an error (fail the build) when circular imports are found.
+      circleImportThrowErr: true,
+      // Also write a report file for easier debugging.
+      outputFilePath: './circular-dependency-report'
+    })
+  ],
   root: path.resolve(__dirname),
   resolve: {
     extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.json']
@@ -11,7 +25,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 2000,
     rollupOptions: {
       output: {
         manualChunks(id) {

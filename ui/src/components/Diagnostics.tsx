@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Badge, Button, Card, Divider, Space, Switch, Tag, Typography } from 'antd';
+import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
 import {
   CheckCircleFilled,
   CopyOutlined,
@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ParsedLogEntry, SetupStatusLevel } from '../types.js';
 import { getLogLevelDisplay, levelColor, logBadgeColor, severityBadgeColor } from '../utils/phaseHelpers.js';
 
@@ -63,6 +64,10 @@ export interface DiagnosticsProps {
   phase: string;
   /** Callback that scrolls the console to the bottom. */
   scrollConsoleToBottom: () => void;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -99,14 +104,16 @@ export function Diagnostics({
   wizardLocked,
   hasTrackedSessions,
   phase,
-  scrollConsoleToBottom
+  scrollConsoleToBottom,
+  collapsed,
+  onToggleCollapse
 }: DiagnosticsProps): React.ReactElement {
   const diagnosticsPinLabel = t(isDiagnosticsPinned ? 'unpin' : 'pin');
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
 
   return (
-    <Card
-      className={`section-card diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
+    <CollapsibleSection
+      className={`diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
       title={(
         <Space>
           {isFinished
@@ -115,6 +122,8 @@ export function Diagnostics({
           {t('diagnostics')}
         </Space>
       )}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
       extra={(
         <Button
           className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}
@@ -130,17 +139,19 @@ export function Diagnostics({
       )}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
-        <Space wrap>
-          <Tag color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}>
-            {statusLevelDisplay}
-          </Tag>
-          <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
-          {!suppressPhaseStatus && (
-            <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
-          )}
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap align="center">
+          <Space wrap>
+            <Tag color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}>
+              {statusLevelDisplay}
+            </Tag>
+            <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
+            {!suppressPhaseStatus && (
+              <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
+            )}
+          </Space>
+          <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
         </Space>
 
-        <Typography.Text>{t('time')}: {elapsedSec}s</Typography.Text>
         {!suppressPhaseStatus && (
           <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
         )}
@@ -213,6 +224,6 @@ export function Diagnostics({
           </div>
         </SimpleBar>
       </Space>
-    </Card>
+    </CollapsibleSection>
   );
 }

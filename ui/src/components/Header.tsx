@@ -6,8 +6,21 @@
  * selectors, and the pin/unpin toggle for the header.
  */
 import type React from 'react';
-import { Button, Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
-import { PushpinFilled, PushpinOutlined } from '@ant-design/icons';
+import { Button, Card, Col, Descriptions, Divider, Popover, Row, Select, Space, Typography } from 'antd';
+import {
+  BgColorsOutlined,
+  DownloadOutlined,
+  GlobalOutlined,
+  InfoCircleOutlined,
+  LoadingOutlined,
+  MoonOutlined,
+  PoweroffOutlined,
+  PushpinFilled,
+  PushpinOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  SunOutlined
+} from '@ant-design/icons';
 
 import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
 import type { LocaleOption } from '../i18n/index.js';
@@ -46,6 +59,14 @@ export interface HeaderProps {
   onStopServer: () => void;
   /** Callback invoked when the user clicks "restart server". */
   onRestartServer: () => void;
+  /** Whether an ADB download is in progress. */
+  adbDownloading: boolean;
+  /** Callback invoked when the user clicks "download ADB". */
+  onDownloadAdb: () => void;
+  /** Whether a server shutdown is in progress. */
+  shuttingDown: boolean;
+  /** Callback invoked when the user clicks "stop MCP server". */
+  onShutdownServer: () => void;
   /** App logo image URL. */
   appLogo: string;
 }
@@ -72,6 +93,10 @@ export function Header({
   showServerControls,
   onStopServer,
   onRestartServer,
+  adbDownloading,
+  onDownloadAdb,
+  shuttingDown,
+  onShutdownServer,
   appLogo
 }: HeaderProps): React.ReactElement {
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
@@ -95,48 +120,107 @@ export function Header({
         <Col span={24}>
           <div className="header-controls-row">
           <Space wrap size={20}>
+            <div className="adb-group">
             <Space size={10} className="top-control top-control-adb">
-              <span
-                className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
-                title={adbWidgetTitle}
+              <Popover
+                trigger="hover"
+                placement="bottomLeft"
+                title={t('adbDetails')}
+                content={adbRuntime?.installed ? (
+                  <Descriptions
+                    size="small"
+                    column={1}
+                    bordered
+                    className="adb-details-descriptions"
+                    items={[
+                      { key: 'version', label: t('adbVersion'), children: adbRuntime.version || '—' },
+                      { key: 'path', label: t('adbPath'), children: adbRuntime.path || '—' },
+                      { key: 'pid', label: t('adbPid'), children: adbRuntime.pid != null ? String(adbRuntime.pid) : '—' },
+                      { key: 'host', label: t('adbHost'), children: adbRuntime.host || '—' },
+                      { key: 'port', label: t('adbPort'), children: adbRuntime.port != null ? String(adbRuntime.port) : '—' }
+                    ]}
+                  />
+                ) : (
+                  <Typography.Text type="secondary">{adbRuntime?.message || t('adbMissing')}</Typography.Text>
+                )}
               >
-                {adbWidgetText}
-              </span>
-              {showServerControls && (
+                <span
+                  className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
+                  title={adbWidgetTitle}
+                >
+                  {adbWidgetText}
+                  <InfoCircleOutlined className="adb-info-icon" />
+                </span>
+              </Popover>
+              {adbRuntime?.installed === false && (
                 <>
                   <Divider type="vertical" className="header-separator" />
+                  <Button
+                    className="adb-server-btn adb-download-btn"
+                    type="primary"
+                    icon={adbDownloading ? <LoadingOutlined /> : <DownloadOutlined />}
+                    loading={adbDownloading}
+                    onClick={onDownloadAdb}
+                  >
+                    {t('downloadAdb')}
+                  </Button>
+                </>
+              )}
+              {showServerControls && (
+                <>
                   <Space className="header-server-controls" size={8}>
-                    <Button className="adb-server-btn adb-stop-btn" danger onClick={onStopServer}>{t('stopServer')}</Button>
-                    <Button className="adb-server-btn adb-restart-btn" type="primary" onClick={onRestartServer}>{t('restartServer')}</Button>
+                    <Button className="adb-server-btn adb-stop-btn" danger icon={<StopOutlined />} onClick={onStopServer}>{t('stopServer')}</Button>
+                    <Button className="adb-server-btn adb-restart-btn" type="primary" icon={<ReloadOutlined />} onClick={onRestartServer}>{t('restartServer')}</Button>
                   </Space>
                 </>
               )}
             </Space>
+            </div>
+              <Divider type="vertical" className="header-separator" />
+              <Button
+                className="mcp-shutdown-btn"
+                danger
+                type="primary"
+                icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
+                loading={shuttingDown}
+                onClick={onShutdownServer}
+              >
+                {t('stopMcpServer')}
+              </Button>
 
             <Divider type="vertical" className="header-separator" />
 
             <Space size={10} className="top-control top-control-language">
-              <Typography.Text type="secondary">{t('language')}</Typography.Text>
+              <GlobalOutlined className="header-selector-icon" />
               <Select
                 value={activeLocale}
                 onChange={setActiveLocale}
-                options={[...localeOptions]}
+                options={[...localeOptions].map((opt) => ({
+                  value: opt.value,
+                  label: (
+                    <Space size={6}>
+                      <span className="locale-flag">{opt.flag}</span>
+                      <span>{opt.label}</span>
+                    </Space>
+                  ),
+                  searchText: opt.label
+                }))}
                 style={{ minWidth: 170 }}
                 showSearch
-                optionFilterProp="label"
+                optionFilterProp="searchText"
               />
             </Space>
 
             <Divider type="vertical" className="header-separator" />
 
             <Space size={10} className="top-control top-control-theme">
-              <Typography.Text type="secondary">{t('theme')}</Typography.Text>
+              <BgColorsOutlined className="header-selector-icon" />
               <Select
                 value={themeMode}
                 onChange={(value) => setThemeMode(value as ThemeMode)}
                 options={[
-                  { value: 'light', label: t('light') },
-                  { value: 'dark', label: t('dark') }
+                  { value: 'light', label: (<Space size={6}><SunOutlined /><span>{t('light')}</span></Space>) },
+                  { value: 'dark', label: (<Space size={6}><MoonOutlined /><span>{t('dark')}</span></Space>) }
                 ]}
                 style={{ minWidth: 120 }}
               />

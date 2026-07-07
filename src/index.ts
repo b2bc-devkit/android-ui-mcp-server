@@ -1,6 +1,7 @@
+#!/usr/bin/env node
 /**
  * Android MCP Server - Main Entry Point
- * 
+ *
  * This server provides MCP (Model Context Protocol) tools for Android device
  * automation using ADB and UIAutomator2.
  */
@@ -8,7 +9,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as http from 'http';
-import { promises as fs, readFileSync, writeFileSync } from 'node:fs';
+import { promises as fs, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'child_process';
@@ -22,7 +23,8 @@ import {
   ErrorCode,
   McpError
 } from '@modelcontextprotocol/sdk/types.js';
-import { getAdbClient, type AdbClient } from './adb/adbClient.js';
+import { getAdbClient, type AdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
+import { downloadAndInstallAdb, type DownloadProgressCallback } from './adb/adbDownloader.js';
 import {
   getToolDefinitions,
   executeTool,
@@ -46,6 +48,9 @@ const DASHBOARD_PORT_FILE = path.join(os.tmpdir(), 'android-ui-mcp-server.dashbo
 
 let terminalMirrorSink: ((line: string) => void) | null = null;
 const originalConsoleError = console.error.bind(console);
+
+/** Reference to the TCP MCP bridge server (if running), for graceful shutdown. */
+let tcpServerRef: net.Server | null = null;
 const originalConsoleLog = console.log.bind(console);
 
 /** Represents an active device setup session (USB or WiFi) tracked by the admin UI. */
@@ -59,6 +64,16 @@ interface SetupActiveSession {
   endpoint?: string;
   online?: boolean;
   disconnectedManually?: boolean;
+  /** Device model name (from adb devices -l). */
+  model?: string;
+  /** Device product code (from adb devices -l). */
+  product?: string;
+  /** Device transport id (from adb devices -l). */
+  device?: string;
+  /** Path to the ADB executable used for this session. */
+  adbPath?: string;
+  /** Whether the device is an Android emulator (detected via serial/metadata/getprop). */
+  isEmulator?: boolean;
 }
 
 /** Record of a single tool invocation, stored in the realtime tool's history. */
@@ -375,11 +390,19 @@ interface StartupWifiConfig {
   alreadyPaired?: boolean;
 }
 
-/** Runtime info about the ADB installation (installed flag, version, message). */
+/** Runtime info about the ADB installation (installed flag, version, message, path, pid, host, port). */
 interface AdbRuntimeInfo {
   installed: boolean;
   version?: string;
   message?: string;
+  /** Resolved filesystem path to the `adb` binary (or bare name if PATH-only). */
+  path?: string;
+  /** OS process ID of the running ADB server, or `null` when not determined. */
+  pid?: number | null;
+  /** ADB server host (from `ADB_SERVER_HOST`, default `127.0.0.1`). */
+  host?: string;
+  /** ADB server port (from `ADB_SERVER_PORT`, default `5037`). */
+  port?: number;
 }
 
 /**
@@ -388,25 +411,42 @@ interface AdbRuntimeInfo {
  * @returns Runtime info about the ADB installation.
  */
 async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> {
+  const host = adbClient.getServerHost();
+  const port = adbClient.getServerPort();
+  const exePath = await adbClient.getAdbExecutablePath();
+
   const installed = await adbClient.verifyAdb();
   if (!installed) {
     return {
       installed: false,
-      message: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)'
+      message: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)',
+      path: exePath,
+      host,
+      port
     };
   }
 
   const versionResult = await adbClient.getAdbVersion();
+  const pid = await adbClient.getServerPid();
+
   if (!versionResult.success) {
     return {
       installed: true,
-      message: versionResult.error || 'ADB detected'
+      message: versionResult.error || 'ADB detected',
+      path: exePath,
+      pid,
+      host,
+      port
     };
   }
 
   return {
     installed: true,
-    version: versionResult.output || 'ADB detected'
+    version: versionResult.output || 'ADB detected',
+    path: exePath,
+    pid,
+    host,
+    port
   };
 }
 
@@ -1063,11 +1103,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       serial?: string;
       endpoint?: string;
       fallbackLabel?: string;
+      isEmulator?: boolean;
     }): string => {
       const model = params.model?.trim();
       const serial = params.serial?.trim();
       const endpoint = params.endpoint?.trim();
       const fallbackLabel = params.fallbackLabel?.trim();
+      const isEmulator = params.isEmulator === true;
 
       if (params.transport === 'wifi') {
         if (model) return model;
@@ -1077,9 +1119,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return 'WiFi';
       }
 
+      // USB transport — emulators are reported as USB by adb
       if (model && serial) return `${model} (${serial})`;
       if (model) return model;
       if (serial) return serial;
+      if (isEmulator) return fallbackLabel || 'Emulator';
       return fallbackLabel || 'USB';
     };
 
@@ -1126,7 +1170,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         endpoint,
         online: Boolean(current.online || incoming.online),
         state: current.state === 'connected' || incoming.state === 'connected' ? 'connected' : preferred.state,
-        disconnectedManually: Boolean(current.disconnectedManually && incoming.disconnectedManually)
+        disconnectedManually: Boolean(current.disconnectedManually || incoming.disconnectedManually)
       };
     };
 
@@ -1187,11 +1231,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     };
 
     const sessionsFromConnectedDevices = (
-      devices: Array<{ serial: string; model?: string }>,
+      devices: Array<{ serial: string; model?: string; product?: string; device?: string }>,
       source: SetupActiveSession['source'] = 'detected'
     ): SetupActiveSession[] => {
+      const adbPath = adbClient.getAdbExecutableSync();
       return devices.map((device) => {
         const wifi = isLikelyWifiSerial(device.serial);
+        const emulator = isEmulatorByMetadata(device);
         return {
           id: `${wifi ? 'wifi' : 'usb'}:${device.serial}`,
           transport: wifi ? 'wifi' : 'usb',
@@ -1202,12 +1248,18 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             model: device.model,
             serial: device.serial,
             endpoint: wifi ? device.serial : undefined,
-            fallbackLabel: device.serial
+            fallbackLabel: device.serial,
+            isEmulator: emulator
           }),
           serial: device.serial,
           endpoint: wifi ? device.serial : undefined,
           online: true,
-          disconnectedManually: false
+          disconnectedManually: false,
+          model: device.model,
+          product: device.product,
+          device: device.device,
+          adbPath,
+          isEmulator: emulator
         } satisfies SetupActiveSession;
       });
     };
@@ -1361,6 +1413,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             : undefined;
 
           const online = Boolean(matchedSerial);
+          const emulatorFlag = matchedDevice
+            ? isEmulatorByMetadata(matchedDevice)
+            : session.isEmulator;
           return {
             ...session,
             label: buildSessionLabel({
@@ -1368,10 +1423,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               model: matchedDevice?.model,
               serial: matchedSerial ?? session.serial,
               endpoint: session.endpoint,
-              fallbackLabel: session.label
+              fallbackLabel: session.label,
+              isEmulator: emulatorFlag
             }),
             serial: matchedSerial ?? session.serial,
             online,
+            isEmulator: emulatorFlag,
             state: session.transport === 'wifi'
               ? (online ? 'connected' : 'pending')
               : session.state
@@ -1382,7 +1439,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         const missingConnectedDevices = connectedDevices.filter(
           (device) => !normalizedSessions.some(
-            (session) => !session.disconnectedManually && isSessionOnline(session, device.serial)
+            (session) => isSessionOnline(session, device.serial)
           )
         );
 
@@ -3170,6 +3227,66 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      if (req.method === 'POST' && pathname === '/control/shutdown') {
+        // Respond immediately so the UI gets confirmation before the process dies.
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ success: true, message: 'Server shutting down' }));
+
+        // Perform graceful shutdown in the background (after the response is sent).
+        setImmediate(async () => {
+          try {
+            pushDiagnostic('info', 'Server shutdown requested from admin UI.');
+            console.error('[INFO] Server shutdown requested from admin UI.');
+
+            // 1. Stop session health heartbeat
+            stopActiveSessionsHeartbeat();
+
+            // 2. Kill ADB server
+            try {
+              await adbClient.hostAdb(['kill-server']);
+            } catch {
+              // Best effort — ADB may already be down
+            }
+            adbClient.clearDevice();
+
+            // 3. Close Socket.io server
+            if (socketServer) {
+              try {
+                socketServer.close();
+              } catch {
+                // Ignore
+              }
+            }
+
+            // 4. Close HTTP server
+            try {
+              setupServer.close();
+            } catch {
+              // Ignore
+            }
+
+            // 5. Close TCP MCP bridge (if running)
+            if (tcpServerRef) {
+              try {
+                tcpServerRef.close();
+              } catch {
+                // Ignore
+              }
+            }
+
+            // 6. Give sockets a moment to flush, then exit
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            console.error('[INFO] Server shutdown complete.');
+            process.exit(0);
+          } catch (shutdownError) {
+            const err = shutdownError as { message?: string };
+            console.error(`[ERROR] Shutdown error: ${err.message || 'unknown'}`);
+            process.exit(1);
+          }
+        });
+        return;
+      }
+
       if (req.method === 'POST' && pathname === '/control/restart') {
         const rememberedSessions = toOfflineRetainedSessions(activeSessions);
         const restartResult = await adbClient.cleanupStaleConnections();
@@ -3220,6 +3337,45 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ success: false, error: restartResult.error || 'Failed to restart ADB server' }));
         return;
+      }
+
+      if (req.method === 'POST' && pathname === '/control/download-adb') {
+        try {
+          const onProgress: DownloadProgressCallback = (info) => {
+            if (socketServer) {
+              socketServer.emit('adb-download-progress', info);
+            }
+          };
+
+          const adbPath = await downloadAndInstallAdb(onProgress);
+
+          // Set ADB_EXECUTABLE so getAdbExecutable() picks it up
+          process.env.ADB_EXECUTABLE = adbPath;
+
+          // Re-detect ADB runtime info with the new binary
+          const updatedInfo = await getAdbRuntimeInfo(adbClient);
+
+          // Emit updated adb runtime info to all connected clients
+          if (socketServer) {
+            socketServer.emit('adb-runtime-update', updatedInfo);
+          }
+
+          updateSetupStatus('finished', 'info', `ADB platform-tools downloaded and installed from Google servers.`);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({
+            success: true,
+            message: 'ADB downloaded and installed successfully',
+            adbPath,
+            adb: updatedInfo
+          }));
+          return;
+        } catch (error) {
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          updateSetupStatus('finished', 'error', `Failed to download ADB: ${errorMsg}`);
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: errorMsg }));
+          return;
+        }
       }
 
       if (req.method === 'POST' && pathname === '/control/session/disconnect') {
@@ -3294,8 +3450,28 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
+          // USB / emulator disconnect: remove the session from the tracked
+          // active sessions list and clear the active device if it matches.
+          // We can't `adb disconnect` a USB device (that's WiFi-only), but
+          // we can stop tracking it so the server no longer targets it.
+          if (targetSession.transport === 'usb') {
+            const targetSessionKey = getCanonicalSessionKey(targetSession);
+            const currentSerial = adbClient.getDeviceSerial();
+            if (currentSerial && (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)) {
+              adbClient.clearDevice();
+            }
+
+            const nextSessions = activeSessions.filter((session) => getCanonicalSessionKey(session) !== targetSessionKey);
+            setAndTrackActiveSessions(nextSessions);
+            pushDiagnostic('info', `USB session removed from tracking: ${sessionId}`);
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
+            return;
+          }
+
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Disconnect is supported only for WiFi sessions.' }));
+          res.end(JSON.stringify({ success: false, error: 'Disconnect is supported only for WiFi and USB sessions.' }));
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3356,8 +3532,202 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
+          // USB / emulator reconnect: ask the ADB server to reconnect offline
+          // devices, then refresh the sessions list. This is useful when a USB
+          // device shows as "offline" and needs to be reconnected by ADB.
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+            } catch {
+              // Best effort — the device may already be online
+            }
+
+            // Give ADB a moment to process the reconnect
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+
+            await refreshActiveSessionsHealth();
+
+            // Re-detect devices and update sessions
+            try {
+              const devices = await adbClient.listDevices();
+              const connected = devices.filter((device) => device.state === 'device');
+              if (connected.length > 0) {
+                setAndTrackActiveSessions(sessionsFromConnectedDevices(connected));
+              }
+            } catch {
+              // ignore — refresh above already updated status
+            }
+
+            pushDiagnostic('info', `USB session reconnect requested: ${sessionId}`);
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: true, sessionId }));
+            return;
+          }
+
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi sessions.' }));
+          res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi and USB sessions.' }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload.' }));
+          return;
+        }
+      }
+
+      if (req.method === 'POST' && pathname === '/control/session/kill') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const sessionId = String(parsed.id || '').trim();
+
+          if (!sessionId) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Session id is required.' }));
+            return;
+          }
+
+          const targetSession = activeSessions.find((session) => session.id === sessionId);
+          if (!targetSession) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: `Session not found: ${sessionId}` }));
+            return;
+          }
+
+          const targetSessionKey = getCanonicalSessionKey(targetSession);
+
+          // For WiFi: forcefully disconnect via adb (same as disconnect but
+          // semantically a "kill" — the user wants the session gone now).
+          if (targetSession.transport === 'wifi') {
+            const killTargets = Array.from(
+              new Set(
+                [targetSession.serial, targetSession.endpoint]
+                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+              )
+            );
+
+            for (const killTarget of killTargets) {
+              try {
+                await adbClient.disconnectWifi(killTarget);
+              } catch {
+                // Best effort — continue even if disconnect fails
+              }
+            }
+          }
+
+          // For USB: try `adb reconnect offline` to force ADB to drop the device
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            } catch {
+              // Best effort
+            }
+          }
+
+          // Clear active device if it matches
+          const currentSerial = adbClient.getDeviceSerial();
+          if (currentSerial && (
+            currentSerial === targetSession.serial ||
+            currentSerial === targetSession.endpoint
+          )) {
+            adbClient.clearDevice();
+          }
+
+          // Remove the session from tracking
+          const nextSessions = activeSessions.filter(
+            (session) => getCanonicalSessionKey(session) !== targetSessionKey
+          );
+          setAndTrackActiveSessions(nextSessions);
+          pushDiagnostic('info', `Session killed: ${sessionId}`);
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload.' }));
+          return;
+        }
+      }
+
+      // Kill a session AND mark it as disconnectedManually so the auto-
+      // detection loop won't re-add it when the device reappears in
+      // `adb devices`. This is the "Zabij i nie łącz ponownie" button.
+      if (req.method === 'POST' && pathname === '/control/session/kill-no-reconnect') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const sessionId = String(parsed.id || '').trim();
+
+          if (!sessionId) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Session id is required.' }));
+            return;
+          }
+
+          const targetSession = activeSessions.find((session) => session.id === sessionId);
+          if (!targetSession) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: `Session not found: ${sessionId}` }));
+            return;
+          }
+
+          const targetSessionKey = getCanonicalSessionKey(targetSession);
+
+          // For WiFi: forcefully disconnect via adb (best-effort)
+          if (targetSession.transport === 'wifi') {
+            const killTargets = Array.from(
+              new Set(
+                [targetSession.serial, targetSession.endpoint]
+                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+              )
+            );
+
+            for (const killTarget of killTargets) {
+              try {
+                await adbClient.disconnectWifi(killTarget);
+              } catch {
+                // Best effort — continue even if disconnect fails
+              }
+            }
+          }
+
+          // For USB: try `adb reconnect offline` to force ADB to drop the device
+          if (targetSession.transport === 'usb') {
+            try {
+              await adbClient.hostAdb(['reconnect', 'offline']);
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            } catch {
+              // Best effort
+            }
+          }
+
+          // Clear active device if it matches
+          const currentSerial = adbClient.getDeviceSerial();
+          if (currentSerial && (
+            currentSerial === targetSession.serial ||
+            currentSerial === targetSession.endpoint
+          )) {
+            adbClient.clearDevice();
+          }
+
+          // Keep the session in tracking but mark it as manually disconnected
+          // (and offline) so the auto-detection loop skips it and doesn't
+          // re-add the device when it reappears in `adb devices`.
+          const nextSessions = activeSessions.map((session) => (
+            getCanonicalSessionKey(session) === targetSessionKey
+              ? {
+                  ...session,
+                  disconnectedManually: true,
+                  online: false,
+                  state: session.transport === 'wifi' ? 'pending' : session.state
+                }
+              : session
+          ));
+          setAndTrackActiveSessions(nextSessions);
+          pushDiagnostic('info', `Session killed and marked no-reconnect: ${sessionId}`);
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, sessionId, activeSessions: nextSessions }));
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3408,6 +3778,35 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         } else {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Documentation not found', tool: toolName }));
+        }
+        return;
+      }
+
+      // Serve the project README.md (or a localized variant) so the admin UI
+      // "About" section can render valuable app documentation.
+      // GET /readme          → English README (default)
+      // GET /readme?lang=pl  → Polish README (README.pl.md), falls back to English
+      if (req.method === 'GET' && pathname === '/readme') {
+        const readmeSearchParams = new URL(req.url || '/', `http://localhost`).searchParams;
+        const langParam = readmeSearchParams.get('lang');
+        const supportedLocales = ['en', 'pl', 'de', 'fr', 'es', 'pt', 'ru', 'zh', 'ja', 'ko', 'ar', 'hi'];
+        const lang = langParam && supportedLocales.includes(langParam) ? langParam : 'en';
+
+        // Try localized README first (e.g. README.pl.md), fall back to README.md
+        const localizedPath = lang !== 'en'
+          ? path.join(PROJECT_ROOT, `README.${lang}.md`)
+          : null;
+        const readmePath = localizedPath
+          ? (existsSync(localizedPath) ? localizedPath : path.join(PROJECT_ROOT, 'README.md'))
+          : path.join(PROJECT_ROOT, 'README.md');
+
+        try {
+          const content = await fs.readFile(readmePath, 'utf-8');
+          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(content);
+        } catch {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'README not found' }));
         }
         return;
       }
@@ -3564,6 +3963,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         adbClient.setDevice(connected.serial);
         updateSetupStatus('completed', 'info', `Połączenie USB gotowe: ${connected.serial}${connected.model ? ` (${connected.model})` : ''}.`);
+        const usbEmulator = isEmulatorByMetadata(connected);
         setAndTrackActiveSessions([
           {
             id: `usb:${connected.serial}`,
@@ -3572,7 +3972,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             source: 'wizard',
             label: connected.model ? `${connected.model} (${connected.serial})` : connected.serial,
             serial: connected.serial,
-            online: true
+            online: true,
+            isEmulator: usbEmulator
           }
         ]);
         keepWebUiActive = true;
@@ -3979,6 +4380,7 @@ async function verifyAdbSetup(): Promise<void> {
   if (device) {
     console.error(`[INFO] Device connected: ${device.serial} (${device.model || 'unknown model'})`);
     adb.setDevice(device.serial);
+    const startupEmulator = isEmulatorByMetadata(device);
     startupSessionReporter?.([
       {
         id: `usb:${device.serial}`,
@@ -3986,7 +4388,8 @@ async function verifyAdbSetup(): Promise<void> {
         state: 'connected',
         source: 'detected',
         label: device.model ? `${device.model} (${device.serial})` : device.serial,
-        serial: device.serial
+        serial: device.serial,
+        isEmulator: startupEmulator
       }
     ]);
   } else {
@@ -4500,6 +4903,7 @@ async function main(): Promise<void> {
   // Create and start the MCP server first (do not block initialize on startup wizard)
   const server = createServer();
   const tcpServer = startMcpTcpServerIfConfigured();
+  tcpServerRef = tcpServer;
   const transport = new StdioServerTransport();
 
   console.error('[INFO] Starting MCP server on stdio...');

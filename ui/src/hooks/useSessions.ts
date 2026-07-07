@@ -16,7 +16,9 @@ import { getSessionDedupKey } from '../utils/sessionHelpers.js';
  * @param snapshot - The current diagnostic snapshot from the server.
  * @param t - Translation function used for status messages.
  * @param setSnapshot - State setter for the snapshot.
- * @param setManualStatus - State setter for the manual status banner.
+ * @param showSuccess - Displays a success toast.
+ * @param showInfo - Displays an info toast.
+ * @param showError - Displays an error toast with a Details button.
  * @returns An object with quick-reconnect state, the in-flight action key,
  *   and the five session/server control handlers.
  */
@@ -24,7 +26,9 @@ export function useSessions(
   snapshot: Snapshot,
   t: (key: string) => string,
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
-  setManualStatus: React.Dispatch<React.SetStateAction<string>>
+  showSuccess: (title: string) => void,
+  showInfo: (title: string) => void,
+  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void
 ): {
   quickConnectIp: string;
   setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
@@ -33,8 +37,12 @@ export function useSessions(
   sessionActionInFlight: string | null;
   onStopServer: () => Promise<void>;
   onRestartServer: () => Promise<void>;
+  onDownloadAdb: () => Promise<void>;
+  onShutdownServer: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
+  onKillSession: (sessionId: string) => Promise<void>;
+  onKillAndNoReconnectSession: (sessionId: string) => Promise<void>;
   onQuickReconnectEndpoint: () => Promise<void>;
 } {
   const [quickConnectIp, setQuickConnectIp] = useState('');
@@ -87,9 +95,9 @@ export function useSessions(
   const onStopServer = async () => {
     try {
       await postJson('/control/stop', {});
-      setManualStatus(t('stopServerRequested'));
+      showInfo(t('stopServerRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -100,9 +108,52 @@ export function useSessions(
   const onRestartServer = async () => {
     try {
       await postJson('/control/restart', {});
-      setManualStatus(t('restartServerRequested'));
+      showInfo(t('restartServerRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
+    }
+  };
+
+  /**
+   * Request the server to download and install ADB platform-tools from Google's
+   * official servers, then start the ADB daemon. The result is surfaced via
+   * the manual status banner.
+   */
+  const onDownloadAdb = async () => {
+    try {
+      setSessionActionInFlight('download-adb');
+      const result = await postJson<{ success?: boolean; error?: string; adbPath?: string }>('/control/download-adb', {});
+      showSuccess(t('adbDownloaded'));
+      void result;
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Request the server to perform a complete shutdown — kills ADB, closes all
+   * sockets/servers, and exits the process. The UI will become unresponsive
+   * after this call since the server process terminates.
+   */
+  const onShutdownServer = async () => {
+    try {
+      setSessionActionInFlight('shutdown');
+      showInfo(t('shutdownRequested'));
+      // Use fetch directly — the server will exit and won't send a proper
+      // JSON response, so we tolerate any network error.
+      try {
+        await fetch('/control/shutdown', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+      } catch {
+        // Expected — the server process exits before responding
+      }
+    } finally {
+      setSessionActionInFlight(null);
     }
   };
 
@@ -130,9 +181,9 @@ export function useSessions(
           return true;
         })
       }));
-      setManualStatus(t('disconnectSessionRequested'));
+      showInfo(t('disconnectSessionRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }
@@ -158,9 +209,80 @@ export function useSessions(
             : session
         ))
       }));
-      setManualStatus(t('reconnectSessionRequested'));
+      showInfo(t('reconnectSessionRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Forcefully kill a specific session by id. Removes the matching session
+   * from the local snapshot optimistically, then reports the result via the
+   * manual status banner.
+   *
+   * @param sessionId - The id of the session to kill.
+   */
+  const onKillSession = async (sessionId: string) => {
+    const actionKey = `kill:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/session/kill', { id: sessionId });
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+      }));
+      showInfo(t('killSessionRequested'));
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
+   * Forcefully kill a session AND mark it as manually disconnected so the
+   * auto-detection loop won't re-add it when the device reappears.
+   *
+   * @param sessionId - The id of the session to kill permanently.
+   */
+  const onKillAndNoReconnectSession = async (sessionId: string) => {
+    const actionKey = `kill-nr:${sessionId}`;
+    setSessionActionInFlight(actionKey);
+    // Optimistically mark the session as offline + manually disconnected so
+    // the auto-detection loop won't re-add it when the device reappears. The
+    // server confirms (or the socket snapshot catches up) regardless.
+    setSnapshot((prev) => ({
+      ...prev,
+      activeSessions: prev.activeSessions.map((session) => (
+        session.id === sessionId
+          ? {
+              ...session,
+              disconnectedManually: true,
+              online: false,
+              state: session.transport === 'wifi' ? 'pending' : session.state
+            }
+          : session
+      ))
+    }));
+    try {
+      await postJson('/control/session/kill-no-reconnect', { id: sessionId });
+      showInfo(t('killAndNoReconnectRequested'));
+    } catch (error) {
+      // The server may have dropped the HTTP connection (e.g. adb reconnect
+      // offline can briefly disrupt the ADB daemon). Revert the optimistic
+      // flag so the session isn't stuck in a manually-disconnected state if
+      // the kill actually failed.
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) => (
+          session.id === sessionId
+            ? { ...session, disconnectedManually: false }
+            : session
+        ))
+      }));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }
@@ -178,9 +300,9 @@ export function useSessions(
         connectIp: quickConnectIp,
         connectPort: quickConnectPort
       });
-      setManualStatus(t('quickReconnectRequested'));
+      showInfo(t('quickReconnectRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);
     }
@@ -194,8 +316,12 @@ export function useSessions(
     sessionActionInFlight,
     onStopServer,
     onRestartServer,
+    onDownloadAdb,
+    onShutdownServer,
     onDisconnectSession,
     onReconnectSession,
+    onKillSession,
+    onKillAndNoReconnectSession,
     onQuickReconnectEndpoint
   };
 }

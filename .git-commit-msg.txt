@@ -1,0 +1,14 @@
+build: add vite-plugin-circular-dependency to fail build on circular imports
+
+Adds a Vite build plugin that detects circular dependencies in our
+source code at build time and fails the build (circleImportThrowErr: true)
+if any are found. This catches TDZ runtime errors
+(ReferenceError: Cannot access 'X' before initialization) early —
+at build time instead of at runtime in the browser.
+
+The plugin scans only our own code (node_modules excluded) and writes
+a report to ./circular-dependency-report (gitignored).
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

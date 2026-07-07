@@ -34,7 +34,10 @@ import { getSessionDedupKey } from '../utils/sessionHelpers.js';
 export function useWizard(
   snapshot: Snapshot,
   t: (key: string) => string,
-  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>
+  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
+  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void,
+  showSuccess: (title: string) => void,
+  showInfo: (title: string) => void
 ): {
   pairingIp: string;
   setPairingIp: React.Dispatch<React.SetStateAction<string>>;
@@ -46,10 +49,6 @@ export function useWizard(
   setConnectIp: React.Dispatch<React.SetStateAction<string>>;
   connectPort: string;
   setConnectPort: React.Dispatch<React.SetStateAction<string>>;
-  manualStatus: string;
-  setManualStatus: React.Dispatch<React.SetStateAction<string>>;
-  setupCompletedBannerVisible: boolean;
-  setSetupCompletedBannerVisible: React.Dispatch<React.SetStateAction<boolean>>;
   autoSubmittedConnectEndpointRef: React.RefObject<string | null>;
   onSelectTransport: (transport: 'usb' | 'wifi') => Promise<void>;
   onSelectPairingMethod: (method: 'qr' | 'manual') => Promise<void>;
@@ -62,8 +61,6 @@ export function useWizard(
   const [pairingCode, setPairingCode] = useState('');
   const [connectIp, setConnectIp] = useState('');
   const [connectPort, setConnectPort] = useState('');
-  const [manualStatus, setManualStatus] = useState('');
-  const [setupCompletedBannerVisible, setSetupCompletedBannerVisible] = useState(false);
 
   const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
   const wizardAutoResetSessionRef = useRef<string | null>(null);
@@ -106,9 +103,8 @@ export function useWizard(
   const onSelectTransport = async (transport: 'usb' | 'wifi') => {
     try {
       await postJson('/wizard/transport', { transport });
-      setManualStatus('');
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -123,9 +119,8 @@ export function useWizard(
   const onSelectPairingMethod = async (method: 'qr' | 'manual') => {
     try {
       await postJson('/wizard/pairing-method', { method });
-      setManualStatus('');
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -139,9 +134,9 @@ export function useWizard(
   const onSubmitManualPair = async () => {
     try {
       await postJson('/wizard/pair-manual', { pairingIp, pairingPort, pairingCode });
-      setManualStatus(t('statusManualAccepted'));
+      showSuccess(t('statusManualAccepted'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -154,9 +149,9 @@ export function useWizard(
   const onSubmitConnect = async () => {
     try {
       await postJson('/wizard/connect', { connectIp, connectPort });
-      setManualStatus(t('statusConnectAccepted'));
+      showSuccess(t('statusConnectAccepted'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -169,9 +164,9 @@ export function useWizard(
   const onSubmitUsbConnect = async () => {
     try {
       await postJson('/wizard/usb-connect', {});
-      setManualStatus(t('logUsbConnectRequested'));
+      showInfo(t('logUsbConnectRequested'));
     } catch (error) {
-      setManualStatus(String(error));
+      showError(String(error), error, { t });
     }
   };
 
@@ -211,10 +206,10 @@ export function useWizard(
           throw new Error(data.error || `Request failed: ${response.status}`);
         }
 
-        setManualStatus(t('statusConnectAccepted'));
+        showSuccess(t('statusConnectAccepted'));
       } catch (error) {
         autoSubmittedConnectEndpointRef.current = null;
-        setManualStatus(String(error));
+        showError(String(error), error, { t });
       }
     })();
   }, [snapshot.transport, snapshot.phase, snapshot.suggestedConnectAddress, t]);
@@ -257,8 +252,6 @@ export function useWizard(
     }
 
     wizardAutoResetSessionRef.current = connectedWizardSessionKey;
-    setSetupCompletedBannerVisible(true);
-    setManualStatus('');
     setPairingIp('');
     setPairingPort('');
     setPairingCode('');
@@ -280,7 +273,7 @@ export function useWizard(
         }
       } catch (error) {
         wizardAutoResetSessionRef.current = null;
-        setManualStatus(String(error));
+        showError(String(error), error, { t });
       }
     })();
   }, [connectedWizardSessionKey, snapshot.phase]);
@@ -296,10 +289,6 @@ export function useWizard(
     setConnectIp,
     connectPort,
     setConnectPort,
-    manualStatus,
-    setManualStatus,
-    setupCompletedBannerVisible,
-    setSetupCompletedBannerVisible,
     autoSubmittedConnectEndpointRef,
     onSelectTransport,
     onSelectPairingMethod,

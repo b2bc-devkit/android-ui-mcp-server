@@ -11,8 +11,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Row, Col, Card } from 'antd';
+import { ConfigProvider, Row, Col, Card, Typography, Checkbox } from 'antd';
 import type { ThemeConfig } from 'antd';
+import { PoweroffOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 
@@ -27,7 +28,8 @@ import {
 import type {
   Snapshot,
   ThemeMode,
-  AdbRuntime
+  AdbRuntime,
+  AdbDownloadProgress
 } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { normalizeSnapshot } from './utils/sessionHelpers.js';
@@ -44,11 +46,14 @@ import { useBootstrap } from './hooks/useBootstrap.js';
 import { useWizard } from './hooks/useWizard.js';
 import { useSessions } from './hooks/useSessions.js';
 import { useConsole } from './hooks/useConsole.js';
+import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
+import { useErrorToast } from './hooks/useErrorToast.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useTools } from './hooks/useTools.js';
+import { useReadme } from './hooks/useReadme.js';
 
 import { Header } from './components/Header.js';
-import { InfoSection } from './components/InfoSection.js';
+import { AboutSection } from './components/AboutSection.js';
 import { SessionsList } from './components/SessionsList.js';
 import { Wizard } from './components/Wizard.js';
 import { AgentsList } from './components/AgentsList.js';
@@ -107,6 +112,7 @@ export function App() {
   const [qrImage, setQrImage] = useState('');
   const [serviceName, setServiceName] = useState('');
   const [adbRuntime, setAdbRuntime] = useState<AdbRuntime | null>(null);
+  const [adbDownloading, setAdbDownloading] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // ── UI state ───────────────────────────────────────────────────────────
@@ -115,6 +121,28 @@ export function App() {
   const [isTopMetaPinned, setIsTopMetaPinned] = useState(true);
   const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
   const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
+
+  // ── Server shutdown state ──────────────────────────────────────────────
+  const [serverShuttingDown, setServerShuttingDown] = useState(false);
+  const [autoCloseOnShutdown, setAutoCloseOnShutdown] = useState(true);
+
+  // Auto-close the window when the server shuts down (if the user opted in).
+  // In Electron, `window.close()` closes the BrowserWindow. In a browser,
+  // `window.close()` works for tabs/windows opened via script; otherwise it's
+  // a no-op (the browser will show its default "you can close this tab" UI).
+  useEffect(() => {
+    if (!serverShuttingDown || !autoCloseOnShutdown) return;
+    const timer = setTimeout(() => {
+      try { window.close(); } catch { /* no-op */ }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [serverShuttingDown, autoCloseOnShutdown]);
+
+  // ── Section collapse state ─────────────────────────────────────────────
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // ── i18n ───────────────────────────────────────────────────────────────
   const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
@@ -138,10 +166,14 @@ export function App() {
     snapshot.transport === 'wifi' || snapshot.transport === 'usb'
   ));
 
+  // ── Error toast system ─────────────────────────────────────────────────
+  const { showError, showSuccess, showInfo } = useErrorToast();
+
   // ── Socket ─────────────────────────────────────────────────────────────
   const {
     socketState,
     setSocketState,
+    socketRef,
     transportRef
   } = useSocket(
     (next) => setSnapshot(next),
@@ -150,9 +182,36 @@ export function App() {
       logs: [...prev.logs, line].slice(-1000)
     })),
     (msg) => {
-      setManualStatus(`${t('socketError')}: ${msg}`);
+      showError(`${t('socketError')}: ${msg}`, msg, { t });
     }
   );
+
+  // ── ADB runtime updates via socket ─────────────────────────────────────
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    const onAdbRuntimeUpdate = (info: AdbRuntime) => {
+      setAdbRuntime(info);
+      setAdbDownloading(false);
+    };
+
+    const onAdbDownloadProgress = (info: AdbDownloadProgress) => {
+      if (info.stage === 'done' || info.stage === 'error') {
+        setAdbDownloading(false);
+      } else {
+        setAdbDownloading(true);
+      }
+    };
+
+    socket.on('adb-runtime-update', onAdbRuntimeUpdate);
+    socket.on('adb-download-progress', onAdbDownloadProgress);
+
+    return () => {
+      socket.off('adb-runtime-update', onAdbRuntimeUpdate);
+      socket.off('adb-download-progress', onAdbDownloadProgress);
+    };
+  }, [socketRef]);
 
   // ── Bootstrap ──────────────────────────────────────────────────────────
   const { data: bootstrapData, error: bootstrapError, refetch: refetchBootstrap } = useBootstrap();
@@ -192,8 +251,8 @@ export function App() {
   useEffect(() => {
     if (!bootstrapError) return;
     const message = bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
-    setManualStatus(`${t('bootstrapError')}: ${message}`);
-  }, [bootstrapError]);
+    showError(`${t('bootstrapError')}: ${message}`, bootstrapError, { t });
+  }, [bootstrapError, showError, t]);
 
   // ── Polling (HTTP fallback for snapshot) ───────────────────────────────
   const { data: pingSnapshot } = useQuery({
@@ -241,14 +300,17 @@ export function App() {
   }, [snapshot.transport]);
 
   // ── Wizard hook ────────────────────────────────────────────────────────
-  const wizard = useWizard(snapshot, t, setSnapshot);
-  const { manualStatus, setManualStatus } = wizard;
+  const wizard = useWizard(snapshot, t, setSnapshot, showError, showSuccess, showInfo);
 
   // ── Sessions hook ──────────────────────────────────────────────────────
-  const sessions = useSessions(snapshot, t, setSnapshot, setManualStatus);
+  const sessions = useSessions(snapshot, t, setSnapshot, showSuccess, showInfo, showError);
+  const shuttingDown = sessions.sessionActionInFlight === 'shutdown';
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
+
+  // ── README hook (project documentation for the About section) ─────────
+  const readme = useReadme(activeLocale as Locale);
 
   // ── Parsed logs ────────────────────────────────────────────────────────
   const parsedLogs = useMemo(
@@ -264,6 +326,14 @@ export function App() {
     onConsoleScroll,
     scrollConsoleToBottom
   } = useConsole(parsedLogs);
+
+  const {
+    autoScrollEnabled: toolProgressAutoScroll,
+    setAutoScrollEnabled: setToolProgressAutoScroll,
+    toolProgressSimpleBarRef,
+    onToolProgressScroll,
+    scrollToolProgressToBottom
+  } = useToolProgressScroll(snapshot.toolProgress);
 
   // ── Clear log handler ──────────────────────────────────────────────────
   const onClearLog = async () => {
@@ -288,26 +358,43 @@ export function App() {
   // ── Derived display values ─────────────────────────────────────────────
   const antdTheme = useMemo(() => (themeMode === 'light' ? LIGHT_THEME : DARK_THEME), [themeMode]);
 
-  const elapsedSec = Math.max(0, Math.round(snapshot.elapsedMs / 1000));
+  // Track the server-reported elapsedMs and update the displayed seconds
+  // counter every second from a single interval. The refs are updated when
+  // a new snapshot arrives; the interval reads them and sets state — this
+  // avoids stale-ref jumps during snapshot-triggered re-renders.
+  const serverElapsedRef = useRef(0);
+  const serverElapsedAtRef = useRef(Date.now());
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    serverElapsedRef.current = Math.max(0, snapshot.elapsedMs);
+    serverElapsedAtRef.current = Date.now();
+  }, [snapshot.elapsedMs]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const total = serverElapsedRef.current + (Date.now() - serverElapsedAtRef.current);
+      setElapsedSec(Math.max(0, Math.round(total / 1000)));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),
     [snapshot.statusMessage, activeLocale, t]
   );
 
-  const progressRatio = useMemo(() => {
+  const currentStepIndex = useMemo(() => {
     if (snapshot.transport === 'usb') {
-      return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 100 : 50;
+      return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 4 : 2;
     }
-    if (snapshot.transport !== 'wifi') return 0;
-    if (!snapshot.pairingMethod) return 30;
-    if (snapshot.phase === 'waiting-connect-endpoint') return 75;
-    if (snapshot.phase === 'completed' || snapshot.phase === 'finished') return 100;
-    if (snapshot.phase === 'pairing' || snapshot.phase === 'discovering-connect-endpoint') return 60;
-    return 45;
+    if (snapshot.transport !== 'wifi') return 1;
+    if (!snapshot.pairingMethod) return 2;
+    if (snapshot.phase === 'waiting-connect-endpoint') return 3;
+    if (snapshot.phase === 'completed' || snapshot.phase === 'finished') return 4;
+    if (snapshot.phase === 'pairing' || snapshot.phase === 'discovering-connect-endpoint') return 3;
+    return 2;
   }, [snapshot.transport, snapshot.pairingMethod, snapshot.phase]);
-
-  const currentStepIndex = Math.max(1, Math.round((progressRatio / 100) * 4));
 
   const adbVersionShort = useMemo(() => {
     const full = adbRuntime?.version || '';
@@ -376,6 +463,23 @@ export function App() {
   const socketDisplay = getSocketDisplay(socketState, snapshot.transport, t);
   const statusLevelDisplay = getStatusLevelDisplay(snapshot.statusLevel, t);
   const phaseDisplay = getPhaseDisplay(snapshot.phase, t);
+
+  // Auto-collapse the Wizard section when it becomes locked (active sessions
+  // present), and auto-expand it when it becomes active again. Only reacts to
+  // the locked/unlocked transition so manual toggles by the user are preserved
+  // otherwise.
+  useEffect(() => {
+    setCollapsedSections((prev) => {
+      const isCurrentlyCollapsed = Boolean(prev.wizard);
+      if (wizardLocked && !isCurrentlyCollapsed) {
+        return { ...prev, wizard: true };
+      }
+      if (!wizardLocked && isCurrentlyCollapsed) {
+        return { ...prev, wizard: false };
+      }
+      return prev;
+    });
+  }, [wizardLocked]);
 
   // ── Init locale & theme on mount ───────────────────────────────────────
   useEffect(() => {
@@ -471,20 +575,23 @@ export function App() {
             showServerControls={showServerControls}
             onStopServer={sessions.onStopServer}
             onRestartServer={sessions.onRestartServer}
+            adbDownloading={adbDownloading}
+            onDownloadAdb={sessions.onDownloadAdb}
+            shuttingDown={shuttingDown}
+            onShutdownServer={async () => {
+              setServerShuttingDown(true);
+              await sessions.onShutdownServer();
+            }}
             appLogo={appLogo}
           />
 
           <Row gutter={[0, 0]}>
             <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
-              <InfoSection
+              <AboutSection
                 t={t}
-                manualStatus={manualStatus}
-                setupCompletedBannerVisible={wizard.setupCompletedBannerVisible}
-                isFinished={isFinished}
-                wizardLocked={wizardLocked}
-                hasTrackedSessions={hasTrackedSessions}
-                phase={snapshot.phase}
-                localizedStatusMessage={localizedStatusMessage}
+                readme={readme}
+                collapsed={!!collapsedSections.about}
+                onToggleCollapse={() => toggleSection('about')}
               />
 
               <SessionsList
@@ -493,18 +600,21 @@ export function App() {
                 sessionActionInFlight={sessions.sessionActionInFlight}
                 onDisconnectSession={sessions.onDisconnectSession}
                 onReconnectSession={sessions.onReconnectSession}
+                onKillSession={sessions.onKillSession}
+                onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
                 quickConnectIp={sessions.quickConnectIp}
                 setQuickConnectIp={sessions.setQuickConnectIp}
                 quickConnectPort={sessions.quickConnectPort}
                 setQuickConnectPort={sessions.setQuickConnectPort}
                 onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
+                collapsed={!!collapsedSections.sessions}
+                onToggleCollapse={() => toggleSection('sessions')}
               />
 
               <Wizard
                 t={t}
                 snapshot={snapshot}
                 currentStepIndex={currentStepIndex}
-                progressRatio={progressRatio}
                 qrImage={qrImage}
                 serviceName={serviceName}
                 pairingIp={wizard.pairingIp}
@@ -533,11 +643,15 @@ export function App() {
                 connectLookupInfoFadingOut={connectLookupInfoFadingOut}
                 usbRetryBadgeText={usbRetryBadgeText}
                 usbAttemptNumber={usbAttemptNumber}
+                collapsed={!!collapsedSections.wizard}
+                onToggleCollapse={() => toggleSection('wizard')}
               />
 
               <AgentsList
                 t={t}
                 aiAgents={snapshot.aiAgents}
+                collapsed={!!collapsedSections.agents}
+                onToggleCollapse={() => toggleSection('agents')}
               />
 
               <ToolProgress
@@ -546,6 +660,13 @@ export function App() {
                 nowMs={nowMs}
                 expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
                 setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
+                autoScrollEnabled={toolProgressAutoScroll}
+                setAutoScrollEnabled={setToolProgressAutoScroll}
+                toolProgressSimpleBarRef={toolProgressSimpleBarRef}
+                onToolProgressScroll={onToolProgressScroll}
+                scrollToolProgressToBottom={scrollToolProgressToBottom}
+                collapsed={!!collapsedSections.toolProgress}
+                onToggleCollapse={() => toggleSection('toolProgress')}
               />
 
               <ToolsList
@@ -554,6 +675,8 @@ export function App() {
                 expandedToolKeys={tools.expandedToolKeys}
                 setExpandedToolKeys={tools.setExpandedToolKeys}
                 toolMdCache={tools.toolMdCache}
+                collapsed={!!collapsedSections.tools}
+                onToggleCollapse={() => toggleSection('tools')}
               />
             </Col>
 
@@ -583,11 +706,33 @@ export function App() {
                 isFinished={isFinished}
                 wizardLocked={wizardLocked}
                 hasTrackedSessions={hasTrackedSessions}
+                collapsed={!!collapsedSections.diagnostics}
+                onToggleCollapse={() => toggleSection('diagnostics')}
               />
             </Col>
           </Row>
         </Card>
       </div>
+      {serverShuttingDown && (
+        <div className="server-shutdown-overlay">
+          <div className="server-shutdown-card">
+            <PoweroffOutlined className="server-shutdown-icon" />
+            <Typography.Title level={3} className="server-shutdown-title">
+              {t('serverStopped')}
+            </Typography.Title>
+            <Typography.Text type="secondary" className="server-shutdown-message">
+              {t('serverStoppedMessage')}
+            </Typography.Text>
+            <Checkbox
+              checked={autoCloseOnShutdown}
+              onChange={(e) => setAutoCloseOnShutdown(e.target.checked)}
+              className="server-shutdown-checkbox"
+            >
+              {t('autoCloseWindow')}
+            </Checkbox>
+          </div>
+        </div>
+      )}
     </ConfigProvider>
   );
 }

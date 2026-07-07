@@ -5,3 +5,8 @@
 /coverage
 /build
 /release
+/circular-dependency-report
+/.playwright-mcp/
+/trivy-report.json
+/trivy-report.html
+/.wireit/

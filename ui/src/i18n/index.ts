@@ -52,18 +52,18 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
 
 /** Supported locales for the language selector dropdown. */
 export const LOCALE_OPTIONS: readonly LocaleOption[] = [
-  { value: 'en', label: 'English' },
-  { value: 'pl', label: 'Polski' },
-  { value: 'de', label: 'Deutsch' },
-  { value: 'fr', label: 'Français' },
-  { value: 'es', label: 'Español' },
-  { value: 'pt', label: 'Português' },
-  { value: 'ru', label: 'Русский' },
-  { value: 'zh', label: '中文' },
-  { value: 'ja', label: '日本語' },
-  { value: 'ko', label: '한국어' },
-  { value: 'ar', label: 'العربية' },
-  { value: 'hi', label: 'हिन्दी' },
+  { value: 'en', label: 'English',   flag: '🇬🇧' },
+  { value: 'pl', label: 'Polski',    flag: '🇵🇱' },
+  { value: 'de', label: 'Deutsch',   flag: '🇩🇪' },
+  { value: 'fr', label: 'Français',  flag: '🇫🇷' },
+  { value: 'es', label: 'Español',   flag: '🇪🇸' },
+  { value: 'pt', label: 'Português', flag: '🇵🇹' },
+  { value: 'ru', label: 'Русский',   flag: '🇷🇺' },
+  { value: 'zh', label: '中文',       flag: '🇨🇳' },
+  { value: 'ja', label: '日本語',     flag: '🇯🇵' },
+  { value: 'ko', label: '한국어',     flag: '🇰🇷' },
+  { value: 'ar', label: 'العربية',   flag: '🇸🇦' },
+  { value: 'hi', label: 'हिन्दी',     flag: '🇮🇳' },
 ] as const;
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

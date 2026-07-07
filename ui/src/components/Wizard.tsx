@@ -6,7 +6,6 @@ import {
   Col,
   Divider,
   Input,
-  Progress,
   Radio,
   Row,
   Space,
@@ -17,6 +16,7 @@ import {
 } from 'antd';
 import { WifiOutlined } from '@ant-design/icons';
 import SimpleBar from 'simplebar-react';
+import { CollapsibleSection } from './CollapsibleSection.js';
 import type { Snapshot } from '../types.js';
 
 /**
@@ -29,8 +29,6 @@ export interface WizardProps {
   snapshot: Snapshot;
   /** Index of the currently active wizard step (1-based). */
   currentStepIndex: number;
-  /** Overall wizard completion ratio (0-100) shown in the circular progress. */
-  progressRatio: number;
   /** Base64 data URL of the QR pairing image, if available. */
   qrImage: string;
   /** mDNS service name displayed alongside the QR code. */
@@ -82,6 +80,10 @@ export interface WizardProps {
   usbRetryBadgeText: string;
   /** Current USB connect attempt number (0 = no attempts yet). */
   usbAttemptNumber: number;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
 }
 
 /**
@@ -100,7 +102,6 @@ export function Wizard({
   t,
   snapshot,
   currentStepIndex,
-  progressRatio,
   qrImage,
   serviceName,
   pairingIp,
@@ -125,28 +126,21 @@ export function Wizard({
   connectLookupInfoFadingOut,
   showConnectDiscoveryWarning,
   usbRetryBadgeText,
-  usbAttemptNumber
+  usbAttemptNumber,
+  collapsed,
+  onToggleCollapse
 }: WizardProps): React.ReactElement {
   return (
-    <Card
-      className="section-card stacked-section"
+    <CollapsibleSection
+      className="stacked-section"
       title={(
-        <div className="wizard-title-row">
-          <Space>
-            <WifiOutlined className="section-title-icon section-title-icon-wizard" />
-            {t('wizard')}
-          </Space>
-          <div className="wizard-progress-wrap">
-            <Progress
-              type="circle"
-              percent={progressRatio}
-              size={38}
-              strokeColor="#22c55e"
-              format={(percent) => `${percent ?? 0}%`}
-            />
-          </div>
-        </div>
+        <Space>
+          <WifiOutlined className="section-title-icon section-title-icon-wizard" />
+          {t('wizard')}
+        </Space>
       )}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
     >
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
         <SimpleBar style={{ maxHeight: '64vh' }} autoHide={false}>
@@ -284,7 +278,7 @@ export function Wizard({
           </div>
         )}
       </div>
-    </Card>
+    </CollapsibleSection>
   );
 }
 

@@ -42,6 +42,7 @@ export function useSessions(
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
   onKillSession: (sessionId: string) => Promise<void>;
+  onKillAndNoReconnectSession: (sessionId: string) => Promise<void>;
   onQuickReconnectEndpoint: () => Promise<void>;
 } {
   const [quickConnectIp, setQuickConnectIp] = useState('');
@@ -249,19 +250,38 @@ export function useSessions(
   const onKillAndNoReconnectSession = async (sessionId: string) => {
     const actionKey = `kill-nr:${sessionId}`;
     setSessionActionInFlight(actionKey);
-    // Optimistically remove the session from the UI immediately — the server
-    // will confirm (or the socket snapshot will catch up) regardless.
+    // Optimistically mark the session as offline + manually disconnected so
+    // the auto-detection loop won't re-add it when the device reappears. The
+    // server confirms (or the socket snapshot catches up) regardless.
     setSnapshot((prev) => ({
       ...prev,
-      activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+      activeSessions: prev.activeSessions.map((session) => (
+        session.id === sessionId
+          ? {
+              ...session,
+              disconnectedManually: true,
+              online: false,
+              state: session.transport === 'wifi' ? 'pending' : session.state
+            }
+          : session
+      ))
     }));
     try {
       await postJson('/control/session/kill-no-reconnect', { id: sessionId });
       showInfo(t('killAndNoReconnectRequested'));
     } catch (error) {
       // The server may have dropped the HTTP connection (e.g. adb reconnect
-      // offline can briefly disrupt the ADB daemon). The session is already
-      // removed from the UI optimistically, so only warn — don't re-add it.
+      // offline can briefly disrupt the ADB daemon). Revert the optimistic
+      // flag so the session isn't stuck in a manually-disconnected state if
+      // the kill actually failed.
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) => (
+          session.id === sessionId
+            ? { ...session, disconnectedManually: false }
+            : session
+        ))
+      }));
       showError(String(error), error, { t });
     } finally {
       setSessionActionInFlight(null);

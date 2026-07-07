@@ -1170,7 +1170,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         endpoint,
         online: Boolean(current.online || incoming.online),
         state: current.state === 'connected' || incoming.state === 'connected' ? 'connected' : preferred.state,
-        disconnectedManually: Boolean(current.disconnectedManually && incoming.disconnectedManually)
+        disconnectedManually: Boolean(current.disconnectedManually || incoming.disconnectedManually)
       };
     };
 
@@ -1439,7 +1439,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         const missingConnectedDevices = connectedDevices.filter(
           (device) => !normalizedSessions.some(
-            (session) => !session.disconnectedManually && isSessionOnline(session, device.serial)
+            (session) => isSessionOnline(session, device.serial)
           )
         );
 
@@ -3710,16 +3710,19 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             adbClient.clearDevice();
           }
 
-          // Remove the session from tracking and mark it as manually
-          // disconnected so the auto-detection loop skips it.
-          const nextSessions = activeSessions
-            .filter((session) => getCanonicalSessionKey(session) !== targetSessionKey)
-            .map((session) => ({
-              ...session,
-              disconnectedManually: getCanonicalSessionKey(session) === targetSessionKey
-                ? true
-                : session.disconnectedManually
-            }));
+          // Keep the session in tracking but mark it as manually disconnected
+          // (and offline) so the auto-detection loop skips it and doesn't
+          // re-add the device when it reappears in `adb devices`.
+          const nextSessions = activeSessions.map((session) => (
+            getCanonicalSessionKey(session) === targetSessionKey
+              ? {
+                  ...session,
+                  disconnectedManually: true,
+                  online: false,
+                  state: session.transport === 'wifi' ? 'pending' : session.state
+                }
+              : session
+          ));
           setAndTrackActiveSessions(nextSessions);
           pushDiagnostic('info', `Session killed and marked no-reconnect: ${sessionId}`);
 

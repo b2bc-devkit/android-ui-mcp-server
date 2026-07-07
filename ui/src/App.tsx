@@ -464,6 +464,23 @@ export function App() {
   const statusLevelDisplay = getStatusLevelDisplay(snapshot.statusLevel, t);
   const phaseDisplay = getPhaseDisplay(snapshot.phase, t);
 
+  // Auto-collapse the Wizard section when it becomes locked (active sessions
+  // present), and auto-expand it when it becomes active again. Only reacts to
+  // the locked/unlocked transition so manual toggles by the user are preserved
+  // otherwise.
+  useEffect(() => {
+    setCollapsedSections((prev) => {
+      const isCurrentlyCollapsed = Boolean(prev.wizard);
+      if (wizardLocked && !isCurrentlyCollapsed) {
+        return { ...prev, wizard: true };
+      }
+      if (!wizardLocked && isCurrentlyCollapsed) {
+        return { ...prev, wizard: false };
+      }
+      return prev;
+    });
+  }, [wizardLocked]);
+
   // ── Init locale & theme on mount ───────────────────────────────────────
   useEffect(() => {
     setActiveLocale(detectLocale());

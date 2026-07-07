@@ -169,7 +169,7 @@ export function SessionsList({
                 </Space>
               )}
               action={(
-                <Space wrap>
+                <Space wrap className="session-action-buttons">
                   <Button
                     size="small"
                     danger

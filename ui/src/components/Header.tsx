@@ -168,7 +168,6 @@ export function Header({
               )}
               {showServerControls && (
                 <>
-                  <Divider type="vertical" className="header-separator" />
                   <Space className="header-server-controls" size={8}>
                     <Button className="adb-server-btn adb-stop-btn" danger icon={<StopOutlined />} onClick={onStopServer}>{t('stopServer')}</Button>
                     <Button className="adb-server-btn adb-restart-btn" type="primary" icon={<ReloadOutlined />} onClick={onRestartServer}>{t('restartServer')}</Button>

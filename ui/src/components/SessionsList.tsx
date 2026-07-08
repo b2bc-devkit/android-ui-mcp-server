@@ -98,6 +98,7 @@ export function SessionsList({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeSessions.length === 0 && (

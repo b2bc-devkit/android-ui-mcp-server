@@ -207,5 +207,7 @@ export const en = {
   noAgents: 'No active AI agents.',
   noTools: 'No tools to display.',
   noDescription: 'No description available.',
-  screenshotAlt: 'screenshot'
+  screenshotAlt: 'screenshot',
+  expand: 'Expand',
+  collapse: 'Collapse'
 };

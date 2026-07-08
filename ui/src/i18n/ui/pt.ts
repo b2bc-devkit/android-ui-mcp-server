@@ -208,4 +208,6 @@ export const pt = {
   unitMilliseconds: 'ms',
   countPrefix: 'x',
   screenshotAlt: 'captura de tela',
+  expand: 'Expandir',
+  collapse: 'Recolher'
 };

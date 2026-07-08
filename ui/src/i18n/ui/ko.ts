@@ -208,4 +208,6 @@ export const ko = {
   unitMilliseconds: 'ms',
   countPrefix: 'x',
   screenshotAlt: '스크린샷',
+  expand: '확장',
+  collapse: '축소'
 };

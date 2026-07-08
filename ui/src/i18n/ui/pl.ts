@@ -208,4 +208,6 @@ export const pl = {
   noTools: 'Brak narzędzi do wyświetlenia.',
   noDescription: 'Brak opisu.',
   screenshotAlt: 'zrzut ekranu',
+  expand: 'Rozwiń',
+  collapse: 'Zwiń'
 };

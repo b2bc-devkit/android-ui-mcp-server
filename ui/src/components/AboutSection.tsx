@@ -48,6 +48,7 @@ export function AboutSection({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       {readme === null ? (
         <Skeleton active paragraph={{ rows: 6 }} />

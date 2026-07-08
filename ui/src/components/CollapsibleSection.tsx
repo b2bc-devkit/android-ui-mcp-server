@@ -30,6 +30,8 @@ export interface CollapsibleSectionProps {
   extra?: React.ReactNode;
   /** Card body content. */
   children: React.ReactNode;
+  /** Translation function for the active locale. */
+  t?: (key: string) => string;
 }
 
 /**
@@ -44,7 +46,8 @@ export function CollapsibleSection({
   onToggle,
   className,
   extra,
-  children
+  children,
+  t
 }: CollapsibleSectionProps): React.ReactElement {
   const fullClassName = ['section-card', className, collapsed ? 'is-collapsed' : '']
     .filter(Boolean)
@@ -63,8 +66,8 @@ export function CollapsibleSection({
             size="small"
             icon={collapsed ? <CaretRightOutlined /> : <CaretDownOutlined />}
             onClick={onToggle}
-            aria-label={collapsed ? 'Expand' : 'Collapse'}
-            title={collapsed ? 'Expand' : 'Collapse'}
+            aria-label={t ? (collapsed ? t('expand') : t('collapse')) : (collapsed ? 'Expand' : 'Collapse')}
+            title={t ? (collapsed ? t('expand') : t('collapse')) : (collapsed ? 'Expand' : 'Collapse')}
           />
         </Space>
       )}

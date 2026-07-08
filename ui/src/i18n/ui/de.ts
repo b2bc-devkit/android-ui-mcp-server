@@ -174,6 +174,9 @@ export const de = {
   noAgents: 'Keine aktiven KI-Agenten.',
   noTools: 'Keine Werkzeuge zum Anzeigen.',
   noDescription: 'Keine Beschreibung verfügbar.',
+  screenshotAlt: 'Screenshot',
+  expand: 'Erweitern',
+  collapse: 'Einklappen',
   socketConnecting: 'verbinden',
   socketConnected: 'verbunden',
   socketErrorState: 'Fehler',
@@ -206,6 +209,5 @@ export const de = {
   notAvailable: '—',
   unitMegabytes: 'MB',
   unitMilliseconds: 'ms',
-  countPrefix: 'x',
-  screenshotAlt: 'Screenshot',
+  countPrefix: 'x'
 };

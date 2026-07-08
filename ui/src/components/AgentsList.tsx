@@ -44,6 +44,7 @@ export function AgentsList({ t, aiAgents, collapsed, onToggleCollapse }: AgentsL
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {aiAgents.length === 0 && (

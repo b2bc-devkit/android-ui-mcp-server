@@ -208,4 +208,6 @@ export const ru = {
   unitMilliseconds: 'мс',
   countPrefix: 'x',
   screenshotAlt: 'скриншот',
+  expand: 'Развернуть',
+  collapse: 'Свернуть'
 };

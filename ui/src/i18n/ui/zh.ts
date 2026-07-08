@@ -208,4 +208,6 @@ export const zh = {
   unitMilliseconds: '毫秒',
   countPrefix: 'x',
   screenshotAlt: '截图',
+  expand: '展开',
+  collapse: '收起'
 };

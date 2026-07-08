@@ -141,6 +141,7 @@ export function Wizard({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
         <SimpleBar style={{ maxHeight: '64vh' }} autoHide={false}>

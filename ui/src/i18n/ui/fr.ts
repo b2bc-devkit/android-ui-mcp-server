@@ -208,4 +208,6 @@ export const fr = {
   unitMilliseconds: 'ms',
   countPrefix: 'x',
   screenshotAlt: 'capture d\'écran',
+  expand: 'Développer',
+  collapse: 'Réduire'
 };

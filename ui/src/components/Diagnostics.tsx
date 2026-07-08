@@ -115,6 +115,7 @@ export function Diagnostics({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
       extra={(
         <Button
           className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}

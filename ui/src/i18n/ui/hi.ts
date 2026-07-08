@@ -208,4 +208,6 @@ export const hi = {
   unitMilliseconds: 'मिलिसेकंड',
   countPrefix: 'x',
   screenshotAlt: 'स्क्रीनशॉट',
+  expand: 'विस्तार करें',
+  collapse: 'संक्षिप्त करें'
 };

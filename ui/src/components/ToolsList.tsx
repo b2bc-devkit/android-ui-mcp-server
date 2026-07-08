@@ -226,6 +226,7 @@ export function ToolsList({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeTools.length === 0

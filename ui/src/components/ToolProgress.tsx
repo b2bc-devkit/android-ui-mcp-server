@@ -109,6 +109,7 @@ export function ToolProgress({
       )}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      t={t}
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'flex-end' }} wrap>

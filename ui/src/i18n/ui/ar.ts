@@ -208,4 +208,6 @@ export const ar = {
   unitMilliseconds: 'مللي ثانية',
   countPrefix: 'x',
   screenshotAlt: 'لقطة شاشة',
+  expand: 'توسيع',
+  collapse: 'طي'
 };

@@ -208,4 +208,6 @@ export const ja = {
   unitMilliseconds: 'ミリ秒',
   countPrefix: 'x',
   screenshotAlt: 'スクリーンショット',
+  expand: '展開',
+  collapse: '折りたたむ'
 };

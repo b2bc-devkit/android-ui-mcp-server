@@ -130,4 +130,4 @@ jobs:
           path: |
             trivy-report.json
             trivy-report.html
-          retention-days: 7
+          retention-days: 3

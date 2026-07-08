@@ -40,4 +40,4 @@ jobs:
         with:
           name: installer-${{ matrix.os }}
           path: release/
-          retention-days: 30
+          retention-days: 7

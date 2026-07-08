@@ -11,13 +11,15 @@ import {
 } from '@ant-design/icons';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { XtermConsole } from './XtermConsole.js';
-import type { ParsedLogEntry, SetupStatusLevel } from '../types.js';
+import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
 
 /**
  * Props for the {@link Diagnostics} component.
  */
 export interface DiagnosticsProps {
+  /** Current theme mode (light/dark). */
+  themeMode: ThemeMode;
   /** Translation function keyed by UI string key. */
   t: (key: string) => string;
   /** Whether the diagnostics panel is pinned (sticky). */
@@ -77,6 +79,7 @@ export interface DiagnosticsProps {
  * @returns The diagnostics card element.
  */
 export function Diagnostics({
+  themeMode,
   t,
   isDiagnosticsPinned,
   setIsDiagnosticsPinned,
@@ -185,6 +188,7 @@ export function Diagnostics({
           parsedLogs={parsedLogs}
           autoScrollEnabled={autoScrollEnabled}
           setAutoScrollEnabled={setAutoScrollEnabled}
+          themeMode={themeMode}
         />
       </Space>
     </CollapsibleSection>

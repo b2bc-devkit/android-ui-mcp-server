@@ -11,11 +11,11 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
-import type { ParsedLogEntry } from '../types.js';
+import type { ParsedLogEntry, ThemeMode } from '../types.js';
 import { getLogLevelDisplay } from '../utils/phaseHelpers.js';
 
-/** ANSI true-color (24-bit) codes for log level text. */
-const LEVEL_FG: Record<string, string> = {
+/** ANSI true-color (24-bit) codes for log level text in dark mode. */
+const LEVEL_FG_DARK: Record<string, string> = {
   INFO:     '\x1b[38;2;96;165;250m',
   WARN:     '\x1b[38;2;251;191;36m',
   WARNING:  '\x1b[38;2;251;191;36m',
@@ -25,8 +25,16 @@ const LEVEL_FG: Record<string, string> = {
   DEBUG:    '\x1b[38;2;74;222;128m'
 };
 
-/** Fallback color for unknown log levels. */
-const DEFAULT_FG = '\x1b[38;2;148;163;184m';
+/** ANSI true-color (24-bit) codes for log level text in light mode. */
+const LEVEL_FG_LIGHT: Record<string, string> = {
+  INFO:     '\x1b[38;2;29;78;216m',
+  WARN:     '\x1b[38;2;180;83;9m',
+  WARNING:  '\x1b[38;2;180;83;9m',
+  ERROR:    '\x1b[38;2;185;28;28m',
+  FATAL:    '\x1b[38;2;109;40;217m',
+  TERMINAL: '\x1b[38;2;3;105;120m',
+  DEBUG:    '\x1b[38;2;21;128;61m'
+};
 
 /**
  * Props for the {@link XtermConsole} component.
@@ -40,6 +48,8 @@ export interface XtermConsoleProps {
   autoScrollEnabled: boolean;
   /** Setter for the auto-scroll toggle. */
   setAutoScrollEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Current theme mode (light/dark). */
+  themeMode: ThemeMode;
 }
 
 /**
@@ -52,12 +62,14 @@ export function XtermConsole({
   t,
   parsedLogs,
   autoScrollEnabled,
-  setAutoScrollEnabled
+  setAutoScrollEnabled,
+  themeMode
 }: XtermConsoleProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const renderedCountRef = useRef(0);
   const ignoreNextScrollRef = useRef(false);
+  const prevThemeModeRef = useRef(themeMode);
 
   // Initialize the terminal once and wire up scroll/resize handlers.
   useEffect(() => {
@@ -73,7 +85,7 @@ export function XtermConsole({
       disableStdin: true,
       convertEol: true,
       rows: 20,
-      theme: buildTheme()
+      theme: buildTheme(themeMode)
     });
     const fitAddon = new FitAddon();
 
@@ -111,15 +123,10 @@ export function XtermConsole({
   // React to theme changes and update the terminal theme.
   useEffect(() => {
     const terminal = terminalRef.current;
-    if (!terminal) return undefined;
-
-    const updateTheme = () => {
-      terminal.options.theme = buildTheme();
-    };
-    const observer = new MutationObserver(updateTheme);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
+    if (terminal) {
+      terminal.options.theme = buildTheme(themeMode);
+    }
+  }, [themeMode]);
 
   // Scroll to bottom whenever auto-scroll is enabled (e.g. toggle turned on).
   useEffect(() => {
@@ -134,9 +141,20 @@ export function XtermConsole({
     const terminal = terminalRef.current;
     if (!terminal) return;
 
+    if (prevThemeModeRef.current !== themeMode) {
+      prevThemeModeRef.current = themeMode;
+      terminal.clear();
+      renderedCountRef.current = 0;
+    }
+
+    const isDark = themeMode === 'dark';
+    const levelFg = isDark ? LEVEL_FG_DARK : LEVEL_FG_LIGHT;
+    const defaultFg = isDark ? '\x1b[38;2;148;163;184m' : '\x1b[38;2;71;85;105m';
+    const timeColor = isDark ? '\x1b[38;2;148;163;184m' : '\x1b[38;2;100;116;139m';
+
     const formatLine = (entry: ParsedLogEntry): string => {
-      const time = `\x1b[38;2;148;163;184m${entry.localizedTime}\x1b[0m`;
-      const levelColor = LEVEL_FG[entry.level] || DEFAULT_FG;
+      const time = `${timeColor}${entry.localizedTime}\x1b[0m`;
+      const levelColor = levelFg[entry.level] || defaultFg;
       const levelLabel = getLogLevelDisplay(entry.level, t);
       const level = `${levelColor}${levelLabel}\x1b[0m`;
       // Strip the terminal severity prefix from the message body to avoid duplication.
@@ -163,7 +181,7 @@ export function XtermConsole({
       });
       renderedCountRef.current = targetCount;
     }
-  }, [parsedLogs, autoScrollEnabled, t]);
+  }, [parsedLogs, autoScrollEnabled, themeMode, t]);
 
   return <div ref={containerRef} className="xterm-console" />;
 }
@@ -171,12 +189,13 @@ export function XtermConsole({
 /**
  * Builds an xterm.js theme object based on the current `data-theme` attribute.
  *
+ * @param themeMode - The current theme mode ('light' | 'dark').
  * @returns A {@link Terminal} theme object.
  */
-function buildTheme() {
-  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+function buildTheme(themeMode: ThemeMode) {
+  const isDark = themeMode === 'dark';
   return {
-    background: 'transparent',
+    background: isDark ? '#020617' : '#f8fafc',
     foreground: isDark ? '#e2e8f0' : '#1e293b',
     black: isDark ? '#0f172a' : '#020617',
     red: '#ef4444',

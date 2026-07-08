@@ -715,6 +715,7 @@ export function App() {
 
             <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
               <Diagnostics
+                themeMode={themeMode}
                 t={t}
                 isDiagnosticsPinned={isDiagnosticsPinned}
                 setIsDiagnosticsPinned={setIsDiagnosticsPinned}

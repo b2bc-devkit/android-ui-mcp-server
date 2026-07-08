@@ -72,13 +72,25 @@ export function useTools(
       }
 
       const promise = fetch(`/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`)
-        .then((r) => (r.ok ? r.text() : null))
-        .catch(() => null);
+        .then((r) => {
+          if (r.status === 404) return null;
+          if (!r.ok) throw new Error('Transient error');
+          return r.text();
+        })
+        .catch(() => undefined);
 
       pendingRequestsRef.current[toolName] = promise;
 
       promise.then((content) => {
-        setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
+        if (content !== undefined) {
+          setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
+        } else {
+          setToolMdCache((prev) => {
+            const copy = { ...prev };
+            delete copy[toolName];
+            return copy;
+          });
+        }
         delete pendingRequestsRef.current[toolName];
       });
     }

@@ -108,6 +108,16 @@ export class PlaywrightController {
     }, 60_000);
   }
 
+  /**
+   * Stop the keepalive heartbeat timer.
+   */
+  stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
   private async ensureConnected(preferredPackageName?: string, forceReconnect = false): Promise<void> {
     const bridge = getChromeDevToolsBridge();
 

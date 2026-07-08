@@ -26,6 +26,34 @@ function createDomFromXml(xmlContent: string): Document {
   return parser.parseFromString(xmlContent, 'text/xml') as unknown as Document;
 }
 
+const xmlParseCache = new Map<string, { doc: Document; timestamp: number }>();
+const CACHE_TTL_MS = 1000; // 1 second
+
+/**
+ * Get or parse DOM from XML content, caching the result
+ */
+function getCachedDom(xmlContent: string): Document {
+  const now = Date.now();
+  const cached = xmlParseCache.get(xmlContent);
+  
+  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
+    return cached.doc;
+  }
+  
+  const doc = createDomFromXml(xmlContent);
+  xmlParseCache.set(xmlContent, { doc, timestamp: now });
+  
+  // Evict oldest (Map preserves insertion order)
+  if (xmlParseCache.size > 10) {
+    const oldestKey = xmlParseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      xmlParseCache.delete(oldestKey);
+    }
+  }
+  
+  return doc;
+}
+
 /**
  * Extract bounds from an XML element
  */
@@ -63,7 +91,7 @@ function calculateCenter(bounds: { left: number; top: number; right: number; bot
  * @returns Array of matched elements (empty if none or on error).
  */
 export function queryByXPath(xmlContent: string, xpathSelector: string): ElementMatch[] {
-  const doc = createDomFromXml(xmlContent);
+  const doc = getCachedDom(xmlContent);
   const results: ElementMatch[] = [];
   
   try {

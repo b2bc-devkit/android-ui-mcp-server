@@ -5,7 +5,6 @@
 
 import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import sharp from 'sharp';
 import * as fs from 'fs';
 
 export interface ScreenshotRegionArgs {
@@ -109,6 +108,8 @@ Useful for:
       }
       screenshotPath = screenshotResult.path;
 
+      const sharpModule = await import('sharp');
+      const sharp = sharpModule.default;
       const image = sharp(screenshotPath);
       const metadata = await image.metadata();
       const imgWidth = metadata.width ?? 0;

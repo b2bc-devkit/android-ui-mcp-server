@@ -7,7 +7,6 @@ import type { McpTool } from '../McpTool.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
-import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -138,6 +137,8 @@ Useful for:
       }
 
       // Get image metadata
+      const sharpModule = await import('sharp');
+      const sharp = sharpModule.default;
       const image = sharp(screenshotPath);
       const metadata = await image.metadata();
       const imgWidth = metadata.width || 1080;

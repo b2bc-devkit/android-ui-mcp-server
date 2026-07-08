@@ -33,6 +33,7 @@ import {
   type ToolActivityEvent
 } from './tools/registry.js';
 import { setToolProgressReporter } from './tools/toolProgress.js';
+import { PlaywrightController } from './playwright/controller.js';
 
 // Server metadata
 const SERVER_NAME = 'Android UI MCP Server';
@@ -127,6 +128,7 @@ interface ToolProgressSnapshot {
 
 let startupSessionReporter: ((sessions: SetupActiveSession[]) => void) | null = null;
 let diagnosticsSnapshotBroadcaster: (() => void) | null = null;
+let diagnosticsSnapshotBroadcasterImmediate: (() => void) | null = null;
 
 const DEFAULT_AGENT_ID = 'external-ai-agent';
 const DEFAULT_AGENT_LABEL = 'External AI Agent';
@@ -253,7 +255,7 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
       invocationArgsMap.set(event.invocationId, event.args);
     }
 
-    diagnosticsSnapshotBroadcaster?.();
+    diagnosticsSnapshotBroadcasterImmediate?.();
     return;
   }
 
@@ -327,11 +329,11 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
   const cleanupTimer = setTimeout(() => {
     toolProgressMap.delete(event.invocationId);
     toolProgressCleanupTimers.delete(event.invocationId);
-    diagnosticsSnapshotBroadcaster?.();
+    diagnosticsSnapshotBroadcasterImmediate?.();
   }, TOOL_PROGRESS_RETENTION_MS);
   toolProgressCleanupTimers.set(event.invocationId, cleanupTimer);
 
-  diagnosticsSnapshotBroadcaster?.();
+  diagnosticsSnapshotBroadcasterImmediate?.();
 }
 
 console.error = (...args: unknown[]): void => {
@@ -1060,6 +1062,26 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       socketServer?.emit('diagnostic-snapshot', getDiagnosticsSnapshot());
     };
 
+    const throttle = (fn: () => void, delayMs: number): (() => void) => {
+      let timer: NodeJS.Timeout | null = null;
+      let lastCall = 0;
+      return () => {
+        const now = Date.now();
+        if (now - lastCall >= delayMs) {
+          lastCall = now;
+          fn();
+        } else {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            lastCall = Date.now();
+            fn();
+          }, delayMs - (now - lastCall));
+        }
+      };
+    };
+
+    const emitDiagnosticSnapshotThrottled = throttle(emitDiagnosticSnapshot, 150);
+
     const getPreferredWifiEndpoint = (session: SetupActiveSession): string | undefined => {
       const candidates = [session.endpoint, session.serial];
       return candidates.find((value): value is string => {
@@ -1629,7 +1651,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     startupSessionReporter = setAndTrackActiveSessions;
 
     let socketServer: SocketIOServer | null = null;
-    diagnosticsSnapshotBroadcaster = emitDiagnosticSnapshot;
+    diagnosticsSnapshotBroadcaster = emitDiagnosticSnapshotThrottled;
+    diagnosticsSnapshotBroadcasterImmediate = emitDiagnosticSnapshot;
 
     terminalMirrorSink = (line: string): void => {
       const mirroredLine = `[${new Date().toISOString()}] [TERMINAL] ${line}`;
@@ -1644,7 +1667,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         line: mirroredLine,
         ts: Date.now()
       });
-      emitDiagnosticSnapshot();
+      emitDiagnosticSnapshotThrottled();
     };
 
     const pushDiagnostic = (level: SetupStatusLevel, message: string): void => {
@@ -3240,6 +3263,17 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             // 1. Stop session health heartbeat
             stopActiveSessionsHeartbeat();
 
+            // Stop Playwright heartbeat
+            try {
+              PlaywrightController.getInstance().stopHeartbeat();
+            } catch {
+              // Ignore
+            }
+
+            // Clear tool progress cleanup timers
+            toolProgressCleanupTimers.forEach((timer) => clearTimeout(timer));
+            toolProgressCleanupTimers.clear();
+
             // 2. Kill ADB server
             try {
               await adbClient.hostAdb(['kill-server']);
@@ -4176,6 +4210,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       terminalMirrorSink = previousTerminalMirrorSink;
       startupSessionReporter = null;
       diagnosticsSnapshotBroadcaster = null;
+      diagnosticsSnapshotBroadcasterImmediate = null;
     }
   }
 }

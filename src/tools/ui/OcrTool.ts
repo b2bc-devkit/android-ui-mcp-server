@@ -5,7 +5,6 @@
 
 import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import Tesseract from 'tesseract.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -138,6 +137,8 @@ Useful for:
       }
 
       // Perform OCR
+      const TesseractModule = await import('tesseract.js');
+      const Tesseract = TesseractModule.default;
       const { data } = await Tesseract.recognize(imagePath, language, {
         logger: () => {} // Suppress progress logs
       });

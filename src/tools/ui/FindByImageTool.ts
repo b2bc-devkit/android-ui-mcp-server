@@ -5,7 +5,6 @@
 
 import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,6 +21,8 @@ interface JimpImage {
  * @returns A JimpImage-compatible object with width, height, and per-pixel RGBA access.
  */
 async function readImage(input: string | Buffer): Promise<JimpImage> {
+  const sharpModule = await import('sharp');
+  const sharp = sharpModule.default;
   const img = sharp(input);
   const meta = await img.metadata();
   const width = meta.width ?? 0;

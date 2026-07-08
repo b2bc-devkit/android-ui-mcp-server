@@ -11,6 +11,18 @@ export interface GetDeviceInfoArgs {
   serial?: string;
 }
 
+interface StaticDeviceInfo {
+  model: string;
+  manufacturer: string;
+  androidVersion: string;
+  sdkVersion: string;
+  screenSize: string;
+  density: string;
+  serial: string;
+}
+
+const staticDeviceInfoCache = new Map<string, StaticDeviceInfo>();
+
 /**
  * Implements the `ui_getDeviceInfo` MCP tool.
  * Gathers comprehensive device information (model, manufacturer, Android version, SDK,
@@ -64,30 +76,78 @@ Useful for:
     const adb = getAdbClient(args.serial);
 
     try {
-      // Gather various device properties
-      const [
-        modelResult,
-        manufacturerResult,
-        androidVersionResult,
-        sdkVersionResult,
-        screenSizeResult,
-        densityResult,
-        orientationResult,
-        batteryResult,
-        memoryResult,
-        serialResult
-      ] = await Promise.all([
-        adb.shell('getprop ro.product.model'),
-        adb.shell('getprop ro.product.manufacturer'),
-        adb.shell('getprop ro.build.version.release'),
-        adb.shell('getprop ro.build.version.sdk'),
-        adb.shell('wm size'),
-        adb.shell('wm density'),
-        adb.shell('dumpsys input | grep SurfaceOrientation'),
-        adb.shell('dumpsys battery | grep level'),
-        adb.shell('cat /proc/meminfo | head -3'),
-        adb.shell('getprop ro.serialno')
-      ]);
+      const targetSerial = args.serial || adb.getDeviceSerial() || '';
+      const cached = targetSerial ? staticDeviceInfoCache.get(targetSerial) : null;
+
+      let modelResult: { success: boolean; output?: string; error?: string };
+      let manufacturerResult: { success: boolean; output?: string; error?: string };
+      let androidVersionResult: { success: boolean; output?: string; error?: string };
+      let sdkVersionResult: { success: boolean; output?: string; error?: string };
+      let screenSizeResult: { success: boolean; output?: string; error?: string };
+      let densityResult: { success: boolean; output?: string; error?: string };
+      let serialResult: { success: boolean; output?: string; error?: string };
+
+      let orientationResult: { success: boolean; output?: string; error?: string };
+      let batteryResult: { success: boolean; output?: string; error?: string };
+      let memoryResult: { success: boolean; output?: string; error?: string };
+
+      if (cached) {
+        modelResult = { success: true, output: cached.model };
+        manufacturerResult = { success: true, output: cached.manufacturer };
+        androidVersionResult = { success: true, output: cached.androidVersion };
+        sdkVersionResult = { success: true, output: cached.sdkVersion };
+        screenSizeResult = { success: true, output: cached.screenSize };
+        densityResult = { success: true, output: cached.density };
+        serialResult = { success: true, output: cached.serial };
+
+        [
+          orientationResult,
+          batteryResult,
+          memoryResult
+        ] = await Promise.all([
+          adb.shell('dumpsys input | grep SurfaceOrientation'),
+          adb.shell('dumpsys battery | grep level'),
+          adb.shell('cat /proc/meminfo | head -3')
+        ]);
+      } else {
+        // Gather various device properties
+        [
+          modelResult,
+          manufacturerResult,
+          androidVersionResult,
+          sdkVersionResult,
+          screenSizeResult,
+          densityResult,
+          orientationResult,
+          batteryResult,
+          memoryResult,
+          serialResult
+        ] = await Promise.all([
+          adb.shell('getprop ro.product.model'),
+          adb.shell('getprop ro.product.manufacturer'),
+          adb.shell('getprop ro.build.version.release'),
+          adb.shell('getprop ro.build.version.sdk'),
+          adb.shell('wm size'),
+          adb.shell('wm density'),
+          adb.shell('dumpsys input | grep SurfaceOrientation'),
+          adb.shell('dumpsys battery | grep level'),
+          adb.shell('cat /proc/meminfo | head -3'),
+          adb.shell('getprop ro.serialno')
+        ]);
+
+        const resolvedSerial = targetSerial || serialResult.output?.trim() || '';
+        if (resolvedSerial && modelResult.success && manufacturerResult.success && androidVersionResult.success && sdkVersionResult.success && screenSizeResult.success && densityResult.success && serialResult.success) {
+          staticDeviceInfoCache.set(resolvedSerial, {
+            model: modelResult.output || '',
+            manufacturer: manufacturerResult.output || '',
+            androidVersion: androidVersionResult.output || '',
+            sdkVersion: sdkVersionResult.output || '',
+            screenSize: screenSizeResult.output || '',
+            density: densityResult.output || '',
+            serial: serialResult.output || ''
+          });
+        }
+      }
 
       // Parse screen size
       let screenWidth = 0;

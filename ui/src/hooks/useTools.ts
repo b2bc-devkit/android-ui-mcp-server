@@ -35,6 +35,7 @@ export function useTools(
   const [expandedCollapsedToolKeys, setExpandedCollapsedToolKeys] = useState<string[]>([]);
 
   const prevLocaleRef = useRef(activeLocale);
+  const pendingRequestsRef = useRef<Record<string, Promise<string | null>>>({});
 
   // Clean up expandedToolKeys when tools are removed from the snapshot
   useEffect(() => {
@@ -46,6 +47,7 @@ export function useTools(
     if (prevLocaleRef.current !== activeLocale) {
       prevLocaleRef.current = activeLocale;
       setToolMdCache({});
+      pendingRequestsRef.current = {};
     }
   }, [activeLocale]);
 
@@ -65,14 +67,20 @@ export function useTools(
     });
 
     for (const toolName of toolsToFetch) {
-      fetch(`/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`)
+      if (pendingRequestsRef.current[toolName]) {
+        continue;
+      }
+
+      const promise = fetch(`/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`)
         .then((r) => (r.ok ? r.text() : null))
-        .then((content) => {
-          setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
-        })
-        .catch(() => {
-          setToolMdCache((prev) => ({ ...prev, [toolName]: null }));
-        });
+        .catch(() => null);
+
+      pendingRequestsRef.current[toolName] = promise;
+
+      promise.then((content) => {
+        setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
+        delete pendingRequestsRef.current[toolName];
+      });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedToolKeys, toolMdCache, activeLocale]);

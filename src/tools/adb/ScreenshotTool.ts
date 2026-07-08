@@ -4,7 +4,6 @@
  */
 
 import { getAdbClient } from '../../adb/adbClient.js';
-import sharp from 'sharp';
 import * as fs from 'fs';
 import type { McpTool } from '../McpTool.js';
 
@@ -91,6 +90,8 @@ export class ScreenshotTool implements McpTool {
       }
 
       let imageBuffer: Buffer = fs.readFileSync(result.path);
+      const sharpModule = await import('sharp');
+      const sharp = sharpModule.default;
       let processor = sharp(imageBuffer);
 
       // Apply region crop if specified

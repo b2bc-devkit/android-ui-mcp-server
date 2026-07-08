@@ -7,7 +7,6 @@ import type { McpTool } from '../McpTool.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
-import sharp from 'sharp';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -132,6 +131,8 @@ Useful for:
       const height = bounds.bottom - bounds.top + padding * 2;
 
       // Crop the image using sharp
+      const sharpModule = await import('sharp');
+      const sharp = sharpModule.default;
       const croppedBuffer = await sharp(screenshotPath)
         .extract({
           left: Math.round(left),

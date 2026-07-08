@@ -10,7 +10,7 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfigProvider, Row, Col, Card, Typography, Checkbox } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { PoweroffOutlined } from '@ant-design/icons';
@@ -140,13 +140,17 @@ export function App() {
 
   // ── Section collapse state ─────────────────────────────────────────────
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [manuallyToggled, setManuallyToggled] = useState<Record<string, boolean>>({});
+
   const toggleSection = (key: string) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+    setManuallyToggled((prev) => ({ ...prev, [key]: true }));
   };
 
   // Auto-collapse the agents section when empty and auto-expand when agents appear.
   const prevAgentCountRef = useRef<number | null>(null);
   useEffect(() => {
+    if (manuallyToggled.agents) return;
     const currentCount = snapshot.aiAgents.length;
     const prevCount = prevAgentCountRef.current;
     if (prevCount === null) {
@@ -157,11 +161,12 @@ export function App() {
       setCollapsedSections((prev) => ({ ...prev, agents: false }));
     }
     prevAgentCountRef.current = currentCount;
-  }, [snapshot.aiAgents.length]);
+  }, [snapshot.aiAgents.length, manuallyToggled.agents]);
 
   // Auto-collapse the tools section when no tool is in use and auto-expand when any tool is in use.
   const prevToolsInUseRef = useRef<boolean | null>(null);
   useEffect(() => {
+    if (manuallyToggled.tools) return;
     const anyToolInUse = snapshot.activeTools.some((tool) => tool.inUse);
     const prevInUse = prevToolsInUseRef.current;
     if (prevInUse === null) {
@@ -172,7 +177,7 @@ export function App() {
       setCollapsedSections((prev) => ({ ...prev, tools: true }));
     }
     prevToolsInUseRef.current = anyToolInUse;
-  }, [snapshot.activeTools]);
+  }, [snapshot.activeTools, manuallyToggled.tools]);
 
   // ── i18n ───────────────────────────────────────────────────────────────
   const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
@@ -184,17 +189,17 @@ export function App() {
     return 'light';
   };
 
-  const t = (key: string): string => {
+  const t = useCallback((key: string): string => {
     const bundle = UI_STRINGS[activeLocale as Locale] || UI_STRINGS.en;
     return (bundle as Record<string, string>)[key] || (UI_STRINGS.en as Record<string, string>)[key] || key;
-  };
+  }, [activeLocale]);
 
   // ── Derived state ──────────────────────────────────────────────────────
-  const isFinished = snapshot.phase === 'finished' || snapshot.phase === 'completed';
-  const hasTrackedSessions = snapshot.activeSessions.length > 0;
-  const showServerControls = hasTrackedSessions || (isFinished && (
+  const isFinished = useMemo(() => snapshot.phase === 'finished' || snapshot.phase === 'completed', [snapshot.phase]);
+  const hasTrackedSessions = useMemo(() => snapshot.activeSessions.length > 0, [snapshot.activeSessions]);
+  const showServerControls = useMemo(() => hasTrackedSessions || (isFinished && (
     snapshot.transport === 'wifi' || snapshot.transport === 'usb'
-  ));
+  )), [hasTrackedSessions, isFinished, snapshot.transport]);
 
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
@@ -496,6 +501,7 @@ export function App() {
   // the locked/unlocked transition so manual toggles by the user are preserved
   // otherwise.
   useEffect(() => {
+    if (manuallyToggled.wizard) return;
     setCollapsedSections((prev) => {
       const isCurrentlyCollapsed = Boolean(prev.wizard);
       if (wizardLocked && !isCurrentlyCollapsed) {
@@ -506,7 +512,7 @@ export function App() {
       }
       return prev;
     });
-  }, [wizardLocked]);
+  }, [wizardLocked, manuallyToggled.wizard]);
 
   // ── Init locale & theme on mount ───────────────────────────────────────
   useEffect(() => {

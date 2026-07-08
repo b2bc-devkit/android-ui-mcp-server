@@ -6,7 +6,7 @@
  * tools per agent.
  */
 import type React from 'react';
-import { Alert, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Space, Tag, Typography } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -24,6 +24,10 @@ export interface AgentsListProps {
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
   onToggleCollapse: () => void;
+  /** Callback invoked when the user clicks "disconnect" for an agent. */
+  onDisconnectAgent: (id: string) => void;
+  /** In-flight session/agent action key, or null when idle. */
+  sessionActionInFlight: string | null;
 }
 
 /**
@@ -32,7 +36,14 @@ export interface AgentsListProps {
  * @param props - The {@link AgentsListProps} for the component.
  * @returns The agents list JSX element.
  */
-export function AgentsList({ t, aiAgents, collapsed, onToggleCollapse }: AgentsListProps): React.ReactElement {
+export function AgentsList({
+  t,
+  aiAgents,
+  collapsed,
+  onToggleCollapse,
+  onDisconnectAgent,
+  sessionActionInFlight
+}: AgentsListProps): React.ReactElement {
   return (
     <CollapsibleSection
       className="stacked-section"
@@ -50,28 +61,42 @@ export function AgentsList({ t, aiAgents, collapsed, onToggleCollapse }: AgentsL
         {aiAgents.length === 0 && (
           <Typography.Text type="secondary">{t('noAgents')}</Typography.Text>
         )}
-        {aiAgents.map((agent) => (
-          <Alert
-            key={agent.id}
-            showIcon
-            type={agent.inUse ? 'success' : 'info'}
-            message={(
-              <Space size={8} wrap>
-                <Typography.Text strong>{agent.label}</Typography.Text>
-                <Tag color={agent.inUse ? 'green' : 'default'}>{agent.inUse ? t('inUse') : t('idle')}</Tag>
-                <Tag color="blue">{t('countPrefix')}{agent.activeInvocations}</Tag>
-              </Space>
-            )}
-            description={(
-              <Space size={[6, 6]} wrap>
-                <Typography.Text code>{agent.id}</Typography.Text>
-                {agent.activeTools.map((toolName) => (
-                  <Tag key={`${agent.id}:${toolName}`} color="geekblue">{toolName}</Tag>
-                ))}
-              </Space>
-            )}
-          />
-        ))}
+        {aiAgents.map((agent) => {
+          const actionKey = `disconnect-agent:${agent.id}`;
+          return (
+            <Alert
+              key={agent.id}
+              showIcon
+              type={agent.inUse ? 'success' : 'info'}
+              message={(
+                <Space size={8} wrap>
+                  <Typography.Text strong>{agent.label}</Typography.Text>
+                  <Tag color={agent.inUse ? 'green' : 'default'}>{agent.inUse ? t('inUse') : t('idle')}</Tag>
+                  <Tag color="blue">{t('countPrefix')}{agent.activeInvocations}</Tag>
+                </Space>
+              )}
+              description={(
+                <Space size={[6, 6]} wrap>
+                  <Typography.Text code>{agent.id}</Typography.Text>
+                  {agent.activeTools.map((toolName) => (
+                    <Tag key={`${agent.id}:${toolName}`} color="geekblue">{toolName}</Tag>
+                  ))}
+                </Space>
+              )}
+              action={(
+                <Button
+                  size="small"
+                  danger
+                  onClick={() => onDisconnectAgent(agent.id)}
+                  loading={sessionActionInFlight === actionKey}
+                  disabled={sessionActionInFlight !== null}
+                >
+                  {t('disconnect')}
+                </Button>
+              )}
+            />
+          );
+        })}
       </Space>
     </CollapsibleSection>
   );

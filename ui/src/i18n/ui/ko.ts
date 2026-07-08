@@ -47,6 +47,7 @@ export const ko = {
   sessionSourceWizard: '설정 도움이',
   sessionSourceDetected: '자동 감지',
   disconnectSessionRequested: '세션 연결이 끊어졌습니다(오프라인으로 표시됨).',
+  disconnectAgentRequested: '에이전트 연결 끊기가 요청되었습니다.',
   reconnectSessionRequested: '세션 재연결이 요청되었습니다.',
   killSessionRequested: '세션이 강제로 종료되었습니다.',
   killSession: '강제 종료',

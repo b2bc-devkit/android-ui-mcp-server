@@ -40,6 +40,7 @@ export function useSessions(
   onDownloadAdb: () => Promise<void>;
   onShutdownServer: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
+  onDisconnectAgent: (agentId: string) => Promise<void>;
   onReconnectSession: (sessionId: string) => Promise<void>;
   onKillSession: (sessionId: string) => Promise<void>;
   onKillAndNoReconnectSession: (sessionId: string) => Promise<void>;
@@ -190,6 +191,29 @@ export function useSessions(
   };
 
   /**
+   * Disconnect a specific AI agent by id. Removes the agent from the local snapshot
+   * optimistically, then reports the result via the manual status banner.
+   *
+   * @param agentId - The id of the agent to disconnect.
+   */
+  const onDisconnectAgent = async (agentId: string) => {
+    const actionKey = `disconnect-agent:${agentId}`;
+    setSessionActionInFlight(actionKey);
+    try {
+      await postJson('/control/agent/disconnect', { id: agentId });
+      setSnapshot((prev) => ({
+        ...prev,
+        aiAgents: prev.aiAgents.filter((agent) => agent.id !== agentId)
+      }));
+      showInfo(t('disconnectAgentRequested'));
+    } catch (error) {
+      showError(String(error), error, { t });
+    } finally {
+      setSessionActionInFlight(null);
+    }
+  };
+
+  /**
    * Reconnect a specific session by id. Optimistically marks the matching
    * session as connected/online in the local snapshot, then reports the
    * result via the manual status banner.
@@ -319,6 +343,7 @@ export function useSessions(
     onDownloadAdb,
     onShutdownServer,
     onDisconnectSession,
+    onDisconnectAgent,
     onReconnectSession,
     onKillSession,
     onKillAndNoReconnectSession,

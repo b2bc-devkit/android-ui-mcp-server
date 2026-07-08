@@ -47,6 +47,7 @@ export const ja = {
   sessionSourceWizard: 'セットアップアシスタント',
   sessionSourceDetected: '自動検出',
   disconnectSessionRequested: 'セッションが切断されました (オフラインとしてマークされています)。',
+  disconnectAgentRequested: 'エージェントの切断が要求されました。',
   reconnectSessionRequested: 'セッションの再接続が要求されました。',
   killSessionRequested: 'セッションを強制終了しました。',
   killSession: '強制終了',

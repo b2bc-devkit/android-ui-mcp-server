@@ -495,8 +495,8 @@ async function main() {
 
   await ensureServerRunning();
 
-  const agentId = `test-agent:${TARGET}:${SERIAL}`;
-  const agentName = `Test Agent (${TARGET === 'emulator' ? 'Emulator' : 'Urządzenie'} ${SERIAL})`;
+  const agentId = `test-agent:${TARGET}:${SERIAL}:${process.pid}`;
+  const agentName = `Test Agent (${TARGET === 'emulator' ? 'Emulator' : 'Urządzenie'} ${SERIAL}) [PID ${process.pid}]`;
 
   let client = new Client({ name: 'mcp-test-agent', version: '1.0.0' }, { capabilities: {} });
   let transport = new TcpLineTransport({ port: MCP_PORT });

@@ -47,6 +47,7 @@ export const ar = {
   sessionSourceWizard: 'مساعد الإعداد',
   sessionSourceDetected: 'تم اكتشافه تلقائيًا',
   disconnectSessionRequested: 'تم قطع الجلسة (تم وضع علامة "غير متصل").',
+  disconnectAgentRequested: 'تم طلب فصل الوكيل.',
   reconnectSessionRequested: 'تم طلب إعادة الاتصال بالجلسة.',
   killSessionRequested: 'تم إنهاء الجلسة بالقوة.',
   killSession: 'إنهاء',

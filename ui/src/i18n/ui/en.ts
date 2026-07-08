@@ -94,6 +94,7 @@ export const en = {
   sessionSourceWizard: 'Wizard',
   sessionSourceDetected: 'Auto-detected',
   disconnectSessionRequested: 'Session disconnected (marked offline).',
+  disconnectAgentRequested: 'Agent disconnect requested.',
   reconnectSessionRequested: 'Session reconnect requested.',
   killSessionRequested: 'Session killed forcefully.',
   killSession: 'Kill',

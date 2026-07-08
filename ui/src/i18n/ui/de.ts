@@ -47,6 +47,7 @@ export const de = {
   sessionSourceWizard: 'Assistent',
   sessionSourceDetected: 'Automatisch erkannt',
   disconnectSessionRequested: 'Sitzung getrennt (als offline markiert).',
+  disconnectAgentRequested: 'Agent-Trennung angefordert.',
   reconnectSessionRequested: 'Wiederverbindung der Sitzung angefordert.',
   killSessionRequested: 'Sitzung gewaltsam beendet.',
   killSession: 'Beenden',

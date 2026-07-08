@@ -47,6 +47,7 @@ export const zh = {
   sessionSourceWizard: '设置向导',
   sessionSourceDetected: '自动检测',
   disconnectSessionRequested: '会话已断开（标记为离线）。',
+  disconnectAgentRequested: '请求断开代理连接。',
   reconnectSessionRequested: '请求会话重新连接。',
   killSessionRequested: '会话已被强制终止。',
   killSession: '终止',

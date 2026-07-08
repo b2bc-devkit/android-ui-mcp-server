@@ -53,10 +53,20 @@ export function CollapsibleSection({
     .filter(Boolean)
     .join(' ');
 
+  const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    const head = target.closest('.ant-card-head');
+    const extra = target.closest('.ant-card-extra');
+    if (head && !extra) {
+      onToggle();
+    }
+  };
+
   return (
     <Card
       className={fullClassName}
       title={title}
+      onClick={handleCardClick}
       extra={(
         <Space size={8}>
           {extra}

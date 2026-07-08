@@ -47,6 +47,7 @@ export const hi = {
   sessionSourceWizard: 'सेटअप सहायक',
   sessionSourceDetected: 'स्वत: पता लगाए',
   disconnectSessionRequested: 'सत्र डिसकनेक्ट किया गया (ऑफ़लाइन चिह्नित)।',
+  disconnectAgentRequested: 'एजेंट डिस्कनेक्ट अनुरोधित।',
   reconnectSessionRequested: 'सत्र पुनः कनेक्ट करने का अनुरोध किया गया.',
   killSessionRequested: 'सत्र को जबरदस्ती समाप्त कर दिया गया।',
   killSession: 'समाप्त करें',

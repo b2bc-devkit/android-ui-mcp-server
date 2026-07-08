@@ -220,6 +220,8 @@ body,
 
 .section-card .ant-card-head {
   padding-inline: 12px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .section-card .ant-card-head-title,
@@ -565,7 +567,7 @@ body,
 .adb-group {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 6px;
   border: 1px solid var(--panel-border);
   border-radius: 10px;
   background: var(--panel-bg);
@@ -1055,9 +1057,10 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
-  box-sizing: border-box;
+  height: 28px !important;
+  box-sizing: border-box !important;
   white-space: nowrap;
+  box-shadow: none !important;
 }
 
 .session-details-collapse .ant-collapse-header {

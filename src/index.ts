@@ -135,6 +135,7 @@ const DEFAULT_AGENT_LABEL = 'External AI Agent';
 
 const realtimeTools = new Map<string, RealtimeToolState>();
 const realtimeAgents = new Map<string, RealtimeAgentState>();
+const agentSockets = new Map<string, net.Socket[]>();
 const toolProgressMap = new Map<number, ToolProgressSnapshot>();
 const toolProgressCleanupTimers = new Map<number, NodeJS.Timeout>();
 const invocationArgsMap = new Map<number, Record<string, unknown>>();
@@ -3769,6 +3770,43 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         }
       }
 
+      if (req.method === 'POST' && pathname === '/control/agent/disconnect') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const agentId = String(parsed.id || '').trim();
+
+          if (!agentId) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'Agent id is required.' }));
+            return;
+          }
+
+          const sockets = agentSockets.get(agentId);
+          if (sockets && sockets.length > 0) {
+            for (const socket of sockets) {
+              try {
+                socket.destroy();
+              } catch {
+                // ignore
+              }
+            }
+            agentSockets.delete(agentId);
+          }
+
+          realtimeAgents.delete(agentId);
+          pushDiagnostic('info', `Agent disconnected manually: ${agentId}`);
+          emitDiagnosticSnapshot();
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true, agentId, aiAgents: getRealtimeAgentsSnapshot() }));
+          return;
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload.' }));
+          return;
+        }
+      }
+
       if (req.method === 'GET' && (pathname === '/status' || pathname === '/status/')) {
         await refreshActiveSessionsHealth();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -4749,6 +4787,21 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
       }
     };
 
+    const cleanupSocket = (): void => {
+      for (const [id, sockets] of agentSockets.entries()) {
+        const index = sockets.indexOf(socket);
+        if (index !== -1) {
+          sockets.splice(index, 1);
+          if (sockets.length === 0) {
+            agentSockets.delete(id);
+          }
+        }
+      }
+    };
+    socket.on('close', cleanupSocket);
+    socket.on('end', cleanupSocket);
+    socket.on('error', cleanupSocket);
+
     socket.on('data', (chunk: string) => {
       buffer += chunk;
 
@@ -4786,6 +4839,16 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
             }
           });
           continue;
+        }
+
+        // Register the socket for this agent
+        const agent = extractAgentInfoFromRequest({ params: request.params, method: request.method });
+        if (agent && agent.id) {
+          let sockets = agentSockets.get(agent.id) || [];
+          if (!sockets.includes(socket)) {
+            sockets.push(socket);
+            agentSockets.set(agent.id, sockets);
+          }
         }
 
         void handleJsonRpcRequest(request)

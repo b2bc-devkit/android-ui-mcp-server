@@ -47,6 +47,7 @@ export const es = {
   sessionSourceWizard: 'Asistente',
   sessionSourceDetected: 'Detectado automáticamente',
   disconnectSessionRequested: 'Sesión desconectada (marcada como desconectada).',
+  disconnectAgentRequested: 'Desconexión del agente solicitada.',
   reconnectSessionRequested: 'Se solicitó reconexión de sesión.',
   killSessionRequested: 'Sesión terminada forzosamente.',
   killSession: 'Terminar',

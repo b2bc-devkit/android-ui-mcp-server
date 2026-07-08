@@ -94,6 +94,7 @@ export const pl = {
   stopServerRequested: 'Wysłano żądanie zatrzymania ADB server.',
   restartServerRequested: 'Wysłano żądanie restartu ADB server.',
   disconnectSessionRequested: 'Sesja została rozłączona (oznaczona jako offline).',
+  disconnectAgentRequested: 'Wysłano żądanie rozłączenia agenta.',
   reconnectSessionRequested: 'Wysłano żądanie ponownego połączenia sesji.',
   killSessionRequested: 'Sesja została siłowo zabita.',
   killSession: 'Zabij',

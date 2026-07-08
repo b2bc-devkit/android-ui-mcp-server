@@ -155,8 +155,6 @@ export function App() {
     const prevCount = prevAgentCountRef.current;
     if (prevCount === null) {
       setCollapsedSections((prev) => ({ ...prev, agents: currentCount === 0 }));
-    } else if (currentCount === 0 && prevCount > 0) {
-      setCollapsedSections((prev) => ({ ...prev, agents: true }));
     } else if (currentCount > 0 && prevCount === 0) {
       setCollapsedSections((prev) => ({ ...prev, agents: false }));
     }
@@ -173,8 +171,6 @@ export function App() {
       setCollapsedSections((prev) => ({ ...prev, tools: !anyToolInUse }));
     } else if (anyToolInUse && !prevInUse) {
       setCollapsedSections((prev) => ({ ...prev, tools: false }));
-    } else if (!anyToolInUse && prevInUse) {
-      setCollapsedSections((prev) => ({ ...prev, tools: true }));
     }
     prevToolsInUseRef.current = anyToolInUse;
   }, [snapshot.activeTools, manuallyToggled.tools]);
@@ -685,6 +681,8 @@ export function App() {
                 aiAgents={snapshot.aiAgents}
                 collapsed={!!collapsedSections.agents}
                 onToggleCollapse={() => toggleSection('agents')}
+                onDisconnectAgent={sessions.onDisconnectAgent}
+                sessionActionInFlight={sessions.sessionActionInFlight}
               />
 
               <ToolProgress

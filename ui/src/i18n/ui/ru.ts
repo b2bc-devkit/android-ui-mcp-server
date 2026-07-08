@@ -47,6 +47,7 @@ export const ru = {
   sessionSourceWizard: 'Мастер настройки',
   sessionSourceDetected: 'Автоматически обнаружено',
   disconnectSessionRequested: 'Сеанс отключен (помечен как автономный).',
+  disconnectAgentRequested: 'Запрошено отключение агента.',
   reconnectSessionRequested: 'Запрошено переподключение сеанса.',
   killSessionRequested: 'Сессия принудительно завершена.',
   killSession: 'Завершить',

@@ -3,8 +3,32 @@ name: CI
 on:
   push:
     branches: [main]
+    tags:
+      - 'v*'
+    paths:
+      - 'src/**'
+      - 'ui/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'knip.json'
+      - 'trivy.yaml'
+      - '.github/workflows/CI.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'ui/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'knip.json'
+      - 'trivy.yaml'
+      - '.github/workflows/CI.yml'
 
 jobs:
   test:
@@ -13,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
 
     steps:
       - name: Checkout
@@ -40,7 +64,39 @@ jobs:
         with:
           name: coverage-${{ matrix.os }}
           path: coverage/
-          retention-days: 7
+          retention-days: 3
+
+  test-windows:
+    name: Test (Windows)
+    runs-on: windows-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (typecheck + UI bundle + knip + trivy-scan gates)
+        run: npm run build
+
+      - name: Run test suite (with coverage)
+        run: npm run test:coverage
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-windows
+          path: coverage/
+          retention-days: 3
 
   security-reports:
     name: Generate Trivy CVE reports
@@ -74,39 +130,4 @@ jobs:
           path: |
             trivy-report.json
             trivy-report.html
-          retention-days: 30
-
-  build-installers:
-    name: Build installers (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build project
-        run: npm run build
-
-      - name: Build installers
-        run: npx electron-builder --publish never
-
-      - name: Upload installers
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-${{ matrix.os }}
-          path: release/
           retention-days: 7

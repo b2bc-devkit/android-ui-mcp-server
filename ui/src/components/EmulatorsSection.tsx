@@ -63,6 +63,7 @@ export function EmulatorsSection({
   const [avds, setAvds] = useState<EmulatorAvd[]>([]);
   const [loading, setLoading] = useState(false);
   const [sdkMissing, setSdkMissing] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -70,11 +71,17 @@ export function EmulatorsSection({
   const fetchAvds = useCallback(async () => {
     setLoading(true);
     setSdkMissing(false);
+    setListError(null);
     try {
       const res = await fetch('/emulators', { cache: 'no-store' });
       const data = (await res.json()) as { success: boolean; avds?: EmulatorAvd[]; error?: string };
       if (!data.success) {
-        setSdkMissing(true);
+        // Distinguish "SDK not found" from other errors (avdmanager failure, Java version, etc.)
+        const msg = data.error || '';
+        if (/SDK|avdmanager/i.test(msg)) {
+          setSdkMissing(true);
+        }
+        setListError(msg);
         setAvds([]);
         return;
       }
@@ -229,11 +236,17 @@ export function EmulatorsSection({
         </div>
       )}
 
-      {!loading && sdkMissing && (
+      {!loading && sdkMissing && !listError && (
         <Typography.Text type="secondary">{t('emulatorsSdkMissing')}</Typography.Text>
       )}
 
-      {!loading && !sdkMissing && avds.length === 0 && (
+      {!loading && listError && (
+        <Typography.Text type="danger" style={{ display: 'block', whiteSpace: 'pre-wrap' }}>
+          {listError}
+        </Typography.Text>
+      )}
+
+      {!loading && !sdkMissing && !listError && avds.length === 0 && (
         <Typography.Text type="secondary">{t('emulatorsNone')}</Typography.Text>
       )}
 

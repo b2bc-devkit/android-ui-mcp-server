@@ -83,16 +83,158 @@ function findEmulatorBinary(sdkRoot: string): string | null {
   return existsSync(candidate) ? candidate : null;
 }
 
+/** Parses the major version from `java -version` output (e.g. "11.0.24" → 11, "25.0.3" → 25, "1.8.0" → 8). */
+function parseJavaMajorVersion(versionOutput: string): number | null {
+  // `java -version` prints to stderr; format: `openjdk version "25.0.3"` or `java version "1.8.0_421"`
+  const match = versionOutput.match(/version\s+"(\d+)(?:\.(\d+))?/);
+  if (!match) return null;
+  const major = parseInt(match[1], 10);
+  const minor = parseInt(match[2] || '0', 10);
+  // Pre-Java-9 used "1.8.0" format where the real major is the minor
+  return major === 1 ? minor : major;
+}
+
+/** Tests whether the `java` at the given path (or PATH if null) is Java 17+. */
+async function checkJavaVersion(javaHome: string | null): Promise<boolean> {
+  try {
+    const javaExe = javaHome
+      ? path.join(javaHome, 'bin', isWindows() ? 'java.exe' : 'java')
+      : 'java';
+    if (javaHome && !existsSync(javaExe)) return false;
+    const result = await execa(javaExe, ['-version'], { reject: false, windowsHide: true });
+    const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
+    const major = parseJavaMajorVersion(combined);
+    return major !== null && major >= 17;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Finds a Java 17+ installation suitable for running avdmanager/sdkmanager.
+ *
+ * Search order:
+ *  1. `JAVA_HOME` env var (if it points at Java 17+)
+ *  2. `java` from PATH (if it's Java 17+ — resolves its actual install path)
+ *  3. Android Studio's bundled JBR (common per-OS locations)
+ *  4. Common JDK install directories (scoop, Eclipse Adoptium, Corretto, etc.)
+ *
+ * Returns the JAVA_HOME path to use, or `null` if no Java 17+ was found.
+ */
+async function findJava17Plus(_sdkRoot: string): Promise<string | null> {
+  // 1. Check JAVA_HOME
+  if (process.env.JAVA_HOME && await checkJavaVersion(process.env.JAVA_HOME)) {
+    return process.env.JAVA_HOME;
+  }
+
+  // 2. Check java from PATH — if it's 17+, resolve its actual install path
+  //    (can't just return null because .bat launcher scripts may resolve
+  //    `java.exe` differently than Node's execa due to scoop shims etc.)
+  const pathJavaHome = await resolveJavaHomeFromPath();
+  if (pathJavaHome) return pathJavaHome;
+
+  // 3. Android Studio bundled JBR
+  const jbrCandidates = isWindows()
+    ? [
+        path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Android', 'Android Studio', 'jbr'),
+        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Android', 'Android Studio', 'jbr'),
+        path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Android Studio', 'jbr')
+      ]
+    : process.platform === 'darwin'
+      ? ['/Applications/Android Studio.app/Contents/jbr/Contents/Home']
+      : [path.join(os.homedir(), '.local', 'share', 'android-studio', 'jbr')];
+  for (const jbr of jbrCandidates) {
+    if (existsSync(jbr) && await checkJavaVersion(jbr)) return jbr;
+  }
+
+  // 4. Common JDK install directories
+  const jdkRoots: string[] = [];
+  if (isWindows()) {
+    jdkRoots.push(
+      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Java'),
+      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Eclipse Adoptium'),
+      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Amazon Corretto'),
+      path.join(os.homedir(), 'scoop', 'apps'),
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Eclipse Adoptium')
+    );
+  } else if (process.platform === 'darwin') {
+    jdkRoots.push('/Library/Java/JavaVirtualMachines', path.join(os.homedir(), 'Library', 'Java', 'JavaVirtualMachines'));
+  } else {
+    jdkRoots.push('/usr/lib/jvm', path.join(os.homedir(), '.sdkman', 'candidates', 'java'));
+  }
+
+  for (const root of jdkRoots) {
+    if (!existsSync(root)) continue;
+    try {
+      for (const entry of readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        // scoop uses "<name>/current" layout; others use direct JDK dirs
+        const jdkHome = entry.name === 'current' || entry.name.includes('jdk')
+          ? path.join(root, entry.name, 'current')
+          : path.join(root, entry.name);
+        // For macOS .jdk dirs, the actual home is Contents/Home
+        const macHome = path.join(jdkHome, 'Contents', 'Home');
+        const candidates = [macHome, jdkHome];
+        for (const candidate of candidates) {
+          if (existsSync(candidate) && await checkJavaVersion(candidate)) {
+            return candidate;
+          }
+        }
+      }
+    } catch {
+      // ignore permission errors etc.
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves the JAVA_HOME for the `java` found in PATH, if it's Java 17+.
+ * Uses `where` (Windows) / `which` (Unix) to find the actual binary path,
+ * then walks up to the JDK root (bin/java -> ../).
+ */
+async function resolveJavaHomeFromPath(): Promise<string | null> {
+  if (!await checkJavaVersion(null)) return null;
+  try {
+    const tool = isWindows() ? 'where' : 'which';
+    const result = await execa(tool, ['java'], { reject: false, windowsHide: true });
+    const lines = String(result.stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return null;
+    // Take the first match (highest priority in PATH)
+    const javaPath = lines[0];
+    // java.exe is at <java_home>/bin/java[.exe] → JAVA_HOME = dirname(dirname(javaPath))
+    const binDir = path.dirname(javaPath);
+    const homeDir = path.dirname(binDir);
+    // Verify it has bin/java
+    const expected = path.join(homeDir, 'bin', isWindows() ? 'java.exe' : 'java');
+    if (existsSync(expected)) return homeDir;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Runs a cmdline-tool `.bat`/binary hidden (no console flash on Windows) via execa. */
 async function runCmdlineTool(
   toolPath: string,
   args: string[],
-  options: { input?: string } = {}
+  options: { input?: string; sdkRoot?: string } = {}
 ): Promise<{ exitCode: number | undefined; stdout: string; stderr: string }> {
-  // avdmanager/sdkmanager require JDK 17+; if JAVA_HOME points at an older
-  // JDK, unset it so the launcher scripts resolve `java` from PATH instead.
-  const { JAVA_HOME: _ignored, ...envWithoutJavaHome } = process.env;
-  const env = { ...envWithoutJavaHome, SKIP_JDK_VERSION_CHECK: '1' };
+  // avdmanager/sdkmanager require JDK 17+. Find a suitable Java installation
+  // and set JAVA_HOME explicitly — .bat launcher scripts on Windows may
+  // resolve `java.exe` differently than Node (e.g. scoop shims), so we can't
+  // rely on PATH alone even if `java -version` shows 17+ in Node.
+  const javaHome = await findJava17Plus(options.sdkRoot || '');
+  const env = { ...process.env };
+  if (javaHome) {
+    env.JAVA_HOME = javaHome;
+  } else {
+    // No Java 17+ found; unset JAVA_HOME and skip the version check so the
+    // launcher script's own error message is shown.
+    delete env.JAVA_HOME;
+    env.SKIP_JDK_VERSION_CHECK = '1';
+  }
 
   const result = await execa(toolPath, args, {
     reject: false,
@@ -185,7 +327,12 @@ export async function listAvds(adbExecutable: string): Promise<EmulatorAvd[]> {
     );
   }
 
-  const result = await runCmdlineTool(avdManagerPath, ['list', 'avd']);
+  const result = await runCmdlineTool(avdManagerPath, ['list', 'avd'], { sdkRoot });
+  if (result.exitCode !== 0) {
+    const stderr = result.stderr.trim();
+    const detail = stderr || result.stdout.trim() || `avdmanager exited with code ${result.exitCode}`;
+    throw new Error(`Failed to list AVDs: ${detail}`);
+  }
   const avds = parseAvdList(result.stdout);
 
   const emulatorTargets = (await listAdbTargets(adbExecutable)).filter(
@@ -216,7 +363,7 @@ export async function renameAvd(name: string, newName: string): Promise<void> {
   const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
   if (!avdManagerPath) throw new Error('avdmanager not found in the Android SDK.');
 
-  const result = await runCmdlineTool(avdManagerPath, ['move', 'avd', '-n', name, '-r', newName]);
+  const result = await runCmdlineTool(avdManagerPath, ['move', 'avd', '-n', name, '-r', newName], { sdkRoot });
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || result.stdout.trim() || `avdmanager move failed (exit ${result.exitCode}).`);
   }
@@ -229,7 +376,7 @@ export async function deleteAvd(name: string): Promise<void> {
   const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
   if (!avdManagerPath) throw new Error('avdmanager not found in the Android SDK.');
 
-  const result = await runCmdlineTool(avdManagerPath, ['delete', 'avd', '-n', name]);
+  const result = await runCmdlineTool(avdManagerPath, ['delete', 'avd', '-n', name], { sdkRoot });
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || result.stdout.trim() || `avdmanager delete failed (exit ${result.exitCode}).`);
   }

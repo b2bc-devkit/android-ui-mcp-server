@@ -3,8 +3,10 @@
  * Grant an Android runtime permission to an app via ADB shell pm grant.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
+
+const PM_GRANT_FAILURE_RE = /exception|error|failure|not a changeable permission/i;
 
 export interface GrantPermissionArgs {
   /** Package name of the app, e.g. `com.example.myapp`. */
@@ -44,18 +46,18 @@ To revoke a permission use adb_setPermission with action: revoke.`;
     properties: {
       packageName: {
         type: 'string',
-        description: 'Package name of the app, e.g. "com.example.myapp"'
+        description: 'Package name of the app, e.g. "com.example.myapp"',
       },
       permission: {
         type: 'string',
-        description: 'Full permission name, e.g. "android.permission.CAMERA"'
+        description: 'Full permission name, e.g. "android.permission.CAMERA"',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['packageName', 'permission']
+    required: ['packageName', 'permission'],
   };
 
   /**
@@ -97,19 +99,19 @@ To revoke a permission use adb_setPermission with action: revoke.`;
           error: result.error || 'pm grant failed',
           packageName: pkg,
           permission: perm,
-          hint: 'Check that the app declares this permission in AndroidManifest.xml and that it is a runtime permission.'
+          hint: 'Check that the app declares this permission in AndroidManifest.xml and that it is a runtime permission.',
         };
       }
 
       const output = (result.output || '').trim();
-      const failed = /exception|error|failure|not a changeable permission/i.test(output);
+      const failed = PM_GRANT_FAILURE_RE.test(output);
 
       if (failed) {
         return {
           success: false,
           error: output || 'pm grant returned an error',
           packageName: pkg,
-          permission: perm
+          permission: perm,
         };
       }
 
@@ -118,14 +120,15 @@ To revoke a permission use adb_setPermission with action: revoke.`;
         message: `Permission granted: ${perm} → ${pkg}`,
         packageName: pkg,
         permission: perm,
-        output: output || undefined
+        output: output || undefined,
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
         packageName: pkg,
-        permission: perm
+        permission: perm,
       };
     }
   }

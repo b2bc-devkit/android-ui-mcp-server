@@ -1,11 +1,12 @@
 import { WebviewTool } from '../tools/ui/WebviewTool.js';
-import { PLAYWRIGHT_WEBVIEW_PAYLOAD, PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION } from './payload.js';
 import { getChromeDevToolsBridge } from '../webview/chromeDevTools.js';
+import { PLAYWRIGHT_WEBVIEW_PAYLOAD, PLAYWRIGHT_WEBVIEW_PAYLOAD_VERSION } from './payload.js';
 
 // Shared WebviewTool instance used by the Playwright controller to drive the
 // Chrome DevTools/WebView bridge (list/connect/evaluate commands).
 const webviewTool = new WebviewTool();
 const executeWebview = (args: Record<string, unknown>) => webviewTool.execute(args);
+const TRANSIENT_ERROR_RE = /timeout|WebSocket|closed|not connected|RPC not initialized/i;
 
 /**
  * Error codes that {@link PlaywrightBootstrapError} can carry, indicating
@@ -39,7 +40,7 @@ export class PlaywrightBootstrapError extends Error {
     options?: {
       preferredPackageName?: string;
       availablePackages?: string[];
-    }
+    },
   ) {
     super(message);
     this.name = 'PlaywrightBootstrapError';
@@ -78,7 +79,9 @@ export class PlaywrightController {
   private requestQueue: Promise<void> = Promise.resolve();
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
-  private static readonly REQUEST_QUEUE_TIMEOUT_MS = Number.isFinite(Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
+  private static readonly REQUEST_QUEUE_TIMEOUT_MS = Number.isFinite(
+    Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS),
+  )
     ? Math.max(1000, Number(process.env.MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS))
     : 20000;
 
@@ -118,12 +121,19 @@ export class PlaywrightController {
     }
   }
 
-  private async ensureConnected(preferredPackageName?: string, forceReconnect = false): Promise<void> {
+  private async ensureConnected(
+    preferredPackageName?: string,
+    forceReconnect = false,
+  ): Promise<void> {
     const bridge = getChromeDevToolsBridge();
 
     if (!forceReconnect && bridge.isConnected()) {
       const connectedPackageName = bridge.getConnectedPackageName();
-      if (!preferredPackageName || !connectedPackageName || connectedPackageName === preferredPackageName) {
+      if (
+        !preferredPackageName ||
+        !connectedPackageName ||
+        connectedPackageName === preferredPackageName
+      ) {
         return;
       }
       // Different package requested — disconnect and reconnect below
@@ -143,7 +153,7 @@ export class PlaywrightController {
     if (!listResult || (listResult as { success?: boolean }).success === false) {
       const error = (listResult as { error?: string }).error || 'Unable to enumerate WebViews';
       throw new PlaywrightBootstrapError('WEBVIEW_ENUMERATION_FAILED', error, {
-        preferredPackageName
+        preferredPackageName,
       });
     }
 
@@ -156,7 +166,7 @@ export class PlaywrightController {
       throw new PlaywrightBootstrapError(
         'NO_WEBVIEW_AVAILABLE',
         'No debuggable WebView found. Open a screen with WebView content and ensure webContentsDebuggingEnabled=true.',
-        { preferredPackageName, availablePackages }
+        { preferredPackageName, availablePackages },
       );
     }
 
@@ -169,27 +179,31 @@ export class PlaywrightController {
         throw new PlaywrightBootstrapError(
           'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION',
           `Not connected to any WebView. Multiple WebViews detected (${available || 'unknown'}). Connect explicitly via ui_webview connect or pass packageName.`,
-          { preferredPackageName, availablePackages }
+          { preferredPackageName, availablePackages },
         );
       }
     }
 
-    const preferredTargetExists = webviews.some((wv) => wv.packageName === packageName || wv.packageName?.includes(packageName || ''));
+    const preferredTargetExists = webviews.some(
+      (wv) => wv.packageName === packageName || wv.packageName?.includes(packageName || ''),
+    );
     if (!preferredTargetExists) {
       throw new PlaywrightBootstrapError(
         'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND',
         `No WebView found for package: ${packageName}`,
-        { preferredPackageName: packageName, availablePackages }
+        { preferredPackageName: packageName, availablePackages },
       );
     }
 
     const connectResult = await executeWebview({ command: 'connect', packageName });
     if (!connectResult || (connectResult as { success?: boolean }).success === false) {
-      const error = (connectResult as { error?: string }).error || `Failed to connect to WebView for package: ${packageName}`;
+      const error =
+        (connectResult as { error?: string }).error ||
+        `Failed to connect to WebView for package: ${packageName}`;
       throw new PlaywrightBootstrapError(
         'WEBVIEW_CONNECT_FAILED',
         `Playwright WebView bootstrap failed for package '${packageName}': ${error}`,
-        { preferredPackageName: packageName, availablePackages }
+        { preferredPackageName: packageName, availablePackages },
       );
     }
   }
@@ -269,7 +283,11 @@ export class PlaywrightController {
     }
   }
 
-  private async postRequest(id: number, method: string, params: Record<string, unknown>): Promise<void> {
+  private async postRequest(
+    id: number,
+    method: string,
+    params: Record<string, unknown>,
+  ): Promise<void> {
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     const script = `(() => { if (!window.__MCP_PW_RPC) { throw new Error('RPC not initialized'); } window.__MCP_PW_RPC.handleRequest(${payload}); return true; })()`;
     await this.evaluate(script);
@@ -284,6 +302,7 @@ export class PlaywrightController {
   private async waitForResponse(id: number, timeoutMs: number): Promise<PlaywrightRpcResponse> {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
       const response = await this.getResponse(id);
       if (response) {
         return response;
@@ -301,11 +320,13 @@ export class PlaywrightController {
         previous,
         new Promise<never>((_, reject) => {
           timeoutHandle = setTimeout(() => {
-            reject(new Error(
-              `Playwright request queue wait timeout after ${PlaywrightController.REQUEST_QUEUE_TIMEOUT_MS}ms.`
-            ));
+            reject(
+              new Error(
+                `Playwright request queue wait timeout after ${PlaywrightController.REQUEST_QUEUE_TIMEOUT_MS}ms.`,
+              ),
+            );
           }, PlaywrightController.REQUEST_QUEUE_TIMEOUT_MS);
-        })
+        }),
       ]);
     } finally {
       if (timeoutHandle) {
@@ -316,12 +337,15 @@ export class PlaywrightController {
 
   private async runSerialized<T>(operation: () => Promise<T>): Promise<T> {
     const previous = this.requestQueue;
-    let releaseQueue: (() => void) = () => undefined;
+    let releaseQueue: () => void = () => undefined;
     const current = new Promise<void>((resolve) => {
       releaseQueue = resolve;
     });
 
-    this.requestQueue = previous.then(() => current, () => current);
+    this.requestQueue = previous.then(
+      () => current,
+      () => current,
+    );
 
     const startedAt = Date.now();
     try {
@@ -346,18 +370,27 @@ export class PlaywrightController {
    * @returns The JSON-RPC response from the WebView.
    * @throws Error if the request times out or the WebView is unreachable.
    */
-  async request(method: string, params: Record<string, unknown>, timeoutMs = 30000): Promise<PlaywrightRpcResponse> {
+  async request(
+    method: string,
+    params: Record<string, unknown>,
+    timeoutMs = 30000,
+  ): Promise<PlaywrightRpcResponse> {
     return this.runSerialized(async () => {
-      const preferredPackageName = typeof params.packageName === 'string' ? params.packageName : undefined;
+      const preferredPackageName =
+        typeof params.packageName === 'string' ? params.packageName : undefined;
       const bridge = getChromeDevToolsBridge();
-      let preReconnectPageInfo: { url: string | null; title: string | null; cspBlocking: boolean } | null = null;
+      let preReconnectPageInfo: {
+        url: string | null;
+        title: string | null;
+        cspBlocking: boolean;
+      } | null = null;
       try {
         await this.ensureInjected(preferredPackageName);
       } catch (firstErr: unknown) {
         // Auto-reconnect: if something went wrong during bootstrap, force a full
         // reconnect cycle once before giving up.
         const msg = String((firstErr as { message?: string }).message ?? '');
-        const isTransient = /timeout|WebSocket|closed|not connected|RPC not initialized/i.test(msg);
+        const isTransient = TRANSIENT_ERROR_RE.test(msg);
         if (!isTransient) throw firstErr;
 
         try {
@@ -368,27 +401,22 @@ export class PlaywrightController {
           preReconnectPageInfo = null;
         }
 
-        console.error(`[WARN][PW-QUEUE] WebView session lost (${msg}), attempting auto-reconnect...`);
+        console.error(
+          `[WARN][PW-QUEUE] WebView session lost (${msg}), attempting auto-reconnect...`,
+        );
         await this.ensureConnected(preferredPackageName, true);
         await this.ensureInjected(preferredPackageName);
-
-        try {
-          const postReconnectPageInfo = await bridge.getPageInfo();
-          if (
-            preReconnectPageInfo
-            && (preReconnectPageInfo.url || preReconnectPageInfo.title)
-            && (postReconnectPageInfo.url || postReconnectPageInfo.title)
-            && (
-              preReconnectPageInfo.url !== postReconnectPageInfo.url
-              || preReconnectPageInfo.title !== postReconnectPageInfo.title
-            )
-          ) {
-            throw new Error(
-              `WebView reconnected but page changed (before: ${preReconnectPageInfo.title || '<no-title>'} ${preReconnectPageInfo.url || '<no-url>'}, after: ${postReconnectPageInfo.title || '<no-title>'} ${postReconnectPageInfo.url || '<no-url>'}).`
-            );
-          }
-        } catch (validationErr: unknown) {
-          throw validationErr;
+        const postReconnectPageInfo = await bridge.getPageInfo();
+        if (
+          preReconnectPageInfo &&
+          (preReconnectPageInfo.url || preReconnectPageInfo.title) &&
+          (postReconnectPageInfo.url || postReconnectPageInfo.title) &&
+          (preReconnectPageInfo.url !== postReconnectPageInfo.url ||
+            preReconnectPageInfo.title !== postReconnectPageInfo.title)
+        ) {
+          throw new Error(
+            `WebView reconnected but page changed (before: ${preReconnectPageInfo.title || '<no-title>'} ${preReconnectPageInfo.url || '<no-url>'}, after: ${postReconnectPageInfo.title || '<no-title>'} ${postReconnectPageInfo.url || '<no-url>'}).`,
+          );
         }
       }
       const id = ++this.lastId;

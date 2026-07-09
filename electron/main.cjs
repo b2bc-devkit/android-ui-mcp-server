@@ -21,7 +21,7 @@
 if (process.env.ELECTRON_RUN_AS_NODE) {
   const { spawn: _spawn } = require('node:child_process');
   const _env = { ...process.env };
-  delete _env.ELECTRON_RUN_AS_NODE;
+  _env.ELECTRON_RUN_AS_NODE = undefined;
   const _args = process.argv.slice(2);
   const _child = _spawn(process.execPath, _args, {
     detached: true,
@@ -36,7 +36,7 @@ if (process.env.ELECTRON_RUN_AS_NODE) {
 // ────────────────────────────────────────────────────────────────────────────
 
 const { app, BrowserWindow, shell } = require('electron');
-const { readFileSync, existsSync, unlinkSync } = require('node:fs');
+const { readFileSync, existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const net = require('node:net');
@@ -93,6 +93,7 @@ async function waitForPortFile(timeoutMs = 10000) {
     const port = readDashboardPort();
     if (port > 0 && port !== lastPort) {
       lastPort = port;
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
       const reachable = await isPortReachable(port);
       if (reachable) return port;
     }
@@ -126,8 +127,8 @@ async function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
-    }
+      sandbox: true,
+    },
   });
 
   // Open external links in the system browser, not inside Electron
@@ -153,6 +154,6 @@ app.on('window-all-closed', () => {
 
 app.on('activate', () => {
   if (mainWindow === null) {
-    createWindow();
+    void createWindow();
   }
 });

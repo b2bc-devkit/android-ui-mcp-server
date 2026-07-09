@@ -3,8 +3,8 @@
  * JavaScript-based scrolling inside WebView content.
  */
 
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -31,7 +31,7 @@ export interface PwScrollToArgs {
 function buildScrollFailureResult(error: unknown, packageName?: string): object {
   const result: Record<string, unknown> = {
     success: false,
-    error: error instanceof Error ? error.message : String(error)
+    error: error instanceof Error ? error.message : String(error),
   };
 
   if (isPlaywrightBootstrapError(error)) {
@@ -52,7 +52,8 @@ function buildScrollFailureResult(error: unknown, packageName?: string): object 
  */
 export class ScrollToTool implements McpTool {
   readonly name = 'pw_scrollTo';
-  readonly description = `Scroll an element (or the page) to an absolute position using element.scrollTo().
+  readonly description =
+    `Scroll an element (or the page) to an absolute position using element.scrollTo().
 
 Sets the scroll position to exact x/y coordinates. If no selector is provided,
 scrolls the document scrolling element.
@@ -61,13 +62,23 @@ Example: pw_scrollTo with x: 0, y: 0 scrolls back to top.`;
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'CSS/Playwright selector of the scrollable element (optional — defaults to page)' },
+      selector: {
+        type: 'string',
+        description:
+          'CSS/Playwright selector of the scrollable element (optional — defaults to page)',
+      },
       x: { type: 'number', description: 'Absolute horizontal scroll position in pixels' },
       y: { type: 'number', description: 'Absolute vertical scroll position in pixels' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      timeoutMs: {
+        type: 'number',
+        description: 'CDP RPC timeout in milliseconds (default: 30000)',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -86,12 +97,16 @@ Example: pw_scrollTo with x: 0, y: 0 scrolls back to top.`;
    */
   async executePwScrollTo(args: PwScrollToArgs): Promise<object> {
     try {
-      const response = await controller.request('scrollTo', {
-        selector: args.selector,
-        x: args.x,
-        y: args.y,
-        packageName: args.packageName
-      }, args.timeoutMs);
+      const response = await controller.request(
+        'scrollTo',
+        {
+          selector: args.selector,
+          x: args.x,
+          y: args.y,
+          packageName: args.packageName,
+        },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       return buildScrollFailureResult(error, args.packageName);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { en } from '../../ui/src/i18n/ui/en.js';
 import { ar } from '../../ui/src/i18n/ui/ar.js';
 import { de } from '../../ui/src/i18n/ui/de.js';
+import { en } from '../../ui/src/i18n/ui/en.js';
 import { es } from '../../ui/src/i18n/ui/es.js';
 import { fr } from '../../ui/src/i18n/ui/fr.js';
 import { hi } from '../../ui/src/i18n/ui/hi.js';

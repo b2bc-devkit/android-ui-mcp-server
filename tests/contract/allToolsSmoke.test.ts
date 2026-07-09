@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * Generic smoke test for every registered MCP tool.
@@ -33,8 +33,8 @@ function createStub(explicit: Record<string, (...args: unknown[]) => unknown>): 
         if (typeof prop !== 'string') return undefined;
         if (prop in explicit) return explicit[prop];
         return (..._args: unknown[]) => Promise.resolve([]);
-      }
-    }
+      },
+    },
   );
 }
 
@@ -50,7 +50,7 @@ const adbStub = createStub({
   dumpUiHierarchy: () => Promise.resolve({ success: true, path: '/tmp/mock_dump.xml' }),
   keyEvent: () => Promise.resolve({ success: true }),
   launchApp: () => Promise.resolve({ success: true }),
-  setDevice: () => undefined
+  setDevice: () => undefined,
 });
 
 const uiAutomatorBridgeStub = createStub({
@@ -66,7 +66,7 @@ const uiAutomatorBridgeStub = createStub({
   launchApp: () => Promise.resolve({ success: true }),
   findByXPath: () => Promise.resolve([]),
   waitForElement: () => Promise.resolve(null),
-  getScreenSize: () => Promise.resolve({ width: 1080, height: 1920 })
+  getScreenSize: () => Promise.resolve({ width: 1080, height: 1920 }),
 });
 
 const chromeDevToolsBridgeStub = createStub({
@@ -79,28 +79,28 @@ const chromeDevToolsBridgeStub = createStub({
   connect: () => Promise.resolve(false),
   disconnect: () => Promise.resolve(undefined),
   detectCspBlocking: () => Promise.resolve({ blocked: false }),
-  getPageInfo: () => Promise.resolve({ url: '', title: '', cspBlocking: false })
+  getPageInfo: () => Promise.resolve({ url: '', title: '', cspBlocking: false }),
 });
 
 const playwrightControllerStub = { request: () => Promise.resolve({ success: true }) };
 
 vi.mock('../../src/adb/adbClient.js', () => ({
   getAdbClient: vi.fn(() => adbStub),
-  createAdbClient: vi.fn(() => adbStub)
+  createAdbClient: vi.fn(() => adbStub),
 }));
 
 vi.mock('../../src/ui/uiAutomatorBridge.js', () => ({
-  getUiAutomatorBridge: vi.fn(() => uiAutomatorBridgeStub)
+  getUiAutomatorBridge: vi.fn(() => uiAutomatorBridgeStub),
 }));
 
 vi.mock('../../src/webview/chromeDevTools.js', () => ({
   getChromeDevToolsBridge: vi.fn(() => chromeDevToolsBridgeStub),
-  createChromeDevToolsBridge: vi.fn(() => chromeDevToolsBridgeStub)
+  createChromeDevToolsBridge: vi.fn(() => chromeDevToolsBridgeStub),
 }));
 
 vi.mock('../../src/playwright/controller.js', () => ({
   PlaywrightController: { getInstance: vi.fn(() => playwrightControllerStub) },
-  isPlaywrightBootstrapError: vi.fn(() => false)
+  isPlaywrightBootstrapError: vi.fn(() => false),
 }));
 
 interface JsonSchemaProperty {
@@ -115,21 +115,21 @@ function sampleValueFor(propSchema: JsonSchemaProperty): unknown {
     return propSchema.enum[0];
   }
   switch (propSchema.type) {
-  case 'string':
-    return 'test-value';
-  case 'number':
-  case 'integer':
-    return 1;
-  case 'boolean':
-    return true;
-  case 'array':
-    return [];
-  case 'object': {
-    if (!propSchema.properties) return {};
-    return buildDummyArgs(propSchema.properties);
-  }
-  default:
-    return 'test-value';
+    case 'string':
+      return 'test-value';
+    case 'number':
+    case 'integer':
+      return 1;
+    case 'boolean':
+      return true;
+    case 'array':
+      return [];
+    case 'object': {
+      if (!propSchema.properties) return {};
+      return buildDummyArgs(propSchema.properties);
+    }
+    default:
+      return 'test-value';
   }
 }
 
@@ -148,8 +148,11 @@ function buildDummyArgs(properties: Record<string, JsonSchemaProperty>): Record<
  * result, or a rejection with a well-formed Error.
  */
 async function assertToolCallIsSafe(
-  tool: { definition: { name: string }; execute: (args: Record<string, unknown>) => Promise<object> },
-  args: Record<string, unknown>
+  tool: {
+    definition: { name: string };
+    execute: (args: Record<string, unknown>) => Promise<object>;
+  },
+  args: Record<string, unknown>,
 ): Promise<void> {
   let result: unknown;
   let thrown: unknown;
@@ -160,11 +163,16 @@ async function assertToolCallIsSafe(
   }
 
   if (thrown !== undefined) {
-    expect(thrown, `tool "${tool.definition.name}" rejected with a non-Error value: ${String(thrown)}`).toBeInstanceOf(Error);
+    expect(
+      thrown,
+      `tool "${tool.definition.name}" rejected with a non-Error value: ${String(thrown)}`,
+    ).toBeInstanceOf(Error);
     return;
   }
 
-  expect(typeof result, `tool "${tool.definition.name}" did not resolve to an object`).toBe('object');
+  expect(typeof result, `tool "${tool.definition.name}" did not resolve to an object`).toBe(
+    'object',
+  );
   expect(result, `tool "${tool.definition.name}" resolved to null`).not.toBeNull();
 }
 
@@ -174,6 +182,7 @@ describe('all registered MCP tools (smoke test with mocked I/O)', () => {
     expect(tools.length).toBeGreaterThan(0);
 
     for (const tool of tools) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential test execution for isolation
       await assertToolCallIsSafe(tool, {});
     }
   }, 60000);
@@ -182,7 +191,10 @@ describe('all registered MCP tools (smoke test with mocked I/O)', () => {
     const { tools } = await import('../../src/tools/registry.js');
 
     for (const tool of tools) {
-      const dummyArgs = buildDummyArgs(tool.definition.inputSchema.properties as Record<string, JsonSchemaProperty>);
+      const dummyArgs = buildDummyArgs(
+        tool.definition.inputSchema.properties as Record<string, JsonSchemaProperty>,
+      );
+      // biome-ignore lint/performance/noAwaitInLoops: sequential test execution for isolation
       await assertToolCallIsSafe(tool, dummyArgs);
     }
   }, 60000);

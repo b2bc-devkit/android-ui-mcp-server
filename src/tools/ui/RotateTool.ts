@@ -3,8 +3,8 @@
  * Rotate the device screen orientation
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface RotateArgs {
   /** Target orientation: 'portrait', 'landscape', 'portrait_reverse', 'landscape_reverse', or 'auto'. */
@@ -18,7 +18,7 @@ const ROTATION_VALUES: Record<string, number> = {
   portrait: 0,
   landscape: 1,
   portrait_reverse: 2,
-  landscape_reverse: 3
+  landscape_reverse: 3,
 };
 
 /**
@@ -46,14 +46,14 @@ Useful for:
       orientation: {
         type: 'string',
         enum: ['portrait', 'landscape', 'portrait_reverse', 'landscape_reverse', 'auto'],
-        description: 'Target orientation'
+        description: 'Target orientation',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['orientation']
+    required: ['orientation'],
   };
 
   /**
@@ -83,7 +83,7 @@ Useful for:
           success: true,
           message: 'Auto-rotation enabled',
           orientation: 'auto',
-          serial: args.serial
+          serial: args.serial,
         };
       }
 
@@ -92,7 +92,7 @@ Useful for:
       if (rotationValue === undefined) {
         return {
           success: false,
-          error: `Invalid orientation: ${args.orientation}`
+          error: `Invalid orientation: ${args.orientation}`,
         };
       }
 
@@ -105,12 +105,12 @@ Useful for:
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Failed to set rotation'
+          error: result.error || 'Failed to set rotation',
         };
       }
 
       // Give time for rotation to complete
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
 
       // Verify actual rotation — some apps or launchers may override it
       const checkResult = await adb.shell('settings get system user_rotation');
@@ -120,11 +120,12 @@ Useful for:
         return {
           success: true,
           message: `Rotation command sent to ${args.orientation}, but current rotation is still ${actualValue} (expected ${rotationValue}).`,
-          warning: 'Screen orientation did not change. The app may be overriding rotation, or auto-rotation is locked by system policy. Check Settings → Display → Screen rotation.',
+          warning:
+            'Screen orientation did not change. The app may be overriding rotation, or auto-rotation is locked by system policy. Check Settings → Display → Screen rotation.',
           orientation: args.orientation,
           rotationValue,
           actualRotationValue: actualValue,
-          serial: args.serial
+          serial: args.serial,
         };
       }
 
@@ -133,13 +134,13 @@ Useful for:
         message: `Screen rotated to ${args.orientation}`,
         orientation: args.orientation,
         rotationValue,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to rotate screen'
+        error: err.message || 'Failed to rotate screen',
       };
     }
   }

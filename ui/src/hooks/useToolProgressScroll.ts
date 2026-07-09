@@ -46,6 +46,7 @@ export function useToolProgressScroll(toolProgress: ToolProgressEntry[] | undefi
   };
 
   // Auto-scroll to bottom when new entries arrive (if enabled)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: toolProgress is an intentional trigger; scrollToolProgressToBottom only uses refs
   useEffect(() => {
     if (!autoScrollEnabled) return;
     scrollToolProgressToBottom();
@@ -56,6 +57,6 @@ export function useToolProgressScroll(toolProgress: ToolProgressEntry[] | undefi
     setAutoScrollEnabled,
     toolProgressSimpleBarRef,
     onToolProgressScroll,
-    scrollToolProgressToBottom
+    scrollToolProgressToBottom,
   };
 }

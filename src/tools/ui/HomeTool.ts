@@ -3,8 +3,8 @@
  * Press the Android Home button
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 // Key codes for system buttons
 const KEYCODES = {
@@ -19,7 +19,7 @@ const KEYCODES = {
   camera: 27,
   enter: 66,
   delete: 67,
-  tab: 61
+  tab: 61,
 };
 
 export interface HomeArgs {
@@ -39,10 +39,10 @@ export class HomeTool implements McpTool {
     properties: {
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -69,19 +69,19 @@ export class HomeTool implements McpTool {
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Failed to press home button'
+          error: result.error || 'Failed to press home button',
         };
       }
 
       return {
         success: true,
-        message: 'Home button pressed'
+        message: 'Home button pressed',
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to press home button'
+        error: err.message || 'Failed to press home button',
       };
     }
   }

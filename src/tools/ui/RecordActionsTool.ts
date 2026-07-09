@@ -3,11 +3,17 @@
  * Record UI automation actions
  */
 
+import { type ChildProcess, spawn } from 'node:child_process';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
 import type { McpTool } from '../McpTool.js';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-import { spawn, type ChildProcess } from 'child_process';
+
+const GETEVENT_DATA_RE = /EV_(\w+)\s+(\w+)\s+([0-9a-fA-F]+)/;
+const GETEVENT_TIMESTAMP_RE = /^\[\s*([\d.]+)\]/;
 
 /**
  * Resolves the ADB executable path from the `ADB_EXECUTABLE` env var or falls back to the platform default.
@@ -71,7 +77,9 @@ function startPhysicalCapture(serial?: string): void {
 
   const adb = getAdbExecutable();
   const sessionStart = Date.now();
-  const adbArgs = serial ? ['-s', serial, 'shell', 'getevent', '-lt'] : ['shell', 'getevent', '-lt'];
+  const adbArgs = serial
+    ? ['-s', serial, 'shell', 'getevent', '-lt']
+    : ['shell', 'getevent', '-lt'];
 
   physicalActions = [];
 
@@ -83,7 +91,7 @@ function startPhysicalCapture(serial?: string): void {
     touchDown: false,
     swipeStartX: null,
     swipeStartY: null,
-    swipeStartTime: null
+    swipeStartTime: null,
   };
 
   const proc = spawn(adb, adbArgs, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
@@ -92,16 +100,21 @@ function startPhysicalCapture(serial?: string): void {
   let lineBuf = '';
   proc.stdout?.on('data', (chunk: Buffer) => {
     lineBuf += chunk.toString('utf8');
-    let nl: number;
-    while ((nl = lineBuf.indexOf('\n')) !== -1) {
+    let nl: number = lineBuf.indexOf('\n');
+    while (nl !== -1) {
       const line = lineBuf.slice(0, nl).trim();
       lineBuf = lineBuf.slice(nl + 1);
       parseGeteventLine(line, state);
+      nl = lineBuf.indexOf('\n');
     }
   });
 
-  proc.on('error', () => { /* ignore ENOENT / EPIPE */ });
-  proc.on('exit', () => { physicalCaptureProcess = null; });
+  proc.on('error', () => {
+    /* ignore ENOENT / EPIPE */
+  });
+  proc.on('exit', () => {
+    physicalCaptureProcess = null;
+  });
 }
 
 /**
@@ -110,18 +123,19 @@ function startPhysicalCapture(serial?: string): void {
  * @param line - A single line from `adb shell getevent -lt` output.
  * @param state - Mutable parser state tracking the current touch sequence.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: getevent line parser with touch-down/up tracking and tap/swipe detection
 function parseGeteventLine(line: string, state: GeteventParserState): void {
   // Example format:
   // [   42.123456] /dev/input/event1: EV_ABS       ABS_MT_TRACKING_ID  00000001
   // [   42.123456] /dev/input/event1: EV_ABS       ABS_MT_POSITION_X    000001a0
   // [   42.123456] /dev/input/event1: EV_ABS       ABS_MT_POSITION_Y    000003d0
   // [   42.123456] /dev/input/event1: EV_SYN       SYN_REPORT           00000000
-  const m = line.match(/EV_(\w+)\s+(\w+)\s+([0-9a-fA-F]+)/);
+  const m = line.match(GETEVENT_DATA_RE);
   if (!m) return;
 
   const [, evType, evCode, valHex] = m;
   const value = parseInt(valHex, 16);
-  const tsMatch = line.match(/^\[\s*([\d.]+)\]/);
+  const tsMatch = line.match(GETEVENT_TIMESTAMP_RE);
   const relMs = tsMatch ? Math.round(parseFloat(tsMatch[1]) * 1000) - state.sessionStart : 0;
 
   if (evType === 'ABS') {
@@ -131,7 +145,7 @@ function parseGeteventLine(line: string, state: GeteventParserState): void {
     } else if (evCode === 'ABS_MT_POSITION_Y' || evCode === 'ABS_Y') {
       state.pendingY = value;
     } else if (evCode === 'ABS_MT_TRACKING_ID') {
-      if (value === 0xFFFFFFFF || value < 0) {
+      if (value === 0xffffffff || value < 0) {
         // Touch up — commit swipe if we moved, or tap
         if (state.touchDown && state.swipeStartX !== null && state.swipeStartY !== null) {
           const endX = state.pendingX ?? state.swipeStartX;
@@ -144,13 +158,19 @@ function parseGeteventLine(line: string, state: GeteventParserState): void {
             physicalActions.push({
               type: 'swipe',
               timestamp: state.swipeStartTime ?? 0,
-              params: { startX: state.swipeStartX, startY: state.swipeStartY, endX, endY, duration: Math.max(50, duration) }
+              params: {
+                startX: state.swipeStartX,
+                startY: state.swipeStartY,
+                endX,
+                endY,
+                duration: Math.max(50, duration),
+              },
             });
           } else {
             physicalActions.push({
               type: 'tap',
               timestamp: state.swipeStartTime ?? 0,
-              params: { x: state.swipeStartX, y: state.swipeStartY }
+              params: { x: state.swipeStartX, y: state.swipeStartY },
             });
           }
         }
@@ -234,30 +254,36 @@ Useful for:
       command: {
         type: 'string',
         enum: ['start', 'stop', 'add', 'status'],
-        description: 'Recording command. Also accepted as top-level param name "action" (alias for "command").'
+        description:
+          'Recording command. Also accepted as top-level param name "action" (alias for "command").',
       },
       capturePhysical: {
         type: 'boolean',
-        description: 'If true (start command), also record real screen touches and swipes via ADB getevent. Requires ADB shell access.'
+        description:
+          'If true (start command), also record real screen touches and swipes via ADB getevent. Requires ADB shell access.',
       },
       action: {
         type: 'object',
         description: 'Action to add (required for "add" command)',
         properties: {
-          type: { type: 'string', enum: ['click', 'tap', 'swipe', 'inputText', 'pressKey', 'wait'] },
-          params: { type: 'object' }
-        }
+          type: {
+            type: 'string',
+            enum: ['click', 'tap', 'swipe', 'inputText', 'pressKey', 'wait'],
+          },
+          params: { type: 'object' },
+        },
       },
       outputPath: {
         type: 'string',
-        description: 'File path to save recording (for "stop" command)'
+        description: 'File path to save recording (for "stop" command)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial (used with capturePhysical to target a specific device)'
-      }
+        description:
+          'Optional device serial (used with capturePhysical to target a specific device)',
+      },
     },
-    required: ['command']
+    required: ['command'],
   };
 
   /**
@@ -276,11 +302,11 @@ Useful for:
    */
   async executeRecordActions(args: RecordActionsArgs): Promise<object> {
     // BUG-07: Accept 'action' string as alias for 'command' (e.g., { action: 'start' })
-    const command: RecordActionsArgs['command'] =
+    const command: RecordActionsArgs['command'] | undefined =
       args.command ??
       (typeof (args as unknown as Record<string, unknown>).action === 'string'
-        ? (args as unknown as Record<string, unknown>).action as RecordActionsArgs['command']
-        : undefined)!;
+        ? ((args as unknown as Record<string, unknown>).action as RecordActionsArgs['command'])
+        : undefined);
 
     try {
       switch (command) {
@@ -288,14 +314,14 @@ Useful for:
           if (activeSession) {
             return {
               success: false,
-              error: 'Recording already in progress'
+              error: 'Recording already in progress',
             };
           }
 
           activeSession = {
             id: `recording_${Date.now()}`,
             startTime: Date.now(),
-            actions: []
+            actions: [],
           };
 
           if (args.capturePhysical) {
@@ -308,7 +334,7 @@ Useful for:
               ? 'Recording started with physical touch capture (getevent)'
               : 'Recording started',
             sessionId: activeSession.id,
-            capturePhysical: !!args.capturePhysical
+            capturePhysical: !!args.capturePhysical,
           };
         }
 
@@ -316,7 +342,7 @@ Useful for:
           if (!activeSession) {
             return {
               success: false,
-              error: 'No active recording session'
+              error: 'No active recording session',
             };
           }
 
@@ -326,12 +352,12 @@ Useful for:
           // Merge physical touch events (if any) with programmatic actions
           const physicalEvts = stopPhysicalCapture();
           if (physicalEvts.length > 0) {
-            session.actions = [...session.actions, ...physicalEvts]
-              .sort((a, b) => a.timestamp - b.timestamp);
+            session.actions = [...session.actions, ...physicalEvts].sort(
+              (a, b) => a.timestamp - b.timestamp,
+            );
           }
 
-          const outputPath = args.outputPath ||
-            path.join(os.tmpdir(), `${session.id}.json`);
+          const outputPath = args.outputPath || path.join(os.tmpdir(), `${session.id}.json`);
 
           fs.writeFileSync(outputPath, JSON.stringify(session, null, 2));
 
@@ -343,7 +369,7 @@ Useful for:
             programmaticActions: session.actions.length - physicalEvts.length,
             physicalActions: physicalEvts.length,
             duration: Date.now() - session.startTime,
-            outputPath
+            outputPath,
           };
         }
 
@@ -351,21 +377,21 @@ Useful for:
           if (!activeSession) {
             return {
               success: false,
-              error: 'No active recording session. Start one first.'
+              error: 'No active recording session. Start one first.',
             };
           }
 
           if (!args.action) {
             return {
               success: false,
-              error: 'Action is required for "add" command'
+              error: 'Action is required for "add" command',
             };
           }
 
           const action: RecordedAction = {
             type: args.action.type,
             timestamp: Date.now() - activeSession.startTime,
-            params: args.action.params
+            params: args.action.params,
           };
 
           activeSession.actions.push(action);
@@ -374,7 +400,7 @@ Useful for:
             success: true,
             message: 'Action added to recording',
             actionIndex: activeSession.actions.length - 1,
-            action
+            action,
           };
         }
 
@@ -383,7 +409,7 @@ Useful for:
             return {
               success: true,
               recording: false,
-              message: 'No active recording session'
+              message: 'No active recording session',
             };
           }
 
@@ -394,21 +420,21 @@ Useful for:
             actionCount: activeSession.actions.length,
             physicalCaptureActive: physicalCaptureProcess !== null,
             physicalActionsCaptured: physicalActions.length,
-            duration: Date.now() - activeSession.startTime
+            duration: Date.now() - activeSession.startTime,
           };
         }
 
         default:
           return {
             success: false,
-            error: `Unknown command: ${command}`
+            error: `Unknown command: ${command}`,
           };
       }
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Recording operation failed'
+        error: err.message || 'Recording operation failed',
       };
     }
   }

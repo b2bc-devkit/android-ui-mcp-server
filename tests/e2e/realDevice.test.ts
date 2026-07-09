@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * Genuine end-to-end tests against a REAL, connected Android target
@@ -37,13 +37,17 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
 
     expect(result.success).toBe(true);
     const target = result.devices.find((d) => d.serial === targetSerial);
-    expect(target, `target "${targetSerial}" not found in adb_devices output: ${JSON.stringify(result.devices)}`).toBeDefined();
+    expect(
+      target,
+      `target "${targetSerial}" not found in adb_devices output: ${JSON.stringify(result.devices)}`,
+    ).toBeDefined();
     expect(target?.state).toBe('device');
   }, 20000);
 
   it('ui_getDeviceInfo returns real, non-placeholder device/screen data', async () => {
     const { GetDeviceInfoTool } = await import('../../src/tools/ui/GetDeviceInfoTool.js');
-    const executeGetDeviceInfo = (args: Record<string, unknown>) => new GetDeviceInfoTool().execute(args);
+    const executeGetDeviceInfo = (args: Record<string, unknown>) =>
+      new GetDeviceInfoTool().execute(args);
     const result = (await executeGetDeviceInfo({ serial: targetSerial })) as {
       success: boolean;
       device?: { screen: { width: number; height: number } };
@@ -64,7 +68,7 @@ describe.skipIf(!targetSerial)('real device/emulator end-to-end (MCP_TEST_SERIAL
 
     expect(result.success).toBe(true);
     expect(Array.isArray(result.nodes)).toBe(true);
-    expect(result.nodes!.length).toBeGreaterThan(0);
+    expect(result.nodes?.length).toBeGreaterThan(0);
   }, 30000);
 
   it('ui_pressKey HOME succeeds against the real device (safe, non-destructive)', async () => {

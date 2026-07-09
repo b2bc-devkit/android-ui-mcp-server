@@ -35,28 +35,32 @@ function buildAddress(ip: string, port?: number): string {
  */
 export class WifiConnectTool implements McpTool {
   readonly name = 'adb_wifi_connect';
-  readonly description = 'Connect to an Android device via ADB WiFi. Device must have ADB over WiFi enabled.';
+  readonly description =
+    'Connect to an Android device via ADB WiFi. Device must have ADB over WiFi enabled.';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
       ip: {
         type: 'string',
-        description: 'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555". Alias for "address" and "host".'
+        description:
+          'IP address of the device, e.g. "192.168.1.100". Can also include port as "192.168.1.100:5555". Alias for "address" and "host".',
       },
       host: {
         type: 'string',
-        description: 'Hostname or IP address of the device. Alias for "address" and "ip" — any one may be used.'
+        description:
+          'Hostname or IP address of the device. Alias for "address" and "ip" — any one may be used.',
       },
       address: {
         type: 'string',
-        description: 'IP address or host:port of the device, e.g. "192.168.1.100" or "192.168.1.100:5555". Preferred alias for "ip" and "host".'
+        description:
+          'IP address or host:port of the device, e.g. "192.168.1.100" or "192.168.1.100:5555". Preferred alias for "ip" and "host".',
       },
       port: {
         type: 'number',
-        description: 'ADB port on the device (default: 5555)'
-      }
+        description: 'ADB port on the device (default: 5555)',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -88,7 +92,7 @@ export class WifiConnectTool implements McpTool {
         success: true,
         message: `Connected to device at ${address}`,
         address,
-        output: result.output
+        output: result.output,
       };
     } else {
       throw new Error(result.error || `Failed to connect to ${address} via WiFi`);

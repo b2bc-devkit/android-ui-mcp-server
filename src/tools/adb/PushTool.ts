@@ -5,8 +5,8 @@
 
 import { getAdbClient } from '../../adb/adbClient.js';
 import { getToolInvocationContext } from '../invocationContext.js';
-import { reportToolProgress } from '../toolProgress.js';
 import type { McpTool } from '../McpTool.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 export interface PushArgs {
   /** Local path of the file to push to the device. */
@@ -29,18 +29,18 @@ export class PushTool implements McpTool {
     properties: {
       localPath: {
         type: 'string',
-        description: 'Local path of the file to push'
+        description: 'Local path of the file to push',
       },
       remotePath: {
         type: 'string',
-        description: 'Remote path on the device where the file should be saved'
+        description: 'Remote path on the device where the file should be saved',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['localPath', 'remotePath']
+    required: ['localPath', 'remotePath'],
   };
 
   /**
@@ -70,7 +70,7 @@ export class PushTool implements McpTool {
           stage: 'transferring',
           transferredBytes: transferred,
           totalBytes: total,
-          startedAt: ctx.startedAt
+          startedAt: ctx.startedAt,
         });
       }
     };
@@ -79,7 +79,7 @@ export class PushTool implements McpTool {
       if (!args.localPath || !args.remotePath) {
         return {
           success: false,
-          error: 'Both localPath and remotePath are required'
+          error: 'Both localPath and remotePath are required',
         };
       }
 
@@ -91,13 +91,13 @@ export class PushTool implements McpTool {
         ...(result.success ? { bytesTransferred: lastTransferred } : { error: result.error }),
         localPath: args.localPath,
         remotePath: args.remotePath,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Push failed'
+        error: err.message || 'Push failed',
       };
     }
   }

@@ -3,11 +3,14 @@
  * Perform OCR (Optical Character Recognition) on the screen
  */
 
-import type { McpTool } from '../McpTool.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import type { McpTool } from '../McpTool.js';
 
 export interface OcrArgs {
   /** Optional device serial when multiple devices are connected. */
@@ -67,23 +70,23 @@ Useful for:
           left: { type: 'number' },
           top: { type: 'number' },
           right: { type: 'number' },
-          bottom: { type: 'number' }
-        }
+          bottom: { type: 'number' },
+        },
       },
       language: {
         type: 'string',
-        description: 'OCR language code (default: eng). Examples: eng, pol, deu, fra, spa'
+        description: 'OCR language code (default: eng). Examples: eng, pol, deu, fra, spa',
       },
       returnWords: {
         type: 'boolean',
-        description: 'Include word-level bounding boxes in result (default: false)'
+        description: 'Include word-level bounding boxes in result (default: false)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -113,7 +116,7 @@ Useful for:
       if (!result.success || !result.path) {
         return {
           success: false,
-          error: result.error || 'Failed to take screenshot'
+          error: result.error || 'Failed to take screenshot',
         };
       }
 
@@ -129,7 +132,7 @@ Useful for:
             left: Math.round(args.region.left),
             top: Math.round(args.region.top),
             width: Math.round(args.region.right - args.region.left),
-            height: Math.round(args.region.bottom - args.region.top)
+            height: Math.round(args.region.bottom - args.region.top),
           })
           .toFile(croppedPath);
 
@@ -140,7 +143,7 @@ Useful for:
       const TesseractModule = await import('tesseract.js');
       const Tesseract = TesseractModule.default;
       const { data } = await Tesseract.recognize(imagePath, language, {
-        logger: () => {} // Suppress progress logs
+        logger: () => {}, // Suppress progress logs
       });
 
       // Clean up temp files
@@ -162,20 +165,26 @@ Useful for:
         text: data.text.trim(),
         confidence: Math.round(data.confidence),
         language,
-        serial: args.serial
+        serial: args.serial,
       };
 
       if (args.returnWords) {
-        const words: OcrWord[] = (data.words ?? []).map((word: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
-          text: word.text,
-          confidence: Math.round(word.confidence),
-          bbox: {
-            x: word.bbox.x0 + offsetX,
-            y: word.bbox.y0 + offsetY,
-            width: word.bbox.x1 - word.bbox.x0,
-            height: word.bbox.y1 - word.bbox.y0
-          }
-        }));
+        const words: OcrWord[] = (data.words ?? []).map(
+          (word: {
+            text: string;
+            confidence: number;
+            bbox: { x0: number; y0: number; x1: number; y1: number };
+          }) => ({
+            text: word.text,
+            confidence: Math.round(word.confidence),
+            bbox: {
+              x: word.bbox.x0 + offsetX,
+              y: word.bbox.y0 + offsetY,
+              width: word.bbox.x1 - word.bbox.x0,
+              height: word.bbox.y1 - word.bbox.y0,
+            },
+          }),
+        );
 
         response.words = words;
         response.wordCount = words.length;
@@ -185,20 +194,28 @@ Useful for:
       // BUG-25: Fall back to synthesizing lines from data.text when data.lines is empty
       const rawLines = (data.lines ?? []).filter((line: { text: string }) => line.text.trim());
       if (rawLines.length === 0 && data.text?.trim()) {
-        response.lines = data.text.trim().split('\n')
+        response.lines = data.text
+          .trim()
+          .split('\n')
           .filter((t: string) => t.trim())
           .map((t: string) => ({ text: t.trim(), confidence: Math.round(data.confidence) }));
       } else {
-        response.lines = rawLines.map((line: { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } }) => ({
-          text: line.text.trim(),
-          confidence: Math.round(line.confidence),
-          bbox: {
-            x: line.bbox.x0 + offsetX,
-            y: line.bbox.y0 + offsetY,
-            width: line.bbox.x1 - line.bbox.x0,
-            height: line.bbox.y1 - line.bbox.y0
-          }
-        }));
+        response.lines = rawLines.map(
+          (line: {
+            text: string;
+            confidence: number;
+            bbox: { x0: number; y0: number; x1: number; y1: number };
+          }) => ({
+            text: line.text.trim(),
+            confidence: Math.round(line.confidence),
+            bbox: {
+              x: line.bbox.x0 + offsetX,
+              y: line.bbox.y0 + offsetY,
+              width: line.bbox.x1 - line.bbox.x0,
+              height: line.bbox.y1 - line.bbox.y0,
+            },
+          }),
+        );
       }
 
       return response;
@@ -206,7 +223,7 @@ Useful for:
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'OCR failed'
+        error: err.message || 'OCR failed',
       };
     }
   }

@@ -66,13 +66,15 @@ export const ar = {
   sessionDetailOnline: 'متصل',
   sessionDetailAdbPath: 'مسار ADB',
   quickReconnectTitle: 'اتصال سريع WiFi (IP:PORT)',
-  quickReconnectHint: 'استخدم هذا عندما يقوم الهاتف بتغيير منفذ ADB WiFi (دون المرور عبر المعالج مرة أخرى).',
+  quickReconnectHint:
+    'استخدم هذا عندما يقوم الهاتف بتغيير منفذ ADB WiFi (دون المرور عبر المعالج مرة أخرى).',
   quickReconnectButton: 'اتصل الآن',
   quickReconnectRequested: 'تم إرسال طلب الاتصال السريع WiFi.',
   wizardLockedBySessions: 'مساعد الإعداد مقفل بسبب الجلسات النشطة.',
   aboutApp: 'حول هذا التطبيق',
   setupTitle: 'إعداد Android MCP Server',
-  setupDescription: 'اكتشف IDEs ووكلاء الذكاء الاصطناعي المثبتين، ثم أضف خادم MCP هذا إلى العملاء الذين تختارهم.',
+  setupDescription:
+    'اكتشف IDEs ووكلاء الذكاء الاصطناعي المثبتين، ثم أضف خادم MCP هذا إلى العملاء الذين تختارهم.',
   setupIdes: 'IDEs',
   setupAiAgents: 'وكلاء الذكاء الاصطناعي',
   setupNotDetected: 'غير مكتشف',
@@ -112,14 +114,17 @@ export const ar = {
   logManualPairingIncomplete: 'بيانات الاقتران اليدوي غير مكتملة.',
   logInitializingSetup: 'جارٍ تهيئة إعداد WiFi...',
   logWaitingForStatus: 'في انتظار الحالة...',
-  logStartupUiUnavailable: 'واجهة مستخدم بدء التشغيل غير متاحة. قد يعرض المتصفح رسالة احتياطية تحتوي على تلميح بناء يدوي.',
+  logStartupUiUnavailable:
+    'واجهة مستخدم بدء التشغيل غير متاحة. قد يعرض المتصفح رسالة احتياطية تحتوي على تلميح بناء يدوي.',
   logManualPairingChosen: 'تم تحديد الاقتران اليدوي. في انتظار IP/PORT/CODE.',
   logPairingEndpointDetected: 'تم اكتشاف نقطة نهاية الاقتران: {endpoint}. جارٍ بدء زوج adb...',
   logQrPairingSuccess: 'QR الاقتران ناجح: {result}',
   logManualPairingSuccess: 'نجاح الاقتران اليدوي: {result}',
-  logDiscoverConnectEndpoint: 'جارٍ البحث عن نقطة نهاية _adb-tls-connect للمضيف {host} (أعد المحاولة لمدة تصل إلى 15 ثانية)...',
+  logDiscoverConnectEndpoint:
+    'جارٍ البحث عن نقطة نهاية _adb-tls-connect للمضيف {host} (أعد المحاولة لمدة تصل إلى 15 ثانية)...',
   logSuggestedConnectEndpoint: 'نقطة نهاية الاتصال المقترحة: {endpoint}',
-  logConnectEndpointNotFound: 'تعذر اكتشاف نقطة نهاية الاتصال تلقائيًا. أدخل IP/PORT يدويًا في الخطوة 4.',
+  logConnectEndpointNotFound:
+    'تعذر اكتشاف نقطة نهاية الاتصال تلقائيًا. أدخل IP/PORT يدويًا في الخطوة 4.',
   logStep4Prompt: 'الخطوة 4: توفير الاتصال النهائي IP/PORT والتأكيد باستخدام الزر.',
   logAutoConnectEndpointDetected: 'تم اكتشاف نقطة نهاية الاتصال تلقائيًا. إنهاء الاتصال...',
   logWizardCompleted: 'اكتمل معالج الإعداد.',
@@ -134,19 +139,27 @@ export const ar = {
   logUsbWaitingDevice: 'USB: في انتظار الجهاز (adb wait-for-device)...',
   logUsbRetryStartServer: 'USB أعد المحاولة #{attempt}: بدء تشغيل خادم adb.',
   logUsbRetrySwitchTransport: 'USB أعد المحاولة #{attempt}: تبديل نقل adb إلى USB.',
-  logUsbRetryWaitingDevice: 'USB أعد المحاولة #{attempt}: في انتظار الجهاز (adb wait-for-device)...',
+  logUsbRetryWaitingDevice:
+    'USB أعد المحاولة #{attempt}: في انتظار الجهاز (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB المحاولة #{attempt}: تشغيل أوامر ADB لاتصال USB...',
-  logUsbAttemptStartServerFailed: 'USB المحاولة #{attempt}: ADB فشل بدء تشغيل الخادم: {error}. Fix المشكلة وانقر فوق "اتصال" مرة أخرى.',
-  logUsbAttemptUsbFailed: 'USB المحاولة رقم {attempt}: ADB فشل USB: {error}. انقر فوق الاتصال مرة أخرى.',
-  logUsbAttemptWaitForDeviceFailed: 'USB المحاولة رقم {attempt}: USB فشل انتظار الجهاز: {error}. انقر فوق الاتصال مرة أخرى.',
-  logUsbAttemptNoDevice: 'USB المحاولة #{attempt}: ADB لم يكتشف جهاز USB نشط بعد انتظار الجهاز. انقر فوق الاتصال مرة أخرى.',
+  logUsbAttemptStartServerFailed:
+    'USB المحاولة #{attempt}: ADB فشل بدء تشغيل الخادم: {error}. Fix المشكلة وانقر فوق "اتصال" مرة أخرى.',
+  logUsbAttemptUsbFailed:
+    'USB المحاولة رقم {attempt}: ADB فشل USB: {error}. انقر فوق الاتصال مرة أخرى.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB المحاولة رقم {attempt}: USB فشل انتظار الجهاز: {error}. انقر فوق الاتصال مرة أخرى.',
+  logUsbAttemptNoDevice:
+    'USB المحاولة #{attempt}: ADB لم يكتشف جهاز USB نشط بعد انتظار الجهاز. انقر فوق الاتصال مرة أخرى.',
   logUsbReady: 'USB الاتصال جاهز: {device}.',
-  logMdnsSubnetHint: 'السبب على الأرجح: وجود الهاتف والكمبيوتر على شبكات فرعية WiFi مختلفة (أو تم تمكين عزل العميل/نقطة الوصول). نطاقات المضيف المحلي: {ranges}. تأكد من أن الهاتف موجود على نفس شريحة LAN.',
+  logMdnsSubnetHint:
+    'السبب على الأرجح: وجود الهاتف والكمبيوتر على شبكات فرعية WiFi مختلفة (أو تم تمكين عزل العميل/نقطة الوصول). نطاقات المضيف المحلي: {ranges}. تأكد من أن الهاتف موجود على نفس شريحة LAN.',
   logWifiChosen: 'تم اختيار WiFi. في انتظار طريقة الاقتران (QR / يدوي).',
   logScanningMdnsQr: 'مسح mDNS لخدمة QR: {serviceName}.',
   logSwitchedToManual: 'تم التبديل من QR إلى الاقتران اليدوي. في انتظار IP/PORT/CODE.',
-  logSwitchedToManualDuringMdns: 'تم التبديل من QR إلى يدوي أثناء مسح mDNS. في انتظار IP/PORT/CODE.',
-  logQrNotDetectedAlreadyConnected: 'لم يتم اكتشاف نقطة نهاية QR، لكن الجهاز متصل بالفعل عبر WiFi ({serial}). تخطي adb pair.',
+  logSwitchedToManualDuringMdns:
+    'تم التبديل من QR إلى يدوي أثناء مسح mDNS. في انتظار IP/PORT/CODE.',
+  logQrNotDetectedAlreadyConnected:
+    'لم يتم اكتشاف نقطة نهاية QR، لكن الجهاز متصل بالفعل عبر WiFi ({serial}). تخطي adb pair.',
   logQrNotDetectedReset: 'لم يتم اكتشاف نقطة نهاية QR. أعد تعيين المعالج وحاول مرة أخرى.',
   logQrEndpointDetected: 'تم اكتشاف نقطة النهاية: {address}. اقتران QR...',
   logQrPairingFailed: 'فشل اقتران QR: {error}.',
@@ -232,7 +245,8 @@ export const ar = {
   expand: 'توسيع',
   collapse: 'طي',
   livePreviewTitle: 'معاينة مباشرة',
-  livePreviewDescription: 'عكس الشاشة مباشرة عبر ADB (بروتوكول scrcpy). اختر جهازاً متصلاً لبدء البث؛ انقر/اسحب على المعاينة للتحكم فيه.',
+  livePreviewDescription:
+    'عكس الشاشة مباشرة عبر ADB (بروتوكول scrcpy). اختر جهازاً متصلاً لبدء البث؛ انقر/اسحب على المعاينة للتحكم فيه.',
   livePreviewSelectDevice: 'الجهاز',
   livePreviewNoDevices: 'لا توجد أجهزة متصلة. اتصل بجهاز أو ابدأ محاكياً للمعاينة هنا.',
   livePreviewStart: 'بدء المعاينة',
@@ -242,9 +256,11 @@ export const ar = {
   livePreviewDisconnected: 'متوقف',
   livePreviewError: 'خطأ في المعاينة المباشرة',
   livePreviewControlHint: 'انقر أو اسحب على المعاينة لإرسال إدخال باللمس إلى الجهاز.',
-  livePreviewUnsupportedBrowser: 'هذا المتصفح لا يدعم WebCodecs، المطلوب لفك تشفير بث الفيديو المباشر.',
+  livePreviewUnsupportedBrowser:
+    'هذا المتصفح لا يدعم WebCodecs، المطلوب لفك تشفير بث الفيديو المباشر.',
   emulatorsTitle: 'المحاكيات',
-  emulatorsDescription: 'أجهزة Android الافتراضية (AVD) المتاحة على هذا الجهاز. ابدأها أو أوقفها أو أعد تسميتها أو احذفها.',
+  emulatorsDescription:
+    'أجهزة Android الافتراضية (AVD) المتاحة على هذا الجهاز. ابدأها أو أوقفها أو أعد تسميتها أو احذفها.',
   emulatorsRefresh: 'تحديث',
   emulatorsLoading: 'جاري تحميل المحاكيات…',
   emulatorsNone: 'لم يتم العثور على محاكيات.',
@@ -259,10 +275,11 @@ export const ar = {
   emulatorsRenameTitle: 'إعادة تسمية المحاكي',
   emulatorsRenameNewNameLabel: 'الاسم الجديد',
   emulatorsDeleteConfirmTitle: 'حذف المحاكي؟',
-  emulatorsDeleteConfirmContent: 'سيؤدي هذا إلى حذف AVD "{name}" وبياناته نهائياً. لا يمكن التراجع عن هذا الإجراء.',
+  emulatorsDeleteConfirmContent:
+    'سيؤدي هذا إلى حذف AVD "{name}" وبياناته نهائياً. لا يمكن التراجع عن هذا الإجراء.',
   emulatorsActionStarted: 'المحاكي قيد التشغيل…',
   emulatorsActionStopped: 'تم إيقاف المحاكي.',
   emulatorsActionRenamed: 'تمت إعادة تسمية المحاكي.',
   emulatorsActionDeleted: 'تم حذف المحاكي.',
-  emulatorsActionError: 'فشل إجراء المحاكي'
+  emulatorsActionError: 'فشل إجراء المحاكي',
 };

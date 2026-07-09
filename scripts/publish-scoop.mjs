@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Publishes the Android UI MCP Server Scoop manifest.
  *
@@ -15,13 +16,20 @@
  * NSIS installer as an asset (produced by `npm run dist:win`).
  */
 
-import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  createWriteStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
@@ -45,13 +53,17 @@ function log(message) {
  * @param {string[]} command
  * @returns {Promise<string>}
  */
-function runCommand(command) {
+function _runCommand(command) {
   return new Promise((resolve, reject) => {
     const child = spawn(command[0], command.slice(1), { cwd: PROJECT_ROOT });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
     child.on('error', reject);
     child.on('close', (code) => {
       if (code !== 0) {
@@ -127,7 +139,9 @@ function printSubmissionInstructions(version) {
   console.log('     cd scoop-bucket');
   console.log('');
   console.log('  2. Copy the manifest into the bucket:');
-  console.log('     cp ../android-ui-mcp-server/public/scoop/android-mcp-server.json ./bucket/android-mcp-server.json');
+  console.log(
+    '     cp ../android-ui-mcp-server/public/scoop/android-mcp-server.json ./bucket/android-mcp-server.json',
+  );
   console.log('');
   console.log(`  3. Commit and push (version ${version}):`);
   console.log('     git add bucket/android-mcp-server.json');
@@ -201,7 +215,13 @@ async function main() {
   // 6. Write the updated manifest (or just show the diff in dry-run).
   if (DRY_RUN) {
     log('[dry-run] Manifest would be updated with:');
-    console.log(JSON.stringify({ version: updatedManifest.version, url: updatedManifest.url, hash: updatedManifest.hash }, null, 2));
+    console.log(
+      JSON.stringify(
+        { version: updatedManifest.version, url: updatedManifest.url, hash: updatedManifest.hash },
+        null,
+        2,
+      ),
+    );
   } else {
     writeFileSync(MANIFEST_PATH, `${JSON.stringify(updatedManifest, null, 2)}\n`, 'utf8');
     log(`Manifest written to ${MANIFEST_PATH}`);

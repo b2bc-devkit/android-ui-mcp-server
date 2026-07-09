@@ -12,7 +12,7 @@
 if (process.env.ELECTRON_RUN_AS_NODE) {
   const { spawn: _spawn } = require('node:child_process');
   const _env = { ...process.env };
-  delete _env.ELECTRON_RUN_AS_NODE;
+  _env.ELECTRON_RUN_AS_NODE = undefined;
   // In Node.js mode, argv = [execPath, scriptPath, ...extraArgs].
   // In GUI mode, Electron loads the main script from package.json's "main"
   // field automatically, so we only forward extraArgs (skip execPath + script).
@@ -35,13 +35,9 @@ const os = require('node:os');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const {
-  app,
-  BrowserWindow,
-  Menu,
-  shell,
-  ipcMain,
-} = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+
+const APP_ASAR_RE = /app\.asar(?!\.unpacked)/;
 
 let serverChild = null;
 let dashboardWindow = null;
@@ -54,7 +50,7 @@ function resolvePackagedAppPath(...segments) {
 
 function resolveUnpackedAppPath(...segments) {
   const baseDir = __dirname.includes('app.asar')
-    ? __dirname.replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked')
+    ? __dirname.replace(APP_ASAR_RE, 'app.asar.unpacked')
     : __dirname;
   return path.resolve(baseDir, ...segments);
 }
@@ -170,6 +166,7 @@ async function waitForPortFile(timeoutMs = 15000) {
       if (Number.isInteger(port) && port > 0 && port !== lastPort) {
         lastPort = port;
         // Verify the port is actually live before using it
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         const reachable = await isPortReachable(port);
         if (reachable) {
           return port;
@@ -330,7 +327,10 @@ async function bootstrap() {
 
   ipcMain.handle('setup:apply', async (_event, ids) => {
     const setup = await readSetupModule();
-    return setup.applySetupClients(ids, setup.buildInstalledAppServerSpec({ serverEntry: getServerEntryPath() }));
+    return setup.applySetupClients(
+      ids,
+      setup.buildInstalledAppServerSpec({ serverEntry: getServerEntryPath() }),
+    );
   });
 
   ipcMain.on('setup:finish', () => {
@@ -340,7 +340,12 @@ async function bootstrap() {
   });
 
   const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
-  console.log('[Launcher] bootstrap: marker path =', markerPath, ', exists =', fs.existsSync(markerPath));
+  console.log(
+    '[Launcher] bootstrap: marker path =',
+    markerPath,
+    ', exists =',
+    fs.existsSync(markerPath),
+  );
   if (!fs.existsSync(markerPath)) {
     console.log('[Launcher] bootstrap: opening wizard window');
     await openWizardWindow();

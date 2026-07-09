@@ -3,8 +3,9 @@
  * Play back a recorded sequence of UI actions
  */
 
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
 import type { McpTool } from '../McpTool.js';
-import * as fs from 'fs';
 
 /** Represents a single recorded UI action with its type, timestamp, and parameters. */
 interface RecordedAction {
@@ -63,25 +64,25 @@ Supports:
     properties: {
       filePath: {
         type: 'string',
-        description: 'Path to recording JSON file saved by ui_recordActions stop'
+        description: 'Path to recording JSON file saved by ui_recordActions stop',
       },
       actions: {
         type: 'array',
         description: 'Inline array of actions to play',
         items: {
-          type: 'object'
-        }
+          type: 'object',
+        },
       },
       speed: {
         type: 'number',
-        description: 'Playback speed multiplier (default: 1.0, faster: 2.0, slower: 0.5)'
+        description: 'Playback speed multiplier (default: 1.0, faster: 2.0, slower: 0.5)',
       },
       stopOnError: {
         type: 'boolean',
-        description: 'Stop playback if an action fails (default: true)'
-      }
+        description: 'Stop playback if an action fails (default: true)',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -98,6 +99,7 @@ Supports:
    * @param args - Typed play-actions arguments.
    * @returns Playback result with per-action outcomes or error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: action playback with file loading, per-action dispatch, and error handling
   async executePlayActions(args: PlayActionsArgs): Promise<object> {
     // Dynamic import to avoid circular dependency
     const { executeTool } = await import('../registry.js');
@@ -109,6 +111,7 @@ Supports:
       let actions: RecordedAction[];
 
       if (args.filePath || args.actionsPath) {
+        // biome-ignore lint/style/noNonNullAssertion: actionsPath is guaranteed defined when filePath is falsy (if condition ensures at least one is truthy)
         const resolvedPath = args.filePath ?? args.actionsPath!;
         const content = fs.readFileSync(resolvedPath, 'utf-8');
         const session = JSON.parse(content) as RecordingSession;
@@ -118,7 +121,7 @@ Supports:
       } else {
         return {
           success: false,
-          error: 'Either filePath or actions must be provided'
+          error: 'Either filePath or actions must be provided',
         };
       }
 
@@ -126,11 +129,12 @@ Supports:
         return {
           success: true,
           message: 'No actions to play',
-          actionsExecuted: 0
+          actionsExecuted: 0,
         };
       }
 
-      const results: Array<{ index: number; action: string; success: boolean; error?: string }> = [];
+      const results: Array<{ index: number; action: string; success: boolean; error?: string }> =
+        [];
       let lastTimestamp = 0;
 
       for (let i = 0; i < actions.length; i++) {
@@ -139,7 +143,8 @@ Supports:
         // Wait for timing between actions
         if (action.timestamp > lastTimestamp) {
           const delay = (action.timestamp - lastTimestamp) / speed;
-          await new Promise(resolve => setTimeout(resolve, delay));
+          // biome-ignore lint/performance/noAwaitInLoops: sequential action playback with timing
+          await new Promise((resolve) => setTimeout(resolve, delay));
         }
         lastTimestamp = action.timestamp;
 
@@ -155,10 +160,14 @@ Supports:
             const clickParams = action.params || {};
             // Merge top-level x/y from the action record itself (recorded format stores coords at root)
             if (typeof (action as unknown as Record<string, unknown>).x === 'number') {
-              (clickParams as Record<string, unknown>).x = (action as unknown as Record<string, unknown>).x;
+              (clickParams as Record<string, unknown>).x = (
+                action as unknown as Record<string, unknown>
+              ).x;
             }
             if (typeof (action as unknown as Record<string, unknown>).y === 'number') {
-              (clickParams as Record<string, unknown>).y = (action as unknown as Record<string, unknown>).y;
+              (clickParams as Record<string, unknown>).y = (
+                action as unknown as Record<string, unknown>
+              ).y;
             }
             toolArgs = clickParams;
             break;
@@ -184,7 +193,7 @@ Supports:
               (action.params?.duration as number | undefined) ??
               (rawAction.duration as number | undefined) ??
               1000;
-            await new Promise(resolve => setTimeout(resolve, duration / speed));
+            await new Promise((resolve) => setTimeout(resolve, duration / speed));
             results.push({ index: i, action: action.type, success: true });
             continue;
           }
@@ -193,27 +202,30 @@ Supports:
               index: i,
               action: action.type,
               success: false,
-              error: `Unknown action type: ${action.type}`
+              error: `Unknown action type: ${action.type}`,
             });
             if (stopOnError) {
               return {
                 success: false,
                 error: `Unknown action type at index ${i}`,
                 actionsExecuted: i,
-                results
+                results,
               };
             }
             continue;
         }
 
         // Execute the action
-        const result = await executeTool(toolName, toolArgs) as { success: boolean; error?: string };
+        const result = (await executeTool(toolName, toolArgs)) as {
+          success: boolean;
+          error?: string;
+        };
 
         results.push({
           index: i,
           action: action.type,
           success: result.success,
-          error: result.error
+          error: result.error,
         });
 
         if (!result.success && stopOnError) {
@@ -221,7 +233,7 @@ Supports:
             success: false,
             error: `Action failed at index ${i}: ${result.error}`,
             actionsExecuted: i + 1,
-            results
+            results,
           };
         }
       }
@@ -230,13 +242,13 @@ Supports:
         success: true,
         message: 'Playback completed',
         actionsExecuted: actions.length,
-        results
+        results,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Playback failed'
+        error: err.message || 'Playback failed',
       };
     }
   }

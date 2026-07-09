@@ -25,7 +25,7 @@ const PHASE_I18N_KEYS: Record<SetupPhase, string> = {
   completed: 'phaseCompleted',
   finished: 'phaseFinished',
   timeout: 'phaseTimeout',
-  error: 'phaseError'
+  error: 'phaseError',
 };
 
 /**
@@ -46,7 +46,7 @@ const SOCKET_STATE_I18N_KEYS: Record<string, string> = {
   inactive: 'socketInactive',
   connecting: 'socketConnecting',
   connected: 'socketConnected',
-  error: 'socketErrorState'
+  error: 'socketErrorState',
 };
 
 /**
@@ -62,7 +62,7 @@ const SOCKET_STATE_I18N_KEYS: Record<string, string> = {
 export function getSocketDisplay(
   socketState: string,
   transport: string | null,
-  t: (key: string) => string
+  t: (key: string) => string,
 ): string {
   if (socketState === 'inactive' && transport === 'usb') {
     return t('socketInactiveUsb');
@@ -77,7 +77,7 @@ const STATUS_LEVEL_I18N_KEYS: Record<string, string> = {
   error: 'levelError',
   warn: 'levelWarn',
   info: 'levelInfo',
-  fatal: 'levelFatal'
+  fatal: 'levelFatal',
 };
 
 /**
@@ -98,7 +98,7 @@ const LOG_LEVEL_I18N_KEYS: Record<string, string> = {
   INFO: 'levelInfo',
   WARN: 'levelWarn',
   ERROR: 'levelError',
-  FATAL: 'levelFatal'
+  FATAL: 'levelFatal',
 };
 
 /**

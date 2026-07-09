@@ -27,7 +27,7 @@ let progressReporter: ((event: ToolProgressEvent) => void) | null = null;
  * @param reporter - Function invoked on each progress event, or `null` to clear.
  */
 export function setToolProgressReporter(
-  reporter: ((event: ToolProgressEvent) => void) | null
+  reporter: ((event: ToolProgressEvent) => void) | null,
 ): void {
   progressReporter = reporter;
 }

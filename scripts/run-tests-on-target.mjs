@@ -23,11 +23,15 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { ensureDedicatedEmulatorRunning, hiddenSpawnSync } from './ensureEmulator.mjs';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ensureDedicatedEmulatorRunning } from './ensureEmulator.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+const NEWLINE_SPLIT_RE = /\r?\n/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
 
 const TARGET = process.argv[2];
 
@@ -48,25 +52,27 @@ function listAdbTargets() {
   try {
     output = execFileSync(adb, ['devices'], { encoding: 'utf8', windowsHide: true, shell: false });
   } catch (error) {
-    console.error(`[ERROR] Failed to run "${adb} devices". Is the Android SDK platform-tools on PATH?`);
+    console.error(
+      `[ERROR] Failed to run "${adb} devices". Is the Android SDK platform-tools on PATH?`,
+    );
     console.error(error.message || error);
     process.exit(1);
   }
 
   return output
-    .split(/\r?\n/)
+    .split(NEWLINE_SPLIT_RE)
     .slice(1) // drop the "List of devices attached" header
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('*'))
     .map((line) => {
-      const [serial, state] = line.split(/\s+/);
+      const [serial, state] = line.split(WHITESPACE_SPLIT_RE);
       return { serial, state };
     })
     .filter((entry) => entry.serial);
 }
 
 function isEmulatorSerial(serial) {
-  return /^emulator-\d+$/i.test(serial);
+  return EMULATOR_SERIAL_RE.test(serial);
 }
 
 function runTestsAgainst(serial) {
@@ -76,14 +82,14 @@ function runTestsAgainst(serial) {
     ...process.env,
     ANDROID_SERIAL: serial,
     MCP_TEST_SERIAL: serial,
-    MCP_TEST_TARGET: TARGET
+    MCP_TEST_TARGET: TARGET,
   };
 
   const result = spawnSync('npm', ['test'], {
     stdio: 'inherit',
     shell: process.platform === 'win32',
     windowsHide: true,
-    env: testEnv
+    env: testEnv,
   });
 
   // After the mocked/scripted suite finishes, also connect a real MCP client
@@ -93,11 +99,15 @@ function runTestsAgainst(serial) {
   // is best-effort and does not affect the overall exit code unless it
   // fails to even connect/start the server (see scripts/testAgent.mjs).
   console.log(`[INFO] Running the real MCP test agent against ${TARGET}: ${serial}`);
-  const testAgentResult = spawnSync(process.execPath, [path.join(SCRIPT_DIR, 'testAgent.mjs'), TARGET, serial], {
-    stdio: 'inherit',
-    windowsHide: true,
-    env: testEnv
-  });
+  const testAgentResult = spawnSync(
+    process.execPath,
+    [path.join(SCRIPT_DIR, 'testAgent.mjs'), TARGET, serial],
+    {
+      stdio: 'inherit',
+      windowsHide: true,
+      env: testEnv,
+    },
+  );
 
   const testExitCode = result.status ?? 1;
   const testAgentExitCode = testAgentResult.status ?? 1;
@@ -112,7 +122,9 @@ async function main() {
       const serial = await ensureDedicatedEmulatorRunning(getAdbExecutable());
       runTestsAgainst(serial);
     } catch (error) {
-      console.error(`[ERROR] Failed to set up the dedicated emulator automatically: ${error.message || error}`);
+      console.error(
+        `[ERROR] Failed to set up the dedicated emulator automatically: ${error.message || error}`,
+      );
       process.exit(1);
     }
     return;
@@ -125,7 +137,9 @@ async function main() {
   const matching = onlineTargets.filter((t) => !isEmulatorSerial(t.serial));
 
   if (matching.length === 0) {
-    console.error(`[ERROR] No online physical/Wi-Fi Android device found via "${getAdbExecutable()} devices".`);
+    console.error(
+      `[ERROR] No online physical/Wi-Fi Android device found via "${getAdbExecutable()} devices".`,
+    );
 
     if (allTargets.length > 0) {
       console.error('Currently visible ADB targets:');
@@ -136,16 +150,22 @@ async function main() {
       console.error('No ADB targets are visible at all.');
     }
 
-    console.error('Connect a device via USB with debugging enabled, or use adb_wifi_connect to pair over Wi-Fi.');
+    console.error(
+      'Connect a device via USB with debugging enabled, or use adb_wifi_connect to pair over Wi-Fi.',
+    );
     process.exit(1);
   }
 
   if (matching.length > 1) {
-    console.warn(`[WARN] Multiple device targets found, using the first one: ${matching[0].serial}`);
-    console.warn(`Set ANDROID_SERIAL explicitly to pick a different one from: ${matching.map((t) => t.serial).join(', ')}`);
+    console.warn(
+      `[WARN] Multiple device targets found, using the first one: ${matching[0].serial}`,
+    );
+    console.warn(
+      `Set ANDROID_SERIAL explicitly to pick a different one from: ${matching.map((t) => t.serial).join(', ')}`,
+    );
   }
 
-  runTestsAgainst(matching[0].serial);
+  void runTestsAgainst(matching[0].serial);
 }
 
-main();
+void main();

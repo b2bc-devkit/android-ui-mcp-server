@@ -3,8 +3,14 @@
  * Get comprehensive device information
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
+
+const PHYSICAL_SIZE_RE = /Physical size: (\d+)x(\d+)/;
+const OVERRIDE_SIZE_RE = /Override size: (\d+)x(\d+)/;
+const PHYSICAL_DENSITY_RE = /Physical density: (\d+)/;
+const SURFACE_ORIENTATION_RE = /SurfaceOrientation: (\d)/;
+const BATTERY_LEVEL_RE = /level: (\d+)/;
 
 export interface GetDeviceInfoArgs {
   /** Optional device serial when multiple devices are connected. */
@@ -50,10 +56,10 @@ Useful for:
     properties: {
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -72,6 +78,7 @@ Useful for:
    * @param args - Typed get-device-info arguments.
    * @returns Device info with model, Android version, screen, battery, and memory details, or error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: device info aggregator querying model, Android version, screen, battery, and memory
   async executeGetDeviceInfo(args: GetDeviceInfoArgs): Promise<object> {
     const adb = getAdbClient(args.serial);
 
@@ -100,14 +107,10 @@ Useful for:
         densityResult = { success: true, output: cached.density };
         serialResult = { success: true, output: cached.serial };
 
-        [
-          orientationResult,
-          batteryResult,
-          memoryResult
-        ] = await Promise.all([
+        [orientationResult, batteryResult, memoryResult] = await Promise.all([
           adb.shell('dumpsys input | grep SurfaceOrientation'),
           adb.shell('dumpsys battery | grep level'),
-          adb.shell('cat /proc/meminfo | head -3')
+          adb.shell('cat /proc/meminfo | head -3'),
         ]);
       } else {
         // Gather various device properties
@@ -121,7 +124,7 @@ Useful for:
           orientationResult,
           batteryResult,
           memoryResult,
-          serialResult
+          serialResult,
         ] = await Promise.all([
           adb.shell('getprop ro.product.model'),
           adb.shell('getprop ro.product.manufacturer'),
@@ -132,11 +135,20 @@ Useful for:
           adb.shell('dumpsys input | grep SurfaceOrientation'),
           adb.shell('dumpsys battery | grep level'),
           adb.shell('cat /proc/meminfo | head -3'),
-          adb.shell('getprop ro.serialno')
+          adb.shell('getprop ro.serialno'),
         ]);
 
         const resolvedSerial = targetSerial || serialResult.output?.trim() || '';
-        if (resolvedSerial && modelResult.success && manufacturerResult.success && androidVersionResult.success && sdkVersionResult.success && screenSizeResult.success && densityResult.success && serialResult.success) {
+        if (
+          resolvedSerial &&
+          modelResult.success &&
+          manufacturerResult.success &&
+          androidVersionResult.success &&
+          sdkVersionResult.success &&
+          screenSizeResult.success &&
+          densityResult.success &&
+          serialResult.success
+        ) {
           staticDeviceInfoCache.set(resolvedSerial, {
             model: modelResult.output || '',
             manufacturer: manufacturerResult.output || '',
@@ -144,7 +156,7 @@ Useful for:
             sdkVersion: sdkVersionResult.output || '',
             screenSize: screenSizeResult.output || '',
             density: densityResult.output || '',
-            serial: serialResult.output || ''
+            serial: serialResult.output || '',
           });
         }
       }
@@ -155,12 +167,12 @@ Useful for:
       let logicalWidth: number | undefined;
       let logicalHeight: number | undefined;
       if (screenSizeResult.success && screenSizeResult.output) {
-        const sizeMatch = screenSizeResult.output.match(/Physical size: (\d+)x(\d+)/);
+        const sizeMatch = screenSizeResult.output.match(PHYSICAL_SIZE_RE);
         if (sizeMatch) {
           screenWidth = parseInt(sizeMatch[1], 10);
           screenHeight = parseInt(sizeMatch[2], 10);
         }
-        const overrideMatch = screenSizeResult.output.match(/Override size: (\d+)x(\d+)/);
+        const overrideMatch = screenSizeResult.output.match(OVERRIDE_SIZE_RE);
         if (overrideMatch) {
           logicalWidth = parseInt(overrideMatch[1], 10);
           logicalHeight = parseInt(overrideMatch[2], 10);
@@ -170,7 +182,7 @@ Useful for:
       // Parse density
       let density = 0;
       if (densityResult.success && densityResult.output) {
-        const densityMatch = densityResult.output.match(/Physical density: (\d+)/);
+        const densityMatch = densityResult.output.match(PHYSICAL_DENSITY_RE);
         if (densityMatch) {
           density = parseInt(densityMatch[1], 10);
         }
@@ -179,7 +191,7 @@ Useful for:
       // Parse orientation
       let orientation = 'portrait';
       if (orientationResult.success && orientationResult.output) {
-        const orientMatch = orientationResult.output.match(/SurfaceOrientation: (\d)/);
+        const orientMatch = orientationResult.output.match(SURFACE_ORIENTATION_RE);
         if (orientMatch) {
           const orientValue = parseInt(orientMatch[1], 10);
           orientation = orientValue === 0 || orientValue === 2 ? 'portrait' : 'landscape';
@@ -189,7 +201,7 @@ Useful for:
       // Parse battery level
       let batteryLevel = -1;
       if (batteryResult.success && batteryResult.output) {
-        const batteryMatch = batteryResult.output.match(/level: (\d+)/);
+        const batteryMatch = batteryResult.output.match(BATTERY_LEVEL_RE);
         if (batteryMatch) {
           batteryLevel = parseInt(batteryMatch[1], 10);
         }
@@ -202,9 +214,9 @@ Useful for:
         const memLines = memoryResult.output.split('\n');
         for (const line of memLines) {
           if (line.includes('MemTotal')) {
-            totalMemory = line.replace(/[^0-9]/g, '') + ' kB';
+            totalMemory = `${line.replace(/[^0-9]/g, '')} kB`;
           } else if (line.includes('MemFree')) {
-            freeMemory = line.replace(/[^0-9]/g, '') + ' kB';
+            freeMemory = `${line.replace(/[^0-9]/g, '')} kB`;
           }
         }
       }
@@ -218,29 +230,29 @@ Useful for:
           serial: serialResult.output?.trim() || 'Unknown',
           android: {
             version: androidVersionResult.output?.trim() || 'Unknown',
-            sdk: sdkVersionResult.output?.trim() || 'Unknown'
+            sdk: sdkVersionResult.output?.trim() || 'Unknown',
           },
           screen: {
             width: screenWidth,
             height: screenHeight,
             ...(logicalWidth !== undefined ? { logicalWidth, logicalHeight } : {}),
             density,
-            orientation
+            orientation,
           },
           battery: {
-            level: batteryLevel
+            level: batteryLevel,
           },
           memory: {
             total: totalMemory,
-            free: freeMemory
-          }
-        }
+            free: freeMemory,
+          },
+        },
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to get device info'
+        error: err.message || 'Failed to get device info',
       };
     }
   }

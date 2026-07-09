@@ -3,9 +3,10 @@
  * Capture a specific region of the Android device screen.
  */
 
-import type { McpTool } from '../McpTool.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as fs from 'fs';
+import type { McpTool } from '../McpTool.js';
 
 export interface ScreenshotRegionArgs {
   /** Left edge of the region in pixels. */
@@ -40,26 +41,26 @@ Useful for:
     properties: {
       x: {
         type: 'number',
-        description: 'Left edge of the region in pixels'
+        description: 'Left edge of the region in pixels',
       },
       y: {
         type: 'number',
-        description: 'Top edge of the region in pixels'
+        description: 'Top edge of the region in pixels',
       },
       width: {
         type: 'number',
-        description: 'Width of the region in pixels'
+        description: 'Width of the region in pixels',
       },
       height: {
         type: 'number',
-        description: 'Height of the region in pixels'
+        description: 'Height of the region in pixels',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['x', 'y', 'width', 'height']
+    required: ['x', 'y', 'width', 'height'],
   };
 
   /**
@@ -84,7 +85,7 @@ Useful for:
       return {
         success: false,
         error: 'width and height must be positive integers',
-        errorCode: 'INVALID_ARGS'
+        errorCode: 'INVALID_ARGS',
       };
     }
 
@@ -92,7 +93,7 @@ Useful for:
       return {
         success: false,
         error: 'x and y must be non-negative',
-        errorCode: 'INVALID_ARGS'
+        errorCode: 'INVALID_ARGS',
       };
     }
 
@@ -103,7 +104,7 @@ Useful for:
         return {
           success: false,
           error: screenshotResult.error || 'Failed to take screenshot',
-          errorCode: 'SCREENSHOT_FAILED'
+          errorCode: 'SCREENSHOT_FAILED',
         };
       }
       screenshotPath = screenshotResult.path;
@@ -126,7 +127,7 @@ Useful for:
           error: `Region [${left},${top},${cropWidth}x${cropHeight}] is outside the screen bounds (${imgWidth}x${imgHeight})`,
           errorCode: 'REGION_OUT_OF_BOUNDS',
           screenWidth: imgWidth,
-          screenHeight: imgHeight
+          screenHeight: imgHeight,
         };
       }
 
@@ -137,14 +138,18 @@ Useful for:
 
       const base64 = croppedBuffer.toString('base64');
 
-      const requestedRegion = { x: Math.round(args.x), y: Math.round(args.y), width: Math.round(args.width), height: Math.round(args.height) };
+      const requestedRegion = {
+        x: Math.round(args.x),
+        y: Math.round(args.y),
+        width: Math.round(args.width),
+        height: Math.round(args.height),
+      };
       const actualRegion = { x: left, y: top, width: cropWidth, height: cropHeight };
-      const wasClipped = (
+      const wasClipped =
         actualRegion.x !== requestedRegion.x ||
         actualRegion.y !== requestedRegion.y ||
         actualRegion.width !== requestedRegion.width ||
-        actualRegion.height !== requestedRegion.height
-      );
+        actualRegion.height !== requestedRegion.height;
 
       return {
         success: true,
@@ -152,17 +157,22 @@ Useful for:
         mimeType: 'image/png',
         region: actualRegion,
         screenSize: { width: imgWidth, height: imgHeight },
-        ...(wasClipped ? { clipped: true, requestedRegion, actualRegion } : {})
+        ...(wasClipped ? { clipped: true, requestedRegion, actualRegion } : {}),
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'UNEXPECTED_ERROR'
+        errorCode: 'UNEXPECTED_ERROR',
       };
     } finally {
       if (screenshotPath) {
-        try { fs.unlinkSync(screenshotPath); } catch { /* ignore cleanup errors */ }
+        try {
+          fs.unlinkSync(screenshotPath);
+        } catch {
+          /* ignore cleanup errors */
+        }
       }
     }
   }

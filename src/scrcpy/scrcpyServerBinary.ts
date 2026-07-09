@@ -14,10 +14,9 @@
  * case — we only need the raw, unarchived server jar.
  */
 
-import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
-import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { createWriteStream, existsSync, promises as fs, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 

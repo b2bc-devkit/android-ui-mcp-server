@@ -26,11 +26,18 @@
  */
 
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { pipeline } from 'node:stream/promises';
+import {
+  createWriteStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, '..');
@@ -39,6 +46,12 @@ const wingetDir = resolve(projectRoot, 'public', 'winget');
 
 const TAG = '[winget-publish]';
 const isDryRun = process.argv.slice(2).includes('--dry-run');
+
+const EXE_FILE_RE = /\.exe$/i;
+const INSTALLER_SHA256_AUTO_RE = /InstallerSha256:\s*AUTO\b/;
+const INSTALLER_SHA256_HASH_RE = /InstallerSha256:\s*[0-9a-fA-F]{64}\b/;
+const INSTALLER_URL_RE = /InstallerUrl:\s*.*/;
+const PACKAGE_VERSION_RE = /PackageVersion:\s*(\S+)/;
 
 // Manifest file names (relative to public/winget/).
 const MANIFEST_PACKAGE = 'marcinuliasz.AndroidMCPServer.yaml';
@@ -118,7 +131,7 @@ function findLocalInstaller(version) {
   // Fallback: scan release/ for any .exe matching the version.
   try {
     for (const entry of readdirSync(releaseDir)) {
-      if (/\.exe$/i.test(entry) && entry.includes(version)) {
+      if (EXE_FILE_RE.test(entry) && entry.includes(version)) {
         return join(releaseDir, entry);
       }
     }
@@ -160,14 +173,11 @@ function updateManifest(fileAbsPath, oldVersion, newVersion, sha256) {
     content = content.split(`PackageVersion: ${oldVersion}`).join(`PackageVersion: ${newVersion}`);
   }
   // Replace the AUTO placeholder (and any stale hash) in the installer manifest.
-  content = content.replace(/InstallerSha256:\s*AUTO\b/, `InstallerSha256: ${sha256}`);
+  content = content.replace(INSTALLER_SHA256_AUTO_RE, `InstallerSha256: ${sha256}`);
   // Also refresh a previously-written hash so re-runs stay idempotent.
-  content = content.replace(/InstallerSha256:\s*[0-9a-fA-F]{64}\b/, `InstallerSha256: ${sha256}`);
+  content = content.replace(INSTALLER_SHA256_HASH_RE, `InstallerSha256: ${sha256}`);
   // Keep the InstallerUrl in sync with the current version.
-  content = content.replace(
-    /InstallerUrl:\s*.*/,
-    `InstallerUrl: ${buildInstallerUrl(newVersion)}`,
-  );
+  content = content.replace(INSTALLER_URL_RE, `InstallerUrl: ${buildInstallerUrl(newVersion)}`);
 
   const changed = content !== original;
   if (changed && !isDryRun) {
@@ -217,7 +227,7 @@ async function main() {
 
   // 2. Determine the current version recorded in the installer manifest.
   const installerText = readFileSync(installerManifestPath, 'utf8');
-  const versionMatch = installerText.match(/PackageVersion:\s*(\S+)/);
+  const versionMatch = installerText.match(PACKAGE_VERSION_RE);
   const manifestVersion = versionMatch ? versionMatch[1] : version;
   log(`Manifest version: ${manifestVersion}`);
 

@@ -11,8 +11,8 @@
  */
 
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { homedir, platform, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import AdmZip from 'adm-zip';
 
 /** Root directory for downloaded platform-tools: `~/.android-mcp-server/` */
@@ -75,7 +75,7 @@ export function getDownloadedAdbPath(): string | null {
 async function downloadFile(
   url: string,
   destPath: string,
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
 ): Promise<void> {
   const response = await fetch(url);
   if (!response.ok) {
@@ -98,6 +98,7 @@ async function downloadFile(
   try {
     // eslint-disable-next-line no-constant-condition
     while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential stream reading required
       const { done, value } = await reader.read();
       if (done) break;
 
@@ -157,7 +158,7 @@ function verifyAdbBinary(extractDir: string): string {
  * @throws If the download or extraction fails.
  */
 export async function downloadAndInstallAdb(
-  onProgress?: DownloadProgressCallback
+  onProgress?: DownloadProgressCallback,
 ): Promise<string> {
   // Idempotent: if already downloaded, return the existing path.
   const existing = getDownloadedAdbPath();
@@ -173,13 +174,19 @@ export async function downloadAndInstallAdb(
     // ── Download ────────────────────────────────────────────────────────
     onProgress?.({ stage: 'downloading', progress: 0, message: 'Downloading platform-tools...' });
     await downloadFile(url, tempZip, (progress) => {
-      onProgress?.({ stage: 'downloading', progress, message: `Downloading platform-tools... ${progress}%` });
+      onProgress?.({
+        stage: 'downloading',
+        progress,
+        message: `Downloading platform-tools... ${progress}%`,
+      });
     });
 
     // Verify the file was downloaded (non-empty)
     const zipStat = statSync(tempZip);
     if (zipStat.size < 1024) {
-      throw new Error(`Downloaded file is too small (${zipStat.size} bytes) — likely an error page`);
+      throw new Error(
+        `Downloaded file is too small (${zipStat.size} bytes) — likely an error page`,
+      );
     }
 
     // ── Extract ─────────────────────────────────────────────────────────
@@ -207,7 +214,11 @@ export async function downloadAndInstallAdb(
       }
     }
 
-    onProgress?.({ stage: 'done', message: 'Platform-tools installed successfully', progress: 100 });
+    onProgress?.({
+      stage: 'done',
+      message: 'Platform-tools installed successfully',
+      progress: 100,
+    });
     return adbPath;
   } finally {
     // Clean up the temp ZIP file

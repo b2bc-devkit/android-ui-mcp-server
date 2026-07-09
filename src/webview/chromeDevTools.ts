@@ -6,9 +6,13 @@
  * ADB by dynamically allocating a free local port for each CDP session.
  */
 
-import net from 'net';
+import net from 'node:net';
 import WebSocket from 'ws';
-import { getAdbClient, AdbClient, AdbResult } from '../adb/adbClient.js';
+import { type AdbClient, type AdbResult, getAdbClient } from '../adb/adbClient.js';
+
+const DEVTOOLS_REMOTE_RE = /@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const CSP_EVAL_BLOCKED_RE = /Content.Security.Policy|unsafe-eval|EvalError/i;
 
 /** Information about a debuggable WebView discovered on the device. */
 export interface WebViewInfo {
@@ -64,6 +68,7 @@ async function findFreePort(rangeStart = 9200, rangeEnd = 9299): Promise<number>
     });
 
   for (let port = rangeStart; port <= rangeEnd; port++) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential port scan returns first free port
     if (await isPortFree(port)) return port;
   }
 
@@ -89,10 +94,13 @@ export class ChromeDevToolsBridge {
   private adb: AdbClient;
   private ws: WebSocket | null = null;
   private messageId = 0;
-  private pendingMessages: Map<number, {
-    resolve: (value: unknown) => void;
-    reject: (error: Error) => void;
-  }> = new Map();
+  private pendingMessages: Map<
+    number,
+    {
+      resolve: (value: unknown) => void;
+      reject: (error: Error) => void;
+    }
+  > = new Map();
   /** Dynamically allocated port for the active CDP session; 0 when not forwarded. */
   private localPort: number = 0;
   private connected: boolean = false;
@@ -115,6 +123,7 @@ export class ChromeDevToolsBridge {
    * Lists all WebViews available for debugging on the connected device.
    * @returns Array of discovered WebView info objects.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webview discovery via /proc/net/unix parsing with fallback methods
   async listWebViews(): Promise<WebViewInfo[]> {
     const result = await this.adb.shell('cat /proc/net/unix | grep webview');
     const webviews: WebViewInfo[] = [];
@@ -130,7 +139,7 @@ export class ChromeDevToolsBridge {
 
     const lines = result.output.split('\n');
     for (const line of lines) {
-      const match = line.match(/@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?/);
+      const match = line.match(DEVTOOLS_REMOTE_RE);
       if (match) {
         let packageName = match[1];
         const pid = match[2] ? parseInt(match[2], 10) : 0;
@@ -140,12 +149,13 @@ export class ChromeDevToolsBridge {
         // can match by package name reliably.
         if (pid > 0 && !packageName.includes('.')) {
           try {
+            // biome-ignore lint/performance/noAwaitInLoops: sequential processing of regex matches
             const cmdResult = await this.adb.shell(
-              `cat /proc/${pid}/cmdline 2>/dev/null | tr '\\0' ' '`
+              `cat /proc/${pid}/cmdline 2>/dev/null | tr '\\0' ' '`,
             );
             if (cmdResult.success && cmdResult.output) {
-              const resolved = cmdResult.output.trim().split(/\s+/)[0];
-              if (resolved && resolved.includes('.')) {
+              const resolved = cmdResult.output.trim().split(WHITESPACE_SPLIT_RE)[0];
+              if (resolved?.includes('.')) {
                 packageName = resolved;
               }
             }
@@ -157,14 +167,14 @@ export class ChromeDevToolsBridge {
         webviews.push({
           packageName,
           socketName: match[0].replace('@', ''),
-          pid
+          pid,
         });
       }
     }
 
     // BUG-22: Deduplicate by socketName (same WebView can appear twice in /proc/net/unix)
     const seen = new Set<string>();
-    return webviews.filter(wv => {
+    return webviews.filter((wv) => {
       if (seen.has(wv.socketName)) return false;
       seen.add(wv.socketName);
       return true;
@@ -193,11 +203,10 @@ export class ChromeDevToolsBridge {
       // Dynamically allocate a free local port
       const port = await findFreePort();
 
-      const forwardResult = await this.runAdbCommand([
-        'forward',
-        `tcp:${port}`,
-        `localabstract:${socketName}`
-      ], true);
+      const forwardResult = await this.runAdbCommand(
+        ['forward', `tcp:${port}`, `localabstract:${socketName}`],
+        true,
+      );
 
       if (!forwardResult.success) {
         this.lastConnectError = `ADB port-forward failed (tcp:${port} -> localabstract:${socketName}). ${forwardResult.error || 'Unknown adb error'}`;
@@ -250,8 +259,12 @@ export class ChromeDevToolsBridge {
         return false;
       }
 
-      const pages = await response.json() as Array<{ webSocketDebuggerUrl?: string; url?: string; title?: string }>;
-      
+      const pages = (await response.json()) as Array<{
+        webSocketDebuggerUrl?: string;
+        url?: string;
+        title?: string;
+      }>;
+
       if (pages.length === 0 || !pages[0].webSocketDebuggerUrl) {
         this.lastConnectError = `No debuggable pages found for package '${webview.packageName}'. The WebView may not be visible yet or debugging may be disabled.`;
         console.error(this.lastConnectError);
@@ -262,10 +275,10 @@ export class ChromeDevToolsBridge {
       const wsUrl = pages[0].webSocketDebuggerUrl;
       this.connectedPageUrl = pages[0].url || null;
       this.connectedPageTitle = pages[0].title || null;
-      
+
       return new Promise((resolve) => {
         this.ws = new WebSocket(wsUrl);
-        
+
         this.ws.on('open', async () => {
           this.lastConnectError = null;
           this.connected = true;
@@ -279,11 +292,11 @@ export class ChromeDevToolsBridge {
           }
           resolve(true);
         });
-        
+
         this.ws.on('message', (data) => {
           this.handleMessage(String(data));
         });
-        
+
         this.ws.on('error', (event: Error) => {
           this.lastConnectError = `WebSocket connection error to '${wsUrl}': ${event.message || 'Unknown WebSocket error'}`;
           console.error(this.lastConnectError);
@@ -292,13 +305,13 @@ export class ChromeDevToolsBridge {
           this.connectedSocketName = null;
           resolve(false);
         });
-        
+
         this.ws.on('close', () => {
           this.connected = false;
           this.connectedPackageName = null;
           this.connectedSocketName = null;
         });
-        
+
         // Timeout after 5 seconds
         setTimeout(() => {
           if (!this.connected) {
@@ -329,16 +342,19 @@ export class ChromeDevToolsBridge {
 
     // Find the WebView with the matching socket
     const webviews = await this.listWebViews();
-    const target = webviews.find((wv) => wv.socketName === socketName)
-      ?? webviews.find((wv) => wv.packageName === this.connectedPackageName)
-      ?? (webviews.length === 1 ? webviews[0] : undefined);
+    const target =
+      webviews.find((wv) => wv.socketName === socketName) ??
+      webviews.find((wv) => wv.packageName === this.connectedPackageName) ??
+      (webviews.length === 1 ? webviews[0] : undefined);
 
     if (!target) {
       console.error(`[WARN][CDP] reconnect: no WebView found for socket '${socketName}'`);
       return false;
     }
 
-    console.error(`[INFO][CDP] auto-reconnecting to '${target.packageName}' (${target.socketName})`);
+    console.error(
+      `[INFO][CDP] auto-reconnecting to '${target.packageName}' (${target.socketName})`,
+    );
     return this.connect(target);
   }
 
@@ -355,7 +371,7 @@ export class ChromeDevToolsBridge {
   private handleMessage(data: string): void {
     try {
       const message = JSON.parse(data) as CDPResponse | CDPEvent;
-      
+
       if ('id' in message) {
         const pending = this.pendingMessages.get(message.id);
         if (pending) {
@@ -375,13 +391,17 @@ export class ChromeDevToolsBridge {
             timestamp: number;
           };
           if (params) {
-            const text = (params.args || []).map(a =>
-              a.type === 'string' ? String(a.value ?? '') : (a.description || String(a.value ?? ''))
-            ).join(' ');
+            const text = (params.args || [])
+              .map((a) =>
+                a.type === 'string'
+                  ? String(a.value ?? '')
+                  : a.description || String(a.value ?? ''),
+              )
+              .join(' ');
             this.consoleLogBuffer.push({
               level: params.type || 'log',
               text,
-              timestamp: Math.round(params.timestamp || Date.now())
+              timestamp: Math.round(params.timestamp || Date.now()),
             });
             if (this.consoleLogBuffer.length > 1000) {
               this.consoleLogBuffer.shift();
@@ -408,15 +428,15 @@ export class ChromeDevToolsBridge {
 
     const id = ++this.messageId;
     const message = JSON.stringify({ id, method, params });
-    
+
     return new Promise((resolve, reject) => {
       this.pendingMessages.set(id, {
         resolve: resolve as (value: unknown) => void,
-        reject
+        reject,
       });
-      
-      this.ws!.send(message);
-      
+
+      this.ws?.send(message);
+
       // Timeout after 30 seconds
       setTimeout(() => {
         if (this.pendingMessages.has(id)) {
@@ -435,7 +455,7 @@ export class ChromeDevToolsBridge {
     try {
       const result = await this.sendCommand<{ root: WebViewElement }>('DOM.getDocument', {
         depth: -1,
-        pierce: true
+        pierce: true,
       });
       return result.root;
     } catch {
@@ -452,12 +472,12 @@ export class ChromeDevToolsBridge {
     try {
       const doc = await this.getDocument();
       if (!doc) return [];
-      
+
       const result = await this.sendCommand<{ nodeIds: number[] }>('DOM.querySelectorAll', {
         nodeId: doc.nodeId,
-        selector
+        selector,
       });
-      
+
       return result.nodeIds || [];
     } catch {
       return [];
@@ -469,22 +489,24 @@ export class ChromeDevToolsBridge {
    * @param nodeId - The CDP node ID.
    * @returns Bounding box `{ x, y, width, height }`, or `null` on failure.
    */
-  async getNodeBounds(nodeId: number): Promise<{ x: number; y: number; width: number; height: number } | null> {
+  async getNodeBounds(
+    nodeId: number,
+  ): Promise<{ x: number; y: number; width: number; height: number } | null> {
     try {
       const result = await this.sendCommand<{ model: { content: number[] } }>('DOM.getBoxModel', {
-        nodeId
+        nodeId,
       });
-      
-      if (result.model && result.model.content) {
+
+      if (result.model?.content) {
         const [x1, y1, x2, , , y3] = result.model.content;
         return {
           x: x1,
           y: y1,
           width: x2 - x1,
-          height: y3 - y1
+          height: y3 - y1,
         };
       }
-      
+
       return null;
     } catch {
       return null;
@@ -500,30 +522,30 @@ export class ChromeDevToolsBridge {
     try {
       const nodeIds = await this.querySelectorAll(selector);
       if (nodeIds.length === 0) return false;
-      
+
       const bounds = await this.getNodeBounds(nodeIds[0]);
       if (!bounds) return false;
-      
+
       const centerX = bounds.x + bounds.width / 2;
       const centerY = bounds.y + bounds.height / 2;
-      
+
       // Dispatch mouse events
       await this.sendCommand('Input.dispatchMouseEvent', {
         type: 'mousePressed',
         x: centerX,
         y: centerY,
         button: 'left',
-        clickCount: 1
+        clickCount: 1,
       });
-      
+
       await this.sendCommand('Input.dispatchMouseEvent', {
         type: 'mouseReleased',
         x: centerX,
         y: centerY,
         button: 'left',
-        clickCount: 1
+        clickCount: 1,
       });
-      
+
       return true;
     } catch {
       return false;
@@ -538,9 +560,10 @@ export class ChromeDevToolsBridge {
   async typeText(text: string): Promise<boolean> {
     try {
       for (const char of text) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential key events required for typing
         await this.sendCommand('Input.dispatchKeyEvent', {
           type: 'char',
-          text: char
+          text: char,
         });
       }
       return true;
@@ -558,7 +581,7 @@ export class ChromeDevToolsBridge {
     try {
       const result = await this.sendCommand<{ result: { value: T } }>('Runtime.evaluate', {
         expression,
-        returnByValue: true
+        returnByValue: true,
       });
       return result.result?.value ?? null;
     } catch (e) {
@@ -574,7 +597,7 @@ export class ChromeDevToolsBridge {
   async captureScreenshot(): Promise<string | null> {
     try {
       const result = await this.sendCommand<{ data: string }>('Page.captureScreenshot', {
-        format: 'png'
+        format: 'png',
       });
       return result.data || null;
     } catch {
@@ -587,7 +610,7 @@ export class ChromeDevToolsBridge {
    * @returns The `innerText` of the page body, or empty string on failure.
    */
   async getAllText(): Promise<string> {
-    return await this.evaluate<string>('document.body.innerText') || '';
+    return (await this.evaluate<string>('document.body.innerText')) || '';
   }
 
   /**
@@ -595,9 +618,16 @@ export class ChromeDevToolsBridge {
    * @param text - The text to search for.
    * @returns Array of `{ selector, bounds }` for each matching element.
    */
-  async findByText(text: string): Promise<Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }>> {
-    const results: Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }> = [];
-    
+  async findByText(
+    text: string,
+  ): Promise<
+    Array<{ selector: string; bounds: { x: number; y: number; width: number; height: number } }>
+  > {
+    const results: Array<{
+      selector: string;
+      bounds: { x: number; y: number; width: number; height: number };
+    }> = [];
+
     try {
       // Use XPath to find text nodes
       const script = `
@@ -623,17 +653,20 @@ export class ChromeDevToolsBridge {
           return results;
         })()
       `;
-      
-      const elements = await this.evaluate<Array<{
-        tagName: string;
-        id: string;
-        className: string;
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-      }>>(script);
-      
+
+      const elements =
+        await this.evaluate<
+          Array<{
+            tagName: string;
+            id: string;
+            className: string;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          }>
+        >(script);
+
       if (elements) {
         for (const el of elements) {
           let selector = el.tagName.toLowerCase();
@@ -642,22 +675,22 @@ export class ChromeDevToolsBridge {
           } else if (el.className) {
             selector = `${selector}.${el.className.split(' ').join('.')}`;
           }
-          
+
           results.push({
             selector,
             bounds: {
               x: el.x,
               y: el.y,
               width: el.width,
-              height: el.height
-            }
+              height: el.height,
+            },
           });
         }
       }
     } catch {
       // Ignore errors
     }
-    
+
     return results;
   }
 
@@ -753,7 +786,7 @@ export class ChromeDevToolsBridge {
         };
       }>('Runtime.evaluate', {
         expression: 'new Function("return 1")()',
-        returnByValue: false
+        returnByValue: false,
       });
 
       if (cdpResult.exceptionDetails) {
@@ -761,7 +794,7 @@ export class ChromeDevToolsBridge {
           cdpResult.exceptionDetails.exception?.description ||
           cdpResult.exceptionDetails.text ||
           '';
-        if (/Content.Security.Policy|unsafe-eval|EvalError/i.test(desc)) {
+        if (CSP_EVAL_BLOCKED_RE.test(desc)) {
           return { blocked: true, directive: desc.slice(0, 400) };
         }
       }

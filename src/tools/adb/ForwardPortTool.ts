@@ -7,6 +7,8 @@ import { execa } from 'execa';
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 /**
  * Resolves the ADB executable path from the environment or falls back to the OS default.
  * @returns The ADB executable path string.
@@ -36,7 +38,8 @@ export interface ForwardPortArgs {
  */
 export class ForwardPortTool implements McpTool {
   readonly name = 'adb_forwardPort';
-  readonly description = `Manage ADB port forwarding: forward a local port on the host machine to a port or socket on the device.
+  readonly description =
+    `Manage ADB port forwarding: forward a local port on the host machine to a port or socket on the device.
 
 Actions:
 - add: Forward host tcp:<localPort> to device tcp:<remotePort> (or abstract:<socket>)
@@ -56,30 +59,33 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
       action: {
         type: 'string',
         enum: ['add', 'remove', 'remove-all', 'list'],
-        description: 'Forwarding action to perform'
+        description: 'Forwarding action to perform',
       },
       localPort: {
         type: 'number',
-        description: 'Host-side TCP port (required for add/remove actions)'
+        description: 'Host-side TCP port (required for add/remove actions)',
       },
       local: {
         type: 'string',
-        description: 'Host-side local spec, e.g. "tcp:19999" or "localabstract:my_socket". Use this instead of localPort when you need a non-tcp or pre-formatted spec.'
+        description:
+          'Host-side local spec, e.g. "tcp:19999" or "localabstract:my_socket". Use this instead of localPort when you need a non-tcp or pre-formatted spec.',
       },
       remotePort: {
         type: 'number',
-        description: 'Device-side TCP port to forward to (add action). Shorthand for remote: "tcp:<port>". Prefer this over remote for simple TCP forwarding.'
+        description:
+          'Device-side TCP port to forward to (add action). Shorthand for remote: "tcp:<port>". Prefer this over remote for simple TCP forwarding.',
       },
       remote: {
         type: 'string',
-        description: 'Device-side target, e.g. "tcp:8080", "localabstract:my_socket" (required for add if remotePort is not set)'
+        description:
+          'Device-side target, e.g. "tcp:8080", "localabstract:my_socket" (required for add if remotePort is not set)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['action']
+    required: ['action'],
   };
 
   /**
@@ -97,6 +103,7 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
    * @param args - Typed forward port arguments.
    * @returns Action-specific result object with `success` boolean.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: port forwarding dispatcher with add/remove/list/remove-all actions
   async executeForwardPort(args: ForwardPortArgs): Promise<object> {
     const adb = getAdbExecutable();
     const effectiveSerial = args.serial ?? getAdbClient().getDeviceSerial();
@@ -105,13 +112,16 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
     try {
       switch (args.action) {
         case 'list': {
-          const { stdout } = await execa(adb, [...serialArgs, 'forward', '--list'], { reject: false });
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+          const { stdout } = await execa(adb, [...serialArgs, 'forward', '--list'], {
+            reject: false,
+          });
           const forwards = (stdout || '')
             .split('\n')
-            .map(l => l.trim())
+            .map((l) => l.trim())
             .filter(Boolean)
-            .map(line => {
-              const parts = line.split(/\s+/);
+            .map((line) => {
+              const parts = line.split(WHITESPACE_SPLIT_RE);
               return { serial: parts[0], local: parts[1], remote: parts[2] };
             });
           return { success: true, forwards };
@@ -121,13 +131,21 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
           if (!args.localPort && !args.local) {
             return { success: false, error: 'localPort or local is required for add action' };
           }
-          const remoteSpec = args.remote ?? (args.remotePort ? `tcp:${args.remotePort}` : undefined);
+          const remoteSpec =
+            args.remote ?? (args.remotePort ? `tcp:${args.remotePort}` : undefined);
           if (!remoteSpec) {
-            return { success: false, error: 'remotePort or remote is required for add action (e.g. remotePort: 8080 or remote: "tcp:8080")' };
+            return {
+              success: false,
+              error:
+                'remotePort or remote is required for add action (e.g. remotePort: 8080 or remote: "tcp:8080")',
+            };
           }
           const localSpec = args.local ?? `tcp:${args.localPort}`;
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'forward', localSpec, remoteSpec], { reject: false }
+            adb,
+            [...serialArgs, 'forward', localSpec, remoteSpec],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb forward failed' };
@@ -136,7 +154,7 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
             success: true,
             message: `Forwarding ${localSpec} → ${remoteSpec}`,
             local: localSpec,
-            remote: remoteSpec
+            remote: remoteSpec,
           };
         }
 
@@ -145,8 +163,11 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
             return { success: false, error: 'localPort or local is required for remove action' };
           }
           const localSpec = args.local ?? `tcp:${args.localPort}`;
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'forward', '--remove', localSpec], { reject: false }
+            adb,
+            [...serialArgs, 'forward', '--remove', localSpec],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb forward --remove failed' };
@@ -155,8 +176,11 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
         }
 
         case 'remove-all': {
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'forward', '--remove-all'], { reject: false }
+            adb,
+            [...serialArgs, 'forward', '--remove-all'],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb forward --remove-all failed' };
@@ -170,7 +194,8 @@ The device side can be tcp:<port>, localabstract:<name>, localreserved:<name>, o
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }

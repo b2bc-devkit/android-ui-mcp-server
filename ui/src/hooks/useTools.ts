@@ -22,7 +22,7 @@ import type { Snapshot } from '../types.js';
  */
 export function useTools(
   snapshot: Snapshot,
-  activeLocale: string
+  activeLocale: string,
 ): {
   expandedToolKeys: string[];
   setExpandedToolKeys: React.Dispatch<React.SetStateAction<string[]>>;
@@ -39,7 +39,9 @@ export function useTools(
 
   // Clean up expandedToolKeys when tools are removed from the snapshot
   useEffect(() => {
-    setExpandedToolKeys((prev) => prev.filter((key) => snapshot.activeTools.some((tool) => tool.name === key)));
+    setExpandedToolKeys((prev) =>
+      prev.filter((key) => snapshot.activeTools.some((tool) => tool.name === key)),
+    );
   }, [snapshot.activeTools]);
 
   // Clear MD cache when locale changes so descriptions are re-fetched in the new language
@@ -71,7 +73,9 @@ export function useTools(
         continue;
       }
 
-      const promise = fetch(`/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`)
+      const promise = fetch(
+        `/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`,
+      )
         .then((r) => {
           if (r.status === 404) return null;
           if (!r.ok) throw new Error('Transient error');
@@ -81,7 +85,7 @@ export function useTools(
 
       pendingRequestsRef.current[toolName] = promise;
 
-      promise.then((content) => {
+      void promise.then((content) => {
         if (content !== undefined) {
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
         } else {
@@ -94,7 +98,7 @@ export function useTools(
         delete pendingRequestsRef.current[toolName];
       });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedToolKeys, toolMdCache, activeLocale]);
 
   return {
@@ -102,6 +106,6 @@ export function useTools(
     setExpandedToolKeys,
     toolMdCache,
     expandedCollapsedToolKeys,
-    setExpandedCollapsedToolKeys
+    setExpandedCollapsedToolKeys,
   };
 }

@@ -3,9 +3,9 @@
  * Select a React component via injected WebView automation engine.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -32,20 +32,20 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
   }
 
   switch (error.code) {
-  case 'NO_WEBVIEW_AVAILABLE':
-    return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
-  case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
-    return packageName
-      ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
-      : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
-  case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
-    return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
-  case 'WEBVIEW_CONNECT_FAILED':
-    return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
-  case 'WEBVIEW_ENUMERATION_FAILED':
-    return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
-  default:
-    return undefined;
+    case 'NO_WEBVIEW_AVAILABLE':
+      return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
+    case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
+      return packageName
+        ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
+        : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
+    case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
+      return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
+    case 'WEBVIEW_CONNECT_FAILED':
+      return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
+    case 'WEBVIEW_ENUMERATION_FAILED':
+      return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
+    default:
+      return undefined;
   }
 }
 
@@ -59,7 +59,7 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
 async function buildPwFailureResult(error: unknown, packageName?: string): Promise<object> {
   const result: Record<string, unknown> = {
     success: false,
-    error: getErrorMessage(error)
+    error: getErrorMessage(error),
   };
 
   const hint = getBootstrapHint(error, packageName);
@@ -74,31 +74,32 @@ async function buildPwFailureResult(error: unknown, packageName?: string): Promi
     if (cspInfo.blocked) {
       result.cspBlocking = true;
       result.hint =
-        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the '
-        + 'Playwright automation engine from being injected. '
-        + 'All pw_* tools require eval access. Options: '
-        + '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, '
-        + '(2) Use ui_* native tools or ui_webview CDP commands instead. '
-        + 'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
+        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the ' +
+        'Playwright automation engine from being injected. ' +
+        'All pw_* tools require eval access. Options: ' +
+        '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, ' +
+        '(2) Use ui_* native tools or ui_webview CDP commands instead. ' +
+        'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
       result.troubleshooting = [
         'pw_getPageInfo — get URL/title without eval (works even with CSP)',
         'ui_webview evaluate — basic CDP eval (may also be blocked by strict CSP)',
         'ui_findElements with webview:true and css selector — uses DOM.querySelectorAll, not eval',
-        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds'
+        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds',
       ];
       if (cspInfo.directive) {
         result.cspDirective = cspInfo.directive;
       }
     } else {
-      result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
-        + '(1) WebView is not visible or lost its connection, '
-        + '(2) Heavy JavaScript workload. '
-        + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
-        + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
+      result.hint =
+        'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: ' +
+        '(1) WebView is not visible or lost its connection, ' +
+        '(2) Heavy JavaScript workload. ' +
+        'Steps to fix: run ui_webview connect to re-establish the session, then retry. ' +
+        'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
       result.troubleshooting = [
         'ui_webview list — verify a debuggable WebView is available',
         'ui_webview connect — re-establish WebView CDP session',
-        'Increase timeoutMs parameter to 60000 or more for slow pages'
+        'Increase timeoutMs parameter to 60000 or more for slow pages',
       ];
     }
   }
@@ -140,10 +141,16 @@ export class SelectReactComponentTool implements McpTool {
     type: 'object' as const,
     properties: {
       query: { type: 'string', description: 'react=ComponentName[prop=value]' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds for the select operation (default: 30000).' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      timeoutMs: {
+        type: 'number',
+        description: 'CDP RPC timeout in milliseconds for the select operation (default: 30000).',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: ['query']
+    required: ['query'],
   };
 
   /**
@@ -165,8 +172,10 @@ export class SelectReactComponentTool implements McpTool {
   async executePwSelectReactComponent(args: PwSelectReactComponentArgs): Promise<object> {
     try {
       // Preflight: verify React DevTools global hook is present (same check as pw_getReactTree)
-      const preflight = await controller.request('evaluate', {
-        expression: `(() => {
+      const preflight = (await controller.request(
+        'evaluate',
+        {
+          expression: `(() => {
         const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
         const hasHook = !!hook;
         let rendererCount = 0;
@@ -179,8 +188,12 @@ export class SelectReactComponentTool implements McpTool {
         }
         return { hasHook, rendererCount, hasRootEl: !!document.getElementById('root') };
       })()`,
-        packageName: args.packageName
-      }, 6000) as { result?: { value?: { hasHook?: boolean; rendererCount?: number; hasRootEl?: boolean } } };
+          packageName: args.packageName,
+        },
+        6000,
+      )) as {
+        result?: { value?: { hasHook?: boolean; rendererCount?: number; hasRootEl?: boolean } };
+      };
 
       const env = preflight?.result?.value ?? {};
       const hasHook = Boolean(env.hasHook);
@@ -195,14 +208,19 @@ export class SelectReactComponentTool implements McpTool {
             reactDetected: false,
             hasDevToolsHook: hasHook,
             rendererCount,
-            hasRootEl: Boolean(env.hasRootEl)
+            hasRootEl: Boolean(env.hasRootEl),
           },
-          error: 'React DevTools global hook (__REACT_DEVTOOLS_GLOBAL_HOOK__) not found or no renderer attached. pw_selectReactComponent requires a React app with the DevTools hook enabled (development build or explicitly installed hook).',
-          hint: 'Make sure the WebView is running a development build of the React app. Production builds typically strip the DevTools hook. Alternatively try pw_querySelector with a CSS selector.'
+          error:
+            'React DevTools global hook (__REACT_DEVTOOLS_GLOBAL_HOOK__) not found or no renderer attached. pw_selectReactComponent requires a React app with the DevTools hook enabled (development build or explicitly installed hook).',
+          hint: 'Make sure the WebView is running a development build of the React app. Production builds typically strip the DevTools hook. Alternatively try pw_querySelector with a CSS selector.',
         };
       }
 
-      const response = await controller.request('selectReactComponent', { query: args.query, packageName: args.packageName }, args.timeoutMs);
+      const response = await controller.request(
+        'selectReactComponent',
+        { query: args.query, packageName: args.packageName },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       return await buildPwFailureResult(error, args.packageName);

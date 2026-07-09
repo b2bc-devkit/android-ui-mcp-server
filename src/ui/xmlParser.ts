@@ -4,6 +4,8 @@
 
 import { XMLParser } from 'fast-xml-parser';
 
+const BOUNDS_RE = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/;
+
 /**
  * Represents a single node in the parsed UI hierarchy tree.
  * Mirrors the attributes of a `<node>` element from `uiautomator dump`.
@@ -72,27 +74,35 @@ export interface UiTree {
 /**
  * Parse bounds string "[left,top][right,bottom]" to object
  */
-function parseBounds(boundsStr: string): { left: number; top: number; right: number; bottom: number } {
-  const match = boundsStr.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+function parseBounds(boundsStr: string): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+} {
+  const match = boundsStr.match(BOUNDS_RE);
   if (!match) {
     return { left: 0, top: 0, right: 0, bottom: 0 };
   }
-  
+
   return {
     left: parseInt(match[1], 10),
     top: parseInt(match[2], 10),
     right: parseInt(match[3], 10),
-    bottom: parseInt(match[4], 10)
+    bottom: parseInt(match[4], 10),
   };
 }
 
 /**
  * Calculate center point of bounds
  */
-function calculateCenter(bounds: { left: number; top: number; right: number; bottom: number }): { x: number; y: number } {
+function calculateCenter(bounds: { left: number; top: number; right: number; bottom: number }): {
+  x: number;
+  y: number;
+} {
   return {
     x: Math.round((bounds.left + bounds.right) / 2),
-    y: Math.round((bounds.top + bounds.bottom) / 2)
+    y: Math.round((bounds.top + bounds.bottom) / 2),
   };
 }
 
@@ -109,7 +119,7 @@ function parseBoolean(value: string | undefined): boolean {
 function parseNode(xmlNode: Record<string, unknown>): UiNode {
   const attrs = xmlNode as Record<string, string | undefined>;
   const bounds = parseBounds(attrs['@_bounds'] || '[0,0][0,0]');
-  
+
   const node: UiNode = {
     index: parseInt(attrs['@_index'] || '0', 10),
     text: attrs['@_text'] || '',
@@ -130,19 +140,19 @@ function parseNode(xmlNode: Record<string, unknown>): UiNode {
     visible: bounds.right > bounds.left && bounds.bottom > bounds.top,
     bounds,
     center: calculateCenter(bounds),
-    children: []
+    children: [],
   };
-  
+
   // Parse children
-  const children = xmlNode['node'];
+  const children = xmlNode.node;
   if (children) {
     if (Array.isArray(children)) {
-      node.children = children.map(child => parseNode(child as Record<string, unknown>));
+      node.children = children.map((child) => parseNode(child as Record<string, unknown>));
     } else {
       node.children = [parseNode(children as Record<string, unknown>)];
     }
   }
-  
+
   return node;
 }
 
@@ -155,38 +165,38 @@ export function parseUiXml(xmlContent: string): UiTree {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
-    allowBooleanAttributes: true
+    allowBooleanAttributes: true,
   });
-  
+
   const parsed = parser.parse(xmlContent);
-  
+
   // Handle different root element scenarios
   let rootNode: Record<string, unknown> | null = null;
   let rotation = 0;
-  
+
   if (parsed.hierarchy) {
     rootNode = parsed.hierarchy;
     rotation = parseInt(parsed.hierarchy['@_rotation'] || '0', 10);
   } else if (parsed.node) {
     rootNode = { node: parsed.node };
   }
-  
+
   if (!rootNode) {
     return { rotation: 0, nodes: [] };
   }
-  
+
   // Parse nodes
   const nodes: UiNode[] = [];
-  const nodeData = rootNode['node'];
-  
+  const nodeData = rootNode.node;
+
   if (nodeData) {
     if (Array.isArray(nodeData)) {
-      nodes.push(...nodeData.map(n => parseNode(n as Record<string, unknown>)));
+      nodes.push(...nodeData.map((n) => parseNode(n as Record<string, unknown>)));
     } else {
       nodes.push(parseNode(nodeData as Record<string, unknown>));
     }
   }
-  
+
   return { rotation, nodes };
 }
 
@@ -197,7 +207,7 @@ export function parseUiXml(xmlContent: string): UiTree {
  */
 export function flattenUiTree(nodes: UiNode[]): UiNode[] {
   const result: UiNode[] = [];
-  
+
   function traverse(nodeList: UiNode[]) {
     for (const node of nodeList) {
       result.push(node);
@@ -206,7 +216,7 @@ export function flattenUiTree(nodes: UiNode[]): UiNode[] {
       }
     }
   }
-  
+
   traverse(nodes);
   return result;
 }
@@ -219,7 +229,7 @@ export function flattenUiTree(nodes: UiNode[]): UiNode[] {
  */
 export function findByText(nodes: UiNode[], text: string): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.text === text);
+  return flat.filter((node) => node.text === text);
 }
 
 /**
@@ -230,7 +240,7 @@ export function findByText(nodes: UiNode[], text: string): UiNode[] {
  */
 export function findByTextContains(nodes: UiNode[], text: string): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.text.includes(text));
+  return flat.filter((node) => node.text.includes(text));
 }
 
 /**
@@ -241,7 +251,9 @@ export function findByTextContains(nodes: UiNode[], text: string): UiNode[] {
  */
 export function findByResourceId(nodes: UiNode[], resourceId: string): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.resourceId === resourceId || node.resourceId.endsWith(`/${resourceId}`));
+  return flat.filter(
+    (node) => node.resourceId === resourceId || node.resourceId.endsWith(`/${resourceId}`),
+  );
 }
 
 /**
@@ -252,7 +264,9 @@ export function findByResourceId(nodes: UiNode[], resourceId: string): UiNode[] 
  */
 export function findByClassName(nodes: UiNode[], className: string): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.className === className || node.className.endsWith(`.${className}`));
+  return flat.filter(
+    (node) => node.className === className || node.className.endsWith(`.${className}`),
+  );
 }
 
 /**
@@ -263,7 +277,7 @@ export function findByClassName(nodes: UiNode[], className: string): UiNode[] {
  */
 export function findByContentDesc(nodes: UiNode[], contentDesc: string): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.contentDesc === contentDesc);
+  return flat.filter((node) => node.contentDesc === contentDesc);
 }
 
 /**
@@ -273,7 +287,7 @@ export function findByContentDesc(nodes: UiNode[], contentDesc: string): UiNode[
  */
 export function findClickable(nodes: UiNode[]): UiNode[] {
   const flat = flattenUiTree(nodes);
-  return flat.filter(node => node.clickable && node.enabled);
+  return flat.filter((node) => node.clickable && node.enabled);
 }
 
 /**
@@ -284,6 +298,6 @@ export function findClickable(nodes: UiNode[]): UiNode[] {
 export function treeToJson(tree: UiTree): object {
   return {
     rotation: tree.rotation,
-    nodes: tree.nodes
+    nodes: tree.nodes,
   };
 }

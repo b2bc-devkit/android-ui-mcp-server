@@ -4,12 +4,10 @@
  * Works even when Content-Security-Policy blocks JavaScript eval.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
-export interface PwGetPageInfoArgs {
-  // No parameters needed
-}
+export type PwGetPageInfoArgs = Record<string, never>;
 
 /**
  * Implements the `pw_getPageInfo` MCP tool.
@@ -33,7 +31,7 @@ Useful for:
   readonly inputSchema = {
     type: 'object' as const,
     properties: {},
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -59,7 +57,7 @@ Useful for:
         success: false,
         error: 'Not connected to any WebView',
         errorCode: 'NOT_CONNECTED',
-        hint: 'Connect first via ui_webview connect, then call pw_getPageInfo'
+        hint: 'Connect first via ui_webview connect, then call pw_getPageInfo',
       };
     }
 
@@ -73,11 +71,11 @@ Useful for:
       ...(info.cspBlocking
         ? {
             cspHint:
-              'CSP blocks unsafe-eval in this WebView. All pw_* eval-based tools will timeout. '
-              + 'Use ui_webview CDP commands, ui_findElements with webview:true, or relax CSP '
-              + 'for debug builds (add unsafe-eval to script-src).'
+              'CSP blocks unsafe-eval in this WebView. All pw_* eval-based tools will timeout. ' +
+              'Use ui_webview CDP commands, ui_findElements with webview:true, or relax CSP ' +
+              'for debug builds (add unsafe-eval to script-src).',
           }
-        : {})
+        : {}),
     };
   }
 }

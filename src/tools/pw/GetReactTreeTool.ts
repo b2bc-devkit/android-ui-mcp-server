@@ -3,9 +3,9 @@
  * Get React component tree via injected WebView automation engine.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -32,20 +32,20 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
   }
 
   switch (error.code) {
-  case 'NO_WEBVIEW_AVAILABLE':
-    return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
-  case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
-    return packageName
-      ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
-      : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
-  case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
-    return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
-  case 'WEBVIEW_CONNECT_FAILED':
-    return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
-  case 'WEBVIEW_ENUMERATION_FAILED':
-    return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
-  default:
-    return undefined;
+    case 'NO_WEBVIEW_AVAILABLE':
+      return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
+    case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
+      return packageName
+        ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
+        : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
+    case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
+      return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
+    case 'WEBVIEW_CONNECT_FAILED':
+      return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
+    case 'WEBVIEW_ENUMERATION_FAILED':
+      return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
+    default:
+      return undefined;
   }
 }
 
@@ -59,7 +59,7 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
 async function buildPwFailureResult(error: unknown, packageName?: string): Promise<object> {
   const result: Record<string, unknown> = {
     success: false,
-    error: getErrorMessage(error)
+    error: getErrorMessage(error),
   };
 
   const hint = getBootstrapHint(error, packageName);
@@ -74,31 +74,32 @@ async function buildPwFailureResult(error: unknown, packageName?: string): Promi
     if (cspInfo.blocked) {
       result.cspBlocking = true;
       result.hint =
-        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the '
-        + 'Playwright automation engine from being injected. '
-        + 'All pw_* tools require eval access. Options: '
-        + '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, '
-        + '(2) Use ui_* native tools or ui_webview CDP commands instead. '
-        + 'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
+        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the ' +
+        'Playwright automation engine from being injected. ' +
+        'All pw_* tools require eval access. Options: ' +
+        '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, ' +
+        '(2) Use ui_* native tools or ui_webview CDP commands instead. ' +
+        'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
       result.troubleshooting = [
         'pw_getPageInfo — get URL/title without eval (works even with CSP)',
         'ui_webview evaluate — basic CDP eval (may also be blocked by strict CSP)',
         'ui_findElements with webview:true and css selector — uses DOM.querySelectorAll, not eval',
-        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds'
+        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds',
       ];
       if (cspInfo.directive) {
         result.cspDirective = cspInfo.directive;
       }
     } else {
-      result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
-        + '(1) WebView is not visible or lost its connection, '
-        + '(2) Heavy JavaScript workload. '
-        + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
-        + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
+      result.hint =
+        'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: ' +
+        '(1) WebView is not visible or lost its connection, ' +
+        '(2) Heavy JavaScript workload. ' +
+        'Steps to fix: run ui_webview connect to re-establish the session, then retry. ' +
+        'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
       result.troubleshooting = [
         'ui_webview list — verify a debuggable WebView is available',
         'ui_webview connect — re-establish WebView CDP session',
-        'Increase timeoutMs parameter to 60000 or more for slow pages'
+        'Increase timeoutMs parameter to 60000 or more for slow pages',
       ];
     }
   }
@@ -137,7 +138,11 @@ export interface PwGetReactTreeArgs {
  * @param details - Optional extra diagnostic fields to include.
  * @returns A JSON-RPC-style result object with empty roots and meta.
  */
-function buildEmptyReactTreeResult(args: PwGetReactTreeArgs, warning: string, details?: Record<string, unknown>): object {
+function buildEmptyReactTreeResult(
+  args: PwGetReactTreeArgs,
+  warning: string,
+  details?: Record<string, unknown>,
+): object {
   return {
     jsonrpc: '2.0',
     result: {
@@ -150,11 +155,11 @@ function buildEmptyReactTreeResult(args: PwGetReactTreeArgs, warning: string, de
         reactDetected: false,
         hasRootEl: false,
         rendererCount: 0,
-        webViewDetected: false
+        webViewDetected: false,
       },
       warning,
-      ...(details ? { details } : {})
-    }
+      ...(details ? { details } : {}),
+    },
   };
 }
 
@@ -169,10 +174,17 @@ export class GetReactTreeTool implements McpTool {
     type: 'object' as const,
     properties: {
       maxDepth: { type: 'number', description: 'Maximum depth to traverse' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds for the tree fetch (default: 30000). Increase for large trees or slow WebViews.' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      timeoutMs: {
+        type: 'number',
+        description:
+          'CDP RPC timeout in milliseconds for the tree fetch (default: 30000). Increase for large trees or slow WebViews.',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -194,8 +206,10 @@ export class GetReactTreeTool implements McpTool {
    */
   async executePwGetReactTree(args: PwGetReactTreeArgs): Promise<object> {
     try {
-      const preflight = await controller.request('evaluate', {
-        expression: `(() => {
+      const preflight = await controller.request(
+        'evaluate',
+        {
+          expression: `(() => {
         const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
         const hasHook = !!hook;
 
@@ -218,16 +232,23 @@ export class GetReactTreeTool implements McpTool {
           hasRootEl: !!document.getElementById('root')
         };
       })()`,
-        packageName: args.packageName
-      }, 8000);
+          packageName: args.packageName,
+        },
+        8000,
+      );
 
-      const preflightValue = ((preflight as { result?: { value?: unknown } }).result?.value || {}) as {
+      const preflightValue = ((preflight as { result?: { value?: unknown } }).result?.value ||
+        {}) as {
         hasHook?: boolean;
         rendererCount?: number;
         hasRootEl?: boolean;
       };
 
-      if (!preflightValue.hasHook || !preflightValue.rendererCount || preflightValue.rendererCount < 1) {
+      if (
+        !preflightValue.hasHook ||
+        !preflightValue.rendererCount ||
+        preflightValue.rendererCount < 1
+      ) {
         return {
           jsonrpc: '2.0',
           result: {
@@ -240,14 +261,19 @@ export class GetReactTreeTool implements McpTool {
               reactDetected: false,
               hasRootEl: !!preflightValue.hasRootEl,
               rendererCount: preflightValue.rendererCount || 0,
-              webViewDetected: true
+              webViewDetected: true,
             },
-            warning: 'React hook not available in current WebView context. Returning empty tree (fast-fail).'
-          }
+            warning:
+              'React hook not available in current WebView context. Returning empty tree (fast-fail).',
+          },
         };
       }
 
-      const response = await controller.request('getReactTree', { maxDepth: args.maxDepth, packageName: args.packageName }, args.timeoutMs);
+      const response = await controller.request(
+        'getReactTree',
+        { maxDepth: args.maxDepth, packageName: args.packageName },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       if (isPlaywrightBootstrapError(error)) {
@@ -258,8 +284,8 @@ export class GetReactTreeTool implements McpTool {
             code: error.code,
             packageName: error.preferredPackageName || args.packageName,
             availablePackages: error.availablePackages,
-            hint: getBootstrapHint(error, args.packageName)
-          }
+            hint: getBootstrapHint(error, args.packageName),
+          },
         );
       }
 

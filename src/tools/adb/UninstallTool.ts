@@ -27,19 +27,19 @@ export class UninstallTool implements McpTool {
     properties: {
       packageName: {
         type: 'string',
-        description: 'Package name of the app to uninstall (e.g., com.example.app)'
+        description: 'Package name of the app to uninstall (e.g., com.example.app)',
       },
       keepData: {
         type: 'boolean',
         description: 'Keep the app data and cache directories',
-        default: false
+        default: false,
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['packageName']
+    required: ['packageName'],
   };
 
   /**
@@ -63,7 +63,7 @@ export class UninstallTool implements McpTool {
       if (!args.packageName) {
         return {
           success: false,
-          error: 'Package name is required'
+          error: 'Package name is required',
         };
       }
 
@@ -74,13 +74,13 @@ export class UninstallTool implements McpTool {
         output: result.output,
         error: result.error,
         packageName: args.packageName,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Uninstall failed'
+        error: err.message || 'Uninstall failed',
       };
     }
   }

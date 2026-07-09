@@ -3,11 +3,12 @@
  * Get bounding box and center coordinates of a UI element.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { SelectorBuilder } from '../../ui/selectorEngine.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import { resolveSelector } from '../../ui/selectorEngine.js';
+import { type ElementMatch, resolveSelector, SelectorBuilder } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
+
+const DENSITY_NUMBER_RE = /(\d+)/;
 
 export interface GetElementBoundsArgs {
   /** Unified selector: `@text:OK`, `@id:com.ex:id/btn`, `@class:android.widget.Button`, `@desc:Submit`, plain text, or XPath starting with `//`. */
@@ -51,42 +52,44 @@ Selector criteria are ANDed together. At least one is required.`;
     properties: {
       selector: {
         type: 'string',
-        description: 'Unified selector: "@text:OK", "@id:com.ex:id/btn", "@class:android.widget.Button", "@desc:Submit", plain text (exact match), or XPath starting with //'
+        description:
+          'Unified selector: "@text:OK", "@id:com.ex:id/btn", "@class:android.widget.Button", "@desc:Submit", plain text (exact match), or XPath starting with //',
       },
       className: {
         type: 'string',
-        description: 'Android class name, e.g. "android.widget.Button"'
+        description: 'Android class name, e.g. "android.widget.Button"',
       },
       text: {
         type: 'string',
-        description: 'Exact text match'
+        description: 'Exact text match',
       },
       resourceId: {
         type: 'string',
-        description: 'Resource ID, e.g. "com.example:id/submit"'
+        description: 'Resource ID, e.g. "com.example:id/submit"',
       },
       contentDesc: {
         type: 'string',
-        description: 'Content description / accessibility label'
+        description: 'Content description / accessibility label',
       },
       packageName: {
         type: 'string',
-        description: 'Package name filter, e.g. "com.example.app"'
+        description: 'Package name filter, e.g. "com.example.app"',
       },
       xpath: {
         type: 'string',
-        description: 'Raw XPath expression. Elements are <node> tags, e.g. //node[@text="OK"]'
+        description: 'Raw XPath expression. Elements are <node> tags, e.g. //node[@text="OK"]',
       },
       includeCssPixels: {
         type: 'boolean',
-        description: 'If true, also returns CSS-pixel coordinates (device-pixels ÷ density). Useful for WebView or Playwright coordinate mapping.'
+        description:
+          'If true, also returns CSS-pixel coordinates (device-pixels ÷ density). Useful for WebView or Playwright coordinate mapping.',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -110,22 +113,28 @@ Selector criteria are ANDed together. At least one is required.`;
     const bridge = getUiAutomatorBridge();
     const adb = getAdbClient(args.serial);
 
-    const hasAnySelector = args.selector || args.xpath || args.className || args.text ||
-      args.resourceId || args.contentDesc || args.packageName;
+    const hasAnySelector =
+      args.selector ||
+      args.xpath ||
+      args.className ||
+      args.text ||
+      args.resourceId ||
+      args.contentDesc ||
+      args.packageName;
 
     if (!hasAnySelector) {
       return {
         success: false,
         error: 'At least one selector criterion is required',
         errorCode: 'MISSING_SELECTOR',
-        suggestion: 'Provide className, text, resourceId, contentDesc, packageName, or xpath'
+        suggestion: 'Provide className, text, resourceId, contentDesc, packageName, or xpath',
       };
     }
 
     try {
       bridge.clearCache();
 
-      let elements;
+      let elements: ElementMatch[];
       if (args.selector) {
         const resolved = resolveSelector(args.selector);
         elements = await bridge.findByXPath(resolved.xpath);
@@ -146,7 +155,7 @@ Selector criteria are ANDed together. At least one is required.`;
           success: false,
           error: 'No matching element found',
           errorCode: 'ELEMENT_NOT_FOUND',
-          suggestion: 'Use ui_findElements to explore available elements on screen'
+          suggestion: 'Use ui_findElements to explore available elements on screen',
         };
       }
 
@@ -166,17 +175,17 @@ Selector criteria are ANDed together. At least one is required.`;
           contentDesc: el.contentDesc,
           packageName: el.packageName,
           clickable: el.clickable,
-          enabled: el.enabled
+          enabled: el.enabled,
         },
         bounds: { left, top, right, bottom, width, height },
         center: { x: centerX, y: centerY },
-        matchCount: elements.length
+        matchCount: elements.length,
       };
 
       if (args.includeCssPixels) {
         try {
           const densityResult = await adb.shell('wm density');
-          const match = densityResult.success && densityResult.output?.match(/(\d+)/);
+          const match = densityResult.success && densityResult.output?.match(DENSITY_NUMBER_RE);
           if (match) {
             const density = parseInt(match[1], 10) / 160; // CSS px = dp, 160dpi baseline
             result.cssPixels = {
@@ -188,9 +197,9 @@ Selector criteria are ANDed together. At least one is required.`;
                 right: Math.round(right / density),
                 bottom: Math.round(bottom / density),
                 width: Math.round(width / density),
-                height: Math.round(height / density)
+                height: Math.round(height / density),
               },
-              density
+              density,
             };
           }
         } catch {
@@ -202,8 +211,9 @@ Selector criteria are ANDed together. At least one is required.`;
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'BRIDGE_ERROR'
+        errorCode: 'BRIDGE_ERROR',
       };
     }
   }

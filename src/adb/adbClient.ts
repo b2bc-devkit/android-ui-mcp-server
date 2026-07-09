@@ -2,16 +2,18 @@
  * ADB Client - yume-chan ADB backend
  */
 
-import { AdbServerClient, type Adb } from '@yume-chan/adb';
+import { randomBytes } from 'node:crypto';
+import { existsSync, promises as fsPromises } from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
+import { type Adb, AdbServerClient } from '@yume-chan/adb';
 import { AdbServerNodeTcpConnector } from '@yume-chan/adb-server-node-tcp';
 import { ReadableStream as AdbReadableStream } from '@yume-chan/stream-extra';
 import { execa } from 'execa';
-import { createDefaultAdbDaemonLauncher, type AdbDaemonLauncher } from './daemonLauncher.js';
 import { getDownloadedAdbPath } from './adbDownloader.js';
-import * as path from 'path';
-import * as os from 'os';
-import { randomBytes } from 'crypto';
-import { existsSync, promises as fsPromises } from 'fs';
+import { type AdbDaemonLauncher, createDefaultAdbDaemonLauncher } from './daemonLauncher.js';
 
 /** Represents a device known to the ADB server. */
 export interface AdbDevice {
@@ -40,6 +42,21 @@ const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
 const EMULATOR_PRODUCT_RE = /^(sdk_|google_sdk_|sdk_phone|sdk_gphone|aosp_|emulator)/i;
 const EMULATOR_MODEL_RE = /^(sdk_|google_sdk_|android sdk built for|emulator)/i;
 const EMULATOR_DEVICE_RE = /^(generic|ranchu)/i;
+
+const SPLIT_CRLF_RE = /\r?\n/;
+const MDNS_SERVICE_LINE_RE = /^(\S+)\s+(_adb-tls-(?:pairing|connect)\._tcp\.?)(?:\s+|\t+)(\S+)$/i;
+const TRAILING_DOT_RE = /\.$/;
+const ADB_TLS_PAIRING_SUFFIX_RE = /\._adb-tls-pairing\._tcp\.?$/i;
+const LOCAL_SUFFIX_RE = /\.local\.?$/i;
+const NETSTAT_LISTENING_PID_RE = /LISTENING\s+(\d+)\s*$/;
+const ADB_EXE_PID_RE = /"adb\.exe","(\d+)"/i;
+const DIGITS_ONLY_RE = /^\d+$/;
+const SS_PID_RE = /pid=(\d+)/;
+const CONNECTED_TO_RE = /connected to|already connected/i;
+const PAIRED_SUCCESS_RE = /successfully paired|already paired/i;
+const INSTALL_SUCCESS_RE = /\bSuccess\b/i;
+const PHYSICAL_SIZE_RE = /Physical size: (\d+)x(\d+)/;
+const OVERRIDE_SIZE_RE = /Override size: (\d+)x(\d+)/;
 
 /**
  * Fast, zero-round-trip emulator check based purely on device metadata
@@ -97,7 +114,7 @@ export interface WifiQrPairingPayload {
  */
 export function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
   const lines = String(output || '')
-    .split(/\r?\n/)
+    .split(SPLIT_CRLF_RE)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
@@ -108,14 +125,14 @@ export function parseMdnsServicesFromCliOutput(output: string): MdnsService[] {
     // 1) "<name> <type> <endpoint>"
     // 2) "<name>\t<type>\t<endpoint>"
     // where type is like _adb-tls-pairing._tcp or _adb-tls-connect._tcp
-    const match = line.match(/^(\S+)\s+(_adb-tls-(?:pairing|connect)\._tcp\.?)(?:\s+|\t+)(\S+)$/i);
+    const match = line.match(MDNS_SERVICE_LINE_RE);
     if (!match) {
       continue;
     }
 
     const name = match[1];
-    const type = match[2].replace(/\.$/, '');
-    const endpoint = match[3].replace(/\.$/, '');
+    const type = match[2].replace(TRAILING_DOT_RE, '');
+    const endpoint = match[3].replace(TRAILING_DOT_RE, '');
     services.push({ name, type, endpoint });
   }
 
@@ -164,8 +181,12 @@ export function normalizeAddress(address: string): string {
  * @param value - The serial string to check.
  */
 export function isMdnsTransportSerial(value: string): boolean {
-  const normalized = String(value || '').trim().toLowerCase();
-  return normalized.includes('._adb-tls-connect._tcp') || normalized.includes('._adb-tls-pairing._tcp');
+  const normalized = String(value || '')
+    .trim()
+    .toLowerCase();
+  return (
+    normalized.includes('._adb-tls-connect._tcp') || normalized.includes('._adb-tls-pairing._tcp')
+  );
 }
 
 /**
@@ -197,11 +218,15 @@ export function decodeMdnsEscapes(value: string): string {
 }
 
 export function normalizeMdnsServiceName(value: string): string {
-  let normalized = decodeMdnsEscapes(String(value || '').trim().toLowerCase());
+  let normalized = decodeMdnsEscapes(
+    String(value || '')
+      .trim()
+      .toLowerCase(),
+  );
 
-  normalized = normalized.replace(/\._adb-tls-pairing\._tcp\.?$/i, '');
-  normalized = normalized.replace(/\.local\.?$/i, '');
-  normalized = normalized.replace(/\.$/, '');
+  normalized = normalized.replace(ADB_TLS_PAIRING_SUFFIX_RE, '');
+  normalized = normalized.replace(LOCAL_SUFFIX_RE, '');
+  normalized = normalized.replace(TRAILING_DOT_RE, '');
 
   return normalized;
 }
@@ -213,10 +238,12 @@ function toErrorMessage(error: unknown, fallback: string): string {
 
 export function isRecoverablePairingError(message: string): boolean {
   const normalized = String(message || '').toLowerCase();
-  return normalized.includes('unable to start pairing client')
-    || normalized.includes('protocol fault')
-    || normalized.includes("couldn't read status message")
-    || normalized.includes('failed to start pairing');
+  return (
+    normalized.includes('unable to start pairing client') ||
+    normalized.includes('protocol fault') ||
+    normalized.includes("couldn't read status message") ||
+    normalized.includes('failed to start pairing')
+  );
 }
 
 async function readStreamToBuffer(stream: AdbReadableStream<Uint8Array>): Promise<Buffer> {
@@ -225,6 +252,7 @@ async function readStreamToBuffer(stream: AdbReadableStream<Uint8Array>): Promis
 
   try {
     while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential stream reading required
       const { value, done } = await reader.read();
       if (done) break;
       if (value) {
@@ -242,7 +270,7 @@ const TRANSFER_CHUNK_SIZE = 65536; // 64 KB chunks for progress tracking
 
 function bufferToChunkedReadableStream(
   buffer: Uint8Array,
-  onProgress?: (transferred: number, total: number) => void
+  onProgress?: (transferred: number, total: number) => void,
 ): AdbReadableStream<Uint8Array> {
   const total = buffer.length;
   let offset = 0;
@@ -258,11 +286,13 @@ function bufferToChunkedReadableStream(
       controller.enqueue(chunk);
       offset = end;
       onProgress?.(offset, total);
-    }
+    },
   });
 }
 
-async function tryReadServerString(connection: Awaited<ReturnType<AdbServerClient['createConnection']>>): Promise<string> {
+async function tryReadServerString(
+  connection: Awaited<ReturnType<AdbServerClient['createConnection']>>,
+): Promise<string> {
   try {
     return await connection.readString();
   } catch {
@@ -297,8 +327,8 @@ export class AdbClient {
       AdbClient.serverClientInstance = new AdbServerClient(
         new AdbServerNodeTcpConnector({
           host: getServerHost(),
-          port: getServerPort()
-        })
+          port: getServerPort(),
+        }),
       );
     }
 
@@ -313,7 +343,8 @@ export class AdbClient {
     const host = getServerHost();
     const port = getServerPort();
     const normalizedHost = host.toLowerCase();
-    const isLocalHost = normalizedHost === '127.0.0.1' || normalizedHost === 'localhost' || normalizedHost === '::1';
+    const isLocalHost =
+      normalizedHost === '127.0.0.1' || normalizedHost === 'localhost' || normalizedHost === '::1';
     return isLocalHost && port === 5037;
   }
 
@@ -350,11 +381,12 @@ export class AdbClient {
     try {
       if (process.platform === 'win32') {
         // Strategy 1: netstat -ano to find the PID listening on our port
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
         const result = await execa('netstat', ['-ano', '-p', 'tcp'], { reject: false });
         const lines = String(result.stdout || '').split('\n');
         for (const line of lines) {
           // Match lines like "  TCP    127.0.0.1:5037    0.0.0.0:0    LISTENING    12345"
-          const match = line.match(/LISTENING\s+(\d+)\s*$/);
+          const match = line.match(NETSTAT_LISTENING_PID_RE);
           if (match && line.includes(`:${port}`)) {
             return Number(match[1]);
           }
@@ -362,11 +394,18 @@ export class AdbClient {
 
         // Strategy 2: fallback — find the adb.exe process via tasklist
         // (less precise, but works when netstat output format is unexpected)
-        const taskResult = await execa('tasklist', ['/FI', 'IMAGENAME eq adb.exe', '/FO', 'CSV', '/NH'], { reject: false });
-        const taskLines = String(taskResult.stdout || '').split('\n').filter(Boolean);
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+        const taskResult = await execa(
+          'tasklist',
+          ['/FI', 'IMAGENAME eq adb.exe', '/FO', 'CSV', '/NH'],
+          { reject: false },
+        );
+        const taskLines = String(taskResult.stdout || '')
+          .split('\n')
+          .filter(Boolean);
         if (taskLines.length > 0) {
           // CSV format: "adb.exe","12345","Console","1","12,345 K"
-          const csvMatch = taskLines[0].match(/"adb\.exe","(\d+)"/i);
+          const csvMatch = taskLines[0].match(ADB_EXE_PID_RE);
           if (csvMatch) return Number(csvMatch[1]);
         }
         return null;
@@ -374,16 +413,24 @@ export class AdbClient {
 
       // Unix: try lsof first, then ss
       try {
-        const lsofResult = await execa('lsof', ['-i', `tcp:${port}`, '-t', '-sTCP:LISTEN'], { reject: false });
-        const pid = String(lsofResult.stdout || '').trim().split('\n')[0];
-        if (pid && /^\d+$/.test(pid)) return Number(pid);
-      } catch { /* lsof not available */ }
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+        const lsofResult = await execa('lsof', ['-i', `tcp:${port}`, '-t', '-sTCP:LISTEN'], {
+          reject: false,
+        });
+        const pid = String(lsofResult.stdout || '')
+          .trim()
+          .split('\n')[0];
+        if (pid && DIGITS_ONLY_RE.test(pid)) return Number(pid);
+      } catch {
+        /* lsof not available */
+      }
 
+      // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
       const ssResult = await execa('ss', ['-tlnp'], { reject: false });
       const ssLines = String(ssResult.stdout || '').split('\n');
       for (const line of ssLines) {
         const portMatch = line.match(`:${port}\\b`);
-        const pidMatch = line.match(/pid=(\d+)/);
+        const pidMatch = line.match(SS_PID_RE);
         if (portMatch && pidMatch) return Number(pidMatch[1]);
       }
       return null;
@@ -437,15 +484,24 @@ export class AdbClient {
     // Bare name — resolve via where/which
     try {
       if (process.platform === 'win32') {
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
         const result = await execa('where', [exe], { reject: false });
-        const first = String(result.stdout || '').split('\n').map(l => l.trim()).filter(Boolean)[0];
+        const first = String(result.stdout || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)[0];
         if (first) return first;
       } else {
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
         const result = await execa('which', [exe], { reject: false });
-        const first = String(result.stdout || '').trim().split('\n')[0];
+        const first = String(result.stdout || '')
+          .trim()
+          .split('\n')[0];
         if (first) return first;
       }
-    } catch { /* where/which not available */ }
+    } catch {
+      /* where/which not available */
+    }
     return exe;
   }
 
@@ -468,7 +524,9 @@ export class AdbClient {
 
     const combinedOutput = String(result.output || '').trim();
     if (combinedOutput) {
-      console.error(`[WARN][ADB] adb start-server returned code ${result.exitCode ?? 'unknown'}: ${combinedOutput}`);
+      console.error(
+        `[WARN][ADB] adb start-server returned code ${result.exitCode ?? 'unknown'}: ${combinedOutput}`,
+      );
     }
 
     return false;
@@ -478,6 +536,7 @@ export class AdbClient {
     for (let i = 0; i < maxAttempts; i += 1) {
       try {
         this.resetServerClient();
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         await this.getServerClient().getVersion();
         return true;
       } catch {
@@ -532,7 +591,7 @@ export class AdbClient {
     return {
       serviceName,
       password,
-      qrPayload
+      qrPayload,
     };
   }
 
@@ -553,47 +612,62 @@ export class AdbClient {
   async discoverWifiPairingEndpointByServiceName(
     serviceName: string,
     timeoutMs = 120000,
-    pollIntervalMs = 1000
+    pollIntervalMs = 1000,
   ): Promise<string | null> {
     const startedAt = Date.now();
     const expectedServiceName = normalizeMdnsServiceName(serviceName);
     let attempt = 0;
 
-    console.error(`[INFO][ADB][mdns-pairing] start discovery service='${serviceName}' normalized='${expectedServiceName}' timeoutMs=${timeoutMs} pollIntervalMs=${pollIntervalMs}`);
+    console.error(
+      `[INFO][ADB][mdns-pairing] start discovery service='${serviceName}' normalized='${expectedServiceName}' timeoutMs=${timeoutMs} pollIntervalMs=${pollIntervalMs}`,
+    );
 
     while (Date.now() - startedAt < timeoutMs) {
       attempt += 1;
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
       const services = await this.listMdnsServices();
-      const pairingServices = services.filter((service) => service.type === '_adb-tls-pairing._tcp');
-      const connectServices = services.filter((service) => service.type === '_adb-tls-connect._tcp');
-      const matched = services.find(
-        (service) => {
-          if (service.type !== '_adb-tls-pairing._tcp' || !service.endpoint) {
-            return false;
-          }
-
-          const normalizedCurrent = normalizeMdnsServiceName(service.name);
-          return normalizedCurrent === expectedServiceName;
-        }
+      const pairingServices = services.filter(
+        (service) => service.type === '_adb-tls-pairing._tcp',
       );
+      const connectServices = services.filter(
+        (service) => service.type === '_adb-tls-connect._tcp',
+      );
+      const matched = services.find((service) => {
+        if (service.type !== '_adb-tls-pairing._tcp' || !service.endpoint) {
+          return false;
+        }
+
+        const normalizedCurrent = normalizeMdnsServiceName(service.name);
+        return normalizedCurrent === expectedServiceName;
+      });
 
       const elapsedMs = Date.now() - startedAt;
-      const pairingPreview = pairingServices.slice(0, 3).map((service) => `${service.name} -> ${service.endpoint}`).join(' | ');
-      const connectPreview = connectServices.slice(0, 3).map((service) => `${service.name} -> ${service.endpoint}`).join(' | ');
+      const pairingPreview = pairingServices
+        .slice(0, 3)
+        .map((service) => `${service.name} -> ${service.endpoint}`)
+        .join(' | ');
+      const connectPreview = connectServices
+        .slice(0, 3)
+        .map((service) => `${service.name} -> ${service.endpoint}`)
+        .join(' | ');
       console.error(
-        `[INFO][ADB][mdns-pairing] attempt=${attempt} elapsedMs=${elapsedMs} total=${services.length} pairing=${pairingServices.length} connect=${connectServices.length}`
-        + ` pairingPreview=${pairingPreview || '<none>'} connectPreview=${connectPreview || '<none>'}`
+        `[INFO][ADB][mdns-pairing] attempt=${attempt} elapsedMs=${elapsedMs} total=${services.length} pairing=${pairingServices.length} connect=${connectServices.length}` +
+          ` pairingPreview=${pairingPreview || '<none>'} connectPreview=${connectPreview || '<none>'}`,
       );
 
       if (matched) {
-        console.error(`[INFO][ADB][mdns-pairing] matched service='${matched.name}' endpoint='${matched.endpoint}' on attempt=${attempt}`);
+        console.error(
+          `[INFO][ADB][mdns-pairing] matched service='${matched.name}' endpoint='${matched.endpoint}' on attempt=${attempt}`,
+        );
         return matched.endpoint;
       }
 
       await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
     }
 
-    console.error(`[WARN][ADB][mdns-pairing] timeout service='${serviceName}' normalized='${expectedServiceName}' timeoutMs=${timeoutMs}`);
+    console.error(
+      `[WARN][ADB][mdns-pairing] timeout service='${serviceName}' normalized='${expectedServiceName}' timeoutMs=${timeoutMs}`,
+    );
 
     return null;
   }
@@ -676,10 +750,14 @@ export class AdbClient {
       }
 
       this.deviceSerial = candidate.serial;
-      console.error(`[INFO][ADB][auto-heal] Switched stale serial '${currentSerial}' -> '${candidate.serial}' (${reason})`);
+      console.error(
+        `[INFO][ADB][auto-heal] Switched stale serial '${currentSerial}' -> '${candidate.serial}' (${reason})`,
+      );
       return true;
     } catch (error: unknown) {
-      console.error(`[WARN][ADB][auto-heal] Failed to heal serial: ${toErrorMessage(error, 'unknown error')}`);
+      console.error(
+        `[WARN][ADB][auto-heal] Failed to heal serial: ${toErrorMessage(error, 'unknown error')}`,
+      );
       return false;
     }
   }
@@ -715,28 +793,27 @@ export class AdbClient {
       }
 
       if (connected.length === 0) {
-        const known = devices.length > 0
-          ? ` Detected (non-ready) devices: ${devices.map((d) => `${d.serial}(${d.state})`).join(', ')}`
-          : '';
+        const known =
+          devices.length > 0
+            ? ` Detected (non-ready) devices: ${devices.map((d) => `${d.serial}(${d.state})`).join(', ')}`
+            : '';
         return {
           success: false,
-          error: `No connected Android device in state 'device'.${known}`
+          error: `No connected Android device in state 'device'.${known}`,
         };
       }
 
       const firstSerial = connected[0]?.serial;
-      const example = firstSerial
-        ? ` Example: { "serial": "${firstSerial}" }`
-        : '';
+      const example = firstSerial ? ` Example: { "serial": "${firstSerial}" }` : '';
 
       return {
         success: false,
-        error: `Multiple connected Android devices detected (${connected.map((d) => d.serial).join(', ')}). Provide 'serial' in tool input.${example}`
+        error: `Multiple connected Android devices detected (${connected.map((d) => d.serial).join(', ')}). Provide 'serial' in tool input.${example}`,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Failed to resolve target Android device')
+        error: toErrorMessage(error, 'Failed to resolve target Android device'),
       };
     }
   }
@@ -747,7 +824,10 @@ export class AdbClient {
     return client.createAdb(selector);
   }
 
-  private async runShellCommand(adb: Adb, command: string): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  private async runShellCommand(
+    adb: Adb,
+    command: string,
+  ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
     const shellProtocol = adb.subprocess.shellProtocol;
 
     if (shellProtocol?.isSupported) {
@@ -755,7 +835,7 @@ export class AdbClient {
       return {
         stdout: result.stdout,
         stderr: result.stderr,
-        exitCode: result.exitCode
+        exitCode: result.exitCode,
       };
     }
 
@@ -763,7 +843,7 @@ export class AdbClient {
     return {
       stdout: output,
       stderr: '',
-      exitCode: 0
+      exitCode: 0,
     };
   }
 
@@ -783,7 +863,7 @@ export class AdbClient {
       const output = await tryReadServerString(connection);
       return {
         success: true,
-        output: output || undefined
+        output: output || undefined,
       };
     } finally {
       await connection.dispose();
@@ -806,19 +886,20 @@ export class AdbClient {
       if (!reachable) {
         return {
           success: false,
-          error: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)'
+          error:
+            'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)',
         };
       }
 
       const version = await this.getServerClient().getVersion();
       return {
         success: true,
-        output: `ADB server protocol version: ${version.toString(16)}`
+        output: `ADB server protocol version: ${version.toString(16)}`,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Failed to read ADB server version')
+        error: toErrorMessage(error, 'Failed to read ADB server version'),
       };
     }
   }
@@ -832,18 +913,18 @@ export class AdbClient {
       if (reachable) {
         return {
           success: true,
-          output: 'ADB server is reachable'
+          output: 'ADB server is reachable',
         };
       }
 
       return {
         success: false,
-        error: 'ADB server is not reachable on configured host/port'
+        error: 'ADB server is not reachable on configured host/port',
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'ADB server is not reachable on configured host/port')
+        error: toErrorMessage(error, 'ADB server is not reachable on configured host/port'),
       };
     }
   }
@@ -862,6 +943,7 @@ export class AdbClient {
       for (const device of devices) {
         if (device.serial.includes(':')) {
           try {
+            // biome-ignore lint/performance/noAwaitInLoops: sequential cleanup of stale connections
             await this.getServerClient().wireless.disconnect(device.serial);
             steps.push(`disconnect:${device.serial}`);
           } catch (error: unknown) {
@@ -885,6 +967,7 @@ export class AdbClient {
       for (const device of connected) {
         try {
           this.setDevice(device.serial);
+          // biome-ignore lint/performance/noAwaitInLoops: sequential dependency on device state
           const adb = await this.createAdbForTarget();
           try {
             await adb.reverse.removeAll();
@@ -893,7 +976,9 @@ export class AdbClient {
             await adb.close();
           }
         } catch (error: unknown) {
-          warnings.push(`reverse-remove-all:${device.serial}: ${toErrorMessage(error, 'unknown error')}`);
+          warnings.push(
+            `reverse-remove-all:${device.serial}: ${toErrorMessage(error, 'unknown error')}`,
+          );
         }
       }
     } catch (error: unknown) {
@@ -910,7 +995,7 @@ export class AdbClient {
     return {
       success: true,
       output: `Cleanup completed: ${steps.join(', ') || 'no-op'}`,
-      error: warnings.length > 0 ? warnings.join(' | ') : undefined
+      error: warnings.length > 0 ? warnings.join(' | ') : undefined,
     };
   }
 
@@ -933,12 +1018,12 @@ export class AdbClient {
 
       return {
         success: true,
-        output: output.trim() || 'USB mode enabled'
+        output: output.trim() || 'USB mode enabled',
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Failed to switch adb transport to USB mode')
+        error: toErrorMessage(error, 'Failed to switch adb transport to USB mode'),
       };
     }
   }
@@ -951,12 +1036,13 @@ export class AdbClient {
 
     while (Date.now() - startedAt < timeoutMs) {
       try {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         const devices = await this.listDevices();
         const connected = devices.find((device) => device.state === 'device');
         if (connected) {
           return {
             success: true,
-            output: `Device detected: ${connected.serial}`
+            output: `Device detected: ${connected.serial}`,
           };
         }
       } catch {
@@ -968,7 +1054,7 @@ export class AdbClient {
 
     return {
       success: false,
-      error: `Timed out waiting for USB device after ${timeoutMs}ms`
+      error: `Timed out waiting for USB device after ${timeoutMs}ms`,
     };
   }
 
@@ -983,23 +1069,28 @@ export class AdbClient {
     console.error(`[INFO][ADB][wifi-connect][cli] attempting adb connect ${address}`);
 
     try {
+      // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
       const result = await execa(adbExecutable, ['connect', address], {
         reject: false,
         all: true,
         timeout: timeoutMs,
-        env: { ...process.env }
+        env: { ...process.env },
       });
 
       const output = String(result.all || result.stderr || result.stdout || '').trim();
-      const success = result.exitCode === 0 || /connected to|already connected/i.test(output);
+      const success = result.exitCode === 0 || CONNECTED_TO_RE.test(output);
 
       if (success) {
         this.setDevice(address);
-        console.error(`[INFO][ADB][wifi-connect][cli] success ${address}: ${output || '<no output>'}`);
+        console.error(
+          `[INFO][ADB][wifi-connect][cli] success ${address}: ${output || '<no output>'}`,
+        );
         return { success: true, output: output || `connected to ${address}` };
       }
 
-      console.error(`[WARN][ADB][wifi-connect][cli] failed ${address}: ${output || `exitCode=${result.exitCode}`}`);
+      console.error(
+        `[WARN][ADB][wifi-connect][cli] failed ${address}: ${output || `exitCode=${result.exitCode}`}`,
+      );
       return { success: false, error: output || `adb connect failed (exit ${result.exitCode})` };
     } catch (error: unknown) {
       const message = toErrorMessage(error, 'adb connect execution failed');
@@ -1022,11 +1113,11 @@ export class AdbClient {
 
     try {
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Connection timed out after ${timeoutMs}ms`)), timeoutMs)
+        setTimeout(() => reject(new Error(`Connection timed out after ${timeoutMs}ms`)), timeoutMs),
       );
       await Promise.race([
         this.getServerClient().wireless.connect(normalizedAddress),
-        timeoutPromise
+        timeoutPromise,
       ]);
       this.setDevice(normalizedAddress);
       console.error(`[INFO][ADB][wifi-connect] success ${normalizedAddress}`);
@@ -1042,7 +1133,9 @@ export class AdbClient {
       }
 
       libraryError = message;
-      console.error(`[WARN][ADB][wifi-connect] library failed ${normalizedAddress}: ${message}, trying CLI fallback`);
+      console.error(
+        `[WARN][ADB][wifi-connect] library failed ${normalizedAddress}: ${message}, trying CLI fallback`,
+      );
     }
 
     // CLI fallback handles parse errors like "Invalid hex char 23" thrown by
@@ -1052,7 +1145,7 @@ export class AdbClient {
 
     return {
       success: false,
-      error: `${libraryError} | CLI: ${cliResult.error ?? 'unknown'}`
+      error: `${libraryError} | CLI: ${cliResult.error ?? 'unknown'}`,
     };
   }
 
@@ -1062,40 +1155,45 @@ export class AdbClient {
   private async pairWifiViaCli(address: string, pairingCode: string): Promise<AdbResult> {
     const adbExecutable = this.getAdbExecutable();
 
-    console.error(`[INFO][ADB][wifi-pair][cli] attempting adb pair ${address} (codeLength=${pairingCode?.length || 0})`);
+    console.error(
+      `[INFO][ADB][wifi-pair][cli] attempting adb pair ${address} (codeLength=${pairingCode?.length || 0})`,
+    );
 
     try {
+      // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
       const result = await execa(adbExecutable, ['pair', address, pairingCode], {
         reject: false,
         all: true,
         timeout: 20000,
-        env: { ...process.env }
+        env: { ...process.env },
       });
 
       const output = String(result.all || result.stderr || result.stdout || '').trim();
       const successByExit = result.exitCode === 0;
-      const successByText = /successfully paired|already paired/i.test(output);
+      const successByText = PAIRED_SUCCESS_RE.test(output);
       const success = successByExit || successByText;
 
       if (success) {
         console.error(`[INFO][ADB][wifi-pair][cli] success ${address}: ${output || '<no output>'}`);
         return {
           success: true,
-          output: output || `Successfully paired to ${address}`
+          output: output || `Successfully paired to ${address}`,
         };
       }
 
-      console.error(`[WARN][ADB][wifi-pair][cli] failed ${address}: ${output || `exitCode=${result.exitCode}`}`);
+      console.error(
+        `[WARN][ADB][wifi-pair][cli] failed ${address}: ${output || `exitCode=${result.exitCode}`}`,
+      );
       return {
         success: false,
-        error: output || `adb pair failed with exit code ${result.exitCode}`
+        error: output || `adb pair failed with exit code ${result.exitCode}`,
       };
     } catch (error: unknown) {
       const message = toErrorMessage(error, 'adb pair execution failed');
       console.error(`[WARN][ADB][wifi-pair][cli] execution error ${address}: ${message}`);
       return {
         success: false,
-        error: message
+        error: message,
       };
     }
   }
@@ -1104,14 +1202,17 @@ export class AdbClient {
     const adbExecutable = this.getAdbExecutable();
     console.error('[INFO][ADB][wifi-pair][recovery] restarting adb server before retry...');
 
+    // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
     const killResult = await execa(adbExecutable, ['kill-server'], {
       reject: false,
       all: true,
       timeout: 10000,
-      env: { ...process.env }
+      env: { ...process.env },
     });
 
-    const killOutput = String(killResult.all || killResult.stderr || killResult.stdout || '').trim();
+    const killOutput = String(
+      killResult.all || killResult.stderr || killResult.stdout || '',
+    ).trim();
     if (killOutput) {
       console.error(`[INFO][ADB][wifi-pair][recovery] kill-server output: ${killOutput}`);
     }
@@ -1138,9 +1239,12 @@ export class AdbClient {
    * @param pairingCode - The 6-digit pairing code.
    * @returns Result indicating success or failure.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: pairing flow with CLI fallback and server restart recovery
   async pairWifi(ipAddress: string, pairingCode: string): Promise<AdbResult> {
     const normalizedAddress = normalizeAddress(ipAddress);
-    console.error(`[INFO][ADB][wifi-pair] attempting pair to ${normalizedAddress}, codeLength=${pairingCode?.length || 0}`);
+    console.error(
+      `[INFO][ADB][wifi-pair] attempting pair to ${normalizedAddress}, codeLength=${pairingCode?.length || 0}`,
+    );
 
     try {
       await this.getServerClient().wireless.pair(normalizedAddress, pairingCode);
@@ -1148,7 +1252,7 @@ export class AdbClient {
 
       return {
         success: true,
-        output: `Successfully paired to ${normalizedAddress}`
+        output: `Successfully paired to ${normalizedAddress}`,
       };
     } catch (error: unknown) {
       const apiError = toErrorMessage(error, 'Pairing failed');
@@ -1158,39 +1262,41 @@ export class AdbClient {
       if (cliFallback.success) {
         return {
           success: true,
-          output: cliFallback.output || `Successfully paired to ${normalizedAddress}`
+          output: cliFallback.output || `Successfully paired to ${normalizedAddress}`,
         };
       }
 
       const combinedFirstError = `${apiError} | ${cliFallback.error || ''}`;
       if (isRecoverablePairingError(combinedFirstError)) {
-        console.error('[WARN][ADB][wifi-pair] recoverable pairing error detected, trying adb recovery + retry...');
+        console.error(
+          '[WARN][ADB][wifi-pair] recoverable pairing error detected, trying adb recovery + retry...',
+        );
         try {
           await this.restartAdbServerForPairingRecovery();
           const cliRetry = await this.pairWifiViaCli(normalizedAddress, pairingCode);
           if (cliRetry.success) {
             return {
               success: true,
-              output: cliRetry.output || `Successfully paired to ${normalizedAddress}`
+              output: cliRetry.output || `Successfully paired to ${normalizedAddress}`,
             };
           }
 
           return {
             success: false,
-            error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI #1): ${cliFallback.error}` : ''}${cliRetry.error ? ` | Pairing failed (CLI #2 after recovery): ${cliRetry.error}` : ''}`
+            error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI #1): ${cliFallback.error}` : ''}${cliRetry.error ? ` | Pairing failed (CLI #2 after recovery): ${cliRetry.error}` : ''}`,
           };
         } catch (recoveryError: unknown) {
           const recoveryMessage = toErrorMessage(recoveryError, 'ADB recovery retry failed');
           return {
             success: false,
-            error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI #1): ${cliFallback.error}` : ''} | Recovery error: ${recoveryMessage}`
+            error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI #1): ${cliFallback.error}` : ''} | Recovery error: ${recoveryMessage}`,
           };
         }
       }
 
       return {
         success: false,
-        error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI): ${cliFallback.error}` : ''}`
+        error: `Pairing failed (API): ${apiError}${cliFallback.error ? ` | Pairing failed (CLI): ${cliFallback.error}` : ''}`,
       };
     }
   }
@@ -1210,7 +1316,7 @@ export class AdbClient {
       const mapped = services.map((service) => ({
         name: service.name,
         type: service.service,
-        endpoint: service.address
+        endpoint: service.address,
       }));
 
       if (mapped.length > 0) {
@@ -1220,10 +1326,11 @@ export class AdbClient {
       // Fallback: some adb/server setups return empty via API while CLI still reports services.
       // This avoids endless "mDNS poll #N total=0" loops in QR pairing wizard.
       try {
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
         const cli = await execa(this.getAdbExecutable(), ['mdns', 'services'], {
           timeout: 5000,
           reject: false,
-          env: process.env
+          env: process.env,
         });
         const parsed = parseMdnsServicesFromCliOutput(`${cli.stdout || ''}\n${cli.stderr || ''}`);
         if (parsed.length > 0) {
@@ -1231,26 +1338,35 @@ export class AdbClient {
           return parsed;
         }
       } catch (fallbackError: unknown) {
-        console.error(`[WARN][ADB][mdns] fallback CLI failed: ${toErrorMessage(fallbackError, 'unknown error')}`);
+        console.error(
+          `[WARN][ADB][mdns] fallback CLI failed: ${toErrorMessage(fallbackError, 'unknown error')}`,
+        );
       }
 
       return mapped;
     } catch (error: unknown) {
-      console.error(`[WARN][ADB][mdns] mDns.getServices() failed: ${toErrorMessage(error, 'unknown error')}`);
+      console.error(
+        `[WARN][ADB][mdns] mDns.getServices() failed: ${toErrorMessage(error, 'unknown error')}`,
+      );
 
       try {
+        // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
         const cli = await execa(this.getAdbExecutable(), ['mdns', 'services'], {
           timeout: 5000,
           reject: false,
-          env: process.env
+          env: process.env,
         });
         const parsed = parseMdnsServicesFromCliOutput(`${cli.stdout || ''}\n${cli.stderr || ''}`);
         if (parsed.length > 0) {
-          console.error(`[INFO][ADB][mdns] fallback CLI returned ${parsed.length} service(s) after API failure`);
+          console.error(
+            `[INFO][ADB][mdns] fallback CLI returned ${parsed.length} service(s) after API failure`,
+          );
           return parsed;
         }
       } catch (fallbackError: unknown) {
-        console.error(`[WARN][ADB][mdns] fallback CLI after API failure failed: ${toErrorMessage(fallbackError, 'unknown error')}`);
+        console.error(
+          `[WARN][ADB][mdns] fallback CLI after API failure failed: ${toErrorMessage(fallbackError, 'unknown error')}`,
+        );
       }
 
       return [];
@@ -1284,7 +1400,9 @@ export class AdbClient {
     try {
       const target = ipAddress
         ? normalizeWifiDisconnectTarget(ipAddress)
-        : (this.deviceSerial ? normalizeWifiDisconnectTarget(this.deviceSerial) : undefined);
+        : this.deviceSerial
+          ? normalizeWifiDisconnectTarget(this.deviceSerial)
+          : undefined;
 
       if (target) {
         await this.getServerClient().wireless.disconnect(target);
@@ -1294,6 +1412,7 @@ export class AdbClient {
 
         for (const wifiDevice of wifiDevices) {
           try {
+            // biome-ignore lint/performance/noAwaitInLoops: sequential cleanup of wifi connections
             await this.getServerClient().wireless.disconnect(wifiDevice.serial);
           } catch {
             // Best effort for disconnect-all mode.
@@ -1312,12 +1431,12 @@ export class AdbClient {
 
       return {
         success: true,
-        output: target ? `disconnected ${target}` : 'disconnected'
+        output: target ? `disconnected ${target}` : 'disconnected',
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Disconnect failed')
+        error: toErrorMessage(error, 'Disconnect failed'),
       };
     }
   }
@@ -1333,7 +1452,7 @@ export class AdbClient {
       state: device.state,
       product: device.product,
       model: device.model,
-      device: device.device
+      device: device.device,
     }));
   }
 
@@ -1354,10 +1473,10 @@ export class AdbClient {
       const target = await this.ensureTargetDevice();
       if (target) return target;
 
-      if (!command || !command.trim()) {
+      if (!command?.trim()) {
         return {
           success: false,
-          error: 'Shell command is required'
+          error: 'Shell command is required',
         };
       }
 
@@ -1373,12 +1492,14 @@ export class AdbClient {
       return {
         success: result.exitCode === 0,
         output: result.stdout.trim(),
-        error: result.stderr.trim() || (result.exitCode !== 0 ? `Shell exited with code ${result.exitCode}` : undefined)
+        error:
+          result.stderr.trim() ||
+          (result.exitCode !== 0 ? `Shell exited with code ${result.exitCode}` : undefined),
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Unknown error')
+        error: toErrorMessage(error, 'Unknown error'),
       };
     }
   }
@@ -1390,7 +1511,11 @@ export class AdbClient {
    * @param options - Optional `requireDevice` flag and timeout/buffer hints.
    * @returns Result indicating success or failure.
    */
-  async hostAdb(args: string[], options?: { requireDevice?: boolean; timeoutMs?: number; maxBuffer?: number }): Promise<AdbResult> {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: dispatches multiple host-side ADB commands with per-command error handling
+  async hostAdb(
+    args: string[],
+    options?: { requireDevice?: boolean; timeoutMs?: number; maxBuffer?: number },
+  ): Promise<AdbResult> {
     void options?.timeoutMs;
     void options?.maxBuffer;
 
@@ -1404,7 +1529,7 @@ export class AdbClient {
       if (args.length === 0) {
         return {
           success: false,
-          error: 'ADB command args are required'
+          error: 'ADB command args are required',
         };
       }
 
@@ -1416,7 +1541,7 @@ export class AdbClient {
         this.clearDevice();
         return {
           success: true,
-          output: 'ADB server stopped'
+          output: 'ADB server stopped',
         };
       }
 
@@ -1429,7 +1554,7 @@ export class AdbClient {
         await this.getServerClient().reconnectDevice('offline');
         return {
           success: true,
-          output: 'reconnected offline devices'
+          output: 'reconnected offline devices',
         };
       }
 
@@ -1448,16 +1573,19 @@ export class AdbClient {
 
         return {
           success: false,
-          error: 'Unsupported forward arguments'
+          error: 'Unsupported forward arguments',
         };
       }
 
       if (command === 'reverse') {
         if (rest[0] === '--remove-all') {
           if (!requireDevice) {
-            const devices = (await this.listDevices()).filter((device) => device.state === 'device');
+            const devices = (await this.listDevices()).filter(
+              (device) => device.state === 'device',
+            );
             for (const device of devices) {
               this.setDevice(device.serial);
+              // biome-ignore lint/performance/noAwaitInLoops: sequential dependency on device state
               const adb = await this.createAdbForTarget();
               try {
                 await adb.reverse.removeAll();
@@ -1476,13 +1604,13 @@ export class AdbClient {
 
           return {
             success: true,
-            output: 'reverse tunnels removed'
+            output: 'reverse tunnels removed',
           };
         }
 
         return {
           success: false,
-          error: 'Unsupported reverse arguments'
+          error: 'Unsupported reverse arguments',
         };
       }
 
@@ -1491,7 +1619,7 @@ export class AdbClient {
         if (!payload) {
           return {
             success: false,
-            error: 'Emulator command payload is required'
+            error: 'Emulator command payload is required',
           };
         }
 
@@ -1499,18 +1627,18 @@ export class AdbClient {
         return {
           success: response.success,
           output: response.output,
-          error: response.error
+          error: response.error,
         };
       }
 
       return {
         success: false,
-        error: `Unsupported host ADB command: ${command}`
+        error: `Unsupported host ADB command: ${command}`,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'ADB command failed')
+        error: toErrorMessage(error, 'ADB command failed'),
       };
     }
   }
@@ -1521,7 +1649,14 @@ export class AdbClient {
    * @param options - Optional flags: `reinstall` (`-r`), `grantPermissions` (`-g`), and `onProgress` callback.
    * @returns Result indicating success or failure.
    */
-  async install(apkPath: string, options?: { reinstall?: boolean; grantPermissions?: boolean; onProgress?: (transferred: number, total: number) => void }): Promise<AdbResult> {
+  async install(
+    apkPath: string,
+    options?: {
+      reinstall?: boolean;
+      grantPermissions?: boolean;
+      onProgress?: (transferred: number, total: number) => void;
+    },
+  ): Promise<AdbResult> {
     try {
       const target = await this.ensureTargetDevice();
       if (target) return target;
@@ -1543,7 +1678,7 @@ export class AdbClient {
             await sync.write({
               filename: remotePath,
               file: bufferToChunkedReadableStream(fileBuffer, options?.onProgress),
-              permission: 0o644
+              permission: 0o644,
             });
           } finally {
             await sync.dispose();
@@ -1554,7 +1689,7 @@ export class AdbClient {
             'install',
             ...(options?.reinstall ? ['-r'] : []),
             ...(options?.grantPermissions ? ['-g'] : []),
-            remotePath
+            remotePath,
           ];
 
           const commandResult = await this.runShellCommand(adb, installFlags.join(' '));
@@ -1567,17 +1702,19 @@ export class AdbClient {
       });
 
       const combined = `${result.stdout}\n${result.stderr}`;
-      const success = /\bSuccess\b/i.test(combined);
+      const success = INSTALL_SUCCESS_RE.test(combined);
 
       return {
         success,
         output: result.stdout.trim(),
-        error: success ? (result.stderr.trim() || undefined) : (result.stderr.trim() || result.stdout.trim() || 'Install failed')
+        error: success
+          ? result.stderr.trim() || undefined
+          : result.stderr.trim() || result.stdout.trim() || 'Install failed',
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Install failed')
+        error: toErrorMessage(error, 'Install failed'),
       };
     }
   }
@@ -1595,7 +1732,7 @@ export class AdbClient {
         try {
           return await this.runShellCommand(
             adb,
-            ['pm', 'uninstall', ...(keepData ? ['-k'] : []), packageName].join(' ')
+            ['pm', 'uninstall', ...(keepData ? ['-k'] : []), packageName].join(' '),
           );
         } finally {
           await adb.close();
@@ -1603,17 +1740,19 @@ export class AdbClient {
       });
 
       const combined = `${result.stdout}\n${result.stderr}`;
-      const success = /\bSuccess\b/i.test(combined);
+      const success = INSTALL_SUCCESS_RE.test(combined);
 
       return {
         success,
         output: result.stdout.trim(),
-        error: success ? (result.stderr.trim() || undefined) : (result.stderr.trim() || result.stdout.trim() || 'Uninstall failed')
+        error: success
+          ? result.stderr.trim() || undefined
+          : result.stderr.trim() || result.stdout.trim() || 'Uninstall failed',
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Uninstall failed')
+        error: toErrorMessage(error, 'Uninstall failed'),
       };
     }
   }
@@ -1621,7 +1760,11 @@ export class AdbClient {
   /**
    * Push a file to the device
    */
-  async push(localPath: string, remotePath: string, onProgress?: (transferred: number, total: number) => void): Promise<AdbResult> {
+  async push(
+    localPath: string,
+    remotePath: string,
+    onProgress?: (transferred: number, total: number) => void,
+  ): Promise<AdbResult> {
     try {
       const target = await this.ensureTargetDevice();
       if (target) return target;
@@ -1636,7 +1779,7 @@ export class AdbClient {
             await sync.write({
               filename: remotePath,
               file: bufferToChunkedReadableStream(content, onProgress),
-              permission: 0o644
+              permission: 0o644,
             });
           } finally {
             await sync.dispose();
@@ -1651,18 +1794,18 @@ export class AdbClient {
       if (!result) {
         return {
           success: false,
-          error: 'Push failed'
+          error: 'Push failed',
         };
       }
 
       return {
         success: true,
-        output: `Pushed ${localPath} -> ${remotePath}`
+        output: `Pushed ${localPath} -> ${remotePath}`,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Push failed')
+        error: toErrorMessage(error, 'Push failed'),
       };
     }
   }
@@ -1694,12 +1837,12 @@ export class AdbClient {
 
       return {
         success: true,
-        output: `Pulled ${remotePath} -> ${localPath}`
+        output: `Pulled ${remotePath} -> ${localPath}`,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Pull failed')
+        error: toErrorMessage(error, 'Pull failed'),
       };
     }
   }
@@ -1716,7 +1859,7 @@ export class AdbClient {
       if (!captureResult.success) {
         return {
           success: false,
-          error: captureResult.error || 'Screenshot capture failed'
+          error: captureResult.error || 'Screenshot capture failed',
         };
       }
 
@@ -1730,12 +1873,12 @@ export class AdbClient {
       return {
         success: true,
         output: `Screenshot saved to ${finalLocalPath}`,
-        path: finalLocalPath
+        path: finalLocalPath,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Screenshot failed')
+        error: toErrorMessage(error, 'Screenshot failed'),
       };
     }
   }
@@ -1746,14 +1889,14 @@ export class AdbClient {
       if (!stats.isFile()) {
         return {
           success: false,
-          error: `APK path is not a file: ${apkPath}`
+          error: `APK path is not a file: ${apkPath}`,
         };
       }
 
       if (stats.size <= 0) {
         return {
           success: false,
-          error: `APK file is empty: ${apkPath}`
+          error: `APK file is empty: ${apkPath}`,
         };
       }
 
@@ -1765,7 +1908,7 @@ export class AdbClient {
         if (!isZipLike) {
           return {
             success: false,
-            error: `File does not look like a valid APK/ZIP archive: ${apkPath}`
+            error: `File does not look like a valid APK/ZIP archive: ${apkPath}`,
           };
         }
       } finally {
@@ -1777,9 +1920,10 @@ export class AdbClient {
       const err = error as { message?: string; code?: string };
       return {
         success: false,
-        error: err.code === 'ENOENT'
-          ? `APK file not found: ${apkPath}`
-          : (err.message || `Unable to access APK file: ${apkPath}`)
+        error:
+          err.code === 'ENOENT'
+            ? `APK file not found: ${apkPath}`
+            : err.message || `Unable to access APK file: ${apkPath}`,
       };
     }
   }
@@ -1799,7 +1943,7 @@ export class AdbClient {
         }
         return {
           success: true,
-          output: 'Logcat cleared'
+          output: 'Logcat cleared',
         };
       }
 
@@ -1810,12 +1954,12 @@ export class AdbClient {
       return {
         success: result.success,
         output: result.output,
-        error: result.error
+        error: result.error,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'Logcat failed')
+        error: toErrorMessage(error, 'Logcat failed'),
       };
     }
   }
@@ -1830,9 +1974,17 @@ export class AdbClient {
   /**
    * Perform swipe gesture
    */
-  async swipe(fromX: number, fromY: number, toX: number, toY: number, durationMs?: number): Promise<AdbResult> {
+  async swipe(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    durationMs?: number,
+  ): Promise<AdbResult> {
     const duration = durationMs || 300;
-    return this.shell(`input swipe ${Math.round(fromX)} ${Math.round(fromY)} ${Math.round(toX)} ${Math.round(toY)} ${duration}`);
+    return this.shell(
+      `input swipe ${Math.round(fromX)} ${Math.round(fromY)} ${Math.round(toX)} ${Math.round(toY)} ${duration}`,
+    );
   }
 
   /**
@@ -1846,7 +1998,7 @@ export class AdbClient {
       .replace(/`/g, '\\`')
       .replace(/ /g, '%s');
 
-    return this.shell(`input text \"${escapedText}\"`);
+    return this.shell(`input text "${escapedText}"`);
   }
 
   /**
@@ -1870,12 +2022,12 @@ export class AdbClient {
     const result = await this.shell('wm size');
     if (!result.success || !result.output) return null;
 
-    const match = result.output.match(/Physical size: (\d+)x(\d+)/);
+    const match = result.output.match(PHYSICAL_SIZE_RE);
     if (!match) return null;
 
     return {
       width: parseInt(match[1], 10),
-      height: parseInt(match[2], 10)
+      height: parseInt(match[2], 10),
     };
   }
 
@@ -1884,18 +2036,30 @@ export class AdbClient {
    * override), otherwise falls back to Physical size. This is the coordinate space used by
    * `input tap` and UI automation events.
    */
-  async getLogicalScreenSize(): Promise<{ width: number; height: number; isOverride: boolean } | null> {
+  async getLogicalScreenSize(): Promise<{
+    width: number;
+    height: number;
+    isOverride: boolean;
+  } | null> {
     const result = await this.shell('wm size');
     if (!result.success || !result.output) return null;
 
-    const overrideMatch = result.output.match(/Override size: (\d+)x(\d+)/);
+    const overrideMatch = result.output.match(OVERRIDE_SIZE_RE);
     if (overrideMatch) {
-      return { width: parseInt(overrideMatch[1], 10), height: parseInt(overrideMatch[2], 10), isOverride: true };
+      return {
+        width: parseInt(overrideMatch[1], 10),
+        height: parseInt(overrideMatch[2], 10),
+        isOverride: true,
+      };
     }
 
-    const physMatch = result.output.match(/Physical size: (\d+)x(\d+)/);
+    const physMatch = result.output.match(PHYSICAL_SIZE_RE);
     if (!physMatch) return null;
-    return { width: parseInt(physMatch[1], 10), height: parseInt(physMatch[2], 10), isOverride: false };
+    return {
+      width: parseInt(physMatch[1], 10),
+      height: parseInt(physMatch[2], 10),
+      isOverride: false,
+    };
   }
 
   /**
@@ -1921,12 +2085,12 @@ export class AdbClient {
       return {
         success: true,
         output: `UI hierarchy saved to ${finalLocalPath}`,
-        path: finalLocalPath
+        path: finalLocalPath,
       };
     } catch (error: unknown) {
       return {
         success: false,
-        error: toErrorMessage(error, 'UI dump failed')
+        error: toErrorMessage(error, 'UI dump failed'),
       };
     }
   }

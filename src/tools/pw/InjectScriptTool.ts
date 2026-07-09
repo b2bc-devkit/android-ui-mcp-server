@@ -3,10 +3,13 @@
  * Inject and execute arbitrary JavaScript in the connected WebView via Chrome DevTools Protocol.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { PlaywrightController } from '../../playwright/controller.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
+
+const ASYNC_IIFE_RE = /^\(async\s*(?:function)?\s*\(/;
+const FUNCTION_IIFE_RE = /^\(function\s*\(/;
 
 export interface PwInjectScriptArgs {
   /** JavaScript code to execute in the WebView page context. May use `await`. */
@@ -24,7 +27,7 @@ export interface PwInjectScriptArgs {
 function wrapScript(script: string): string {
   const trimmed = script.trim();
   // If it already looks like an IIFE, use as-is
-  if (/^\(async\s*(?:function)?\s*\(/.test(trimmed) || /^\(function\s*\(/.test(trimmed)) {
+  if (ASYNC_IIFE_RE.test(trimmed) || FUNCTION_IIFE_RE.test(trimmed)) {
     return trimmed;
   }
   // Wrap in async IIFE so top-level await and return work
@@ -37,7 +40,8 @@ function wrapScript(script: string): string {
  */
 export class InjectScriptTool implements McpTool {
   readonly name = 'pw_injectScript';
-  readonly description = `Inject and execute JavaScript in the connected WebView via Chrome DevTools Protocol.
+  readonly description =
+    `Inject and execute JavaScript in the connected WebView via Chrome DevTools Protocol.
 
 The script is evaluated in the page context and supports:
 - Accessing DOM: document.querySelector, document.getElementById, etc.
@@ -59,14 +63,15 @@ Examples:
     properties: {
       script: {
         type: 'string',
-        description: 'JavaScript code to execute in the WebView page context. May use await.'
+        description: 'JavaScript code to execute in the WebView page context. May use await.',
       },
       packageName: {
         type: 'string',
-        description: 'Optional package name for explicit WebView selection when multiple WebViews are present'
-      }
+        description:
+          'Optional package name for explicit WebView selection when multiple WebViews are present',
+      },
     },
-    required: ['script']
+    required: ['script'],
   };
 
   /**
@@ -89,13 +94,14 @@ Examples:
       const expression = wrapScript(args.script);
       const response = await controller.request('evaluate', {
         expression,
-        packageName: args.packageName
+        packageName: args.packageName,
       });
       return { success: true, ...response };
     } catch (error: unknown) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }

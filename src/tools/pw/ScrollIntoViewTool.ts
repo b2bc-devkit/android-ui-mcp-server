@@ -3,8 +3,8 @@
  * JavaScript-based scrolling inside WebView content.
  */
 
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -27,7 +27,7 @@ export interface PwScrollIntoViewArgs {
 function buildScrollFailureResult(error: unknown, packageName?: string): object {
   const result: Record<string, unknown> = {
     success: false,
-    error: error instanceof Error ? error.message : String(error)
+    error: error instanceof Error ? error.message : String(error),
   };
 
   if (isPlaywrightBootstrapError(error)) {
@@ -48,18 +48,28 @@ function buildScrollFailureResult(error: unknown, packageName?: string): object 
  */
 export class ScrollIntoViewTool implements McpTool {
   readonly name = 'pw_scrollIntoView';
-  readonly description = `Scroll an element into the visible viewport using element.scrollIntoView().
+  readonly description =
+    `Scroll an element into the visible viewport using element.scrollIntoView().
 
 The element is scrolled to the center of the viewport with smooth behavior.
 Useful for bringing off-screen elements into view before interacting with them.`;
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'CSS/Playwright selector of the element to scroll into view' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      selector: {
+        type: 'string',
+        description: 'CSS/Playwright selector of the element to scroll into view',
+      },
+      timeoutMs: {
+        type: 'number',
+        description: 'CDP RPC timeout in milliseconds (default: 30000)',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: ['selector']
+    required: ['selector'],
   };
 
   /**
@@ -78,10 +88,14 @@ Useful for bringing off-screen elements into view before interacting with them.`
    */
   async executePwScrollIntoView(args: PwScrollIntoViewArgs): Promise<object> {
     try {
-      const response = await controller.request('scrollIntoView', {
-        selector: args.selector,
-        packageName: args.packageName
-      }, args.timeoutMs);
+      const response = await controller.request(
+        'scrollIntoView',
+        {
+          selector: args.selector,
+          packageName: args.packageName,
+        },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       return buildScrollFailureResult(error, args.packageName);

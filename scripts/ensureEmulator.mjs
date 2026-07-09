@@ -13,19 +13,32 @@
  * sdkmanager (this can take a while on first run).
  */
 
-import { existsSync, readdirSync, openSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, renameSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 const AVD_NAME = process.env.MCP_EMULATOR_AVD_NAME || 'mcp_test_avd';
 const BOOT_TIMEOUT_MS = Number(process.env.MCP_EMULATOR_BOOT_TIMEOUT_MS) || 180000;
-const DEFAULT_SYSTEM_IMAGE = process.env.MCP_EMULATOR_SYSTEM_IMAGE || 'system-images;android-34;google_apis;x86_64';
+const DEFAULT_SYSTEM_IMAGE =
+  process.env.MCP_EMULATOR_SYSTEM_IMAGE || 'system-images;android-34;google_apis;x86_64';
+
+const NEWLINE_SPLIT_RE = /\r?\n/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
 
 // Prefer the ABI that runs natively (fastest) on the current host.
-const PREFERRED_ABIS = process.arch === 'arm64'
-  ? ['arm64-v8a', 'x86_64', 'x86']
-  : ['x86_64', 'x86', 'arm64-v8a'];
+const PREFERRED_ABIS =
+  process.arch === 'arm64' ? ['arm64-v8a', 'x86_64', 'x86'] : ['x86_64', 'x86', 'arm64-v8a'];
 
 export function isWindows() {
   return process.platform === 'win32';
@@ -57,7 +70,7 @@ export function hiddenSpawnSync(cmd, args, opts = {}) {
       return spawnSync('cmd.exe', ['/d', '/c', cmd, ...args], {
         ...opts,
         shell: false,
-        windowsHide: true
+        windowsHide: true,
       });
     }
     return spawnSync(cmd, args, { ...opts, shell: false, windowsHide: true });
@@ -99,7 +112,9 @@ export function findAndroidSdkRoot() {
     process.env.ANDROID_HOME,
     isWindows() ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk') : null,
     process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Android', 'sdk') : null,
-    !isWindows() && process.platform !== 'darwin' ? path.join(os.homedir(), 'Android', 'Sdk') : null
+    !isWindows() && process.platform !== 'darwin'
+      ? path.join(os.homedir(), 'Android', 'Sdk')
+      : null,
   ].filter(Boolean);
 
   return candidates.find((p) => existsSync(p)) || null;
@@ -144,21 +159,29 @@ function findEmulatorBinary(sdkRoot) {
  */
 export async function downloadAndInstallCmdlineTools(sdkRoot) {
   const platformSlug = isWindows() ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
-  console.log('[INFO] Android cmdline-tools (avdmanager/sdkmanager) not found - downloading them automatically...');
+  console.log(
+    '[INFO] Android cmdline-tools (avdmanager/sdkmanager) not found - downloading them automatically...',
+  );
 
   let pageHtml;
   try {
     const pageResponse = await fetch('https://developer.android.com/studio');
     pageHtml = await pageResponse.text();
   } catch (error) {
-    throw new Error(`Could not reach developer.android.com to find the cmdline-tools download URL: ${error.message || error}`);
+    throw new Error(
+      `Could not reach developer.android.com to find the cmdline-tools download URL: ${error.message || error}`,
+    );
   }
 
-  const urlMatch = pageHtml.match(new RegExp(`https://dl\\.google\\.com/android/repository/commandlinetools-${platformSlug}-\\d+_latest\\.zip`));
+  const urlMatch = pageHtml.match(
+    new RegExp(
+      `https://dl\\.google\\.com/android/repository/commandlinetools-${platformSlug}-\\d+_latest\\.zip`,
+    ),
+  );
   if (!urlMatch) {
     throw new Error(
-      'Could not find the cmdline-tools download URL on developer.android.com. '
-      + 'Install cmdline-tools manually via Android Studio > SDK Manager > SDK Tools, then retry.'
+      'Could not find the cmdline-tools download URL on developer.android.com. ' +
+        'Install cmdline-tools manually via Android Studio > SDK Manager > SDK Tools, then retry.',
     );
   }
 
@@ -167,7 +190,9 @@ export async function downloadAndInstallCmdlineTools(sdkRoot) {
 
   const zipResponse = await fetch(downloadUrl);
   if (!zipResponse.ok) {
-    throw new Error(`Failed to download cmdline-tools from ${downloadUrl}: HTTP ${zipResponse.status}`);
+    throw new Error(
+      `Failed to download cmdline-tools from ${downloadUrl}: HTTP ${zipResponse.status}`,
+    );
   }
   const zipBuffer = Buffer.from(await zipResponse.arrayBuffer());
 
@@ -182,8 +207,12 @@ export async function downloadAndInstallCmdlineTools(sdkRoot) {
   if (isWindows()) {
     const result = hiddenSpawnSync(
       'powershell',
-      ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${extractDir}' -Force`],
-      { stdio: 'inherit' }
+      [
+        '-NoProfile',
+        '-Command',
+        `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${extractDir}' -Force`,
+      ],
+      { stdio: 'inherit' },
     );
     if (result.status !== 0) {
       throw new Error('Failed to extract cmdline-tools.zip via PowerShell Expand-Archive.');
@@ -191,7 +220,9 @@ export async function downloadAndInstallCmdlineTools(sdkRoot) {
   } else {
     const result = spawnSync('unzip', ['-q', zipPath, '-d', extractDir], { stdio: 'inherit' });
     if (result.status !== 0) {
-      throw new Error('Failed to extract cmdline-tools.zip via unzip. Install the "unzip" utility, or extract it manually.');
+      throw new Error(
+        'Failed to extract cmdline-tools.zip via unzip. Install the "unzip" utility, or extract it manually.',
+      );
     }
   }
 
@@ -215,13 +246,19 @@ function findInstalledSystemImage(sdkRoot) {
   const base = path.join(sdkRoot, 'system-images');
   if (!existsSync(base)) return null;
 
-  const listDirs = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const listDirs = (dir) =>
+    readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
 
-  const apiDirs = listDirs(base).sort((a, b) => (parseInt(b.replace(/\D/g, ''), 10) || 0) - (parseInt(a.replace(/\D/g, ''), 10) || 0));
+  const apiDirs = listDirs(base).sort(
+    (a, b) => (parseInt(b.replace(/\D/g, ''), 10) || 0) - (parseInt(a.replace(/\D/g, ''), 10) || 0),
+  );
 
   for (const apiDir of apiDirs) {
     const tagDirs = listDirs(path.join(base, apiDir)).sort((a, b) => {
-      const score = (t) => (t === 'google_apis' ? 0 : t === 'default' ? 1 : t === 'google_apis_playstore' ? 2 : 3);
+      const score = (t) =>
+        t === 'google_apis' ? 0 : t === 'default' ? 1 : t === 'google_apis_playstore' ? 2 : 3;
       return score(a) - score(b);
     });
 
@@ -238,12 +275,14 @@ function findInstalledSystemImage(sdkRoot) {
 }
 
 function installSystemImage(sdkManagerPath, imageId) {
-  console.log(`[INFO] No installed Android system image found. Installing "${imageId}" via sdkmanager (this can take a while)...`);
+  console.log(
+    `[INFO] No installed Android system image found. Installing "${imageId}" via sdkmanager (this can take a while)...`,
+  );
   const result = hiddenSpawnSync(sdkManagerPath, [imageId], {
     stdio: ['pipe', 'inherit', 'inherit'],
     env: CMDLINE_TOOLS_ENV,
     // Auto-accept any license prompts sdkmanager may print.
-    input: `${'y\n'.repeat(20)}`
+    input: `${'y\n'.repeat(20)}`,
   });
 
   if (result.status !== 0) {
@@ -254,19 +293,23 @@ function installSystemImage(sdkManagerPath, imageId) {
 function avdExists(avdManagerPath) {
   const result = hiddenSpawnSync(avdManagerPath, ['list', 'avd'], {
     encoding: 'utf8',
-    env: CMDLINE_TOOLS_ENV
+    env: CMDLINE_TOOLS_ENV,
   });
   return (result.stdout || '').includes(`Name: ${AVD_NAME}`);
 }
 
 function createAvd(avdManagerPath, imageId) {
   console.log(`[INFO] Creating dedicated AVD "${AVD_NAME}" (${imageId})...`);
-  const result = hiddenSpawnSync(avdManagerPath, ['create', 'avd', '-n', AVD_NAME, '-k', imageId, '--force'], {
-    stdio: ['pipe', 'inherit', 'inherit'],
-    env: CMDLINE_TOOLS_ENV,
-    // Answer "no" to the "create a custom hardware profile?" prompt.
-    input: 'no\n'
-  });
+  const result = hiddenSpawnSync(
+    avdManagerPath,
+    ['create', 'avd', '-n', AVD_NAME, '-k', imageId, '--force'],
+    {
+      stdio: ['pipe', 'inherit', 'inherit'],
+      env: CMDLINE_TOOLS_ENV,
+      // Answer "no" to the "create a custom hardware profile?" prompt.
+      input: 'no\n',
+    },
+  );
 
   if (result.status !== 0) {
     throw new Error(`avdmanager failed to create AVD "${AVD_NAME}" (exit code ${result.status}).`);
@@ -276,12 +319,12 @@ function createAvd(avdManagerPath, imageId) {
 function listAdbTargets(adbExecutable) {
   const result = hiddenSpawnSync(adbExecutable, ['devices'], { encoding: 'utf8' });
   return (result.stdout || '')
-    .split(/\r?\n/)
+    .split(NEWLINE_SPLIT_RE)
     .slice(1)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('*'))
     .map((line) => {
-      const [serial, state] = line.split(/\s+/);
+      const [serial, state] = line.split(WHITESPACE_SPLIT_RE);
       return { serial, state };
     })
     .filter((entry) => entry.serial);
@@ -289,14 +332,21 @@ function listAdbTargets(adbExecutable) {
 
 /** Uses the documented `adb emu avd name` console pass-through to identify which AVD a running emulator serial is. */
 function getRunningAvdName(adbExecutable, serial) {
-  const result = hiddenSpawnSync(adbExecutable, ['-s', serial, 'emu', 'avd', 'name'], { encoding: 'utf8' });
+  const result = hiddenSpawnSync(adbExecutable, ['-s', serial, 'emu', 'avd', 'name'], {
+    encoding: 'utf8',
+  });
   if (result.status !== 0) return null;
-  const firstLine = (result.stdout || '').split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0 && l !== 'OK');
+  const firstLine = (result.stdout || '')
+    .split(NEWLINE_SPLIT_RE)
+    .map((l) => l.trim())
+    .find((l) => l.length > 0 && l !== 'OK');
   return firstLine || null;
 }
 
 function findOnlineDedicatedEmulatorSerial(adbExecutable) {
-  const online = listAdbTargets(adbExecutable).filter((t) => t.state === 'device' && /^emulator-\d+$/i.test(t.serial));
+  const online = listAdbTargets(adbExecutable).filter(
+    (t) => t.state === 'device' && EMULATOR_SERIAL_RE.test(t.serial),
+  );
   for (const target of online) {
     if (getRunningAvdName(adbExecutable, target.serial) === AVD_NAME) {
       return target.serial;
@@ -308,15 +358,19 @@ function findOnlineDedicatedEmulatorSerial(adbExecutable) {
 function bootEmulatorDetached(emulatorPath) {
   const logPath = path.join(os.tmpdir(), `mcp-emulator-${AVD_NAME}.log`);
   const logFd = openSync(logPath, 'a');
-  console.log(`[INFO] Booting emulator AVD "${AVD_NAME}" headlessly (this can take a minute)... Logs: ${logPath}`);
+  console.log(
+    `[INFO] Booting emulator AVD "${AVD_NAME}" headlessly (this can take a minute)... Logs: ${logPath}`,
+  );
 
   const emulatorArgs = [
-    '-avd', AVD_NAME,
+    '-avd',
+    AVD_NAME,
     '-no-window',
     '-no-audio',
     '-no-boot-anim',
-    '-gpu', 'swiftshader_indirect',
-    '-no-snapshot-save'
+    '-gpu',
+    'swiftshader_indirect',
+    '-no-snapshot-save',
   ];
 
   // hiddenSpawn drops detached:true on Windows (it creates a new process
@@ -325,7 +379,7 @@ function bootEmulatorDetached(emulatorPath) {
   // detached is not needed. On non-Windows, hiddenSpawn keeps detached.
   const child = hiddenSpawn(emulatorPath, emulatorArgs, {
     detached: !isWindows(),
-    stdio: ['ignore', logFd, logFd]
+    stdio: ['ignore', logFd, logFd],
   });
   child.unref();
 }
@@ -335,12 +389,13 @@ async function waitForEmulatorBoot(adbExecutable, timeoutMs) {
 
   let serial = null;
   while (Date.now() < deadline) {
-    const online = listAdbTargets(adbExecutable).filter((t) => /^emulator-\d+$/i.test(t.serial));
+    const online = listAdbTargets(adbExecutable).filter((t) => EMULATOR_SERIAL_RE.test(t.serial));
     const candidate = online.find((t) => getRunningAvdName(adbExecutable, t.serial) === AVD_NAME);
     if (candidate) {
       serial = candidate.serial;
       break;
     }
+    // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
     await sleep(2000);
   }
   if (!serial) {
@@ -348,10 +403,15 @@ async function waitForEmulatorBoot(adbExecutable, timeoutMs) {
   }
 
   while (Date.now() < deadline) {
-    const result = hiddenSpawnSync(adbExecutable, ['-s', serial, 'shell', 'getprop', 'sys.boot_completed'], { encoding: 'utf8' });
+    const result = hiddenSpawnSync(
+      adbExecutable,
+      ['-s', serial, 'shell', 'getprop', 'sys.boot_completed'],
+      { encoding: 'utf8' },
+    );
     if ((result.stdout || '').trim() === '1') {
       return serial;
     }
+    // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
     await sleep(3000);
   }
 
@@ -365,23 +425,25 @@ async function waitForEmulatorBoot(adbExecutable, timeoutMs) {
 export async function ensureDedicatedEmulatorRunning(adbExecutable) {
   const alreadyRunning = findOnlineDedicatedEmulatorSerial(adbExecutable);
   if (alreadyRunning) {
-    console.log(`[INFO] Reusing already-running dedicated emulator "${AVD_NAME}" (${alreadyRunning}).`);
+    console.log(
+      `[INFO] Reusing already-running dedicated emulator "${AVD_NAME}" (${alreadyRunning}).`,
+    );
     return alreadyRunning;
   }
 
   const sdkRoot = findAndroidSdkRoot();
   if (!sdkRoot) {
     throw new Error(
-      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths). '
-      + 'Install Android Studio (or the command-line tools) or set ANDROID_SDK_ROOT, then retry.'
+      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths). ' +
+        'Install Android Studio (or the command-line tools) or set ANDROID_SDK_ROOT, then retry.',
     );
   }
 
   const emulatorPath = findEmulatorBinary(sdkRoot);
   if (!emulatorPath) {
     throw new Error(
-      `Android SDK found at "${sdkRoot}" but is missing the "emulator" package. `
-      + 'Install it via Android Studio > SDK Manager > SDK Tools, then retry.'
+      `Android SDK found at "${sdkRoot}" but is missing the "emulator" package. ` +
+        'Install it via Android Studio > SDK Manager > SDK Tools, then retry.',
     );
   }
 
@@ -393,8 +455,8 @@ export async function ensureDedicatedEmulatorRunning(adbExecutable) {
     avdManagerPath = await downloadAndInstallCmdlineTools(sdkRoot);
     if (!avdManagerPath) {
       throw new Error(
-        `Downloaded cmdline-tools into "${path.join(sdkRoot, 'cmdline-tools', 'latest')}" but could not find avdmanager inside it. `
-        + 'Install cmdline-tools manually via Android Studio > SDK Manager > SDK Tools, then retry.'
+        `Downloaded cmdline-tools into "${path.join(sdkRoot, 'cmdline-tools', 'latest')}" but could not find avdmanager inside it. ` +
+          'Install cmdline-tools manually via Android Studio > SDK Manager > SDK Tools, then retry.',
       );
     }
   }
@@ -405,8 +467,8 @@ export async function ensureDedicatedEmulatorRunning(adbExecutable) {
       const sdkManagerPath = findCmdlineTool(sdkRoot, 'sdkmanager');
       if (!sdkManagerPath) {
         throw new Error(
-          `No Android system image is installed under "${path.join(sdkRoot, 'system-images')}" and sdkmanager was not `
-          + 'found to install one automatically. Install a system image via Android Studio > SDK Manager > SDK Platforms, then retry.'
+          `No Android system image is installed under "${path.join(sdkRoot, 'system-images')}" and sdkmanager was not ` +
+            'found to install one automatically. Install a system image via Android Studio > SDK Manager > SDK Platforms, then retry.',
         );
       }
       installSystemImage(sdkManagerPath, DEFAULT_SYSTEM_IMAGE);

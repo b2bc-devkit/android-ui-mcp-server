@@ -3,10 +3,10 @@
  * Click a UI element by matching its visible text.
  */
 
-import type { McpTool } from '../McpTool.js';
+import { getAdbClient } from '../../adb/adbClient.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { flattenUiTree } from '../../ui/xmlParser.js';
-import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface ClickByTextArgs {
   /** Text to match against the element's `text` or `contentDescription` attribute. */
@@ -41,26 +41,26 @@ Useful for:
     properties: {
       text: {
         type: 'string',
-        description: 'Text to match (exact by default)'
+        description: 'Text to match (exact by default)',
       },
       exactMatch: {
         type: 'boolean',
-        description: 'If true (default), text must match exactly. If false, partial match is used.'
+        description: 'If true (default), text must match exactly. If false, partial match is used.',
       },
       useContentDesc: {
         type: 'boolean',
-        description: 'Also search in contentDescription / accessibility label (default: true)'
+        description: 'Also search in contentDescription / accessibility label (default: true)',
       },
       clickableOnly: {
         type: 'boolean',
-        description: 'Only match elements that are marked as clickable (default: true)'
+        description: 'Only match elements that are marked as clickable (default: true)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['text']
+    required: ['text'],
   };
 
   /**
@@ -99,13 +99,11 @@ Useful for:
       const tree = await bridge.getUiTree();
       const flat = flattenUiTree(tree.nodes);
 
-      const matches = flat.filter(node => {
-        const textMatch = exactMatch
-          ? node.text === args.text
-          : node.text.includes(args.text);
-        const descMatch = useContentDesc && (exactMatch
-          ? node.contentDesc === args.text
-          : node.contentDesc.includes(args.text));
+      const matches = flat.filter((node) => {
+        const textMatch = exactMatch ? node.text === args.text : node.text.includes(args.text);
+        const descMatch =
+          useContentDesc &&
+          (exactMatch ? node.contentDesc === args.text : node.contentDesc.includes(args.text));
         const textOk = textMatch || descMatch;
         if (!textOk) return false;
         if (clickableOnly && !node.clickable) return false;
@@ -114,11 +112,11 @@ Useful for:
 
       if (matches.length === 0) {
         // When clickableOnly was used as default (not explicitly set), auto-retry without restriction
-        const allMatches = flat.filter(node => {
+        const allMatches = flat.filter((node) => {
           const textMatch = exactMatch ? node.text === args.text : node.text.includes(args.text);
-          const descMatch = useContentDesc && (exactMatch
-            ? node.contentDesc === args.text
-            : node.contentDesc.includes(args.text));
+          const descMatch =
+            useContentDesc &&
+            (exactMatch ? node.contentDesc === args.text : node.contentDesc.includes(args.text));
           return textMatch || descMatch;
         });
 
@@ -140,21 +138,22 @@ Useful for:
               resourceId: target.resourceId,
               bounds: target.bounds,
               center: target.center,
-              clickable: target.clickable
+              clickable: target.clickable,
             },
-            matchCount: allMatches.length
+            matchCount: allMatches.length,
           };
         }
 
-        const sample = [...new Set(flat.map(n => n.text).filter(Boolean))].slice(0, 10);
+        const sample = [...new Set(flat.map((n) => n.text).filter(Boolean))].slice(0, 10);
         return {
           success: false,
           error: `No ${clickableOnly ? 'clickable ' : ''}element found with text: "${args.text}"`,
           errorCode: 'ELEMENT_NOT_FOUND',
-          suggestion: clickableOnly && allMatches.length > 0
-            ? `Found ${allMatches.length} non-clickable element(s) with this text. Try clickableOnly: false.`
-            : `Check element text or use ui_findElements to explore. Sample texts: ${sample.join(', ')}`,
-          availableTexts: sample
+          suggestion:
+            clickableOnly && allMatches.length > 0
+              ? `Found ${allMatches.length} non-clickable element(s) with this text. Try clickableOnly: false.`
+              : `Check element text or use ui_findElements to explore. Sample texts: ${sample.join(', ')}`,
+          availableTexts: sample,
         };
       }
 
@@ -173,16 +172,16 @@ Useful for:
           className: target.className,
           resourceId: target.resourceId,
           bounds: target.bounds,
-          center: target.center
+          center: target.center,
         },
-        matchCount: matches.length
+        matchCount: matches.length,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
         error: err.message || 'Click by text failed',
-        errorCode: 'CLICK_ERROR'
+        errorCode: 'CLICK_ERROR',
       };
     }
   }

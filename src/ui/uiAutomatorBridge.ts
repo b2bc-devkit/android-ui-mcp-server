@@ -2,12 +2,20 @@
  * UIAutomator2 Bridge - Integration layer for UI automation
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-import { AdbClient, getAdbClient } from '../adb/adbClient.js';
-import { parseUiXml, UiTree, UiNode } from './xmlParser.js';
-import { queryByXPath, findFirstByXPath, ElementMatch, isValidXPath } from './selectorEngine.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
+import { type AdbClient, getAdbClient } from '../adb/adbClient.js';
+import {
+  type ElementMatch,
+  findFirstByXPath,
+  isValidXPath,
+  queryByXPath,
+} from './selectorEngine.js';
+import { parseUiXml, type UiNode, type UiTree } from './xmlParser.js';
 
 /** Configuration options for the UiAutomatorBridge. */
 export interface UiAutomatorConfig {
@@ -75,7 +83,7 @@ export class UiAutomatorBridge {
     this.config = {
       dumpTimeout: config?.dumpTimeout || 10000,
       retryAttempts: config?.retryAttempts || 3,
-      retryDelay: config?.retryDelay || 500
+      retryDelay: config?.retryDelay || 500,
     };
   }
 
@@ -86,50 +94,56 @@ export class UiAutomatorBridge {
    */
   async dumpUiHierarchy(): Promise<string> {
     const now = Date.now();
-    
+
     // Return cached version if still valid
-    if (this.cachedXml && (now - this.cacheTimestamp) < this.cacheTtlMs) {
+    if (this.cachedXml && now - this.cacheTimestamp < this.cacheTtlMs) {
       return this.cachedXml;
     }
 
     let lastError: string = 'Unknown error';
-    
+
+    // biome-ignore lint/style/noNonNullAssertion: constructor always populates retryAttempts with a default
     for (let attempt = 0; attempt < this.config.retryAttempts!; attempt++) {
       try {
         const localPath = path.join(os.tmpdir(), `ui_dump_${Date.now()}.xml`);
+        // biome-ignore lint/performance/noAwaitInLoops: sequential retry required
         const result = await this.adb.dumpUiHierarchy(localPath);
-        
+
         if (!result.success || !result.path) {
           lastError = result.error || 'Failed to dump UI hierarchy';
           continue;
         }
-        
+
         // Read the XML content
         const xmlContent = fs.readFileSync(result.path, 'utf-8');
-        
+
         // Clean up temp file
         try {
           fs.unlinkSync(result.path);
         } catch {
           // Ignore cleanup errors
         }
-        
+
         // Update cache
         this.cachedXml = xmlContent;
         this.cacheTimestamp = now;
-        
+
         return xmlContent;
       } catch (error: unknown) {
         const err = error as { message?: string };
         lastError = err.message || 'Dump failed';
-        
+
+        // biome-ignore lint/style/noNonNullAssertion: constructor always populates retryAttempts with a default
         if (attempt < this.config.retryAttempts! - 1) {
+          // biome-ignore lint/style/noNonNullAssertion: constructor always populates retryDelay with a default
           await this.delay(this.config.retryDelay!);
         }
       }
     }
-    
-    throw new Error(`Failed to dump UI hierarchy after ${this.config.retryAttempts} attempts: ${lastError}`);
+
+    throw new Error(
+      `Failed to dump UI hierarchy after ${this.config.retryAttempts} attempts: ${lastError}`,
+    );
   }
 
   /**
@@ -138,17 +152,17 @@ export class UiAutomatorBridge {
    */
   async getUiTree(): Promise<UiTree> {
     const now = Date.now();
-    
+
     // Return cached version if still valid
-    if (this.cachedTree && (now - this.cacheTimestamp) < this.cacheTtlMs) {
+    if (this.cachedTree && now - this.cacheTimestamp < this.cacheTtlMs) {
       return this.cachedTree;
     }
-    
+
     const xml = await this.dumpUiHierarchy();
     const tree = parseUiXml(xml);
-    
+
     this.cachedTree = tree;
-    
+
     return tree;
   }
 
@@ -171,7 +185,7 @@ export class UiAutomatorBridge {
     if (!isValidXPath(selector)) {
       throw new Error(`Invalid XPath selector: ${selector}`);
     }
-    
+
     const xml = await this.dumpUiHierarchy();
     return queryByXPath(xml, selector);
   }
@@ -186,7 +200,7 @@ export class UiAutomatorBridge {
     if (!isValidXPath(selector)) {
       throw new Error(`Invalid XPath selector: ${selector}`);
     }
-    
+
     const xml = await this.dumpUiHierarchy();
     return findFirstByXPath(xml, selector);
   }
@@ -200,55 +214,55 @@ export class UiAutomatorBridge {
     try {
       // Clear cache to get fresh UI state
       this.clearCache();
-      
+
       const element = await this.findFirstByXPath(selector);
-      
+
       if (!element) {
         return {
           success: false,
-          error: `No element found matching selector: ${selector}`
+          error: `No element found matching selector: ${selector}`,
         };
       }
-      
+
       const { centerX, centerY, node } = element;
-      
+
       if (!node.enabled) {
         return {
           success: false,
-          error: 'Element is not enabled'
+          error: 'Element is not enabled',
         };
       }
-      
+
       if (!node.visible) {
         return {
           success: false,
-          error: 'Element is not visible'
+          error: 'Element is not visible',
         };
       }
-      
+
       const result = await this.adb.tap(centerX, centerY);
-      
+
       // Clear cache after click
       this.clearCache();
-      
+
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Tap failed'
+          error: result.error || 'Tap failed',
         };
       }
-      
+
       return {
         success: true,
         x: centerX,
         y: centerY,
-        element: node
+        element: node,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Click failed'
+        error: err.message || 'Click failed',
       };
     }
   }
@@ -262,27 +276,27 @@ export class UiAutomatorBridge {
   async clickAt(x: number, y: number): Promise<ClickResult> {
     try {
       const result = await this.adb.tap(x, y);
-      
+
       // Clear cache after click
       this.clearCache();
-      
+
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Tap failed'
+          error: result.error || 'Tap failed',
         };
       }
-      
+
       return {
         success: true,
         x,
-        y
+        y,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Click failed'
+        error: err.message || 'Click failed',
       };
     }
   }
@@ -298,39 +312,39 @@ export class UiAutomatorBridge {
     try {
       // First, click on the element to focus it
       const clickResult = await this.click(selector);
-      
+
       if (!clickResult.success) {
         return {
           success: false,
-          error: `Failed to focus element: ${clickResult.error}`
+          error: `Failed to focus element: ${clickResult.error}`,
         };
       }
-      
+
       // Wait for keyboard to appear
       await this.delay(300);
-      
+
       // Clear any existing text (triple tap to select all, then delete)
       await this.adb.keyEvent(67); // KEYCODE_DEL - just as a reset
-      
+
       // Type the text
       const inputResult = await this.adb.inputText(text);
-      
+
       // Clear cache after input
       this.clearCache();
-      
+
       if (!inputResult.success) {
         return {
           success: false,
-          error: inputResult.error || 'Input text failed'
+          error: inputResult.error || 'Input text failed',
         };
       }
-      
+
       return { success: true };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Input text failed'
+        error: err.message || 'Input text failed',
       };
     }
   }
@@ -343,23 +357,23 @@ export class UiAutomatorBridge {
   async inputTextDirect(text: string): Promise<InputTextResult> {
     try {
       const inputResult = await this.adb.inputText(text);
-      
+
       // Clear cache after input
       this.clearCache();
-      
+
       if (!inputResult.success) {
         return {
           success: false,
-          error: inputResult.error || 'Input text failed'
+          error: inputResult.error || 'Input text failed',
         };
       }
-      
+
       return { success: true };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Input text failed'
+        error: err.message || 'Input text failed',
       };
     }
   }
@@ -373,26 +387,32 @@ export class UiAutomatorBridge {
    * @param durationMs - Optional swipe duration in milliseconds.
    * @returns Result indicating success or failure.
    */
-  async swipe(fromX: number, fromY: number, toX: number, toY: number, durationMs?: number): Promise<SwipeResult> {
+  async swipe(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    durationMs?: number,
+  ): Promise<SwipeResult> {
     try {
       const result = await this.adb.swipe(fromX, fromY, toX, toY, durationMs);
-      
+
       // Clear cache after swipe
       this.clearCache();
-      
+
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Swipe failed'
+          error: result.error || 'Swipe failed',
         };
       }
-      
+
       return { success: true };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Swipe failed'
+        error: err.message || 'Swipe failed',
       };
     }
   }
@@ -404,23 +424,27 @@ export class UiAutomatorBridge {
    * @param distance - Optional swipe distance in pixels (default 300).
    * @returns Result indicating success or failure.
    */
-  async swipeOnElement(selector: string, direction: 'up' | 'down' | 'left' | 'right', distance?: number): Promise<SwipeResult> {
+  async swipeOnElement(
+    selector: string,
+    direction: 'up' | 'down' | 'left' | 'right',
+    distance?: number,
+  ): Promise<SwipeResult> {
     try {
       const element = await this.findFirstByXPath(selector);
-      
+
       if (!element) {
         return {
           success: false,
-          error: `No element found matching selector: ${selector}`
+          error: `No element found matching selector: ${selector}`,
         };
       }
-      
+
       const { centerX, centerY } = element;
       const swipeDistance = distance || 300;
-      
+
       let toX = centerX;
       let toY = centerY;
-      
+
       switch (direction) {
         case 'up':
           toY = centerY - swipeDistance;
@@ -435,13 +459,13 @@ export class UiAutomatorBridge {
           toX = centerX + swipeDistance;
           break;
       }
-      
+
       return this.swipe(centerX, centerY, toX, toY);
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Swipe failed'
+        error: err.message || 'Swipe failed',
       };
     }
   }
@@ -454,29 +478,29 @@ export class UiAutomatorBridge {
   async launchApp(packageName: string): Promise<LaunchAppResult> {
     try {
       const result = await this.adb.launchApp(packageName);
-      
+
       // Clear cache after launch
       this.clearCache();
-      
+
       // Wait for app to start
       await this.delay(1000);
-      
+
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Launch failed'
+          error: result.error || 'Launch failed',
         };
       }
-      
+
       return {
         success: true,
-        output: result.output
+        output: result.output,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Launch failed'
+        error: err.message || 'Launch failed',
       };
     }
   }
@@ -499,18 +523,19 @@ export class UiAutomatorBridge {
     const timeout = timeoutMs || 10000;
     const startTime = Date.now();
     const pollInterval = 500;
-    
+
     while (Date.now() - startTime < timeout) {
       this.clearCache();
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
       const element = await this.findFirstByXPath(selector);
-      
+
       if (element) {
         return element;
       }
-      
+
       await this.delay(pollInterval);
     }
-    
+
     return null;
   }
 
@@ -524,18 +549,19 @@ export class UiAutomatorBridge {
     const timeout = timeoutMs || 10000;
     const startTime = Date.now();
     const pollInterval = 500;
-    
+
     while (Date.now() - startTime < timeout) {
       this.clearCache();
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
       const element = await this.findFirstByXPath(selector);
-      
+
       if (!element) {
         return true;
       }
-      
+
       await this.delay(pollInterval);
     }
-    
+
     return false;
   }
 
@@ -543,7 +569,7 @@ export class UiAutomatorBridge {
    * Helper to delay execution
    */
   private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }
 

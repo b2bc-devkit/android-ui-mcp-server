@@ -24,16 +24,16 @@
  * avdmanager/sdkmanager.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import {
-  isWindows,
-  hiddenSpawnSync,
+  CMDLINE_TOOLS_ENV,
+  downloadAndInstallCmdlineTools,
   findAndroidSdkRoot,
   findCmdlineTool,
-  downloadAndInstallCmdlineTools,
-  CMDLINE_TOOLS_ENV
+  hiddenSpawnSync,
+  isWindows,
 } from './ensureEmulator.mjs';
 
 const TEST_APK_PACKAGE = process.env.MCP_TEST_APK_PACKAGE || 'com.mcp.testagent.dummy';
@@ -68,7 +68,7 @@ function findKeytool() {
   const javaHome = process.env.JAVA_HOME;
   const candidates = [
     javaHome ? path.join(javaHome, 'bin', isWindows() ? 'keytool.exe' : 'keytool') : null,
-    isWindows() ? 'keytool.exe' : 'keytool'
+    isWindows() ? 'keytool.exe' : 'keytool',
   ].filter(Boolean);
   for (const candidate of candidates) {
     if (path.isAbsolute(candidate) && !existsSync(candidate)) continue;
@@ -80,10 +80,9 @@ function findKeytool() {
 function findJdkTool(name) {
   const javaHome = process.env.JAVA_HOME;
   const exeName = isWindows() ? `${name}.exe` : name;
-  const candidates = [
-    javaHome ? path.join(javaHome, 'bin', exeName) : null,
-    exeName
-  ].filter(Boolean);
+  const candidates = [javaHome ? path.join(javaHome, 'bin', exeName) : null, exeName].filter(
+    Boolean,
+  );
   for (const candidate of candidates) {
     if (path.isAbsolute(candidate) && !existsSync(candidate)) continue;
     return candidate;
@@ -96,21 +95,35 @@ function ensureDebugKeystore() {
 
   const keytool = findKeytool();
   if (!keytool) {
-    throw new Error('Could not find "keytool" (part of the JDK). Install a JDK and/or set JAVA_HOME, then retry.');
+    throw new Error(
+      'Could not find "keytool" (part of the JDK). Install a JDK and/or set JAVA_HOME, then retry.',
+    );
   }
 
   console.log('[INFO] Generating a throwaway debug keystore for signing the test APK...');
-  const result = hiddenSpawnSync(keytool, [
-    '-genkeypair',
-    '-keystore', KEYSTORE_PATH,
-    '-alias', 'mcp-test-agent',
-    '-storepass', 'android',
-    '-keypass', 'android',
-    '-keyalg', 'RSA',
-    '-keysize', '2048',
-    '-validity', '10000',
-    '-dname', 'CN=MCP Test Agent, OU=Test, O=Test, L=Test, S=Test, C=US'
-  ], { stdio: 'inherit' });
+  const result = hiddenSpawnSync(
+    keytool,
+    [
+      '-genkeypair',
+      '-keystore',
+      KEYSTORE_PATH,
+      '-alias',
+      'mcp-test-agent',
+      '-storepass',
+      'android',
+      '-keypass',
+      'android',
+      '-keyalg',
+      'RSA',
+      '-keysize',
+      '2048',
+      '-validity',
+      '10000',
+      '-dname',
+      'CN=MCP Test Agent, OU=Test, O=Test, L=Test, S=Test, C=US',
+    ],
+    { stdio: 'inherit' },
+  );
 
   if (result.status !== 0) {
     throw new Error(`keytool failed to generate the debug keystore (exit code ${result.status}).`);
@@ -124,8 +137,11 @@ function findBuildToolsDir(sdkRoot) {
   const versions = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
-    .filter((name) => existsSync(path.join(base, name, isWindows() ? 'aapt2.exe' : 'aapt2'))
-      && existsSync(path.join(base, name, isWindows() ? 'd8.bat' : 'd8')))
+    .filter(
+      (name) =>
+        existsSync(path.join(base, name, isWindows() ? 'aapt2.exe' : 'aapt2')) &&
+        existsSync(path.join(base, name, isWindows() ? 'd8.bat' : 'd8')),
+    )
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 
   return versions.length > 0 ? path.join(base, versions[0]) : null;
@@ -149,7 +165,7 @@ function installSdkPackage(sdkManagerPath, packageId) {
   const result = hiddenSpawnSync(sdkManagerPath, [packageId], {
     stdio: ['pipe', 'inherit', 'inherit'],
     env: CMDLINE_TOOLS_ENV,
-    input: `${'y\n'.repeat(20)}`
+    input: `${'y\n'.repeat(20)}`,
   });
   if (result.status !== 0) {
     throw new Error(`sdkmanager failed to install "${packageId}" (exit code ${result.status}).`);
@@ -183,8 +199,14 @@ async function ensureReactVendorFile(fileName, url) {
 
 /** Downloads (once) and caches the React 17 UMD production bundles used by assets/index.html. */
 async function ensureReactVendorFiles() {
-  await ensureReactVendorFile('react.production.min.js', `${REACT_CDN_BASE}/react@${REACT_VERSION}/umd/react.production.min.js`);
-  await ensureReactVendorFile('react-dom.production.min.js', `${REACT_CDN_BASE}/react-dom@${REACT_VERSION}/umd/react-dom.production.min.js`);
+  await ensureReactVendorFile(
+    'react.production.min.js',
+    `${REACT_CDN_BASE}/react@${REACT_VERSION}/umd/react.production.min.js`,
+  );
+  await ensureReactVendorFile(
+    'react-dom.production.min.js',
+    `${REACT_CDN_BASE}/react-dom@${REACT_VERSION}/umd/react-dom.production.min.js`,
+  );
 }
 
 function writeManifest(manifestPath) {
@@ -609,15 +631,19 @@ export async function ensureTestApk() {
   if (existsSync(OUTPUT_APK_PATH) && existsSync(BUILD_MARKER_PATH)) {
     const marker = readFileSync(BUILD_MARKER_PATH, 'utf8').trim();
     if (marker === `${TEST_APK_PACKAGE}:${APK_CONTENT_VERSION}`) {
-      return { apkPath: OUTPUT_APK_PATH, packageName: TEST_APK_PACKAGE, activity: TEST_APK_ACTIVITY };
+      return {
+        apkPath: OUTPUT_APK_PATH,
+        packageName: TEST_APK_PACKAGE,
+        activity: TEST_APK_ACTIVITY,
+      };
     }
   }
 
   const sdkRoot = findAndroidSdkRoot();
   if (!sdkRoot) {
     throw new Error(
-      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths); '
-      + 'cannot build the test APK. Install Android Studio (or the command-line tools) or set ANDROID_SDK_ROOT.'
+      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths); ' +
+        'cannot build the test APK. Install Android Studio (or the command-line tools) or set ANDROID_SDK_ROOT.',
     );
   }
 
@@ -637,16 +663,22 @@ export async function ensureTestApk() {
   }
 
   if (!buildToolsDir) {
-    throw new Error(`No Android build-tools with aapt2+d8 found (and auto-install failed) under "${path.join(sdkRoot, 'build-tools')}".`);
+    throw new Error(
+      `No Android build-tools with aapt2+d8 found (and auto-install failed) under "${path.join(sdkRoot, 'build-tools')}".`,
+    );
   }
   if (!androidJar) {
-    throw new Error(`No Android platform android.jar found (and auto-install failed) under "${path.join(sdkRoot, 'platforms')}".`);
+    throw new Error(
+      `No Android platform android.jar found (and auto-install failed) under "${path.join(sdkRoot, 'platforms')}".`,
+    );
   }
 
   const javac = findJdkTool('javac');
   const jarTool = findJdkTool('jar');
   if (!javac || !jarTool) {
-    throw new Error('Could not find "javac"/"jar" (part of the JDK). Install a JDK and/or set JAVA_HOME, then retry.');
+    throw new Error(
+      'Could not find "javac"/"jar" (part of the JDK). Install a JDK and/or set JAVA_HOME, then retry.',
+    );
   }
 
   const exe = (name) => path.join(buildToolsDir, isWindows() ? `${name}.exe` : name);
@@ -671,72 +703,116 @@ export async function ensureTestApk() {
   writeManifest(manifestPath);
   writeJavaSource(srcDir);
   writeHtmlAsset(assetsDir, 'react.production.min.js', 'react-dom.production.min.js');
-  writeFileSync(path.join(assetsDir, 'react.production.min.js'), readFileSync(path.join(VENDOR_DIR, 'react.production.min.js')));
-  writeFileSync(path.join(assetsDir, 'react-dom.production.min.js'), readFileSync(path.join(VENDOR_DIR, 'react-dom.production.min.js')));
+  writeFileSync(
+    path.join(assetsDir, 'react.production.min.js'),
+    readFileSync(path.join(VENDOR_DIR, 'react.production.min.js')),
+  );
+  writeFileSync(
+    path.join(assetsDir, 'react-dom.production.min.js'),
+    readFileSync(path.join(VENDOR_DIR, 'react-dom.production.min.js')),
+  );
 
-  console.log(`[INFO] Building test APK (with WebView + React) for package "${TEST_APK_PACKAGE}"...`);
+  console.log(
+    `[INFO] Building test APK (with WebView + React) for package "${TEST_APK_PACKAGE}"...`,
+  );
 
   const javaFile = path.join(srcDir, ...TEST_APK_PACKAGE.split('.'), `${TEST_APK_ACTIVITY}.java`);
-  const compileResult = hiddenSpawnSync(javac, [
-    '-source', '8',
-    '-target', '8',
-    '-bootclasspath', androidJar,
-    '-classpath', androidJar,
-    '-d', classesDir,
-    javaFile
-  ], { stdio: 'inherit' });
+  const compileResult = hiddenSpawnSync(
+    javac,
+    [
+      '-source',
+      '8',
+      '-target',
+      '8',
+      '-bootclasspath',
+      androidJar,
+      '-classpath',
+      androidJar,
+      '-d',
+      classesDir,
+      javaFile,
+    ],
+    { stdio: 'inherit' },
+  );
   if (compileResult.status !== 0) {
-    throw new Error(`javac failed (exit code ${compileResult.status}) while compiling the test APK's Activity.`);
+    throw new Error(
+      `javac failed (exit code ${compileResult.status}) while compiling the test APK's Activity.`,
+    );
   }
 
-  const classFile = path.join(classesDir, ...TEST_APK_PACKAGE.split('.'), `${TEST_APK_ACTIVITY}.class`);
-  const dexResult = hiddenSpawnSync(bat('d8'), [
-    '--output', dexDir,
-    '--lib', androidJar,
-    '--min-api', '24',
-    classFile
-  ], { stdio: 'inherit' });
+  const classFile = path.join(
+    classesDir,
+    ...TEST_APK_PACKAGE.split('.'),
+    `${TEST_APK_ACTIVITY}.class`,
+  );
+  const dexResult = hiddenSpawnSync(
+    bat('d8'),
+    ['--output', dexDir, '--lib', androidJar, '--min-api', '24', classFile],
+    { stdio: 'inherit' },
+  );
   if (dexResult.status !== 0) {
-    throw new Error(`d8 failed (exit code ${dexResult.status}) while dexing the test APK's Activity.`);
+    throw new Error(
+      `d8 failed (exit code ${dexResult.status}) while dexing the test APK's Activity.`,
+    );
   }
 
   const unsignedApk = path.join(buildDir, 'unsigned.apk');
   const alignedApk = path.join(buildDir, 'aligned.apk');
 
-  const linkResult = hiddenSpawnSync(exe('aapt2'), [
-    'link',
-    '-I', androidJar,
-    '--manifest', manifestPath,
-    '-A', assetsDir,
-    '-o', unsignedApk
-  ], { stdio: 'inherit' });
+  const linkResult = hiddenSpawnSync(
+    exe('aapt2'),
+    ['link', '-I', androidJar, '--manifest', manifestPath, '-A', assetsDir, '-o', unsignedApk],
+    { stdio: 'inherit' },
+  );
   if (linkResult.status !== 0) {
-    throw new Error(`aapt2 link failed (exit code ${linkResult.status}) while building the test APK.`);
+    throw new Error(
+      `aapt2 link failed (exit code ${linkResult.status}) while building the test APK.`,
+    );
   }
 
   // aapt2 only handles resources/assets/manifest - classes.dex has to be
   // inserted into the (zip-format) APK separately, via the JDK's own `jar`
   // tool (already required above for keytool/javac).
-  const dexInsertResult = hiddenSpawnSync(jarTool, ['uf', path.resolve(unsignedApk), '-C', dexDir, 'classes.dex'], { stdio: 'inherit' });
+  const dexInsertResult = hiddenSpawnSync(
+    jarTool,
+    ['uf', path.resolve(unsignedApk), '-C', dexDir, 'classes.dex'],
+    { stdio: 'inherit' },
+  );
   if (dexInsertResult.status !== 0) {
-    throw new Error(`"jar" failed (exit code ${dexInsertResult.status}) while inserting classes.dex into the test APK.`);
+    throw new Error(
+      `"jar" failed (exit code ${dexInsertResult.status}) while inserting classes.dex into the test APK.`,
+    );
   }
 
-  const alignResult = hiddenSpawnSync(exe('zipalign'), ['-f', '-p', '4', unsignedApk, alignedApk], { stdio: 'inherit' });
+  const alignResult = hiddenSpawnSync(exe('zipalign'), ['-f', '-p', '4', unsignedApk, alignedApk], {
+    stdio: 'inherit',
+  });
   if (alignResult.status !== 0) {
-    throw new Error(`zipalign failed (exit code ${alignResult.status}) while building the test APK.`);
+    throw new Error(
+      `zipalign failed (exit code ${alignResult.status}) while building the test APK.`,
+    );
   }
 
-  const signResult = hiddenSpawnSync(bat('apksigner'), [
-    'sign',
-    '--ks', KEYSTORE_PATH,
-    '--ks-pass', 'pass:android',
-    '--key-pass', 'pass:android',
-    '--out', OUTPUT_APK_PATH,
-    alignedApk
-  ], { stdio: 'inherit' });
+  const signResult = hiddenSpawnSync(
+    bat('apksigner'),
+    [
+      'sign',
+      '--ks',
+      KEYSTORE_PATH,
+      '--ks-pass',
+      'pass:android',
+      '--key-pass',
+      'pass:android',
+      '--out',
+      OUTPUT_APK_PATH,
+      alignedApk,
+    ],
+    { stdio: 'inherit' },
+  );
   if (signResult.status !== 0) {
-    throw new Error(`apksigner failed (exit code ${signResult.status}) while signing the test APK.`);
+    throw new Error(
+      `apksigner failed (exit code ${signResult.status}) while signing the test APK.`,
+    );
   }
 
   writeFileSync(BUILD_MARKER_PATH, `${TEST_APK_PACKAGE}:${APK_CONTENT_VERSION}`, 'utf8');

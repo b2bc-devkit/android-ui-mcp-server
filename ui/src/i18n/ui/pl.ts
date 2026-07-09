@@ -119,7 +119,8 @@ export const pl = {
   wizardLockedBySessions: 'Kreator zablokowany — rozłącz aktywne sesje',
   aboutApp: 'O aplikacji',
   setupTitle: 'Setup Android MCP Server',
-  setupDescription: 'Wykryj zainstalowane IDE i agenty AI, a następnie dodaj ten serwer MCP do wybranych.',
+  setupDescription:
+    'Wykryj zainstalowane IDE i agenty AI, a następnie dodaj ten serwer MCP do wybranych.',
   setupIdes: 'IDE',
   setupAiAgents: 'Agenci AI',
   setupNotDetected: 'nie wykryto',
@@ -159,16 +160,20 @@ export const pl = {
   logManualPairingIncomplete: 'Niekompletne dane ręcznego parowania.',
   logInitializingSetup: 'Inicjalizacja setupu WiFi...',
   logWaitingForStatus: 'Oczekiwanie na status...',
-  logStartupUiUnavailable: 'UI startowe nie jest dostępne. Przeglądarka może pokazać komunikat fallback z podpowiedzią ręcznego builda.',
+  logStartupUiUnavailable:
+    'UI startowe nie jest dostępne. Przeglądarka może pokazać komunikat fallback z podpowiedzią ręcznego builda.',
   logManualPairingChosen: 'Wybrano ręczne parowanie. Czekam na IP/PORT/KOD.',
   logPairingEndpointDetected: 'Wykryto endpoint parowania: {endpoint}. Uruchamiam adb pair...',
   logQrPairingSuccess: 'Parowanie QR zakończone: {result}',
   logManualPairingSuccess: 'Parowanie ręczne zakończone: {result}',
-  logDiscoverConnectEndpoint: 'Szukam endpointu _adb-tls-connect dla hosta {host} (retry do 15s)...',
+  logDiscoverConnectEndpoint:
+    'Szukam endpointu _adb-tls-connect dla hosta {host} (retry do 15s)...',
   logSuggestedConnectEndpoint: 'Sugerowany endpoint connect: {endpoint}',
-  logConnectEndpointNotFound: 'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.',
+  logConnectEndpointNotFound:
+    'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.',
   logStep4Prompt: 'Krok 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.',
-  logAutoConnectEndpointDetected: 'Automatycznie wykryto endpoint connect. Finalizuję połączenie...',
+  logAutoConnectEndpointDetected:
+    'Automatycznie wykryto endpoint connect. Finalizuję połączenie...',
   logWizardCompleted: 'Setup kreatora zakończony. Kontynuuję uruchamianie serwera MCP.',
   logManualPairingTimeout: 'Nie podano danych ręcznego parowania w czasie oczekiwania.',
   logConnectTimeout: 'Nie podano końcowego Connect IP/PORT w czasie setupu.',
@@ -183,17 +188,24 @@ export const pl = {
   logUsbRetrySwitchTransport: 'USB retry #{attempt}: przełączam transport adb usb.',
   logUsbRetryWaitingDevice: 'USB retry #{attempt}: czekam na urządzenie (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'Próba USB #{attempt}: Wykonuję komendy ADB dla połączenia USB...',
-  logUsbAttemptStartServerFailed: 'Próba USB #{attempt}: ADB start-server failed: {error}. Popraw problem i kliknij Connect ponownie.',
-  logUsbAttemptUsbFailed: 'Próba USB #{attempt}: ADB usb failed: {error}. Kliknij Connect ponownie.',
-  logUsbAttemptWaitForDeviceFailed: 'Próba USB #{attempt}: USB wait-for-device failed: {error}. Kliknij Connect ponownie.',
-  logUsbAttemptNoDevice: 'Próba USB #{attempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.',
+  logUsbAttemptStartServerFailed:
+    'Próba USB #{attempt}: ADB start-server failed: {error}. Popraw problem i kliknij Connect ponownie.',
+  logUsbAttemptUsbFailed:
+    'Próba USB #{attempt}: ADB usb failed: {error}. Kliknij Connect ponownie.',
+  logUsbAttemptWaitForDeviceFailed:
+    'Próba USB #{attempt}: USB wait-for-device failed: {error}. Kliknij Connect ponownie.',
+  logUsbAttemptNoDevice:
+    'Próba USB #{attempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.',
   logUsbReady: 'Połączenie USB gotowe: {device}.',
-  logMdnsSubnetHint: 'Najczęstsza przyczyna: telefon i komputer są w innej podsieci WiFi (lub włączona jest izolacja klientów/AP isolation). Lokalne zakresy hosta: {ranges}. Upewnij się, że telefon jest w tym samym segmencie LAN.',
+  logMdnsSubnetHint:
+    'Najczęstsza przyczyna: telefon i komputer są w innej podsieci WiFi (lub włączona jest izolacja klientów/AP isolation). Lokalne zakresy hosta: {ranges}. Upewnij się, że telefon jest w tym samym segmencie LAN.',
   logWifiChosen: 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).',
   logScanningMdnsQr: 'Skanuję mDNS dla usługi QR: {serviceName}.',
   logSwitchedToManual: 'Przełączono z QR na ręczne parowanie. Czekam na IP/PORT/KOD.',
-  logSwitchedToManualDuringMdns: 'Przełączono z QR na ręczne parowanie podczas skanowania mDNS. Czekam na IP/PORT/KOD.',
-  logQrNotDetectedAlreadyConnected: 'Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi ({serial}). Pomijam adb pair.',
+  logSwitchedToManualDuringMdns:
+    'Przełączono z QR na ręczne parowanie podczas skanowania mDNS. Czekam na IP/PORT/KOD.',
+  logQrNotDetectedAlreadyConnected:
+    'Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi ({serial}). Pomijam adb pair.',
   logQrNotDetectedReset: 'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.',
   logQrEndpointDetected: 'Wykryto endpoint: {address}. Parowanie QR...',
   logQrPairingFailed: 'Parowanie QR nie powiodło się: {error}.',
@@ -232,9 +244,11 @@ export const pl = {
   expand: 'Rozwiń',
   collapse: 'Zwiń',
   livePreviewTitle: 'Podgląd na żywo',
-  livePreviewDescription: 'Podgląd ekranu na żywo przez ADB (protokół scrcpy). Wybierz podłączone urządzenie, aby zacząć strumieniowanie; kliknij/przeciągnij na podglądzie, aby nim sterować.',
+  livePreviewDescription:
+    'Podgląd ekranu na żywo przez ADB (protokół scrcpy). Wybierz podłączone urządzenie, aby zacząć strumieniowanie; kliknij/przeciągnij na podglądzie, aby nim sterować.',
   livePreviewSelectDevice: 'Urządzenie',
-  livePreviewNoDevices: 'Brak podłączonych urządzeń. Podłącz urządzenie lub uruchom emulator, aby zobaczyć tutaj podgląd.',
+  livePreviewNoDevices:
+    'Brak podłączonych urządzeń. Podłącz urządzenie lub uruchom emulator, aby zobaczyć tutaj podgląd.',
   livePreviewStart: 'Uruchom podgląd',
   livePreviewStop: 'Zatrzymaj podgląd',
   livePreviewConnecting: 'Łączenie…',
@@ -242,9 +256,11 @@ export const pl = {
   livePreviewDisconnected: 'Zatrzymano',
   livePreviewError: 'Błąd podglądu na żywo',
   livePreviewControlHint: 'Kliknij lub przeciągnij na podglądzie, aby wysłać dotyk do urządzenia.',
-  livePreviewUnsupportedBrowser: 'Ta przeglądarka nie wspiera WebCodecs, wymaganego do dekodowania strumienia wideo.',
+  livePreviewUnsupportedBrowser:
+    'Ta przeglądarka nie wspiera WebCodecs, wymaganego do dekodowania strumienia wideo.',
   emulatorsTitle: 'Emulatory',
-  emulatorsDescription: 'Wirtualne urządzenia Android (AVD) dostępne na tym komputerze. Uruchamiaj, zatrzymuj, zmieniaj nazwę lub usuwaj je.',
+  emulatorsDescription:
+    'Wirtualne urządzenia Android (AVD) dostępne na tym komputerze. Uruchamiaj, zatrzymuj, zmieniaj nazwę lub usuwaj je.',
   emulatorsRefresh: 'Odśwież',
   emulatorsLoading: 'Wczytywanie emulatorów…',
   emulatorsNone: 'Nie znaleziono emulatorów.',
@@ -259,10 +275,11 @@ export const pl = {
   emulatorsRenameTitle: 'Zmiana nazwy emulatora',
   emulatorsRenameNewNameLabel: 'Nowa nazwa',
   emulatorsDeleteConfirmTitle: 'Usunąć emulator?',
-  emulatorsDeleteConfirmContent: 'To trwale usunie AVD "{name}" oraz jego dane. Tej operacji nie można odwrócić.',
+  emulatorsDeleteConfirmContent:
+    'To trwale usunie AVD "{name}" oraz jego dane. Tej operacji nie można odwrócić.',
   emulatorsActionStarted: 'Emulator się uruchamia…',
   emulatorsActionStopped: 'Emulator zatrzymany.',
   emulatorsActionRenamed: 'Zmieniono nazwę emulatora.',
   emulatorsActionDeleted: 'Emulator usunięty.',
-  emulatorsActionError: 'Operacja na emulatorze nie powiodła się'
+  emulatorsActionError: 'Operacja na emulatorze nie powiodła się',
 };

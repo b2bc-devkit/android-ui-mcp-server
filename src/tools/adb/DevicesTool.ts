@@ -6,9 +6,7 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
-export interface DevicesArgs {
-  // No arguments — this tool lists all connected devices.
-}
+export type DevicesArgs = Record<string, never>;
 
 /**
  * Implements the `adb_devices` MCP tool.
@@ -16,11 +14,12 @@ export interface DevicesArgs {
  */
 export class DevicesTool implements McpTool {
   readonly name = 'adb_devices';
-  readonly description = 'List all connected Android devices with their status (device, offline, unauthorized, etc.)';
+  readonly description =
+    'List all connected Android devices with their status (device, offline, unauthorized, etc.)';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {},
-    required: []
+    required: [],
   };
 
   /**
@@ -48,7 +47,9 @@ export class DevicesTool implements McpTool {
         devices.map(async (d) => {
           let androidVersion: string | undefined;
           if (d.state === 'device') {
-            const versionResult = await getAdbClient(d.serial).shell('getprop ro.build.version.release');
+            const versionResult = await getAdbClient(d.serial).shell(
+              'getprop ro.build.version.release',
+            );
             if (versionResult.success && versionResult.output) {
               androidVersion = versionResult.output.trim();
             }
@@ -59,21 +60,21 @@ export class DevicesTool implements McpTool {
             product: d.product,
             model: d.model,
             device: d.device,
-            ...(androidVersion !== undefined ? { androidVersion } : {})
+            ...(androidVersion !== undefined ? { androidVersion } : {}),
           };
-        })
+        }),
       );
 
       return {
         success: true,
         deviceCount: devices.length,
-        devices: enriched
+        devices: enriched,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to list devices'
+        error: err.message || 'Failed to list devices',
       };
     }
   }

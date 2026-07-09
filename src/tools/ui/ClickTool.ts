@@ -3,10 +3,10 @@
  * Click on an element by XPath selector
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { isValidXPath } from '../../ui/selectorEngine.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface ClickArgs {
   /** XPath selector to identify the element to click (e.g. `//node[@text='OK']`). */
@@ -25,7 +25,8 @@ export interface ClickArgs {
  */
 export class ClickTool implements McpTool {
   readonly name = 'ui_click';
-  readonly description = `Click on a UI element on the Android device. Use XPath selector to identify the element.
+  readonly description =
+    `Click on a UI element on the Android device. Use XPath selector to identify the element.
 
 Common XPath patterns:
 - By text: //node[@text='Button Text']
@@ -39,22 +40,22 @@ Common XPath patterns:
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector to find the element to click'
+        description: 'XPath selector to find the element to click',
       },
       x: {
         type: 'number',
-        description: 'X coordinate for direct tap (optional, use instead of selector)'
+        description: 'X coordinate for direct tap (optional, use instead of selector)',
       },
       y: {
         type: 'number',
-        description: 'Y coordinate for direct tap (optional, use instead of selector)'
+        description: 'Y coordinate for direct tap (optional, use instead of selector)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -86,7 +87,7 @@ Common XPath patterns:
             return {
               success: false,
               error: `Coordinates (${args.x}, ${args.y}) are out of screen bounds. Screen size: ${screenSize.width}x${screenSize.height}`,
-              errorCode: 'OUT_OF_BOUNDS'
+              errorCode: 'OUT_OF_BOUNDS',
             };
           }
         }
@@ -96,7 +97,7 @@ Common XPath patterns:
         if (!result.success) {
           return {
             success: false,
-            error: result.error
+            error: result.error,
           };
         }
 
@@ -104,7 +105,7 @@ Common XPath patterns:
           success: true,
           message: `Tapped at coordinates (${args.x}, ${args.y})`,
           x: args.x,
-          y: args.y
+          y: args.y,
         };
       }
 
@@ -112,7 +113,7 @@ Common XPath patterns:
       if (!args.selector) {
         return {
           success: false,
-          error: 'Either selector or x/y coordinates must be provided'
+          error: 'Either selector or x/y coordinates must be provided',
         };
       }
 
@@ -120,7 +121,7 @@ Common XPath patterns:
         return {
           success: false,
           error: `Invalid XPath selector: ${args.selector}`,
-          hint: 'Use XPath syntax like: //node[@text="Button"]'
+          hint: 'Use XPath syntax like: //node[@text="Button"]',
         };
       }
 
@@ -130,7 +131,7 @@ Common XPath patterns:
         return {
           success: false,
           error: result.error,
-          selector: args.selector
+          selector: args.selector,
         };
       }
 
@@ -139,18 +140,20 @@ Common XPath patterns:
         message: `Clicked on element at (${result.x}, ${result.y})`,
         x: result.x,
         y: result.y,
-        element: result.element ? {
-          text: result.element.text,
-          resourceId: result.element.resourceId,
-          className: result.element.className,
-          contentDesc: result.element.contentDesc
-        } : undefined
+        element: result.element
+          ? {
+              text: result.element.text,
+              resourceId: result.element.resourceId,
+              className: result.element.className,
+              contentDesc: result.element.contentDesc,
+            }
+          : undefined,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Click failed'
+        error: err.message || 'Click failed',
       };
     }
   }

@@ -21,7 +21,8 @@ export const de = {
   emulator: 'Emulator',
   choosePairing: 'Schritt 2 (WiFi): Pairing-Methode wählen',
   usbConnectStep: 'Schritt 2 (USB): Verbindung über ADB',
-  usbConnectHint: 'Schlie\u00dfen Sie das Telefon mit dem USB-Kabel an, akzeptieren Sie das USB-Debugging und klicken Sie auf Verbinden.',
+  usbConnectHint:
+    'Schlie\u00dfen Sie das Telefon mit dem USB-Kabel an, akzeptieren Sie das USB-Debugging und klicken Sie auf Verbinden.',
   usbConnectButton: 'Verbindung über USB',
   usbRetryBadge: 'Wiederholen Sie #{attempt}',
   qr: 'QR-Code',
@@ -40,7 +41,8 @@ export const de = {
   connectPortPlaceholder: 'z. B. 41103',
   submitConnect: 'Connect-Werte verwenden',
   connectLookupPending: 'Suche nach Connect-IP und PORT...',
-  connectLookupFailedManual: 'IP und PORT konnten nicht automatisch gefunden werden. Bitte manuell eingeben.',
+  connectLookupFailedManual:
+    'IP und PORT konnten nicht automatisch gefunden werden. Bitte manuell eingeben.',
   activeSessions: 'Verbundene Geräte',
   stopServerRequested: 'ADB Anforderung zum Stoppen des Servers gesendet.',
   restartServerRequested: 'ADB Anforderung zum Neustart des Servers gesendet.',
@@ -66,13 +68,15 @@ export const de = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'ADB-Pfad',
   quickReconnectTitle: 'Schnelle WiFi-Verbindung (IP:PORT)',
-  quickReconnectHint: 'Verwenden Sie diese Option, wenn das Telefon den Port ADB WiFi geändert hat (ohne den Assistenten erneut durchlaufen zu müssen).',
+  quickReconnectHint:
+    'Verwenden Sie diese Option, wenn das Telefon den Port ADB WiFi geändert hat (ohne den Assistenten erneut durchlaufen zu müssen).',
   quickReconnectButton: 'Jetzt verbinden',
   quickReconnectRequested: 'Schnelle Verbindungsanfrage WiFi gesendet.',
   wizardLockedBySessions: 'Der Assistent ist durch aktive Sitzungen gesperrt.',
   aboutApp: 'Über diese App',
   setupTitle: 'Setup Android MCP Server',
-  setupDescription: 'Erkenne installierte IDEs und KI-Agenten und füge diesen MCP-Server den ausgewählten hinzu.',
+  setupDescription:
+    'Erkenne installierte IDEs und KI-Agenten und füge diesen MCP-Server den ausgewählten hinzu.',
   setupIdes: 'IDEs',
   setupAiAgents: 'KI-Agenten',
   setupNotDetected: 'nicht erkannt',
@@ -112,20 +116,28 @@ export const de = {
   logManualPairingIncomplete: 'Unvollständige manuelle Pairing-Daten.',
   logInitializingSetup: 'WiFi-Setup wird initialisiert...',
   logWaitingForStatus: 'Warte auf Status...',
-  logStartupUiUnavailable: 'Die Startoberfläche ist nicht verfügbar. Der Browser zeigt möglicherweise eine Fallback-Meldung mit einem manuellen Build-Hinweis an.',
+  logStartupUiUnavailable:
+    'Die Startoberfläche ist nicht verfügbar. Der Browser zeigt möglicherweise eine Fallback-Meldung mit einem manuellen Build-Hinweis an.',
   logManualPairingChosen: 'Manuelles Pairing ausgewählt. Warten auf IP/PORT/CODE.',
   logPairingEndpointDetected: 'Kopplungsendpunkt erkannt: {endpoint}. ADB-Paar wird gestartet...',
   logQrPairingSuccess: 'QR Kopplung erfolgreich: {result}',
   logManualPairingSuccess: 'Manuelles Pairing erfolgreich: {result}',
-  logDiscoverConnectEndpoint: 'Suche nach _adb-tls-connect-Endpunkt für Host {host} (bis zu 15 Sekunden lang wiederholen) ...',
+  logDiscoverConnectEndpoint:
+    'Suche nach _adb-tls-connect-Endpunkt für Host {host} (bis zu 15 Sekunden lang wiederholen) ...',
   logSuggestedConnectEndpoint: 'Empfohlener Verbindungsendpunkt: {endpoint}',
-  logConnectEndpointNotFound: 'Verbindungsendpunkt konnte nicht automatisch erkannt werden. Geben Sie IP/PORT manuell in Schritt 4 ein.',
-  logStep4Prompt: 'Schritt 4: Endgültige Verbindung IP/PORT bereitstellen und mit der Schaltfläche bestätigen.',
-  logAutoConnectEndpointDetected: 'Connect-Endpunkt automatisch erkannt. Verbindung wird hergestellt...',
+  logConnectEndpointNotFound:
+    'Verbindungsendpunkt konnte nicht automatisch erkannt werden. Geben Sie IP/PORT manuell in Schritt 4 ein.',
+  logStep4Prompt:
+    'Schritt 4: Endgültige Verbindung IP/PORT bereitstellen und mit der Schaltfläche bestätigen.',
+  logAutoConnectEndpointDetected:
+    'Connect-Endpunkt automatisch erkannt. Verbindung wird hergestellt...',
   logWizardCompleted: 'Assistent abgeschlossen.',
-  logManualPairingTimeout: 'Vor der Zeitüberschreitung wurden keine manuellen Kopplungsdaten bereitgestellt.',
-  logConnectTimeout: 'Die endgültige Verbindung IP/PORT wurde während des Setup-Timeouts nicht bereitgestellt.',
-  logUsbConnectPrompt: 'Schritt 2 (USB): Schließen Sie Ihr Telefon per Kabel an und klicken Sie auf „Verbinden“.',
+  logManualPairingTimeout:
+    'Vor der Zeitüberschreitung wurden keine manuellen Kopplungsdaten bereitgestellt.',
+  logConnectTimeout:
+    'Die endgültige Verbindung IP/PORT wurde während des Setup-Timeouts nicht bereitgestellt.',
+  logUsbConnectPrompt:
+    'Schritt 2 (USB): Schließen Sie Ihr Telefon per Kabel an und klicken Sie auf „Verbinden“.',
   logUsbConnectTimeout: 'USB Verbindungsschritt wurde vor Zeitüberschreitung nicht bestätigt.',
   logUsbRunningCommands: 'Ausführen von ADB-Befehlen für USB-Verbindung ...',
   logUsbConnectRequested: 'USB Verbindung vom Assistenten angefordert.',
@@ -134,19 +146,27 @@ export const de = {
   logUsbWaitingDevice: 'USB: Warten auf Gerät (adb wait-for-device) ...',
   logUsbRetryStartServer: 'USB erneut versuchen #{attempt}: ADB-Startserver wird gestartet.',
   logUsbRetrySwitchTransport: 'USB erneut versuchen #{attempt}: ADB-Transport auf USB umstellen.',
-  logUsbRetryWaitingDevice: 'USB erneut versuchen #{attempt}: Warten auf Gerät (adb wait-for-device) ...',
+  logUsbRetryWaitingDevice:
+    'USB erneut versuchen #{attempt}: Warten auf Gerät (adb wait-for-device) ...',
   logUsbAttemptRunCommands: 'USB-Versuch #{attempt}: ADB-Befehle für USB-Verbindung ausführen …',
-  logUsbAttemptStartServerFailed: 'USB Versuch #{attempt}: ADB Startserver fehlgeschlagen: {error}. Beheben Sie das Problem und klicken Sie erneut auf „Verbinden“.',
-  logUsbAttemptUsbFailed: 'USB Versuch #{attempt}: ADB USB fehlgeschlagen: {error}. Klicken Sie erneut auf „Verbinden“.',
-  logUsbAttemptWaitForDeviceFailed: 'USB Versuch #{attempt}: USB Warten auf Gerät fehlgeschlagen: {error}. Klicken Sie erneut auf „Verbinden“.',
-  logUsbAttemptNoDevice: 'USB-Versuch #{attempt}: ADB hat nach dem Warten auf Gerät kein aktives USB-Gerät erkannt. Klicken Sie erneut auf „Verbinden“.',
+  logUsbAttemptStartServerFailed:
+    'USB Versuch #{attempt}: ADB Startserver fehlgeschlagen: {error}. Beheben Sie das Problem und klicken Sie erneut auf „Verbinden“.',
+  logUsbAttemptUsbFailed:
+    'USB Versuch #{attempt}: ADB USB fehlgeschlagen: {error}. Klicken Sie erneut auf „Verbinden“.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB Versuch #{attempt}: USB Warten auf Gerät fehlgeschlagen: {error}. Klicken Sie erneut auf „Verbinden“.',
+  logUsbAttemptNoDevice:
+    'USB-Versuch #{attempt}: ADB hat nach dem Warten auf Gerät kein aktives USB-Gerät erkannt. Klicken Sie erneut auf „Verbinden“.',
   logUsbReady: 'USB Verbindung bereit: {device}.',
-  logMdnsSubnetHint: 'Wahrscheinlichste Ursache: Das Telefon und der Computer befinden sich in unterschiedlichen WiFi-Subnetzen (oder die Client-/AP-Isolation ist aktiviert). Lokale Hostbereiche: {ranges}. Stellen Sie sicher, dass sich das Telefon im selben LAN-Segment befindet.',
+  logMdnsSubnetHint:
+    'Wahrscheinlichste Ursache: Das Telefon und der Computer befinden sich in unterschiedlichen WiFi-Subnetzen (oder die Client-/AP-Isolation ist aktiviert). Lokale Hostbereiche: {ranges}. Stellen Sie sicher, dass sich das Telefon im selben LAN-Segment befindet.',
   logWifiChosen: 'WiFi ausgewählt. Warte auf Pairing-Methode (QR / manuell).',
   logScanningMdnsQr: 'mDNS für QR-Dienst wird gescannt: {serviceName}.',
   logSwitchedToManual: 'Von QR auf manuelles Pairing umgeschaltet. Warte auf IP/PORT/CODE.',
-  logSwitchedToManualDuringMdns: 'Während mDNS-Scan von QR auf manuelles Pairing umgeschaltet. Warte auf IP/PORT/CODE.',
-  logQrNotDetectedAlreadyConnected: 'QR-Endpunkt nicht erkannt, aber Gerät bereits über WiFi verbunden ({serial}). Überspringe adb pair.',
+  logSwitchedToManualDuringMdns:
+    'Während mDNS-Scan von QR auf manuelles Pairing umgeschaltet. Warte auf IP/PORT/CODE.',
+  logQrNotDetectedAlreadyConnected:
+    'QR-Endpunkt nicht erkannt, aber Gerät bereits über WiFi verbunden ({serial}). Überspringe adb pair.',
   logQrNotDetectedReset: 'QR-Endpunkt nicht erkannt. Assistent zurücksetzen und erneut versuchen.',
   logQrEndpointDetected: 'Endpunkt erkannt: {address}. QR-Pairing...',
   logQrPairingFailed: 'QR-Pairing fehlgeschlagen: {error}.',
@@ -172,7 +192,8 @@ export const de = {
   stopMcpServer: 'MCP-Server stoppen',
   shutdownRequested: 'Server-Herunterfahren angefordert. Die Anwendung wird geschlossen.',
   serverStopped: 'Server gestoppt',
-  serverStoppedMessage: 'Der MCP-Server wurde heruntergefahren. Sie können dieses Fenster schließen.',
+  serverStoppedMessage:
+    'Der MCP-Server wurde heruntergefahren. Sie können dieses Fenster schließen.',
   autoCloseWindow: 'Dieses Fenster automatisch schließen',
   downloadAdb: 'ADB herunterladen',
   adbDownloaded: 'ADB erfolgreich heruntergeladen und installiert.',
@@ -232,19 +253,24 @@ export const de = {
   unitMilliseconds: 'ms',
   countPrefix: 'x',
   livePreviewTitle: 'Live-Vorschau',
-  livePreviewDescription: 'Live-Bildschirmspiegelung über ADB (scrcpy-Protokoll). Wähle ein verbundenes Gerät, um das Streaming zu starten; klicke/ziehe auf der Vorschau, um es zu steuern.',
+  livePreviewDescription:
+    'Live-Bildschirmspiegelung über ADB (scrcpy-Protokoll). Wähle ein verbundenes Gerät, um das Streaming zu starten; klicke/ziehe auf der Vorschau, um es zu steuern.',
   livePreviewSelectDevice: 'Gerät',
-  livePreviewNoDevices: 'Keine verbundenen Geräte. Verbinde ein Gerät oder starte einen Emulator, um es hier anzuzeigen.',
+  livePreviewNoDevices:
+    'Keine verbundenen Geräte. Verbinde ein Gerät oder starte einen Emulator, um es hier anzuzeigen.',
   livePreviewStart: 'Vorschau starten',
   livePreviewStop: 'Vorschau beenden',
   livePreviewConnecting: 'Verbinde…',
   livePreviewConnected: 'Streaming',
   livePreviewDisconnected: 'Gestoppt',
   livePreviewError: 'Fehler bei der Live-Vorschau',
-  livePreviewControlHint: 'Klicke oder ziehe auf der Vorschau, um Touch-Eingaben an das Gerät zu senden.',
-  livePreviewUnsupportedBrowser: 'Dieser Browser unterstützt WebCodecs nicht, das zum Dekodieren des Live-Videostreams benötigt wird.',
+  livePreviewControlHint:
+    'Klicke oder ziehe auf der Vorschau, um Touch-Eingaben an das Gerät zu senden.',
+  livePreviewUnsupportedBrowser:
+    'Dieser Browser unterstützt WebCodecs nicht, das zum Dekodieren des Live-Videostreams benötigt wird.',
   emulatorsTitle: 'Emulatoren',
-  emulatorsDescription: 'Auf diesem Computer verfügbare Android Virtual Devices (AVDs). Starten, stoppen, umbenennen oder löschen.',
+  emulatorsDescription:
+    'Auf diesem Computer verfügbare Android Virtual Devices (AVDs). Starten, stoppen, umbenennen oder löschen.',
   emulatorsRefresh: 'Aktualisieren',
   emulatorsLoading: 'Emulatoren werden geladen…',
   emulatorsNone: 'Keine Emulatoren gefunden.',
@@ -259,10 +285,11 @@ export const de = {
   emulatorsRenameTitle: 'Emulator umbenennen',
   emulatorsRenameNewNameLabel: 'Neuer Name',
   emulatorsDeleteConfirmTitle: 'Emulator löschen?',
-  emulatorsDeleteConfirmContent: 'Dies löscht das AVD "{name}" und seine Daten dauerhaft. Dies kann nicht widerrufen werden.',
+  emulatorsDeleteConfirmContent:
+    'Dies löscht das AVD "{name}" und seine Daten dauerhaft. Dies kann nicht widerrufen werden.',
   emulatorsActionStarted: 'Emulator wird gestartet…',
   emulatorsActionStopped: 'Emulator gestoppt.',
   emulatorsActionRenamed: 'Emulator umbenannt.',
   emulatorsActionDeleted: 'Emulator gelöscht.',
-  emulatorsActionError: 'Emulator-Aktion fehlgeschlagen'
+  emulatorsActionError: 'Emulator-Aktion fehlgeschlagen',
 };

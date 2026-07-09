@@ -77,10 +77,7 @@ function joinPath(platform: SetupPlatform, ...segments: string[]): string {
 
 /** Resolves `%APPDATA%` on Windows, falling back to the conventional path. */
 function appData(platform: SetupPlatform, envInfo: SetupEnvironment): string {
-  return (
-    envInfo.env.APPDATA ??
-    joinPath(platform, envInfo.homeDir, 'AppData', 'Roaming')
-  );
+  return envInfo.env.APPDATA ?? joinPath(platform, envInfo.homeDir, 'AppData', 'Roaming');
 }
 
 /** Resolves the XDG config home on Linux (`~/.config` by default). */
@@ -97,11 +94,7 @@ function macAppSupport(platform: SetupPlatform, envInfo: SetupEnvironment): stri
  * Resolves the config directory used by VS Code family editors, which store
  * user data under an app-specific folder that differs per platform.
  */
-function vscodeUserDir(
-  platform: SetupPlatform,
-  envInfo: SetupEnvironment,
-  appDir: string,
-): string {
+function vscodeUserDir(platform: SetupPlatform, envInfo: SetupEnvironment, appDir: string): string {
   switch (platform) {
     case 'win32':
       return joinPath(platform, appData(platform, envInfo), appDir, 'User');

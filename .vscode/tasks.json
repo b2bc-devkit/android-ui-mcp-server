@@ -20,9 +20,7 @@
     {
       "label": "MCP: Install + Rebuild",
       "detail": "Runs 'npm install', which triggers the 'prepare' script (npm run build) automatically. Default build task. Use 'MCP: Build server' separately for a rebuild without reinstalling.",
-      "dependsOn": [
-        "MCP: Install dependencies"
-      ],
+      "dependsOn": ["MCP: Install dependencies"],
       "group": {
         "kind": "build",
         "isDefault": true

@@ -3,8 +3,8 @@
  * JavaScript-based scrolling inside WebView content.
  */
 
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -31,7 +31,7 @@ export interface PwScrollArgs {
 function buildScrollFailureResult(error: unknown, packageName?: string): object {
   const result: Record<string, unknown> = {
     success: false,
-    error: error instanceof Error ? error.message : String(error)
+    error: error instanceof Error ? error.message : String(error),
   };
 
   if (isPlaywrightBootstrapError(error)) {
@@ -52,7 +52,8 @@ function buildScrollFailureResult(error: unknown, packageName?: string): object 
  */
 export class ScrollTool implements McpTool {
   readonly name = 'pw_scroll';
-  readonly description = `Scroll an element (or the page) by a relative delta using element.scrollBy().
+  readonly description =
+    `Scroll an element (or the page) by a relative delta using element.scrollBy().
 
 Unlike ui_swipe which uses ADB native touch gestures, this tool uses JavaScript scrollBy()
 and works even when CSS touch-action or pointer-events block native swipe gestures from
@@ -67,13 +68,29 @@ Examples:
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'CSS/Playwright selector of the scrollable element (optional — defaults to page)' },
-      deltaX: { type: 'number', description: 'Horizontal scroll delta in pixels (positive = right, default: 0)' },
-      deltaY: { type: 'number', description: 'Vertical scroll delta in pixels (positive = down, default: 0)' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000)' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      selector: {
+        type: 'string',
+        description:
+          'CSS/Playwright selector of the scrollable element (optional — defaults to page)',
+      },
+      deltaX: {
+        type: 'number',
+        description: 'Horizontal scroll delta in pixels (positive = right, default: 0)',
+      },
+      deltaY: {
+        type: 'number',
+        description: 'Vertical scroll delta in pixels (positive = down, default: 0)',
+      },
+      timeoutMs: {
+        type: 'number',
+        description: 'CDP RPC timeout in milliseconds (default: 30000)',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -92,12 +109,16 @@ Examples:
    */
   async executePwScroll(args: PwScrollArgs): Promise<object> {
     try {
-      const response = await controller.request('scroll', {
-        selector: args.selector,
-        deltaX: args.deltaX,
-        deltaY: args.deltaY,
-        packageName: args.packageName
-      }, args.timeoutMs);
+      const response = await controller.request(
+        'scroll',
+        {
+          selector: args.selector,
+          deltaX: args.deltaX,
+          deltaY: args.deltaY,
+          packageName: args.packageName,
+        },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       return buildScrollFailureResult(error, args.packageName);

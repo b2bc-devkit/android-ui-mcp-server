@@ -6,12 +6,7 @@
   "url": "https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v2.0.0/Android-UI-MCP-Server-Setup-2.0.0.exe",
   "hash": "217dcafd4f7729feaae0c8aaa6607b3e121326bcd27d1637e774be93c29831c1",
   "innosetup": true,
-  "shortcuts": [
-    [
-      "Android UI MCP Server",
-      "Android UI MCP Server"
-    ]
-  ],
+  "shortcuts": [["Android UI MCP Server", "Android UI MCP Server"]],
   "checkver": "github",
   "autoupdate": {
     "url": "https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v$version/Android-UI-MCP-Server-Setup-$version.exe"

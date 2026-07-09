@@ -5,35 +5,38 @@
  * timestamps and log levels. Supports auto-scroll, clearing, and theme-aware
  * colors.
  */
+
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal } from '@xterm/xterm';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
-import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
 import type { ParsedLogEntry, ThemeMode } from '../types.js';
 import { getLogLevelDisplay } from '../utils/phaseHelpers.js';
 
+const TERMINAL_SEVERITY_PREFIX_RE = /^\[(INFO|WARN|WARNING|ERROR|FATAL)\]\s*/;
+
 /** ANSI true-color (24-bit) codes for log level text in dark mode. */
 const LEVEL_FG_DARK: Record<string, string> = {
-  INFO:     '\x1b[38;2;96;165;250m',
-  WARN:     '\x1b[38;2;251;191;36m',
-  WARNING:  '\x1b[38;2;251;191;36m',
-  ERROR:    '\x1b[38;2;248;113;113m',
-  FATAL:    '\x1b[38;2;192;132;252m',
+  INFO: '\x1b[38;2;96;165;250m',
+  WARN: '\x1b[38;2;251;191;36m',
+  WARNING: '\x1b[38;2;251;191;36m',
+  ERROR: '\x1b[38;2;248;113;113m',
+  FATAL: '\x1b[38;2;192;132;252m',
   TERMINAL: '\x1b[38;2;34;211;238m',
-  DEBUG:    '\x1b[38;2;74;222;128m'
+  DEBUG: '\x1b[38;2;74;222;128m',
 };
 
 /** ANSI true-color (24-bit) codes for log level text in light mode. */
 const LEVEL_FG_LIGHT: Record<string, string> = {
-  INFO:     '\x1b[38;2;29;78;216m',
-  WARN:     '\x1b[38;2;180;83;9m',
-  WARNING:  '\x1b[38;2;180;83;9m',
-  ERROR:    '\x1b[38;2;185;28;28m',
-  FATAL:    '\x1b[38;2;109;40;217m',
+  INFO: '\x1b[38;2;29;78;216m',
+  WARN: '\x1b[38;2;180;83;9m',
+  WARNING: '\x1b[38;2;180;83;9m',
+  ERROR: '\x1b[38;2;185;28;28m',
+  FATAL: '\x1b[38;2;109;40;217m',
   TERMINAL: '\x1b[38;2;3;105;120m',
-  DEBUG:    '\x1b[38;2;21;128;61m'
+  DEBUG: '\x1b[38;2;21;128;61m',
 };
 
 /**
@@ -63,7 +66,7 @@ export function XtermConsole({
   parsedLogs,
   autoScrollEnabled,
   setAutoScrollEnabled,
-  themeMode
+  themeMode,
 }: XtermConsoleProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -72,6 +75,7 @@ export function XtermConsole({
   const prevThemeModeRef = useRef(themeMode);
 
   // Initialize the terminal once and wire up scroll/resize handlers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: terminal is initialized once; theme changes are handled by the separate effect below
   useEffect(() => {
     if (!containerRef.current) return undefined;
 
@@ -85,7 +89,7 @@ export function XtermConsole({
       disableStdin: true,
       convertEol: true,
       rows: 20,
-      theme: buildTheme(themeMode)
+      theme: buildTheme(themeMode),
     });
     const fitAddon = new FitAddon();
 
@@ -158,7 +162,7 @@ export function XtermConsole({
       const levelLabel = getLogLevelDisplay(entry.level, t);
       const level = `${levelColor}${levelLabel}\x1b[0m`;
       // Strip the terminal severity prefix from the message body to avoid duplication.
-      const message = (entry.message || entry.raw).replace(/^\[(INFO|WARN|WARNING|ERROR|FATAL)\]\s*/, '');
+      const message = (entry.message || entry.raw).replace(TERMINAL_SEVERITY_PREFIX_RE, '');
       return `${time} ${level} ${message}`;
     };
 
@@ -212,6 +216,6 @@ function buildTheme(themeMode: ThemeMode) {
     brightBlue: '#60a5fa',
     brightMagenta: '#c084fc',
     brightCyan: '#22d3ee',
-    brightWhite: '#ffffff'
+    brightWhite: '#ffffff',
   };
 }

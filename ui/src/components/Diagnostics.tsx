@@ -1,5 +1,3 @@
-import type React from 'react';
-import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
 import {
   CheckCircleFilled,
   ClockCircleOutlined,
@@ -7,12 +5,15 @@ import {
   DeleteOutlined,
   PushpinFilled,
   PushpinOutlined,
-  SyncOutlined
+  SyncOutlined,
 } from '@ant-design/icons';
-import { CollapsibleSection } from './CollapsibleSection.js';
-import { XtermConsole } from './XtermConsole.js';
+import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
+import type React from 'react';
+import { useCallback } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
+import { XtermConsole } from './XtermConsole.js';
 
 /**
  * Props for the {@link Diagnostics} component.
@@ -100,58 +101,78 @@ export function Diagnostics({
   hasTrackedSessions,
   phase,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: DiagnosticsProps): React.ReactElement {
   const diagnosticsPinLabel = t(isDiagnosticsPinned ? 'unpin' : 'pin');
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
 
+  const onPinToggle = useCallback(() => {
+    setIsDiagnosticsPinned((prev) => !prev);
+  }, [setIsDiagnosticsPinned]);
+
   return (
     <CollapsibleSection
       className={`diagnostics-section ${isDiagnosticsPinned ? 'is-sticky' : ''}`}
-      title={(
+      title={
         <Space>
-          {isFinished
-            ? <CheckCircleFilled className="section-title-icon section-title-icon-success" />
-            : <SyncOutlined spin className="section-title-icon section-title-icon-sync" />}
+          {isFinished ? (
+            <CheckCircleFilled className="section-title-icon section-title-icon-success" />
+          ) : (
+            <SyncOutlined spin className="section-title-icon section-title-icon-sync" />
+          )}
           {t('diagnostics')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
-      extra={(
+      extra={
         <Button
           className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}
           type="default"
           size="small"
           icon={isDiagnosticsPinned ? <PushpinFilled /> : <PushpinOutlined />}
-          onClick={() => setIsDiagnosticsPinned((prev) => !prev)}
+          onClick={onPinToggle}
           aria-label={diagnosticsPinLabel}
           title={diagnosticsPinLabel}
         >
           {diagnosticsPinLabel}
         </Button>
-      )}
+      }
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap align="center">
           <Space wrap>
-            <Tag color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}>
+            <Tag
+              color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}
+            >
               {statusLevelDisplay}
             </Tag>
-            <Badge status={levelColor(socketState.toUpperCase()) as 'success' | 'processing' | 'error' | 'default' | 'warning'} text={`${t('socket')}: ${socketDisplay}`} />
+            <Badge
+              status={
+                levelColor(socketState.toUpperCase()) as
+                  | 'success'
+                  | 'processing'
+                  | 'error'
+                  | 'default'
+                  | 'warning'
+              }
+              text={`${t('socket')}: ${socketDisplay}`}
+            />
             {!suppressPhaseStatus && (
-              <Typography.Text type="secondary">{t('phase')}: {phaseDisplay}</Typography.Text>
+              <Typography.Text type="secondary">
+                {t('phase')}: {phaseDisplay}
+              </Typography.Text>
             )}
           </Space>
-          <Typography.Text><ClockCircleOutlined /> {t('time')}: {elapsedSec}s</Typography.Text>
+          <Typography.Text>
+            <ClockCircleOutlined /> {t('time')}: {elapsedSec}s
+          </Typography.Text>
         </Space>
 
         <Divider className="diagnostics-separator" />
 
-        {!suppressPhaseStatus && (
-          <Typography.Text strong>{localizedStatusMessage}</Typography.Text>
-        )}
+        {!suppressPhaseStatus && <Typography.Text strong>{localizedStatusMessage}</Typography.Text>}
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
           <Space size={8}>
@@ -165,19 +186,10 @@ export function Diagnostics({
             />
           </Space>
           <Space size={4}>
-            <Button
-              size="small"
-              icon={<CopyOutlined />}
-              onClick={onCopyLog}
-            >
+            <Button size="small" icon={<CopyOutlined />} onClick={onCopyLog}>
               {t('copyLog')}
             </Button>
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={onClearLog}
-            >
+            <Button size="small" danger icon={<DeleteOutlined />} onClick={onClearLog}>
               {t('clearLog')}
             </Button>
           </Space>

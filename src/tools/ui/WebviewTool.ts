@@ -3,9 +3,9 @@
  * Interact with WebView content using Chrome DevTools Protocol
  */
 
-import type { McpTool } from '../McpTool.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { getChromeDevToolsBridge, WebViewInfo } from '../../webview/chromeDevTools.js';
+import { getChromeDevToolsBridge, type WebViewInfo } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 // Serialized execution queue — ensures only one ui_webview operation runs at a time.
 let webviewExecutionQueue: Promise<void> = Promise.resolve();
@@ -30,12 +30,14 @@ async function waitForQueueSlot(previous: Promise<void>): Promise<void> {
       previous,
       new Promise<never>((_, reject) => {
         timeoutHandle = setTimeout(() => {
-          reject(new Error(
-            `ui_webview queue wait timeout after ${WEBVIEW_QUEUE_TIMEOUT_MS}ms. `
-            + 'Possible lock contention or reentrant call.'
-          ));
+          reject(
+            new Error(
+              `ui_webview queue wait timeout after ${WEBVIEW_QUEUE_TIMEOUT_MS}ms. ` +
+                'Possible lock contention or reentrant call.',
+            ),
+          );
         }, WEBVIEW_QUEUE_TIMEOUT_MS);
-      })
+      }),
     ]);
   } finally {
     if (timeoutHandle) {
@@ -54,18 +56,21 @@ async function waitForQueueSlot(previous: Promise<void>): Promise<void> {
 async function runWebviewExclusively<T>(operation: () => Promise<T>): Promise<T> {
   if (webviewExecutionContext.getStore() === true) {
     throw new Error(
-      'Reentrant ui_webview call detected (nested executeWebview while lock is held). '
-      + 'This would deadlock and has been blocked by guard.'
+      'Reentrant ui_webview call detected (nested executeWebview while lock is held). ' +
+        'This would deadlock and has been blocked by guard.',
     );
   }
 
   const previous = webviewExecutionQueue;
-  let releaseQueue: (() => void) = () => undefined;
+  let releaseQueue: () => void = () => undefined;
   const current = new Promise<void>((resolve) => {
     releaseQueue = resolve;
   });
 
-  webviewExecutionQueue = previous.then(() => current, () => current);
+  webviewExecutionQueue = previous.then(
+    () => current,
+    () => current,
+  );
 
   const startedAt = Date.now();
   try {
@@ -87,7 +92,21 @@ async function runWebviewExclusively<T>(operation: () => Promise<T>): Promise<T>
 
 export interface WebviewArgs {
   /** Command to execute: list, connect, disconnect, querySelector, click, type, evaluate, getText, findByText, screenshot, getSource, navigate, getConsoleLog, clearConsoleLog. */
-  command: 'list' | 'connect' | 'disconnect' | 'querySelector' | 'click' | 'type' | 'evaluate' | 'getText' | 'findByText' | 'screenshot' | 'getSource' | 'navigate' | 'getConsoleLog' | 'clearConsoleLog';
+  command:
+    | 'list'
+    | 'connect'
+    | 'disconnect'
+    | 'querySelector'
+    | 'click'
+    | 'type'
+    | 'evaluate'
+    | 'getText'
+    | 'findByText'
+    | 'screenshot'
+    | 'getSource'
+    | 'navigate'
+    | 'getConsoleLog'
+    | 'clearConsoleLog';
   /** Package name for the connect command. If omitted, the first available WebView is connected automatically. */
   packageName?: string;
   /** CSS selector for querySelector/click commands. */
@@ -140,35 +159,52 @@ Useful for:
     properties: {
       command: {
         type: 'string',
-        enum: ['list', 'connect', 'disconnect', 'querySelector', 'click', 'type', 'evaluate', 'getText', 'findByText', 'screenshot', 'getSource', 'navigate', 'getConsoleLog', 'clearConsoleLog'],
-        description: 'Command to execute'
+        enum: [
+          'list',
+          'connect',
+          'disconnect',
+          'querySelector',
+          'click',
+          'type',
+          'evaluate',
+          'getText',
+          'findByText',
+          'screenshot',
+          'getSource',
+          'navigate',
+          'getConsoleLog',
+          'clearConsoleLog',
+        ],
+        description: 'Command to execute',
       },
       packageName: {
         type: 'string',
-        description: 'Package name for connect command. Optional — if omitted, the first available WebView is connected automatically.'
+        description:
+          'Package name for connect command. Optional — if omitted, the first available WebView is connected automatically.',
       },
       selector: {
         type: 'string',
-        description: 'CSS selector for querySelector/click commands'
+        description: 'CSS selector for querySelector/click commands',
       },
       text: {
         type: 'string',
-        description: 'Text for type/findByText commands'
+        description: 'Text for type/findByText commands',
       },
       script: {
         type: 'string',
-        description: 'JavaScript code for evaluate command'
+        description: 'JavaScript code for evaluate command',
       },
       url: {
         type: 'string',
-        description: 'URL for navigate command'
+        description: 'URL for navigate command',
       },
       lines: {
         type: 'number',
-        description: 'Number of recent log lines to return for getConsoleLog command (default: 100)'
-      }
+        description:
+          'Number of recent log lines to return for getConsoleLog command (default: 100)',
+      },
     },
-    required: ['command']
+    required: ['command'],
   };
 
   /**
@@ -187,346 +223,378 @@ Useful for:
    * @returns Command result or error.
    */
   async executeWebview(args: WebviewArgs): Promise<object> {
-    return runWebviewExclusively(async () => {
-      const bridge = getChromeDevToolsBridge();
+    return runWebviewExclusively(
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: webview dispatcher with list/connect/disconnect/eval/scroll/click and many sub-commands
+      async () => {
+        const bridge = getChromeDevToolsBridge();
 
-      try {
-        switch (args.command) {
-        case 'list': {
-          const webviews = await bridge.listWebViews();
+        try {
+          switch (args.command) {
+            case 'list': {
+              const webviews = await bridge.listWebViews();
 
-          return {
-            success: true,
-            webviews: webviews.map((wv: WebViewInfo) => ({
-              packageName: wv.packageName,
-              socketName: wv.socketName,
-              pid: wv.pid
-            })),
-            count: webviews.length,
-            hint: webviews.length === 0
-              ? 'No WebViews found. Make sure the app has a visible WebView and webContentsDebuggingEnabled is true.'
-              : 'Use the "connect" command to start interacting with a WebView. If multiple WebViews are available, provide packageName to pick a specific one. If omitted, the first available WebView is used automatically.'
-          };
-        }
-
-        case 'connect': {
-          const webviews = await bridge.listWebViews();
-
-          let target: WebViewInfo | undefined;
-
-          if (args.packageName) {
-            // Explicit package name provided — match by resolved package name or socket name
-            target = webviews.find(
-              (wv: WebViewInfo) =>
-                wv.packageName.includes(args.packageName!) ||
-                wv.socketName.includes(args.packageName!)
-            );
-            if (!target) {
               return {
-                success: false,
-                error: `No WebView found for package: ${args.packageName}`,
-                availableWebViews: webviews.map((wv: WebViewInfo) => ({
+                success: true,
+                webviews: webviews.map((wv: WebViewInfo) => ({
                   packageName: wv.packageName,
                   socketName: wv.socketName,
-                  pid: wv.pid
+                  pid: wv.pid,
                 })),
-                hint: 'Use command: "list" to see all available WebViews with their resolved package names and socket names.'
+                count: webviews.length,
+                hint:
+                  webviews.length === 0
+                    ? 'No WebViews found. Make sure the app has a visible WebView and webContentsDebuggingEnabled is true.'
+                    : 'Use the "connect" command to start interacting with a WebView. If multiple WebViews are available, provide packageName to pick a specific one. If omitted, the first available WebView is used automatically.',
               };
             }
-          } else {
-            // Auto-connect: pick the first available WebView
-            if (webviews.length === 0) {
+
+            case 'connect': {
+              const webviews = await bridge.listWebViews();
+
+              let target: WebViewInfo | undefined;
+
+              if (args.packageName) {
+                // Explicit package name provided — match by resolved package name or socket name
+                const packageName = args.packageName;
+                target = webviews.find(
+                  (wv: WebViewInfo) =>
+                    wv.packageName.includes(packageName) || wv.socketName.includes(packageName),
+                );
+                if (!target) {
+                  return {
+                    success: false,
+                    error: `No WebView found for package: ${packageName}`,
+                    availableWebViews: webviews.map((wv: WebViewInfo) => ({
+                      packageName: wv.packageName,
+                      socketName: wv.socketName,
+                      pid: wv.pid,
+                    })),
+                    hint: 'Use command: "list" to see all available WebViews with their resolved package names and socket names.',
+                  };
+                }
+              } else {
+                // Auto-connect: pick the first available WebView
+                if (webviews.length === 0) {
+                  return {
+                    success: false,
+                    error:
+                      'No WebViews available. Make sure an app with a visible WebView is in the foreground and webContentsDebuggingEnabled is true.',
+                    hint: 'Provide packageName to connect to a specific app.',
+                  };
+                }
+                target = webviews[0];
+              }
+
+              const connected = await bridge.connect(target);
+
+              if (!connected) {
+                const reason = bridge.getLastConnectError();
+                return {
+                  success: false,
+                  error: reason
+                    ? `Failed to connect to WebView. Reason: ${reason}`
+                    : 'Failed to connect to WebView. Reason unavailable.',
+                  details: {
+                    packageName: target.packageName,
+                    socketName: target.socketName,
+                    hint: 'Ensure WebView screen is visible and app enables WebView debugging (WebView.setWebContentsDebuggingEnabled(true)).',
+                  },
+                };
+              }
+
+              const cspInfo = await bridge.detectCspBlocking().catch(() => null);
+              const cspBlocking = cspInfo?.blocked ?? false;
+
+              return {
+                success: true,
+                message: `Connected to WebView: ${target.packageName}`,
+                socketName: target.socketName,
+                cspBlocking,
+                ...(cspBlocking
+                  ? {
+                      cspHint:
+                        'This WebView has a Content-Security-Policy that blocks eval(). ' +
+                        'pw_* eval-based tools will timeout. Use pw_getPageInfo, pw_querySelector, ' +
+                        'pw_getText, or pw_click; or add unsafe-eval to CSP script-src in debug builds.',
+                    }
+                  : {}),
+              };
+            }
+
+            case 'disconnect': {
+              await bridge.disconnect();
+
+              return {
+                success: true,
+                message: 'Disconnected from WebView',
+              };
+            }
+
+            case 'querySelector': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              if (!args.selector) {
+                return {
+                  success: false,
+                  error: 'selector is required for querySelector command',
+                };
+              }
+
+              const nodeIds = await bridge.querySelectorAll(args.selector);
+
+              if (nodeIds.length === 0) {
+                return {
+                  success: false,
+                  error: `No elements found for selector: ${args.selector}`,
+                };
+              }
+
+              // Get bounds for first element
+              const bounds = await bridge.getNodeBounds(nodeIds[0]);
+
+              return {
+                success: true,
+                elementsFound: nodeIds.length,
+                firstElement: {
+                  nodeId: nodeIds[0],
+                  bounds,
+                },
+              };
+            }
+
+            case 'click': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              if (!args.selector) {
+                return {
+                  success: false,
+                  error: 'selector is required for click command',
+                };
+              }
+
+              const clicked = await bridge.clickElement(args.selector);
+
+              return {
+                success: clicked,
+                message: clicked
+                  ? `Clicked element: ${args.selector}`
+                  : `Failed to click element: ${args.selector}`,
+              };
+            }
+
+            case 'type': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              if (!args.text) {
+                return {
+                  success: false,
+                  error: 'text is required for type command',
+                };
+              }
+
+              const typed = await bridge.typeText(args.text);
+
+              return {
+                success: typed,
+                message: typed ? 'Text typed successfully' : 'Failed to type text',
+              };
+            }
+
+            case 'evaluate': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              if (!args.script) {
+                return {
+                  success: false,
+                  error: 'script is required for evaluate command',
+                };
+              }
+
+              const result = await bridge.evaluate(args.script);
+
+              return {
+                success: true,
+                result,
+              };
+            }
+
+            case 'getText': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              const text = await bridge.getAllText();
+
+              return {
+                success: true,
+                text,
+              };
+            }
+
+            case 'findByText': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              if (!args.text) {
+                return {
+                  success: false,
+                  error: 'text is required for findByText command',
+                };
+              }
+
+              const elements = await bridge.findByText(args.text);
+
+              if (elements.length === 0) {
+                return {
+                  success: false,
+                  error: `No elements found containing text: ${args.text}`,
+                };
+              }
+
+              return {
+                success: true,
+                elements,
+                count: elements.length,
+              };
+            }
+
+            case 'screenshot': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                };
+              }
+
+              const base64 = await bridge.captureScreenshot();
+
+              if (!base64) {
+                return {
+                  success: false,
+                  error: 'Failed to capture WebView screenshot',
+                };
+              }
+
+              return {
+                success: true,
+                base64,
+                mimeType: 'image/png',
+              };
+            }
+
+            case 'getSource': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                  errorCode: 'WEBVIEW_NOT_CONNECTED',
+                };
+              }
+              const source = await bridge.getPageSource();
+              if (!source) {
+                return { success: false, error: 'Failed to get page source' };
+              }
+              return { success: true, source, length: source.length };
+            }
+
+            case 'navigate': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                  errorCode: 'WEBVIEW_NOT_CONNECTED',
+                };
+              }
+              if (!args.url) {
+                return { success: false, error: 'url is required for navigate command' };
+              }
+              const navigated = await bridge.navigate(args.url);
+              return { success: navigated, url: args.url };
+            }
+
+            case 'getConsoleLog': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                  errorCode: 'WEBVIEW_NOT_CONNECTED',
+                };
+              }
+              const limit = args.lines ?? 100;
+              const logs = bridge.getConsoleLogs(limit);
+              return { success: true, count: logs.length, logs };
+            }
+
+            case 'clearConsoleLog': {
+              if (!bridge.isConnected()) {
+                return {
+                  success: false,
+                  error: 'Not connected to any WebView. Use "connect" command first.',
+                  errorCode: 'WEBVIEW_NOT_CONNECTED',
+                };
+              }
+              bridge.clearConsoleLogs();
+              return { success: true };
+            }
+
+            default: {
+              const validCommands = [
+                'list',
+                'connect',
+                'disconnect',
+                'querySelector',
+                'click',
+                'type',
+                'evaluate',
+                'getText',
+                'findByText',
+                'screenshot',
+                'getSource',
+                'navigate',
+                'getConsoleLog',
+                'clearConsoleLog',
+              ];
               return {
                 success: false,
-                error: 'No WebViews available. Make sure an app with a visible WebView is in the foreground and webContentsDebuggingEnabled is true.',
-                hint: 'Provide packageName to connect to a specific app.'
+                error: `Unknown command: "${args.command}". Must be one of: ${validCommands.join(', ')}.`,
               };
             }
-            target = webviews[0];
           }
-
-          const connected = await bridge.connect(target);
-
-          if (!connected) {
-            const reason = bridge.getLastConnectError();
-            return {
-              success: false,
-              error: reason
-                ? `Failed to connect to WebView. Reason: ${reason}`
-                : 'Failed to connect to WebView. Reason unavailable.',
-              details: {
-                packageName: target.packageName,
-                socketName: target.socketName,
-                hint: 'Ensure WebView screen is visible and app enables WebView debugging (WebView.setWebContentsDebuggingEnabled(true)).'
-              }
-            };
-          }
-
-          const cspInfo = await bridge.detectCspBlocking().catch(() => null);
-          const cspBlocking = cspInfo?.blocked ?? false;
-
+        } catch (error: unknown) {
+          const err = error as { message?: string };
           return {
-            success: true,
-            message: `Connected to WebView: ${target.packageName}`,
-            socketName: target.socketName,
-            cspBlocking,
-            ...(cspBlocking
-              ? {
-                  cspHint:
-                    'This WebView has a Content-Security-Policy that blocks eval(). '
-                    + 'pw_* eval-based tools will timeout. Use pw_getPageInfo, pw_querySelector, '
-                    + 'pw_getText, or pw_click; or add unsafe-eval to CSP script-src in debug builds.'
-                }
-              : {})
+            success: false,
+            error: err.message || 'WebView operation failed',
           };
         }
-
-        case 'disconnect': {
-          await bridge.disconnect();
-
-          return {
-            success: true,
-            message: 'Disconnected from WebView'
-          };
-        }
-
-        case 'querySelector': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          if (!args.selector) {
-            return {
-              success: false,
-              error: 'selector is required for querySelector command'
-            };
-          }
-
-          const nodeIds = await bridge.querySelectorAll(args.selector);
-
-          if (nodeIds.length === 0) {
-            return {
-              success: false,
-              error: `No elements found for selector: ${args.selector}`
-            };
-          }
-
-          // Get bounds for first element
-          const bounds = await bridge.getNodeBounds(nodeIds[0]);
-
-          return {
-            success: true,
-            elementsFound: nodeIds.length,
-            firstElement: {
-              nodeId: nodeIds[0],
-              bounds
-            }
-          };
-        }
-
-        case 'click': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          if (!args.selector) {
-            return {
-              success: false,
-              error: 'selector is required for click command'
-            };
-          }
-
-          const clicked = await bridge.clickElement(args.selector);
-
-          return {
-            success: clicked,
-            message: clicked
-              ? `Clicked element: ${args.selector}`
-              : `Failed to click element: ${args.selector}`
-          };
-        }
-
-        case 'type': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          if (!args.text) {
-            return {
-              success: false,
-              error: 'text is required for type command'
-            };
-          }
-
-          const typed = await bridge.typeText(args.text);
-
-          return {
-            success: typed,
-            message: typed ? 'Text typed successfully' : 'Failed to type text'
-          };
-        }
-
-        case 'evaluate': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          if (!args.script) {
-            return {
-              success: false,
-              error: 'script is required for evaluate command'
-            };
-          }
-
-          const result = await bridge.evaluate(args.script);
-
-          return {
-            success: true,
-            result
-          };
-        }
-
-        case 'getText': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          const text = await bridge.getAllText();
-
-          return {
-            success: true,
-            text
-          };
-        }
-
-        case 'findByText': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          if (!args.text) {
-            return {
-              success: false,
-              error: 'text is required for findByText command'
-            };
-          }
-
-          const elements = await bridge.findByText(args.text);
-
-          if (elements.length === 0) {
-            return {
-              success: false,
-              error: `No elements found containing text: ${args.text}`
-            };
-          }
-
-          return {
-            success: true,
-            elements,
-            count: elements.length
-          };
-        }
-
-        case 'screenshot': {
-          if (!bridge.isConnected()) {
-            return {
-              success: false,
-              error: 'Not connected to any WebView. Use "connect" command first.'
-            };
-          }
-
-          const base64 = await bridge.captureScreenshot();
-
-          if (!base64) {
-            return {
-              success: false,
-              error: 'Failed to capture WebView screenshot'
-            };
-          }
-
-          return {
-            success: true,
-            base64,
-            mimeType: 'image/png'
-          };
-        }
-
-        case 'getSource': {
-          if (!bridge.isConnected()) {
-            return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
-          }
-          const source = await bridge.getPageSource();
-          if (!source) {
-            return { success: false, error: 'Failed to get page source' };
-          }
-          return { success: true, source, length: source.length };
-        }
-
-        case 'navigate': {
-          if (!bridge.isConnected()) {
-            return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
-          }
-          if (!args.url) {
-            return { success: false, error: 'url is required for navigate command' };
-          }
-          const navigated = await bridge.navigate(args.url);
-          return { success: navigated, url: args.url };
-        }
-
-        case 'getConsoleLog': {
-          if (!bridge.isConnected()) {
-            return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
-          }
-          const limit = args.lines ?? 100;
-          const logs = bridge.getConsoleLogs(limit);
-          return { success: true, count: logs.length, logs };
-        }
-
-        case 'clearConsoleLog': {
-          if (!bridge.isConnected()) {
-            return { success: false, error: 'Not connected to any WebView. Use "connect" command first.', errorCode: 'WEBVIEW_NOT_CONNECTED' };
-          }
-          bridge.clearConsoleLogs();
-          return { success: true };
-        }
-
-          default: {
-            const validCommands = [
-              'list', 'connect', 'disconnect', 'querySelector', 'click', 'type',
-              'evaluate', 'getText', 'findByText', 'screenshot', 'getSource',
-              'navigate', 'getConsoleLog', 'clearConsoleLog'
-            ];
-            return {
-              success: false,
-              error: `Unknown command: "${args.command}". Must be one of: ${validCommands.join(', ')}.`
-            };
-          }
-        }
-      } catch (error: unknown) {
-        const err = error as { message?: string };
-        return {
-          success: false,
-          error: err.message || 'WebView operation failed'
-        };
-      }
-    });
+      },
+    );
   }
 }

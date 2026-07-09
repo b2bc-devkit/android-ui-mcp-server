@@ -3,13 +3,16 @@
  * Take a screenshot of a specific UI element
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface ScreenshotElementArgs {
   /** Selector to find the element. Supports XPath (//...), @id:, @desc:, @class:, @text:, or plain text. */
@@ -46,18 +49,19 @@ Useful for:
     properties: {
       selector: {
         type: 'string',
-        description: 'Selector to find the element. Supports XPath (//...), @id:, @desc:, @class:, @text:, or plain text.'
+        description:
+          'Selector to find the element. Supports XPath (//...), @id:, @desc:, @class:, @text:, or plain text.',
       },
       padding: {
         type: 'number',
-        description: 'Padding around the element in pixels (default: 0)'
+        description: 'Padding around the element in pixels (default: 0)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['selector']
+    required: ['selector'],
   };
 
   /**
@@ -80,7 +84,7 @@ Useful for:
         success: false,
         error: 'selector must be a non-empty string',
         hint: 'Selector examples: "//node[@text=\'Login\']" , "@id:com.example:id/button", "@desc:Submit", "Login"',
-        errorCode: 'INVALID_SELECTOR_TYPE'
+        errorCode: 'INVALID_SELECTOR_TYPE',
       };
     }
 
@@ -99,7 +103,7 @@ Useful for:
           success: false,
           error: `No element found matching: ${args.selector}`,
           selectorType: resolved.type,
-          resolvedXPath: resolved.xpath
+          resolvedXPath: resolved.xpath,
         };
       }
 
@@ -109,7 +113,7 @@ Useful for:
       if (!bounds) {
         return {
           success: false,
-          error: 'Element has no bounds'
+          error: 'Element has no bounds',
         };
       }
 
@@ -120,7 +124,7 @@ Useful for:
       if (!result.success || !result.path) {
         return {
           success: false,
-          error: result.error || 'Failed to take screenshot'
+          error: result.error || 'Failed to take screenshot',
         };
       }
 
@@ -138,7 +142,7 @@ Useful for:
           left: Math.round(left),
           top: Math.round(top),
           width: Math.round(width),
-          height: Math.round(height)
+          height: Math.round(height),
         })
         .png()
         .toBuffer();
@@ -161,20 +165,20 @@ Useful for:
           right: left + width,
           bottom: top + height,
           width,
-          height
+          height,
         },
         element: {
           text: element.node.text,
           resourceId: element.node.resourceId,
           className: element.node.className,
-          contentDesc: element.node.contentDesc
-        }
+          contentDesc: element.node.contentDesc,
+        },
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to capture element screenshot'
+        error: err.message || 'Failed to capture element screenshot',
       };
     }
   }

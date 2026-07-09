@@ -11,10 +11,23 @@
  * used by `scripts/ensureEmulator.mjs` for test infrastructure.
  */
 
-import { execa } from 'execa';
 import { existsSync, readdirSync } from 'node:fs';
-import * as path from 'node:path';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
 import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
+import { execa } from 'execa';
+
+const SPLIT_CRLF_RE = /\r?\n/;
+const JAVA_VERSION_RE = /version\s+"(\d+)(?:\.(\d+))?/;
+const AVD_BLOCK_SEPARATOR_RE = /^-+$/m;
+const AVD_NAME_RE = /Name:\s*(.+)/;
+const AVD_PATH_RE = /Path:\s*(.+)/;
+const AVD_TARGET_RE = /Target:\s*(.+)/;
+const AVD_BASED_ON_RE = /Based on:\s*([^\n\r]+?)(?:\s+Tag\/ABI:.*)?$/m;
+const AVD_TAG_ABI_RE = /Tag\/ABI:\s*(.+)/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
 
 /** A single Android Virtual Device as reported by `avdmanager list avd`. */
 export interface EmulatorAvd {
@@ -45,7 +58,9 @@ function findAndroidSdkRoot(): string | null {
     process.env.ANDROID_HOME,
     isWindows() ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk') : null,
     process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Android', 'sdk') : null,
-    !isWindows() && process.platform !== 'darwin' ? path.join(os.homedir(), 'Android', 'Sdk') : null
+    !isWindows() && process.platform !== 'darwin'
+      ? path.join(os.homedir(), 'Android', 'Sdk')
+      : null,
   ].filter((candidate): candidate is string => Boolean(candidate));
 
   return candidates.find((candidate) => existsSync(candidate)) || null;
@@ -86,7 +101,7 @@ function findEmulatorBinary(sdkRoot: string): string | null {
 /** Parses the major version from `java -version` output (e.g. "11.0.24" → 11, "25.0.3" → 25, "1.8.0" → 8). */
 function parseJavaMajorVersion(versionOutput: string): number | null {
   // `java -version` prints to stderr; format: `openjdk version "25.0.3"` or `java version "1.8.0_421"`
-  const match = versionOutput.match(/version\s+"(\d+)(?:\.(\d+))?/);
+  const match = versionOutput.match(JAVA_VERSION_RE);
   if (!match) return null;
   const major = parseInt(match[1], 10);
   const minor = parseInt(match[2] || '0', 10);
@@ -101,6 +116,7 @@ async function checkJavaVersion(javaHome: string | null): Promise<boolean> {
       ? path.join(javaHome, 'bin', isWindows() ? 'java.exe' : 'java')
       : 'java';
     if (javaHome && !existsSync(javaExe)) return false;
+    // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
     const result = await execa(javaExe, ['-version'], { reject: false, windowsHide: true });
     const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
     const major = parseJavaMajorVersion(combined);
@@ -121,9 +137,10 @@ async function checkJavaVersion(javaHome: string | null): Promise<boolean> {
  *
  * Returns the JAVA_HOME path to use, or `null` if no Java 17+ was found.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: searches multiple JDK install locations across platforms
 async function findJava17Plus(_sdkRoot: string): Promise<string | null> {
   // 1. Check JAVA_HOME
-  if (process.env.JAVA_HOME && await checkJavaVersion(process.env.JAVA_HOME)) {
+  if (process.env.JAVA_HOME && (await checkJavaVersion(process.env.JAVA_HOME))) {
     return process.env.JAVA_HOME;
   }
 
@@ -136,29 +153,43 @@ async function findJava17Plus(_sdkRoot: string): Promise<string | null> {
   // 3. Android Studio bundled JBR
   const jbrCandidates = isWindows()
     ? [
-        path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Android', 'Android Studio', 'jbr'),
-        path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Android', 'Android Studio', 'jbr'),
-        path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Android Studio', 'jbr')
+        path.join(
+          process.env.ProgramFiles || 'C:\\Program Files',
+          'Android',
+          'Android Studio',
+          'jbr',
+        ),
+        path.join(
+          process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+          'Android',
+          'Android Studio',
+          'jbr',
+        ),
+        path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Android Studio', 'jbr'),
       ]
     : process.platform === 'darwin'
       ? ['/Applications/Android Studio.app/Contents/jbr/Contents/Home']
       : [path.join(os.homedir(), '.local', 'share', 'android-studio', 'jbr')];
   for (const jbr of jbrCandidates) {
-    if (existsSync(jbr) && await checkJavaVersion(jbr)) return jbr;
+    // biome-ignore lint/performance/noAwaitInLoops: sequential search returns first match
+    if (existsSync(jbr) && (await checkJavaVersion(jbr))) return jbr;
   }
 
   // 4. Common JDK install directories
   const jdkRoots: string[] = [];
   if (isWindows()) {
     jdkRoots.push(
-      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Java'),
-      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Eclipse Adoptium'),
-      path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Amazon Corretto'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Java'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Eclipse Adoptium'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Amazon Corretto'),
       path.join(os.homedir(), 'scoop', 'apps'),
-      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Eclipse Adoptium')
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Eclipse Adoptium'),
     );
   } else if (process.platform === 'darwin') {
-    jdkRoots.push('/Library/Java/JavaVirtualMachines', path.join(os.homedir(), 'Library', 'Java', 'JavaVirtualMachines'));
+    jdkRoots.push(
+      '/Library/Java/JavaVirtualMachines',
+      path.join(os.homedir(), 'Library', 'Java', 'JavaVirtualMachines'),
+    );
   } else {
     jdkRoots.push('/usr/lib/jvm', path.join(os.homedir(), '.sdkman', 'candidates', 'java'));
   }
@@ -169,14 +200,16 @@ async function findJava17Plus(_sdkRoot: string): Promise<string | null> {
       for (const entry of readdirSync(root, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
         // scoop uses "<name>/current" layout; others use direct JDK dirs
-        const jdkHome = entry.name === 'current' || entry.name.includes('jdk')
-          ? path.join(root, entry.name, 'current')
-          : path.join(root, entry.name);
+        const jdkHome =
+          entry.name === 'current' || entry.name.includes('jdk')
+            ? path.join(root, entry.name, 'current')
+            : path.join(root, entry.name);
         // For macOS .jdk dirs, the actual home is Contents/Home
         const macHome = path.join(jdkHome, 'Contents', 'Home');
         const candidates = [macHome, jdkHome];
         for (const candidate of candidates) {
-          if (existsSync(candidate) && await checkJavaVersion(candidate)) {
+          // biome-ignore lint/performance/noAwaitInLoops: sequential search returns first match
+          if (existsSync(candidate) && (await checkJavaVersion(candidate))) {
             return candidate;
           }
         }
@@ -195,11 +228,15 @@ async function findJava17Plus(_sdkRoot: string): Promise<string | null> {
  * then walks up to the JDK root (bin/java -> ../).
  */
 async function resolveJavaHomeFromPath(): Promise<string | null> {
-  if (!await checkJavaVersion(null)) return null;
+  if (!(await checkJavaVersion(null))) return null;
   try {
     const tool = isWindows() ? 'where' : 'which';
+    // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
     const result = await execa(tool, ['java'], { reject: false, windowsHide: true });
-    const lines = String(result.stdout || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const lines = String(result.stdout || '')
+      .split(SPLIT_CRLF_RE)
+      .map((l) => l.trim())
+      .filter(Boolean);
     if (lines.length === 0) return null;
     // Take the first match (highest priority in PATH)
     const javaPath = lines[0];
@@ -219,7 +256,7 @@ async function resolveJavaHomeFromPath(): Promise<string | null> {
 async function runCmdlineTool(
   toolPath: string,
   args: string[],
-  options: { input?: string; sdkRoot?: string } = {}
+  options: { input?: string; sdkRoot?: string } = {},
 ): Promise<{ exitCode: number | undefined; stdout: string; stderr: string }> {
   // avdmanager/sdkmanager require JDK 17+. Find a suitable Java installation
   // and set JAVA_HOME explicitly — .bat launcher scripts on Windows may
@@ -232,37 +269,38 @@ async function runCmdlineTool(
   } else {
     // No Java 17+ found; unset JAVA_HOME and skip the version check so the
     // launcher script's own error message is shown.
-    delete env.JAVA_HOME;
+    env.JAVA_HOME = undefined;
     env.SKIP_JDK_VERSION_CHECK = '1';
   }
 
+  // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
   const result = await execa(toolPath, args, {
     reject: false,
     windowsHide: true,
     env,
-    input: options.input
+    input: options.input,
   });
 
   return {
     exitCode: result.exitCode,
     stdout: String(result.stdout || ''),
-    stderr: String(result.stderr || '')
+    stderr: String(result.stderr || ''),
   };
 }
 
 /** Parses the block-based output of `avdmanager list avd` into structured entries. */
 function parseAvdList(output: string): EmulatorAvd[] {
   const avds: EmulatorAvd[] = [];
-  const blocks = output.split(/^-+$/m);
+  const blocks = output.split(AVD_BLOCK_SEPARATOR_RE);
 
   for (const block of blocks) {
-    const nameMatch = block.match(/Name:\s*(.+)/);
+    const nameMatch = block.match(AVD_NAME_RE);
     if (!nameMatch) continue;
 
-    const pathMatch = block.match(/Path:\s*(.+)/);
-    const targetMatch = block.match(/Target:\s*(.+)/);
-    const basedMatch = block.match(/Based on:\s*([^\n\r]+?)(?:\s+Tag\/ABI:.*)?$/m);
-    const tagAbiMatch = block.match(/Tag\/ABI:\s*(.+)/);
+    const pathMatch = block.match(AVD_PATH_RE);
+    const targetMatch = block.match(AVD_TARGET_RE);
+    const basedMatch = block.match(AVD_BASED_ON_RE);
+    const tagAbiMatch = block.match(AVD_TAG_ABI_RE);
 
     avds.push({
       name: nameMatch[1].trim(),
@@ -271,7 +309,7 @@ function parseAvdList(output: string): EmulatorAvd[] {
       based: basedMatch ? basedMatch[1].trim() : null,
       tagAbi: tagAbiMatch ? tagAbiMatch[1].trim() : null,
       running: false,
-      serial: null
+      serial: null,
     });
   }
 
@@ -280,14 +318,15 @@ function parseAvdList(output: string): EmulatorAvd[] {
 
 /** Lists ADB targets (serial + state) via `adb devices`. */
 async function listAdbTargets(adbExecutable: string): Promise<{ serial: string; state: string }[]> {
+  // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
   const result = await execa(adbExecutable, ['devices'], { reject: false, windowsHide: true });
   return String(result.stdout || '')
-    .split(/\r?\n/)
+    .split(SPLIT_CRLF_RE)
     .slice(1)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('*'))
     .map((line) => {
-      const [serial, state] = line.split(/\s+/);
+      const [serial, state] = line.split(WHITESPACE_SPLIT_RE);
       return { serial, state };
     })
     .filter((entry): entry is { serial: string; state: string } => Boolean(entry.serial));
@@ -295,10 +334,14 @@ async function listAdbTargets(adbExecutable: string): Promise<{ serial: string; 
 
 /** Identifies which AVD a running emulator serial corresponds to via `adb emu avd name`. */
 async function getRunningAvdName(adbExecutable: string, serial: string): Promise<string | null> {
-  const result = await execa(adbExecutable, ['-s', serial, 'emu', 'avd', 'name'], { reject: false, windowsHide: true });
+  // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+  const result = await execa(adbExecutable, ['-s', serial, 'emu', 'avd', 'name'], {
+    reject: false,
+    windowsHide: true,
+  });
   if (result.exitCode !== 0) return null;
   const firstLine = String(result.stdout || '')
-    .split(/\r?\n/)
+    .split(SPLIT_CRLF_RE)
     .map((line) => line.trim())
     .find((line) => line.length > 0 && line !== 'OK');
   return firstLine || null;
@@ -315,34 +358,40 @@ export async function listAvds(adbExecutable: string): Promise<EmulatorAvd[]> {
   const sdkRoot = findAndroidSdkRoot();
   if (!sdkRoot) {
     throw new Error(
-      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths).'
+      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths).',
     );
   }
 
   const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
   if (!avdManagerPath) {
     throw new Error(
-      `Android SDK found at "${sdkRoot}" but "avdmanager" was not found. `
-      + 'Install cmdline-tools via Android Studio > SDK Manager > SDK Tools.'
+      `Android SDK found at "${sdkRoot}" but "avdmanager" was not found. ` +
+        'Install cmdline-tools via Android Studio > SDK Manager > SDK Tools.',
     );
   }
 
   const result = await runCmdlineTool(avdManagerPath, ['list', 'avd'], { sdkRoot });
   if (result.exitCode !== 0) {
     const stderr = result.stderr.trim();
-    const detail = stderr || result.stdout.trim() || `avdmanager exited with code ${result.exitCode}`;
+    const detail =
+      stderr || result.stdout.trim() || `avdmanager exited with code ${result.exitCode}`;
     throw new Error(`Failed to list AVDs: ${detail}`);
   }
   const avds = parseAvdList(result.stdout);
 
   const emulatorTargets = (await listAdbTargets(adbExecutable)).filter(
-    (target) => target.state === 'device' && /^emulator-\d+$/i.test(target.serial)
+    (target) => target.state === 'device' && EMULATOR_SERIAL_RE.test(target.serial),
   );
 
   const runningNames = new Map<string, string>();
-  for (const target of emulatorTargets) {
-    const avdName = await getRunningAvdName(adbExecutable, target.serial);
-    if (avdName) runningNames.set(avdName, target.serial);
+  const avdNameResults = await Promise.all(
+    emulatorTargets.map(async (target) => ({
+      serial: target.serial,
+      avdName: await getRunningAvdName(adbExecutable, target.serial),
+    })),
+  );
+  for (const { serial, avdName } of avdNameResults) {
+    if (avdName) runningNames.set(avdName, serial);
   }
 
   for (const avd of avds) {
@@ -363,9 +412,15 @@ export async function renameAvd(name: string, newName: string): Promise<void> {
   const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
   if (!avdManagerPath) throw new Error('avdmanager not found in the Android SDK.');
 
-  const result = await runCmdlineTool(avdManagerPath, ['move', 'avd', '-n', name, '-r', newName], { sdkRoot });
+  const result = await runCmdlineTool(avdManagerPath, ['move', 'avd', '-n', name, '-r', newName], {
+    sdkRoot,
+  });
   if (result.exitCode !== 0) {
-    throw new Error(result.stderr.trim() || result.stdout.trim() || `avdmanager move failed (exit ${result.exitCode}).`);
+    throw new Error(
+      result.stderr.trim() ||
+        result.stdout.trim() ||
+        `avdmanager move failed (exit ${result.exitCode}).`,
+    );
   }
 }
 
@@ -378,7 +433,11 @@ export async function deleteAvd(name: string): Promise<void> {
 
   const result = await runCmdlineTool(avdManagerPath, ['delete', 'avd', '-n', name], { sdkRoot });
   if (result.exitCode !== 0) {
-    throw new Error(result.stderr.trim() || result.stdout.trim() || `avdmanager delete failed (exit ${result.exitCode}).`);
+    throw new Error(
+      result.stderr.trim() ||
+        result.stdout.trim() ||
+        `avdmanager delete failed (exit ${result.exitCode}).`,
+    );
   }
 }
 
@@ -393,21 +452,35 @@ export function startAvd(name: string): void {
   const emulatorPath = findEmulatorBinary(sdkRoot);
   if (!emulatorPath) throw new Error('The "emulator" binary was not found in the Android SDK.');
 
-  const args = ['-avd', name, '-no-window', '-no-audio', '-no-boot-anim', '-gpu', 'swiftshader_indirect'];
+  const args = [
+    '-avd',
+    name,
+    '-no-window',
+    '-no-audio',
+    '-no-boot-anim',
+    '-gpu',
+    'swiftshader_indirect',
+  ];
 
   const subprocess = execa(emulatorPath, args, {
     detached: !isWindows(),
     windowsHide: true,
     stdio: 'ignore',
-    cleanup: false
+    cleanup: false,
   });
   subprocess.unref();
 }
 
 /** Stops a running emulator instance via `adb -s <serial> emu kill`. */
 export async function stopAvd(adbExecutable: string, serial: string): Promise<void> {
-  const result = await execa(adbExecutable, ['-s', serial, 'emu', 'kill'], { reject: false, windowsHide: true });
+  // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+  const result = await execa(adbExecutable, ['-s', serial, 'emu', 'kill'], {
+    reject: false,
+    windowsHide: true,
+  });
   if (result.exitCode !== 0) {
-    throw new Error(result.stderr.trim() || result.stdout.trim() || `Failed to stop emulator "${serial}".`);
+    throw new Error(
+      result.stderr.trim() || result.stdout.trim() || `Failed to stop emulator "${serial}".`,
+    );
   }
 }

@@ -27,6 +27,6 @@ declare module 'tesseract.js' {
   export function recognize(
     image: string | Buffer,
     language: string,
-    options?: RecognizeOptions
+    options?: RecognizeOptions,
   ): Promise<RecognizeResult>;
 }

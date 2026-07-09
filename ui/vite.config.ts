@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import circularDependency from 'vite-plugin-circular-dependency';
 import path from 'node:path';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import circularDependency from 'vite-plugin-circular-dependency';
 
 export default defineConfig({
   plugins: [
@@ -15,12 +15,12 @@ export default defineConfig({
       // Throw an error (fail the build) when circular imports are found.
       circleImportThrowErr: true,
       // Also write a report file for easier debugging.
-      outputFilePath: './circular-dependency-report'
-    })
+      outputFilePath: './circular-dependency-report',
+    }),
   ],
   root: path.resolve(__dirname),
   resolve: {
-    extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.json']
+    extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.json'],
   },
   build: {
     outDir: path.resolve(__dirname, 'dist'),
@@ -56,24 +56,15 @@ export default defineConfig({
             return 'vendor-socket';
           }
 
-          if (
-            packageName === 'antd' ||
-            packageName.startsWith('@ant-design/')
-          ) {
-            if (
-              packageName === '@ant-design/colors' ||
-              packageName === '@ant-design/fast-color'
-            ) {
+          if (packageName === 'antd' || packageName.startsWith('@ant-design/')) {
+            if (packageName === '@ant-design/colors' || packageName === '@ant-design/fast-color') {
               return 'vendor-antd-color';
             }
 
             return 'vendor-antd';
           }
 
-          if (
-            packageName.startsWith('@rc-component/') ||
-            packageName.startsWith('rc-')
-          ) {
+          if (packageName.startsWith('@rc-component/') || packageName.startsWith('rc-')) {
             return 'vendor-antd';
           }
 
@@ -86,8 +77,8 @@ export default defineConfig({
           }
 
           return undefined;
-        }
-      }
-    }
-  }
+        },
+      },
+    },
+  },
 });

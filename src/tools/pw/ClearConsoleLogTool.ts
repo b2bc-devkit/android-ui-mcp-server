@@ -3,8 +3,8 @@
  * Clear the captured console log buffer for the connected WebView.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface PwClearConsoleLogArgs {
   /** Optional package name (reserved for future use). */
@@ -23,10 +23,10 @@ export class ClearConsoleLogTool implements McpTool {
     properties: {
       packageName: {
         type: 'string',
-        description: 'Optional package name (reserved for future use)'
-      }
+        description: 'Optional package name (reserved for future use)',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -52,7 +52,7 @@ export class ClearConsoleLogTool implements McpTool {
         success: false,
         error: 'Not connected to any WebView',
         errorCode: 'NOT_CONNECTED',
-        hint: 'Use ui_webview connect or any pw_* tool to connect first.'
+        hint: 'Use ui_webview connect or any pw_* tool to connect first.',
       };
     }
 
@@ -61,7 +61,7 @@ export class ClearConsoleLogTool implements McpTool {
     return {
       success: true,
       message: 'Console log buffer cleared',
-      packageName: bridge.getConnectedPackageName()
+      packageName: bridge.getConnectedPackageName(),
     };
   }
 }

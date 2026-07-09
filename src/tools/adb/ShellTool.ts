@@ -6,6 +6,13 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const SH_C_WRAPPER_RE = /^sh\s+-c\s+([\s\S]+)$/i;
+const POSIX_SINGLE_QUOTE_ESCAPE_RE = /'\\''/g;
+const DOUBLE_QUOTE_ESCAPE_RE = /\\"/g;
+const BACKSLASH_ESCAPE_RE = /\\\\/g;
+const EMU_COMMAND_RE = /^emu\s+(.+)$/i;
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 export interface ShellArgs {
   /** Shell command to execute on the device (e.g. "pm list packages"). */
   command: string;
@@ -25,7 +32,7 @@ export interface ShellArgs {
 function normalizeShellCommand(rawCommand: string): string {
   const trimmed = rawCommand.trim();
   // Detect `sh -c <payload>` wrapper and extract the inner command
-  const shcMatch = trimmed.match(/^sh\s+-c\s+([\s\S]+)$/i);
+  const shcMatch = trimmed.match(SH_C_WRAPPER_RE);
   if (!shcMatch) {
     return trimmed;
   }
@@ -37,16 +44,19 @@ function normalizeShellCommand(rawCommand: string): string {
   }
 
   // If payload is quoted, unwrap one layer and unescape common quote escapes.
-  if ((payload.startsWith("'") && payload.endsWith("'")) || (payload.startsWith('"') && payload.endsWith('"'))) {
+  if (
+    (payload.startsWith("'") && payload.endsWith("'")) ||
+    (payload.startsWith('"') && payload.endsWith('"'))
+  ) {
     const quote = payload[0];
     let inner = payload.slice(1, -1);
 
     if (quote === "'") {
       // Unescape POSIX single-quote sequence '\''
-      inner = inner.replace(/'\\''/g, "'");
+      inner = inner.replace(POSIX_SINGLE_QUOTE_ESCAPE_RE, "'");
     } else {
       // Unescape double-quote and backslash escapes
-      inner = inner.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      inner = inner.replace(DOUBLE_QUOTE_ESCAPE_RE, '"').replace(BACKSLASH_ESCAPE_RE, '\\');
     }
 
     return inner.trim();
@@ -75,22 +85,23 @@ Common commands:
     properties: {
       command: {
         type: 'string',
-        description: 'The shell command to execute'
+        description: 'The shell command to execute',
       },
       runAs: {
         type: 'string',
-        description: 'Optional package name to execute command via `run-as <package>` context'
+        description: 'Optional package name to execute command via `run-as <package>` context',
       },
       timeoutMs: {
         type: 'number',
-        description: 'Optional timeout hint in milliseconds (best-effort, may not be supported by all shell commands)'
+        description:
+          'Optional timeout hint in milliseconds (best-effort, may not be supported by all shell commands)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['command']
+    required: ['command'],
   };
 
   /**
@@ -115,7 +126,7 @@ Common commands:
       if (!args.command) {
         return {
           success: false,
-          error: 'Command is required'
+          error: 'Command is required',
         };
       }
 
@@ -123,7 +134,7 @@ Common commands:
       if (!trimmedCommand) {
         return {
           success: false,
-          error: 'Command is empty after normalization'
+          error: 'Command is empty after normalization',
         };
       }
 
@@ -133,28 +144,35 @@ Common commands:
         : trimmedCommand;
 
       // Detect emulator console commands (emu <cmd>) and route via hostAdb emu channel
-      const emuMatch = commandToRun.match(/^emu\s+(.+)$/i);
+      const emuMatch = commandToRun.match(EMU_COMMAND_RE);
 
       const result = emuMatch
-        ? await adb.hostAdb(['emu', ...emuMatch[1].trim().split(/\s+/).filter(Boolean)], { requireDevice: true })
+        ? await adb.hostAdb(
+            ['emu', ...emuMatch[1].trim().split(WHITESPACE_SPLIT_RE).filter(Boolean)],
+            {
+              requireDevice: true,
+            },
+          )
         : await adb.shell(commandToRun);
 
       return {
         success: result.success,
         output: result.output,
         ...(result.success
-          ? (result.error ? { warning: result.error } : {})
+          ? result.error
+            ? { warning: result.error }
+            : {}
           : { error: result.error }),
         serial: args.serial,
         normalizedCommand: trimmedCommand,
         ...(args.runAs ? { runAs: args.runAs } : {}),
-        ...(typeof args.timeoutMs === 'number' ? { timeoutMsRequested: args.timeoutMs } : {})
+        ...(typeof args.timeoutMs === 'number' ? { timeoutMsRequested: args.timeoutMs } : {}),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Shell command failed'
+        error: err.message || 'Shell command failed',
       };
     }
   }

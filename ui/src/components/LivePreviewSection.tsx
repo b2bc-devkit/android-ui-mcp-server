@@ -8,14 +8,19 @@
  * (`@yume-chan/scrcpy-decoder-webcodecs`) and renders them to a canvas.
  * Click/drag on the canvas sends touch input back to the device.
  */
+
+import { MobileOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
+import { ScrcpyVideoCodecId } from '@yume-chan/scrcpy';
+import {
+  BitmapVideoFrameRenderer,
+  WebCodecsVideoDecoder,
+  WebGLVideoFrameRenderer,
+} from '@yume-chan/scrcpy-decoder-webcodecs';
+import { Button, Select, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Select, Space, Typography } from 'antd';
-import { PlayCircleOutlined, StopOutlined, MobileOutlined } from '@ant-design/icons';
-import { ScrcpyVideoCodecId } from '@yume-chan/scrcpy';
-import { WebCodecsVideoDecoder, WebGLVideoFrameRenderer, BitmapVideoFrameRenderer } from '@yume-chan/scrcpy-decoder-webcodecs';
-import { CollapsibleSection } from './CollapsibleSection.js';
 import type { ActiveSession } from '../types.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /** A device entry offered in the Live Preview device selector. */
 export interface LivePreviewDevice {
@@ -40,7 +45,11 @@ export interface LivePreviewSectionProps {
   /** Setter for the selected device serial. */
   setSelectedSerial: (serial: string | null) => void;
   /** Displays an error toast with a Details button. */
-  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void;
+  showError: (
+    title: string,
+    details?: string | Error | unknown,
+    options?: { t?: (key: string) => string },
+  ) => void;
 }
 
 type ConnectionState = 'idle' | 'connecting' | 'connected' | 'error';
@@ -58,7 +67,7 @@ export function LivePreviewSection({
   devices,
   selectedSerial,
   setSelectedSerial,
-  showError
+  showError: _showError,
 }: LivePreviewSectionProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -88,39 +97,54 @@ export function LivePreviewSection({
 
   useEffect(() => () => teardown(), [teardown]);
 
-  const normalizedPointer = (event: React.PointerEvent<HTMLElement>): { x: number; y: number } => {
-    const target = event.currentTarget;
-    const rect = target.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-    return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
-  };
+  const normalizedPointer = useCallback(
+    (event: React.PointerEvent<HTMLElement>): { x: number; y: number } => {
+      const target = event.currentTarget;
+      const rect = target.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    },
+    [],
+  );
 
-  const sendTouch = (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'touch', action, x, y }));
-  };
+  const sendTouch = useCallback(
+    (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'touch', action, x, y }));
+    },
+    [],
+  );
 
-  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointerActiveRef.current = true;
-    const { x, y } = normalizedPointer(event);
-    sendTouch('down', x, y);
-  };
+  const onPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointerActiveRef.current = true;
+      const { x, y } = normalizedPointer(event);
+      sendTouch('down', x, y);
+    },
+    [normalizedPointer, sendTouch],
+  );
 
-  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    if (!pointerActiveRef.current) return;
-    const { x, y } = normalizedPointer(event);
-    sendTouch('move', x, y);
-  };
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (!pointerActiveRef.current) return;
+      const { x, y } = normalizedPointer(event);
+      sendTouch('move', x, y);
+    },
+    [normalizedPointer, sendTouch],
+  );
 
-  const onPointerUp = (event: React.PointerEvent<HTMLElement>) => {
-    if (!pointerActiveRef.current) return;
-    pointerActiveRef.current = false;
-    const { x, y } = normalizedPointer(event);
-    sendTouch('up', x, y);
-  };
+  const onPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (!pointerActiveRef.current) return;
+      pointerActiveRef.current = false;
+      const { x, y } = normalizedPointer(event);
+      sendTouch('up', x, y);
+    },
+    [normalizedPointer, sendTouch],
+  );
 
   const startPreview = useCallback(() => {
     if (!selectedSerial || !canvasMountRef.current) return;
@@ -143,7 +167,9 @@ export function LivePreviewSection({
     writerRef.current = decoder.writable.getWriter();
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/live-preview?serial=${encodeURIComponent(selectedSerial)}`);
+    const ws = new WebSocket(
+      `${protocol}//${window.location.host}/live-preview?serial=${encodeURIComponent(selectedSerial)}`,
+    );
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
 
@@ -173,7 +199,9 @@ export function LivePreviewSection({
       if (!writer) return;
       void writer
         .write(kind === 0 ? { type: 'configuration', data } : { type: 'data', keyframe, data })
-        .catch(() => { /* decoder may have been disposed mid-flight */ });
+        .catch(() => {
+          /* decoder may have been disposed mid-flight */
+        });
     };
 
     ws.onerror = () => {
@@ -190,22 +218,25 @@ export function LivePreviewSection({
     teardown();
   }, [teardown]);
 
-  const onDeviceChange = (serial: string) => {
-    setSelectedSerial(serial);
-    if (connectionState !== 'idle') {
-      teardown();
-    }
-  };
+  const onDeviceChange = useCallback(
+    (serial: string) => {
+      setSelectedSerial(serial);
+      if (connectionState !== 'idle') {
+        teardown();
+      }
+    },
+    [setSelectedSerial, connectionState, teardown],
+  );
 
   return (
     <CollapsibleSection
       className="stacked-section live-preview-section"
-      title={(
+      title={
         <Space>
           <MobileOutlined className="section-title-icon section-title-icon-livepreview" />
           {t('livePreviewTitle')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -250,10 +281,7 @@ export function LivePreviewSection({
             </Typography.Text>
           </div>
 
-          <div
-            className="live-preview-stage"
-            ref={stageRef}
-          >
+          <div className="live-preview-stage" ref={stageRef}>
             <div
               className="live-preview-canvas-mount"
               ref={canvasMountRef}
@@ -283,6 +311,7 @@ export function LivePreviewSection({
 }
 
 /** Builds the Live Preview device list from active ADB sessions, deduplicated by serial. */
+// biome-ignore lint/style/useComponentExportOnlyModules: pure helper function, not a component
 export function buildLivePreviewDevices(activeSessions: ActiveSession[]): LivePreviewDevice[] {
   const seen = new Set<string>();
   const devices: LivePreviewDevice[] = [];

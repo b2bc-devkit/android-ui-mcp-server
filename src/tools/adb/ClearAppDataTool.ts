@@ -6,6 +6,10 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const SECURITY_EXCEPTION_RE = /SecurityException|Exception/i;
+const RUN_AS_FAILURE_RE = /error|unknown package|not debuggable|exception/i;
+const PM_CLEAR_SUCCESS_RE = /success/i;
+
 export interface ClearAppDataArgs {
   /** Package name of the app to clear, e.g. "com.example.myapp". */
   packageName: string;
@@ -37,14 +41,14 @@ Note: the app will be force-stopped as part of the clear operation.`;
     properties: {
       packageName: {
         type: 'string',
-        description: 'Package name of the app to clear, e.g. "com.example.myapp"'
+        description: 'Package name of the app to clear, e.g. "com.example.myapp"',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['packageName']
+    required: ['packageName'],
   };
 
   /**
@@ -78,26 +82,26 @@ Note: the app will be force-stopped as part of the clear operation.`;
       const output = (result.output || '').trim();
 
       // Android 16+ may raise SecurityException for protected apps
-      if (/SecurityException|Exception/i.test(output) || !result.success) {
+      if (SECURITY_EXCEPTION_RE.test(output) || !result.success) {
         // Attempt run-as clear for debuggable builds (silently fails on release builds)
         const runAsResult = await adb.shell(
-          `run-as ${pkg} sh -c 'rm -rf /data/data/${pkg}/cache /data/data/${pkg}/shared_prefs /data/data/${pkg}/databases /data/data/${pkg}/files' 2>&1`
+          `run-as ${pkg} sh -c 'rm -rf /data/data/${pkg}/cache /data/data/${pkg}/shared_prefs /data/data/${pkg}/databases /data/data/${pkg}/files' 2>&1`,
         );
         const runAsOutput = (runAsResult.output || '').trim();
-        const runAsFailed = /error|unknown package|not debuggable|exception/i.test(runAsOutput);
+        const runAsFailed = RUN_AS_FAILURE_RE.test(runAsOutput);
 
         if (!runAsFailed) {
           return {
             success: true,
             message: `App data cleared via run-as (debuggable build): ${pkg}`,
             packageName: pkg,
-            method: 'run-as'
+            method: 'run-as',
           };
         }
 
         // Fallback: open Settings → App Details so the user can clear manually
         await adb.shell(
-          `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${pkg}`
+          `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${pkg}`,
         );
         return {
           success: false,
@@ -105,17 +109,17 @@ Note: the app will be force-stopped as part of the clear operation.`;
           packageName: pkg,
           requiresManualClear: true,
           settingsOpened: true,
-          hint: 'App is protected or not debuggable. Settings → App Details opened so you can clear data manually.'
+          hint: 'App is protected or not debuggable. Settings → App Details opened so you can clear data manually.',
         };
       }
 
-      const succeeded = /success/i.test(output);
+      const succeeded = PM_CLEAR_SUCCESS_RE.test(output);
       if (!succeeded) {
         return {
           success: false,
           error: output || 'pm clear did not return SUCCESS',
           packageName: pkg,
-          hint: 'Make sure the package name is correct and the app is installed.'
+          hint: 'Make sure the package name is correct and the app is installed.',
         };
       }
 
@@ -123,13 +127,14 @@ Note: the app will be force-stopped as part of the clear operation.`;
         success: true,
         message: `App data cleared: ${pkg}`,
         packageName: pkg,
-        method: 'pm-clear'
+        method: 'pm-clear',
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        packageName: pkg
+        packageName: pkg,
       };
     }
   }

@@ -17,6 +17,6 @@ export function useConsole() {
 
   return {
     autoScrollEnabled,
-    setAutoScrollEnabled
+    setAutoScrollEnabled,
   };
 }

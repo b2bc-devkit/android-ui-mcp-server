@@ -3,10 +3,10 @@
  * Wait for an element to appear on screen (native UI or WebView DOM).
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface WaitForElementArgs {
   /** Selector (native UI): XPath (//...), @id:, @desc:, @class:, @text:, or plain text. CSS selector when webview: true. */
@@ -27,7 +27,8 @@ export interface WaitForElementArgs {
  */
 export class WaitForElementTool implements McpTool {
   readonly name = 'ui_waitForElement';
-  readonly description = `Wait for a UI element to appear on the screen. Useful for waiting after navigation or loading.
+  readonly description =
+    `Wait for a UI element to appear on the screen. Useful for waiting after navigation or loading.
 
 Returns the element info once it appears, or an error if timeout is reached.
 
@@ -37,29 +38,31 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
     properties: {
       selector: {
         type: 'string',
-        description: 'Selector (native UI): XPath (//...), @id:, @desc:, @class:, @text:, or plain text. CSS selector when webview: true.'
+        description:
+          'Selector (native UI): XPath (//...), @id:, @desc:, @class:, @text:, or plain text. CSS selector when webview: true.',
       },
       timeoutMs: {
         type: 'number',
         description: 'Maximum time to wait in milliseconds (default: 10000)',
-        default: 10000
+        default: 10000,
       },
       timeout: {
         type: 'number',
         description: 'Alias for timeoutMs. Maximum time to wait in milliseconds (default: 10000).',
-        default: 10000
+        default: 10000,
       },
       webview: {
         type: 'boolean',
-        description: 'If true, wait for a CSS selector in the connected WebView DOM'
+        description: 'If true, wait for a CSS selector in the connected WebView DOM',
       },
       pollIntervalMs: {
         type: 'number',
-        description: 'How often to check for the element in milliseconds (default: 300). Lower values are more responsive but increase device/bridge load.',
-        default: 300
-      }
+        description:
+          'How often to check for the element in milliseconds (default: 300). Lower values are more responsive but increase device/bridge load.',
+        default: 300,
+      },
     },
-    required: ['selector']
+    required: ['selector'],
   };
 
   /**
@@ -76,6 +79,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
    * @param args - Typed wait-for-element arguments.
    * @returns Element info once found or timeout error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: element wait with webview/native polling modes and timeout handling
   async executeWaitForElement(args: WaitForElementArgs): Promise<object> {
     // WebView DOM mode: poll CDP querySelectorAll
     if (args.webview) {
@@ -85,7 +89,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
           success: false,
           error: 'Not connected to any WebView',
           errorCode: 'NOT_CONNECTED',
-          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true',
         };
       }
 
@@ -95,6 +99,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
 
       while (Date.now() - start < timeoutMs) {
         try {
+          // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
           const nodeIds = await bridge.querySelectorAll(args.selector);
           if (nodeIds.length > 0) {
             const bounds = await bridge.getNodeBounds(nodeIds[0]).catch(() => null);
@@ -104,18 +109,26 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
               mode: 'webview',
               nodeId: nodeIds[0],
               bounds: bounds
-                ? { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height }
+                ? {
+                    left: bounds.x,
+                    top: bounds.y,
+                    right: bounds.x + bounds.width,
+                    bottom: bounds.y + bounds.height,
+                  }
                 : null,
               center: bounds
-                ? { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
+                ? {
+                    x: Math.round(bounds.x + bounds.width / 2),
+                    y: Math.round(bounds.y + bounds.height / 2),
+                  }
                 : null,
-              elapsedMs: Date.now() - start
+              elapsedMs: Date.now() - start,
             };
           }
         } catch {
           // Ignore transient errors, keep polling
         }
-        await new Promise(resolve => setTimeout(resolve, pollInterval));
+        await new Promise((resolve) => setTimeout(resolve, pollInterval));
       }
 
       return {
@@ -123,7 +136,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
         error: `WebView element not found within ${timeoutMs}ms: ${args.selector}`,
         errorCode: 'TIMEOUT',
         mode: 'webview',
-        timeoutMs
+        timeoutMs,
       };
     }
 
@@ -134,7 +147,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
       if (!args.selector) {
         return {
           success: false,
-          error: 'Selector is required'
+          error: 'Selector is required',
         };
       }
 
@@ -147,7 +160,7 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
           error: `Element not found within timeout: ${args.selector}`,
           selectorType: resolved.type,
           resolvedXPath: resolved.xpath,
-          timeoutMs: args.timeoutMs ?? args.timeout ?? 10000
+          timeoutMs: args.timeoutMs ?? args.timeout ?? 10000,
         };
       }
 
@@ -160,14 +173,14 @@ Use webview: true with a CSS selector to wait for a DOM element in the connected
           className: element.node.className,
           contentDesc: element.node.contentDesc,
           bounds: element.node.bounds,
-          center: element.node.center
-        }
+          center: element.node.center,
+        },
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Wait for element failed'
+        error: err.message || 'Wait for element failed',
       };
     }
   }

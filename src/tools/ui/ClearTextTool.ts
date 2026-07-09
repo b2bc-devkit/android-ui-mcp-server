@@ -3,11 +3,11 @@
  * Clear text from an input field (native UI or WebView DOM).
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface ClearTextArgs {
   /** Selector for the input field — plain text, @id:, @class:, @desc:, or XPath (CSS selector when webview: true). */
@@ -45,18 +45,19 @@ Selector formats (native mode):
     properties: {
       selector: {
         type: 'string',
-        description: 'Selector: plain text (current field value), @id:resourceId, @class:android.widget.EditText, @desc:hint, resourceId:id, className:cls, contentDesc:desc, or XPath (//...). When webview: true, use a CSS selector instead.'
+        description:
+          'Selector: plain text (current field value), @id:resourceId, @class:android.widget.EditText, @desc:hint, resourceId:id, className:cls, contentDesc:desc, or XPath (//...). When webview: true, use a CSS selector instead.',
       },
       webview: {
         type: 'boolean',
-        description: 'If true, clear text in the connected WebView DOM using a CSS selector'
+        description: 'If true, clear text in the connected WebView DOM using a CSS selector',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -77,6 +78,7 @@ Selector formats (native mode):
    * @param args - Typed clear-text arguments.
    * @returns Clear result with confirmation, or error with hints.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: clear-text with webview/native modes, selector fallback, and focused-element recovery
   async executeClearText(args: ClearTextArgs): Promise<object> {
     // WebView DOM mode: clear input value via CDP evaluate
     if (args.webview) {
@@ -86,7 +88,7 @@ Selector formats (native mode):
           success: false,
           error: 'Not connected to any WebView',
           errorCode: 'NOT_CONNECTED',
-          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true',
         };
       }
 
@@ -106,14 +108,14 @@ Selector formats (native mode):
     })()`;
 
       try {
-        const result = await bridge.evaluate(script) as { ok?: boolean; reason?: string } | null;
-        if (!result || !result.ok) {
+        const result = (await bridge.evaluate(script)) as { ok?: boolean; reason?: string } | null;
+        if (!result?.ok) {
           return {
             success: false,
             error: result?.reason ?? 'Element not found',
             errorCode: 'ELEMENT_NOT_FOUND',
             selector: args.selector,
-            mode: 'webview'
+            mode: 'webview',
           };
         }
         return {
@@ -121,14 +123,14 @@ Selector formats (native mode):
           message: 'Text cleared',
           mode: 'webview',
           selector: args.selector,
-          packageName: bridge.getConnectedPackageName()
+          packageName: bridge.getConnectedPackageName(),
         };
       } catch (err: unknown) {
         const e = err as { message?: string };
         return {
           success: false,
           error: e.message ?? 'evaluate failed',
-          mode: 'webview'
+          mode: 'webview',
         };
       }
     }
@@ -176,12 +178,12 @@ Selector formats (native mode):
             '  @class:android.widget.EditText → match any EditText',
             '  className:android.widget.EditText',
             '  resourceId:com.example:id/myField',
-            '  //xpath             → raw XPath'
-          ].join('\n')
+            '  //xpath             → raw XPath',
+          ].join('\n'),
         };
       }
 
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 150));
 
       // Read current text length from the element so we can delete all chars at once
       bridge.clearCache();
@@ -191,8 +193,8 @@ Selector formats (native mode):
 
       if (charCount > 0) {
         // Move cursor to end of text
-        await adb.shell('input keyevent 123');  // KEYCODE_MOVE_END
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await adb.shell('input keyevent 123'); // KEYCODE_MOVE_END
+        await new Promise((resolve) => setTimeout(resolve, 100));
 
         // Send all BACKSPACE (KEYCODE_DEL = 67) events in a single adb command.
         // "input keyevent 67 67 67..." sends multiple events in one round trip.
@@ -202,12 +204,12 @@ Selector formats (native mode):
         // UIAutomator could not read the text length (e.g. password fields, custom inputs).
         // Fall back to CTRL+A (select all) + DEL which works regardless of text length.
         // meta-state 0x1000 = META_CTRL_ON, keycode 29 = KEYCODE_A
-        await adb.shell('input keyevent --meta-state 4096 29');  // CTRL+A (select all)
-        await new Promise(resolve => setTimeout(resolve, 100));
-        await adb.shell('input keyevent 67');  // KEYCODE_DEL
+        await adb.shell('input keyevent --meta-state 4096 29'); // CTRL+A (select all)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await adb.shell('input keyevent 67'); // KEYCODE_DEL
       }
 
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
       bridge.clearCache();
       const elemsAfter = await bridge.findByXPath(targetXPath);
@@ -215,10 +217,10 @@ Selector formats (native mode):
 
       if (remainingText !== '') {
         // Final fallback: select all via CTRL+A + delete, in case the counted approach missed chars
-        await adb.shell('input keyevent --meta-state 4096 29');  // CTRL+A
-        await new Promise(resolve => setTimeout(resolve, 100));
-        await adb.shell('input keyevent 67');  // DEL
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await adb.shell('input keyevent --meta-state 4096 29'); // CTRL+A
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await adb.shell('input keyevent 67'); // DEL
+        await new Promise((resolve) => setTimeout(resolve, 100));
 
         bridge.clearCache();
         const elemsRetry = await bridge.findByXPath(targetXPath);
@@ -230,7 +232,7 @@ Selector formats (native mode):
             error: `Clear failed: field still contains "${retryText}"`,
             remainingText: retryText,
             hint: 'Try ui_clearText with webview: true if this is a WebView input, or use a different selector format.',
-            serial: args.serial
+            serial: args.serial,
           };
         }
       }
@@ -238,13 +240,13 @@ Selector formats (native mode):
       return {
         success: true,
         message: 'Text cleared from input field',
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to clear text'
+        error: err.message || 'Failed to clear text',
       };
     }
   }

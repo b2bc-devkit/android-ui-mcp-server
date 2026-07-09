@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const isConnected = vi.fn();
 const getPageInfo = vi.fn();
 
 vi.mock('../../../src/webview/chromeDevTools.js', () => ({
-  getChromeDevToolsBridge: vi.fn(() => ({ isConnected, getPageInfo }))
+  getChromeDevToolsBridge: vi.fn(() => ({ isConnected, getPageInfo })),
 }));
 
 const { GetPageInfoTool } = await import('../../../src/tools/pw/GetPageInfoTool.js');
@@ -19,7 +19,7 @@ describe('executePwGetPageInfo', () => {
   it('returns NOT_CONNECTED when there is no active WebView session', async () => {
     isConnected.mockReturnValue(false);
 
-    const result = await executePwGetPageInfo({}) as { success: boolean; errorCode: string };
+    const result = (await executePwGetPageInfo({})) as { success: boolean; errorCode: string };
 
     expect(result.success).toBe(false);
     expect(result.errorCode).toBe('NOT_CONNECTED');
@@ -28,9 +28,18 @@ describe('executePwGetPageInfo', () => {
 
   it('returns url/title when connected', async () => {
     isConnected.mockReturnValue(true);
-    getPageInfo.mockResolvedValue({ url: 'https://example.com', title: 'Example', cspBlocking: false });
+    getPageInfo.mockResolvedValue({
+      url: 'https://example.com',
+      title: 'Example',
+      cspBlocking: false,
+    });
 
-    const result = await executePwGetPageInfo({}) as { success: boolean; url: string; title: string; cspBlocking: boolean };
+    const result = (await executePwGetPageInfo({})) as {
+      success: boolean;
+      url: string;
+      title: string;
+      cspBlocking: boolean;
+    };
 
     expect(result.success).toBe(true);
     expect(result.url).toBe('https://example.com');
@@ -40,9 +49,13 @@ describe('executePwGetPageInfo', () => {
 
   it('includes a cspHint when the page blocks unsafe-eval', async () => {
     isConnected.mockReturnValue(true);
-    getPageInfo.mockResolvedValue({ url: 'https://example.com', title: 'Example', cspBlocking: true });
+    getPageInfo.mockResolvedValue({
+      url: 'https://example.com',
+      title: 'Example',
+      cspBlocking: true,
+    });
 
-    const result = await executePwGetPageInfo({}) as { cspBlocking: boolean; cspHint?: string };
+    const result = (await executePwGetPageInfo({})) as { cspBlocking: boolean; cspHint?: string };
 
     expect(result.cspBlocking).toBe(true);
     expect(result.cspHint).toBeDefined();

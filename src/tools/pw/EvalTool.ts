@@ -3,11 +3,17 @@
  * Playwright-style evaluate via injected WebView automation engine.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
+
+const IIFE_FUNCTION_RE = /^\(\s*(function|async\s+function|\()/;
+const IIFE_ASYNC_ARROW_RE = /^\(\s*async\s*\(/;
+const STATEMENT_KEYWORDS_RE =
+  /^(var|let|const|function|class|if|for|while|do|switch|try|return|throw)\b/;
+const TIMEOUT_RE = /timeout/i;
 
 /** Extracts a human-readable message from an unknown error value. */
 function getErrorMessage(error: unknown): string {
@@ -32,20 +38,20 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
   }
 
   switch (error.code) {
-  case 'NO_WEBVIEW_AVAILABLE':
-    return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
-  case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
-    return packageName
-      ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
-      : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
-  case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
-    return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
-  case 'WEBVIEW_CONNECT_FAILED':
-    return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
-  case 'WEBVIEW_ENUMERATION_FAILED':
-    return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
-  default:
-    return undefined;
+    case 'NO_WEBVIEW_AVAILABLE':
+      return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
+    case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
+      return packageName
+        ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
+        : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
+    case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
+      return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
+    case 'WEBVIEW_CONNECT_FAILED':
+      return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
+    case 'WEBVIEW_ENUMERATION_FAILED':
+      return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
+    default:
+      return undefined;
   }
 }
 
@@ -59,7 +65,7 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
 async function buildPwFailureResult(error: unknown, packageName?: string): Promise<object> {
   const result: Record<string, unknown> = {
     success: false,
-    error: getErrorMessage(error)
+    error: getErrorMessage(error),
   };
 
   const hint = getBootstrapHint(error, packageName);
@@ -74,31 +80,32 @@ async function buildPwFailureResult(error: unknown, packageName?: string): Promi
     if (cspInfo.blocked) {
       result.cspBlocking = true;
       result.hint =
-        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the '
-        + 'Playwright automation engine from being injected. '
-        + 'All pw_* tools require eval access. Options: '
-        + '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, '
-        + '(2) Use ui_* native tools or ui_webview CDP commands instead. '
-        + 'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
+        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the ' +
+        'Playwright automation engine from being injected. ' +
+        'All pw_* tools require eval access. Options: ' +
+        '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, ' +
+        '(2) Use ui_* native tools or ui_webview CDP commands instead. ' +
+        'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
       result.troubleshooting = [
         'pw_getPageInfo — get URL/title without eval (works even with CSP)',
         'ui_webview evaluate — basic CDP eval (may also be blocked by strict CSP)',
         'ui_findElements with webview:true and css selector — uses DOM.querySelectorAll, not eval',
-        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds'
+        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds',
       ];
       if (cspInfo.directive) {
         result.cspDirective = cspInfo.directive;
       }
     } else {
-      result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
-        + '(1) WebView is not visible or lost its connection, '
-        + '(2) Heavy JavaScript workload. '
-        + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
-        + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
+      result.hint =
+        'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: ' +
+        '(1) WebView is not visible or lost its connection, ' +
+        '(2) Heavy JavaScript workload. ' +
+        'Steps to fix: run ui_webview connect to re-establish the session, then retry. ' +
+        'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
       result.troubleshooting = [
         'ui_webview list — verify a debuggable WebView is available',
         'ui_webview connect — re-establish WebView CDP session',
-        'Increase timeoutMs parameter to 60000 or more for slow pages'
+        'Increase timeoutMs parameter to 60000 or more for slow pages',
       ];
     }
   }
@@ -130,11 +137,11 @@ async function buildPwFailureResult(error: unknown, packageName?: string): Promi
 function shouldWrapInIIFE(expression: string): boolean {
   const trimmed = expression.trim();
   // Already an IIFE
-  if (/^\(\s*(function|async\s+function|\()/.test(trimmed) || /^\(\s*async\s*\(/.test(trimmed)) {
+  if (IIFE_FUNCTION_RE.test(trimmed) || IIFE_ASYNC_ARROW_RE.test(trimmed)) {
     return false;
   }
   // Contains statement-level constructs that require a block scope
-  if (/^(var|let|const|function|class|if|for|while|do|switch|try|return|throw)\b/.test(trimmed)) {
+  if (STATEMENT_KEYWORDS_RE.test(trimmed)) {
     return true;
   }
   // Contains multiple statements (semicolons not inside strings/parens)
@@ -187,11 +194,22 @@ the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'N
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      expression: { type: 'string', description: 'JavaScript expression to evaluate. Single-expression values are passed as-is; multi-statement or declaration-containing code is auto-wrapped in an IIFE.' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000). Increase for scripts that produce results slowly.' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      expression: {
+        type: 'string',
+        description:
+          'JavaScript expression to evaluate. Single-expression values are passed as-is; multi-statement or declaration-containing code is auto-wrapped in an IIFE.',
+      },
+      timeoutMs: {
+        type: 'number',
+        description:
+          'CDP RPC timeout in milliseconds (default: 30000). Increase for scripts that produce results slowly.',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: ['expression']
+    required: ['expression'],
   };
 
   /**
@@ -210,6 +228,7 @@ the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'N
    * @param args - Validated eval arguments (expression, timeout, packageName).
    * @returns The engine response with the evaluated value, or a structured failure result on error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: JS eval with IIFE wrapping, error sentinel parsing, and WebView diagnostics
   async executePwEval(args: PwEvalArgs): Promise<object> {
     try {
       const innerExpression = shouldWrapInIIFE(args.expression)
@@ -218,7 +237,11 @@ the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'N
 
       // Wrap in try/catch so JS exceptions are returned as values instead of being lost
       const expression = `(function(){try{return(${innerExpression});}catch(__e){return${JSON.stringify(MCP_EVAL_ERROR_SENTINEL)}+String(__e&&__e.message?__e.message:__e)+'\\n---STACK---\\n'+String(__e&&__e.stack?__e.stack.substring(0,600):'');}})()`;
-      const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+      const response = await controller.request(
+        'evaluate',
+        { expression, packageName: args.packageName },
+        args.timeoutMs,
+      );
 
       // Detect captured JS error sentinel
       const rec = response as unknown as Record<string, unknown>;
@@ -236,13 +259,16 @@ the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'N
             value: null,
             resultType: 'error',
             error: errorMsg,
-            ...(errorStack ? { stack: errorStack } : {})
-          }
+            ...(errorStack ? { stack: errorStack } : {}),
+          },
         };
       }
       return response;
     } catch (error: unknown) {
-      const baseResult = await buildPwFailureResult(error, args.packageName) as Record<string, unknown>;
+      const baseResult = (await buildPwFailureResult(error, args.packageName)) as Record<
+        string,
+        unknown
+      >;
 
       // For non-bootstrap errors (e.g. script evaluation timeout, CDP disconnect),
       // gather WebView accessibility diagnostics to help the caller debug the issue.
@@ -250,31 +276,38 @@ the type of the evaluated value (e.g. 'string', 'number', 'array', 'Element', 'N
         try {
           const bridge = getChromeDevToolsBridge();
           const webviews = await bridge.listWebViews();
-          const wvSummary = webviews.map(wv => ({
+          const wvSummary = webviews.map((wv) => ({
             packageName: wv.packageName,
             title: wv.title,
-            url: wv.url
+            url: wv.url,
           }));
           baseResult.diagnostics = {
             availableWebViews: wvSummary,
-            hint: wvSummary.length === 0
-              ? 'No debuggable WebViews found. Ensure WebView.setWebContentsDebuggingEnabled(true) is called and the WebView screen is visible.'
-              : `${wvSummary.length} WebView(s) available. The script may have timed out or thrown an unhandled exception.`
+            hint:
+              wvSummary.length === 0
+                ? 'No debuggable WebViews found. Ensure WebView.setWebContentsDebuggingEnabled(true) is called and the WebView screen is visible.'
+                : `${wvSummary.length} WebView(s) available. The script may have timed out or thrown an unhandled exception.`,
           };
         } catch {
           // Diagnostic fetch failed — include a minimal hint instead
           baseResult.diagnostics = {
-            hint: 'Could not enumerate WebViews. Check ADB connectivity and ensure the app is running.'
+            hint: 'Could not enumerate WebViews. Check ADB connectivity and ensure the app is running.',
           };
         }
 
-        if (error instanceof Error && /timeout/i.test(error.message)) {
+        if (error instanceof Error && TIMEOUT_RE.test(error.message)) {
           try {
-            const pageInfo = await controller.request('evaluate', {
-              expression: `(() => ({ readyState: document.readyState, title: document.title || '', url: location.href || '' }))()`,
-              packageName: args.packageName
-            }, 5000);
-            const info = (pageInfo as unknown as Record<string, unknown>).result as Record<string, unknown> | undefined;
+            const pageInfo = await controller.request(
+              'evaluate',
+              {
+                expression: `(() => ({ readyState: document.readyState, title: document.title || '', url: location.href || '' }))()`,
+                packageName: args.packageName,
+              },
+              5000,
+            );
+            const info = (pageInfo as unknown as Record<string, unknown>).result as
+              | Record<string, unknown>
+              | undefined;
             baseResult.domState = info?.value;
           } catch {
             baseResult.domState = { unavailable: true };

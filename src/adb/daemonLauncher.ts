@@ -26,11 +26,15 @@ export interface AdbDaemonLauncher {
  * `adb` binary via `execa`.
  */
 class ExecaAdbDaemonLauncher implements AdbDaemonLauncher {
-  async startServer(adbExecutable: string, env: NodeJS.ProcessEnv = process.env): Promise<AdbDaemonStartResult> {
+  async startServer(
+    adbExecutable: string,
+    env: NodeJS.ProcessEnv = process.env,
+  ): Promise<AdbDaemonStartResult> {
+    // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
     const result = await execa(adbExecutable, ['start-server'], {
       reject: false,
       all: true,
-      env: { ...env }
+      env: { ...env },
     });
 
     const combinedOutput = String(result.all || result.stderr || result.stdout || '').trim();
@@ -38,7 +42,7 @@ class ExecaAdbDaemonLauncher implements AdbDaemonLauncher {
     return {
       success: result.exitCode === 0,
       exitCode: result.exitCode,
-      output: combinedOutput || undefined
+      output: combinedOutput || undefined,
     };
   }
 }

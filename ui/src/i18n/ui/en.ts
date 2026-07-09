@@ -113,13 +113,15 @@ export const en = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'ADB Path',
   quickReconnectTitle: 'Quick WiFi connect (IP:PORT)',
-  quickReconnectHint: 'Use this when phone changed ADB WiFi port (without going through wizard again).',
+  quickReconnectHint:
+    'Use this when phone changed ADB WiFi port (without going through wizard again).',
   quickReconnectButton: 'Connect now',
   quickReconnectRequested: 'Quick WiFi connect request sent.',
   wizardLockedBySessions: 'Wizard locked — disconnect active sessions',
   aboutApp: 'About this app',
   setupTitle: 'Setup Android MCP Server',
-  setupDescription: 'Detect your installed IDEs and AI agents, then add this MCP server to the ones you choose.',
+  setupDescription:
+    'Detect your installed IDEs and AI agents, then add this MCP server to the ones you choose.',
   setupIdes: 'IDEs',
   setupAiAgents: 'AI Agents',
   setupNotDetected: 'not detected',
@@ -159,16 +161,20 @@ export const en = {
   logManualPairingIncomplete: 'Incomplete manual pairing data.',
   logInitializingSetup: 'Initializing WiFi setup...',
   logWaitingForStatus: 'Waiting for status...',
-  logStartupUiUnavailable: 'Startup UI is unavailable. Browser may show fallback message with manual build hint.',
+  logStartupUiUnavailable:
+    'Startup UI is unavailable. Browser may show fallback message with manual build hint.',
   logManualPairingChosen: 'Manual pairing selected. Waiting for IP/PORT/CODE.',
   logPairingEndpointDetected: 'Pairing endpoint detected: {endpoint}. Starting adb pair...',
   logQrPairingSuccess: 'QR pairing successful: {result}',
   logManualPairingSuccess: 'Manual pairing successful: {result}',
-  logDiscoverConnectEndpoint: 'Searching for _adb-tls-connect endpoint for host {host} (retry up to 15s)...',
+  logDiscoverConnectEndpoint:
+    'Searching for _adb-tls-connect endpoint for host {host} (retry up to 15s)...',
   logSuggestedConnectEndpoint: 'Suggested connect endpoint: {endpoint}',
-  logConnectEndpointNotFound: 'Could not auto-detect connect endpoint. Enter IP/PORT manually in step 4.',
+  logConnectEndpointNotFound:
+    'Could not auto-detect connect endpoint. Enter IP/PORT manually in step 4.',
   logStep4Prompt: 'Step 4: Provide final connection IP/PORT and confirm using the button.',
-  logAutoConnectEndpointDetected: 'Connect endpoint detected automatically. Finalizing connection...',
+  logAutoConnectEndpointDetected:
+    'Connect endpoint detected automatically. Finalizing connection...',
   logWizardCompleted: 'Wizard setup completed. Continuing MCP server startup.',
   logManualPairingTimeout: 'Manual pairing data was not provided before timeout.',
   logConnectTimeout: 'Final connect IP/PORT was not provided during setup timeout.',
@@ -183,17 +189,23 @@ export const en = {
   logUsbRetrySwitchTransport: 'USB retry #{attempt}: switching adb transport to usb.',
   logUsbRetryWaitingDevice: 'USB retry #{attempt}: waiting for device (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB attempt #{attempt}: running ADB commands for USB connection...',
-  logUsbAttemptStartServerFailed: 'USB attempt #{attempt}: ADB start-server failed: {error}. Fix the issue and click Connect again.',
+  logUsbAttemptStartServerFailed:
+    'USB attempt #{attempt}: ADB start-server failed: {error}. Fix the issue and click Connect again.',
   logUsbAttemptUsbFailed: 'USB attempt #{attempt}: ADB usb failed: {error}. Click Connect again.',
-  logUsbAttemptWaitForDeviceFailed: 'USB attempt #{attempt}: USB wait-for-device failed: {error}. Click Connect again.',
-  logUsbAttemptNoDevice: 'USB attempt #{attempt}: ADB did not detect an active USB device after wait-for-device. Click Connect again.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB attempt #{attempt}: USB wait-for-device failed: {error}. Click Connect again.',
+  logUsbAttemptNoDevice:
+    'USB attempt #{attempt}: ADB did not detect an active USB device after wait-for-device. Click Connect again.',
   logUsbReady: 'USB connection ready: {device}.',
-  logMdnsSubnetHint: 'Most likely cause: the phone and computer are on different WiFi subnets (or client/AP isolation is enabled). Local host ranges: {ranges}. Make sure the phone is on the same LAN segment.',
+  logMdnsSubnetHint:
+    'Most likely cause: the phone and computer are on different WiFi subnets (or client/AP isolation is enabled). Local host ranges: {ranges}. Make sure the phone is on the same LAN segment.',
   logWifiChosen: 'WiFi selected. Waiting for pairing method (QR / manual).',
   logScanningMdnsQr: 'Scanning mDNS for QR service: {serviceName}.',
   logSwitchedToManual: 'Switched from QR to manual pairing. Waiting for IP/PORT/CODE.',
-  logSwitchedToManualDuringMdns: 'Switched from QR to manual pairing during mDNS scan. Waiting for IP/PORT/CODE.',
-  logQrNotDetectedAlreadyConnected: 'QR endpoint not detected, but device is already connected via WiFi ({serial}). Skipping adb pair.',
+  logSwitchedToManualDuringMdns:
+    'Switched from QR to manual pairing during mDNS scan. Waiting for IP/PORT/CODE.',
+  logQrNotDetectedAlreadyConnected:
+    'QR endpoint not detected, but device is already connected via WiFi ({serial}). Skipping adb pair.',
   logQrNotDetectedReset: 'QR endpoint not detected. Reset the wizard and try again.',
   logQrEndpointDetected: 'Endpoint detected: {address}. QR pairing...',
   logQrPairingFailed: 'QR pairing failed: {error}.',
@@ -232,9 +244,11 @@ export const en = {
   expand: 'Expand',
   collapse: 'Collapse',
   livePreviewTitle: 'Live Preview',
-  livePreviewDescription: 'Live screen mirroring over ADB (scrcpy protocol). Select a connected device to start streaming; click/drag on the preview to control it.',
+  livePreviewDescription:
+    'Live screen mirroring over ADB (scrcpy protocol). Select a connected device to start streaming; click/drag on the preview to control it.',
   livePreviewSelectDevice: 'Device',
-  livePreviewNoDevices: 'No connected devices. Connect a device or start an emulator to preview it here.',
+  livePreviewNoDevices:
+    'No connected devices. Connect a device or start an emulator to preview it here.',
   livePreviewStart: 'Start preview',
   livePreviewStop: 'Stop preview',
   livePreviewConnecting: 'Connecting…',
@@ -242,9 +256,11 @@ export const en = {
   livePreviewDisconnected: 'Stopped',
   livePreviewError: 'Live preview error',
   livePreviewControlHint: 'Click or drag on the preview to send touch input to the device.',
-  livePreviewUnsupportedBrowser: 'This browser does not support WebCodecs, required to decode the live video stream.',
+  livePreviewUnsupportedBrowser:
+    'This browser does not support WebCodecs, required to decode the live video stream.',
   emulatorsTitle: 'Emulators',
-  emulatorsDescription: 'Android Virtual Devices (AVDs) available on this machine. Start, stop, rename or delete them.',
+  emulatorsDescription:
+    'Android Virtual Devices (AVDs) available on this machine. Start, stop, rename or delete them.',
   emulatorsRefresh: 'Refresh',
   emulatorsLoading: 'Loading emulators…',
   emulatorsNone: 'No emulators found.',
@@ -259,10 +275,11 @@ export const en = {
   emulatorsRenameTitle: 'Rename emulator',
   emulatorsRenameNewNameLabel: 'New name',
   emulatorsDeleteConfirmTitle: 'Delete emulator?',
-  emulatorsDeleteConfirmContent: 'This will permanently delete the AVD "{name}" and its data. This cannot be undone.',
+  emulatorsDeleteConfirmContent:
+    'This will permanently delete the AVD "{name}" and its data. This cannot be undone.',
   emulatorsActionStarted: 'Emulator is starting…',
   emulatorsActionStopped: 'Emulator stopped.',
   emulatorsActionRenamed: 'Emulator renamed.',
   emulatorsActionDeleted: 'Emulator deleted.',
-  emulatorsActionError: 'Emulator action failed'
+  emulatorsActionError: 'Emulator action failed',
 };

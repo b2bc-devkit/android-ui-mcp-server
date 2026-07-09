@@ -66,13 +66,15 @@ export const ko = {
   sessionDetailOnline: '온라인',
   sessionDetailAdbPath: 'ADB 경로',
   quickReconnectTitle: '빠른 WiFi 연결(IP:PORT)',
-  quickReconnectHint: '전화기가 ADB WiFi 포트를 변경한 경우 이 기능을 사용하십시오(마법사를 다시 거치지 않음).',
+  quickReconnectHint:
+    '전화기가 ADB WiFi 포트를 변경한 경우 이 기능을 사용하십시오(마법사를 다시 거치지 않음).',
   quickReconnectButton: '지금 연결하세요',
   quickReconnectRequested: '빠른 WiFi 연결 요청이 전송되었습니다.',
   wizardLockedBySessions: '도움이 활성 세션으로 인해 잠겨 있습니다.',
   aboutApp: '이 앱에 대하여',
   setupTitle: 'Android MCP Server 설정',
-  setupDescription: '설치된 IDE와 AI 에이전트를 감지한 다음, 선택한 클라이언트에 이 MCP 서버를 추가합니다.',
+  setupDescription:
+    '설치된 IDE와 AI 에이전트를 감지한 다음, 선택한 클라이언트에 이 MCP 서버를 추가합니다.',
   setupIdes: 'IDE',
   setupAiAgents: 'AI 에이전트',
   setupNotDetected: '감지되지 않음',
@@ -112,16 +114,20 @@ export const ko = {
   logManualPairingIncomplete: '수동 페어링 데이터가 불완전합니다.',
   logInitializingSetup: 'WiFi 설정 초기화 중...',
   logWaitingForStatus: '상태를 기다리는 중...',
-  logStartupUiUnavailable: '시작 UI를 사용할 수 없습니다. 브라우저에 수동 빌드 힌트와 함께 대체 메시지가 표시될 수 있습니다.',
+  logStartupUiUnavailable:
+    '시작 UI를 사용할 수 없습니다. 브라우저에 수동 빌드 힌트와 함께 대체 메시지가 표시될 수 있습니다.',
   logManualPairingChosen: '수동 페어링이 선택되었습니다. IP/PORT/CODE을 기다리고 있습니다.',
   logPairingEndpointDetected: '페어링 끝점이 감지되었습니다: {endpoint}. adb 쌍 시작 중...',
   logQrPairingSuccess: 'QR 페어링 성공: {result}',
   logManualPairingSuccess: '수동 페어링 성공: {result}',
-  logDiscoverConnectEndpoint: '호스트 {host}에 대한 _adb-tls-connect 엔드포인트 검색 중(최대 15초 재시도)...',
+  logDiscoverConnectEndpoint:
+    '호스트 {host}에 대한 _adb-tls-connect 엔드포인트 검색 중(최대 15초 재시도)...',
   logSuggestedConnectEndpoint: '제안된 연결 끝점: {endpoint}',
-  logConnectEndpointNotFound: '연결 끝점을 자동으로 감지할 수 없습니다. 4단계에서 IP/PORT을 수동으로 입력합니다.',
+  logConnectEndpointNotFound:
+    '연결 끝점을 자동으로 감지할 수 없습니다. 4단계에서 IP/PORT을 수동으로 입력합니다.',
   logStep4Prompt: '4단계: 최종 연결 IP/PORT을 제공하고 버튼을 사용하여 확인합니다.',
-  logAutoConnectEndpointDetected: '연결 엔드포인트가 자동으로 감지되었습니다. 연결을 마무리하는 중...',
+  logAutoConnectEndpointDetected:
+    '연결 엔드포인트가 자동으로 감지되었습니다. 연결을 마무리하는 중...',
   logWizardCompleted: '설정 도움이가 완료되었습니다.',
   logManualPairingTimeout: '시간 초과 전에 수동 페어링 데이터가 제공되지 않았습니다.',
   logConnectTimeout: '설정 시간 초과 중에 최종 연결 IP/PORT이 제공되지 않았습니다.',
@@ -136,17 +142,23 @@ export const ko = {
   logUsbRetrySwitchTransport: 'USB 재시도 #{attempt}: adb 전송을 USB로 전환합니다.',
   logUsbRetryWaitingDevice: 'USB 재시도 #{attempt}: 장치를 기다리는 중(adb 장치 대기)...',
   logUsbAttemptRunCommands: 'USB 시도 #{attempt}: USB 연결을 위해 ADB 명령을 실행 중입니다...',
-  logUsbAttemptStartServerFailed: 'USB 시도 #{attempt}: ADB 서버 시작 실패: {error}. Fix 문제를 해결하고 연결을 다시 클릭하세요.',
+  logUsbAttemptStartServerFailed:
+    'USB 시도 #{attempt}: ADB 서버 시작 실패: {error}. Fix 문제를 해결하고 연결을 다시 클릭하세요.',
   logUsbAttemptUsbFailed: 'USB 시도 #{attempt}: ADB USB 실패: {error}. 다시 연결을 클릭하세요.',
-  logUsbAttemptWaitForDeviceFailed: 'USB 시도 #{attempt}: USB 장치 대기 실패: {error}. 다시 연결을 클릭하세요.',
-  logUsbAttemptNoDevice: 'USB 시도 #{attempt}: ADB이 장치 대기 후 활성 USB 장치를 감지하지 못했습니다. 다시 연결을 클릭하세요.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB 시도 #{attempt}: USB 장치 대기 실패: {error}. 다시 연결을 클릭하세요.',
+  logUsbAttemptNoDevice:
+    'USB 시도 #{attempt}: ADB이 장치 대기 후 활성 USB 장치를 감지하지 못했습니다. 다시 연결을 클릭하세요.',
   logUsbReady: 'USB 연결 준비됨: {device}.',
-  logMdnsSubnetHint: '가장 가능성 있는 원인: 전화기와 컴퓨터가 서로 다른 WiFi 서브넷에 있습니다(또는 클라이언트/AP 격리가 활성화되어 있음). 로컬 호스트 범위: {ranges}. 전화기가 동일한 LAN 세그먼트에 있는지 확인하십시오.',
+  logMdnsSubnetHint:
+    '가장 가능성 있는 원인: 전화기와 컴퓨터가 서로 다른 WiFi 서브넷에 있습니다(또는 클라이언트/AP 격리가 활성화되어 있음). 로컬 호스트 범위: {ranges}. 전화기가 동일한 LAN 세그먼트에 있는지 확인하십시오.',
   logWifiChosen: 'WiFi 선택됨. 페어링 방법 대기 중 (QR / 수동).',
   logScanningMdnsQr: 'QR 서비스에 대한 mDNS 스캔 중: {serviceName}.',
   logSwitchedToManual: 'QR에서 수동 페어링으로 전환됨. IP/PORT/CODE 대기 중.',
-  logSwitchedToManualDuringMdns: 'mDNS 스캔 중 QR에서 수동 페어링으로 전환됨. IP/PORT/CODE 대기 중.',
-  logQrNotDetectedAlreadyConnected: 'QR 엔드포인트 미감지, 장치가 이미 WiFi로 연결됨 ({serial}). adb pair 건너뜀.',
+  logSwitchedToManualDuringMdns:
+    'mDNS 스캔 중 QR에서 수동 페어링으로 전환됨. IP/PORT/CODE 대기 중.',
+  logQrNotDetectedAlreadyConnected:
+    'QR 엔드포인트 미감지, 장치가 이미 WiFi로 연결됨 ({serial}). adb pair 건너뜀.',
   logQrNotDetectedReset: 'QR 엔드포인트 미감지. 마법사를 재설정하고 다시 시도하세요.',
   logQrEndpointDetected: '엔드포인트 감지됨: {address}. QR 페어링 중...',
   logQrPairingFailed: 'QR 페어링 실패: {error}.',
@@ -232,9 +244,11 @@ export const ko = {
   expand: '확장',
   collapse: '축소',
   livePreviewTitle: '라이브 미리보기',
-  livePreviewDescription: 'ADB(scrcpy 프로토콜)를 통한 실시간 화면 미러링. 스트리밍을 시작하려면 연결된 기기를 선택하세요; 미리보기를 클릭/드래그하여 제어합니다.',
+  livePreviewDescription:
+    'ADB(scrcpy 프로토콜)를 통한 실시간 화면 미러링. 스트리밍을 시작하려면 연결된 기기를 선택하세요; 미리보기를 클릭/드래그하여 제어합니다.',
   livePreviewSelectDevice: '기기',
-  livePreviewNoDevices: '연결된 기기가 없습니다. 기기를 연결하거나 에뮬레이터를 시작하여 여기서 미리보세요.',
+  livePreviewNoDevices:
+    '연결된 기기가 없습니다. 기기를 연결하거나 에뮬레이터를 시작하여 여기서 미리보세요.',
   livePreviewStart: '미리보기 시작',
   livePreviewStop: '미리보기 중지',
   livePreviewConnecting: '연결 중…',
@@ -242,9 +256,11 @@ export const ko = {
   livePreviewDisconnected: '중지됨',
   livePreviewError: '라이브 미리보기 오류',
   livePreviewControlHint: '미리보기를 클릭하거나 드래그하여 기기에 터치 입력을 보냅니다.',
-  livePreviewUnsupportedBrowser: '이 브라우저는 WebCodecs를 지원하지 않아 라이브 비디오 스트림을 디코딩할 수 없습니다.',
+  livePreviewUnsupportedBrowser:
+    '이 브라우저는 WebCodecs를 지원하지 않아 라이브 비디오 스트림을 디코딩할 수 없습니다.',
   emulatorsTitle: '에뮬레이터',
-  emulatorsDescription: '이 머신에서 사용 가능한 Android 가상 기기(AVD)입니다. 시작, 중지, 이름 변경 또는 삭제할 수 있습니다.',
+  emulatorsDescription:
+    '이 머신에서 사용 가능한 Android 가상 기기(AVD)입니다. 시작, 중지, 이름 변경 또는 삭제할 수 있습니다.',
   emulatorsRefresh: '새로고침',
   emulatorsLoading: '에뮬레이터 로드 중…',
   emulatorsNone: '에뮬레이터를 찾을 수 없습니다.',
@@ -259,10 +275,11 @@ export const ko = {
   emulatorsRenameTitle: '에뮬레이터 이름 변경',
   emulatorsRenameNewNameLabel: '새 이름',
   emulatorsDeleteConfirmTitle: '에뮬레이터를 삭제하시겠습니까?',
-  emulatorsDeleteConfirmContent: '이 작업은 AVD "{name}" 및 해당 데이터를 영구적으로 삭제합니다. 이 작업은 되돌릴 수 없습니다.',
+  emulatorsDeleteConfirmContent:
+    '이 작업은 AVD "{name}" 및 해당 데이터를 영구적으로 삭제합니다. 이 작업은 되돌릴 수 없습니다.',
   emulatorsActionStarted: '에뮬레이터가 시작 중…',
   emulatorsActionStopped: '에뮬레이터가 중지되었습니다.',
   emulatorsActionRenamed: '에뮬레이터 이름이 변경되었습니다.',
   emulatorsActionDeleted: '에뮬레이터가 삭제되었습니다.',
-  emulatorsActionError: '에뮬레이터 작업 실패'
+  emulatorsActionError: '에뮬레이터 작업 실패',
 };

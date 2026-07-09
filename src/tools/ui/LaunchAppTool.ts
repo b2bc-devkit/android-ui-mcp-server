@@ -3,8 +3,12 @@
  * Launch an Android application by package name
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
+
+const EVENTS_INJECTED_RE = /Events injected:\s*(\d+)/i;
+const UNKNOWN_PACKAGE_RE = /unknown package/i;
+const DOES_NOT_EXIST_RE = /does not exist/i;
 
 export interface LaunchAppArgs {
   /** The package name of the app to launch (e.g., com.android.settings). */
@@ -37,15 +41,15 @@ To find package names, you can use: adb shell pm list packages`;
     properties: {
       packageName: {
         type: 'string',
-        description: 'The package name of the app to launch (e.g., com.android.settings)'
+        description: 'The package name of the app to launch (e.g., com.android.settings)',
       },
       waitForLaunch: {
         type: 'boolean',
         description: 'Wait for the app to fully launch before returning (default: true)',
-        default: true
-      }
+        default: true,
+      },
     },
-    required: ['packageName']
+    required: ['packageName'],
   };
 
   /**
@@ -69,7 +73,7 @@ To find package names, you can use: adb shell pm list packages`;
       if (!args.packageName) {
         return {
           success: false,
-          error: 'Package name is required'
+          error: 'Package name is required',
         };
       }
 
@@ -78,7 +82,7 @@ To find package names, you can use: adb shell pm list packages`;
         return {
           success: false,
           error: 'Invalid package name format. Package names should be like: com.example.app',
-          packageName: args.packageName
+          packageName: args.packageName,
         };
       }
 
@@ -87,12 +91,12 @@ To find package names, you can use: adb shell pm list packages`;
       const rawOutput = (result.output || result.error || '').trim();
 
       // monkey reports failure via "Events injected: 0" even when exit code is 0
-      const eventsMatch = rawOutput.match(/Events injected:\s*(\d+)/i);
+      const eventsMatch = rawOutput.match(EVENTS_INJECTED_RE);
       const injectedCount = eventsMatch ? parseInt(eventsMatch[1], 10) : -1;
       const monkeyFailed = !result.success || injectedCount === 0;
 
       if (monkeyFailed) {
-        const unknownPkg = /unknown package/i.test(rawOutput) || /does not exist/i.test(rawOutput);
+        const unknownPkg = UNKNOWN_PACKAGE_RE.test(rawOutput) || DOES_NOT_EXIST_RE.test(rawOutput);
         return {
           success: false,
           error: unknownPkg
@@ -100,7 +104,7 @@ To find package names, you can use: adb shell pm list packages`;
             : `Failed to launch '${args.packageName}'. The app may not be installed or has no launcher activity.`,
           packageName: args.packageName,
           hint: 'Use adb_getAppInfo to check if the package exists, or adb_install to install it.',
-          rawOutput: rawOutput || undefined
+          rawOutput: rawOutput || undefined,
         };
       }
 
@@ -108,14 +112,14 @@ To find package names, you can use: adb shell pm list packages`;
         success: true,
         message: `Launched ${args.packageName}`,
         packageName: args.packageName,
-        output: result.output
+        output: result.output,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
         error: err.message || 'Launch failed',
-        packageName: args.packageName
+        packageName: args.packageName,
       };
     }
   }

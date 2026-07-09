@@ -2,96 +2,95 @@
  * Tool Registry - Central registration of all MCP tools
  */
 
+import { AppLogsTool } from './adb/AppLogsTool.js';
+import { BroadcastIntentTool } from './adb/BroadcastIntentTool.js';
+import { ClearAppDataTool } from './adb/ClearAppDataTool.js';
 // ADB Tools (class-based)
 import { DevicesTool } from './adb/DevicesTool.js';
-import { ShellTool } from './adb/ShellTool.js';
-import { RunAsShellTool } from './adb/RunAsShellTool.js';
-import { InstallTool } from './adb/InstallTool.js';
-import { HotReloadTool } from './adb/HotReloadTool.js';
-import { UninstallTool } from './adb/UninstallTool.js';
-import { PushTool } from './adb/PushTool.js';
-import { PullTool } from './adb/PullTool.js';
-import { ScreenshotTool } from './adb/ScreenshotTool.js';
-import { LogcatTool } from './adb/LogcatTool.js';
-import { AppLogsTool } from './adb/AppLogsTool.js';
-import { WifiConnectTool } from './adb/WifiConnectTool.js';
-import { WifiDisconnectTool } from './adb/WifiDisconnectTool.js';
+import { ForwardPortTool } from './adb/ForwardPortTool.js';
 import { GetAppInfoTool } from './adb/GetAppInfoTool.js';
 import { GetMemoryUsageTool } from './adb/GetMemoryUsageTool.js';
-import { SetPermissionTool } from './adb/SetPermissionTool.js';
-import { ClearAppDataTool } from './adb/ClearAppDataTool.js';
-import { ForwardPortTool } from './adb/ForwardPortTool.js';
-import { ReversePortTool } from './adb/ReversePortTool.js';
-import { StartActivityTool } from './adb/StartActivityTool.js';
-import { BroadcastIntentTool } from './adb/BroadcastIntentTool.js';
 import { GetPermissionsTool } from './adb/GetPermissionsTool.js';
-
-// UI Tools (class-based)
-import { GetUiTreeTool } from './ui/GetUiTreeTool.js';
-import { ClickTool } from './ui/ClickTool.js';
-import { InputTextTool } from './ui/InputTextTool.js';
-import { SwipeTool } from './ui/SwipeTool.js';
-import { LaunchAppTool } from './ui/LaunchAppTool.js';
-import { WaitForElementTool } from './ui/WaitForElementTool.js';
-import { FindElementsTool } from './ui/FindElementsTool.js';
-import { PressKeyTool } from './ui/PressKeyTool.js';
-import { ScreenshotElementTool } from './ui/ScreenshotElementTool.js';
-import { HighlightElementTool } from './ui/HighlightElementTool.js';
-import { GetCurrentActivityTool } from './ui/GetCurrentActivityTool.js';
-import { BackTool } from './ui/BackTool.js';
-import { HomeTool } from './ui/HomeTool.js';
-import { RecentAppsTool } from './ui/RecentAppsTool.js';
-import { ClearTextTool } from './ui/ClearTextTool.js';
-import { ScrollToTool } from './ui/ScrollToTool.js';
-import { WaitForActivityTool } from './ui/WaitForActivityTool.js';
-import { GetDeviceInfoTool } from './ui/GetDeviceInfoTool.js';
-import { RotateTool } from './ui/RotateTool.js';
-import { RecordActionsTool } from './ui/RecordActionsTool.js';
-import { PlayActionsTool } from './ui/PlayActionsTool.js';
-import { FindByImageTool } from './ui/FindByImageTool.js';
-import { OcrTool } from './ui/OcrTool.js';
-import { WebviewTool } from './ui/WebviewTool.js';
-import { ClickByTextTool } from './ui/ClickByTextTool.js';
-import { GetElementBoundsTool } from './ui/GetElementBoundsTool.js';
-import { ScreenshotRegionTool } from './ui/ScreenshotRegionTool.js';
-import { GetClipboardTool } from './ui/GetClipboardTool.js';
-import { SetClipboardTool } from './ui/SetClipboardTool.js';
-import { GrantPermissionTool } from './ui/GrantPermissionTool.js';
-import { DismissDialogTool } from './ui/DismissDialogTool.js';
-import { GetClickableElementsTool } from './ui/GetClickableElementsTool.js';
-
+import { HotReloadTool } from './adb/HotReloadTool.js';
+import { InstallTool } from './adb/InstallTool.js';
+import { LogcatTool } from './adb/LogcatTool.js';
+import { PullTool } from './adb/PullTool.js';
+import { PushTool } from './adb/PushTool.js';
+import { ReversePortTool } from './adb/ReversePortTool.js';
+import { RunAsShellTool } from './adb/RunAsShellTool.js';
+import { ScreenshotTool } from './adb/ScreenshotTool.js';
+import { SetPermissionTool } from './adb/SetPermissionTool.js';
+import { ShellTool } from './adb/ShellTool.js';
+import { StartActivityTool } from './adb/StartActivityTool.js';
+import { UninstallTool } from './adb/UninstallTool.js';
+import { WifiConnectTool } from './adb/WifiConnectTool.js';
+import { WifiDisconnectTool } from './adb/WifiDisconnectTool.js';
+import { getToolInvocationContext, runWithToolInvocationContext } from './invocationContext.js';
+import type { McpTool } from './McpTool.js';
+import { ClearConsoleLogTool } from './pw/ClearConsoleLogTool.js';
 // Playwright Tools (class-based)
 import { ClickTool as PwClickTool } from './pw/ClickTool.js';
-import { FillTool } from './pw/FillTool.js';
-import { PressTool } from './pw/PressTool.js';
-import { WaitForSelectorTool } from './pw/WaitForSelectorTool.js';
-import { QuerySelectorTool } from './pw/QuerySelectorTool.js';
-import { QuerySelectorAllTool } from './pw/QuerySelectorAllTool.js';
-import { EvalTool } from './pw/EvalTool.js';
-import { GetTextTool } from './pw/GetTextTool.js';
-import { SetValueTool } from './pw/SetValueTool.js';
-import { GetReactTreeTool } from './pw/GetReactTreeTool.js';
-import { SelectReactComponentTool } from './pw/SelectReactComponentTool.js';
-import { WaitForReactUpdateTool } from './pw/WaitForReactUpdateTool.js';
-import { ReactClickTool } from './pw/ReactClickTool.js';
-import { GetReactFiberKeyTool } from './pw/GetReactFiberKeyTool.js';
-import { PollEvalTool } from './pw/PollEvalTool.js';
-import { WaitForTextChangeTool } from './pw/WaitForTextChangeTool.js';
-import { ReactSetInputTool } from './pw/ReactSetInputTool.js';
-import { HealthCheckTool } from './pw/HealthCheckTool.js';
-import { FindInteractiveTool } from './pw/FindInteractiveTool.js';
 import { DumpReactTreeTool } from './pw/DumpReactTreeTool.js';
+import { EvalTool } from './pw/EvalTool.js';
+import { FillTool } from './pw/FillTool.js';
+import { FindInteractiveTool } from './pw/FindInteractiveTool.js';
+import { GetConsoleLogTool } from './pw/GetConsoleLogTool.js';
+import { GetPageInfoTool } from './pw/GetPageInfoTool.js';
+import { GetReactFiberKeyTool } from './pw/GetReactFiberKeyTool.js';
+import { GetReactTreeTool } from './pw/GetReactTreeTool.js';
+import { GetTextTool } from './pw/GetTextTool.js';
+import { HealthCheckTool } from './pw/HealthCheckTool.js';
+import { InjectScriptTool } from './pw/InjectScriptTool.js';
+import { PollEvalTool } from './pw/PollEvalTool.js';
+import { PressTool } from './pw/PressTool.js';
+import { QuerySelectorAllTool } from './pw/QuerySelectorAllTool.js';
+import { QuerySelectorTool } from './pw/QuerySelectorTool.js';
+import { ReactClickTool } from './pw/ReactClickTool.js';
+import { ReactSetInputTool } from './pw/ReactSetInputTool.js';
+import { ScrollIntoViewTool } from './pw/ScrollIntoViewTool.js';
 import { ScrollTool } from './pw/ScrollTool.js';
 import { ScrollToTool as PwScrollToTool } from './pw/ScrollToTool.js';
-import { ScrollIntoViewTool } from './pw/ScrollIntoViewTool.js';
-import { GetConsoleLogTool } from './pw/GetConsoleLogTool.js';
-import { ClearConsoleLogTool } from './pw/ClearConsoleLogTool.js';
+import { SelectReactComponentTool } from './pw/SelectReactComponentTool.js';
+import { SetValueTool } from './pw/SetValueTool.js';
 import { WaitForNetworkIdleTool } from './pw/WaitForNetworkIdleTool.js';
-import { InjectScriptTool } from './pw/InjectScriptTool.js';
-import { GetPageInfoTool } from './pw/GetPageInfoTool.js';
+import { WaitForReactUpdateTool } from './pw/WaitForReactUpdateTool.js';
+import { WaitForSelectorTool } from './pw/WaitForSelectorTool.js';
+import { WaitForTextChangeTool } from './pw/WaitForTextChangeTool.js';
+import { BackTool } from './ui/BackTool.js';
+import { ClearTextTool } from './ui/ClearTextTool.js';
+import { ClickByTextTool } from './ui/ClickByTextTool.js';
+import { ClickTool } from './ui/ClickTool.js';
+import { DismissDialogTool } from './ui/DismissDialogTool.js';
+import { FindByImageTool } from './ui/FindByImageTool.js';
+import { FindElementsTool } from './ui/FindElementsTool.js';
+import { GetClickableElementsTool } from './ui/GetClickableElementsTool.js';
+import { GetClipboardTool } from './ui/GetClipboardTool.js';
+import { GetCurrentActivityTool } from './ui/GetCurrentActivityTool.js';
+import { GetDeviceInfoTool } from './ui/GetDeviceInfoTool.js';
+import { GetElementBoundsTool } from './ui/GetElementBoundsTool.js';
+// UI Tools (class-based)
+import { GetUiTreeTool } from './ui/GetUiTreeTool.js';
+import { GrantPermissionTool } from './ui/GrantPermissionTool.js';
+import { HighlightElementTool } from './ui/HighlightElementTool.js';
+import { HomeTool } from './ui/HomeTool.js';
+import { InputTextTool } from './ui/InputTextTool.js';
+import { LaunchAppTool } from './ui/LaunchAppTool.js';
+import { OcrTool } from './ui/OcrTool.js';
+import { PlayActionsTool } from './ui/PlayActionsTool.js';
+import { PressKeyTool } from './ui/PressKeyTool.js';
+import { RecentAppsTool } from './ui/RecentAppsTool.js';
+import { RecordActionsTool } from './ui/RecordActionsTool.js';
+import { RotateTool } from './ui/RotateTool.js';
+import { ScreenshotElementTool } from './ui/ScreenshotElementTool.js';
+import { ScreenshotRegionTool } from './ui/ScreenshotRegionTool.js';
+import { ScrollToTool } from './ui/ScrollToTool.js';
+import { SetClipboardTool } from './ui/SetClipboardTool.js';
+import { SwipeTool } from './ui/SwipeTool.js';
+import { WaitForActivityTool } from './ui/WaitForActivityTool.js';
+import { WaitForElementTool } from './ui/WaitForElementTool.js';
+import { WebviewTool } from './ui/WebviewTool.js';
 
-import type { McpTool } from './McpTool.js';
-import { getToolInvocationContext, runWithToolInvocationContext } from './invocationContext.js';
+const SENSITIVE_KEY_RE = /(password|token|secret|api[-_]?key|authorization|cookie|pairingcode)/i;
 
 /**
  * Wrap a class-based McpTool instance into the legacy RegisteredTool shape
@@ -105,9 +104,9 @@ function register(tool: McpTool): RegisteredTool {
     definition: {
       name: tool.name,
       description: tool.description,
-      inputSchema: tool.inputSchema
+      inputSchema: tool.inputSchema,
     },
-    execute: (args) => tool.execute(args)
+    execute: (args) => tool.execute(args),
   };
 }
 
@@ -164,14 +163,18 @@ let toolActivityReporter: ((event: ToolActivityEvent) => void) | null = null;
  * Installs (or clears) the global tool-activity reporter.
  * @param reporter - Callback invoked on each tool start/end event, or `null` to clear.
  */
-export function setToolActivityReporter(reporter: ((event: ToolActivityEvent) => void) | null): void {
+export function setToolActivityReporter(
+  reporter: ((event: ToolActivityEvent) => void) | null,
+): void {
   toolActivityReporter = reporter;
 }
 
 let toolInvocationCounter = 0;
 
 /** Interval (ms) at which running tools log a "still running" heartbeat. */
-const TOOL_PROGRESS_LOG_INTERVAL_MS = Number.isFinite(Number(process.env.MCP_TOOL_PROGRESS_LOG_INTERVAL_MS))
+const TOOL_PROGRESS_LOG_INTERVAL_MS = Number.isFinite(
+  Number(process.env.MCP_TOOL_PROGRESS_LOG_INTERVAL_MS),
+)
   ? Math.max(1000, Number(process.env.MCP_TOOL_PROGRESS_LOG_INTERVAL_MS))
   : 5000;
 
@@ -192,7 +195,9 @@ function redactValue(value: unknown, depth = 0): unknown {
 
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') {
-    return value.length > 400 ? `${value.slice(0, 400)}...<truncated:${value.length - 400}>` : value;
+    return value.length > 400
+      ? `${value.slice(0, 400)}...<truncated:${value.length - 400}>`
+      : value;
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
 
@@ -200,7 +205,7 @@ function redactValue(value: unknown, depth = 0): unknown {
     if (value.length > 40) {
       return [
         ...value.slice(0, 40).map((entry) => redactValue(entry, depth + 1)),
-        `...<truncated:${value.length - 40}>`
+        `...<truncated:${value.length - 40}>`,
       ];
     }
     return value.map((entry) => redactValue(entry, depth + 1));
@@ -210,7 +215,7 @@ function redactValue(value: unknown, depth = 0): unknown {
     const source = value as Record<string, unknown>;
     const output: Record<string, unknown> = {};
     for (const [key, entryValue] of Object.entries(source)) {
-      if (/(password|token|secret|api[-_]?key|authorization|cookie|pairingcode)/i.test(key)) {
+      if (SENSITIVE_KEY_RE.test(key)) {
         output[key] = '[REDACTED]';
         continue;
       }
@@ -266,7 +271,7 @@ function formatErrorForLog(error: unknown): string {
   if (error instanceof Error) {
     const payload: Record<string, unknown> = {
       name: error.name,
-      message: error.message
+      message: error.message,
     };
 
     if (error.stack) payload.stack = error.stack;
@@ -381,7 +386,7 @@ export const tools: RegisteredTool[] = [
   // Playwright: JS scroll tools
   register(new ScrollTool()),
   register(new PwScrollToTool()),
-  register(new ScrollIntoViewTool())
+  register(new ScrollIntoViewTool()),
 ];
 
 /**
@@ -389,7 +394,7 @@ export const tools: RegisteredTool[] = [
  * @returns Array of {@link ToolDefinition} objects.
  */
 export function getToolDefinitions(): ToolDefinition[] {
-  return tools.map(t => t.definition);
+  return tools.map((t) => t.definition);
 }
 
 /**
@@ -398,7 +403,7 @@ export function getToolDefinitions(): ToolDefinition[] {
  * @returns The matching {@link RegisteredTool}, or `undefined` if not found.
  */
 export function findTool(name: string): RegisteredTool | undefined {
-  return tools.find(t => t.definition.name === name);
+  return tools.find((t) => t.definition.name === name);
 }
 
 /**
@@ -413,10 +418,10 @@ export function findTool(name: string): RegisteredTool | undefined {
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
-  options?: ToolExecutionOptions
+  options?: ToolExecutionOptions,
 ): Promise<object> {
   const tool = findTool(name);
-  
+
   if (!tool) {
     throw new Error(`Unknown tool: ${name}`);
   }
@@ -436,7 +441,7 @@ export async function executeTool(
     startedAt,
     agentId,
     agentLabel,
-    args: redactValue(args || {}) as Record<string, unknown>
+    args: redactValue(args || {}) as Record<string, unknown>,
   });
 
   console.error(`${prefix} START args=${argsSummary}`);
@@ -448,7 +453,9 @@ export async function executeTool(
 
   const hangWarningTimer = setTimeout(() => {
     const elapsedMs = Date.now() - startedAt;
-    console.error(`[WARN][TOOL:${name}#${invocationId}] STILL_RUNNING elapsedMs=${elapsedMs} thresholdMs=${TOOL_HANG_WARNING_MS}`);
+    console.error(
+      `[WARN][TOOL:${name}#${invocationId}] STILL_RUNNING elapsedMs=${elapsedMs} thresholdMs=${TOOL_HANG_WARNING_MS}`,
+    );
   }, TOOL_HANG_WARNING_MS);
 
   try {
@@ -458,12 +465,14 @@ export async function executeTool(
         name,
         startedAt,
         agentId,
-        agentLabel
+        agentLabel,
       },
-      () => tool.execute(args)
+      () => tool.execute(args),
     );
     const elapsedMs = Date.now() - startedAt;
-    console.error(`${prefix} END success=true elapsedMs=${elapsedMs} result=${summarizeResult(result)}`);
+    console.error(
+      `${prefix} END success=true elapsedMs=${elapsedMs} result=${summarizeResult(result)}`,
+    );
     toolActivityReporter?.({
       phase: 'end',
       invocationId,
@@ -474,12 +483,14 @@ export async function executeTool(
       success: true,
       agentId,
       agentLabel,
-      result
+      result,
     });
     return result;
   } catch (error: unknown) {
     const elapsedMs = Date.now() - startedAt;
-    console.error(`[ERROR][TOOL:${name}#${invocationId}] END success=false elapsedMs=${elapsedMs} error=${formatErrorForLog(error)}`);
+    console.error(
+      `[ERROR][TOOL:${name}#${invocationId}] END success=false elapsedMs=${elapsedMs} error=${formatErrorForLog(error)}`,
+    );
     toolActivityReporter?.({
       phase: 'end',
       invocationId,
@@ -489,7 +500,7 @@ export async function executeTool(
       elapsedMs,
       success: false,
       agentId,
-      agentLabel
+      agentLabel,
     });
     throw error;
   } finally {
@@ -503,8 +514,8 @@ export async function executeTool(
  * @returns Array of `{ name, description }` objects.
  */
 export function listTools(): { name: string; description: string }[] {
-  return tools.map(t => ({
+  return tools.map((t) => ({
     name: t.definition.name,
-    description: t.definition.description
+    description: t.definition.description,
   }));
 }

@@ -3,11 +3,11 @@
  * Scroll until an element becomes visible
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface ScrollToArgs {
   /** Selector for the element to find. Supports XPath (//...), @id:, @desc:, @class:, @text:, plain text, or CSS (webview mode). Omit for free-scroll mode. */
@@ -33,7 +33,8 @@ export interface ScrollToArgs {
  */
 export class ScrollToTool implements McpTool {
   readonly name = 'ui_scrollTo';
-  readonly description = `Scroll until an element matching the selector becomes visible, or perform a free directional scroll.
+  readonly description =
+    `Scroll until an element matching the selector becomes visible, or perform a free directional scroll.
 
 When 'selector' is provided:
 1. Checks if element is already visible
@@ -62,35 +63,40 @@ Useful for:
     properties: {
       selector: {
         type: 'string',
-        description: 'Selector for the element to find. Supports XPath (//...), @id:, @desc:, @class:, @text:, plain text, or CSS (webview mode). Omit to perform a free directional scroll without searching for an element.'
+        description:
+          'Selector for the element to find. Supports XPath (//...), @id:, @desc:, @class:, @text:, plain text, or CSS (webview mode). Omit to perform a free directional scroll without searching for an element.',
       },
       direction: {
         type: 'string',
         enum: ['up', 'down', 'left', 'right'],
-        description: 'Direction to scroll (default: down). Ignored in webview mode.'
+        description: 'Direction to scroll (default: down). Ignored in webview mode.',
       },
       maxScrolls: {
         type: 'number',
-        description: 'Maximum number of scroll attempts when searching for element (default: 10). Ignored in webview mode.'
+        description:
+          'Maximum number of scroll attempts when searching for element (default: 10). Ignored in webview mode.',
       },
       scrollAmount: {
         type: 'number',
-        description: 'Number of swipes to perform when no selector is given (free-scroll mode). Default: 1.'
+        description:
+          'Number of swipes to perform when no selector is given (free-scroll mode). Default: 1.',
       },
       scrollPercent: {
         type: 'number',
-        description: 'Percentage of screen to scroll each time (default: 50). Ignored in webview mode.'
+        description:
+          'Percentage of screen to scroll each time (default: 50). Ignored in webview mode.',
       },
       webview: {
         type: 'boolean',
-        description: 'If true, scroll to a CSS selector inside the connected WebView using scrollIntoView().'
+        description:
+          'If true, scroll to a CSS selector inside the connected WebView using scrollIntoView().',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -108,6 +114,7 @@ Useful for:
    * @param args - Typed scroll-to arguments.
    * @returns Scroll result with element info or error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: scroll with webview/native modes, free-scroll, and element-search with swipe retry
   async executeScrollTo(args: ScrollToArgs): Promise<object> {
     // WebView mode: use scrollIntoView() via CDP
     if (args.webview) {
@@ -117,7 +124,7 @@ Useful for:
           success: false,
           error: 'Not connected to any WebView',
           errorCode: 'NOT_CONNECTED',
-          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true',
         };
       }
 
@@ -130,15 +137,19 @@ Useful for:
     })()`;
 
       try {
-        const result = await bridge.evaluate(script) as { ok?: boolean; reason?: string; visible?: boolean } | null;
-        if (!result || !result.ok) {
+        const result = (await bridge.evaluate(script)) as {
+          ok?: boolean;
+          reason?: string;
+          visible?: boolean;
+        } | null;
+        if (!result?.ok) {
           return {
             success: false,
             error: result?.reason ?? 'element not found',
             errorCode: 'ELEMENT_NOT_FOUND',
             selector: args.selector,
             mode: 'webview',
-            hint: 'Use querySelector-compatible CSS selector. If the element is inside a scrollable container, call scrollIntoView manually via pw_eval.'
+            hint: 'Use querySelector-compatible CSS selector. If the element is inside a scrollable container, call scrollIntoView manually via pw_eval.',
           };
         }
         return {
@@ -147,14 +158,14 @@ Useful for:
           mode: 'webview',
           selector: args.selector,
           visible: result.visible,
-          packageName: bridge.getConnectedPackageName()
+          packageName: bridge.getConnectedPackageName(),
         };
       } catch (err: unknown) {
         const e = err as { message?: string };
         return {
           success: false,
           error: e.message ?? 'evaluate failed',
-          mode: 'webview'
+          mode: 'webview',
         };
       }
     }
@@ -177,7 +188,7 @@ Useful for:
       const centerX = width / 2;
       const centerY = height / 2;
       const clampedPercent = Math.min(90, Math.max(10, scrollPercent));
-      const halfRatio = (clampedPercent / 100) / 2;
+      const halfRatio = clampedPercent / 100 / 2;
       const verticalStartRatio = Math.max(0.05, 0.5 - halfRatio);
       const verticalEndRatio = Math.min(0.95, 0.5 + halfRatio);
       const horizontalStartRatio = Math.max(0.05, 0.5 - halfRatio);
@@ -207,6 +218,7 @@ Useful for:
             toX = width * horizontalStartRatio;
             break;
         }
+        // biome-ignore lint/style/noNonNullAssertion: all four coords are assigned in every switch case (direction is exhaustive)
         return { fromX: fromX!, fromY: fromY!, toX: toX!, toY: toY! };
       }
 
@@ -214,8 +226,9 @@ Useful for:
       if (args.selector !== undefined && args.selector.trim() === '') {
         return {
           success: false,
-          error: 'selector cannot be an empty string. Omit the selector parameter entirely for free-scroll mode.',
-          errorCode: 'INVALID_SELECTOR'
+          error:
+            'selector cannot be an empty string. Omit the selector parameter entirely for free-scroll mode.',
+          errorCode: 'INVALID_SELECTOR',
         };
       }
 
@@ -224,6 +237,7 @@ Useful for:
         const count = Math.max(1, Math.round(args.scrollAmount ?? 1));
         const coords = computeSwipeCoords();
         for (let i = 0; i < count; i++) {
+          // biome-ignore lint/performance/noAwaitInLoops: sequential scrolling required
           await adb.swipe(coords.fromX, coords.fromY, coords.toX, coords.toY, 300);
           if (i < count - 1) {
             await new Promise((resolve) => setTimeout(resolve, 300));
@@ -234,7 +248,7 @@ Useful for:
           message: `Scrolled ${count} time(s) in direction "${direction}"`,
           swipesPerformed: count,
           direction,
-          serial: args.serial
+          serial: args.serial,
         };
       }
 
@@ -253,8 +267,8 @@ Useful for:
           element: {
             text: elements[0].node.text,
             resourceId: elements[0].node.resourceId,
-            bounds: elements[0].node.bounds
-          }
+            bounds: elements[0].node.bounds,
+          },
         };
       }
 
@@ -262,10 +276,11 @@ Useful for:
       for (let i = 0; i < maxScrolls; i++) {
         const { fromX, fromY, toX, toY } = computeSwipeCoords();
 
+        // biome-ignore lint/performance/noAwaitInLoops: sequential scrolling with element check
         await adb.swipe(fromX, fromY, toX, toY, 300);
 
         // Wait for UI to settle
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 500));
 
         // Clear cache and check for element
         bridge.clearCache();
@@ -281,8 +296,8 @@ Useful for:
             element: {
               text: elements[0].node.text,
               resourceId: elements[0].node.resourceId,
-              bounds: elements[0].node.bounds
-            }
+              bounds: elements[0].node.bounds,
+            },
           };
         }
       }
@@ -293,15 +308,16 @@ Useful for:
         scrollsPerformed: maxScrolls,
         selectorType: resolved.type,
         resolvedXPath: resolved.xpath,
-        hint: resolved.type === 'text'
-          ? `No native element with text="${args.selector}" visible after scrolling. If the element is inside a WebView, use webview: true with a CSS selector or pw_eval with document.querySelector and scrollIntoView().`
-          : `Element not found after ${maxScrolls} scrolls in direction="${direction}". Try increasing maxScrolls or scrolling in the opposite direction.`
+        hint:
+          resolved.type === 'text'
+            ? `No native element with text="${args.selector}" visible after scrolling. If the element is inside a WebView, use webview: true with a CSS selector or pw_eval with document.querySelector and scrollIntoView().`
+            : `Element not found after ${maxScrolls} scrolls in direction="${direction}". Try increasing maxScrolls or scrolling in the opposite direction.`,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to scroll to element'
+        error: err.message || 'Failed to scroll to element',
       };
     }
   }

@@ -4,7 +4,7 @@
  * isolation.
  */
 
-import { ActiveSession, EMPTY_SNAPSHOT, Snapshot } from '../types.js';
+import { type ActiveSession, EMPTY_SNAPSHOT, type Snapshot } from '../types.js';
 
 /**
  * Generate a deduplication key for a session.
@@ -21,9 +21,10 @@ export const getSessionDedupKey = (session: ActiveSession): string => {
     const prefix = session.isEmulator ? 'emulator' : 'usb';
     return `${prefix}:${session.serial || session.label}`;
   }
-  const endpointLike = [session.endpoint, session.serial].find((value): value is string => (
-    typeof value === 'string' && value.trim().length > 0 && value.includes(':')
-  ));
+  const endpointLike = [session.endpoint, session.serial].find(
+    (value): value is string =>
+      typeof value === 'string' && value.trim().length > 0 && value.includes(':'),
+  );
   return endpointLike ? `wifi:${endpointLike}` : `wifi:${session.label}`;
 };
 
@@ -48,12 +49,13 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
       deduped.set(key, session);
       continue;
     }
-    const preferIncoming = Number(Boolean(session.online)) * 100
-      + Number(session.state === 'connected') * 10
-      + session.label.length
-      >= Number(Boolean(existing.online)) * 100
-        + Number(existing.state === 'connected') * 10
-        + existing.label.length;
+    const preferIncoming =
+      Number(Boolean(session.online)) * 100 +
+        Number(session.state === 'connected') * 10 +
+        session.label.length >=
+      Number(Boolean(existing.online)) * 100 +
+        Number(existing.state === 'connected') * 10 +
+        existing.label.length;
     deduped.set(key, preferIncoming ? { ...existing, ...session } : { ...session, ...existing });
   }
   return Array.from(deduped.values());
@@ -72,9 +74,22 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
 export const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
   ...EMPTY_SNAPSHOT,
   ...value,
+  // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
   logs: Array.isArray(value?.logs) ? value!.logs.slice(-1000) : [...EMPTY_SNAPSHOT.logs],
-  activeSessions: Array.isArray(value?.activeSessions) ? dedupeSessions([...value!.activeSessions]) : [],
-  activeTools: Array.isArray(value?.activeTools) ? [...value!.activeTools] : [],
-  aiAgents: Array.isArray(value?.aiAgents) ? [...value!.aiAgents] : [],
-  toolProgress: Array.isArray(value?.toolProgress) ? [...value!.toolProgress] : []
+  activeSessions: Array.isArray(value?.activeSessions)
+    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+      dedupeSessions([...value!.activeSessions])
+    : [],
+  activeTools: Array.isArray(value?.activeTools)
+    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+      [...value!.activeTools]
+    : [],
+  aiAgents: Array.isArray(value?.aiAgents)
+    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+      [...value!.aiAgents]
+    : [],
+  toolProgress: Array.isArray(value?.toolProgress)
+    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+      [...value!.toolProgress]
+    : [],
 });

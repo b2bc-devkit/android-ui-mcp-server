@@ -5,10 +5,11 @@
  * Android UI MCP Server to the selected clients' MCP configs. This mirrors the
  * first-run wizard in electron/wizard.html but lives inside the main dashboard.
  */
+
+import { SettingOutlined } from '@ant-design/icons';
+import { Button, Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
-import { SettingOutlined } from '@ant-design/icons';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 interface SetupClient {
@@ -49,7 +50,7 @@ export interface SetupSectionProps {
 export function SetupSection({
   t,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: SetupSectionProps): React.ReactElement {
   const [clients, setClients] = useState<SetupClient[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -66,7 +67,9 @@ export function SetupSection({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as SetupClient[];
       setClients(data);
-      setSelectedIds(new Set(data.filter((c) => c.installed || c.alreadyConfigured).map((c) => c.id)));
+      setSelectedIds(
+        new Set(data.filter((c) => c.installed || c.alreadyConfigured).map((c) => c.id)),
+      );
     } catch (error: unknown) {
       const err = error as { message?: string };
       setMessage(t('setupDetectError') || `Detection failed: ${err.message ?? 'unknown'}`);
@@ -91,7 +94,8 @@ export function SetupSection({
     });
   };
 
-  const handleApply = async () => {
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: setup apply handler with validation, config generation, and file write
+  const handleApply = useCallback(async () => {
     if (selectedIds.size === 0) {
       setMessage(t('setupSelectAtLeastOne') || 'Select at least one client.');
       setMessageTone('warn');
@@ -103,7 +107,7 @@ export function SetupSection({
       const res = await fetch('/setup/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: Array.from(selectedIds) })
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const results = (await res.json()) as SetupResult[];
@@ -111,16 +115,20 @@ export function SetupSection({
       const added = results.filter((r) => r.ok && r.created);
       const updated = results.filter((r) => r.ok && !r.created);
       if (failed.length > 0) {
-        setMessage(`${t('setupApplyFailed') || 'Failed for'} ${failed.map((r) => r.id).join(', ')}.`);
+        setMessage(
+          `${t('setupApplyFailed') || 'Failed for'} ${failed.map((r) => r.id).join(', ')}.`,
+        );
         setMessageTone('error');
       } else if (added.length > 0 || updated.length > 0) {
         setMessage(
           [
             added.length > 0 ? `${t('setupAdded') || 'Added'} ${added.length}.` : '',
-            updated.length > 0 ? `${t('setupUpdated') || 'Updated'} ${updated.length}.` : ''
+            updated.length > 0 ? `${t('setupUpdated') || 'Updated'} ${updated.length}.` : '',
           ]
             .filter(Boolean)
-            .join(' ') || (t('setupApplySuccess') || 'Configuration applied.')
+            .join(' ') ||
+            t('setupApplySuccess') ||
+            'Configuration applied.',
         );
         setMessageTone('info');
       } else {
@@ -135,7 +143,7 @@ export function SetupSection({
     } finally {
       setApplying(false);
     }
-  };
+  }, [selectedIds, t, fetchClients]);
 
   const groupLabel = (kind: 'ide' | 'agent') =>
     kind === 'agent' ? t('setupAiAgents') || 'AI Agents' : t('setupIdes') || 'IDEs';
@@ -145,7 +153,7 @@ export function SetupSection({
       acc[client.kind].push(client);
       return acc;
     },
-    { ide: [] as SetupClient[], agent: [] as SetupClient[] }
+    { ide: [] as SetupClient[], agent: [] as SetupClient[] },
   );
 
   const renderClient = (client: SetupClient) => {
@@ -161,6 +169,7 @@ export function SetupSection({
           <Checkbox
             checked={checked}
             disabled={disabled}
+            // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable client.id
             onChange={() => toggleClient(client.id)}
           />
           <div className="setup-client-body">
@@ -175,13 +184,13 @@ export function SetupSection({
               )}
             </div>
             <Typography.Text type="secondary" className="setup-client-path">
-              {client.configPath || (t('setupNoConfigPath') || 'No config file detected yet.')}
+              {client.configPath || t('setupNoConfigPath') || 'No config file detected yet.'}
             </Typography.Text>
-            {client.alreadyConfigured && (
+            {client.alreadyConfigured ? (
               <Typography.Text type="success" className="setup-client-status">
                 {t('setupAlreadyConfigured') || 'Already configured.'}
               </Typography.Text>
-            )}
+            ) : null}
           </div>
         </div>
       </Card>
@@ -191,18 +200,19 @@ export function SetupSection({
   return (
     <CollapsibleSection
       className="stacked-section setup-section"
-      title={(
+      title={
         <Space>
           <SettingOutlined className="section-title-icon section-title-icon-setup" />
           {t('setupTitle') || 'Setup Android MCP Server'}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
     >
       <Typography.Paragraph className="setup-description">
-        {t('setupDescription') || 'Detect your installed IDEs and AI agents, then add this MCP server to the ones you choose.'}
+        {t('setupDescription') ||
+          'Detect your installed IDEs and AI agents, then add this MCP server to the ones you choose.'}
       </Typography.Paragraph>
 
       {loading && clients.length === 0 && (
@@ -230,11 +240,11 @@ export function SetupSection({
         );
       })}
 
-      {message && (
+      {message ? (
         <Typography.Paragraph className={`setup-message setup-message-${messageTone}`}>
           {message}
         </Typography.Paragraph>
-      )}
+      ) : null}
 
       <div className="setup-actions">
         <Button

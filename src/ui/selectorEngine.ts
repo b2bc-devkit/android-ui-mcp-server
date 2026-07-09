@@ -4,7 +4,9 @@
 
 import { DOMParser } from '@xmldom/xmldom';
 import xpath from 'xpath';
-import { UiNode } from './xmlParser.js';
+import type { UiNode } from './xmlParser.js';
+
+const BOUNDS_RE = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/;
 
 /**
  * A matched element with its center coordinates and the underlying UiNode.
@@ -35,14 +37,14 @@ const CACHE_TTL_MS = 1000; // 1 second
 function getCachedDom(xmlContent: string): Document {
   const now = Date.now();
   const cached = xmlParseCache.get(xmlContent);
-  
+
   if (cached && now - cached.timestamp < CACHE_TTL_MS) {
     return cached.doc;
   }
-  
+
   const doc = createDomFromXml(xmlContent);
   xmlParseCache.set(xmlContent, { doc, timestamp: now });
-  
+
   // Evict oldest (Map preserves insertion order)
   if (xmlParseCache.size > 10) {
     const oldestKey = xmlParseCache.keys().next().value;
@@ -50,36 +52,44 @@ function getCachedDom(xmlContent: string): Document {
       xmlParseCache.delete(oldestKey);
     }
   }
-  
+
   return doc;
 }
 
 /**
  * Extract bounds from an XML element
  */
-function extractBounds(element: Element): { left: number; top: number; right: number; bottom: number } {
+function extractBounds(element: Element): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+} {
   const boundsAttr = element.getAttribute('bounds') || '[0,0][0,0]';
-  const match = boundsAttr.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
-  
+  const match = boundsAttr.match(BOUNDS_RE);
+
   if (!match) {
     return { left: 0, top: 0, right: 0, bottom: 0 };
   }
-  
+
   return {
     left: parseInt(match[1], 10),
     top: parseInt(match[2], 10),
     right: parseInt(match[3], 10),
-    bottom: parseInt(match[4], 10)
+    bottom: parseInt(match[4], 10),
   };
 }
 
 /**
  * Calculate center point from bounds
  */
-function calculateCenter(bounds: { left: number; top: number; right: number; bottom: number }): { x: number; y: number } {
+function calculateCenter(bounds: { left: number; top: number; right: number; bottom: number }): {
+  x: number;
+  y: number;
+} {
   return {
     x: Math.round((bounds.left + bounds.right) / 2),
-    y: Math.round((bounds.top + bounds.bottom) / 2)
+    y: Math.round((bounds.top + bounds.bottom) / 2),
   };
 }
 
@@ -93,21 +103,22 @@ function calculateCenter(bounds: { left: number; top: number; right: number; bot
 export function queryByXPath(xmlContent: string, xpathSelector: string): ElementMatch[] {
   const doc = getCachedDom(xmlContent);
   const results: ElementMatch[] = [];
-  
+
   try {
     // Execute XPath query
     const nodes = xpath.select(xpathSelector, doc);
-    
+
     if (!nodes || !Array.isArray(nodes)) {
       return results;
     }
-    
+
     for (const node of nodes) {
-      if ((node as Node).nodeType === 1) { // Element node
+      if ((node as Node).nodeType === 1) {
+        // Element node
         const element = node as Element;
         const bounds = extractBounds(element);
         const center = calculateCenter(bounds);
-        
+
         // Create a simplified UiNode from the matched element
         const uiNode: UiNode = {
           index: parseInt(element.getAttribute('index') || '0', 10),
@@ -129,20 +140,20 @@ export function queryByXPath(xmlContent: string, xpathSelector: string): Element
           visible: bounds.right > bounds.left && bounds.bottom > bounds.top,
           bounds,
           center,
-          children: []
+          children: [],
         };
-        
+
         results.push({
           node: uiNode,
           centerX: center.x,
-          centerY: center.y
+          centerY: center.y,
         });
       }
     }
   } catch (error) {
     console.error('XPath query error:', error);
   }
-  
+
   return results;
 }
 
@@ -217,7 +228,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'resourceId',
       original: s,
-      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -226,7 +237,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'contentDesc',
       original: s,
-      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`
+      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -235,7 +246,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'className',
       original: s,
-      xpath: `//*[@class=${xpathStringLiteral(val)}]`
+      xpath: `//*[@class=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -244,7 +255,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'text',
       original: s,
-      xpath: `//*[@text=${xpathStringLiteral(val)}]`
+      xpath: `//*[@text=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -254,7 +265,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'text',
       original: s,
-      xpath: `//*[@text=${xpathStringLiteral(val)}]`
+      xpath: `//*[@text=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -264,7 +275,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'className',
       original: s,
-      xpath: `//*[@class=${xpathStringLiteral(val)}]`
+      xpath: `//*[@class=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -273,7 +284,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'resourceId',
       original: s,
-      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -282,7 +293,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'contentDesc',
       original: s,
-      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`
+      xpath: `//*[@content-desc=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -292,7 +303,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
     return {
       type: 'resourceId',
       original: s,
-      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`
+      xpath: `//*[@resource-id=${xpathStringLiteral(val)}]`,
     };
   }
 
@@ -300,7 +311,7 @@ export function resolveSelector(selector: string): ResolvedSelector {
   return {
     type: 'text',
     original: s,
-    xpath: `//*[@text=${xpathStringLiteral(s)}]`
+    xpath: `//*[@text=${xpathStringLiteral(s)}]`,
   };
 }
 
@@ -325,52 +336,52 @@ export class SelectorBuilder {
     this.conditions.push(`@text=${xpathStringLiteral(text)}`);
     return this;
   }
-  
+
   byTextContains(text: string): SelectorBuilder {
     this.conditions.push(`contains(@text, ${xpathStringLiteral(text)})`);
     return this;
   }
-  
+
   byResourceId(resourceId: string): SelectorBuilder {
     this.conditions.push(`@resource-id=${xpathStringLiteral(resourceId)}`);
     return this;
   }
-  
+
   byResourceIdContains(resourceId: string): SelectorBuilder {
     this.conditions.push(`contains(@resource-id, ${xpathStringLiteral(resourceId)})`);
     return this;
   }
-  
+
   byClass(className: string): SelectorBuilder {
     this.conditions.push(`@class=${xpathStringLiteral(className)}`);
     return this;
   }
-  
+
   byContentDesc(contentDesc: string): SelectorBuilder {
     this.conditions.push(`@content-desc=${xpathStringLiteral(contentDesc)}`);
     return this;
   }
-  
+
   byContentDescContains(contentDesc: string): SelectorBuilder {
     this.conditions.push(`contains(@content-desc, ${xpathStringLiteral(contentDesc)})`);
     return this;
   }
-  
+
   clickable(): SelectorBuilder {
     this.conditions.push(`@clickable='true'`);
     return this;
   }
-  
+
   enabled(): SelectorBuilder {
     this.conditions.push(`@enabled='true'`);
     return this;
   }
-  
+
   focused(): SelectorBuilder {
     this.conditions.push(`@focused='true'`);
     return this;
   }
-  
+
   scrollable(): SelectorBuilder {
     this.conditions.push(`@scrollable='true'`);
     return this;
@@ -380,7 +391,7 @@ export class SelectorBuilder {
     this.conditions.push(`@package=${xpathStringLiteral(packageName)}`);
     return this;
   }
-  
+
   /**
    * Builds the final XPath expression from accumulated conditions.
    * @returns An XPath string like `//node[@text='...' and @clickable='true']`.
@@ -425,44 +436,44 @@ export function isValidXPath(xpathSelector: string): boolean {
 export const XPathPatterns = {
   // Find by exact text
   byText: (text: string) => `//node[@text=${xpathStringLiteral(text)}]`,
-  
+
   // Find by text containing substring
   byTextContains: (text: string) => `//node[contains(@text, ${xpathStringLiteral(text)})]`,
-  
+
   // Find by resource ID
   byResourceId: (id: string) => `//node[@resource-id=${xpathStringLiteral(id)}]`,
-  
+
   // Find by resource ID ending with
   byResourceIdEndsWith: (id: string) => `//node[contains(@resource-id, ${xpathStringLiteral(id)})]`,
-  
+
   // Find by class
   byClass: (className: string) => `//node[@class=${xpathStringLiteral(className)}]`,
-  
+
   // Find by content description
   byContentDesc: (desc: string) => `//node[@content-desc=${xpathStringLiteral(desc)}]`,
-  
+
   // Find all clickable elements
   allClickable: () => `//node[@clickable='true']`,
-  
+
   // Find all buttons
   allButtons: () => `//node[@class='android.widget.Button']`,
-  
+
   // Find all text views
   allTextViews: () => `//node[@class='android.widget.TextView']`,
-  
+
   // Find all edit texts (input fields)
   allEditTexts: () => `//node[@class='android.widget.EditText']`,
-  
+
   // Find all image views
   allImageViews: () => `//node[@class='android.widget.ImageView']`,
-  
+
   // Find focused element
   focused: () => `//node[@focused='true']`,
-  
+
   // Find by index within parent
   byIndex: (index: number) => `//node[@index='${index}']`,
-  
+
   // Combine text and class
-  textWithClass: (text: string, className: string) => 
-    `//node[@text=${xpathStringLiteral(text)} and @class=${xpathStringLiteral(className)}]`
+  textWithClass: (text: string, className: string) =>
+    `//node[@text=${xpathStringLiteral(text)} and @class=${xpathStringLiteral(className)}]`,
 };

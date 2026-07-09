@@ -3,8 +3,8 @@
  * Wait until there are no pending network requests in the WebView.
  */
 
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -37,18 +37,18 @@ Useful for:
     properties: {
       timeout: {
         type: 'number',
-        description: 'Maximum time to wait in milliseconds (default: 10000)'
+        description: 'Maximum time to wait in milliseconds (default: 10000)',
       },
       idleTime: {
         type: 'number',
-        description: 'Minimum time with no pending requests to consider idle (ms, default: 500)'
+        description: 'Minimum time with no pending requests to consider idle (ms, default: 500)',
       },
       packageName: {
         type: 'string',
-        description: 'Optional package name for explicit WebView selection'
-      }
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -71,13 +71,14 @@ Useful for:
       const response = await controller.request('waitForNetworkIdle', {
         timeout: args.timeout ?? 10000,
         idleTime: args.idleTime ?? 500,
-        packageName: args.packageName
+        packageName: args.packageName,
       });
       return response;
     } catch (error: unknown) {
       const result: Record<string, unknown> = {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
 
       if (isPlaywrightBootstrapError(error)) {

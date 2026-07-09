@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * npm publish wrapper for android-mcp-server.
  *
@@ -22,14 +23,17 @@
  *   1 - preflight or publish failure
  */
 
-import { execa } from 'execa';
 import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execa } from 'execa';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, '..');
 const pkgPath = resolve(projectRoot, 'package.json');
+
+const NPM_NEEDAUTH_RE = /ENEEDAUTH|not logged in|code ENEEDAUTH/i;
+const NPM_PUBLISH_CONFLICT_RE = /EPUBLISHCONFLICT|cannot publish over|already exists|code E403/i;
 
 const TAG = '[npm-publish]';
 const isDryRun = process.argv.slice(2).includes('--dry-run');
@@ -58,6 +62,7 @@ function readPackage() {
  * @param {import('execa').Options} [options={}] - Extra execa options.
  */
 async function run(command, args = [], options = {}) {
+  // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
   await execa(command, args, {
     cwd: projectRoot,
     stdio: 'inherit',
@@ -106,9 +111,9 @@ async function main() {
   } catch (err) {
     const stderr = (err.stderr || err.message || '').toString();
     // Common, recoverable failures — surface a clear hint.
-    if (/ENEEDAUTH|not logged in|code ENEEDAUTH/i.test(stderr)) {
+    if (NPM_NEEDAUTH_RE.test(stderr)) {
       log('You are not logged in to npm. Run `npm login` first, then retry.');
-    } else if (/EPUBLISHCONFLICT|cannot publish over|already exists|code E403/i.test(stderr)) {
+    } else if (NPM_PUBLISH_CONFLICT_RE.test(stderr)) {
       log(`Version ${pkg.version} already exists on the registry (or was rejected).`);
       log('Bump the version in package.json before publishing again.');
     } else {

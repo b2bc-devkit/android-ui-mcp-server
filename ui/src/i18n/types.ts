@@ -7,7 +7,19 @@
  */
 
 /** Supported locale codes. */
-export type Locale = 'en' | 'pl' | 'de' | 'fr' | 'es' | 'pt' | 'ru' | 'zh' | 'ja' | 'ko' | 'ar' | 'hi';
+export type Locale =
+  | 'en'
+  | 'pl'
+  | 'de'
+  | 'fr'
+  | 'es'
+  | 'pt'
+  | 'ru'
+  | 'zh'
+  | 'ja'
+  | 'ko'
+  | 'ar'
+  | 'hi';
 
 /** Locale option for the language selector dropdown. */
 export interface LocaleOption {

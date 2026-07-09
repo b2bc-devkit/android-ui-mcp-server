@@ -20,7 +20,7 @@ export const SETUP_PHASES = [
   'completed',
   'finished',
   'timeout',
-  'error'
+  'error',
 ] as const;
 
 /** A single setup phase value. */
@@ -212,5 +212,5 @@ export const EMPTY_SNAPSHOT: Snapshot = {
   activeSessions: [],
   activeTools: [],
   aiAgents: [],
-  toolProgress: []
+  toolProgress: [],
 };

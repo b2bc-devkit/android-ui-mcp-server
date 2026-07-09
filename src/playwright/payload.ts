@@ -189,9 +189,9 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
   function parseSelector(selector) {
     let raw = String(selector || '').trim();
     let nth = null;
-    let nthMatch = raw.match(/>>\s*nth\s*=\s*(\d+)$/);
+    let nthMatch = raw.match(/>>s*nths*=s*(d+)$/);
     if (!nthMatch) {
-      nthMatch = raw.match(/\bnth\s*=\s*(\d+)$/);
+      nthMatch = raw.match(/\bnths*=s*(d+)$/);
     }
     if (nthMatch) {
       nth = parseInt(nthMatch[1], 10);
@@ -406,7 +406,7 @@ export const PLAYWRIGHT_WEBVIEW_PAYLOAD = `(() => {
     if (!parsed) {
       return [];
     }
-    const match = parsed.match(/^([A-Za-z0-9_.$-]+)(\[(.+)\])?$/);
+    const match = parsed.match(/^([A-Za-z0-9_.$-]+)([(.+)])?$/);
     const name = match ? match[1] : parsed;
     let propKey = null;
     let propValue = null;

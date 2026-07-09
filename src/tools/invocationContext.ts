@@ -29,7 +29,7 @@ const invocationStorage = new AsyncLocalStorage<ToolInvocationContext>();
  */
 export function runWithToolInvocationContext<T>(
   context: ToolInvocationContext,
-  callback: () => Promise<T>
+  callback: () => Promise<T>,
 ): Promise<T> {
   return invocationStorage.run(context, callback);
 }

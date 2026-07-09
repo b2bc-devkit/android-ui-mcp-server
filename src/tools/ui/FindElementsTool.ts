@@ -4,11 +4,11 @@
  * Supports webview mode for DOM element search via CSS selector.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { SelectorBuilder } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { flattenUiTree } from '../../ui/xmlParser.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface FindElementsArgs {
   /** Raw XPath expression against UIAutomator XML (elements are `<node>` tags). */
@@ -46,7 +46,8 @@ export interface FindElementsArgs {
  */
 export class FindElementsTool implements McpTool {
   readonly name = 'ui_findElements';
-  readonly description = `Find all UI elements matching given criteria. Supports multiple selector types:
+  readonly description =
+    `Find all UI elements matching given criteria. Supports multiple selector types:
 - xpath: Raw XPath expression against UIAutomator XML (elements are <node> with attributes)
 - className: Android class name, e.g. "android.widget.Button"
 - text: Exact text match
@@ -63,59 +64,62 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
     properties: {
       xpath: {
         type: 'string',
-        description: 'Raw XPath expression. Elements are <node> tags so use //node[@class="..."]'
+        description: 'Raw XPath expression. Elements are <node> tags so use //node[@class="..."]',
       },
       className: {
         type: 'string',
-        description: 'Android class name, e.g. "android.widget.Button", "android.webkit.WebView"'
+        description: 'Android class name, e.g. "android.widget.Button", "android.webkit.WebView"',
       },
       text: {
         type: 'string',
-        description: 'Exact text match'
+        description: 'Exact text match',
       },
       textContains: {
         type: 'string',
-        description: 'Partial text match (substring)'
+        description: 'Partial text match (substring)',
       },
       resourceId: {
         type: 'string',
-        description: 'Resource ID, e.g. "com.example:id/submit"'
+        description: 'Resource ID, e.g. "com.example:id/submit"',
       },
       contentDesc: {
         type: 'string',
-        description: 'Content description / accessibility label'
+        description: 'Content description / accessibility label',
       },
       packageName: {
         type: 'string',
-        description: 'Package name filter, e.g. "com.example.app"'
+        description: 'Package name filter, e.g. "com.example.app"',
       },
       clickableOnly: {
         type: 'boolean',
-        description: 'Only return clickable elements (default: false)'
+        description: 'Only return clickable elements (default: false)',
       },
       matchMode: {
         type: 'string',
         enum: ['exact', 'contains', 'regex'],
-        description: 'How text/contentDesc/resourceId values are matched. "exact": full string equality, "contains": substring (default), "regex": JavaScript RegExp applied to text, contentDesc, and resourceId.'
+        description:
+          'How text/contentDesc/resourceId values are matched. "exact": full string equality, "contains": substring (default), "regex": JavaScript RegExp applied to text, contentDesc, and resourceId.',
       },
       limit: {
         type: 'number',
-        description: 'Maximum number of elements to return (default: 50)'
+        description: 'Maximum number of elements to return (default: 50)',
       },
       webview: {
         type: 'boolean',
-        description: 'Search in connected WebView DOM instead of native UI (requires an active WebView connection)'
+        description:
+          'Search in connected WebView DOM instead of native UI (requires an active WebView connection)',
       },
       css: {
         type: 'string',
-        description: 'CSS selector for WebView mode (used when webview: true)'
+        description: 'CSS selector for WebView mode (used when webview: true)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected (native UI mode only)'
-      }
+        description:
+          'Optional device serial when multiple devices are connected (native UI mode only)',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -136,6 +140,7 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
    * @param args - Typed find-elements arguments.
    * @returns Element list with count, bounds, and metadata, or error with suggestions.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: element finder with webview/native modes, multi-criteria filtering, and bounds extraction
   async executeFindElements(args: FindElementsArgs): Promise<object> {
     // WebView DOM mode
     if (args.webview) {
@@ -145,7 +150,7 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
           success: false,
           error: 'Not connected to any WebView',
           errorCode: 'NOT_CONNECTED',
-          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true'
+          hint: 'Connect first via ui_webview connect or any pw_* tool, then retry with webview: true',
         };
       }
 
@@ -155,7 +160,7 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
           success: false,
           error: 'css selector is required in webview mode',
           errorCode: 'MISSING_SELECTOR',
-          suggestion: 'Pass css: "button.submit" or xpath: "//button" with webview: true'
+          suggestion: 'Pass css: "button.submit" or xpath: "//button" with webview: true',
         };
       }
 
@@ -168,19 +173,29 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
         const limit = args.limit ?? 50;
         const limited = nodeIds.slice(0, limit);
 
-        const elements = await Promise.all(limited.map(async (nodeId, index) => {
-          const bounds = await bridge.getNodeBounds(nodeId).catch(() => null);
-          return {
-            index,
-            nodeId,
-            bounds: bounds
-              ? { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height }
-              : null,
-            center: bounds
-              ? { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) }
-              : null
-          };
-        }));
+        const elements = await Promise.all(
+          limited.map(async (nodeId, index) => {
+            const bounds = await bridge.getNodeBounds(nodeId).catch(() => null);
+            return {
+              index,
+              nodeId,
+              bounds: bounds
+                ? {
+                    left: bounds.x,
+                    top: bounds.y,
+                    right: bounds.x + bounds.width,
+                    bottom: bounds.y + bounds.height,
+                  }
+                : null,
+              center: bounds
+                ? {
+                    x: Math.round(bounds.x + bounds.width / 2),
+                    y: Math.round(bounds.y + bounds.height / 2),
+                  }
+                : null,
+            };
+          }),
+        );
 
         return {
           success: true,
@@ -188,29 +203,39 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
           returned: elements.length,
           elements,
           mode: 'webview',
-          packageName: bridge.getConnectedPackageName()
+          packageName: bridge.getConnectedPackageName(),
         };
       } catch (error) {
         return {
           success: false,
+          // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
           error: error instanceof Error ? error.message : String(error),
           errorCode: 'WEBVIEW_ERROR',
-          mode: 'webview'
+          mode: 'webview',
         };
       }
     }
 
     const bridge = getUiAutomatorBridge();
 
-    const hasAnySelector = args.xpath || args.className || args.text || args.textContains ||
-      args.resourceId || args.contentDesc || args.packageName || args.clickableOnly;
+    const hasAnySelector =
+      args.xpath ||
+      args.className ||
+      args.text ||
+      args.textContains ||
+      args.resourceId ||
+      args.contentDesc ||
+      args.packageName ||
+      args.clickableOnly;
 
     if (!hasAnySelector) {
       return {
         success: false,
-        error: 'At least one selector criterion is required (xpath, className, text, textContains, resourceId, contentDesc, packageName, or clickableOnly)',
+        error:
+          'At least one selector criterion is required (xpath, className, text, textContains, resourceId, contentDesc, packageName, or clickableOnly)',
         errorCode: 'MISSING_SELECTOR',
-        suggestion: 'Provide at least one search criterion. Example: { className: "android.widget.Button" } or { clickableOnly: true }'
+        suggestion:
+          'Provide at least one search criterion. Example: { className: "android.widget.Button" } or { clickableOnly: true }',
       };
     }
 
@@ -236,8 +261,8 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
             center: el.node.center,
             clickable: el.node.clickable,
             enabled: el.node.enabled,
-            packageName: el.node.packageName
-          }))
+            packageName: el.node.packageName,
+          })),
         };
       }
 
@@ -250,9 +275,11 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
       if (args.text && matchMode === 'exact') builder.byText(args.text);
       if (args.text && matchMode === 'contains') builder.byTextContains(args.text);
       if (args.resourceId && matchMode === 'exact') builder.byResourceId(args.resourceId);
-      if (args.resourceId && matchMode === 'contains') builder.byResourceIdContains(args.resourceId);
+      if (args.resourceId && matchMode === 'contains')
+        builder.byResourceIdContains(args.resourceId);
       if (args.contentDesc && matchMode === 'exact') builder.byContentDesc(args.contentDesc);
-      if (args.contentDesc && matchMode === 'contains') builder.byContentDescContains(args.contentDesc);
+      if (args.contentDesc && matchMode === 'contains')
+        builder.byContentDescContains(args.contentDesc);
       if (args.packageName) builder.byPackage(args.packageName);
       if (args.clickableOnly) builder.clickable();
 
@@ -262,7 +289,7 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
       // textContains requires post-filter
       if (args.textContains) {
         const needle = args.textContains;
-        elements = elements.filter(el => el.node.text?.includes(needle));
+        elements = elements.filter((el) => el.node.text?.includes(needle));
       }
 
       // Regex post-filter
@@ -270,15 +297,17 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
         const buildRegex = (pattern: string): RegExp => new RegExp(pattern, 'i');
         if (args.text) {
           const re = buildRegex(args.text);
-          elements = elements.filter(el => re.test(el.node.text || '') || re.test(el.node.contentDesc || ''));
+          elements = elements.filter(
+            (el) => re.test(el.node.text || '') || re.test(el.node.contentDesc || ''),
+          );
         }
         if (args.resourceId) {
           const re = buildRegex(args.resourceId);
-          elements = elements.filter(el => re.test(el.node.resourceId || ''));
+          elements = elements.filter((el) => re.test(el.node.resourceId || ''));
         }
         if (args.contentDesc && !args.text) {
           const re = buildRegex(args.contentDesc);
-          elements = elements.filter(el => re.test(el.node.contentDesc || ''));
+          elements = elements.filter((el) => re.test(el.node.contentDesc || ''));
         }
       }
 
@@ -286,8 +315,8 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
         const tree = await bridge.getUiTree();
         const all = flattenUiTree(tree.nodes);
         const sample = all
-          .filter(n => n.className)
-          .map(n => n.className)
+          .filter((n) => n.className)
+          .map((n) => n.className)
           .filter((v, i, a) => a.indexOf(v) === i)
           .slice(0, 10);
 
@@ -296,8 +325,9 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
           count: 0,
           returned: 0,
           elements: [],
-          suggestion: 'No elements found. Check criteria or use ui_getUiTree to explore the screen.',
-          availableClasses: sample
+          suggestion:
+            'No elements found. Check criteria or use ui_getUiTree to explore the screen.',
+          availableClasses: sample,
         };
       }
 
@@ -318,21 +348,21 @@ XPath note: UIAutomator elements use <node> tags, so use //node[@class='android.
             center: el.node.center,
             clickable: el.node.clickable,
             enabled: el.node.enabled,
-            packageName: el.node.packageName
+            packageName: el.node.packageName,
           };
           if (el.node.checkable) {
             entry.checkable = el.node.checkable;
             entry.checked = el.node.checked;
           }
           return entry;
-        })
+        }),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
         error: err.message || 'Find elements failed',
-        errorCode: 'FIND_ERROR'
+        errorCode: 'FIND_ERROR',
       };
     }
   }

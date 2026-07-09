@@ -3,8 +3,8 @@
  * Check WebView and page responsiveness health.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { PlaywrightController } from '../../playwright/controller.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -25,10 +25,13 @@ export class HealthCheckTool implements McpTool {
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' },
-      timeoutMs: { type: 'number', description: 'RPC timeout in milliseconds (default: 30000).' }
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection.',
+      },
+      timeoutMs: { type: 'number', description: 'RPC timeout in milliseconds (default: 30000).' },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -58,9 +61,15 @@ export class HealthCheckTool implements McpTool {
   }))()`;
 
     try {
-      const response = await controller.request('evaluate', { expression, packageName: args.packageName }, args.timeoutMs);
+      const response = await controller.request(
+        'evaluate',
+        { expression, packageName: args.packageName },
+        args.timeoutMs,
+      );
       const rec = response as unknown as Record<string, unknown>;
-      const result = (rec.result as Record<string, unknown> | undefined)?.value as Record<string, unknown> | undefined;
+      const result = (rec.result as Record<string, unknown> | undefined)?.value as
+        | Record<string, unknown>
+        | undefined;
       return {
         success: true,
         pageLoaded: !!result?.pageLoaded,
@@ -68,7 +77,7 @@ export class HealthCheckTool implements McpTool {
         domReady: !!result?.domReady,
         lastResponseMs: Date.now() - startedAt,
         title: result?.title,
-        url: result?.url
+        url: result?.url,
       };
     } catch (error: unknown) {
       return {
@@ -77,7 +86,7 @@ export class HealthCheckTool implements McpTool {
         hasReact: false,
         domReady: false,
         lastResponseMs: Date.now() - startedAt,
-        error: error instanceof Error ? error.message : 'pw_health_check failed'
+        error: error instanceof Error ? error.message : 'pw_health_check failed',
       };
     }
   }

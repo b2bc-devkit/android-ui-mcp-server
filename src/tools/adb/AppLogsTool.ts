@@ -6,6 +6,12 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const LOGCAT_THREADTIME_RE =
+  /^((?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6})\s+(\d+)\s+(\d+)\s+([VDIWEFAS])\s+([^:]+):\s*(.*)$/;
+const LOGCAT_BRIEF_RE = /^([VDIWEFAS])\/([^(]+)\(\s*(\d+)\):\s*(.*)$/;
+const RELATIVE_SINCE_RE = /^(\d+(?:\.\d+)?)(s|m|h)$/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 export interface AppLogsArgs {
   /** Optional device serial when multiple devices are connected. */
   serial?: string;
@@ -67,22 +73,22 @@ interface CategorizedLogs {
 
 // Log level priority mapping
 const LOG_LEVELS: Record<string, number> = {
-  'V': 1, // VERBOSE
-  'D': 2, // DEBUG
-  'I': 3, // INFO
-  'W': 4, // WARN
-  'E': 5, // ERROR
-  'F': 6, // FATAL
-  'A': 6, // ASSERT (same as FATAL)
+  V: 1, // VERBOSE
+  D: 2, // DEBUG
+  I: 3, // INFO
+  W: 4, // WARN
+  E: 5, // ERROR
+  F: 6, // FATAL
+  A: 6, // ASSERT (same as FATAL)
 };
 
 const LEVEL_MAP: Record<string, string> = {
-  'VERBOSE': 'V',
-  'DEBUG': 'D',
-  'INFO': 'I',
-  'WARN': 'W',
-  'ERROR': 'E',
-  'FATAL': 'F',
+  VERBOSE: 'V',
+  DEBUG: 'D',
+  INFO: 'I',
+  WARN: 'W',
+  ERROR: 'E',
+  FATAL: 'F',
 };
 
 // Tags for categorization
@@ -172,7 +178,7 @@ function parseLogLine(line: string): LogEntry | null {
   // Android 16 (API 36) adds the full year: YYYY-MM-DD HH:MM:SS.mmmmmm
   // \d{3,6} handles both milliseconds (3 digits) and microseconds (6 digits, Android 9+)
   // [VDIWEFAS] covers all known log levels including Silent introduced in newer Android
-  const match = line.match(/^((?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6})\s+(\d+)\s+(\d+)\s+([VDIWEFAS])\s+([^:]+):\s*(.*)$/);
+  const match = line.match(LOGCAT_THREADTIME_RE);
 
   if (match) {
     return {
@@ -182,12 +188,12 @@ function parseLogLine(line: string): LogEntry | null {
       level: match[4],
       tag: match[5].trim(),
       message: match[6],
-      raw: line
+      raw: line,
     };
   }
 
   // Try alternative brief format without timestamp: LEVEL/TAG(PID): MESSAGE
-  const altMatch = line.match(/^([VDIWEFAS])\/([^(]+)\(\s*(\d+)\):\s*(.*)$/);
+  const altMatch = line.match(LOGCAT_BRIEF_RE);
   if (altMatch) {
     return {
       timestamp: '',
@@ -196,7 +202,7 @@ function parseLogLine(line: string): LogEntry | null {
       level: altMatch[1],
       tag: altMatch[2].trim(),
       message: altMatch[4],
-      raw: line
+      raw: line,
     };
   }
 
@@ -264,7 +270,7 @@ function categorizeLog(entry: LogEntry, packageName?: string): keyof Categorized
  */
 function filterByLevel(entries: LogEntry[], minLevel: string): LogEntry[] {
   const minPriority = LOG_LEVELS[minLevel] || 2;
-  return entries.filter(entry => (LOG_LEVELS[entry.level] || 0) >= minPriority);
+  return entries.filter((entry) => (LOG_LEVELS[entry.level] || 0) >= minPriority);
 }
 
 // Per-package last-call timestamps for sinceLastCall support
@@ -275,7 +281,7 @@ const lastCallTimestamps = new Map<string, string>();
  * Returns the value unchanged if it already looks like an absolute timestamp.
  */
 function resolveSinceTimestamp(since: string): string {
-  const relative = since.match(/^(\d+(?:\.\d+)?)(s|m|h)$/);
+  const relative = since.match(RELATIVE_SINCE_RE);
   if (!relative) return since; // already absolute
   const amount = parseFloat(relative[1]);
   const unit = relative[2];
@@ -326,63 +332,66 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
     properties: {
       packageName: {
         type: 'string',
-        description: 'Package name of the application to filter logs (e.g., "com.example.myapp")'
+        description: 'Package name of the application to filter logs (e.g., "com.example.myapp")',
       },
       lines: {
         type: 'number',
         description: 'Number of recent log lines to retrieve per category (default: 200)',
-        default: 200
+        default: 200,
       },
       logLevel: {
         type: 'string',
         description: 'Minimum log level: VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL (default: DEBUG)',
         enum: ['VERBOSE', 'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'],
-        default: 'DEBUG'
+        default: 'DEBUG',
       },
       includeJava: {
         type: 'boolean',
         description: 'Include Java/Kotlin application logs (default: true)',
-        default: true
+        default: true,
       },
       includeWebView: {
         type: 'boolean',
         description: 'Include WebView/React Native JavaScript console logs (default: true)',
-        default: true
+        default: true,
       },
       includeNative: {
         type: 'boolean',
         description: 'Include native C/C++ code logs (NDK, libc, art) (default: true)',
-        default: true
+        default: true,
       },
       includeSystem: {
         type: 'boolean',
-        description: 'Include system logs related to the app (ActivityManager, etc.) (default: true)',
-        default: true
+        description:
+          'Include system logs related to the app (ActivityManager, etc.) (default: true)',
+        default: true,
       },
       includeCrashes: {
         type: 'boolean',
         description: 'Include crash logs and stack traces (default: true)',
-        default: true
+        default: true,
       },
       since: {
         type: 'string',
-        description: 'Get logs since this timestamp (format: "MM-DD HH:MM:SS.mmm" or relative like "1h", "30m", "5s"). Passed as -T flag to logcat.'
+        description:
+          'Get logs since this timestamp (format: "MM-DD HH:MM:SS.mmm" or relative like "1h", "30m", "5s"). Passed as -T flag to logcat.',
       },
       sinceLastCall: {
         type: 'boolean',
-        description: 'When true, only return logs since the last call to adb_app_logs for this package. Useful for incremental log polling.'
+        description:
+          'When true, only return logs since the last call to adb_app_logs for this package. Useful for incremental log polling.',
       },
       clear: {
         type: 'boolean',
         description: 'Clear logcat buffer before reading (useful for fresh logs)',
-        default: false
+        default: false,
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -400,6 +409,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
    * @param args - Typed app logs arguments.
    * @returns `{ success, packageName, summary, ... }` on success, `{ success: false, error }` on failure.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: logcat fetch with PID filtering, level filtering, and multi-category categorization
   async executeAppLogs(args: AppLogsArgs): Promise<object> {
     const adb = getAdbClient(args.serial);
 
@@ -430,7 +440,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
       if (options.packageName) {
         const pidResult = await adb.shell(`pidof ${options.packageName}`);
         if (pidResult.success && pidResult.output) {
-          pid = pidResult.output.trim().split(/\s+/)[0];
+          pid = pidResult.output.trim().split(WHITESPACE_SPLIT_RE)[0];
         }
       }
 
@@ -458,7 +468,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Failed to retrieve logs'
+          error: result.error || 'Failed to retrieve logs',
         };
       }
 
@@ -493,7 +503,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         native: [],
         system: [],
         crashes: [],
-        other: []
+        other: [],
       };
 
       for (const entry of filteredEntries) {
@@ -518,8 +528,10 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
           rawLineCount: rawLines.length,
           parsedLineCount: allEntries.length,
           filteredByPid: !!pid,
-          bufferDescription: sinceTimestamp ? `logcat since ${sinceTimestamp}` : `last ${fetchLines} lines`,
-          ...(sinceTimestamp ? { sinceTimestamp } : {})
+          bufferDescription: sinceTimestamp
+            ? `logcat since ${sinceTimestamp}`
+            : `last ${fetchLines} lines`,
+          ...(sinceTimestamp ? { sinceTimestamp } : {}),
         },
         summary: {
           totalLogs: filteredEntries.length,
@@ -528,7 +540,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
           nativeLogs: categorized.native.length,
           systemLogs: categorized.system.length,
           crashLogs: categorized.crashes.length,
-        }
+        },
       };
 
       // Always include crashes if present (critical information)
@@ -536,7 +548,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         response.crashes = {
           description: 'Crash logs and stack traces (FATAL EXCEPTIONS, ANR, native crashes)',
           count: categorized.crashes.length,
-          logs: categorized.crashes.map(e => e.raw)
+          logs: categorized.crashes.map((e) => e.raw),
         };
       }
 
@@ -544,7 +556,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         response.javaLogs = {
           description: 'Java/Kotlin application logs (Log.d, Log.e, Log.i, etc.)',
           count: categorized.java.length,
-          logs: categorized.java.map(e => e.raw)
+          logs: categorized.java.map((e) => e.raw),
         };
       }
 
@@ -552,10 +564,12 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         response.webviewLogs = {
           description: 'WebView, React Native, Cordova, Capacitor JavaScript console logs',
           count: categorized.webview.length,
-          logs: categorized.webview.map(e => e.raw),
-          ...(categorized.webview.length === 0 ? {
-            hint: 'No WebView/JavaScript logs found via logcat. For React Native, Cordova, Capacitor, or any app that uses a WebView, console.log() output is only accessible via pw_getConsoleLog. Run "ui_webview connect" first (with webContentsDebuggingEnabled=true in the app), then use "ui_webview getConsoleLog" or "pw_getConsoleLog" to read JS console output.'
-          } : {})
+          logs: categorized.webview.map((e) => e.raw),
+          ...(categorized.webview.length === 0
+            ? {
+                hint: 'No WebView/JavaScript logs found via logcat. For React Native, Cordova, Capacitor, or any app that uses a WebView, console.log() output is only accessible via pw_getConsoleLog. Run "ui_webview connect" first (with webContentsDebuggingEnabled=true in the app), then use "ui_webview getConsoleLog" or "pw_getConsoleLog" to read JS console output.',
+              }
+            : {}),
         };
       }
 
@@ -563,7 +577,7 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         response.nativeLogs = {
           description: 'Native C/C++ code logs (NDK, JNI, libc, art runtime)',
           count: categorized.native.length,
-          logs: categorized.native.map(e => e.raw)
+          logs: categorized.native.map((e) => e.raw),
         };
       }
 
@@ -571,17 +585,16 @@ Use logLevel to filter by severity (VERBOSE, DEBUG, INFO, WARN, ERROR, FATAL).`;
         response.systemLogs = {
           description: 'System logs (ActivityManager, PackageManager, Process)',
           count: categorized.system.length,
-          logs: categorized.system.map(e => e.raw)
+          logs: categorized.system.map((e) => e.raw),
         };
       }
 
       return response;
-
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to retrieve application logs'
+        error: err.message || 'Failed to retrieve application logs',
       };
     }
   }

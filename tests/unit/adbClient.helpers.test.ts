@@ -1,19 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  parseMdnsServicesFromCliOutput,
-  normalizeAddress,
-  isMdnsTransportSerial,
-  normalizeWifiDisconnectTarget,
   decodeMdnsEscapes,
+  isMdnsTransportSerial,
+  isRecoverablePairingError,
+  normalizeAddress,
   normalizeMdnsServiceName,
-  isRecoverablePairingError
+  normalizeWifiDisconnectTarget,
+  parseMdnsServicesFromCliOutput,
 } from '../../src/adb/adbClient.js';
 
 describe('parseMdnsServicesFromCliOutput', () => {
   it('parses space-separated mdns service lines', () => {
     const output = [
       'ADB-WIFI-1234 _adb-tls-connect._tcp. 192.168.1.5:41000',
-      'ADB-WIFI-5678\t_adb-tls-pairing._tcp.\t192.168.1.6:42000'
+      'ADB-WIFI-5678\t_adb-tls-pairing._tcp.\t192.168.1.6:42000',
     ].join('\n');
 
     const services = parseMdnsServicesFromCliOutput(output);
@@ -21,7 +21,7 @@ describe('parseMdnsServicesFromCliOutput', () => {
     expect(services[0]).toEqual({
       name: 'ADB-WIFI-1234',
       type: '_adb-tls-connect._tcp',
-      endpoint: '192.168.1.5:41000'
+      endpoint: '192.168.1.5:41000',
     });
     expect(services[1].type).toBe('_adb-tls-pairing._tcp');
   });
@@ -34,7 +34,7 @@ describe('parseMdnsServicesFromCliOutput', () => {
   it('deduplicates identical services', () => {
     const output = [
       'svc _adb-tls-connect._tcp. 1.2.3.4:5555',
-      'svc _adb-tls-connect._tcp. 1.2.3.4:5555'
+      'svc _adb-tls-connect._tcp. 1.2.3.4:5555',
     ].join('\n');
     expect(parseMdnsServicesFromCliOutput(output)).toHaveLength(1);
   });

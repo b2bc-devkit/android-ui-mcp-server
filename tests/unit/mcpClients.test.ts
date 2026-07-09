@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   getClientDefinitions,
-  normalizePlatform,
   type McpClientId,
   type McpClientKind,
   type McpConfigFormat,
+  normalizePlatform,
   type SetupEnvironment,
 } from '../../src/setup/mcpClients.js';
 
@@ -62,9 +62,7 @@ describe('getClientDefinitions', () => {
     expect(paths.get('claude-desktop')).toBe(
       '/Users/dev/Library/Application Support/Claude/claude_desktop_config.json',
     );
-    expect(paths.get('vscode')).toBe(
-      '/Users/dev/Library/Application Support/Code/User/mcp.json',
-    );
+    expect(paths.get('vscode')).toBe('/Users/dev/Library/Application Support/Code/User/mcp.json');
   });
 
   it('honors XDG_CONFIG_HOME on Linux and falls back to ~/.config', () => {

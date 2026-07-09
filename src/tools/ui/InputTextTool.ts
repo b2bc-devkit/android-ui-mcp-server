@@ -3,10 +3,12 @@
  * Type text into a focused element
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
+
+const NON_ASCII_RE = /[\u0080-\uFFFF]/;
 
 export interface InputTextArgs {
   /** XPath selector to find the input element. If omitted, types into the currently focused element. */
@@ -24,16 +26,13 @@ export interface InputTextArgs {
  *   2. `cmd clipboard set-primary` + KEYCODE_PASTE (279) — works on Android 7+ without extra APK,
  *      but replaces the current clipboard content.
  */
-async function inputUnicode(
-  adb: ReturnType<typeof getAdbClient>,
-  text: string
-): Promise<object> {
+async function inputUnicode(adb: ReturnType<typeof getAdbClient>, text: string): Promise<object> {
   // Escape single quotes for shell command
   const shellEscape = (s: string) => s.replace(/'/g, "'\\''");
 
   // Strategy 1: ADB Keyboard broadcast
   const broadcastResult = await adb.shell(
-    `am broadcast -a ADB_INPUT_TEXT --es text '${shellEscape(text)}'`
+    `am broadcast -a ADB_INPUT_TEXT --es text '${shellEscape(text)}'`,
   );
   // ADB Keyboard responds with "result=-1" when it successfully handled the intent
   if (broadcastResult.success && broadcastResult.output?.includes('result=-1')) {
@@ -41,21 +40,21 @@ async function inputUnicode(
       success: true,
       message: `Typed "${text}" via ADB Keyboard broadcast`,
       method: 'adb-keyboard',
-      textLength: text.length
+      textLength: text.length,
     };
   }
 
   // Strategy 2: cmd clipboard set-primary + KEYCODE_PASTE (Android 7+)
   const clipResult = await adb.shell(`cmd clipboard set-primary '${shellEscape(text)}'`);
   if (clipResult.success) {
-    await new Promise(resolve => setTimeout(resolve, 150));
-    const pasteResult = await adb.shell('input keyevent 279');  // KEYCODE_PASTE
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const pasteResult = await adb.shell('input keyevent 279'); // KEYCODE_PASTE
     if (pasteResult.success) {
       return {
         success: true,
         message: `Typed "${text}" via clipboard paste`,
         method: 'clipboard-paste',
-        textLength: text.length
+        textLength: text.length,
       };
     }
   }
@@ -63,9 +62,10 @@ async function inputUnicode(
   // Both strategies failed
   return {
     success: false,
-    error: 'Non-ASCII text input failed. Install "ADB Keyboard" APK for reliable Unicode input, or set the text via clipboard manually and use ui_pressKey with key "paste".',
+    error:
+      'Non-ASCII text input failed. Install "ADB Keyboard" APK for reliable Unicode input, or set the text via clipboard manually and use ui_pressKey with key "paste".',
     errorCode: 'NON_ASCII_INPUT',
-    hint: 'ADB Keyboard: https://github.com/senzhk/ADBKeyBoard'
+    hint: 'ADB Keyboard: https://github.com/senzhk/ADBKeyBoard',
   };
 }
 
@@ -89,19 +89,20 @@ Common XPath patterns for input fields:
     properties: {
       selector: {
         type: 'string',
-        description: 'XPath selector to find the input element (optional - if not provided, types into focused element)'
+        description:
+          'XPath selector to find the input element (optional - if not provided, types into focused element)',
       },
       text: {
         type: 'string',
-        description: 'The text to type'
+        description: 'The text to type',
       },
       clearFirst: {
         type: 'boolean',
         description: 'If true, clears the input field before typing (default: false)',
-        default: false
-      }
+        default: false,
+      },
     },
-    required: ['text']
+    required: ['text'],
   };
 
   /**
@@ -127,7 +128,7 @@ Common XPath patterns for input fields:
       if (!args.text) {
         return {
           success: false,
-          error: 'Text to type is required'
+          error: 'Text to type is required',
         };
       }
 
@@ -135,21 +136,25 @@ Common XPath patterns for input fields:
       // Try clipboard-based injection as a fallback:
       //   1. ADB Keyboard broadcast (works if ADB Keyboard APK is installed)
       //   2. `cmd clipboard set-primary` + KEYCODE_PASTE (Android 7+ without extra APK)
-      if (/[^\x00-\x7F]/.test(args.text)) {
+      if (NON_ASCII_RE.test(args.text)) {
         // If selector provided, focus the element first
         if (args.selector) {
           if (!isValidXPath(args.selector)) {
             return {
               success: false,
               error: `Invalid XPath selector: ${args.selector}`,
-              hint: 'Use XPath syntax like: //node[@resource-id="com.example:id/input"]'
+              hint: 'Use XPath syntax like: //node[@resource-id="com.example:id/input"]',
             };
           }
           const clickResult = await bridge.click(args.selector);
           if (!clickResult.success) {
-            return { success: false, error: `Failed to focus element: ${clickResult.error}`, selector: args.selector };
+            return {
+              success: false,
+              error: `Failed to focus element: ${clickResult.error}`,
+              selector: args.selector,
+            };
           }
-          await new Promise(resolve => setTimeout(resolve, 300));
+          await new Promise((resolve) => setTimeout(resolve, 300));
         }
 
         return await inputUnicode(adb, args.text);
@@ -161,7 +166,7 @@ Common XPath patterns for input fields:
           return {
             success: false,
             error: `Invalid XPath selector: ${args.selector}`,
-            hint: 'Use XPath syntax like: //node[@resource-id="com.example:id/input"]'
+            hint: 'Use XPath syntax like: //node[@resource-id="com.example:id/input"]',
           };
         }
 
@@ -171,7 +176,7 @@ Common XPath patterns for input fields:
           return {
             success: false,
             error: result.error,
-            selector: args.selector
+            selector: args.selector,
           };
         }
 
@@ -179,7 +184,7 @@ Common XPath patterns for input fields:
           success: true,
           message: `Typed "${args.text}" into element`,
           selector: args.selector,
-          textLength: args.text.length
+          textLength: args.text.length,
         };
       }
 
@@ -189,20 +194,20 @@ Common XPath patterns for input fields:
       if (!result.success) {
         return {
           success: false,
-          error: result.error
+          error: result.error,
         };
       }
 
       return {
         success: true,
         message: `Typed "${args.text}" into focused element`,
-        textLength: args.text.length
+        textLength: args.text.length,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Input text failed'
+        error: err.message || 'Input text failed',
       };
     }
   }

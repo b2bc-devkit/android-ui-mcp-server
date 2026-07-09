@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * "Real" MCP test agent.
  *
@@ -41,14 +42,14 @@
  * as fallbacks, matching scripts/run-tests-on-target.mjs)
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { TcpLineTransport, probeMcpTcpBridge } from './mcpTcpTransport.mjs';
 import { ensureTestApk, TEST_APK_ACTIVITY as TEST_APK_ACTIVITY_REF } from './ensureTestApk.mjs';
+import { probeMcpTcpBridge, TcpLineTransport } from './mcpTcpTransport.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
@@ -72,13 +73,33 @@ const CONNECTIVITY_RISK_TOOLS = ['adb_wifi_disconnect'];
 // ui_* tools that rely on the original serial.
 const LATE_NON_DESTRUCTIVE_TOOLS = ['adb_wifi_connect'];
 
+const CONNECTION_ERROR_RE = /Connection closed|Not connected|EPIPE|ECONNRESET/i;
+const ACCEPTABLE_FAILURE_PATTERNS = [
+  /No accept dialog button found/i, // ui_dismissDialog: no dialog open
+  /No focused EditText found/i, // ui_clearText: no input focused
+  /No clickable element found with text/i, // ui_clickByText: text not in native UI
+  /No running process found for package/i, // adb_getMemoryUsage: app not running
+  /GRANT_RUNTIME_PERMISSIONS/i, // ui_grantPermission: needs root/system
+  /pm clear failed.*SecurityException/i, // adb_clearAppData: device restriction
+  /is not a changeable permission type/i, // ui_grantPermission: normal permission
+  /pngload.*read error/i, // ui_findByImage: template too small (sharp <0.35)
+  /vipspng.*libpng read error/i, // ui_findByImage: template too small (sharp >=0.35)
+  /Timeout waiting for/i, // ui_waitForActivity: app backgrounded by earlier tools
+];
+
 function orderTools(tools) {
   const byName = new Map(tools.map((t) => [t.name, t]));
   const head = [APK_INSTALL_TOOL].map((n) => byName.get(n)).filter(Boolean);
   const tail = APK_TEARDOWN_TOOLS.map((n) => byName.get(n)).filter(Boolean);
   const veryLast = CONNECTIVITY_RISK_TOOLS.map((n) => byName.get(n)).filter(Boolean);
   const late = LATE_NON_DESTRUCTIVE_TOOLS.map((n) => byName.get(n)).filter(Boolean);
-  const excluded = new Set([APK_INSTALL_TOOL, APK_LAUNCH_TOOL, ...APK_TEARDOWN_TOOLS, ...CONNECTIVITY_RISK_TOOLS, ...LATE_NON_DESTRUCTIVE_TOOLS]);
+  const excluded = new Set([
+    APK_INSTALL_TOOL,
+    APK_LAUNCH_TOOL,
+    ...APK_TEARDOWN_TOOLS,
+    ...CONNECTIVITY_RISK_TOOLS,
+    ...LATE_NON_DESTRUCTIVE_TOOLS,
+  ]);
   const remaining = tools.filter((t) => !excluded.has(t.name));
 
   // Group pw_* tools together at the end of the middle section, so we can
@@ -109,7 +130,7 @@ const C = {
   redCross: '\x1b[31m\u2717\x1b[0m',
   yellowDash: '\x1b[33m-\x1b[0m',
   bold: (s) => `\x1b[1m${s}\x1b[0m`,
-  dim: (s) => `\x1b[2m${s}\x1b[0m`
+  dim: (s) => `\x1b[2m${s}\x1b[0m`,
 };
 
 function log(message) {
@@ -131,7 +152,7 @@ async function ensureServerRunning() {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',
       shell: isWindows(),
-      windowsHide: true
+      windowsHide: true,
     });
     if (buildResult.status !== 0) {
       throw new Error('npm run build failed; cannot start the MCP server.');
@@ -143,20 +164,23 @@ async function ensureServerRunning() {
     detached: !isWindows(),
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, MCP_PORT: String(MCP_PORT) }
+    env: { ...process.env, MCP_PORT: String(MCP_PORT) },
   });
   child.unref();
 
   const timeoutMs = 60000;
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
     if (await probeMcpTcpBridge({ port: MCP_PORT, timeoutMs: 1000 })) {
       log(`MCP server started (pid ${child.pid}); TCP bridge ready on 127.0.0.1:${MCP_PORT}.`);
       return { alreadyRunning: false, pid: child.pid };
     }
     await new Promise((resolve) => setTimeout(resolve, 750));
   }
-  throw new Error(`MCP server did not become reachable on 127.0.0.1:${MCP_PORT} within ${timeoutMs}ms.`);
+  throw new Error(
+    `MCP server did not become reachable on 127.0.0.1:${MCP_PORT} within ${timeoutMs}ms.`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -172,6 +196,7 @@ function pickSafeEnumValue(enumValues) {
   return preferred ?? enumValues[0];
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: synthesizes string values from JSON schema with many type/format/pattern branches
 function synthesizeString(toolName, propName, schema, ctx) {
   const n = propName.toLowerCase();
 
@@ -183,14 +208,20 @@ function synthesizeString(toolName, propName, schema, ctx) {
   // Prefer our own disposable test app (see ensureTestApk.mjs) over the real
   // foreground app for anything package-scoped, so mutating tools never
   // touch a real, user-installed app.
-  if (n === 'packagename' || n === 'apppackage') return ctx.testPackageName || ctx.packageName || 'com.android.settings';
+  if (n === 'packagename' || n === 'apppackage')
+    return ctx.testPackageName || ctx.packageName || 'com.android.settings';
   if (n === 'activity' || n === 'activityname') return ctx.activityName || '.MainActivity';
-  if (n === 'component' || n === 'componentname') return ctx.componentName || `${ctx.testPackageName || ctx.packageName || 'com.android.settings'}/.MainActivity`;
+  if (n === 'component' || n === 'componentname')
+    return (
+      ctx.componentName ||
+      `${ctx.testPackageName || ctx.packageName || 'com.android.settings'}/.MainActivity`
+    );
   if (n === 'selector') {
     if (toolName.startsWith('pw_')) {
       // Use selectors that genuinely exist in the test APK's WebView HTML.
       if (toolName === 'pw_click' || toolName === 'pw_reactClick') return '#native-button';
-      if (toolName === 'pw_fill' || toolName === 'pw_setValue' || toolName === 'pw_react_set_input') return '#native-input';
+      if (toolName === 'pw_fill' || toolName === 'pw_setValue' || toolName === 'pw_react_set_input')
+        return '#native-input';
       if (toolName === 'pw_getText') return '#native-text';
       if (toolName === 'pw_scrollTo' || toolName === 'pw_scrollIntoView') return '#scroll-target';
       if (toolName === 'pw_waitForSelector') return '#root';
@@ -206,7 +237,8 @@ function synthesizeString(toolName, propName, schema, ctx) {
   if (n === 'mode') return 'grant';
   if (n === 'command') return 'echo mcp-test-agent';
   if (n.endsWith('path')) return nonExistentPath(n);
-  if (n === 'text' || n === 'value') return toolName.startsWith('pw_') ? 'MCP Test Agent' : 'MCP Test Agent';
+  if (n === 'text' || n === 'value')
+    return toolName.startsWith('pw_') ? 'MCP Test Agent' : 'MCP Test Agent';
   if (n === 'ip' || n === 'host' || n === 'address') return '127.0.0.1:1';
   if (n === 'url') return 'about:blank';
   if (n === 'expression' || n === 'script' || n === 'code') return '1 + 1';
@@ -217,7 +249,8 @@ function synthesizeString(toolName, propName, schema, ctx) {
 
 function synthesizeNumber(propName, ctx) {
   const n = propName.toLowerCase();
-  if (['x', 'fromx', 'startx', 'tox', 'endx'].includes(n)) return Math.floor((ctx.screenWidth || 1080) / 2);
+  if (['x', 'fromx', 'startx', 'tox', 'endx'].includes(n))
+    return Math.floor((ctx.screenWidth || 1080) / 2);
   if (['y', 'fromy', 'starty'].includes(n)) return Math.floor((ctx.screenHeight || 1920) * 0.7);
   if (['toy', 'endy'].includes(n)) return Math.floor((ctx.screenHeight || 1920) * 0.3);
   if (n.includes('timeout')) return 3000;
@@ -231,13 +264,19 @@ function synthesizeNumber(propName, ctx) {
 function synthesizeValue(toolName, propName, schema, ctx) {
   if (!schema || typeof schema !== 'object') return undefined;
   switch (schema.type) {
-    case 'string': return synthesizeString(toolName, propName, schema, ctx);
+    case 'string':
+      return synthesizeString(toolName, propName, schema, ctx);
     case 'number':
-    case 'integer': return synthesizeNumber(propName, ctx);
-    case 'boolean': return typeof schema.default === 'boolean' ? schema.default : false;
-    case 'array': return [];
-    case 'object': return {};
-    default: return undefined;
+    case 'integer':
+      return synthesizeNumber(propName, ctx);
+    case 'boolean':
+      return typeof schema.default === 'boolean' ? schema.default : false;
+    case 'array':
+      return [];
+    case 'object':
+      return {};
+    default:
+      return undefined;
   }
 }
 
@@ -263,7 +302,10 @@ function buildSpecialArgs(toolName, ctx) {
       return { className: 'android.widget.TextView' };
     case 'ui_waitForActivity':
       // Wait for our test app's activity to be in the foreground.
-      return { packageName: ctx.testPackageName || 'com.android.settings', activityName: `.${TEST_APK_ACTIVITY_REF}` };
+      return {
+        packageName: ctx.testPackageName || 'com.android.settings',
+        activityName: `.${TEST_APK_ACTIVITY_REF}`,
+      };
     case 'ui_screenshotRegion':
       return { x: 0, y: 0, width: 100, height: 100 };
     case 'ui_playActions':
@@ -273,10 +315,15 @@ function buildSpecialArgs(toolName, ctx) {
       return ctx.templatePath ? { templatePath: ctx.templatePath } : null;
     case 'adb_push':
       // Push the tiny template PNG to a temp path on device.
-      return ctx.templatePath ? { localPath: ctx.templatePath, remotePath: '/data/local/tmp/mcp-test-agent-template.png' } : null;
+      return ctx.templatePath
+        ? { localPath: ctx.templatePath, remotePath: '/data/local/tmp/mcp-test-agent-template.png' }
+        : null;
     case 'adb_pull':
       // Pull a file we just pushed — guaranteed to exist and be readable.
-      return { remotePath: '/data/local/tmp/mcp-test-agent-template.png', localPath: nonExistentPath('pull') };
+      return {
+        remotePath: '/data/local/tmp/mcp-test-agent-template.png',
+        localPath: nonExistentPath('pull'),
+      };
     case 'ui_clickByText':
       // Use text that exists in the test app's WebView (if foregrounded).
       return { text: 'Hello from MCP Test WebView' };
@@ -285,13 +332,17 @@ function buildSpecialArgs(toolName, ctx) {
       return { resourceId: 'android:id/edit' };
     case 'adb_hot_reload':
       // Needs apkPath — provide our test APK.
-      return ctx.testApkPath ? { apkPath: ctx.testApkPath, packageName: ctx.testPackageName } : null;
+      return ctx.testApkPath
+        ? { apkPath: ctx.testApkPath, packageName: ctx.testPackageName }
+        : null;
     case 'adb_wifi_connect':
       return { address: '127.0.0.1:1' };
     case 'adb_startActivity':
       // Launch our test app explicitly — never use the detected foreground
       // package (which might be NotificationShade or a system UI).
-      return ctx.testPackageName ? { packageName: ctx.testPackageName, activity: `.${TEST_APK_ACTIVITY_REF}` } : {};
+      return ctx.testPackageName
+        ? { packageName: ctx.testPackageName, activity: `.${TEST_APK_ACTIVITY_REF}` }
+        : {};
     case 'adb_install':
       // Install our own disposable test app (see ensureTestApk.mjs), never a
       // real APK path - this is the only "apkPath" we ever pass for real.
@@ -372,7 +423,12 @@ function synthesizeArgs(tool, ctx) {
   // For all pw_* tools, explicitly pass packageName so the Playwright/CDP
   // controller selects OUR test app's WebView even when other apps on the
   // device also expose debuggable WebViews (e.g. Google Messaging/stetho).
-  if (tool.name.startsWith('pw_') && properties.packageName && args.packageName === undefined && ctx.testPackageName) {
+  if (
+    tool.name.startsWith('pw_') &&
+    properties.packageName &&
+    args.packageName === undefined &&
+    ctx.testPackageName
+  ) {
     args.packageName = ctx.testPackageName;
   }
 
@@ -408,7 +464,8 @@ function ensureTempTemplatePng() {
   const filePath = path.join(dir, 'template-1x1.png');
   if (existsSync(filePath)) return filePath;
   // Known-valid 1x1 transparent PNG (base64-encoded).
-  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const pngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   writeFileSync(filePath, Buffer.from(pngBase64, 'base64'));
   return filePath;
 }
@@ -431,7 +488,11 @@ async function launchTestApp(callTool, ctx) {
   // Try ui_launchApp first.
   let launched = false;
   try {
-    const launchResult = await withTimeout(callTool('ui_launchApp', { packageName: pkg, waitForLaunch: true }), PER_TOOL_TIMEOUT_MS, 'ui_launchApp test app');
+    const launchResult = await withTimeout(
+      callTool('ui_launchApp', { packageName: pkg, waitForLaunch: true }),
+      PER_TOOL_TIMEOUT_MS,
+      'ui_launchApp test app',
+    );
     const launchParsed = extractJson(launchResult);
     if (launchParsed?.success) {
       log(`Test app ${pkg} launched via ui_launchApp.`);
@@ -447,7 +508,11 @@ async function launchTestApp(callTool, ctx) {
   if (!launched) {
     log(`Falling back to adb_startActivity for ${pkg}/${activity}...`);
     try {
-      const startResult = await withTimeout(callTool('adb_startActivity', { packageName: pkg, activity }), PER_TOOL_TIMEOUT_MS, 'adb_startActivity test app');
+      const startResult = await withTimeout(
+        callTool('adb_startActivity', { packageName: pkg, activity }),
+        PER_TOOL_TIMEOUT_MS,
+        'adb_startActivity test app',
+      );
       const startParsed = extractJson(startResult);
       if (startParsed?.success) {
         log(`Test app ${pkg} launched via adb_startActivity.`);
@@ -461,7 +526,9 @@ async function launchTestApp(callTool, ctx) {
   }
 
   if (!launched) {
-    log(`Could not launch test app ${pkg} via either method (pw_* tools may still find the WebView if it was already open).`);
+    log(
+      `Could not launch test app ${pkg} via either method (pw_* tools may still find the WebView if it was already open).`,
+    );
   }
 
   // Give the WebView a moment to initialise, then poll pw_health_check.
@@ -471,10 +538,17 @@ async function launchTestApp(callTool, ctx) {
   const start = Date.now();
   while (Date.now() - start < healthTimeoutMs) {
     try {
-      const health = await withTimeout(callTool('pw_health_check', { packageName: pkg, timeoutMs: 5000 }), PER_TOOL_TIMEOUT_MS, 'pw_health_check wait');
+      // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
+      const health = await withTimeout(
+        callTool('pw_health_check', { packageName: pkg, timeoutMs: 5000 }),
+        PER_TOOL_TIMEOUT_MS,
+        'pw_health_check wait',
+      );
       const parsed = extractJson(health);
       if (parsed?.success && parsed?.pageLoaded) {
-        log(`WebView is live and page is loaded (title="${parsed.title}", hasReact=${parsed.hasReact}).`);
+        log(
+          `WebView is live and page is loaded (title="${parsed.title}", hasReact=${parsed.hasReact}).`,
+        );
         return true;
       }
     } catch {
@@ -483,13 +557,18 @@ async function launchTestApp(callTool, ctx) {
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
 
-  log(`pw_health_check did not confirm page loaded within ${healthTimeoutMs}ms (non-fatal — pw_* tools will still be attempted).`);
+  log(
+    `pw_health_check did not confirm page loaded within ${healthTimeoutMs}ms (non-fatal — pw_* tools will still be attempted).`,
+  );
   return true;
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: test harness entry point with many setup/teardown branches
 async function main() {
   if (!SERIAL) {
-    log('No target serial (MCP_TEST_SERIAL/ANDROID_SERIAL not set); nothing to test against, skipping.');
+    log(
+      'No target serial (MCP_TEST_SERIAL/ANDROID_SERIAL not set); nothing to test against, skipping.',
+    );
     return;
   }
 
@@ -514,11 +593,15 @@ async function main() {
   // server crashed after a problematic tool call), create a fresh client
   // + transport, wait for the server to come back (restarting it if
   // needed), and retry the tool call once.
-  let connectionHealthy = true;
+  let _connectionHealthy = true;
   async function reconnectClient() {
     log('MCP connection lost; attempting reconnect...');
-    try { await client.close(); } catch { /* ignore */ }
-    connectionHealthy = false;
+    try {
+      await client.close();
+    } catch {
+      /* ignore */
+    }
+    _connectionHealthy = false;
 
     // Wait a moment for the server to potentially recover/restart.
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -532,12 +615,13 @@ async function main() {
         detached: !isWindows(),
         stdio: 'ignore',
         windowsHide: true,
-        env: { ...process.env, MCP_PORT: String(MCP_PORT) }
+        env: { ...process.env, MCP_PORT: String(MCP_PORT) },
       });
       child.unref();
 
       const startDeadline = Date.now() + 30000;
       while (Date.now() < startDeadline) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         if (await probeMcpTcpBridge({ port: MCP_PORT, timeoutMs: 1000 })) break;
         await new Promise((resolve) => setTimeout(resolve, 750));
       }
@@ -547,7 +631,7 @@ async function main() {
     client = new Client({ name: 'mcp-test-agent', version: '1.0.0' }, { capabilities: {} });
     transport = new TcpLineTransport({ port: MCP_PORT });
     await client.connect(transport);
-    connectionHealthy = true;
+    _connectionHealthy = true;
     log('Reconnected to MCP server.');
   }
 
@@ -556,9 +640,13 @@ async function main() {
       return await client.callTool({ name, arguments: args, _meta: { agentId, agentName } });
     } catch (error) {
       const msg = String(error?.message || error);
-      if (/Connection closed|Not connected|EPIPE|ECONNRESET/i.test(msg) && !args.__retried) {
+      if (CONNECTION_ERROR_RE.test(msg) && !args.__retried) {
         await reconnectClient();
-        return client.callTool({ name, arguments: { ...args, __retried: true }, _meta: { agentId, agentName } });
+        return client.callTool({
+          name,
+          arguments: { ...args, __retried: true },
+          _meta: { agentId, agentName },
+        });
       }
       throw error;
     }
@@ -567,7 +655,11 @@ async function main() {
   // Best-effort warm-up so heuristics below (packageName/activity/screen
   // size) reflect the real device instead of hardcoded guesses.
   try {
-    const info = await withTimeout(callTool('ui_getDeviceInfo', { serial: SERIAL }), PER_TOOL_TIMEOUT_MS, 'ui_getDeviceInfo warm-up');
+    const info = await withTimeout(
+      callTool('ui_getDeviceInfo', { serial: SERIAL }),
+      PER_TOOL_TIMEOUT_MS,
+      'ui_getDeviceInfo warm-up',
+    );
     const parsed = extractJson(info);
     if (parsed?.device?.screen) {
       ctx.screenWidth = parsed.device.screen.width;
@@ -578,7 +670,11 @@ async function main() {
   }
 
   try {
-    const activity = await withTimeout(callTool('ui_getCurrentActivity', { serial: SERIAL }), PER_TOOL_TIMEOUT_MS, 'ui_getCurrentActivity warm-up');
+    const activity = await withTimeout(
+      callTool('ui_getCurrentActivity', { serial: SERIAL }),
+      PER_TOOL_TIMEOUT_MS,
+      'ui_getCurrentActivity warm-up',
+    );
     const parsed = extractJson(activity);
     if (parsed?.success) {
       ctx.packageName = parsed.packageName;
@@ -604,12 +700,17 @@ async function main() {
     // would cause adb_run_as_shell to fail with "package not debuggable".
     try {
       const adb = process.env.ADB_EXECUTABLE?.trim() || (isWindows() ? 'adb.exe' : 'adb');
-      spawnSync(adb, ['-s', SERIAL, 'uninstall', packageName], { windowsHide: true, stdio: 'ignore' });
+      spawnSync(adb, ['-s', SERIAL, 'uninstall', packageName], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
     } catch {
       // ignore — might not be installed, which is fine
     }
   } catch (error) {
-    log(`Could not build the disposable test APK (non-fatal, skipping apk-lifecycle tools): ${error.message || error}`);
+    log(
+      `Could not build the disposable test APK (non-fatal, skipping apk-lifecycle tools): ${error.message || error}`,
+    );
   }
 
   // Create a tiny template PNG for ui_findByImage / adb_push.
@@ -619,26 +720,15 @@ async function main() {
     log(`Could not create temp template PNG (non-fatal): ${error.message || error}`);
   }
 
-  log(`Context: package=${ctx.packageName || 'unknown'} testPackage=${ctx.testPackageName || 'unavailable'} screen=${ctx.screenWidth || '?'}x${ctx.screenHeight || '?'}`);
+  log(
+    `Context: package=${ctx.packageName || 'unknown'} testPackage=${ctx.testPackageName || 'unavailable'} screen=${ctx.screenWidth || '?'}x${ctx.screenHeight || '?'}`,
+  );
 
   // Some tools genuinely can't succeed without specific device state that we
   // can't set up (root-only permissions, system dialogs, etc.). These "no
   // target" / "permission denied" responses mean the tool was correctly
   // invoked through the MCP protocol and returned a proper result — the
   // invocation itself is the success, even if success=false.
-  const ACCEPTABLE_FAILURE_PATTERNS = [
-    /No accept dialog button found/i,        // ui_dismissDialog: no dialog open
-    /No focused EditText found/i,            // ui_clearText: no input focused
-    /No clickable element found with text/i, // ui_clickByText: text not in native UI
-    /No running process found for package/i, // adb_getMemoryUsage: app not running
-    /GRANT_RUNTIME_PERMISSIONS/i,            // ui_grantPermission: needs root/system
-    /pm clear failed.*SecurityException/i,   // adb_clearAppData: device restriction
-    /is not a changeable permission type/i,  // ui_grantPermission: normal permission
-    /pngload.*read error/i,                  // ui_findByImage: template too small (sharp <0.35)
-    /vipspng.*libpng read error/i,           // ui_findByImage: template too small (sharp >=0.35)
-    /Timeout waiting for/i,                  // ui_waitForActivity: app backgrounded by earlier tools
-  ];;
-
   function isAcceptableFailure(errorMsg) {
     if (!errorMsg) return false;
     return ACCEPTABLE_FAILURE_PATTERNS.some((p) => p.test(errorMsg));
@@ -654,7 +744,9 @@ async function main() {
     const tool = orderedTools[i];
 
     if (!apkAvailable && apkLifecycleTools.has(tool.name)) {
-      console.log(` ${C.yellowDash} ${C.yellow('SKIP')}  ${C.dim(tool.name)} (no disposable test APK available)`);
+      console.log(
+        ` ${C.yellowDash} ${C.yellow('SKIP')}  ${C.dim(tool.name)} (no disposable test APK available)`,
+      );
       results.skipped += 1;
       continue;
     }
@@ -664,6 +756,7 @@ async function main() {
     // may have backgrounded it).
     if (tool.name.startsWith('pw_') && !relaunchedForPw && ctx.testPackageName) {
       log(C.dim('--- Re-launching test app before pw_* tool sweep ---'));
+      // biome-ignore lint/performance/noAwaitInLoops: sequential test execution required
       testAppLaunched = await launchTestApp(callTool, ctx);
       relaunchedForPw = true;
     }
@@ -679,7 +772,7 @@ async function main() {
         results.succeeded += 1;
         console.log(` ${C.greenCheck} ${C.green('OK')}    ${tool.name}`);
       } else {
-        const errMsg = (parsed?.error || 'tool reported failure');
+        const errMsg = parsed?.error || 'tool reported failure';
         const firstLine = errMsg.split('\n')[0].substring(0, 120);
         if (isAcceptableFailure(errMsg)) {
           // Tool was invoked correctly through the protocol but found no
@@ -687,7 +780,9 @@ async function main() {
           // success — count it as OK and show a yellow tilde.
           results.acceptable += 1;
           results.succeeded += 1;
-          console.log(` ${C.greenCheck} ${C.green('OK')}    ${tool.name} ${C.dim(`(no target: ${firstLine})`)}`);
+          console.log(
+            ` ${C.greenCheck} ${C.green('OK')}    ${tool.name} ${C.dim(`(no target: ${firstLine})`)}`,
+          );
         } else {
           results.failed += 1;
           console.log(` ${C.redCross} ${C.red('FAIL')}  ${tool.name}: ${C.dim(firstLine)}`);
@@ -700,12 +795,14 @@ async function main() {
         testAppLaunched = await launchTestApp(callTool, ctx);
       }
     } catch (error) {
-      const errMsg = (error.message || error);
+      const errMsg = error.message || error;
       const firstLine = errMsg.split('\n')[0].substring(0, 120);
       if (isAcceptableFailure(errMsg)) {
         results.acceptable += 1;
         results.succeeded += 1;
-        console.log(` ${C.greenCheck} ${C.green('OK')}    ${tool.name} ${C.dim(`(no target: ${firstLine})`)}`);
+        console.log(
+          ` ${C.greenCheck} ${C.green('OK')}    ${tool.name} ${C.dim(`(no target: ${firstLine})`)}`,
+        );
       } else {
         results.failed += 1;
         console.log(` ${C.redCross} ${C.red('ERROR')} ${tool.name}: ${C.dim(firstLine)}`);
@@ -715,14 +812,20 @@ async function main() {
 
   const total = results.attempted + results.skipped;
   const passRate = total > 0 ? Math.round((results.succeeded / total) * 100) : 0;
-  const summaryColor = results.failed === 0 ? C.green : (passRate >= 80 ? C.yellow : C.red);
+  const summaryColor = results.failed === 0 ? C.green : passRate >= 80 ? C.yellow : C.red;
   console.log('');
-  console.log(` ${C.bold('Test Agent Summary')}: ${summaryColor(`${results.succeeded} passed`)}, ${results.failed > 0 ? C.red(`${results.failed} failed`) : C.green('0 failed')}, ${results.skipped > 0 ? C.yellow(`${results.skipped} skipped`) : '0 skipped'} ${C.dim(`(${total} total)`)}`);
+  console.log(
+    ` ${C.bold('Test Agent Summary')}: ${summaryColor(`${results.succeeded} passed`)}, ${results.failed > 0 ? C.red(`${results.failed} failed`) : C.green('0 failed')}, ${results.skipped > 0 ? C.yellow(`${results.skipped} skipped`) : '0 skipped'} ${C.dim(`(${total} total)`)}`,
+  );
   if (results.acceptable > 0) {
-    console.log(` ${C.dim(`${results.acceptable} tools returned "no target" / device-restriction responses — invoked correctly through the MCP protocol, visible in the admin UI.`)}`);
+    console.log(
+      ` ${C.dim(`${results.acceptable} tools returned "no target" / device-restriction responses — invoked correctly through the MCP protocol, visible in the admin UI.`)}`,
+    );
   }
   if (results.failed > 0) {
-    console.log(` ${C.dim('Remaining failures need specific device state (root permissions, system dialogs) — the goal is that every tool was really invoked through the live MCP protocol, visible in the admin UI.')}`);
+    console.log(
+      ` ${C.dim('Remaining failures need specific device state (root permissions, system dialogs) — the goal is that every tool was really invoked through the live MCP protocol, visible in the admin UI.')}`,
+    );
   }
 
   await client.close();

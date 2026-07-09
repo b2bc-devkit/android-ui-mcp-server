@@ -56,18 +56,23 @@ export class TcpLineTransport {
     this.socket.on('data', (chunk) => {
       this.buffer += chunk;
 
-      let newlineIndex;
-      while ((newlineIndex = this.buffer.indexOf('\n')) !== -1) {
+      let newlineIndex = this.buffer.indexOf('\n');
+      while (newlineIndex !== -1) {
         const rawLine = this.buffer.slice(0, newlineIndex).trim();
         this.buffer = this.buffer.slice(newlineIndex + 1);
-        if (!rawLine) continue;
+        if (!rawLine) {
+          newlineIndex = this.buffer.indexOf('\n');
+          continue;
+        }
 
         try {
           const message = JSON.parse(rawLine);
           this.onmessage?.(message);
         } catch (error) {
+          // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
           this.onerror?.(error instanceof Error ? error : new Error(String(error)));
         }
+        newlineIndex = this.buffer.indexOf('\n');
       }
     });
 
@@ -123,7 +128,9 @@ export async function probeMcpTcpBridge({ host = '127.0.0.1', port, timeoutMs = 
     socket.once('error', () => finish(false));
     socket.once('connect', () => {
       socket.setEncoding('utf8');
-      socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: 'probe', method: 'initialize', params: {} })}\n`);
+      socket.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: 'probe', method: 'initialize', params: {} })}\n`,
+      );
     });
     socket.on('data', (chunk) => {
       finish(chunk.includes('"jsonrpc"'));

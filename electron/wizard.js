@@ -1,10 +1,10 @@
 /* global window, document */
 
-const clientRoot = document.getElementById('clients');
-const message = document.getElementById('message');
-const applyButton = document.getElementById('apply');
-const continueButton = document.getElementById('continue');
-const skipButton = document.getElementById('skip');
+const clientRoot = document.querySelector('#clients');
+const message = document.querySelector('#message');
+const applyButton = document.querySelector('#apply');
+const continueButton = document.querySelector('#continue');
+const skipButton = document.querySelector('#skip');
 
 let clients = [];
 const rowState = new Map();
@@ -103,10 +103,12 @@ function renderClients() {
 }
 
 function selectedIds() {
-  return clients.filter((client) => {
-    const state = rowState.get(client.id);
-    return state?.checkbox.checked;
-  }).map((client) => client.id);
+  return clients
+    .filter((client) => {
+      const state = rowState.get(client.id);
+      return state?.checkbox.checked;
+    })
+    .map((client) => client.id);
 }
 
 async function refresh() {

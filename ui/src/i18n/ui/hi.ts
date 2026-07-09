@@ -66,13 +66,15 @@ export const hi = {
   sessionDetailOnline: 'ऑनलाइन',
   sessionDetailAdbPath: 'ADB पथ',
   quickReconnectTitle: 'त्वरित WiFi कनेक्ट (IP:PORT)',
-  quickReconnectHint: 'जब फ़ोन ने ADB WiFi पोर्ट बदल दिया हो तो इसका उपयोग करें (विज़ार्ड को दोबारा देखे बिना)।',
+  quickReconnectHint:
+    'जब फ़ोन ने ADB WiFi पोर्ट बदल दिया हो तो इसका उपयोग करें (विज़ार्ड को दोबारा देखे बिना)।',
   quickReconnectButton: 'अब जोड़ो',
   quickReconnectRequested: 'त्वरित WiFi कनेक्ट अनुरोध भेजा गया।',
   wizardLockedBySessions: 'सहायक सक्रिय सत्रों द्वारा लॉक है।',
   aboutApp: 'इस ऐप के बारे में',
   setupTitle: 'Android MCP Server सेट करें',
-  setupDescription: 'अपने इंस्टॉल किए गए IDE और AI एजेंट का पता लगाएं, फिर इस MCP सर्वर को अपने चुने हुए क्लाइंट में जोड़ें।',
+  setupDescription:
+    'अपने इंस्टॉल किए गए IDE और AI एजेंट का पता लगाएं, फिर इस MCP सर्वर को अपने चुने हुए क्लाइंट में जोड़ें।',
   setupIdes: 'IDE',
   setupAiAgents: 'AI एजेंट',
   setupNotDetected: 'नहीं मिला',
@@ -112,16 +114,20 @@ export const hi = {
   logManualPairingIncomplete: 'मैनुअल पेयरिंग डेटा अधूरा है।',
   logInitializingSetup: 'WiFi सेटअप प्रारंभ किया जा रहा है...',
   logWaitingForStatus: 'स्टेटस का इंतजार है...',
-  logStartupUiUnavailable: 'स्टार्टअप यूआई अनुपलब्ध है. ब्राउज़र मैन्युअल बिल्ड संकेत के साथ फ़ॉलबैक संदेश दिखा सकता है।',
+  logStartupUiUnavailable:
+    'स्टार्टअप यूआई अनुपलब्ध है. ब्राउज़र मैन्युअल बिल्ड संकेत के साथ फ़ॉलबैक संदेश दिखा सकता है।',
   logManualPairingChosen: 'मैन्युअल युग्मन चयनित. IP/PORT/CODE की प्रतीक्षा में.',
   logPairingEndpointDetected: 'युग्मन समापनबिंदु का पता चला: {endpoint}। एडीबी जोड़ी शुरू हो रही है...',
   logQrPairingSuccess: 'QR जोड़ी सफल: {result}',
   logManualPairingSuccess: 'मैन्युअल युग्मन सफल: {result}',
-  logDiscoverConnectEndpoint: 'होस्ट {host} के लिए _adb-tls-connect एंडपॉइंट की खोज की जा रही है (15 सेकंड तक पुनः प्रयास करें)...',
+  logDiscoverConnectEndpoint:
+    'होस्ट {host} के लिए _adb-tls-connect एंडपॉइंट की खोज की जा रही है (15 सेकंड तक पुनः प्रयास करें)...',
   logSuggestedConnectEndpoint: 'सुझाया गया कनेक्ट एंडपॉइंट: {endpoint}',
-  logConnectEndpointNotFound: 'कनेक्ट एंडपॉइंट का स्वतः पता नहीं लगाया जा सका. चरण 4 में मैन्युअल रूप से IP/PORT दर्ज करें।',
+  logConnectEndpointNotFound:
+    'कनेक्ट एंडपॉइंट का स्वतः पता नहीं लगाया जा सका. चरण 4 में मैन्युअल रूप से IP/PORT दर्ज करें।',
   logStep4Prompt: 'चरण 4: अंतिम कनेक्शन IP/PORT प्रदान करें और बटन का उपयोग करके पुष्टि करें।',
-  logAutoConnectEndpointDetected: 'कनेक्ट एंडपॉइंट का स्वचालित रूप से पता लगाया गया। कनेक्शन को अंतिम रूप दिया जा रहा है...',
+  logAutoConnectEndpointDetected:
+    'कनेक्ट एंडपॉइंट का स्वचालित रूप से पता लगाया गया। कनेक्शन को अंतिम रूप दिया जा रहा है...',
   logWizardCompleted: 'सेटअप सहायक पूरा हुआ।',
   logManualPairingTimeout: 'टाइमआउट से पहले मैन्युअल पेयरिंग डेटा उपलब्ध नहीं कराया गया था।',
   logConnectTimeout: 'सेटअप टाइमआउट के दौरान अंतिम कनेक्ट IP/PORT प्रदान नहीं किया गया था।',
@@ -134,19 +140,26 @@ export const hi = {
   logUsbWaitingDevice: 'USB: डिवाइस की प्रतीक्षा में (एडीबी वेट-फॉर-डिवाइस)...',
   logUsbRetryStartServer: 'USB पुनः प्रयास करें #{attempt}: एडीबी स्टार्ट-सर्वर प्रारंभ करना।',
   logUsbRetrySwitchTransport: 'USB पुनः प्रयास करें #{attempt}: एडीबी ट्रांसपोर्ट को यूएसबी में स्विच करना।',
-  logUsbRetryWaitingDevice: 'USB पुनः प्रयास करें #{attempt}: डिवाइस की प्रतीक्षा में (एडीबी वेट-फॉर-डिवाइस)...',
+  logUsbRetryWaitingDevice:
+    'USB पुनः प्रयास करें #{attempt}: डिवाइस की प्रतीक्षा में (एडीबी वेट-फॉर-डिवाइस)...',
   logUsbAttemptRunCommands: 'USB प्रयास #{attempt}: USB कनेक्शन के लिए ADB कमांड चला रहा है...',
-  logUsbAttemptStartServerFailed: 'USB प्रयास #{attempt}: ADB स्टार्ट-सर्वर विफल: {error}। Fix समस्या और फिर से कनेक्ट पर क्लिक करें।',
+  logUsbAttemptStartServerFailed:
+    'USB प्रयास #{attempt}: ADB स्टार्ट-सर्वर विफल: {error}। Fix समस्या और फिर से कनेक्ट पर क्लिक करें।',
   logUsbAttemptUsbFailed: 'USB प्रयास #{attempt}: ADB USB विफल: {error}। फिर से कनेक्ट पर क्लिक करें.',
-  logUsbAttemptWaitForDeviceFailed: 'USB प्रयास #{attempt}: USB डिवाइस के लिए प्रतीक्षा विफल: {error}। फिर से कनेक्ट पर क्लिक करें.',
-  logUsbAttemptNoDevice: 'USB प्रयास #{attempt}: ADB ने डिवाइस की प्रतीक्षा के बाद सक्रिय USB डिवाइस का पता नहीं लगाया। फिर से कनेक्ट पर क्लिक करें.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB प्रयास #{attempt}: USB डिवाइस के लिए प्रतीक्षा विफल: {error}। फिर से कनेक्ट पर क्लिक करें.',
+  logUsbAttemptNoDevice:
+    'USB प्रयास #{attempt}: ADB ने डिवाइस की प्रतीक्षा के बाद सक्रिय USB डिवाइस का पता नहीं लगाया। फिर से कनेक्ट पर क्लिक करें.',
   logUsbReady: 'USB कनेक्शन तैयार: {device}।',
-  logMdnsSubnetHint: 'सबसे संभावित कारण: फ़ोन और कंप्यूटर अलग-अलग WiFi सबनेट पर हैं (या क्लाइंट/एपी आइसोलेशन सक्षम है)। स्थानीय होस्ट श्रेणियाँ: {ranges}। सुनिश्चित करें कि फ़ोन समान LAN सेगमेंट पर है।',
+  logMdnsSubnetHint:
+    'सबसे संभावित कारण: फ़ोन और कंप्यूटर अलग-अलग WiFi सबनेट पर हैं (या क्लाइंट/एपी आइसोलेशन सक्षम है)। स्थानीय होस्ट श्रेणियाँ: {ranges}। सुनिश्चित करें कि फ़ोन समान LAN सेगमेंट पर है।',
   logWifiChosen: 'WiFi चुना गया। पेयरिंग विधि की प्रतीक्षा कर रहा है (QR / मैनुअल)।',
   logScanningMdnsQr: 'QR सेवा के लिए mDNS स्कैन कर रहा है: {serviceName}।',
   logSwitchedToManual: 'QR से मैनुअल पेयरिंग में स्विच किया गया। IP/PORT/CODE की प्रतीक्षा कर रहा है।',
-  logSwitchedToManualDuringMdns: 'mDNS स्कैन के दौरान QR से मैनुअल में स्विच किया गया। IP/PORT/CODE की प्रतीक्षा कर रहा है।',
-  logQrNotDetectedAlreadyConnected: 'QR एंडपॉइंट नहीं मिला, लेकिन डिवाइस पहले से WiFi से जुड़ा है ({serial})। adb pair छोड़ रहा है।',
+  logSwitchedToManualDuringMdns:
+    'mDNS स्कैन के दौरान QR से मैनुअल में स्विच किया गया। IP/PORT/CODE की प्रतीक्षा कर रहा है।',
+  logQrNotDetectedAlreadyConnected:
+    'QR एंडपॉइंट नहीं मिला, लेकिन डिवाइस पहले से WiFi से जुड़ा है ({serial})। adb pair छोड़ रहा है।',
   logQrNotDetectedReset: 'QR एंडपॉइंट नहीं मिला। विज़ार्ड रीसेट करें और पुनः प्रयास करें।',
   logQrEndpointDetected: 'एंडपॉइंट पहचाना गया: {address}। QR पेयरिंग...',
   logQrPairingFailed: 'QR पेयरिंग विफल: {error}।',
@@ -232,9 +245,11 @@ export const hi = {
   expand: 'विस्तार करें',
   collapse: 'संक्षिप्त करें',
   livePreviewTitle: 'लाइव पूर्वावलोकन',
-  livePreviewDescription: 'ADB (scrcpy प्रोटोकॉल) के माध्यम से लाइव स्क्रीन मिररिंग। स्ट्रीमिंग शुरू करने के लिए कनेक्टेड डिवाइस चुनें; नियंत्रित करने के लिए पूर्वावलोकन पर क्लिक/ड्रैग करें।',
+  livePreviewDescription:
+    'ADB (scrcpy प्रोटोकॉल) के माध्यम से लाइव स्क्रीन मिररिंग। स्ट्रीमिंग शुरू करने के लिए कनेक्टेड डिवाइस चुनें; नियंत्रित करने के लिए पूर्वावलोकन पर क्लिक/ड्रैग करें।',
   livePreviewSelectDevice: 'डिवाइस',
-  livePreviewNoDevices: 'कोई कनेक्टेड डिवाइस नहीं है। यहां पूर्वावलोकन के लिए डिवाइस कनेक्ट करें या एमुलेटर शुरू करें।',
+  livePreviewNoDevices:
+    'कोई कनेक्टेड डिवाइस नहीं है। यहां पूर्वावलोकन के लिए डिवाइस कनेक्ट करें या एमुलेटर शुरू करें।',
   livePreviewStart: 'पूर्वावलोकन शुरू करें',
   livePreviewStop: 'पूर्वावलोकन रोकें',
   livePreviewConnecting: 'कनेक्ट हो रहा है…',
@@ -242,9 +257,11 @@ export const hi = {
   livePreviewDisconnected: 'रुका हुआ',
   livePreviewError: 'लाइव पूर्वावलोकन त्रुटि',
   livePreviewControlHint: 'डिवाइस पर टच इनपुट भेजने के लिए पूर्वावलोकन पर क्लिक या ड्रैग करें।',
-  livePreviewUnsupportedBrowser: 'यह ब्राउज़र WebCodecs का समर्थन नहीं करता, जो लाइव वीडियो स्ट्रीम को डिकोड करने के लिए आवश्यक है।',
+  livePreviewUnsupportedBrowser:
+    'यह ब्राउज़र WebCodecs का समर्थन नहीं करता, जो लाइव वीडियो स्ट्रीम को डिकोड करने के लिए आवश्यक है।',
   emulatorsTitle: 'एमुलेटर',
-  emulatorsDescription: 'इस मशीन पर उपलब्ध Android वर्चुअल डिवाइस (AVD)। इन्हें शुरू, रोकें, नाम बदलें या हटाएं।',
+  emulatorsDescription:
+    'इस मशीन पर उपलब्ध Android वर्चुअल डिवाइस (AVD)। इन्हें शुरू, रोकें, नाम बदलें या हटाएं।',
   emulatorsRefresh: 'रिफ़्रेश',
   emulatorsLoading: 'एमुलेटर लोड हो रहे हैं…',
   emulatorsNone: 'कोई एमुलेटर नहीं मिला।',
@@ -259,10 +276,11 @@ export const hi = {
   emulatorsRenameTitle: 'एमुलेटर का नाम बदलें',
   emulatorsRenameNewNameLabel: 'नया नाम',
   emulatorsDeleteConfirmTitle: 'एमुलेटर हटाएं?',
-  emulatorsDeleteConfirmContent: 'यह AVD "{name}" और इसके डेटा को स्थायी रूप से हटा देगा। यह क्रिया पूर्ववत नहीं की जा सकती।',
+  emulatorsDeleteConfirmContent:
+    'यह AVD "{name}" और इसके डेटा को स्थायी रूप से हटा देगा। यह क्रिया पूर्ववत नहीं की जा सकती।',
   emulatorsActionStarted: 'एमुलेटर शुरू हो रहा है…',
   emulatorsActionStopped: 'एमुलेटर रुक गया।',
   emulatorsActionRenamed: 'एमुलेटर का नाम बदला गया।',
   emulatorsActionDeleted: 'एमुलेटर हटाया गया।',
-  emulatorsActionError: 'एमुलेटर क्रिया विफल'
+  emulatorsActionError: 'एमुलेटर क्रिया विफल',
 };

@@ -6,6 +6,17 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const DECLARED_PERMISSIONS_RE = /declared permissions:([\s\S]*?)(?=\npackage|\nUser \d|$)/i;
+const PACKAGE_NAME_FORMAT_RE = /^[a-zA-Z][a-zA-Z0-9._]*$/;
+const VERSION_NAME_RE = /versionName=([^\s\n]+)/;
+const VERSION_CODE_RE = /versionCode=(\d+)/;
+const DATA_DIR_RE = /dataDir=([^\s\n]+)/;
+const FIRST_INSTALL_TIME_RE = /firstInstallTime=([^\n]+)/;
+const LAST_UPDATE_TIME_RE = /lastUpdateTime=([^\n]+)/;
+const TARGET_SDK_RE = /targetSdk=(\d+)/;
+const MIN_SDK_RE = /minSdk=(\d+)/;
+const PACKAGE_PATH_RE = /package:(.+)/;
+
 export interface GetAppInfoArgs {
   /** App package name, e.g. "com.example.myapp". */
   packageName: string;
@@ -30,13 +41,13 @@ function extractField(output: string, pattern: RegExp): string {
  * @returns Array of permission name strings.
  */
 function extractPermissions(output: string): string[] {
-  const section = output.match(/declared permissions:([\s\S]*?)(?=\npackage|\nUser \d|$)/i);
+  const section = output.match(DECLARED_PERMISSIONS_RE);
   if (!section) return [];
   const lines = section[1].split('\n');
   return lines
-    .map(l => l.trim())
-    .filter(l => l.startsWith('android.permission.') || l.includes('.permission.'))
-    .map(l => l.split(':')[0].trim());
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('android.permission.') || l.includes('.permission.'))
+    .map((l) => l.split(':')[0].trim());
 }
 
 /**
@@ -54,14 +65,14 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
     properties: {
       packageName: {
         type: 'string',
-        description: 'App package name, e.g. "com.example.myapp"'
+        description: 'App package name, e.g. "com.example.myapp"',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['packageName']
+    required: ['packageName'],
   };
 
   /**
@@ -83,11 +94,11 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
     const adb = getAdbClient(args.serial);
 
     // Validate package name to prevent injection
-    if (!/^[a-zA-Z][a-zA-Z0-9._]*$/.test(args.packageName)) {
+    if (!PACKAGE_NAME_FORMAT_RE.test(args.packageName)) {
       return {
         success: false,
         error: 'Invalid package name format',
-        errorCode: 'INVALID_PACKAGE_NAME'
+        errorCode: 'INVALID_PACKAGE_NAME',
       };
     }
 
@@ -95,14 +106,14 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
       // Run dumpsys and pm path in parallel for efficiency
       const [dumpsysResult, pathResult] = await Promise.all([
         adb.shell(`dumpsys package ${args.packageName}`),
-        adb.shell(`pm path ${args.packageName}`)
+        adb.shell(`pm path ${args.packageName}`),
       ]);
 
       if (!dumpsysResult.success) {
         return {
           success: false,
           error: dumpsysResult.error || 'Failed to run dumpsys',
-          errorCode: 'SHELL_ERROR'
+          errorCode: 'SHELL_ERROR',
         };
       }
 
@@ -114,22 +125,22 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
           success: false,
           error: `Package not found: ${args.packageName}`,
           errorCode: 'PACKAGE_NOT_FOUND',
-          suggestion: 'Run adb_shell with "pm list packages" to see installed packages'
+          suggestion: 'Run adb_shell with "pm list packages" to see installed packages',
         };
       }
 
-      const versionName = extractField(output, /versionName=([^\s\n]+)/);
-      const versionCode = extractField(output, /versionCode=(\d+)/);
-      const dataDir = extractField(output, /dataDir=([^\s\n]+)/);
-      const firstInstallTime = extractField(output, /firstInstallTime=([^\n]+)/);
-      const lastUpdateTime = extractField(output, /lastUpdateTime=([^\n]+)/);
-      const targetSdk = extractField(output, /targetSdk=(\d+)/);
-      const minSdk = extractField(output, /minSdk=(\d+)/);
+      const versionName = extractField(output, VERSION_NAME_RE);
+      const versionCode = extractField(output, VERSION_CODE_RE);
+      const dataDir = extractField(output, DATA_DIR_RE);
+      const firstInstallTime = extractField(output, FIRST_INSTALL_TIME_RE);
+      const lastUpdateTime = extractField(output, LAST_UPDATE_TIME_RE);
+      const targetSdk = extractField(output, TARGET_SDK_RE);
+      const minSdk = extractField(output, MIN_SDK_RE);
 
       // Extract install path
       let installPath = '';
       if (pathResult.success && pathResult.output) {
-        const pathMatch = pathResult.output.match(/package:(.+)/);
+        const pathMatch = pathResult.output.match(PACKAGE_PATH_RE);
         if (pathMatch) installPath = pathMatch[1].trim();
       }
 
@@ -137,7 +148,7 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
 
       // Extract activity names matching *Activity* pattern from the dumpsys output
       const activityMatches = [...output.matchAll(/\s+([\w.]+Activity\w*)\s+filter/g)];
-      const activities = [...new Set(activityMatches.map(m => m[1]))].slice(0, 20);
+      const activities = [...new Set(activityMatches.map((m) => m[1]))].slice(0, 20);
 
       return {
         success: true,
@@ -151,13 +162,14 @@ Uses "adb shell dumpsys package" and "adb shell pm path" under the hood.`;
         targetSdk: targetSdk ? parseInt(targetSdk, 10) : undefined,
         minSdk: minSdk ? parseInt(minSdk, 10) : undefined,
         activities,
-        permissions
+        permissions,
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'UNEXPECTED_ERROR'
+        errorCode: 'UNEXPECTED_ERROR',
       };
     }
   }

@@ -25,13 +25,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 import type { Snapshot, SocketState, TransportChoice } from '../types.js';
+import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 
 export function useSocket(
   onSnapshot: (snapshot: Snapshot) => void,
   onLogLine: (line: string) => void,
-  onError: (message: string) => void
+  onError: (message: string) => void,
 ): {
   socketState: SocketState;
   setSocketState: (state: SocketState) => void;
@@ -42,8 +42,13 @@ export function useSocket(
   const socketRef = useRef<Socket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: socket is created once on mount; callbacks are captured intentionally
   useEffect(() => {
-    const socket: Socket = io({ path: '/socket.io', transports: ['websocket'], reconnection: false });
+    const socket: Socket = io({
+      path: '/socket.io',
+      transports: ['websocket'],
+      reconnection: false,
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -78,7 +83,6 @@ export function useSocket(
     return () => {
       socket.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return { socketState, setSocketState, socketRef, transportRef };

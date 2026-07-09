@@ -4,9 +4,10 @@
  * Renders the project README.md (fetched from the server's /readme
  * endpoint) as Markdown in a dedicated collapsible card.
  */
-import type React from 'react';
-import { Skeleton, Space } from 'antd';
+
 import { InfoCircleOutlined } from '@ant-design/icons';
+import { Skeleton, Space } from 'antd';
+import type React from 'react';
 import SimpleBar from 'simplebar-react';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
@@ -35,17 +36,17 @@ export function AboutSection({
   t,
   readme,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: AboutSectionProps): React.ReactElement {
   return (
     <CollapsibleSection
       className="stacked-section about-section"
-      title={(
+      title={
         <Space>
           <InfoCircleOutlined className="section-title-icon section-title-icon-about" />
           {t('aboutApp')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}

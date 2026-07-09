@@ -1,11 +1,16 @@
-import type React from 'react';
+import {
+  CaretDownOutlined,
+  CaretRightOutlined,
+  HistoryOutlined,
+  SyncOutlined,
+} from '@ant-design/icons';
 import { Divider, Progress, Space, Switch, Tag, Typography } from 'antd';
-import { CaretRightOutlined, CaretDownOutlined, HistoryOutlined, SyncOutlined } from '@ant-design/icons';
-import SimpleBar from 'simplebar-react';
+import type React from 'react';
 import type SimpleBarCore from 'simplebar-core';
-import { CollapsibleSection } from './CollapsibleSection.js';
+import SimpleBar from 'simplebar-react';
 import type { ToolProgressEntry } from '../types.js';
 import { formatJson } from '../utils/formatHelpers.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
  * Props for the {@link ToolProgress} component.
@@ -48,7 +53,7 @@ function formatTimestamp(ms: number): { date: string; time: string } {
   const d = new Date(ms);
   return {
     date: d.toLocaleDateString(),
-    time: d.toLocaleTimeString()
+    time: d.toLocaleTimeString(),
   };
 }
 
@@ -82,7 +87,7 @@ export function ToolProgress({
   onToolProgressScroll,
   scrollToolProgressToBottom,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: ToolProgressProps): React.ReactElement | null {
   if (!toolProgress || toolProgress.length === 0) {
     return null;
@@ -95,18 +100,18 @@ export function ToolProgress({
     borderRadius: 4,
     fontSize: 11,
     whiteSpace: 'pre-wrap',
-    wordBreak: 'break-all'
+    wordBreak: 'break-all',
   };
 
   return (
     <CollapsibleSection
       className="stacked-section tool-calls-history-card"
-      title={(
+      title={
         <Space>
           <HistoryOutlined className="section-title-icon section-title-icon-history" />
           {t('toolCallsHistory')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -118,6 +123,7 @@ export function ToolProgress({
             <Switch
               size="small"
               checked={autoScrollEnabled}
+              // biome-ignore lint/performance/noJsxPropsBind: component has early return before hooks, cannot use useCallback
               onChange={(checked) => {
                 setAutoScrollEnabled(checked);
                 if (checked) {
@@ -139,14 +145,17 @@ export function ToolProgress({
           scrollableNodeProps={{ onScroll: onToolProgressScroll }}
         >
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: tool progress entry renderer with transfer tracking and countdown timers */}
             {toolProgress.map((entry) => {
               const hasTransfer = entry.totalBytes > 0;
               const isCompleted = entry.stage === 'completed';
-              const remainingMs = isCompleted && entry.completedAt
-                ? Math.max(0, (entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI) - nowMs)
-                : null;
+              const remainingMs =
+                isCompleted && entry.completedAt
+                  ? Math.max(0, entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI - nowMs)
+                  : null;
               const remainingSec = remainingMs !== null ? Math.ceil(remainingMs / 1000) : null;
-              const countdownPct = remainingMs !== null ? (remainingMs / TOOL_PROGRESS_RETENTION_MS_UI) * 100 : null;
+              const countdownPct =
+                remainingMs !== null ? (remainingMs / TOOL_PROGRESS_RETENTION_MS_UI) * 100 : null;
               // When countdown reaches 0, collapse the entry: hide counter
               // and request/response, leaving only the tool name.
               // User can manually re-expand collapsed entries.
@@ -159,53 +168,69 @@ export function ToolProgress({
               // with a clickable header to re-expand.
               if (isCollapsed && !isManuallyExpanded) {
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={entryKey}
                     className="tool-calls-collapsed-entry"
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable entryKey
                     onClick={() => setExpandedCollapsedToolKeys((prev) => [...prev, entryKey])}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedCollapsedToolKeys((prev) => [...prev, entryKey]); } }}
                   >
                     <Space size={8} wrap>
                       <Typography.Text code>{entry.toolName}</Typography.Text>
                       <Tag color="green">{t('ran')}</Tag>
-                      <Typography.Text type="secondary" style={{ fontSize: 10 }}>{ts.date} {ts.time}</Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 10 }}>
+                        {ts.date} {ts.time}
+                      </Typography.Text>
                       <CaretRightOutlined style={{ fontSize: 10, color: 'var(--text-muted)' }} />
                     </Space>
-                  </div>
+                  </button>
                 );
               }
 
               return (
                 <div key={entryKey}>
-                  <Space size={8} wrap style={{ marginBottom: isCollapsed ? 4 : (hasTransfer ? 6 : 4) }}>
+                  <Space
+                    size={8}
+                    wrap
+                    style={{ marginBottom: isCollapsed ? 4 : hasTransfer ? 6 : 4 }}
+                  >
                     <Typography.Text code>{entry.toolName}</Typography.Text>
-                    {isCompleted
-                      ? <Tag color="green">{t('ran')}</Tag>
-                      : <Tag color="processing" icon={<SyncOutlined spin />}>{t('running')}</Tag>}
-                    <Typography.Text type="secondary" style={{ fontSize: 10 }}>{ts.date} {ts.time}</Typography.Text>
+                    {isCompleted ? (
+                      <Tag color="green">{t('ran')}</Tag>
+                    ) : (
+                      <Tag color="processing" icon={<SyncOutlined spin />}>
+                        {t('running')}
+                      </Tag>
+                    )}
+                    <Typography.Text type="secondary" style={{ fontSize: 10 }}>
+                      {ts.date} {ts.time}
+                    </Typography.Text>
                     {isCompleted && countdownPct !== null && !isCollapsed && (
                       <Progress
                         type="circle"
                         percent={countdownPct}
                         size={28}
+                        // biome-ignore lint/performance/noJsxPropsBind: format function depends on loop variable remainingSec
                         format={() => <span style={{ fontSize: 9 }}>{remainingSec}</span>}
                         strokeColor="#f59e0b"
                         trailColor="rgba(200,200,200,0.15)"
                       />
                     )}
-                    {isCollapsed && isManuallyExpanded && (
+                    {isCollapsed && isManuallyExpanded ? (
                       <CaretDownOutlined
                         style={{ fontSize: 10, color: 'var(--text-muted)', cursor: 'pointer' }}
-                        onClick={() => setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey))}
+                        // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable entryKey
+                        onClick={() =>
+                          setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey))
+                        }
                       />
-                    )}
+                    ) : null}
                   </Space>
-                  {(hasTransfer ? (
+                  {hasTransfer ? (
                     <div>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {(entry.transferredBytes / 1048576).toFixed(2)} / {(entry.totalBytes / 1048576).toFixed(2)} {t('unitMegabytes')}
+                        {(entry.transferredBytes / 1048576).toFixed(2)} /{' '}
+                        {(entry.totalBytes / 1048576).toFixed(2)} {t('unitMegabytes')}
                       </Typography.Text>
                       <Progress
                         percent={Math.round((entry.transferredBytes / entry.totalBytes) * 100)}
@@ -217,7 +242,10 @@ export function ToolProgress({
                     <div>
                       {entry.requestArgs && Object.keys(entry.requestArgs).length > 0 && (
                         <div>
-                          <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+                          <Typography.Text
+                            type="secondary"
+                            style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}
+                          >
                             {t('request')}
                           </Typography.Text>
                           <SimpleBar forceVisible="x" autoHide={false}>
@@ -226,8 +254,18 @@ export function ToolProgress({
                         </div>
                       )}
                       {entry.responseResult && Object.keys(entry.responseResult).length > 0 && (
-                        <div style={{ marginTop: entry.requestArgs && Object.keys(entry.requestArgs).length > 0 ? 8 : 0 }}>
-                          <Typography.Text type="secondary" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}>
+                        <div
+                          style={{
+                            marginTop:
+                              entry.requestArgs && Object.keys(entry.requestArgs).length > 0
+                                ? 8
+                                : 0,
+                          }}
+                        >
+                          <Typography.Text
+                            type="secondary"
+                            style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}
+                          >
                             {t('response')}
                           </Typography.Text>
                           <SimpleBar forceVisible="x" autoHide={false}>
@@ -236,7 +274,7 @@ export function ToolProgress({
                         </div>
                       )}
                     </div>
-                  ))}
+                  )}
                 </div>
               );
             })}

@@ -3,8 +3,8 @@
  * Retrieve console log entries captured from the WebView.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface PwGetConsoleLogArgs {
   /** Maximum number of entries to return, most recent first (default: 100). */
@@ -33,19 +33,19 @@ Use pw_clearConsoleLog to reset the buffer between test steps.`;
     properties: {
       limit: {
         type: 'number',
-        description: 'Maximum number of entries to return (most recent, default: 100)'
+        description: 'Maximum number of entries to return (most recent, default: 100)',
       },
       level: {
         type: 'string',
         enum: ['log', 'warn', 'error', 'info', 'debug'],
-        description: 'Filter by log level (optional, returns all levels if omitted)'
+        description: 'Filter by log level (optional, returns all levels if omitted)',
       },
       packageName: {
         type: 'string',
-        description: 'Optional package name (not used for filtering, reserved for future use)'
-      }
+        description: 'Optional package name (not used for filtering, reserved for future use)',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -72,7 +72,7 @@ Use pw_clearConsoleLog to reset the buffer between test steps.`;
         success: false,
         error: 'Not connected to any WebView',
         errorCode: 'NOT_CONNECTED',
-        hint: 'Use ui_webview connect or any pw_* tool to connect first.'
+        hint: 'Use ui_webview connect or any pw_* tool to connect first.',
       };
     }
 
@@ -80,14 +80,14 @@ Use pw_clearConsoleLog to reset the buffer between test steps.`;
     let logs = bridge.getConsoleLogs(limit);
 
     if (args.level) {
-      logs = logs.filter(entry => entry.level === args.level);
+      logs = logs.filter((entry) => entry.level === args.level);
     }
 
     return {
       success: true,
       count: logs.length,
       logs,
-      packageName: bridge.getConnectedPackageName()
+      packageName: bridge.getConnectedPackageName(),
     };
   }
 }

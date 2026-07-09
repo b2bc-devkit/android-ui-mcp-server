@@ -21,7 +21,8 @@ export const ru = {
   emulator: 'Эмулятор',
   choosePairing: 'Шаг 2 (WiFi): выберите метод сопряжения',
   usbConnectStep: 'Шаг 2 (USB): подключитесь через ADB.',
-  usbConnectHint: '\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u043a\u0430\u0431\u0435\u043b\u0435\u043c USB, \u043f\u0440\u0438\u043c\u0438\u0442\u0435 \u043e\u0442\u043b\u0430\u0434\u043a\u0443 USB \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f.',
+  usbConnectHint:
+    '\u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u043a\u0430\u0431\u0435\u043b\u0435\u043c USB, \u043f\u0440\u0438\u043c\u0438\u0442\u0435 \u043e\u0442\u043b\u0430\u0434\u043a\u0443 USB \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f.',
   usbConnectButton: 'Подключиться через USB',
   usbRetryBadge: 'Повторить #{attempt}',
   qr: 'QR-код',
@@ -66,13 +67,15 @@ export const ru = {
   sessionDetailOnline: 'В сети',
   sessionDetailAdbPath: 'Путь ADB',
   quickReconnectTitle: 'Быстрое подключение WiFi (IP:PORT)',
-  quickReconnectHint: 'Используйте это, когда телефон сменил порт ADB WiFi (без повторного использования мастера).',
+  quickReconnectHint:
+    'Используйте это, когда телефон сменил порт ADB WiFi (без повторного использования мастера).',
   quickReconnectButton: 'Подключитесь сейчас',
   quickReconnectRequested: 'Отправлен запрос на быстрое подключение WiFi.',
   wizardLockedBySessions: 'Мастер заблокирован активными сеансами.',
   aboutApp: 'Об этом приложении',
   setupTitle: 'Настроить Android MCP Server',
-  setupDescription: 'Обнаружите установленные IDE и AI-агенты, затем добавьте этот MCP-сервер к выбранным.',
+  setupDescription:
+    'Обнаружите установленные IDE и AI-агенты, затем добавьте этот MCP-сервер к выбранным.',
   setupIdes: 'IDE',
   setupAiAgents: 'AI-агенты',
   setupNotDetected: 'не обнаружен',
@@ -112,19 +115,27 @@ export const ru = {
   logManualPairingIncomplete: 'Неполные данные ручного сопряжения.',
   logInitializingSetup: 'Инициализация установки WiFi...',
   logWaitingForStatus: 'Ожидание статуса...',
-  logStartupUiUnavailable: 'Интерфейс запуска недоступен. Браузер может отображать резервное сообщение с подсказкой о ручной сборке.',
+  logStartupUiUnavailable:
+    'Интерфейс запуска недоступен. Браузер может отображать резервное сообщение с подсказкой о ручной сборке.',
   logManualPairingChosen: 'Выбрано сопряжение вручную. Ожидание IP/PORT/CODE.',
-  logPairingEndpointDetected: 'Обнаружена конечная точка сопряжения: {endpoint}. Запускаем пару adb...',
+  logPairingEndpointDetected:
+    'Обнаружена конечная точка сопряжения: {endpoint}. Запускаем пару adb...',
   logQrPairingSuccess: 'Сопряжение QR успешно: {result}',
   logManualPairingSuccess: 'Сопряжение вручную выполнено успешно: {result}',
-  logDiscoverConnectEndpoint: 'Поиск конечной точки _adb-tls-connect для хоста {host} (повторная попытка до 15 секунд)...',
+  logDiscoverConnectEndpoint:
+    'Поиск конечной точки _adb-tls-connect для хоста {host} (повторная попытка до 15 секунд)...',
   logSuggestedConnectEndpoint: 'Рекомендуемая конечная точка подключения: {endpoint}.',
-  logConnectEndpointNotFound: 'Не удалось автоматически определить конечную точку подключения. Введите IP/PORT вручную на шаге 4.',
-  logStep4Prompt: 'Шаг 4: Обеспечьте окончательное соединение IP/PORT и подтвердите нажатием кнопки.',
-  logAutoConnectEndpointDetected: 'Конечная точка подключения определяется автоматически. Завершение подключения...',
+  logConnectEndpointNotFound:
+    'Не удалось автоматически определить конечную точку подключения. Введите IP/PORT вручную на шаге 4.',
+  logStep4Prompt:
+    'Шаг 4: Обеспечьте окончательное соединение IP/PORT и подтвердите нажатием кнопки.',
+  logAutoConnectEndpointDetected:
+    'Конечная точка подключения определяется автоматически. Завершение подключения...',
   logWizardCompleted: 'Мастер настройки завершён.',
-  logManualPairingTimeout: 'Данные о сопряжении вручную не были предоставлены до истечения времени ожидания.',
-  logConnectTimeout: 'Окончательное подключение IP/PORT не было предоставлено во время тайм-аута установки.',
+  logManualPairingTimeout:
+    'Данные о сопряжении вручную не были предоставлены до истечения времени ожидания.',
+  logConnectTimeout:
+    'Окончательное подключение IP/PORT не было предоставлено во время тайм-аута установки.',
   logUsbConnectPrompt: 'Шаг 2 (USB): Подключите телефон с помощью кабеля и нажмите «Подключиться».',
   logUsbConnectTimeout: 'USB Шаг подключения не был подтвержден до истечения времени ожидания.',
   logUsbRunningCommands: 'Выполнение команд ADB для подключения USB...',
@@ -136,17 +147,24 @@ export const ru = {
   logUsbRetrySwitchTransport: 'USB повтор #{attempt}: переключение транспорта adb на usb.',
   logUsbRetryWaitingDevice: 'USB повтор #{attempt}: ожидание устройства (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB попытка #{attempt}: выполнение команд ADB для подключения USB...',
-  logUsbAttemptStartServerFailed: 'Попытка USB №{attempt}: ADB не удалось запустить сервер: {error}. Устраните проблему и снова нажмите «Подключиться».',
-  logUsbAttemptUsbFailed: 'USB попытка №{attempt}: ADB USB не удалась: {error}. Нажмите «Подключиться» еще раз.',
-  logUsbAttemptWaitForDeviceFailed: 'USB попытка #{attempt}: USB ожидание устройства не удалось: {error}. Нажмите «Подключиться» еще раз.',
-  logUsbAttemptNoDevice: 'Попытка USB #{attempt}: ADB не обнаружил активное устройство USB после ожидания устройства. Нажмите «Подключиться» еще раз.',
+  logUsbAttemptStartServerFailed:
+    'Попытка USB №{attempt}: ADB не удалось запустить сервер: {error}. Устраните проблему и снова нажмите «Подключиться».',
+  logUsbAttemptUsbFailed:
+    'USB попытка №{attempt}: ADB USB не удалась: {error}. Нажмите «Подключиться» еще раз.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB попытка #{attempt}: USB ожидание устройства не удалось: {error}. Нажмите «Подключиться» еще раз.',
+  logUsbAttemptNoDevice:
+    'Попытка USB #{attempt}: ADB не обнаружил активное устройство USB после ожидания устройства. Нажмите «Подключиться» еще раз.',
   logUsbReady: 'Соединение USB готово: {device}.',
-  logMdnsSubnetHint: 'Наиболее вероятная причина: телефон и компьютер находятся в разных подсетях WiFi (или включена изоляция клиента/точки доступа). Диапазоны локальных хостов: {ranges}. Убедитесь, что телефон находится в том же сегменте локальной сети.',
+  logMdnsSubnetHint:
+    'Наиболее вероятная причина: телефон и компьютер находятся в разных подсетях WiFi (или включена изоляция клиента/точки доступа). Диапазоны локальных хостов: {ranges}. Убедитесь, что телефон находится в том же сегменте локальной сети.',
   logWifiChosen: 'Выбран WiFi. Ожидание метода сопряжения (QR / ручной).',
   logScanningMdnsQr: 'Сканирование mDNS для QR-сервиса: {serviceName}.',
   logSwitchedToManual: 'Переключено с QR на ручное сопряжение. Ожидание IP/PORT/КОД.',
-  logSwitchedToManualDuringMdns: 'Переключено с QR на ручное во время сканирования mDNS. Ожидание IP/PORT/КОД.',
-  logQrNotDetectedAlreadyConnected: 'QR-эндпоинт не обнаружен, но устройство уже подключено через WiFi ({serial}). Пропускаю adb pair.',
+  logSwitchedToManualDuringMdns:
+    'Переключено с QR на ручное во время сканирования mDNS. Ожидание IP/PORT/КОД.',
+  logQrNotDetectedAlreadyConnected:
+    'QR-эндпоинт не обнаружен, но устройство уже подключено через WiFi ({serial}). Пропускаю adb pair.',
   logQrNotDetectedReset: 'QR-эндпоинт не обнаружен. Сбросьте мастер и попробуйте снова.',
   logQrEndpointDetected: 'Эндпоинт обнаружен: {address}. QR-сопряжение...',
   logQrPairingFailed: 'Ошибка QR-сопряжения: {error}.',
@@ -232,19 +250,24 @@ export const ru = {
   expand: 'Развернуть',
   collapse: 'Свернуть',
   livePreviewTitle: 'Живой просмотр',
-  livePreviewDescription: 'Живое зеркалирование экрана через ADB (протокол scrcpy). Выберите подключенное устройство для запуска трансляции; нажимайте/перетаскивайте по предпросмотру для управления.',
+  livePreviewDescription:
+    'Живое зеркалирование экрана через ADB (протокол scrcpy). Выберите подключенное устройство для запуска трансляции; нажимайте/перетаскивайте по предпросмотру для управления.',
   livePreviewSelectDevice: 'Устройство',
-  livePreviewNoDevices: 'Нет подключенных устройств. Подключите устройство или запустите эмулятор для предпросмотра здесь.',
+  livePreviewNoDevices:
+    'Нет подключенных устройств. Подключите устройство или запустите эмулятор для предпросмотра здесь.',
   livePreviewStart: 'Начать предпросмотр',
   livePreviewStop: 'Остановить предпросмотр',
   livePreviewConnecting: 'Подключение…',
   livePreviewConnected: 'Трансляция',
   livePreviewDisconnected: 'Остановлено',
   livePreviewError: 'Ошибка живого просмотра',
-  livePreviewControlHint: 'Нажимайте или перетаскивайте по предпросмотру для отправки сенсорного ввода на устройство.',
-  livePreviewUnsupportedBrowser: 'Этот браузер не поддерживает WebCodecs, необходимый для декодирования живого видеопотока.',
+  livePreviewControlHint:
+    'Нажимайте или перетаскивайте по предпросмотру для отправки сенсорного ввода на устройство.',
+  livePreviewUnsupportedBrowser:
+    'Этот браузер не поддерживает WebCodecs, необходимый для декодирования живого видеопотока.',
   emulatorsTitle: 'Эмуляторы',
-  emulatorsDescription: 'Виртуальные устройства Android (AVD), доступные на этой машине. Запускайте, останавливайте, переименовывайте или удаляйте их.',
+  emulatorsDescription:
+    'Виртуальные устройства Android (AVD), доступные на этой машине. Запускайте, останавливайте, переименовывайте или удаляйте их.',
   emulatorsRefresh: 'Обновить',
   emulatorsLoading: 'Загрузка эмуляторов…',
   emulatorsNone: 'Эмуляторы не найдены.',
@@ -259,10 +282,11 @@ export const ru = {
   emulatorsRenameTitle: 'Переименовать эмулятор',
   emulatorsRenameNewNameLabel: 'Новое имя',
   emulatorsDeleteConfirmTitle: 'Удалить эмулятор?',
-  emulatorsDeleteConfirmContent: 'Это навсегда удалит AVD "{name}" и его данные. Действие необратимо.',
+  emulatorsDeleteConfirmContent:
+    'Это навсегда удалит AVD "{name}" и его данные. Действие необратимо.',
   emulatorsActionStarted: 'Эмулятор запускается…',
   emulatorsActionStopped: 'Эмулятор остановлен.',
   emulatorsActionRenamed: 'Эмулятор переименован.',
   emulatorsActionDeleted: 'Эмулятор удален.',
-  emulatorsActionError: 'Действие с эмулятором не удалось'
+  emulatorsActionError: 'Действие с эмулятором не удалось',
 };

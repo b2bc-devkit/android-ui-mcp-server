@@ -1,13 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  parseUiXml,
-  flattenUiTree,
-  findByText,
-  findByTextContains,
-  findByResourceId,
   findByClassName,
   findByContentDesc,
-  findClickable
+  findByResourceId,
+  findByText,
+  findByTextContains,
+  findClickable,
+  flattenUiTree,
+  parseUiXml,
 } from '../../src/ui/xmlParser.js';
 
 const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -42,10 +42,10 @@ describe('parseUiXml', () => {
 
     const greeting = flat.find((n) => n.text === 'Hello World');
     expect(greeting).toBeDefined();
-    expect(greeting!.resourceId).toBe('com.example.app:id/greeting');
-    expect(greeting!.bounds).toEqual({ left: 100, top: 200, right: 900, bottom: 300 });
-    expect(greeting!.center).toEqual({ x: 500, y: 250 });
-    expect(greeting!.visible).toBe(true);
+    expect(greeting?.resourceId).toBe('com.example.app:id/greeting');
+    expect(greeting?.bounds).toEqual({ left: 100, top: 200, right: 900, bottom: 300 });
+    expect(greeting?.center).toEqual({ x: 500, y: 250 });
+    expect(greeting?.visible).toBe(true);
   });
 
   it('returns empty tree for malformed/empty xml', () => {

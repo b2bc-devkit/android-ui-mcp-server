@@ -7,10 +7,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS,
-  CONNECT_LOOKUP_INFO_FADE_OUT_MS
-} from '../types.js';
+import { CONNECT_LOOKUP_INFO_FADE_OUT_MS, CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS } from '../types.js';
 
 /**
  * @param showConnectDiscoveryLoading - Whether the lookup loading state is active.
@@ -38,6 +35,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   };
 
   // Clean up timers on unmount
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clearConnectLookupInfoTimers only uses refs; cleanup-on-unmount
   useEffect(() => {
     return () => {
       clearConnectLookupInfoTimers();
@@ -45,6 +43,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   }, []);
 
   // Show / hide / fade logic
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clearConnectLookupInfoTimers only uses refs; adding it would cause re-render loops
   useEffect(() => {
     if (showConnectDiscoveryLoading) {
       clearConnectLookupInfoTimers();
@@ -89,6 +88,6 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
 
   return {
     connectLookupInfoVisible,
-    connectLookupInfoFadingOut
+    connectLookupInfoFadingOut,
   };
 }

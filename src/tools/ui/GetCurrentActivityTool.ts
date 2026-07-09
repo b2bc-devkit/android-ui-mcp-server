@@ -3,8 +3,11 @@
  * Get the name of the current foreground activity
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
+
+const WINDOW_FOCUS_RE = /Window\{[^}]+ ([^\s}]+)\}/;
+const ACTIVITY_RECORD_RE = /ActivityRecord\{[^}]+ u\d+ ([^\s}]+)/;
 
 export interface GetCurrentActivityArgs {
   /** Optional device serial when multiple devices are connected. */
@@ -33,10 +36,10 @@ Useful for:
     properties: {
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -70,12 +73,12 @@ Useful for:
         if (!altResult.success || !altResult.output) {
           return {
             success: false,
-            error: 'Could not determine current activity'
+            error: 'Could not determine current activity',
           };
         }
 
         // Parse mCurrentFocus output
-        const focusMatch = altResult.output.match(/Window\{[^}]+ ([^\s}]+)\}/);
+        const focusMatch = altResult.output.match(WINDOW_FOCUS_RE);
         if (focusMatch) {
           const componentName = focusMatch[1];
           const parts = componentName.split('/');
@@ -85,24 +88,24 @@ Useful for:
             packageName: parts[0] || componentName,
             activityName: parts[1] || '',
             componentName,
-            serial: args.serial
+            serial: args.serial,
           };
         }
 
         return {
           success: false,
-          error: 'Could not parse current focus'
+          error: 'Could not parse current focus',
         };
       }
 
       // Parse mResumedActivity output
       // Format: mResumedActivity: ActivityRecord{xxx u0 com.example/.MainActivity t123}
-      const match = result.output.match(/ActivityRecord\{[^}]+ u\d+ ([^\s}]+)/);
+      const match = result.output.match(ACTIVITY_RECORD_RE);
 
       if (!match) {
         return {
           success: false,
-          error: 'Could not parse activity information'
+          error: 'Could not parse activity information',
         };
       }
 
@@ -121,13 +124,13 @@ Useful for:
         packageName,
         activityName,
         componentName,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to get current activity'
+        error: err.message || 'Failed to get current activity',
       };
     }
   }

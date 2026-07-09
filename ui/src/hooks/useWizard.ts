@@ -35,9 +35,13 @@ export function useWizard(
   snapshot: Snapshot,
   t: (key: string) => string,
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
-  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void,
+  showError: (
+    title: string,
+    details?: string | Error | unknown,
+    options?: { t?: (key: string) => string },
+  ) => void,
   showSuccess: (title: string) => void,
-  showInfo: (title: string) => void
+  showInfo: (title: string) => void,
 ): {
   pairingIp: string;
   setPairingIp: React.Dispatch<React.SetStateAction<string>>;
@@ -83,7 +87,7 @@ export function useWizard(
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
     });
     const data = (await response.json()) as { success?: boolean; error?: string };
     if (!response.ok || !data.success) {
@@ -180,7 +184,7 @@ export function useWizard(
     if (snapshot.phase !== 'waiting-connect-endpoint') return;
 
     const suggestedAddress = snapshot.suggestedConnectAddress?.trim();
-    if (!suggestedAddress || !suggestedAddress.includes(':')) return;
+    if (!suggestedAddress?.includes(':')) return;
 
     const [ip, port] = suggestedAddress.split(':');
     if (!ip || !port) return;
@@ -198,7 +202,7 @@ export function useWizard(
         const response = await fetch('/wizard/connect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ connectIp: ip, connectPort: port })
+          body: JSON.stringify({ connectIp: ip, connectPort: port }),
         });
 
         const data = (await response.json()) as { success?: boolean; error?: string };
@@ -212,7 +216,14 @@ export function useWizard(
         showError(String(error), error, { t });
       }
     })();
-  }, [snapshot.transport, snapshot.phase, snapshot.suggestedConnectAddress, t]);
+  }, [
+    snapshot.transport,
+    snapshot.phase,
+    snapshot.suggestedConnectAddress,
+    t,
+    showError,
+    showSuccess,
+  ]);
 
   // Dedup key for all wizard-sourced, connected, online sessions. Used to
   // detect when a new session has finished connecting so the wizard can be
@@ -224,12 +235,12 @@ export function useWizard(
           (session) =>
             session.source === 'wizard' &&
             session.state === 'connected' &&
-            session.online !== false
+            session.online !== false,
         )
         .map((session) => getSessionDedupKey(session))
         .sort()
         .join('|'),
-    [snapshot.activeSessions]
+    [snapshot.activeSessions],
   );
 
   // Auto-reset the wizard once a wizard-sourced session is connected and the
@@ -264,7 +275,7 @@ export function useWizard(
         const response = await fetch('/wizard/reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({})
+          body: JSON.stringify({}),
         });
 
         const data = (await response.json()) as { success?: boolean; error?: string };
@@ -276,7 +287,7 @@ export function useWizard(
         showError(String(error), error, { t });
       }
     })();
-  }, [connectedWizardSessionKey, snapshot.phase]);
+  }, [connectedWizardSessionKey, snapshot.phase, showError, t]);
 
   return {
     pairingIp,
@@ -294,6 +305,6 @@ export function useWizard(
     onSelectPairingMethod,
     onSubmitManualPair,
     onSubmitConnect,
-    onSubmitUsbConnect
+    onSubmitUsbConnect,
   };
 }

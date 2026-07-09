@@ -10,9 +10,11 @@
  * Any additional `extra` content (e.g. the Diagnostics pin button) is rendered
  * to the left of the collapse toggle.
  */
-import type React from 'react';
-import { Button, Card, Space } from 'antd';
+
 import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
+import { Button, Card, Space } from 'antd';
+import type React from 'react';
+import { useCallback } from 'react';
 
 /**
  * Props for the {@link CollapsibleSection} component.
@@ -47,27 +49,30 @@ export function CollapsibleSection({
   className,
   extra,
   children,
-  t
+  t,
 }: CollapsibleSectionProps): React.ReactElement {
   const fullClassName = ['section-card', className, collapsed ? 'is-collapsed' : '']
     .filter(Boolean)
     .join(' ');
 
-  const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    const head = target.closest('.ant-card-head');
-    const extra = target.closest('.ant-card-extra');
-    if (head && !extra) {
-      onToggle();
-    }
-  };
+  const handleCardClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement;
+      const head = target.closest('.ant-card-head');
+      const extra = target.closest('.ant-card-extra');
+      if (head && !extra) {
+        onToggle();
+      }
+    },
+    [onToggle],
+  );
 
   return (
     <Card
       className={fullClassName}
       title={title}
       onClick={handleCardClick}
-      extra={(
+      extra={
         <Space size={8}>
           {extra}
           <Button
@@ -76,11 +81,15 @@ export function CollapsibleSection({
             size="small"
             icon={collapsed ? <CaretRightOutlined /> : <CaretDownOutlined />}
             onClick={onToggle}
-            aria-label={t ? (collapsed ? t('expand') : t('collapse')) : (collapsed ? 'Expand' : 'Collapse')}
-            title={t ? (collapsed ? t('expand') : t('collapse')) : (collapsed ? 'Expand' : 'Collapse')}
+            aria-label={
+              t ? (collapsed ? t('expand') : t('collapse')) : collapsed ? 'Expand' : 'Collapse'
+            }
+            title={
+              t ? (collapsed ? t('expand') : t('collapse')) : collapsed ? 'Expand' : 'Collapse'
+            }
           />
         </Space>
-      )}
+      }
     >
       {!collapsed && children}
     </Card>

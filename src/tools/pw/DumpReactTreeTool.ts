@@ -68,17 +68,32 @@ export interface PwDumpReactTreeArgs {
  */
 export class DumpReactTreeTool implements McpTool {
   readonly name = 'pw_dump_react_tree';
-  readonly description = 'Alias for React tree dump with optional rootSelector/maxDepth/includeProps. Returns a readable tree summary.';
+  readonly description =
+    'Alias for React tree dump with optional rootSelector/maxDepth/includeProps. Returns a readable tree summary.';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      rootSelector: { type: 'string', description: 'Optional root selector (currently informational; traversal starts from detected React roots).' },
+      rootSelector: {
+        type: 'string',
+        description:
+          'Optional root selector (currently informational; traversal starts from detected React roots).',
+      },
       maxDepth: { type: 'number', description: 'Maximum depth to traverse (default: 10).' },
-      includeProps: { type: 'array', items: { type: 'string' }, description: 'Optional list of props names to include in textual output.' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000).' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+      includeProps: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Optional list of props names to include in textual output.',
+      },
+      timeoutMs: {
+        type: 'number',
+        description: 'CDP RPC timeout in milliseconds (default: 30000).',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection.',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -101,7 +116,7 @@ export class DumpReactTreeTool implements McpTool {
     const base = await getReactTreeTool.executePwGetReactTree({
       maxDepth: args.maxDepth,
       timeoutMs: args.timeoutMs,
-      packageName: args.packageName
+      packageName: args.packageName,
     } as PwGetReactTreeArgs);
 
     const rec = base as Record<string, unknown>;
@@ -115,8 +130,8 @@ export class DumpReactTreeTool implements McpTool {
         ...(result || {}),
         tree,
         rootSelector: args.rootSelector || '#root',
-        includeProps: args.includeProps || []
-      }
+        includeProps: args.includeProps || [],
+      },
     };
   }
 }

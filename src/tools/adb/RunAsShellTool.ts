@@ -6,6 +6,9 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const SHELL_SINGLE_QUOTE_RE = /'/g;
+const PACKAGE_NAME_RE = /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/;
+
 export interface RunAsShellArgs {
   /** Android package name used by run-as (e.g. "com.example.app"). */
   packageName: string;
@@ -22,7 +25,7 @@ export interface RunAsShellArgs {
  */
 function shellSingleQuote(value: string): string {
   // Safe single-quote escaping for POSIX shell: ' -> '\''
-  return `'${value.replace(/'/g, `'\\''`)}'`;
+  return `'${value.replace(SHELL_SINGLE_QUOTE_RE, `'\\''`)}'`;
 }
 
 /**
@@ -31,7 +34,7 @@ function shellSingleQuote(value: string): string {
  * @returns True if the value matches the package name pattern.
  */
 function isLikelyPackageName(value: string): boolean {
-  return /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(value);
+  return PACKAGE_NAME_RE.test(value);
 }
 
 /**
@@ -40,7 +43,8 @@ function isLikelyPackageName(value: string): boolean {
  */
 export class RunAsShellTool implements McpTool {
   readonly name = 'adb_run_as_shell';
-  readonly description = `Execute a shell command on the device using Android run-as (application UID context).
+  readonly description =
+    `Execute a shell command on the device using Android run-as (application UID context).
 
 This is useful for reading app-private files or running app-bundled binaries, e.g.:
 run-as com.example.app /data/user/0/com.example.app/files/bin/tool --help
@@ -54,18 +58,18 @@ Requirements:
     properties: {
       packageName: {
         type: 'string',
-        description: 'Android package name used by run-as (e.g., com.mparted)'
+        description: 'Android package name used by run-as (e.g., com.mparted)',
       },
       command: {
         type: 'string',
-        description: 'Shell command to execute under run-as context'
+        description: 'Shell command to execute under run-as context',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['packageName', 'command']
+    required: ['packageName', 'command'],
   };
 
   /**
@@ -90,21 +94,21 @@ Requirements:
       if (!args.packageName) {
         return {
           success: false,
-          error: 'packageName is required'
+          error: 'packageName is required',
         };
       }
 
       if (!isLikelyPackageName(args.packageName)) {
         return {
           success: false,
-          error: `Invalid packageName format: ${args.packageName}`
+          error: `Invalid packageName format: ${args.packageName}`,
         };
       }
 
       if (!args.command) {
         return {
           success: false,
-          error: 'command is required'
+          error: 'command is required',
         };
       }
 
@@ -117,7 +121,7 @@ Requirements:
         error: result.error,
         packageName: args.packageName,
         serial: args.serial,
-        executed: wrapped
+        executed: wrapped,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
@@ -125,7 +129,7 @@ Requirements:
         success: false,
         error: err.message || 'run-as shell command failed',
         packageName: args.packageName,
-        serial: args.serial
+        serial: args.serial,
       };
     }
   }

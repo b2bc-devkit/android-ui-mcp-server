@@ -6,6 +6,8 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const INTENT_FAILURE_RE = /exception|error|failure/i;
+
 export interface BroadcastIntentArgs {
   /** Broadcast intent action, e.g. "android.intent.action.BATTERY_LOW". */
   action: string;
@@ -41,26 +43,27 @@ Examples:
     properties: {
       action: {
         type: 'string',
-        description: 'Broadcast intent action, e.g. "android.intent.action.BATTERY_LOW"'
+        description: 'Broadcast intent action, e.g. "android.intent.action.BATTERY_LOW"',
       },
       packageName: {
         type: 'string',
-        description: 'Optional target package name to restrict the broadcast receiver'
+        description: 'Optional target package name to restrict the broadcast receiver',
       },
       component: {
         type: 'string',
-        description: 'Optional explicit component "package/class" to target a specific receiver'
+        description: 'Optional explicit component "package/class" to target a specific receiver',
       },
       extras: {
         type: 'object',
-        description: 'Key-value extras. Strings → --es, integers → --ei, booleans → --ez, floats → --ef'
+        description:
+          'Key-value extras. Strings → --es, integers → --ei, booleans → --ez, floats → --ef',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['action']
+    required: ['action'],
   };
 
   /**
@@ -78,6 +81,7 @@ Examples:
    * @param args - Typed broadcast intent arguments.
    * @returns `{ success, output, command }` on success, `{ success: false, error }` on failure.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: am broadcast builder with typed extras (boolean/int/float/string)
   async executeBroadcastIntent(args: BroadcastIntentArgs): Promise<object> {
     const adb = getAdbClient(args.serial);
 
@@ -97,7 +101,7 @@ Examples:
     if (args.extras) {
       for (const [key, value] of Object.entries(args.extras)) {
         // Shell-quote helper for string values containing spaces
-        const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}'\ `;
+        const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}' `;
         // Map JS types to am broadcast extra flags (--ez, --ei, --ef, --es)
         if (typeof value === 'boolean') {
           parts.push('--ez', key, String(value));
@@ -115,18 +119,19 @@ Examples:
     try {
       const result = await adb.shell(parts.join(' '));
       const output = (result.output || '').trim();
-      const failed = /exception|error|failure/i.test(output);
+      const failed = INTENT_FAILURE_RE.test(output);
 
       return {
         success: !failed,
         output,
         command: parts.join(' '),
-        ...(failed ? { error: output } : { message: 'Broadcast sent' })
+        ...(failed ? { error: output } : { message: 'Broadcast sent' }),
       };
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }

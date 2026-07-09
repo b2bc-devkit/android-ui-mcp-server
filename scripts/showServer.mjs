@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * "MCP: Show Server" task.
  *
@@ -11,10 +12,10 @@
  * of its normal startup sequence.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +32,11 @@ function log(message) {
 
 async function openUrlInBrowser(url) {
   if (isWindows()) {
-    spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn('cmd', ['/c', 'start', '', url], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
     return;
   }
   if (process.platform === 'darwin') {
@@ -69,7 +74,7 @@ function startServer() {
       cwd: PROJECT_ROOT,
       stdio: 'inherit',
       shell: isWindows(),
-      windowsHide: true
+      windowsHide: true,
     });
     if (buildResult.status !== 0) {
       console.error('[show-server] npm run build failed; cannot start the MCP server.');
@@ -83,7 +88,7 @@ function startServer() {
   const result = spawnSync(process.execPath, [distEntry], {
     cwd: PROJECT_ROOT,
     stdio: 'inherit',
-    windowsHide: true
+    windowsHide: true,
   });
   process.exit(result.status ?? 0);
 }

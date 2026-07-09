@@ -3,8 +3,9 @@
  * Pull files from Android device
  */
 
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as fs from 'fs';
 import type { McpTool } from '../McpTool.js';
 
 export interface PullArgs {
@@ -28,18 +29,18 @@ export class PullTool implements McpTool {
     properties: {
       remotePath: {
         type: 'string',
-        description: 'Remote path on the device of the file to pull'
+        description: 'Remote path on the device of the file to pull',
       },
       localPath: {
         type: 'string',
-        description: 'Local path where the file should be saved'
+        description: 'Local path where the file should be saved',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['remotePath', 'localPath']
+    required: ['remotePath', 'localPath'],
   };
 
   /**
@@ -64,7 +65,7 @@ export class PullTool implements McpTool {
       if (!args.remotePath || !args.localPath) {
         return {
           success: false,
-          error: 'Both remotePath and localPath are required'
+          error: 'Both remotePath and localPath are required',
         };
       }
 
@@ -85,13 +86,13 @@ export class PullTool implements McpTool {
         ...(result.success ? { bytesTransferred } : { error: result.error }),
         remotePath: args.remotePath,
         localPath: args.localPath,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Pull failed'
+        error: err.message || 'Pull failed',
       };
     }
   }

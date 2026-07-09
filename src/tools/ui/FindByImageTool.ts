@@ -3,11 +3,14 @@
  * Find UI elements by template image matching
  */
 
-import type { McpTool } from '../McpTool.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import type { McpTool } from '../McpTool.js';
 
 interface JimpImage {
   bitmap: { width: number; height: number };
@@ -37,7 +40,7 @@ async function readImage(input: string | Buffer): Promise<JimpImage> {
       const b = data[idx + 2] ?? 0;
       const a = data[idx + 3] ?? 0;
       return ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-    }
+    },
   };
 }
 
@@ -77,7 +80,7 @@ interface MatchResult {
 async function findTemplateInImage(
   screenImage: JimpImage,
   templateImage: JimpImage,
-  threshold: number
+  threshold: number,
 ): Promise<MatchResult[]> {
   const screenWidth = screenImage.bitmap.width;
   const screenHeight = screenImage.bitmap.height;
@@ -100,18 +103,19 @@ async function findTemplateInImage(
           const templatePixel = templateImage.getPixelColor(tx, ty);
 
           // Extract RGB components
-          const sr = (screenPixel >> 24) & 0xFF;
-          const sg = (screenPixel >> 16) & 0xFF;
-          const sb = (screenPixel >> 8) & 0xFF;
+          const sr = (screenPixel >> 24) & 0xff;
+          const sg = (screenPixel >> 16) & 0xff;
+          const sb = (screenPixel >> 8) & 0xff;
 
-          const tr = (templatePixel >> 24) & 0xFF;
-          const tg = (templatePixel >> 16) & 0xFF;
-          const tb = (templatePixel >> 8) & 0xFF;
+          const tr = (templatePixel >> 24) & 0xff;
+          const tg = (templatePixel >> 16) & 0xff;
+          const tb = (templatePixel >> 8) & 0xff;
 
           // Calculate color distance
           const colorDiff = Math.abs(sr - tr) + Math.abs(sg - tg) + Math.abs(sb - tb);
 
-          if (colorDiff < 50) { // Allow some color variance
+          if (colorDiff < 50) {
+            // Allow some color variance
             matchingPixels++;
           }
           totalPixels++;
@@ -128,7 +132,7 @@ async function findTemplateInImage(
           height: templateHeight,
           centerX: x + templateWidth / 2,
           centerY: y + templateHeight / 2,
-          confidence
+          confidence,
         });
 
         // Skip nearby area to avoid overlapping matches
@@ -165,26 +169,26 @@ Useful for:
     properties: {
       templatePath: {
         type: 'string',
-        description: 'Path to template image file'
+        description: 'Path to template image file',
       },
       templateBase64: {
         type: 'string',
-        description: 'Base64 encoded template image (alternative to templatePath)'
+        description: 'Base64 encoded template image (alternative to templatePath)',
       },
       threshold: {
         type: 'number',
-        description: 'Match threshold (0-1, default: 0.8). Higher = stricter matching'
+        description: 'Match threshold (0-1, default: 0.8). Higher = stricter matching',
       },
       returnAllMatches: {
         type: 'boolean',
-        description: 'Return all matches above threshold (default: false, returns best match only)'
+        description: 'Return all matches above threshold (default: false, returns best match only)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -215,7 +219,7 @@ Useful for:
         if (!fs.existsSync(args.templatePath)) {
           return {
             success: false,
-            error: `Template file not found: ${args.templatePath}`
+            error: `Template file not found: ${args.templatePath}`,
           };
         }
         templateImage = await readImage(args.templatePath);
@@ -225,7 +229,7 @@ Useful for:
       } else {
         return {
           success: false,
-          error: 'Either templatePath or templateBase64 must be provided'
+          error: 'Either templatePath or templateBase64 must be provided',
         };
       }
 
@@ -236,7 +240,7 @@ Useful for:
       if (!result.success || !result.path) {
         return {
           success: false,
-          error: result.error || 'Failed to take screenshot'
+          error: result.error || 'Failed to take screenshot',
         };
       }
 
@@ -265,23 +269,23 @@ Useful for:
         return {
           success: false,
           error: 'Template not found on screen',
-          threshold
+          threshold,
         };
       }
 
       if (args.returnAllMatches) {
         return {
           success: true,
-          matches: matches.map(m => ({
+          matches: matches.map((m) => ({
             x: Math.round(m.x * scaleX),
             y: Math.round(m.y * scaleY),
             width: Math.round(m.width * scaleX),
             height: Math.round(m.height * scaleY),
             centerX: Math.round(m.centerX * scaleX),
             centerY: Math.round(m.centerY * scaleY),
-            confidence: Math.round(m.confidence * 100) / 100
+            confidence: Math.round(m.confidence * 100) / 100,
           })),
-          count: matches.length
+          count: matches.length,
         };
       }
 
@@ -296,13 +300,13 @@ Useful for:
         centerX: Math.round(best.centerX * scaleX),
         centerY: Math.round(best.centerY * scaleY),
         confidence: Math.round(best.confidence * 100) / 100,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Image matching failed'
+        error: err.message || 'Image matching failed',
       };
     }
   }

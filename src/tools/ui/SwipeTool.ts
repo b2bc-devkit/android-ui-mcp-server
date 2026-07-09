@@ -3,10 +3,10 @@
  * Perform swipe gesture on the Android device
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { isValidXPath } from '../../ui/selectorEngine.js';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface SwipeArgs {
   /** Starting X coordinate (alias: startX). */
@@ -58,62 +58,62 @@ Common use cases:
     properties: {
       fromX: {
         type: 'number',
-        description: 'Starting X coordinate (alias: startX)'
+        description: 'Starting X coordinate (alias: startX)',
       },
       fromY: {
         type: 'number',
-        description: 'Starting Y coordinate (alias: startY)'
+        description: 'Starting Y coordinate (alias: startY)',
       },
       toX: {
         type: 'number',
-        description: 'Ending X coordinate (alias: endX)'
+        description: 'Ending X coordinate (alias: endX)',
       },
       toY: {
         type: 'number',
-        description: 'Ending Y coordinate (alias: endY)'
+        description: 'Ending Y coordinate (alias: endY)',
       },
       startX: {
         type: 'number',
-        description: 'Starting X coordinate (alias for fromX)'
+        description: 'Starting X coordinate (alias for fromX)',
       },
       startY: {
         type: 'number',
-        description: 'Starting Y coordinate (alias for fromY)'
+        description: 'Starting Y coordinate (alias for fromY)',
       },
       endX: {
         type: 'number',
-        description: 'Ending X coordinate (alias for toX)'
+        description: 'Ending X coordinate (alias for toX)',
       },
       endY: {
         type: 'number',
-        description: 'Ending Y coordinate (alias for toY)'
+        description: 'Ending Y coordinate (alias for toY)',
       },
       durationMs: {
         type: 'number',
         description: 'Duration of the swipe in milliseconds (default: 300)',
-        default: 300
+        default: 300,
       },
       duration: {
         type: 'number',
         description: 'Alias for durationMs. Duration of the swipe in milliseconds (default: 300).',
-        default: 300
+        default: 300,
       },
       selector: {
         type: 'string',
-        description: 'XPath selector to swipe from element center (optional)'
+        description: 'XPath selector to swipe from element center (optional)',
       },
       direction: {
         type: 'string',
         enum: ['up', 'down', 'left', 'right'],
-        description: 'Direction to swipe (required if using selector)'
+        description: 'Direction to swipe (required if using selector)',
       },
       distance: {
         type: 'number',
         description: 'Distance to swipe in pixels (default: 300)',
-        default: 300
-      }
+        default: 300,
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -130,6 +130,7 @@ Common use cases:
    * @param args - Typed swipe arguments.
    * @returns Swipe result or error.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: swipe with webview warning, selector-based and coordinate-based modes
   async executeSwipe(args: SwipeArgs): Promise<object> {
     const bridge = getUiAutomatorBridge();
 
@@ -139,25 +140,28 @@ Common use cases:
       try {
         const bridge = getChromeDevToolsBridge();
         if (bridge.isConnected()) {
-          webviewWarning = 'A WebView session is active. If the swipe did not scroll web content, ' +
+          webviewWarning =
+            'A WebView session is active. If the swipe did not scroll web content, ' +
             'try pw_scroll / pw_scrollTo / pw_scrollIntoView instead — they use JavaScript scrollBy() ' +
             'and bypass CSS touch-action / pointer-events restrictions.';
         }
-      } catch { /* no bridge available — fine */ }
+      } catch {
+        /* no bridge available — fine */
+      }
 
       // Selector-based swipe
       if (args.selector) {
         if (!isValidXPath(args.selector)) {
           return {
             success: false,
-            error: `Invalid XPath selector: ${args.selector}`
+            error: `Invalid XPath selector: ${args.selector}`,
           };
         }
 
         if (!args.direction) {
           return {
             success: false,
-            error: 'Direction is required when using selector'
+            error: 'Direction is required when using selector',
           };
         }
 
@@ -167,7 +171,7 @@ Common use cases:
           return {
             success: false,
             error: result.error,
-            selector: args.selector
+            selector: args.selector,
           };
         }
 
@@ -176,7 +180,7 @@ Common use cases:
           message: `Swiped ${args.direction} from element`,
           direction: args.direction,
           distance: args.distance || 300,
-          ...(webviewWarning ? { webviewWarning } : {})
+          ...(webviewWarning ? { webviewWarning } : {}),
         };
       }
 
@@ -188,15 +192,14 @@ Common use cases:
       const effectiveDuration = args.durationMs ?? args.duration;
 
       // Coordinate-based swipe
-      if (fromX === undefined || fromY === undefined ||
-          toX === undefined || toY === undefined) {
+      if (fromX === undefined || fromY === undefined || toX === undefined || toY === undefined) {
         // If no coordinates, perform a default scroll gesture
         const screenSize = await bridge.getScreenSize();
 
         if (!screenSize) {
           return {
             success: false,
-            error: 'Could not determine screen size. Please provide coordinates.'
+            error: 'Could not determine screen size. Please provide coordinates.',
           };
         }
 
@@ -210,7 +213,7 @@ Common use cases:
         if (!result.success) {
           return {
             success: false,
-            error: result.error
+            error: result.error,
           };
         }
 
@@ -219,7 +222,7 @@ Common use cases:
           message: 'Performed default scroll down gesture',
           from: { x: centerX, y: startY },
           to: { x: centerX, y: endY },
-          ...(webviewWarning ? { webviewWarning } : {})
+          ...(webviewWarning ? { webviewWarning } : {}),
         };
       }
 
@@ -228,7 +231,7 @@ Common use cases:
       if (!result.success) {
         return {
           success: false,
-          error: result.error
+          error: result.error,
         };
       }
 
@@ -238,13 +241,13 @@ Common use cases:
         from: { x: fromX, y: fromY },
         to: { x: toX, y: toY },
         durationMs: effectiveDuration ?? 300,
-        ...(webviewWarning ? { webviewWarning } : {})
+        ...(webviewWarning ? { webviewWarning } : {}),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Swipe failed'
+        error: err.message || 'Swipe failed',
       };
     }
   }

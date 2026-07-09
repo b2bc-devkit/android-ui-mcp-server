@@ -92,13 +92,111 @@ npm run dev            # dev mode (tsx, also spawns Electron)
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip + trivy-scan (blocking gates)
+npm run build         # vite build (UI) + tsc (server) + knip + biome:check + trivy-scan (blocking gates)
 npm run build:ui      # only build the admin UI bundle
 npm run build:full    # build (same as build, kept for backward compatibility)
 npm run knip          # standalone dead-code scan (knip)
+npm run biome:check   # lint + format check (errors only, blocking gate)
+npm run biome:fix     # auto-fix all safe lint + format issues
+npm run biome:lint    # lint only (all severities)
+npm run biome:format  # format all files in-place
 npm run dev           # dev mode (tsx, no build needed)
 npm start             # run compiled server (node dist/index.js)
 ```
+
+## Linting & Formatting (Biome)
+
+The project uses [Biome](https://biomejs.dev/) (v2) as its single toolchain for
+linting and formatting — it replaces ESLint and Prettier (neither was previously
+configured). Biome is configured in `biome.json` with the **`all`** rule preset
+(every stable lint rule enabled) plus the **nursery** group (newest experimental
+rules) and the **React** and **Test** domains. CSS-specific rules
+(`noImportantStyles`, `noDescendingSpecificity`) are disabled for `*.css` files
+since hand-written CSS intentionally uses `!important` and descending specificity.
+
+The build gate (`biome:check` in `npm run build`) runs `biome check --diagnostic-level=error`,
+so only **errors** block the build — warnings and infos are visible but non-blocking.
+
+```
+npm run biome:check   # blocking gate (errors only) — part of npm run build
+npm run biome:fix     # auto-fix all safe issues (format + organize imports + safe lint fixes)
+npm run biome:lint    # lint only, all severities (warnings + infos visible)
+npm run biome:format  # format all files in-place
+```
+
+Configuration highlights (`biome.json`):
+- `linter.rules.preset: "all"` — every stable lint rule across all groups
+- `nursery.recommended: true` — newest experimental rules
+- `domains: { react: "all", test: "all" }` — React + test-specific rules
+- Formatter: single quotes, semicolons, 2-space indent, trailing commas, lineWidth 100
+- `vcs.useIgnoreFile: true` — respects `.gitignore`
+- `complexity.noExcessiveCognitiveComplexity` — warns at complexity > 25
+
+### CPU performance rules (React / TypeScript / Node.js)
+
+The following rules are explicitly configured to keep the project CPU-performant.
+Rules at **error** level block the build; rules at **warn** level are visible
+but non-blocking (existing violations are being addressed gradually).
+
+**Blocking (error) — zero current violations:**
+
+*Performance group (tree-shaking / bundling / runtime):*
+- `performance/noAccumulatingSpread` — spread in `.reduce()` causes O(n²); use `.push()` instead
+- `performance/noBarrelFile` — barrel files force the bundler to load all modules, wasting CPU/memory at startup
+- `performance/noDynamicNamespaceImportAccess` — dynamic access on `import * as` prevents tree-shaking
+- `performance/noReExportAll` — `export *` prevents tree-shaking, loading unnecessary code
+
+*Complexity group (V8 JIT / runtime overhead):*
+- `complexity/useArrowFunction` — arrow functions don't create `this` binding → less runtime overhead vs function expressions
+
+*Style group (V8 optimization):*
+- `style/useShorthandAssign` — shorthand assignment operators (`+=`, `-=`) are faster than long-form
+
+*Nursery group (V8 JIT / React / DOM / async):*
+- `nursery/noComponentHookFactories` — defining components/hooks inside other functions creates a new identity each render → React re-renders everything
+- `nursery/noExcessiveNestedCallbacks` — deeply nested callbacks waste CPU stack depth
+- `nursery/noLoopFunc` — functions declared inside loops capture variables → CPU/memory overhead per iteration
+- `nursery/useDomNodeTextContent` — `.textContent` is faster than `.innerText` (which forces layout reflow)
+- `nursery/useExhaustiveSwitchCases` — exhaustive switch statements help V8 JIT optimize branch prediction
+- `nursery/useArraySome` — `.some()` short-circuits on first match; verbose `filter().length > 0` iterates all elements
+- `nursery/useIncludes` — `.includes()` is V8-optimized vs manual `indexOf() !== -1` or `find()` loops
+- `nursery/useMathMinMax` — `Math.min()`/`Math.max()` are native; ternaries for simple comparisons are slower
+- `nursery/useDisposables` — disposable objects (streams, connections) not properly disposed waste CPU/resources
+- `nursery/noImpliedEval` — `eval()`-like methods (`setTimeout("string")`) prevent V8 optimization of the entire scope
+- `nursery/noMisusedPromises` — Promises passed where void/sync functions are expected waste CPU on unnecessary microtasks
+
+**Non-blocking (warn) — existing violations being addressed:**
+
+*Performance group:*
+- `performance/noAwaitInLoops` — serializes async operations, kills event loop throughput (52 violations — some intentional in ADB polling)
+- `performance/noDelete` — `delete` prevents V8 hidden class optimizations, CPU deopt (4 violations)
+- `performance/noJsxPropsBind` — `.bind()`/arrow functions in JSX props create new function each render → React re-render CPU waste (58 violations)
+- `performance/noNamespaceImport` — `import * as` prevents tree-shaking (28 violations — common in Node.js `fs`/`path` imports)
+- `performance/useTopLevelRegex` — regex compilation is CPU-expensive; literals should be hoisted to module scope (249 violations)
+
+*Complexity group (V8 JIT hints):*
+- `complexity/noForEach` — chained `forEach`+`filter`+`map` = multiple iterations; prefer `for...of` (1 violation)
+- `complexity/useOptionalChain` — optional chaining (`?.`) is V8-optimized vs manual `&&` checks (16 violations)
+- `complexity/noBannedTypes` — banned types (`Function`, `Object`) prevent V8 type specialization (2 violations)
+- `complexity/useLiteralKeys` — computed property access with string literals is slower than dot notation (6 violations)
+- `complexity/noUselessFragments` — useless `<></>` fragments create extra React elements → CPU waste in reconciliation (1 violation)
+- `complexity/noUselessCatch` — empty `catch` blocks add try/catch overhead without handling (1 violation)
+- `complexity/useIndexOf` — `.indexOf()` is faster than `.findIndex()` for simple value checks (1 violation)
+
+*Suspicious group (V8 deopt / React re-render):*
+- `suspicious/noLeakedRender` — leaked render values cause unnecessary React re-renders (15 violations)
+- `suspicious/noGlobalIsNan` — global `isNaN()` does type coercion; `Number.isNaN()` is faster (1 violation)
+
+*Style group (V8 optimization):*
+- `style/noNonNullAssertion` — non-null assertions (`!`) prevent V8 from optimizing null checks (25 violations)
+- `style/useTemplate` — template literals are better optimized by V8 than string concatenation (4 violations)
+- `style/useNodejsImportProtocol` — `node:` protocol imports are faster (skips module resolution) (30 violations)
+
+*Nursery group (async / DOM):*
+- `nursery/useDomQuerySelector` — `querySelector` is faster than `getElementById`/`getElementsByClassName` (6 violations)
+- `nursery/useAwaitThenable` — `await` on non-Promise values wastes a microtask (27 violations)
+- `nursery/noFloatingPromises` — unhandled Promises waste CPU and can silently swallow errors (3 violations)
+- `nursery/noBaseToString` — default `[object Object]` toString is CPU-wasteful and hides bugs (18 violations)
 
 ## Security (Trivy CVE scan)
 

@@ -1,4 +1,4 @@
-import type React from 'react';
+import { WifiOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -12,12 +12,13 @@ import {
   Spin,
   Steps,
   Tag,
-  Typography
+  Typography,
 } from 'antd';
-import { WifiOutlined } from '@ant-design/icons';
+import type React from 'react';
+import { useCallback } from 'react';
 import SimpleBar from 'simplebar-react';
-import { CollapsibleSection } from './CollapsibleSection.js';
 import type { Snapshot } from '../types.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
  * Props for the {@link Wizard} component.
@@ -128,17 +129,54 @@ export function Wizard({
   usbRetryBadgeText,
   usbAttemptNumber,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: WizardProps): React.ReactElement {
+  const onTransportChange = useCallback(
+    (event: { target: { value: string } }) =>
+      onSelectTransport(event.target.value as 'usb' | 'wifi'),
+    [onSelectTransport],
+  );
+
+  const onPairingMethodChange = useCallback(
+    (event: { target: { value: string } }) =>
+      onSelectPairingMethod(event.target.value as 'qr' | 'manual'),
+    [onSelectPairingMethod],
+  );
+
+  const onPairingIpChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingIp(e.target.value),
+    [setPairingIp],
+  );
+
+  const onPairingPortChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingPort(e.target.value),
+    [setPairingPort],
+  );
+
+  const onPairingCodeChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingCode(e.target.value),
+    [setPairingCode],
+  );
+
+  const onConnectIpChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setConnectIp(e.target.value),
+    [setConnectIp],
+  );
+
+  const onConnectPortChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setConnectPort(e.target.value),
+    [setConnectPort],
+  );
+
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={(
+      title={
         <Space>
           <WifiOutlined className="section-title-icon section-title-icon-wizard" />
           {t('wizard')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -149,12 +187,7 @@ export function Wizard({
             <Steps
               size="small"
               current={Math.max(0, currentStepIndex - 1)}
-              items={[
-                { title: '' },
-                { title: '' },
-                { title: '' },
-                { title: '' }
-              ]}
+              items={[{ title: '' }, { title: '' }, { title: '' }, { title: '' }]}
             />
 
             <Card className="step-card" size="small">
@@ -165,10 +198,10 @@ export function Wizard({
                 buttonStyle="solid"
                 disabled={wizardLocked}
                 value={snapshot.transport}
-                onChange={(event) => onSelectTransport(event.target.value as 'usb' | 'wifi')}
+                onChange={onTransportChange}
                 options={[
                   { label: t('usb'), value: 'usb' },
-                  { label: t('wifi'), value: 'wifi' }
+                  { label: t('wifi'), value: 'wifi' },
                 ]}
               />
             </Card>
@@ -176,14 +209,17 @@ export function Wizard({
             {!wizardLocked && snapshot.transport === 'usb' && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('usbConnectStep')}</Typography.Title>
-                <Typography.Paragraph type="secondary">
-                  {t('usbConnectHint')}
-                </Typography.Paragraph>
+                <Typography.Paragraph type="secondary">{t('usbConnectHint')}</Typography.Paragraph>
                 <Space size={10} wrap>
-                  <Button type="primary" className="connect-action-btn" onClick={onSubmitUsbConnect} disabled={wizardLocked}>{t('usbConnectButton')}</Button>
-                  {usbAttemptNumber > 0 && (
-                    <Tag color="purple">{usbRetryBadgeText}</Tag>
-                  )}
+                  <Button
+                    type="primary"
+                    className="connect-action-btn"
+                    onClick={onSubmitUsbConnect}
+                    disabled={wizardLocked}
+                  >
+                    {t('usbConnectButton')}
+                  </Button>
+                  {usbAttemptNumber > 0 && <Tag color="purple">{usbRetryBadgeText}</Tag>}
                 </Space>
               </Card>
             )}
@@ -197,10 +233,10 @@ export function Wizard({
                   buttonStyle="solid"
                   disabled={pairingMethodSelectionDisabled}
                   value={snapshot.pairingMethod}
-                  onChange={(event) => onSelectPairingMethod(event.target.value as 'qr' | 'manual')}
+                  onChange={onPairingMethodChange}
                   options={[
                     { label: t('qr'), value: 'qr' },
-                    { label: t('manual'), value: 'manual' }
+                    { label: t('manual'), value: 'manual' },
                   ]}
                 />
               </Card>
@@ -209,38 +245,60 @@ export function Wizard({
             {!wizardLocked && snapshot.transport === 'wifi' && snapshot.pairingMethod === 'qr' && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
-                {qrImage
-                  ? <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
-                  : <Alert type="info" showIcon message={t('loadingQr')} />}
+                {qrImage ? (
+                  <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
+                ) : (
+                  <Alert type="info" showIcon message={t('loadingQr')} />
+                )}
                 <Typography.Paragraph style={{ marginTop: 12 }}>
-                  {t('serviceName')}: <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
+                  {t('serviceName')}:{' '}
+                  <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
                 </Typography.Paragraph>
               </Card>
             )}
 
-            {!wizardLocked && snapshot.transport === 'wifi' && snapshot.pairingMethod === 'manual' && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
-                <Row gutter={[10, 10]}>
-                  <Col xs={24} md={12}>
-                    <Input value={pairingIp} onChange={(e) => setPairingIp(e.target.value)} placeholder={t('pairingIpPlaceholder')} disabled={wizardLocked} />
-                  </Col>
-                  <Col xs={24} md={12}>
-                    <Input value={pairingPort} onChange={(e) => setPairingPort(e.target.value)} placeholder={t('pairingPortPlaceholder')} disabled={wizardLocked} />
-                  </Col>
-                  <Col span={24}>
-                    <Input value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} placeholder={t('pairingCodePlaceholder')} disabled={wizardLocked} />
-                  </Col>
-                </Row>
-                <Divider style={{ margin: '12px 0' }} />
-                <Button type="primary" onClick={onSubmitManualPair} disabled={wizardLocked}>{t('pairManual')}</Button>
-              </Card>
-            )}
+            {!wizardLocked &&
+              snapshot.transport === 'wifi' &&
+              snapshot.pairingMethod === 'manual' && (
+                <Card className="step-card" size="small">
+                  <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
+                  <Row gutter={[10, 10]}>
+                    <Col xs={24} md={12}>
+                      <Input
+                        value={pairingIp}
+                        onChange={onPairingIpChange}
+                        placeholder={t('pairingIpPlaceholder')}
+                        disabled={wizardLocked}
+                      />
+                    </Col>
+                    <Col xs={24} md={12}>
+                      <Input
+                        value={pairingPort}
+                        onChange={onPairingPortChange}
+                        placeholder={t('pairingPortPlaceholder')}
+                        disabled={wizardLocked}
+                      />
+                    </Col>
+                    <Col span={24}>
+                      <Input
+                        value={pairingCode}
+                        onChange={onPairingCodeChange}
+                        placeholder={t('pairingCodePlaceholder')}
+                        disabled={wizardLocked}
+                      />
+                    </Col>
+                  </Row>
+                  <Divider style={{ margin: '12px 0' }} />
+                  <Button type="primary" onClick={onSubmitManualPair} disabled={wizardLocked}>
+                    {t('pairManual')}
+                  </Button>
+                </Card>
+              )}
 
             {!wizardLocked && showConnectStep && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
-                {connectLookupInfoVisible && (
+                {connectLookupInfoVisible ? (
                   <Alert
                     style={{ marginBottom: 10 }}
                     className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
@@ -249,8 +307,8 @@ export function Wizard({
                     icon={<Spin size="small" />}
                     message={t('connectLookupPending')}
                   />
-                )}
-                {showConnectDiscoveryWarning && (
+                ) : null}
+                {showConnectDiscoveryWarning ? (
                   <Alert
                     style={{ marginBottom: 10 }}
                     className="connect-lookup-warning-alert"
@@ -258,29 +316,44 @@ export function Wizard({
                     showIcon
                     message={t('connectLookupFailedManual')}
                   />
-                )}
+                ) : null}
                 <Row gutter={[10, 10]}>
                   <Col xs={24} md={12}>
-                    <Input value={connectIp} onChange={(e) => setConnectIp(e.target.value)} placeholder={t('connectIpPlaceholder')} disabled={wizardLocked} />
+                    <Input
+                      value={connectIp}
+                      onChange={onConnectIpChange}
+                      placeholder={t('connectIpPlaceholder')}
+                      disabled={wizardLocked}
+                    />
                   </Col>
                   <Col xs={24} md={12}>
-                    <Input value={connectPort} onChange={(e) => setConnectPort(e.target.value)} placeholder={t('connectPortPlaceholder')} disabled={wizardLocked} />
+                    <Input
+                      value={connectPort}
+                      onChange={onConnectPortChange}
+                      placeholder={t('connectPortPlaceholder')}
+                      disabled={wizardLocked}
+                    />
                   </Col>
                 </Row>
                 <Divider style={{ margin: '12px 0' }} />
-                <Button type="primary" className="connect-action-btn" onClick={onSubmitConnect} disabled={wizardLocked}>{t('submitConnect')}</Button>
+                <Button
+                  type="primary"
+                  className="connect-action-btn"
+                  onClick={onSubmitConnect}
+                  disabled={wizardLocked}
+                >
+                  {t('submitConnect')}
+                </Button>
               </Card>
             )}
           </Space>
         </SimpleBar>
-        {wizardLocked && (
+        {wizardLocked ? (
           <div className="wizard-readonly-overlay">
             <Typography.Text>{t('wizardLockedBySessions')}</Typography.Text>
           </div>
-        )}
+        ) : null}
       </div>
     </CollapsibleSection>
   );
 }
-
-

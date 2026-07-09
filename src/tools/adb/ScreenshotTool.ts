@@ -3,9 +3,12 @@
  * Take a screenshot of the Android device, with optional region crop.
  */
 
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
 import { getAdbClient } from '../../adb/adbClient.js';
-import * as fs from 'fs';
 import type { McpTool } from '../McpTool.js';
+
+const DENSITY_NUMBER_RE = /(\d+)/;
 
 export interface ScreenshotArgs {
   /** Local path to save the screenshot (optional — uses temp directory if not provided). */
@@ -26,39 +29,43 @@ export interface ScreenshotArgs {
  */
 export class ScreenshotTool implements McpTool {
   readonly name = 'adb_screenshot';
-  readonly description = 'Capture a screenshot of the connected Android device. Returns base64 image data (PNG by default, JPEG when quality is provided). Supports optional crop region and scaling.';
+  readonly description =
+    'Capture a screenshot of the connected Android device. Returns base64 image data (PNG by default, JPEG when quality is provided). Supports optional crop region and scaling.';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
       outputPath: {
         type: 'string',
-        description: 'Local path to save the screenshot (optional - uses temp directory if not provided)'
+        description:
+          'Local path to save the screenshot (optional - uses temp directory if not provided)',
       },
       region: {
         type: 'object',
-        description: 'Crop to a specific screen region (pixels). If omitted, returns the full screen.',
+        description:
+          'Crop to a specific screen region (pixels). If omitted, returns the full screen.',
         properties: {
           x: { type: 'number', description: 'Left edge of the region in pixels' },
           y: { type: 'number', description: 'Top edge of the region in pixels' },
           width: { type: 'number', description: 'Width of the region in pixels' },
-          height: { type: 'number', description: 'Height of the region in pixels' }
+          height: { type: 'number', description: 'Height of the region in pixels' },
         },
-        required: ['x', 'y', 'width', 'height']
+        required: ['x', 'y', 'width', 'height'],
       },
       quality: {
         type: 'number',
-        description: 'JPEG quality 1-100. When provided, response is encoded as JPEG with this quality.'
+        description:
+          'JPEG quality 1-100. When provided, response is encoded as JPEG with this quality.',
       },
       scale: {
         type: 'number',
-        description: 'Optional output scale factor. Example: 0.5 produces half-size image.'
+        description: 'Optional output scale factor. Example: 0.5 produces half-size image.',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -76,6 +83,7 @@ export class ScreenshotTool implements McpTool {
    * @param args - Typed screenshot arguments.
    * @returns `{ success, base64, mimeType, ... }` on success, `{ success: false, error }` on failure.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: screenshot capture with region crop, JPEG encoding, and density query
   async executeScreenshot(args: ScreenshotArgs): Promise<object> {
     const adb = getAdbClient(args.serial);
 
@@ -85,7 +93,7 @@ export class ScreenshotTool implements McpTool {
       if (!result.success || !result.path) {
         return {
           success: false,
-          error: result.error || 'Screenshot failed'
+          error: result.error || 'Screenshot failed',
         };
       }
 
@@ -99,19 +107,36 @@ export class ScreenshotTool implements McpTool {
         const { x, y, width, height } = args.region;
 
         if (width <= 0 || height <= 0) {
-          return { success: false, error: 'region width and height must be positive', errorCode: 'INVALID_ARGS' };
+          return {
+            success: false,
+            error: 'region width and height must be positive',
+            errorCode: 'INVALID_ARGS',
+          };
         }
         if (x < 0 || y < 0) {
-          return { success: false, error: 'region x and y must be non-negative', errorCode: 'INVALID_ARGS' };
+          return {
+            success: false,
+            error: 'region x and y must be non-negative',
+            errorCode: 'INVALID_ARGS',
+          };
         }
 
-        processor = processor.extract({ left: Math.round(x), top: Math.round(y), width: Math.round(width), height: Math.round(height) });
+        processor = processor.extract({
+          left: Math.round(x),
+          top: Math.round(y),
+          width: Math.round(width),
+          height: Math.round(height),
+        });
       }
 
       // Apply scaling if specified — resize based on current image dimensions
       if (typeof args.scale === 'number') {
         if (!Number.isFinite(args.scale) || args.scale <= 0) {
-          return { success: false, error: 'scale must be a positive number', errorCode: 'INVALID_ARGS' };
+          return {
+            success: false,
+            error: 'scale must be a positive number',
+            errorCode: 'INVALID_ARGS',
+          };
         }
 
         if (args.scale !== 1) {
@@ -130,7 +155,11 @@ export class ScreenshotTool implements McpTool {
       let mimeType = 'image/png';
       if (typeof args.quality === 'number') {
         if (!Number.isFinite(args.quality) || args.quality < 1 || args.quality > 100) {
-          return { success: false, error: 'quality must be in range 1..100', errorCode: 'INVALID_ARGS' };
+          return {
+            success: false,
+            error: 'quality must be in range 1..100',
+            errorCode: 'INVALID_ARGS',
+          };
         }
         mimeType = 'image/jpeg';
         imageBuffer = await processor.jpeg({ quality: Math.round(args.quality) }).toBuffer();
@@ -147,21 +176,21 @@ export class ScreenshotTool implements McpTool {
         serial: args.serial,
         coordinateSystem: 'device-pixels',
         ...(typeof args.scale === 'number' ? { scale: args.scale } : {}),
-        ...(typeof args.quality === 'number' ? { quality: Math.round(args.quality) } : {})
+        ...(typeof args.quality === 'number' ? { quality: Math.round(args.quality) } : {}),
       };
 
       // Query display density for coordinate-system documentation
       try {
         const [wmDensityResult, physicalDensityResult] = await Promise.all([
           adb.shell('wm density'),
-          adb.shell('getprop ro.sf.lcd_density')
+          adb.shell('getprop ro.sf.lcd_density'),
         ]);
         if (wmDensityResult.success) {
-          const match = wmDensityResult.output?.match(/(\d+)/);
+          const match = wmDensityResult.output?.match(DENSITY_NUMBER_RE);
           if (match) response.density = parseInt(match[1], 10);
         }
         if (physicalDensityResult.success) {
-          const match = physicalDensityResult.output?.match(/(\d+)/);
+          const match = physicalDensityResult.output?.match(DENSITY_NUMBER_RE);
           if (match) response.physicalDensity = parseInt(match[1], 10);
         }
       } catch {
@@ -173,7 +202,7 @@ export class ScreenshotTool implements McpTool {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Screenshot failed'
+        error: err.message || 'Screenshot failed',
       };
     }
   }

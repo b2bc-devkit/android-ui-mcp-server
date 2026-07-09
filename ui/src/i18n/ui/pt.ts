@@ -40,7 +40,8 @@ export const pt = {
   connectPortPlaceholder: 'ex.: 41103',
   submitConnect: 'Usar valores connect',
   connectLookupPending: 'Buscando IP e PORT de connect...',
-  connectLookupFailedManual: 'Não foi possível encontrar IP e PORT automaticamente. Insira manualmente.',
+  connectLookupFailedManual:
+    'Não foi possível encontrar IP e PORT automaticamente. Insira manualmente.',
   activeSessions: 'Dispositivos conectados',
   stopServerRequested: 'ADB solicitação de parada do servidor enviada.',
   restartServerRequested: 'ADB solicitação de reinicialização do servidor enviada.',
@@ -66,13 +67,15 @@ export const pt = {
   sessionDetailOnline: 'Online',
   sessionDetailAdbPath: 'Caminho do ADB',
   quickReconnectTitle: 'Conexão rápida WiFi (IP:PORT)',
-  quickReconnectHint: 'Use isto quando o telefone mudar a porta ADB WiFi (sem passar pelo assistente novamente).',
+  quickReconnectHint:
+    'Use isto quando o telefone mudar a porta ADB WiFi (sem passar pelo assistente novamente).',
   quickReconnectButton: 'Conecte-se agora',
   quickReconnectRequested: 'Solicitação de conexão rápida WiFi enviada.',
   wizardLockedBySessions: 'O assistente está bloqueado por sessões ativas.',
   aboutApp: 'Sobre este aplicativo',
   setupTitle: 'Configurar Android MCP Server',
-  setupDescription: 'Detecte seus IDEs e agentes de IA instalados, depois adicione este servidor MCP aos que você escolher.',
+  setupDescription:
+    'Detecte seus IDEs e agentes de IA instalados, depois adicione este servidor MCP aos que você escolher.',
   setupIdes: 'IDEs',
   setupAiAgents: 'Agentes de IA',
   setupNotDetected: 'não detectado',
@@ -112,19 +115,26 @@ export const pt = {
   logManualPairingIncomplete: 'Dados manuais de pareamento incompletos.',
   logInitializingSetup: 'Inicializando configuração de WiFi...',
   logWaitingForStatus: 'Aguardando status...',
-  logStartupUiUnavailable: 'A IU de inicialização não está disponível. O navegador pode mostrar uma mensagem alternativa com dica de construção manual.',
+  logStartupUiUnavailable:
+    'A IU de inicialização não está disponível. O navegador pode mostrar uma mensagem alternativa com dica de construção manual.',
   logManualPairingChosen: 'Emparelhamento manual selecionado. Esperando por IP/PORT/CODE.',
-  logPairingEndpointDetected: 'Endpoint de emparelhamento detectado: {endpoint}. Iniciando par adb...',
+  logPairingEndpointDetected:
+    'Endpoint de emparelhamento detectado: {endpoint}. Iniciando par adb...',
   logQrPairingSuccess: 'QR emparelhamento bem-sucedido: {result}',
   logManualPairingSuccess: 'Emparelhamento manual bem-sucedido: {result}',
-  logDiscoverConnectEndpoint: 'Procurando pelo endpoint _adb-tls-connect para o host {host} (tente novamente em até 15s)...',
+  logDiscoverConnectEndpoint:
+    'Procurando pelo endpoint _adb-tls-connect para o host {host} (tente novamente em até 15s)...',
   logSuggestedConnectEndpoint: 'Endpoint de conexão sugerido: {endpoint}',
-  logConnectEndpointNotFound: 'Não foi possível detectar automaticamente o endpoint de conexão. Insira IP/PORT manualmente na etapa 4.',
+  logConnectEndpointNotFound:
+    'Não foi possível detectar automaticamente o endpoint de conexão. Insira IP/PORT manualmente na etapa 4.',
   logStep4Prompt: 'Passo 4: Forneça a conexão final IP/PORT e confirme usando o botão.',
-  logAutoConnectEndpointDetected: 'Conectar endpoint detectado automaticamente. Finalizando conexão...',
+  logAutoConnectEndpointDetected:
+    'Conectar endpoint detectado automaticamente. Finalizando conexão...',
   logWizardCompleted: 'Configuração do assistente concluída. Iniciando o servidor MCP.',
-  logManualPairingTimeout: 'Os dados de emparelhamento manual não foram fornecidos antes do tempo limite.',
-  logConnectTimeout: 'A conexão final IP/PORT não foi fornecida durante o tempo limite de configuração.',
+  logManualPairingTimeout:
+    'Os dados de emparelhamento manual não foram fornecidos antes do tempo limite.',
+  logConnectTimeout:
+    'A conexão final IP/PORT não foi fornecida durante o tempo limite de configuração.',
   logUsbConnectPrompt: 'Passo 2 (USB): Conecte seu telefone via cabo e clique em Conectar.',
   logUsbConnectTimeout: 'USB A etapa de conexão não foi confirmada antes do tempo limite.',
   logUsbRunningCommands: 'Executando comandos ADB para conexão USB...',
@@ -134,19 +144,27 @@ export const pt = {
   logUsbWaitingDevice: 'USB: aguardando dispositivo (adb wait-for-device)...',
   logUsbRetryStartServer: 'USB tente novamente #{attempt}: iniciando o adb start-server.',
   logUsbRetrySwitchTransport: 'USB tente novamente #{attempt}: trocando o transporte adb para usb.',
-  logUsbRetryWaitingDevice: 'USB tentar novamente #{attempt}: aguardando dispositivo (adb wait-for-device)...',
+  logUsbRetryWaitingDevice:
+    'USB tentar novamente #{attempt}: aguardando dispositivo (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB tentativa #{attempt}: executando comandos ADB para conexão USB...',
-  logUsbAttemptStartServerFailed: 'USB tentativa #{attempt}: ADB falha no servidor de inicialização: {error}. Resolva o problema e clique em Conectar novamente.',
-  logUsbAttemptUsbFailed: 'USB tentativa #{attempt}: ADB usb falhou: {error}. Clique em Conectar novamente.',
-  logUsbAttemptWaitForDeviceFailed: 'USB tentativa #{attempt}: USB falha na espera pelo dispositivo: {error}. Clique em Conectar novamente.',
-  logUsbAttemptNoDevice: 'USB tentativa #{attempt}: ADB não detectou um dispositivo USB ativo após espera pelo dispositivo. Clique em Conectar novamente.',
+  logUsbAttemptStartServerFailed:
+    'USB tentativa #{attempt}: ADB falha no servidor de inicialização: {error}. Resolva o problema e clique em Conectar novamente.',
+  logUsbAttemptUsbFailed:
+    'USB tentativa #{attempt}: ADB usb falhou: {error}. Clique em Conectar novamente.',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB tentativa #{attempt}: USB falha na espera pelo dispositivo: {error}. Clique em Conectar novamente.',
+  logUsbAttemptNoDevice:
+    'USB tentativa #{attempt}: ADB não detectou um dispositivo USB ativo após espera pelo dispositivo. Clique em Conectar novamente.',
   logUsbReady: 'USB conexão pronta: {device}.',
-  logMdnsSubnetHint: 'Causa mais provável: o telefone e o computador estão em sub-redes WiFi diferentes (ou o isolamento cliente/AP está ativado). Intervalos de hosts locais: {ranges}. Certifique-se de que o telefone esteja no mesmo segmento LAN.',
+  logMdnsSubnetHint:
+    'Causa mais provável: o telefone e o computador estão em sub-redes WiFi diferentes (ou o isolamento cliente/AP está ativado). Intervalos de hosts locais: {ranges}. Certifique-se de que o telefone esteja no mesmo segmento LAN.',
   logWifiChosen: 'WiFi selecionado. Aguardando método de pareamento (QR / manual).',
   logScanningMdnsQr: 'Escaneando mDNS para o serviço QR: {serviceName}.',
   logSwitchedToManual: 'Alterado de QR para pareamento manual. Aguardando IP/PORT/CÓDIGO.',
-  logSwitchedToManualDuringMdns: 'Alterado de QR para manual durante o escaneamento mDNS. Aguardando IP/PORT/CÓDIGO.',
-  logQrNotDetectedAlreadyConnected: 'Endpoint QR não detectado, mas o dispositivo já está conectado via WiFi ({serial}). Ignorando adb pair.',
+  logSwitchedToManualDuringMdns:
+    'Alterado de QR para manual durante o escaneamento mDNS. Aguardando IP/PORT/CÓDIGO.',
+  logQrNotDetectedAlreadyConnected:
+    'Endpoint QR não detectado, mas o dispositivo já está conectado via WiFi ({serial}). Ignorando adb pair.',
   logQrNotDetectedReset: 'Endpoint QR não detectado. Reinicie o assistente e tente novamente.',
   logQrEndpointDetected: 'Endpoint detectado: {address}. Pareamento QR...',
   logQrPairingFailed: 'Pareamento QR falhou: {error}.',
@@ -232,19 +250,24 @@ export const pt = {
   expand: 'Expandir',
   collapse: 'Recolher',
   livePreviewTitle: 'Pré-visualização ao vivo',
-  livePreviewDescription: 'Espelhamento de tela ao vivo via ADB (protocolo scrcpy). Selecione um dispositivo conectado para iniciar a transmissão; clique/arraste na pré-visualização para controlá-lo.',
+  livePreviewDescription:
+    'Espelhamento de tela ao vivo via ADB (protocolo scrcpy). Selecione um dispositivo conectado para iniciar a transmissão; clique/arraste na pré-visualização para controlá-lo.',
   livePreviewSelectDevice: 'Dispositivo',
-  livePreviewNoDevices: 'Nenhum dispositivo conectado. Conecte um dispositivo ou inicie um emulador para visualizá-lo aqui.',
+  livePreviewNoDevices:
+    'Nenhum dispositivo conectado. Conecte um dispositivo ou inicie um emulador para visualizá-lo aqui.',
   livePreviewStart: 'Iniciar pré-visualização',
   livePreviewStop: 'Parar pré-visualização',
   livePreviewConnecting: 'Conectando…',
   livePreviewConnected: 'Transmitindo',
   livePreviewDisconnected: 'Parado',
   livePreviewError: 'Erro na pré-visualização ao vivo',
-  livePreviewControlHint: 'Clique ou arraste na pré-visualização para enviar entrada de toque ao dispositivo.',
-  livePreviewUnsupportedBrowser: 'Este navegador não suporta WebCodecs, necessário para decodificar a transmissão de vídeo ao vivo.',
+  livePreviewControlHint:
+    'Clique ou arraste na pré-visualização para enviar entrada de toque ao dispositivo.',
+  livePreviewUnsupportedBrowser:
+    'Este navegador não suporta WebCodecs, necessário para decodificar a transmissão de vídeo ao vivo.',
   emulatorsTitle: 'Emuladores',
-  emulatorsDescription: 'Dispositivos virtuais Android (AVD) disponíveis nesta máquina. Inicie, pare, renomeie ou exclua-os.',
+  emulatorsDescription:
+    'Dispositivos virtuais Android (AVD) disponíveis nesta máquina. Inicie, pare, renomeie ou exclua-os.',
   emulatorsRefresh: 'Atualizar',
   emulatorsLoading: 'Carregando emuladores…',
   emulatorsNone: 'Nenhum emulador encontrado.',
@@ -259,10 +282,11 @@ export const pt = {
   emulatorsRenameTitle: 'Renomear emulador',
   emulatorsRenameNewNameLabel: 'Novo nome',
   emulatorsDeleteConfirmTitle: 'Excluir emulador?',
-  emulatorsDeleteConfirmContent: 'Isso excluirá permanentemente o AVD "{name}" e seus dados. Esta ação não pode ser desfeita.',
+  emulatorsDeleteConfirmContent:
+    'Isso excluirá permanentemente o AVD "{name}" e seus dados. Esta ação não pode ser desfeita.',
   emulatorsActionStarted: 'O emulador está iniciando…',
   emulatorsActionStopped: 'Emulador parado.',
   emulatorsActionRenamed: 'Emulador renomeado.',
   emulatorsActionDeleted: 'Emulador excluído.',
-  emulatorsActionError: 'Ação do emulador falhou'
+  emulatorsActionError: 'Ação do emulador falhou',
 };

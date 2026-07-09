@@ -6,6 +6,10 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const LOGCAT_TIMESTAMP_RE = /^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\.(\d{3})/;
+const VALID_FILTER_TOKEN_RE = /^[A-Za-z0-9_.*]+:[VDIWEFSvdiwefs]$/;
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 export interface LogcatArgs {
   /** Number of recent log lines to retrieve (default: 100). */
   lines?: number;
@@ -33,8 +37,13 @@ export interface LogcatArgs {
  * @param args - Typed logcat arguments containing filter parameters.
  * @returns `{ lines, dropped }` — filtered lines and count of dropped lines.
  */
-function applyPostFilters(rawOutput: string | undefined, args: LogcatArgs): { lines: string[]; dropped: number } {
-  const sourceLines = String(rawOutput || '').split('\n').filter((line) => line.length > 0);
+function applyPostFilters(
+  rawOutput: string | undefined,
+  args: LogcatArgs,
+): { lines: string[]; dropped: number } {
+  const sourceLines = String(rawOutput || '')
+    .split('\n')
+    .filter((line) => line.length > 0);
   let filtered = sourceLines;
 
   if (args.grep) {
@@ -48,7 +57,7 @@ function applyPostFilters(rawOutput: string | undefined, args: LogcatArgs): { li
     const now = new Date();
     // Parse logcat timestamp prefix and compare against the threshold
     filtered = filtered.filter((line) => {
-      const m = line.match(/^(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\.(\d{3})/);
+      const m = line.match(LOGCAT_TIMESTAMP_RE);
       if (!m) return true; // keep unknown format lines
       const month = Number(m[1]) - 1;
       const day = Number(m[2]);
@@ -91,44 +100,47 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
       lines: {
         type: 'number',
         description: 'Number of recent log lines to retrieve (default: 100)',
-        default: 100
+        default: 100,
       },
       maxLines: {
         type: 'number',
-        description: 'Alias for lines: maximum number of recent log lines to retrieve'
+        description: 'Alias for lines: maximum number of recent log lines to retrieve',
       },
       filter: {
         type: 'string',
-        description: 'Logcat filter spec (e.g., "*:E" for errors only)'
+        description: 'Logcat filter spec (e.g., "*:E" for errors only)',
       },
       sinceMs: {
         type: 'number',
-        description: 'Only include logs newer than now - sinceMs (best-effort, based on logcat timestamp prefix).'
+        description:
+          'Only include logs newer than now - sinceMs (best-effort, based on logcat timestamp prefix).',
       },
       grep: {
         type: 'string',
-        description: 'Additional substring filter applied after fetching logcat output.'
+        description: 'Additional substring filter applied after fetching logcat output.',
       },
       packageName: {
         type: 'string',
-        description: 'Package name of the app to filter logs for (e.g., "com.example.app"). When provided with strict:true, only logs from the app\'s PID are returned.'
+        description:
+          'Package name of the app to filter logs for (e.g., "com.example.app"). When provided with strict:true, only logs from the app\'s PID are returned.',
       },
       strict: {
         type: 'boolean',
-        description: 'When true and packageName is provided, filter logcat output exclusively by the app\'s PID. No logs from other processes will be included. (default: false)',
-        default: false
+        description:
+          "When true and packageName is provided, filter logcat output exclusively by the app's PID. No logs from other processes will be included. (default: false)",
+        default: false,
       },
       clear: {
         type: 'boolean',
         description: 'Clear the logcat buffer instead of reading',
-        default: false
+        default: false,
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -154,7 +166,7 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
         await adb.logcat({ clear: true });
         return {
           success: true,
-          message: 'Logcat buffer cleared'
+          message: 'Logcat buffer cleared',
         };
       }
 
@@ -163,17 +175,18 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
       // Validate and normalise the filter string.
       // Valid logcat filter tokens are:  TAG:LEVEL  or  *:LEVEL
       // where LEVEL ∈ {V, D, I, W, E, F, S} (case-insensitive).
-      const VALID_FILTER_TOKEN = /^[A-Za-z0-9_.*]+:[VDIWEFSvdiwefs]$/;
+      const _VALID_FILTER_TOKEN = VALID_FILTER_TOKEN_RE;
       let filterHint: string | undefined;
 
       const buildFilter = (f: string | undefined): string => {
         if (!f) return '';
 
         // Warn when a bare token (no ":LEVEL") is present — likely a mistake.
-        const tokens = f.trim().split(/\s+/);
-        const bareTokens = tokens.filter(t => !t.includes(':'));
+        const tokens = f.trim().split(WHITESPACE_SPLIT_RE);
+        const bareTokens = tokens.filter((t) => !t.includes(':'));
         if (bareTokens.length > 0) {
-          filterHint = `Filter token(s) without a log level: ${bareTokens.join(', ')}. ` +
+          filterHint =
+            `Filter token(s) without a log level: ${bareTokens.join(', ')}. ` +
             'Expected format is TAG:LEVEL (e.g. "MyApp:D"). ' +
             'Bare tokens are passed through but may not filter as expected.';
         }
@@ -190,10 +203,10 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
             success: false,
             error: `Could not resolve PID for package '${args.packageName}'. Is the app running?`,
             packageName: args.packageName,
-            serial: args.serial
+            serial: args.serial,
           };
         }
-        const pid = pidResult.output.trim().split(/\s+/)[0];
+        const pid = pidResult.output.trim().split(WHITESPACE_SPLIT_RE)[0];
         const filterPart = buildFilter(args.filter);
         const result = await adb.shell(`logcat -d -t ${lineLimit} --pid=${pid}${filterPart}`);
         const post = applyPostFilters(result.output, args);
@@ -207,13 +220,17 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
           packageName: args.packageName,
           pid,
           serial: args.serial,
-          ...(filterHint ? { filterHint } : {})
+          ...(filterHint ? { filterHint } : {}),
         };
       }
 
       const result = await adb.logcat({
         lines: lineLimit,
-        filter: args.filter ? (args.filter.includes('*:') ? args.filter : `${args.filter} *:S`) : undefined,
+        filter: args.filter
+          ? args.filter.includes('*:')
+            ? args.filter
+            : `${args.filter} *:S`
+          : undefined,
       });
       const post = applyPostFilters(result.output, args);
 
@@ -225,13 +242,13 @@ Use packageName + strict:true to see ONLY logs from a specific app process (filt
         error: result.error,
         lineCount: post.lines.length,
         serial: args.serial,
-        ...(filterHint ? { filterHint } : {})
+        ...(filterHint ? { filterHint } : {}),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Logcat failed'
+        error: err.message || 'Logcat failed',
       };
     }
   }

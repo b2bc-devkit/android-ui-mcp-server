@@ -28,7 +28,11 @@ export function useSessions(
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
   showSuccess: (title: string) => void,
   showInfo: (title: string) => void,
-  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void
+  showError: (
+    title: string,
+    details?: string | Error | unknown,
+    options?: { t?: (key: string) => string },
+  ) => void,
 ): {
   quickConnectIp: string;
   setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
@@ -60,12 +64,12 @@ export function useSessions(
    */
   const postJson = async <T = { success?: boolean; error?: string }>(
     url: string,
-    payload: unknown
+    payload: unknown,
   ): Promise<T> => {
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
     });
     const data = (await response.json()) as { success?: boolean; error?: string };
     if (!response.ok || !data.success) {
@@ -76,9 +80,11 @@ export function useSessions(
 
   // Auto-fill quick reconnect fields from the first WiFi session endpoint.
   useEffect(() => {
-    const firstWifiSession = snapshot.activeSessions.find((session) => session.transport === 'wifi');
+    const firstWifiSession = snapshot.activeSessions.find(
+      (session) => session.transport === 'wifi',
+    );
     const endpoint = firstWifiSession?.endpoint || firstWifiSession?.serial;
-    if (!endpoint || !endpoint.includes(':')) return;
+    if (!endpoint?.includes(':')) return;
 
     const [ip, port] = endpoint.split(':');
     if (ip) {
@@ -123,7 +129,10 @@ export function useSessions(
   const onDownloadAdb = async () => {
     try {
       setSessionActionInFlight('download-adb');
-      const result = await postJson<{ success?: boolean; error?: string; adbPath?: string }>('/control/download-adb', {});
+      const result = await postJson<{ success?: boolean; error?: string; adbPath?: string }>(
+        '/control/download-adb',
+        {},
+      );
       showSuccess(t('adbDownloaded'));
       void result;
     } catch (error) {
@@ -148,7 +157,7 @@ export function useSessions(
         await fetch('/control/shutdown', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: '{}'
+          body: '{}',
         });
       } catch {
         // Expected — the server process exits before responding
@@ -180,7 +189,7 @@ export function useSessions(
             return getSessionDedupKey(session) !== removedSessionKey;
           }
           return true;
-        })
+        }),
       }));
       showInfo(t('disconnectSessionRequested'));
     } catch (error) {
@@ -203,7 +212,7 @@ export function useSessions(
       await postJson('/control/agent/disconnect', { id: agentId });
       setSnapshot((prev) => ({
         ...prev,
-        aiAgents: prev.aiAgents.filter((agent) => agent.id !== agentId)
+        aiAgents: prev.aiAgents.filter((agent) => agent.id !== agentId),
       }));
       showInfo(t('disconnectAgentRequested'));
     } catch (error) {
@@ -227,11 +236,9 @@ export function useSessions(
       await postJson('/control/session/reconnect', { id: sessionId });
       setSnapshot((prev) => ({
         ...prev,
-        activeSessions: prev.activeSessions.map((session) => (
-          session.id === sessionId
-            ? { ...session, state: 'connected', online: true }
-            : session
-        ))
+        activeSessions: prev.activeSessions.map((session) =>
+          session.id === sessionId ? { ...session, state: 'connected', online: true } : session,
+        ),
       }));
       showInfo(t('reconnectSessionRequested'));
     } catch (error) {
@@ -255,7 +262,7 @@ export function useSessions(
       await postJson('/control/session/kill', { id: sessionId });
       setSnapshot((prev) => ({
         ...prev,
-        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId)
+        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId),
       }));
       showInfo(t('killSessionRequested'));
     } catch (error) {
@@ -279,16 +286,16 @@ export function useSessions(
     // server confirms (or the socket snapshot catches up) regardless.
     setSnapshot((prev) => ({
       ...prev,
-      activeSessions: prev.activeSessions.map((session) => (
+      activeSessions: prev.activeSessions.map((session) =>
         session.id === sessionId
           ? {
               ...session,
               disconnectedManually: true,
               online: false,
-              state: session.transport === 'wifi' ? 'pending' : session.state
+              state: session.transport === 'wifi' ? 'pending' : session.state,
             }
-          : session
-      ))
+          : session,
+      ),
     }));
     try {
       await postJson('/control/session/kill-no-reconnect', { id: sessionId });
@@ -300,11 +307,9 @@ export function useSessions(
       // the kill actually failed.
       setSnapshot((prev) => ({
         ...prev,
-        activeSessions: prev.activeSessions.map((session) => (
-          session.id === sessionId
-            ? { ...session, disconnectedManually: false }
-            : session
-        ))
+        activeSessions: prev.activeSessions.map((session) =>
+          session.id === sessionId ? { ...session, disconnectedManually: false } : session,
+        ),
       }));
       showError(String(error), error, { t });
     } finally {
@@ -322,7 +327,7 @@ export function useSessions(
     try {
       await postJson('/control/session/reconnect-endpoint', {
         connectIp: quickConnectIp,
-        connectPort: quickConnectPort
+        connectPort: quickConnectPort,
       });
       showInfo(t('quickReconnectRequested'));
     } catch (error) {
@@ -347,6 +352,6 @@ export function useSessions(
     onReconnectSession,
     onKillSession,
     onKillAndNoReconnectSession,
-    onQuickReconnectEndpoint
+    onQuickReconnectEndpoint,
   };
 }

@@ -18,6 +18,7 @@
     "knip": "wireit",
     "tsc": "wireit",
     "build:full": "wireit",
+    "biome:check": "wireit",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
@@ -30,6 +31,9 @@
     "test:emulator": "node scripts/run-tests-on-target.mjs emulator",
     "test:device": "node scripts/run-tests-on-target.mjs device",
     "test:agent": "node scripts/testAgent.mjs",
+    "biome:fix": "biome check --write",
+    "biome:lint": "biome lint",
+    "biome:format": "biome format --write",
     "trivy:scan": "wireit",
     "publish:npm": "node scripts/publish-npm.mjs",
     "publish:scoop": "node scripts/publish-scoop.mjs",
@@ -42,6 +46,7 @@
         "build:ui",
         "tsc",
         "knip",
+        "biome:check",
         "trivy:scan"
       ]
     },
@@ -102,6 +107,23 @@
       "dependencies": [
         "build"
       ]
+    },
+    "biome:check": {
+      "command": "biome check --diagnostic-level=error",
+      "files": [
+        "src/**/*.ts",
+        "ui/src/**/*.ts",
+        "ui/src/**/*.tsx",
+        "ui/src/**/*.css",
+        "scripts/**/*.mjs",
+        "electron/**/*.cjs",
+        "vitest.config.ts",
+        "ui/vite.config.ts",
+        "biome.json",
+        "package.json",
+        "package-lock.json"
+      ],
+      "output": []
     },
     "dist": {
       "command": "electron-builder",
@@ -193,6 +215,7 @@
     "xpath": "^0.0.34"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.3",
     "@types/adm-zip": "^0.5.7",
     "@types/node": "^26.1.0",
     "@types/react": "^19.2.17",

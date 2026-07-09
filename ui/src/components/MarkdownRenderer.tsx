@@ -31,36 +31,98 @@ export interface MarkdownRendererProps {
 const components: Components = {
   table: ({ children, ...props }) => (
     <SimpleBar forceVisible="x" autoHide={false} className="md-table-wrapper">
-      <table className="md-table" {...props}>{children}</table>
+      <table className="md-table" {...props}>
+        {children}
+      </table>
     </SimpleBar>
   ),
-  thead: ({ children, ...props }) => <thead className="md-thead" {...props}>{children}</thead>,
-  tbody: ({ children, ...props }) => <tbody className="md-tbody" {...props}>{children}</tbody>,
-  tr: ({ children, ...props }) => <tr className="md-tr" {...props}>{children}</tr>,
-  th: ({ children, ...props }) => <th className="md-th" {...props}>{children}</th>,
-  td: ({ children, ...props }) => <td className="md-td" {...props}>{children}</td>,
+  thead: ({ children, ...props }) => (
+    <thead className="md-thead" {...props}>
+      {children}
+    </thead>
+  ),
+  tbody: ({ children, ...props }) => (
+    <tbody className="md-tbody" {...props}>
+      {children}
+    </tbody>
+  ),
+  tr: ({ children, ...props }) => (
+    <tr className="md-tr" {...props}>
+      {children}
+    </tr>
+  ),
+  th: ({ children, ...props }) => (
+    <th className="md-th" {...props}>
+      {children}
+    </th>
+  ),
+  td: ({ children, ...props }) => (
+    <td className="md-td" {...props}>
+      {children}
+    </td>
+  ),
   pre: ({ children, ...props }) => (
     <SimpleBar forceVisible="x" autoHide={false} className="md-pre-wrapper">
-      <pre className="md-pre" {...props}>{children}</pre>
+      <pre className="md-pre" {...props}>
+        {children}
+      </pre>
     </SimpleBar>
   ),
-  code: ({ children, ...props }) => <code className="md-code" {...props}>{children}</code>,
+  code: ({ children, ...props }) => (
+    <code className="md-code" {...props}>
+      {children}
+    </code>
+  ),
   a: ({ children, href, ...props }) => (
     <a className="md-link" href={href} target="_blank" rel="noopener noreferrer" {...props}>
       {children}
     </a>
   ),
   blockquote: ({ children, ...props }) => (
-    <blockquote className="md-blockquote" {...props}>{children}</blockquote>
+    <blockquote className="md-blockquote" {...props}>
+      {children}
+    </blockquote>
   ),
-  ul: ({ children, ...props }) => <ul className="md-ul" {...props}>{children}</ul>,
-  ol: ({ children, ...props }) => <ol className="md-ol" {...props}>{children}</ol>,
-  li: ({ children, ...props }) => <li className="md-li" {...props}>{children}</li>,
-  h1: ({ children, ...props }) => <h1 className="md-h1" {...props}>{children}</h1>,
-  h2: ({ children, ...props }) => <h2 className="md-h2" {...props}>{children}</h2>,
-  h3: ({ children, ...props }) => <h3 className="md-h3" {...props}>{children}</h3>,
-  h4: ({ children, ...props }) => <h4 className="md-h4" {...props}>{children}</h4>,
-  p: ({ children, ...props }) => <p className="md-p" {...props}>{children}</p>,
+  ul: ({ children, ...props }) => (
+    <ul className="md-ul" {...props}>
+      {children}
+    </ul>
+  ),
+  ol: ({ children, ...props }) => (
+    <ol className="md-ol" {...props}>
+      {children}
+    </ol>
+  ),
+  li: ({ children, ...props }) => (
+    <li className="md-li" {...props}>
+      {children}
+    </li>
+  ),
+  h1: ({ children, ...props }) => (
+    <h1 className="md-h1" {...props}>
+      {children}
+    </h1>
+  ),
+  h2: ({ children, ...props }) => (
+    <h2 className="md-h2" {...props}>
+      {children}
+    </h2>
+  ),
+  h3: ({ children, ...props }) => (
+    <h3 className="md-h3" {...props}>
+      {children}
+    </h3>
+  ),
+  h4: ({ children, ...props }) => (
+    <h4 className="md-h4" {...props}>
+      {children}
+    </h4>
+  ),
+  p: ({ children, ...props }) => (
+    <p className="md-p" {...props}>
+      {children}
+    </p>
+  ),
   hr: (props) => <hr className="md-hr" {...props} />,
 };
 
@@ -70,7 +132,10 @@ const components: Components = {
  * @param props - The {@link MarkdownRendererProps} for the component.
  * @returns The rendered markdown JSX element.
  */
-export function MarkdownRenderer({ children, className }: MarkdownRendererProps): React.ReactElement {
+export function MarkdownRenderer({
+  children,
+  className,
+}: MarkdownRendererProps): React.ReactElement {
   return (
     <div className={`md-renderer ${className || ''}`}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>

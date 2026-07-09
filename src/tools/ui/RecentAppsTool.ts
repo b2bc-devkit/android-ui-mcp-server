@@ -3,8 +3,8 @@
  * Open the Recent Apps (App Switcher) view
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 // Key codes for system buttons
 const KEYCODES = {
@@ -31,7 +31,7 @@ const KEYCODES = {
   /** KEYCODE_DEL (67) — delete/backspace key. */
   delete: 67,
   /** KEYCODE_TAB (61) — tab key. */
-  tab: 61
+  tab: 61,
 };
 
 export interface RecentAppsArgs {
@@ -51,10 +51,10 @@ export class RecentAppsTool implements McpTool {
     properties: {
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -80,19 +80,19 @@ export class RecentAppsTool implements McpTool {
       if (!result.success) {
         return {
           success: false,
-          error: result.error || 'Failed to open recent apps'
+          error: result.error || 'Failed to open recent apps',
         };
       }
 
       return {
         success: true,
-        message: 'Recent apps opened'
+        message: 'Recent apps opened',
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to open recent apps'
+        error: err.message || 'Failed to open recent apps',
       };
     }
   }

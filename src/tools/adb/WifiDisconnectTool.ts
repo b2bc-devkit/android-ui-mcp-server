@@ -41,18 +41,20 @@ export class WifiDisconnectTool implements McpTool {
     properties: {
       ip: {
         type: 'string',
-        description: 'IP address to disconnect from. Alias for "address". Omit to disconnect from all WiFi devices.'
+        description:
+          'IP address to disconnect from. Alias for "address". Omit to disconnect from all WiFi devices.',
       },
       address: {
         type: 'string',
-        description: 'IP address or host:port to disconnect from, e.g. "192.168.1.100" or "192.168.1.100:5555". Omit to disconnect from all WiFi devices.'
+        description:
+          'IP address or host:port to disconnect from, e.g. "192.168.1.100" or "192.168.1.100:5555". Omit to disconnect from all WiFi devices.',
       },
       port: {
         type: 'number',
-        description: 'ADB port (default: 5555)'
-      }
+        description: 'ADB port (default: 5555)',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -78,14 +80,18 @@ export class WifiDisconnectTool implements McpTool {
 
     // Disconnect is idempotent: if the device was already disconnected, the end state is the same.
     // Only propagate a genuine failure (ADB server unreachable, etc.) — not "device not found".
-    const isNotFoundError = !result.success && (result.error?.includes('not found') || result.error?.includes('no such device'));
+    const isNotFoundError =
+      !result.success &&
+      (result.error?.includes('not found') || result.error?.includes('no such device'));
     return {
       success: result.success || isNotFoundError,
-      message: address
-        ? `Disconnected from ${address}`
-        : 'Disconnected from current device',
+      message: address ? `Disconnected from ${address}` : 'Disconnected from current device',
       output: result.output,
-      ...(result.success ? {} : isNotFoundError ? { note: 'Device was already disconnected' } : { error: result.error })
+      ...(result.success
+        ? {}
+        : isNotFoundError
+          ? { note: 'Device was already disconnected' }
+          : { error: result.error }),
     };
   }
 }

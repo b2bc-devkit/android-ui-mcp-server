@@ -1,4 +1,4 @@
-import { type McpConfigFormat } from './mcpClients.js';
+import type { McpConfigFormat } from './mcpClients.js';
 
 /** JSON payload used when writing an MCP server entry. */
 export interface SetupServerSpec {
@@ -17,6 +17,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: JSON comment stripper handling strings, escapes, and line/block comments
 function stripJsonComments(text: string): string {
   let output = '';
   let inString = false;
@@ -80,7 +81,10 @@ function parseConfigObject(text: string | null | undefined): Record<string, unkn
   }
 }
 
-function serverEntryFor(format: McpConfigFormat, serverSpec: SetupServerSpec): Record<string, unknown> {
+function serverEntryFor(
+  format: McpConfigFormat,
+  serverSpec: SetupServerSpec,
+): Record<string, unknown> {
   return format === 'servers' ? { type: 'stdio', ...serverSpec } : { ...serverSpec };
 }
 

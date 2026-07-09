@@ -3,8 +3,10 @@
  * Read the current content of the Android clipboard via ADB.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
+
+const CLIPBOARD_TEXT_RE = /text=([^\n,]+)/;
 
 export interface GetClipboardArgs {
   /** Optional device serial when multiple devices are connected. */
@@ -34,10 +36,10 @@ when working inside a WebView.`;
     properties: {
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -63,21 +65,21 @@ when working inside a WebView.`;
       // Use content provider to read clipboard — works without root on API 24+
       const result = await adb.shell(
         'content query --uri content://com.android.clipboard/primary 2>/dev/null || ' +
-        'service call clipboard 2 2>/dev/null | awk -F\'"\' \'{print $2}\''
+          "service call clipboard 2 2>/dev/null | awk -F'\"' '{print $2}'",
       );
 
       if (!result.success) {
         return {
           success: false,
           error: result.error || 'Failed to read clipboard',
-          errorCode: 'SHELL_ERROR'
+          errorCode: 'SHELL_ERROR',
         };
       }
 
       const raw = (result.output || '').trim();
 
       // content query returns: Row: 0 label=NULL, text=hello world
-      const contentMatch = raw.match(/text=([^\n,]+)/);
+      const contentMatch = raw.match(CLIPBOARD_TEXT_RE);
       const text = contentMatch ? contentMatch[1].trim() : raw;
 
       const isEmpty = !text || text === 'NULL';
@@ -85,16 +87,21 @@ when working inside a WebView.`;
       return {
         success: true,
         text: isEmpty ? '' : text,
-        ...(isEmpty ? {
-          warning: 'Clipboard appears empty. On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Make sure the target app is in the foreground.'
-        } : {}),
-        androidLimitation: 'On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Empty result may mean the app is not in foreground, not that the clipboard is empty.'
+        ...(isEmpty
+          ? {
+              warning:
+                'Clipboard appears empty. On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Make sure the target app is in the foreground.',
+            }
+          : {}),
+        androidLimitation:
+          'On Android 10+ (API 29+) clipboard reading from background processes is blocked by the OS. Empty result may mean the app is not in foreground, not that the clipboard is empty.',
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'UNEXPECTED_ERROR'
+        errorCode: 'UNEXPECTED_ERROR',
       };
     }
   }

@@ -5,8 +5,8 @@
 
 import { getAdbClient } from '../../adb/adbClient.js';
 import { getToolInvocationContext } from '../invocationContext.js';
-import { reportToolProgress } from '../toolProgress.js';
 import type { McpTool } from '../McpTool.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 export interface InstallArgs {
   /** Path to the APK file to install on the device. */
@@ -31,24 +31,24 @@ export class InstallTool implements McpTool {
     properties: {
       apkPath: {
         type: 'string',
-        description: 'Path to the APK file to install'
+        description: 'Path to the APK file to install',
       },
       reinstall: {
         type: 'boolean',
         description: 'Reinstall the app if already installed (keeps data)',
-        default: false
+        default: false,
       },
       grantPermissions: {
         type: 'boolean',
         description: 'Grant all runtime permissions during install',
-        default: false
+        default: false,
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['apkPath']
+    required: ['apkPath'],
   };
 
   /**
@@ -76,7 +76,7 @@ export class InstallTool implements McpTool {
             stage: 'transferring',
             transferredBytes: transferred,
             totalBytes: total,
-            startedAt: ctx.startedAt
+            startedAt: ctx.startedAt,
           });
         }
       : undefined;
@@ -85,14 +85,14 @@ export class InstallTool implements McpTool {
       if (!args.apkPath) {
         return {
           success: false,
-          error: 'APK path is required'
+          error: 'APK path is required',
         };
       }
 
       const result = await adb.install(args.apkPath, {
         reinstall: args.reinstall,
         grantPermissions: args.grantPermissions,
-        onProgress
+        onProgress,
       });
 
       return {
@@ -100,13 +100,13 @@ export class InstallTool implements McpTool {
         output: result.output,
         error: result.error,
         apkPath: args.apkPath,
-        serial: args.serial
+        serial: args.serial,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Install failed'
+        error: err.message || 'Install failed',
       };
     }
   }

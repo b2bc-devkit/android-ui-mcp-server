@@ -3,13 +3,16 @@
  * Draw a highlight overlay around an element for visual debugging
  */
 
-import type { McpTool } from '../McpTool.js';
-import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as fs from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as os from 'node:os';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as path from 'node:path';
 import { getAdbClient } from '../../adb/adbClient.js';
 import { resolveSelector } from '../../ui/selectorEngine.js';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface HighlightElementArgs {
   /** Selector to find the element — plain text, `@text:`, `@id:`, `@class:`, `@desc:`, or XPath. */
@@ -26,7 +29,7 @@ const COLORS: Record<string, { r: number; g: number; b: number }> = {
   red: { r: 255, g: 0, b: 0 },
   green: { r: 0, g: 255, b: 0 },
   blue: { r: 0, g: 0, b: 255 },
-  yellow: { r: 255, g: 255, b: 0 }
+  yellow: { r: 255, g: 255, b: 0 },
 };
 
 /**
@@ -60,22 +63,23 @@ Useful for:
     properties: {
       selector: {
         type: 'string',
-        description: 'Selector to find the element. Supports: plain text, text=val, @text:val, @id:resourceId, @class:className, @desc:contentDesc, resourceId:id, className:cls, contentDesc:desc, or XPath (//...).'
+        description:
+          'Selector to find the element. Supports: plain text, text=val, @text:val, @id:resourceId, @class:className, @desc:contentDesc, resourceId:id, className:cls, contentDesc:desc, or XPath (//...).',
       },
       color: {
         type: 'string',
-        description: 'Highlight color (default: red). Options: red, green, blue, yellow'
+        description: 'Highlight color (default: red). Options: red, green, blue, yellow',
       },
       lineWidth: {
         type: 'number',
-        description: 'Border line width in pixels (default: 4)'
+        description: 'Border line width in pixels (default: 4)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: ['selector']
+    required: ['selector'],
   };
 
   /**
@@ -101,7 +105,7 @@ Useful for:
         success: false,
         error: 'selector must be a non-empty string',
         hint: 'Selector examples: "//node[@text=\'Login\']" , "@id:com.example:id/button", "@desc:Submit", "Login"',
-        errorCode: 'INVALID_SELECTOR_TYPE'
+        errorCode: 'INVALID_SELECTOR_TYPE',
       };
     }
 
@@ -121,7 +125,7 @@ Useful for:
           success: false,
           error: `No element found matching: ${args.selector}`,
           selectorType: resolved.type,
-          resolvedXPath: resolved.xpath
+          resolvedXPath: resolved.xpath,
         };
       }
 
@@ -132,7 +136,7 @@ Useful for:
       if (!result.success || !result.path) {
         return {
           success: false,
-          error: result.error || 'Failed to take screenshot'
+          error: result.error || 'Failed to take screenshot',
         };
       }
 
@@ -145,11 +149,12 @@ Useful for:
       const imgHeight = metadata.height || 1920;
 
       // Create SVG overlay with highlight rectangles
-      const rects = elements.map(el => {
-        const bounds = el.node.bounds;
-        if (!bounds) return '';
+      const rects = elements
+        .map((el) => {
+          const bounds = el.node.bounds;
+          if (!bounds) return '';
 
-        return `<rect 
+          return `<rect 
         x="${bounds.left}" 
         y="${bounds.top}" 
         width="${bounds.right - bounds.left}" 
@@ -158,7 +163,8 @@ Useful for:
         stroke="rgb(${color.r},${color.g},${color.b})" 
         stroke-width="${lineWidth}"
       />`;
-      }).join('\n');
+        })
+        .join('\n');
 
       const svgOverlay = Buffer.from(`
       <svg width="${imgWidth}" height="${imgHeight}">
@@ -168,11 +174,13 @@ Useful for:
 
       // Composite the overlay onto the screenshot
       const highlightedBuffer = await sharp(screenshotPath)
-        .composite([{
-          input: svgOverlay,
-          top: 0,
-          left: 0
-        }])
+        .composite([
+          {
+            input: svgOverlay,
+            top: 0,
+            left: 0,
+          },
+        ])
         .png()
         .toBuffer();
 
@@ -189,18 +197,18 @@ Useful for:
         mimeType: 'image/png',
         elementsHighlighted: elements.length,
         serial: args.serial,
-        elements: elements.map(el => ({
+        elements: elements.map((el) => ({
           text: el.node.text,
           resourceId: el.node.resourceId,
           className: el.node.className,
-          bounds: el.node.bounds
-        }))
+          bounds: el.node.bounds,
+        })),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to highlight element'
+        error: err.message || 'Failed to highlight element',
       };
     }
   }

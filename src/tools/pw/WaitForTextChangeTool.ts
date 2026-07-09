@@ -3,8 +3,8 @@
  * Wait until element text matches contains/notContains conditions.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { PlaywrightController } from '../../playwright/controller.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -33,14 +33,26 @@ export class WaitForTextChangeTool implements McpTool {
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      selector: { type: 'string', description: 'Target selector to observe text from (default: body).' },
+      selector: {
+        type: 'string',
+        description: 'Target selector to observe text from (default: body).',
+      },
       containsText: { type: 'string', description: 'Wait until text includes this string.' },
-      notContainsText: { type: 'string', description: 'Wait until text no longer includes this string.' },
+      notContainsText: {
+        type: 'string',
+        description: 'Wait until text no longer includes this string.',
+      },
       timeoutMs: { type: 'number', description: 'Maximum waiting time in milliseconds.' },
-      pollIntervalMs: { type: 'number', description: 'Polling interval in milliseconds (default: 3000).' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+      pollIntervalMs: {
+        type: 'number',
+        description: 'Polling interval in milliseconds (default: 3000).',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection.',
+      },
     },
-    required: ['timeoutMs']
+    required: ['timeoutMs'],
   };
 
   /**
@@ -72,19 +84,26 @@ export class WaitForTextChangeTool implements McpTool {
         var el = document.querySelector(${JSON.stringify(selector)});
         return el ? (el.innerText || '') : '';
       })()`;
-        const response = await controller.request('evaluate', { expression: expr, packageName: args.packageName }, Math.min(30000, timeoutMs));
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
+        const response = await controller.request(
+          'evaluate',
+          { expression: expr, packageName: args.packageName },
+          Math.min(30000, timeoutMs),
+        );
         const rec = response as unknown as Record<string, unknown>;
         const val = (rec.result as Record<string, unknown> | undefined)?.value;
         currentText = typeof val === 'string' ? val : String(val ?? '');
 
         const containsOk = args.containsText ? currentText.includes(args.containsText) : true;
-        const notContainsOk = args.notContainsText ? !currentText.includes(args.notContainsText) : true;
+        const notContainsOk = args.notContainsText
+          ? !currentText.includes(args.notContainsText)
+          : true;
         if (containsOk && notContainsOk) {
           return {
             success: true,
             matched: true,
             elapsedMs: Date.now() - start,
-            currentText
+            currentText,
           };
         }
       } catch (error: unknown) {
@@ -93,7 +112,7 @@ export class WaitForTextChangeTool implements McpTool {
           error: error instanceof Error ? error.message : 'pw_wait_for_text_change failed',
           matched: false,
           elapsedMs: Date.now() - start,
-          currentText
+          currentText,
         };
       }
 
@@ -104,7 +123,7 @@ export class WaitForTextChangeTool implements McpTool {
       success: true,
       matched: false,
       elapsedMs: Date.now() - start,
-      currentText
+      currentText,
     };
   }
 }

@@ -6,12 +6,21 @@
  * cross-referenced with any currently running instances, and lets the user
  * start, stop, rename, delete, or jump to the Live Preview of a given AVD.
  */
+
+import {
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  MobileOutlined,
+  PlayCircleOutlined,
+  ReloadOutlined,
+  StopOutlined,
+} from '@ant-design/icons';
+import { Button, Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
-import { MobileOutlined, PlayCircleOutlined, StopOutlined, EditOutlined, DeleteOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
-import { CollapsibleSection } from './CollapsibleSection.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /** A single Android Virtual Device, as reported by the server's `/emulators` endpoint. */
 interface EmulatorAvd {
@@ -23,6 +32,8 @@ interface EmulatorAvd {
   running: boolean;
   serial: string | null;
 }
+
+const SDK_MISSING_RE = /SDK|avdmanager/i;
 
 /**
  * Props for the {@link EmulatorsSection} component.
@@ -39,7 +50,11 @@ export interface EmulatorsSectionProps {
   /** Displays an info toast. */
   showInfo: (title: string) => void;
   /** Displays an error toast with a Details button. */
-  showError: (title: string, details?: string | Error | unknown, options?: { t?: (key: string) => string }) => void;
+  showError: (
+    title: string,
+    details?: string | Error | unknown,
+    options?: { t?: (key: string) => string },
+  ) => void;
   /** Invoked when the user wants to preview a given emulator's running serial. */
   onPreviewDevice?: (serial: string) => void;
 }
@@ -58,7 +73,7 @@ export function EmulatorsSection({
   showSuccess,
   showInfo,
   showError,
-  onPreviewDevice
+  onPreviewDevice,
 }: EmulatorsSectionProps): React.ReactElement {
   const [avds, setAvds] = useState<EmulatorAvd[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,7 +93,7 @@ export function EmulatorsSection({
       if (!data.success) {
         // Distinguish "SDK not found" from other errors (avdmanager failure, Java version, etc.)
         const msg = data.error || '';
-        if (/SDK|avdmanager/i.test(msg)) {
+        if (SDK_MISSING_RE.test(msg)) {
           setSdkMissing(true);
         }
         setListError(msg);
@@ -93,6 +108,22 @@ export function EmulatorsSection({
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const onRefreshClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      void fetchAvds();
+    },
+    [fetchAvds],
+  );
+
+  const onRenameCancel = useCallback(() => {
+    setRenameTarget(null);
+  }, []);
+
+  const onRenameValueChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setRenameValue(e.target.value);
   }, []);
 
   useEffect(() => {
@@ -113,7 +144,9 @@ export function EmulatorsSection({
     const key = `start:${avd.name}`;
     setActionInFlight(key);
     try {
-      const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}/start`, { method: 'POST' });
+      const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}/start`, {
+        method: 'POST',
+      });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
       showInfo(t('emulatorsActionStarted'));
@@ -133,7 +166,7 @@ export function EmulatorsSection({
       const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}/stop`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serial: avd.serial })
+        body: JSON.stringify({ serial: avd.serial }),
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
@@ -157,7 +190,9 @@ export function EmulatorsSection({
         const key = `delete:${avd.name}`;
         setActionInFlight(key);
         try {
-          const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}`, { method: 'DELETE' });
+          const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}`, {
+            method: 'DELETE',
+          });
           const data = (await res.json()) as { success: boolean; error?: string };
           if (!data.success) throw new Error(data.error || 'Failed');
           showSuccess(t('emulatorsActionDeleted'));
@@ -167,7 +202,7 @@ export function EmulatorsSection({
         } finally {
           setActionInFlight(null);
         }
-      }
+      },
     });
   };
 
@@ -176,7 +211,7 @@ export function EmulatorsSection({
     setRenameValue(avd.name);
   };
 
-  const submitRename = async () => {
+  const submitRename = useCallback(async () => {
     if (!renameTarget) return;
     const newName = renameValue.trim();
     if (!newName || newName === renameTarget.name) {
@@ -189,7 +224,7 @@ export function EmulatorsSection({
       const res = await fetch(`/emulators/${encodeURIComponent(renameTarget.name)}/rename`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newName })
+        body: JSON.stringify({ newName }),
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
@@ -201,30 +236,25 @@ export function EmulatorsSection({
     } finally {
       setActionInFlight(null);
     }
-  };
+  }, [renameTarget, renameValue, showSuccess, t, fetchAvds, showError]);
 
   return (
     <CollapsibleSection
       className="stacked-section emulators-section"
-      title={(
+      title={
         <Space>
           <MobileOutlined className="section-title-icon section-title-icon-emulators" />
           {t('emulatorsTitle')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
-      extra={(
-        <Button
-          size="small"
-          icon={<ReloadOutlined />}
-          onClick={(e) => { e.stopPropagation(); void fetchAvds(); }}
-          loading={loading}
-        >
+      extra={
+        <Button size="small" icon={<ReloadOutlined />} onClick={onRefreshClick} loading={loading}>
           {t('emulatorsRefresh')}
         </Button>
-      )}
+      }
     >
       <Typography.Paragraph className="emulators-description">
         {t('emulatorsDescription')}
@@ -275,6 +305,7 @@ export function EmulatorsSection({
                       size="small"
                       danger
                       icon={<StopOutlined />}
+                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                       onClick={() => handleStop(avd)}
                       loading={actionInFlight === stopKey}
                       disabled={actionInFlight !== null}
@@ -286,6 +317,7 @@ export function EmulatorsSection({
                       size="small"
                       type="primary"
                       icon={<PlayCircleOutlined />}
+                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                       onClick={() => handleStart(avd)}
                       loading={actionInFlight === startKey}
                       disabled={actionInFlight !== null}
@@ -293,19 +325,24 @@ export function EmulatorsSection({
                       {t('emulatorsStart')}
                     </Button>
                   )}
-                  {avd.running && avd.serial && onPreviewDevice && (
+                  {avd.running && avd.serial && onPreviewDevice ? (
                     <Button
                       size="small"
                       icon={<EyeOutlined />}
-                      onClick={() => onPreviewDevice(avd.serial!)}
+                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd.serial
+                      onClick={() => {
+                        // biome-ignore lint/style/noNonNullAssertion: avd.serial is guaranteed truthy by the enclosing condition
+                        onPreviewDevice(avd.serial!);
+                      }}
                       disabled={actionInFlight !== null}
                     >
                       {t('emulatorsPreview')}
                     </Button>
-                  )}
+                  ) : null}
                   <Button
                     size="small"
                     icon={<EditOutlined />}
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                     onClick={() => openRenameModal(avd)}
                     disabled={actionInFlight !== null || avd.running}
                     title={avd.running ? t('emulatorsStop') : undefined}
@@ -316,6 +353,7 @@ export function EmulatorsSection({
                     size="small"
                     danger
                     icon={<DeleteOutlined />}
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                     onClick={() => handleDelete(avd)}
                     loading={actionInFlight === deleteKey}
                     disabled={actionInFlight !== null || avd.running}
@@ -333,7 +371,7 @@ export function EmulatorsSection({
         title={t('emulatorsRenameTitle')}
         open={renameTarget !== null}
         onOk={submitRename}
-        onCancel={() => setRenameTarget(null)}
+        onCancel={onRenameCancel}
         okText={t('emulatorsRename')}
         cancelText={t('close')}
         confirmLoading={renameTarget ? actionInFlight === `rename:${renameTarget.name}` : false}
@@ -341,7 +379,7 @@ export function EmulatorsSection({
         <Typography.Text>{t('emulatorsRenameNewNameLabel')}</Typography.Text>
         <Input
           value={renameValue}
-          onChange={(e) => setRenameValue(e.target.value)}
+          onChange={onRenameValueChange}
           onPressEnter={submitRename}
           autoFocus
           style={{ marginTop: 8 }}

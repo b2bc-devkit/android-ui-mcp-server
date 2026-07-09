@@ -12,18 +12,18 @@ import type { Locale, LocaleOption } from './types.js';
 
 // ─── UI string bundles ─────────────────────────────────────────────────────
 
-import { en as enUi } from './ui/en.js';
-import { pl as plUi } from './ui/pl.js';
+import { ar as arUi } from './ui/ar.js';
 import { de as deUi } from './ui/de.js';
-import { fr as frUi } from './ui/fr.js';
+import { en as enUi } from './ui/en.js';
 import { es as esUi } from './ui/es.js';
+import { fr as frUi } from './ui/fr.js';
+import { hi as hiUi } from './ui/hi.js';
+import { ja as jaUi } from './ui/ja.js';
+import { ko as koUi } from './ui/ko.js';
+import { pl as plUi } from './ui/pl.js';
 import { pt as ptUi } from './ui/pt.js';
 import { ru as ruUi } from './ui/ru.js';
 import { zh as zhUi } from './ui/zh.js';
-import { ja as jaUi } from './ui/ja.js';
-import { ko as koUi } from './ui/ko.js';
-import { ar as arUi } from './ui/ar.js';
-import { hi as hiUi } from './ui/hi.js';
 
 /** Canonical UI string shape (derived from the English bundle). */
 export type UiStrings = typeof enUi;
@@ -52,18 +52,18 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
 
 /** Supported locales for the language selector dropdown. */
 export const LOCALE_OPTIONS: readonly LocaleOption[] = [
-  { value: 'en', label: 'English',   flag: '🇬🇧' },
-  { value: 'pl', label: 'Polski',    flag: '🇵🇱' },
-  { value: 'de', label: 'Deutsch',   flag: '🇩🇪' },
-  { value: 'fr', label: 'Français',  flag: '🇫🇷' },
-  { value: 'es', label: 'Español',   flag: '🇪🇸' },
+  { value: 'en', label: 'English', flag: '🇬🇧' },
+  { value: 'pl', label: 'Polski', flag: '🇵🇱' },
+  { value: 'de', label: 'Deutsch', flag: '🇩🇪' },
+  { value: 'fr', label: 'Français', flag: '🇫🇷' },
+  { value: 'es', label: 'Español', flag: '🇪🇸' },
   { value: 'pt', label: 'Português', flag: '🇵🇹' },
-  { value: 'ru', label: 'Русский',   flag: '🇷🇺' },
-  { value: 'zh', label: '中文',       flag: '🇨🇳' },
-  { value: 'ja', label: '日本語',     flag: '🇯🇵' },
-  { value: 'ko', label: '한국어',     flag: '🇰🇷' },
-  { value: 'ar', label: 'العربية',   flag: '🇸🇦' },
-  { value: 'hi', label: 'हिन्दी',     flag: '🇮🇳' },
+  { value: 'ru', label: 'Русский', flag: '🇷🇺' },
+  { value: 'zh', label: '中文', flag: '🇨🇳' },
+  { value: 'ja', label: '日本語', flag: '🇯🇵' },
+  { value: 'ko', label: '한국어', flag: '🇰🇷' },
+  { value: 'ar', label: 'العربية', flag: '🇸🇦' },
+  { value: 'hi', label: 'हिन्दी', flag: '🇮🇳' },
 ] as const;
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

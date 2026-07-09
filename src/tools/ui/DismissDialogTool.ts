@@ -3,10 +3,10 @@
  * Automatically find and click a dismissal button in the current dialog/popup.
  */
 
-import type { McpTool } from '../McpTool.js';
+import { getAdbClient } from '../../adb/adbClient.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
 import { flattenUiTree } from '../../ui/xmlParser.js';
-import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 // Ordered list of button labels to try — most permissive first
 const DIALOG_ACCEPT_LABELS = [
@@ -36,7 +36,7 @@ const DIALOG_ACCEPT_LABELS = [
 
 const DIALOG_REJECT_LABELS = [
   'Deny',
-  'Don\'t allow',
+  "Don't allow",
   'Decline',
   'Reject',
   'No',
@@ -89,23 +89,26 @@ of preference and clicks the first one found.`;
       action: {
         type: 'string',
         enum: ['accept', 'reject'],
-        description: '"accept" clicks Allow/OK/Grant/etc. (default). "reject" clicks Deny/Cancel/etc.'
+        description:
+          '"accept" clicks Allow/OK/Grant/etc. (default). "reject" clicks Deny/Cancel/etc.',
       },
       customLabels: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Optional list of custom button labels to search for (checked before built-in labels)'
+        description:
+          'Optional list of custom button labels to search for (checked before built-in labels)',
       },
       buttonLabel: {
         type: 'string',
-        description: 'Exact button label to match (case-insensitive). When provided, only this label is searched — built-in label lists and customLabels are skipped. Use for non-English UIs or dialog buttons with unusual labels.'
+        description:
+          'Exact button label to match (case-insensitive). When provided, only this label is searched — built-in label lists and customLabels are skipped. Use for non-English UIs or dialog buttons with unusual labels.',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -141,11 +144,11 @@ of preference and clicks the first one found.`;
       const tree = await bridge.getUiTree();
       const flat = flattenUiTree(tree.nodes);
 
-      const clickableNodes = flat.filter(n => n.clickable);
+      const clickableNodes = flat.filter((n) => n.clickable);
       // Fallback pool: enabled nodes that aren't explicitly clickable (some custom views)
-      const enabledNonClickable = flat.filter(n => n.enabled && !n.clickable);
+      const enabledNonClickable = flat.filter((n) => n.enabled && !n.clickable);
 
-      function labelMatches(n: typeof flat[number], lower: string): boolean {
+      function labelMatches(n: (typeof flat)[number], lower: string): boolean {
         const textLower = (n.text || '').toLowerCase().trim();
         const descLower = (n.contentDesc || '').toLowerCase().trim();
         return textLower === lower || descLower === lower;
@@ -155,15 +158,16 @@ of preference and clicks the first one found.`;
         const lower = label.toLowerCase();
 
         // First pass: clickable nodes (preferred)
-        let match = clickableNodes.find(n => labelMatches(n, lower));
+        let match = clickableNodes.find((n) => labelMatches(n, lower));
 
         // Second pass: enabled non-clickable nodes (some custom dialog views)
         if (!match) {
-          match = enabledNonClickable.find(n => labelMatches(n, lower));
+          match = enabledNonClickable.find((n) => labelMatches(n, lower));
         }
 
         if (match) {
           const { x, y } = match.center;
+          // biome-ignore lint/performance/noAwaitInLoops: sequential label matching returns first hit
           const result = await adb.tap(x, y);
 
           return {
@@ -178,29 +182,30 @@ of preference and clicks the first one found.`;
               className: match.className,
               resourceId: match.resourceId,
               bounds: match.bounds,
-              center: match.center
+              center: match.center,
             },
-            action
+            action,
           };
         }
       }
 
       // Nothing found — report available clickable texts
       const availableTexts = [...clickableNodes, ...enabledNonClickable]
-        .map(n => n.text || n.contentDesc)
+        .map((n) => n.text || n.contentDesc)
         .filter(Boolean);
       return {
         success: false,
         error: `No ${action} dialog button found. Searched for: ${candidates.slice(0, 8).join(', ')}${candidates.length > 8 ? '...' : ''}.`,
         errorCode: 'NO_DIALOG_BUTTON',
         availableClickableTexts: availableTexts.slice(0, 20),
-        hint: `Use customLabels:["Cancel","OK"] (or whatever labels the dialog shows) to override the search. Alternatively use ui_clickByText with the exact label visible on screen. Available texts on screen: ${availableTexts.slice(0, 10).join(', ') || '(none found)'}.`
+        hint: `Use customLabels:["Cancel","OK"] (or whatever labels the dialog shows) to override the search. Alternatively use ui_clickByText with the exact label visible on screen. Available texts on screen: ${availableTexts.slice(0, 10).join(', ') || '(none found)'}.`,
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'DISMISS_ERROR'
+        errorCode: 'DISMISS_ERROR',
       };
     }
   }

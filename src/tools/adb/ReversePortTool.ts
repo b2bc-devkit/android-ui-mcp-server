@@ -7,6 +7,8 @@ import { execa } from 'execa';
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const WHITESPACE_SPLIT_RE = /\s+/;
+
 /**
  * Resolves the ADB executable path from the environment or falls back to the OS default.
  * @returns The ADB executable path string.
@@ -32,7 +34,8 @@ export interface ReversePortArgs {
  */
 export class ReversePortTool implements McpTool {
   readonly name = 'adb_reversePort';
-  readonly description = `Manage ADB reverse port forwarding: forward a port on the device to a port on the host machine.
+  readonly description =
+    `Manage ADB reverse port forwarding: forward a port on the device to a port on the host machine.
 
 Actions:
 - add: Reverse-forward device tcp:<remotePort> to host tcp:<localPort>
@@ -52,22 +55,22 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
       action: {
         type: 'string',
         enum: ['add', 'remove', 'remove-all', 'list'],
-        description: 'Reverse forwarding action to perform'
+        description: 'Reverse forwarding action to perform',
       },
       remotePort: {
         type: 'number',
-        description: 'Device-side TCP port (required for add/remove actions)'
+        description: 'Device-side TCP port (required for add/remove actions)',
       },
       localPort: {
         type: 'number',
-        description: 'Host-side TCP port to forward to (required for add)'
+        description: 'Host-side TCP port to forward to (required for add)',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['action']
+    required: ['action'],
   };
 
   /**
@@ -93,13 +96,16 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
     try {
       switch (args.action) {
         case 'list': {
-          const { stdout } = await execa(adb, [...serialArgs, 'reverse', '--list'], { reject: false });
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
+          const { stdout } = await execa(adb, [...serialArgs, 'reverse', '--list'], {
+            reject: false,
+          });
           const reverses = (stdout || '')
             .split('\n')
-            .map(l => l.trim())
+            .map((l) => l.trim())
             .filter(Boolean)
-            .map(line => {
-              const parts = line.split(/\s+/);
+            .map((line) => {
+              const parts = line.split(WHITESPACE_SPLIT_RE);
               return { serial: parts[0], remote: parts[1], local: parts[2] };
             });
           return { success: true, reverses };
@@ -114,8 +120,11 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
           }
           const remoteSpec = `tcp:${args.remotePort}`;
           const localSpec = `tcp:${args.localPort}`;
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'reverse', remoteSpec, localSpec], { reject: false }
+            adb,
+            [...serialArgs, 'reverse', remoteSpec, localSpec],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb reverse failed' };
@@ -124,7 +133,7 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
             success: true,
             message: `Reverse forwarding device:${remoteSpec} → host:${localSpec}`,
             remote: remoteSpec,
-            local: localSpec
+            local: localSpec,
           };
         }
 
@@ -132,8 +141,11 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
           if (!args.remotePort) {
             return { success: false, error: 'remotePort is required for remove action' };
           }
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'reverse', '--remove', `tcp:${args.remotePort}`], { reject: false }
+            adb,
+            [...serialArgs, 'reverse', '--remove', `tcp:${args.remotePort}`],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb reverse --remove failed' };
@@ -142,8 +154,11 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
         }
 
         case 'remove-all': {
+          // biome-ignore lint/nursery/useAwaitThenable: execa returns a Promise
           const { exitCode, stderr } = await execa(
-            adb, [...serialArgs, 'reverse', '--remove-all'], { reject: false }
+            adb,
+            [...serialArgs, 'reverse', '--remove-all'],
+            { reject: false },
           );
           if (exitCode !== 0) {
             return { success: false, error: stderr || 'adb reverse --remove-all failed' };
@@ -157,7 +172,8 @@ Example: action=add remotePort=3000 localPort=3000  → device:tcp:3000 → host
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }

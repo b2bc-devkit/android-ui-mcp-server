@@ -125,7 +125,8 @@ export const zh = {
   logWizardCompleted: '设置向导已完成。',
   logManualPairingTimeout: '超时前未提供手动配对数据。',
   logConnectTimeout: '设置超时期间未提供最终连接 IP/PORT。',
-  logUsbConnectPrompt: '\u6b65\u9aa4 2 (USB)\uff1a\u901a\u8fc7\u6570\u636e\u7ebf\u8fde\u63a5\u624b\u673a\u5e76\u5355\u51fb\u8fde\u63a5\u3002',
+  logUsbConnectPrompt:
+    '\u6b65\u9aa4 2 (USB)\uff1a\u901a\u8fc7\u6570\u636e\u7ebf\u8fde\u63a5\u624b\u673a\u5e76\u5355\u51fb\u8fde\u63a5\u3002',
   logUsbConnectTimeout: 'USB 连接步骤在超时之前未确认。',
   logUsbRunningCommands: '为 USB 连接运行 ADB 命令...',
   logUsbConnectRequested: '向导请求 USB 连接。',
@@ -136,17 +137,22 @@ export const zh = {
   logUsbRetrySwitchTransport: 'USB 重试 #{attempt}：将 adb 传输切换到 USB。',
   logUsbRetryWaitingDevice: 'USB 重试 #{attempt}: 等待设备 (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB 尝试 #{attempt}：为 USB 连接运行 ADB 命令...',
-  logUsbAttemptStartServerFailed: 'USB 尝试 #{attempt}：ADB 启动服务器失败：{error}。解决问题并再次单击“连接”。',
+  logUsbAttemptStartServerFailed:
+    'USB 尝试 #{attempt}：ADB 启动服务器失败：{error}。解决问题并再次单击“连接”。',
   logUsbAttemptUsbFailed: 'USB 尝试#{attempt}：ADB USB 失败：{error}。再次单击“连接”。',
-  logUsbAttemptWaitForDeviceFailed: 'USB 尝试#{attempt}：USB 等待设备失败：{error}。再次单击“连接”。',
-  logUsbAttemptNoDevice: 'USB 尝试 #{attempt}：ADB 在等待设备后未检测到活动的 USB 设备。再次单击“连接”。',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB 尝试#{attempt}：USB 等待设备失败：{error}。再次单击“连接”。',
+  logUsbAttemptNoDevice:
+    'USB 尝试 #{attempt}：ADB 在等待设备后未检测到活动的 USB 设备。再次单击“连接”。',
   logUsbReady: 'USB 连接就绪：{device}。',
-  logMdnsSubnetHint: '最可能的原因是：电话和计算机位于不同的 WiFi 子网中（或启用了客户端/AP 隔离）。本地主机范围：{ranges}。确保手机处于同一 LAN 网段。',
+  logMdnsSubnetHint:
+    '最可能的原因是：电话和计算机位于不同的 WiFi 子网中（或启用了客户端/AP 隔离）。本地主机范围：{ranges}。确保手机处于同一 LAN 网段。',
   logWifiChosen: '已选择 WiFi。等待配对方式（QR / 手动）。',
   logScanningMdnsQr: '正在扫描 mDNS 查找 QR 服务：{serviceName}。',
   logSwitchedToManual: '已从 QR 切换到手动配对。等待 IP/PORT/CODE。',
   logSwitchedToManualDuringMdns: '在 mDNS 扫描期间从 QR 切换到手动配对。等待 IP/PORT/CODE。',
-  logQrNotDetectedAlreadyConnected: '未检测到 QR 端点，但设备已通过 WiFi 连接（{serial}）。跳过 adb pair。',
+  logQrNotDetectedAlreadyConnected:
+    '未检测到 QR 端点，但设备已通过 WiFi 连接（{serial}）。跳过 adb pair。',
   logQrNotDetectedReset: '未检测到 QR 端点。重置向导并重试。',
   logQrEndpointDetected: '检测到端点：{address}。QR 配对中...',
   logQrPairingFailed: 'QR 配对失败：{error}。',
@@ -232,7 +238,8 @@ export const zh = {
   expand: '展开',
   collapse: '收起',
   livePreviewTitle: '实时预览',
-  livePreviewDescription: '通过 ADB（scrcpy 协议）实时镜像屏幕。选择已连接的设备开始传输；在预览上点击/拖动以控制它。',
+  livePreviewDescription:
+    '通过 ADB（scrcpy 协议）实时镜像屏幕。选择已连接的设备开始传输；在预览上点击/拖动以控制它。',
   livePreviewSelectDevice: '设备',
   livePreviewNoDevices: '没有已连接的设备。连接设备或启动模拟器以在此预览。',
   livePreviewStart: '开始预览',
@@ -264,5 +271,5 @@ export const zh = {
   emulatorsActionStopped: '模拟器已停止。',
   emulatorsActionRenamed: '模拟器已重命名。',
   emulatorsActionDeleted: '模拟器已删除。',
-  emulatorsActionError: '模拟器操作失败'
+  emulatorsActionError: '模拟器操作失败',
 };

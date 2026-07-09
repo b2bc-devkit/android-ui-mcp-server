@@ -2,9 +2,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applySetupClients, buildInstalledAppServerSpec, detectSetupClients } from '../../src/setup/index.js';
+import {
+  applySetupClients,
+  buildInstalledAppServerSpec,
+  detectSetupClients,
+} from '../../src/setup/index.js';
 import { getClientDefinitions } from '../../src/setup/mcpClients.js';
-import { getSetupDetectionState, upsertMcpConfigText, type SetupServerSpec } from '../../src/setup/mcpConfig.js';
+import {
+  getSetupDetectionState,
+  type SetupServerSpec,
+  upsertMcpConfigText,
+} from '../../src/setup/mcpConfig.js';
 
 function parseJson(text: string): Record<string, unknown> {
   return JSON.parse(text) as Record<string, unknown>;
@@ -46,7 +54,8 @@ describe('setup config transform', () => {
   });
 
   it('preserves unrelated servers and is idempotent', () => {
-    const original = '{\n  "mcpServers": {\n    "other": {\n      "command": "npx"\n    }\n  }\n}\n';
+    const original =
+      '{\n  "mcpServers": {\n    "other": {\n      "command": "npx"\n    }\n  }\n}\n';
     const first = upsertMcpConfigText(original, 'mcpServers', 'android-ui-mcp-server', serverSpec);
     const second = upsertMcpConfigText(first, 'mcpServers', 'android-ui-mcp-server', serverSpec);
     expect(second).toBe(first);
@@ -88,7 +97,12 @@ describe('setup config transform', () => {
 
   it('adds type stdio only for servers format', () => {
     const serversText = upsertMcpConfigText(null, 'servers', 'android-ui-mcp-server', serverSpec);
-    const mcpServersText = upsertMcpConfigText(null, 'mcpServers', 'android-ui-mcp-server', serverSpec);
+    const mcpServersText = upsertMcpConfigText(
+      null,
+      'mcpServers',
+      'android-ui-mcp-server',
+      serverSpec,
+    );
     const serversEntry = parseJson(serversText).servers as Record<string, unknown>;
     const mcpServersEntry = parseJson(mcpServersText).mcpServers as Record<string, unknown>;
     expect(serversEntry['android-ui-mcp-server']).toMatchObject({
@@ -131,7 +145,9 @@ describe('setup runtime helpers', () => {
   it('detects and applies a client config in a real temp dir', async () => {
     await withTempDir(async (root) => {
       const homeDir = path.join(root, 'home');
-      const claudeCodeDef = getClientDefinitions('linux', { homeDir, env: {} }).find((def) => def.id === 'claude-code');
+      const claudeCodeDef = getClientDefinitions('linux', { homeDir, env: {} }).find(
+        (def) => def.id === 'claude-code',
+      );
       expect(claudeCodeDef?.configPath).toBeTruthy();
       const configPath = claudeCodeDef?.configPath ?? '';
       const backupPath = `${configPath}.bak`;
@@ -163,7 +179,10 @@ describe('setup runtime helpers', () => {
 
       const results = await applySetupClients(
         ['claude-code'],
-        buildInstalledAppServerSpec({ execPath: '/custom/electron', serverEntry: '/app.asar.unpacked/dist/index.js' }),
+        buildInstalledAppServerSpec({
+          execPath: '/custom/electron',
+          serverEntry: '/app.asar.unpacked/dist/index.js',
+        }),
         { platform: 'linux', homeDir, env: {} },
       );
 

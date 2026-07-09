@@ -5,8 +5,8 @@
 
 import { getAdbClient } from '../../adb/adbClient.js';
 import { getToolInvocationContext } from '../invocationContext.js';
-import { reportToolProgress } from '../toolProgress.js';
 import type { McpTool } from '../McpTool.js';
+import { reportToolProgress } from '../toolProgress.js';
 
 // Module-level APK path cache — remembers the last used APK path so it can be omitted on repeat calls
 let cachedApkPath: string | null = null;
@@ -28,7 +28,8 @@ export interface HotReloadArgs {
  */
 export class HotReloadTool implements McpTool {
   readonly name = 'adb_hot_reload';
-  readonly description = `Hot reload a rebuilt APK on the device, preserving app data and permissions, then close and relaunch the app.
+  readonly description =
+    `Hot reload a rebuilt APK on the device, preserving app data and permissions, then close and relaunch the app.
 
 The tool caches the last used apkPath and packageName in-memory for the lifetime of the MCP server session. On repeated calls within the same session you can omit both and the cached values will be reused — just call adb_hot_reload with no args after the first call.
 
@@ -38,19 +39,21 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
     properties: {
       apkPath: {
         type: 'string',
-        description: 'Path to the rebuilt APK file to deploy. Optional if previously provided — the last used path is cached automatically.'
+        description:
+          'Path to the rebuilt APK file to deploy. Optional if previously provided — the last used path is cached automatically.',
       },
       packageName: {
         type: 'string',
-        description: 'Package name of the app (required on first call; cached for subsequent calls)',
-        default: ''
+        description:
+          'Package name of the app (required on first call; cached for subsequent calls)',
+        default: '',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial to target when multiple Android devices are connected'
-      }
+        description: 'Optional device serial to target when multiple Android devices are connected',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -80,14 +83,16 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
       if (!apkPath) {
         return {
           success: false,
-          error: 'APK path is required. Provide apkPath on the first call of this session — it is cached in-memory and resets when the MCP server restarts.'
+          error:
+            'APK path is required. Provide apkPath on the first call of this session — it is cached in-memory and resets when the MCP server restarts.',
         };
       }
 
       if (!packageName) {
         return {
           success: false,
-          error: 'Package name is required. Provide packageName on the first call of this session — it is cached in-memory and resets when the MCP server restarts.'
+          error:
+            'Package name is required. Provide packageName on the first call of this session — it is cached in-memory and resets when the MCP server restarts.',
         };
       }
 
@@ -99,7 +104,7 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
           stage: 'stopping',
           transferredBytes: 0,
           totalBytes: 0,
-          startedAt: ctx.startedAt
+          startedAt: ctx.startedAt,
         });
       }
       const stopResult = await adb.shell(`am force-stop ${packageName}`);
@@ -107,7 +112,7 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
         return {
           success: false,
           error: `Failed to stop app: ${stopResult.error}`,
-          stage: 'stop'
+          stage: 'stop',
         };
       }
 
@@ -120,14 +125,14 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
               stage: 'transferring',
               transferredBytes: transferred,
               totalBytes: total,
-              startedAt: ctx.startedAt
+              startedAt: ctx.startedAt,
             });
           }
         : undefined;
       const installResult = await adb.install(apkPath, {
         reinstall: true,
         grantPermissions: false,
-        onProgress
+        onProgress,
       });
 
       if (!installResult.success) {
@@ -137,7 +142,7 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
           error: installResult.error || 'Installation failed',
           stage: 'install',
           apkPath,
-          packageName
+          packageName,
         };
       }
 
@@ -153,7 +158,7 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
           stage: 'launching',
           transferredBytes: 0,
           totalBytes: 0,
-          startedAt: ctx.startedAt
+          startedAt: ctx.startedAt,
         });
       }
       const launchResult = await adb.launchApp(packageName);
@@ -162,7 +167,7 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
           success: false,
           error: `Failed to launch app: ${launchResult.error}`,
           stage: 'launch',
-          note: 'App was updated but failed to launch. You can manually launch it.'
+          note: 'App was updated but failed to launch. You can manually launch it.',
         };
       }
 
@@ -172,20 +177,20 @@ IMPORTANT: The cache is reset when the MCP server restarts. Always provide apkPa
         stages: {
           stopped: true,
           installed: true,
-          launched: true
+          launched: true,
         },
         installLog: installResult.output,
         apkPath,
         packageName,
         serial: args.serial,
         note: 'App data and permissions preserved. App stopped, reinstalled, and relaunched.',
-        cachedForNextCall: true
+        cachedForNextCall: true,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Hot reload failed'
+        error: err.message || 'Hot reload failed',
       };
     }
   }

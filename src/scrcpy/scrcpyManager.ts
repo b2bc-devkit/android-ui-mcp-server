@@ -16,8 +16,12 @@
 import { EventEmitter } from 'node:events';
 import type { Adb } from '@yume-chan/adb';
 import { AdbScrcpyClient, AdbScrcpyOptions3_1 } from '@yume-chan/adb-scrcpy';
-import { DefaultServerPath, AndroidMotionEventAction, AndroidMotionEventButton } from '@yume-chan/scrcpy';
 import type { ScrcpyMediaStreamPacket } from '@yume-chan/scrcpy';
+import {
+  AndroidMotionEventAction,
+  AndroidMotionEventButton,
+  DefaultServerPath,
+} from '@yume-chan/scrcpy';
 import { ReadableStream, WritableStream } from '@yume-chan/stream-extra';
 import { readScrcpyServerBinary, SCRCPY_SERVER_VERSION } from './scrcpyServerBinary.js';
 
@@ -34,7 +38,7 @@ const TOUCH_ACTION_MAP: Record<LivePreviewTouchInput['action'], AndroidMotionEve
   down: AndroidMotionEventAction.Down,
   move: AndroidMotionEventAction.Move,
   up: AndroidMotionEventAction.Up,
-  cancel: AndroidMotionEventAction.Cancel
+  cancel: AndroidMotionEventAction.Cancel,
 };
 
 /** Single active scrcpy session for one device serial. */
@@ -60,8 +64,8 @@ class ScrcpySession extends EventEmitter {
         start(controller) {
           controller.enqueue(new Uint8Array(serverBuffer));
           controller.close();
-        }
-      })
+        },
+      }),
     );
 
     const options = new AdbScrcpyOptions3_1<true>(
@@ -72,17 +76,25 @@ class ScrcpySession extends EventEmitter {
         videoCodec: 'h264',
         maxSize: 1024,
         sendDummyByte: false,
-        clipboardAutosync: false
+        clipboardAutosync: false,
       },
-      { version: SCRCPY_SERVER_VERSION }
+      { version: SCRCPY_SERVER_VERSION },
     );
 
     const client = await AdbScrcpyClient.start(adb, DefaultServerPath, options);
     this.client = client;
 
     void client.output
-      .pipeTo(new WritableStream({ write: (line) => { this.emit('log', line); } }))
-      .catch(() => { /* best-effort: server exited, close() will surface it */ });
+      .pipeTo(
+        new WritableStream({
+          write: (line) => {
+            this.emit('log', line);
+          },
+        }),
+      )
+      .catch(() => {
+        /* best-effort: server exited, close() will surface it */
+      });
 
     void client.exited.then(() => {
       if (!this.closed) this.emit('closed');
@@ -105,14 +117,16 @@ class ScrcpySession extends EventEmitter {
     this.emit('metadata', {
       codec: videoStream.metadata.codec,
       width: this.videoWidth,
-      height: this.videoHeight
+      height: this.videoHeight,
     });
 
     void videoStream.stream
       .pipeTo(
         new WritableStream<ScrcpyMediaStreamPacket>({
-          write: (packet) => { this.emit('video', packet); }
-        })
+          write: (packet) => {
+            this.emit('video', packet);
+          },
+        }),
       )
       .catch((error: unknown) => {
         if (!this.closed) this.emit('error', error);
@@ -141,7 +155,7 @@ class ScrcpySession extends EventEmitter {
       videoHeight: this.videoHeight,
       pressure: isDown ? 1 : 0,
       actionButton: AndroidMotionEventButton.Primary,
-      buttons: isDown ? AndroidMotionEventButton.Primary : AndroidMotionEventButton.None
+      buttons: isDown ? AndroidMotionEventButton.Primary : AndroidMotionEventButton.None,
     });
   }
 

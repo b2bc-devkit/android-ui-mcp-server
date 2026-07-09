@@ -1,31 +1,36 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
-  ListToolsRequestSchema,
   CallToolRequestSchema,
   ErrorCode,
-  McpError
+  ListToolsRequestSchema,
+  McpError,
 } from '@modelcontextprotocol/sdk/types.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
  * Mirrors `createToolResultContent()` in src/index.ts, which turns a tool's
  * plain-object result into MCP content blocks (with special handling for
  * image payloads).
  */
-function createToolResultContent(result: object): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
+function createToolResultContent(
+  result: object,
+): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
   const resultObj = result as Record<string, unknown>;
-  const hasImage = resultObj.success === true
-    && typeof resultObj.base64 === 'string'
-    && typeof resultObj.mimeType === 'string'
-    && (resultObj.mimeType as string).startsWith('image/');
+  const hasImage =
+    resultObj.success === true &&
+    typeof resultObj.base64 === 'string' &&
+    typeof resultObj.mimeType === 'string' &&
+    (resultObj.mimeType as string).startsWith('image/');
 
   if (hasImage) {
-    const textSummary = Object.fromEntries(Object.entries(resultObj).filter(([k]) => k !== 'base64'));
+    const textSummary = Object.fromEntries(
+      Object.entries(resultObj).filter(([k]) => k !== 'base64'),
+    );
     return [
       { type: 'text', text: JSON.stringify(textSummary, null, 2) },
-      { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string }
+      { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string },
     ];
   }
 
@@ -35,13 +40,19 @@ function createToolResultContent(result: object): Array<{ type: string; text?: s
 // Mock the ADB client so tool execution never touches a real device.
 vi.mock('../../src/adb/adbClient.js', () => {
   const listDevices = vi.fn().mockResolvedValue([
-    { serial: 'emulator-5554', state: 'device', product: 'sdk_gphone', model: 'Pixel', device: 'generic' }
+    {
+      serial: 'emulator-5554',
+      state: 'device',
+      product: 'sdk_gphone',
+      model: 'Pixel',
+      device: 'generic',
+    },
   ]);
   const shell = vi.fn().mockResolvedValue({ success: true, output: '14' });
   const client = { listDevices, shell };
   return {
     getAdbClient: vi.fn(() => client),
-    createAdbClient: vi.fn(() => client)
+    createAdbClient: vi.fn(() => client),
   };
 });
 
@@ -55,7 +66,7 @@ async function buildTestServer() {
 
   const server = new Server(
     { name: 'Android UI MCP Server (test)', version: '0.0.0-test' },
-    { capabilities: { tools: {} } }
+    { capabilities: { tools: {} } },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -64,8 +75,8 @@ async function buildTestServer() {
       tools: toolDefs.map((tool) => ({
         name: tool.name,
         description: tool.description,
-        inputSchema: tool.inputSchema
-      }))
+        inputSchema: tool.inputSchema,
+      })),
     };
   });
 
@@ -75,7 +86,7 @@ async function buildTestServer() {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     try {
-      const result = await executeTool(name, (args && typeof args === 'object') ? args : {});
+      const result = await executeTool(name, args && typeof args === 'object' ? args : {});
       return { content: createToolResultContent(result) };
     } catch (error: unknown) {
       const err = error as { message?: string };

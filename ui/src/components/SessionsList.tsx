@@ -4,12 +4,25 @@
  * Renders the "active sessions" card containing per-session alerts with
  * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
  */
-import type React from 'react';
-import { Alert, Button, Col, Collapse, Descriptions, Divider, Input, Row, Space, Tag, Typography } from 'antd';
-import { ApiOutlined, InfoCircleOutlined } from '@ant-design/icons';
 
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { ApiOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Col,
+  Collapse,
+  Descriptions,
+  Divider,
+  Input,
+  Row,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
+import type React from 'react';
+import { useCallback } from 'react';
 import type { ActiveSession } from '../types.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
  * Props for the {@link SessionsList} component.
@@ -65,7 +78,7 @@ export function SessionsList({
   setQuickConnectPort,
   onQuickReconnectEndpoint,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
 }: SessionsListProps): React.ReactElement {
   /**
    * Builds a human-readable description for a single session, combining the
@@ -77,25 +90,35 @@ export function SessionsList({
   const formatSessionDescription = (session: ActiveSession): string => {
     const parts = [
       session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending'),
-      session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes')
+      session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes'),
     ];
 
     const details = [session.serial?.trim(), session.endpoint?.trim()]
       .filter((value): value is string => Boolean(value))
-      .filter((value, index, values) => values.findIndex((candidate) => candidate === value) === index);
+      .filter((value, index, values) => values.indexOf(value) === index);
 
     return [...parts, ...details].join(' • ');
   };
 
+  const onQuickConnectIpChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => setQuickConnectIp(event.target.value),
+    [setQuickConnectIp],
+  );
+
+  const onQuickConnectPortChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => setQuickConnectPort(event.target.value),
+    [setQuickConnectPort],
+  );
+
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={(
+      title={
         <Space>
           <ApiOutlined className="section-title-icon section-title-icon-sessions" />
           {t('activeSessions')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -104,6 +127,7 @@ export function SessionsList({
         {activeSessions.length === 0 && (
           <Typography.Text type="secondary">{t('noActiveSessions')}</Typography.Text>
         )}
+        {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: session card renderer with per-session action buttons and status badges */}
         {activeSessions.map((session) => {
           const disconnectKey = `disconnect:${session.id}`;
           const reconnectKey = `reconnect:${session.id}`;
@@ -111,13 +135,14 @@ export function SessionsList({
           const killNrKey = `kill-nr:${session.id}`;
           const isWifi = session.transport === 'wifi';
           const isEmu = session.isEmulator === true;
-          const transportLabel = isEmu ? t('emulator') : (isWifi ? t('wifi') : t('usb'));
-          const transportColor = isEmu ? 'magenta' : (isWifi ? 'geekblue' : 'purple');
-          const sourceLabel = session.source === 'detected'
-            ? t('sessionSourceDetected')
-            : session.source === 'wizard'
-              ? t('sessionSourceWizard')
-              : null;
+          const transportLabel = isEmu ? t('emulator') : isWifi ? t('wifi') : t('usb');
+          const transportColor = isEmu ? 'magenta' : isWifi ? 'geekblue' : 'purple';
+          const sourceLabel =
+            session.source === 'detected'
+              ? t('sessionSourceDetected')
+              : session.source === 'wizard'
+                ? t('sessionSourceWizard')
+                : null;
 
           const sessionDetails = (
             <Descriptions
@@ -128,15 +153,38 @@ export function SessionsList({
               items={[
                 { key: 'id', label: t('sessionDetailId'), children: session.id },
                 { key: 'transport', label: t('sessionDetailTransport'), children: transportLabel },
-                { key: 'state', label: t('sessionDetailState'), children: session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending') },
+                {
+                  key: 'state',
+                  label: t('sessionDetailState'),
+                  children:
+                    session.state === 'connected'
+                      ? t('sessionStateConnected')
+                      : t('sessionStatePending'),
+                },
                 { key: 'source', label: t('sessionDetailSource'), children: sourceLabel || '—' },
                 { key: 'serial', label: t('sessionDetailSerial'), children: session.serial || '—' },
-                { key: 'endpoint', label: t('sessionDetailEndpoint'), children: session.endpoint || '—' },
+                {
+                  key: 'endpoint',
+                  label: t('sessionDetailEndpoint'),
+                  children: session.endpoint || '—',
+                },
                 { key: 'model', label: t('sessionDetailModel'), children: session.model || '—' },
-                { key: 'product', label: t('sessionDetailProduct'), children: session.product || '—' },
+                {
+                  key: 'product',
+                  label: t('sessionDetailProduct'),
+                  children: session.product || '—',
+                },
                 { key: 'device', label: t('sessionDetailDevice'), children: session.device || '—' },
-                { key: 'online', label: t('sessionDetailOnline'), children: session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes') },
-                { key: 'adbPath', label: t('sessionDetailAdbPath'), children: session.adbPath || '—' }
+                {
+                  key: 'online',
+                  label: t('sessionDetailOnline'),
+                  children: session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes'),
+                },
+                {
+                  key: 'adbPath',
+                  label: t('sessionDetailAdbPath'),
+                  children: session.adbPath || '—',
+                },
               ]}
             />
           );
@@ -145,35 +193,49 @@ export function SessionsList({
             <Alert
               key={session.id}
               showIcon
-              type={session.online === false ? 'error' : (session.state === 'connected' ? 'success' : 'info')}
-              message={(
+              type={
+                session.online === false
+                  ? 'error'
+                  : session.state === 'connected'
+                    ? 'success'
+                    : 'info'
+              }
+              message={
                 <Space size={8} wrap>
                   <Typography.Text strong>{session.label}</Typography.Text>
                   <Tag color={transportColor}>{transportLabel}</Tag>
-                  {sourceLabel && (
+                  {sourceLabel ? (
                     <Tag color={session.source === 'detected' ? 'cyan' : 'gold'}>{sourceLabel}</Tag>
-                  )}
+                  ) : null}
                 </Space>
-              )}
-              description={(
+              }
+              description={
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
                   <Typography.Text>{formatSessionDescription(session)}</Typography.Text>
                   <Collapse
                     size="small"
                     className="session-details-collapse"
-                    items={[{
-                      key: 'details',
-                      label: (<Space size={4}><InfoCircleOutlined />{t('sessionDetails')}</Space>),
-                      children: sessionDetails
-                    }]}
+                    items={[
+                      {
+                        key: 'details',
+                        label: (
+                          <Space size={4}>
+                            <InfoCircleOutlined />
+                            {t('sessionDetails')}
+                          </Space>
+                        ),
+                        children: sessionDetails,
+                      },
+                    ]}
                   />
                 </Space>
-              )}
-              action={(
+              }
+              action={
                 <Space wrap className="session-action-buttons">
                   <Button
                     size="small"
                     danger
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onDisconnectSession(session.id)}
                     loading={sessionActionInFlight === disconnectKey}
                     disabled={sessionActionInFlight !== null}
@@ -183,6 +245,7 @@ export function SessionsList({
                   <Button
                     size="small"
                     type="primary"
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onReconnectSession(session.id)}
                     loading={sessionActionInFlight === reconnectKey}
                     disabled={sessionActionInFlight !== null}
@@ -193,6 +256,7 @@ export function SessionsList({
                     size="small"
                     danger
                     type="primary"
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillSession(session.id)}
                     loading={sessionActionInFlight === killKey}
                     disabled={sessionActionInFlight !== null}
@@ -204,6 +268,7 @@ export function SessionsList({
                     danger
                     type="primary"
                     ghost
+                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillAndNoReconnectSession(session.id)}
                     loading={sessionActionInFlight === killNrKey}
                     disabled={sessionActionInFlight !== null}
@@ -211,7 +276,7 @@ export function SessionsList({
                     {t('killAndNoReconnect')}
                   </Button>
                 </Space>
-              )}
+              }
             />
           );
         })}
@@ -225,14 +290,14 @@ export function SessionsList({
               <Col xs={24} md={12}>
                 <Input
                   value={quickConnectIp}
-                  onChange={(event) => setQuickConnectIp(event.target.value)}
+                  onChange={onQuickConnectIpChange}
                   placeholder={t('connectIpPlaceholder')}
                 />
               </Col>
               <Col xs={24} md={12}>
                 <Input
                   value={quickConnectPort}
-                  onChange={(event) => setQuickConnectPort(event.target.value)}
+                  onChange={onQuickConnectPortChange}
                   placeholder={t('connectPortPlaceholder')}
                 />
               </Col>

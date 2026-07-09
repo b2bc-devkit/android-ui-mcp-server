@@ -3,8 +3,8 @@
  * Set the Android clipboard content to a given text value.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface SetClipboardArgs {
   /** Text to write to the clipboard. */
@@ -28,14 +28,14 @@ Requires Android 7.0 (API 24) or later.`;
     properties: {
       text: {
         type: 'string',
-        description: 'Text to write to the clipboard'
+        description: 'Text to write to the clipboard',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['text']
+    required: ['text'],
   };
 
   /**
@@ -56,14 +56,13 @@ Requires Android 7.0 (API 24) or later.`;
     const adb = getAdbClient(args.serial);
 
     // Escape the text for shell safety — replace single quotes
-    const escaped = args.text
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "'\\''");
+    const escaped = args.text.replace(/\\/g, '\\\\').replace(/'/g, "'\\''");
 
     try {
       // Use am broadcast with INTENT_EXTRA_TEXT to set clipboard on API 29+
       // Fall back to content insert on older devices
-      const cmd = `am broadcast -a clipper.set -e text '${escaped}' 2>/dev/null; ` +
+      const cmd =
+        `am broadcast -a clipper.set -e text '${escaped}' 2>/dev/null; ` +
         `content insert --uri content://com.android.clipboard/primary ` +
         `--bind label:s:MCP --bind text:s:'${escaped}' 2>/dev/null; ` +
         `echo done`;
@@ -74,20 +73,21 @@ Requires Android 7.0 (API 24) or later.`;
         return {
           success: false,
           error: result.error || 'Failed to set clipboard',
-          errorCode: 'SHELL_ERROR'
+          errorCode: 'SHELL_ERROR',
         };
       }
 
       return {
         success: true,
         message: 'Clipboard set',
-        text: args.text
+        text: args.text,
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
-        errorCode: 'UNEXPECTED_ERROR'
+        errorCode: 'UNEXPECTED_ERROR',
       };
     }
   }

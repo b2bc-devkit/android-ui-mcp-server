@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { tools, getToolDefinitions, findTool, listTools } from '../../src/tools/registry.js';
+import { describe, expect, it } from 'vitest';
+import { findTool, getToolDefinitions, listTools, tools } from '../../src/tools/registry.js';
 
 const KNOWN_PREFIXES = ['adb_', 'ui_', 'pw_'];
 
@@ -18,13 +18,19 @@ describe('tool registry contract', () => {
     for (const tool of tools) {
       const name = tool.definition.name;
       const hasKnownPrefix = KNOWN_PREFIXES.some((prefix) => name.startsWith(prefix));
-      expect(hasKnownPrefix, `tool "${name}" does not use a known prefix (${KNOWN_PREFIXES.join(', ')})`).toBe(true);
+      expect(
+        hasKnownPrefix,
+        `tool "${name}" does not use a known prefix (${KNOWN_PREFIXES.join(', ')})`,
+      ).toBe(true);
     }
   });
 
   it('every tool has a non-empty description', () => {
     for (const tool of tools) {
-      expect(tool.definition.description, `tool "${tool.definition.name}" has empty description`).toBeTruthy();
+      expect(
+        tool.definition.description,
+        `tool "${tool.definition.name}" has empty description`,
+      ).toBeTruthy();
       expect(tool.definition.description.trim().length).toBeGreaterThan(0);
     }
   });
@@ -33,14 +39,18 @@ describe('tool registry contract', () => {
     for (const tool of tools) {
       const schema = tool.definition.inputSchema;
       expect(schema.type, `tool "${tool.definition.name}" schema type`).toBe('object');
-      expect(typeof schema.properties, `tool "${tool.definition.name}" schema properties`).toBe('object');
-      expect(Array.isArray(schema.required), `tool "${tool.definition.name}" schema required`).toBe(true);
+      expect(typeof schema.properties, `tool "${tool.definition.name}" schema properties`).toBe(
+        'object',
+      );
+      expect(Array.isArray(schema.required), `tool "${tool.definition.name}" schema required`).toBe(
+        true,
+      );
 
       // Every required field must be declared in properties.
       for (const requiredField of schema.required) {
         expect(
-          Object.prototype.hasOwnProperty.call(schema.properties, requiredField),
-          `tool "${tool.definition.name}" requires "${requiredField}" but it is not declared in properties`
+          Object.hasOwn(schema.properties, requiredField),
+          `tool "${tool.definition.name}" requires "${requiredField}" but it is not declared in properties`,
         ).toBe(true);
       }
     }

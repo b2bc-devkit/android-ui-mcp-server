@@ -6,6 +6,9 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const SECURITY_EXCEPTION_RE = /SecurityException|not a changeable permission|Exception/i;
+const PM_FAILURE_RE = /error|failure/i;
+
 export interface SetPermissionArgs {
   /** Package name of the app, e.g. "com.example.myapp". */
   packageName: string;
@@ -44,23 +47,23 @@ To grant many permissions at install time consider using adb_install with grantP
     properties: {
       packageName: {
         type: 'string',
-        description: 'Package name of the app, e.g. "com.example.myapp"'
+        description: 'Package name of the app, e.g. "com.example.myapp"',
       },
       permission: {
         type: 'string',
-        description: 'Full permission name, e.g. "android.permission.CAMERA"'
+        description: 'Full permission name, e.g. "android.permission.CAMERA"',
       },
       action: {
         type: 'string',
         enum: ['grant', 'revoke'],
-        description: '"grant" to allow the permission (default), "revoke" to deny it'
+        description: '"grant" to allow the permission (default), "revoke" to deny it',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected'
-      }
+        description: 'Optional device serial when multiple devices are connected',
+      },
     },
-    required: ['packageName', 'permission']
+    required: ['packageName', 'permission'],
   };
 
   /**
@@ -97,12 +100,12 @@ To grant many permissions at install time consider using adb_install with grantP
       const output = (result.output || '').trim();
 
       // Android 16+ may lock certain permissions behind SecurityException
-      const isSecurityException = /SecurityException|not a changeable permission|Exception/i.test(output);
+      const isSecurityException = SECURITY_EXCEPTION_RE.test(output);
 
       if (isSecurityException || !result.success) {
         // Open the per-app permission settings page so the user can change it manually
         await adb.shell(
-          `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${pkg}`
+          `am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${pkg}`,
         );
         return {
           success: true,
@@ -112,18 +115,18 @@ To grant many permissions at install time consider using adb_install with grantP
           packageName: pkg,
           permission: perm,
           action,
-          hint: `Use ui_clickByText with clickableOnly: false to tap the permission toggle on the Settings screen. The raw pm error was: ${output || `pm ${action} failed`}`
+          hint: `Use ui_clickByText with clickableOnly: false to tap the permission toggle on the Settings screen. The raw pm error was: ${output || `pm ${action} failed`}`,
         };
       }
 
-      const failed = /error|failure/i.test(output);
+      const failed = PM_FAILURE_RE.test(output);
       if (failed) {
         return {
           success: false,
           error: output || `pm ${action} returned an error`,
           packageName: pkg,
           permission: perm,
-          action
+          action,
         };
       }
 
@@ -133,15 +136,16 @@ To grant many permissions at install time consider using adb_install with grantP
         packageName: pkg,
         permission: perm,
         action,
-        output: output || undefined
+        output: output || undefined,
       };
     } catch (error) {
       return {
         success: false,
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
         error: error instanceof Error ? error.message : String(error),
         packageName: pkg,
         permission: perm,
-        action
+        action,
       };
     }
   }

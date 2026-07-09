@@ -1,20 +1,15 @@
-import { existsSync } from 'node:fs';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
   getClientDefinitions,
-  normalizePlatform,
   type McpClientId,
   type McpClientKind,
+  normalizePlatform,
   type SetupEnvironment,
   type SetupPlatform,
 } from './mcpClients.js';
-import {
-  getSetupDetectionState,
-  upsertMcpConfigText,
-  type SetupServerSpec,
-} from './mcpConfig.js';
+import { getSetupDetectionState, type SetupServerSpec, upsertMcpConfigText } from './mcpConfig.js';
 
 /** Result of probing a single MCP client. */
 export interface SetupClientDetection {
@@ -53,6 +48,7 @@ function parseConfigObject(text: string | null | undefined): Record<string, unkn
     return null;
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: JSON comment stripper handling strings, escapes, and line/block comments
   const stripJsonComments = (value: string): string => {
     let output = '';
     let inString = false;
@@ -106,7 +102,7 @@ function parseConfigObject(text: string | null | undefined): Record<string, unkn
   try {
     const parsed: unknown = JSON.parse(stripJsonComments(text));
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
+      ? (parsed as Record<string, unknown>)
       : null;
   } catch {
     return null;
@@ -116,7 +112,9 @@ function parseConfigObject(text: string | null | undefined): Record<string, unkn
 /**
  * Enumerates installed clients and whether our server is already present in each config.
  */
-export async function detectSetupClients(runtime: SetupRuntimeOverrides = {}): Promise<SetupClientDetection[]> {
+export async function detectSetupClients(
+  runtime: SetupRuntimeOverrides = {},
+): Promise<SetupClientDetection[]> {
   const platform = runtime.platform ?? normalizePlatform(process.platform);
   const envInfo: SetupEnvironment = {
     homeDir: runtime.homeDir ?? os.homedir(),
@@ -124,25 +122,33 @@ export async function detectSetupClients(runtime: SetupRuntimeOverrides = {}): P
   };
   const clients = getClientDefinitions(platform, envInfo);
 
-  return Promise.all(clients.map(async (client) => {
-    const hasDetectDir = client.detectDirs.some((dir) => existsSync(dir));
-    const configText = client.configPath ? await readText(client.configPath) : null;
-    const configExists = client.configPath ? configText !== null : false;
-    const parsedConfig = parseConfigObject(configText);
-    const configGroup = parsedConfig && typeof parsedConfig[client.configFormat] === 'object' && parsedConfig[client.configFormat] !== null && !Array.isArray(parsedConfig[client.configFormat])
-      ? parsedConfig[client.configFormat] as Record<string, unknown>
-      : null;
-    const hasServerKey = configGroup ? Object.prototype.hasOwnProperty.call(configGroup, 'android-ui-mcp-server') : false;
-    const state = getSetupDetectionState(hasDetectDir, configExists, hasServerKey);
-    return {
-      id: client.id,
-      displayName: client.displayName,
-      kind: client.kind,
-      installed: state.installed,
-      configPath: client.configPath,
-      alreadyConfigured: state.alreadyConfigured,
-    };
-  }));
+  return Promise.all(
+    clients.map(async (client) => {
+      const hasDetectDir = client.detectDirs.some((dir) => existsSync(dir));
+      const configText = client.configPath ? await readText(client.configPath) : null;
+      const configExists = client.configPath ? configText !== null : false;
+      const parsedConfig = parseConfigObject(configText);
+      const configGroup =
+        parsedConfig &&
+        typeof parsedConfig[client.configFormat] === 'object' &&
+        parsedConfig[client.configFormat] !== null &&
+        !Array.isArray(parsedConfig[client.configFormat])
+          ? (parsedConfig[client.configFormat] as Record<string, unknown>)
+          : null;
+      const hasServerKey = configGroup
+        ? Object.hasOwn(configGroup, 'android-ui-mcp-server')
+        : false;
+      const state = getSetupDetectionState(hasDetectDir, configExists, hasServerKey);
+      return {
+        id: client.id,
+        displayName: client.displayName,
+        kind: client.kind,
+        installed: state.installed,
+        configPath: client.configPath,
+        alreadyConfigured: state.alreadyConfigured,
+      };
+    }),
+  );
 }
 
 async function readText(filePath: string): Promise<string | null> {
@@ -168,43 +174,56 @@ export async function applySetupClients(
   };
   const defs = new Map(getClientDefinitions(platform, envInfo).map((def) => [def.id, def]));
 
-  return Promise.all(selectedClientIds.map(async (id) => {
-    const def = defs.get(id);
-    if (!def) {
-      return { id, ok: false, created: false, configPath: null, error: 'Unknown client id.' };
-    }
-
-    if (!def.configPath) {
-      return { id, ok: false, created: false, configPath: null, error: 'Client has no config path.' };
-    }
-
-    try {
-      await fs.mkdir(path.dirname(def.configPath), { recursive: true });
-      const existingText = await readText(def.configPath);
-      const created = existingText == null;
-      if (!created) {
-        const backupPath = `${def.configPath}.bak`;
-        try {
-          await fs.access(backupPath);
-        } catch {
-          await fs.copyFile(def.configPath, backupPath);
-        }
+  return Promise.all(
+    selectedClientIds.map(async (id) => {
+      const def = defs.get(id);
+      if (!def) {
+        return { id, ok: false, created: false, configPath: null, error: 'Unknown client id.' };
       }
 
-      const nextText = upsertMcpConfigText(existingText, def.configFormat, 'android-ui-mcp-server', serverSpec);
-      await fs.writeFile(def.configPath, nextText, 'utf8');
-      return { id, ok: true, created, configPath: def.configPath };
-    } catch (error: unknown) {
-      const err = error as { message?: string };
-      return {
-        id,
-        ok: false,
-        created: false,
-        configPath: def.configPath,
-        error: err.message || 'Unknown error.',
-      };
-    }
-  }));
+      if (!def.configPath) {
+        return {
+          id,
+          ok: false,
+          created: false,
+          configPath: null,
+          error: 'Client has no config path.',
+        };
+      }
+
+      try {
+        await fs.mkdir(path.dirname(def.configPath), { recursive: true });
+        const existingText = await readText(def.configPath);
+        const created = existingText == null;
+        if (!created) {
+          const backupPath = `${def.configPath}.bak`;
+          try {
+            await fs.access(backupPath);
+          } catch {
+            await fs.copyFile(def.configPath, backupPath);
+          }
+        }
+
+        const nextText = upsertMcpConfigText(
+          existingText,
+          def.configFormat,
+          'android-ui-mcp-server',
+          serverSpec,
+        );
+        await fs.writeFile(def.configPath, nextText, 'utf8');
+        return { id, ok: true, created, configPath: def.configPath };
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        return {
+          id,
+          ok: false,
+          created: false,
+          configPath: def.configPath,
+          error: err.message || 'Unknown error.',
+        };
+      }
+    }),
+  );
 }
 
 /**
@@ -214,10 +233,13 @@ export async function applySetupClients(
  * (`app/dist/index.js`) packaged builds. electron-builder.yml uses `asar: false`,
  * so the default path resolves to `resources/app/dist/index.js` on Windows.
  */
-export function buildInstalledAppServerSpec(options: InstalledServerSpecOptions = {}): SetupServerSpec {
+export function buildInstalledAppServerSpec(
+  options: InstalledServerSpecOptions = {},
+): SetupServerSpec {
   const execPath = options.execPath ?? process.execPath;
-  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-    ?? path.resolve(path.dirname(execPath), '..', 'Resources');
+  const resourcesPath =
+    (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath ??
+    path.resolve(path.dirname(execPath), '..', 'Resources');
   const serverEntry = options.serverEntry ?? resolvePackagedServerEntry(resourcesPath);
   return {
     command: execPath,

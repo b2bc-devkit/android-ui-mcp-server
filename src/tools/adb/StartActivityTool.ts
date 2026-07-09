@@ -6,6 +6,9 @@
 import { getAdbClient } from '../../adb/adbClient.js';
 import type { McpTool } from '../McpTool.js';
 
+const AM_START_FAILURE_RE =
+  /error|exception|does not exist|no activity|unable to find|not found|warning: activity not started/i;
+
 export interface StartActivityArgs {
   /** App package name, e.g. "com.example.myapp". Required unless action or component is set. */
   packageName?: string;
@@ -49,42 +52,47 @@ Result includes the am start output so you can see if the activity was not found
     properties: {
       packageName: {
         type: 'string',
-        description: 'App package name, e.g. "com.example.myapp". Required unless action is set.'
+        description: 'App package name, e.g. "com.example.myapp". Required unless action is set.',
       },
       activity: {
         type: 'string',
-        description: 'Activity class name, e.g. ".MainActivity" or "com.example.app.MainActivity". Combined with packageName to form the component.'
+        description:
+          'Activity class name, e.g. ".MainActivity" or "com.example.app.MainActivity". Combined with packageName to form the component.',
       },
       component: {
         type: 'string',
-        description: 'Explicit component name, e.g. "com.example.app/.MainActivity" or "com.example.app/com.example.app.MainActivity". Use this instead of packageName+activity when you already have the full component path.'
+        description:
+          'Explicit component name, e.g. "com.example.app/.MainActivity" or "com.example.app/com.example.app.MainActivity". Use this instead of packageName+activity when you already have the full component path.',
       },
       action: {
         type: 'string',
-        description: 'Intent action, e.g. "android.intent.action.VIEW". Use alone or alongside packageName/activity.'
+        description:
+          'Intent action, e.g. "android.intent.action.VIEW". Use alone or alongside packageName/activity.',
       },
       data: {
         type: 'string',
-        description: 'Intent data URI, e.g. "https://example.com" or "package:com.example.app".'
+        description: 'Intent data URI, e.g. "https://example.com" or "package:com.example.app".',
       },
       extras: {
         type: 'object',
-        description: 'Key-value pairs to pass as string extras (--es key value). Numbers are passed as --ei, booleans as --ez.'
+        description:
+          'Key-value pairs to pass as string extras (--es key value). Numbers are passed as --ei, booleans as --ez.',
       },
       flags: {
         type: 'string',
-        description: 'Intent flags as hex, e.g. "0x10000000" (FLAG_ACTIVITY_NEW_TASK).'
+        description: 'Intent flags as hex, e.g. "0x10000000" (FLAG_ACTIVITY_NEW_TASK).',
       },
       waitForLaunch: {
         type: 'boolean',
-        description: 'If true, include -W flag so the command waits until the activity has fully launched (default: false).'
+        description:
+          'If true, include -W flag so the command waits until the activity has fully launched (default: false).',
       },
       serial: {
         type: 'string',
-        description: 'Optional device serial when multiple devices are connected.'
-      }
+        description: 'Optional device serial when multiple devices are connected.',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -102,6 +110,7 @@ Result includes the am start output so you can see if the activity was not found
    * @param args - Typed start activity arguments.
    * @returns `{ success, output, command, ... }` on success, `{ success: false, error }` on failure.
    */
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: activity launcher with component resolution, intent flags, and monkey fallback
   async executeStartActivity(args: StartActivityArgs): Promise<object> {
     const adb = getAdbClient(args.serial);
 
@@ -132,15 +141,15 @@ Result includes the am start output so you can see if the activity was not found
       parts.push('-n');
       // Use monkey as fallback for main activity via package arg
       const result = await adb.shell(
-        `cmd package resolve-activity --brief ${args.packageName} | tail -1`
+        `cmd package resolve-activity --brief ${args.packageName} | tail -1`,
       );
       const component = (result.output || '').trim();
-      if (component && component.includes('/')) {
+      if (component?.includes('/')) {
         parts.push(component);
       } else {
         // Fallback: monkey launch
         const monkeyResult = await adb.shell(
-          `monkey -p ${args.packageName} -c android.intent.category.LAUNCHER 1`
+          `monkey -p ${args.packageName} -c android.intent.category.LAUNCHER 1`,
         );
         const monkeyOutput = (monkeyResult.output || '').trim();
         const monkeySuccess = monkeyResult.success && monkeyOutput.includes('Events injected: 1');
@@ -148,10 +157,12 @@ Result includes the am start output so you can see if the activity was not found
           success: monkeySuccess,
           method: 'monkey-launch',
           output: monkeyOutput,
-          ...(monkeySuccess ? {} : {
-            error: `Failed to launch '${args.packageName}'. The app may not be installed.`,
-            hint: `Run adb_shell with "pm list packages | grep ${args.packageName}" to verify.`
-          })
+          ...(monkeySuccess
+            ? {}
+            : {
+                error: `Failed to launch '${args.packageName}'. The app may not be installed.`,
+                hint: `Run adb_shell with "pm list packages | grep ${args.packageName}" to verify.`,
+              }),
         };
       }
     }
@@ -167,7 +178,7 @@ Result includes the am start output so you can see if the activity was not found
     if (args.extras) {
       for (const [key, value] of Object.entries(args.extras)) {
         // Shell-quote string values to handle spaces and special characters
-        const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}'\ `;
+        const shellQuote = (s: string) => `'${s.replace(/'/g, "'\\''")}' `;
         if (typeof value === 'boolean') {
           parts.push('--ez', key, String(value));
         } else if (typeof value === 'number' && Number.isInteger(value)) {
@@ -185,18 +196,19 @@ Result includes the am start output so you can see if the activity was not found
       const result = await adb.shell(parts.join(' '));
       const output = (result.output || '').trim();
       // am start exits 0 even on error — detect failure from output text
-      const failed = /error|exception|does not exist|no activity|unable to find|not found|warning: activity not started/i.test(output);
+      const failed = AM_START_FAILURE_RE.test(output);
 
       return {
         success: !failed,
         output,
         command: parts.join(' '),
-        ...(failed ? { error: output } : { message: 'Activity started' })
+        ...(failed ? { error: output } : { message: 'Activity started' }),
       };
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        // biome-ignore lint/nursery/noBaseToString: String() on unknown error is intentional
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }

@@ -21,7 +21,8 @@ export const ja = {
   emulator: 'エミュレータ',
   choosePairing: 'ステップ2 (WiFi): ペアリング方法を選択',
   usbConnectStep: 'ステップ 2 (USB): ADB 経由で接続する',
-  usbConnectHint: '電話機を USB ケーブルで接続し、USB デバッグを受け入れて、[接続] をクリックします。',
+  usbConnectHint:
+    '電話機を USB ケーブルで接続し、USB デバッグを受け入れて、[接続] をクリックします。',
   usbConnectButton: 'USB 経由で接続する',
   usbRetryBadge: '再試行 #{attempt}',
   qr: 'QRコード',
@@ -66,13 +67,15 @@ export const ja = {
   sessionDetailOnline: 'オンライン',
   sessionDetailAdbPath: 'ADBパス',
   quickReconnectTitle: 'WiFi のクイック接続 (IP:PORT)',
-  quickReconnectHint: '電話機が ADB WiFi ポートを変更した場合にこれを使用します (ウィザードを再度実行せずに)。',
+  quickReconnectHint:
+    '電話機が ADB WiFi ポートを変更した場合にこれを使用します (ウィザードを再度実行せずに)。',
   quickReconnectButton: '今すぐ接続してください',
   quickReconnectRequested: 'クイック WiFi 接続リクエストが送信されました。',
   wizardLockedBySessions: 'アシスタントはアクティブなセッションによってロックされています。',
   aboutApp: 'このアプリについて',
   setupTitle: 'Android MCP Server を設定',
-  setupDescription: 'インストールされている IDE と AI エージェントを検出し、選択したクライアントにこの MCP サーバーを追加します。',
+  setupDescription:
+    'インストールされている IDE と AI エージェントを検出し、選択したクライアントにこの MCP サーバーを追加します。',
   setupIdes: 'IDE',
   setupAiAgents: 'AI エージェント',
   setupNotDetected: '未検出',
@@ -112,16 +115,21 @@ export const ja = {
   logManualPairingIncomplete: '手動ペアリング情報が不完全です。',
   logInitializingSetup: 'WiFi セットアップを初期化しています...',
   logWaitingForStatus: 'ステータスを待っています...',
-  logStartupUiUnavailable: '起動 UI は使用できません。ブラウザーに手動ビルドのヒントを含むフォールバック メッセージが表示される場合があります。',
+  logStartupUiUnavailable:
+    '起動 UI は使用できません。ブラウザーに手動ビルドのヒントを含むフォールバック メッセージが表示される場合があります。',
   logManualPairingChosen: '手動ペアリングが選択されました。 IP/PORT/CODE を待っています。',
-  logPairingEndpointDetected: 'ペアリング エンドポイントが検出されました: {endpoint}。 adb ペアを開始しています...',
+  logPairingEndpointDetected:
+    'ペアリング エンドポイントが検出されました: {endpoint}。 adb ペアを開始しています...',
   logQrPairingSuccess: 'QR ペアリングが成功しました: {result}',
   logManualPairingSuccess: '手動ペアリングが成功しました: {result}',
-  logDiscoverConnectEndpoint: 'ホスト {host} の _adb-tls-connect エンドポイントを検索しています (最大 15 秒まで再試行します)...',
+  logDiscoverConnectEndpoint:
+    'ホスト {host} の _adb-tls-connect エンドポイントを検索しています (最大 15 秒まで再試行します)...',
   logSuggestedConnectEndpoint: '推奨される接続エンドポイント: {endpoint}',
-  logConnectEndpointNotFound: '接続エンドポイントを自動検出できませんでした。ステップ 4 で IP/PORT を手動で入力します。',
+  logConnectEndpointNotFound:
+    '接続エンドポイントを自動検出できませんでした。ステップ 4 で IP/PORT を手動で入力します。',
   logStep4Prompt: 'ステップ 4: 最終接続 IP/PORT を指定し、ボタンを使用して確認します。',
-  logAutoConnectEndpointDetected: '自動的に検出されたエンドポイントに接続します。接続を終了しています...',
+  logAutoConnectEndpointDetected:
+    '自動的に検出されたエンドポイントに接続します。接続を終了しています...',
   logWizardCompleted: 'セットアップアシスタントが完了しました。',
   logManualPairingTimeout: 'タイムアウト前に手動ペアリング データが提供されませんでした。',
   logConnectTimeout: 'セットアップのタイムアウト中に最終接続 IP/PORT が提供されませんでした。',
@@ -134,19 +142,27 @@ export const ja = {
   logUsbWaitingDevice: 'USB: デバイスを待機中 (adb wait-for-device)...',
   logUsbRetryStartServer: 'USB 再試行 #{attempt}: adb start-server を開始します。',
   logUsbRetrySwitchTransport: 'USB 再試行 #{attempt}: ADB トランスポートを USB に切り替えます。',
-  logUsbRetryWaitingDevice: 'USB 再試行 #{attempt}: デバイスを待機しています (adb wait-for-device)...',
+  logUsbRetryWaitingDevice:
+    'USB 再試行 #{attempt}: デバイスを待機しています (adb wait-for-device)...',
   logUsbAttemptRunCommands: 'USB 試行 #{attempt}: USB 接続に対して ADB コマンドを実行しています...',
-  logUsbAttemptStartServerFailed: 'USB 試行 #{attempt}: ADB サーバーの起動に失敗しました: {error}。問題を Fix して、もう一度 [接続] をクリックします。',
-  logUsbAttemptUsbFailed: 'USB 試行 #{attempt}: ADB USB が失敗しました: {error}。もう一度「接続」をクリックします。',
-  logUsbAttemptWaitForDeviceFailed: 'USB 試行 #{attempt}: USB デバイス待機が失敗しました: {error}。もう一度「接続」をクリックします。',
-  logUsbAttemptNoDevice: 'USB 試行 #{attempt}: ADB は、デバイス待機後にアクティブな USB デバイスを検出しませんでした。もう一度「接続」をクリックします。',
+  logUsbAttemptStartServerFailed:
+    'USB 試行 #{attempt}: ADB サーバーの起動に失敗しました: {error}。問題を Fix して、もう一度 [接続] をクリックします。',
+  logUsbAttemptUsbFailed:
+    'USB 試行 #{attempt}: ADB USB が失敗しました: {error}。もう一度「接続」をクリックします。',
+  logUsbAttemptWaitForDeviceFailed:
+    'USB 試行 #{attempt}: USB デバイス待機が失敗しました: {error}。もう一度「接続」をクリックします。',
+  logUsbAttemptNoDevice:
+    'USB 試行 #{attempt}: ADB は、デバイス待機後にアクティブな USB デバイスを検出しませんでした。もう一度「接続」をクリックします。',
   logUsbReady: 'USB 接続準備完了: {device}。',
-  logMdnsSubnetHint: '最も可能性の高い原因: 電話機とコンピュータが異なる WiFi サブネット上にある (またはクライアント/AP 分離が有効になっている)。ローカルホスト範囲: {ranges}。電話機が同じ LAN セグメント上にあることを確認してください。',
+  logMdnsSubnetHint:
+    '最も可能性の高い原因: 電話機とコンピュータが異なる WiFi サブネット上にある (またはクライアント/AP 分離が有効になっている)。ローカルホスト範囲: {ranges}。電話機が同じ LAN セグメント上にあることを確認してください。',
   logWifiChosen: 'WiFi選択済み。ペアリング方法を待機中（QR / 手動）。',
   logScanningMdnsQr: 'QRサービスのmDNSスキャン中: {serviceName}。',
   logSwitchedToManual: 'QRから手動ペアリングに切り替え。IP/PORT/CODEを待機中。',
-  logSwitchedToManualDuringMdns: 'mDNSスキャン中にQRから手動ペアリングに切り替え。IP/PORT/CODEを待機中。',
-  logQrNotDetectedAlreadyConnected: 'QRエンドポイント未検出ですが、デバイスは既にWiFi接続済み（{serial}）。adb pairをスキップ。',
+  logSwitchedToManualDuringMdns:
+    'mDNSスキャン中にQRから手動ペアリングに切り替え。IP/PORT/CODEを待機中。',
+  logQrNotDetectedAlreadyConnected:
+    'QRエンドポイント未検出ですが、デバイスは既にWiFi接続済み（{serial}）。adb pairをスキップ。',
   logQrNotDetectedReset: 'QRエンドポイント未検出。ウィザードをリセットして再試行してください。',
   logQrEndpointDetected: 'エンドポイント検出: {address}。QRペアリング中...',
   logQrPairingFailed: 'QRペアリング失敗: {error}。',
@@ -172,7 +188,8 @@ export const ja = {
   stopMcpServer: 'MCPサーバーを停止',
   shutdownRequested: 'サーバーのシャットダウンが要求されました。アプリケーションは終了します。',
   serverStopped: 'サーバーは停止しました',
-  serverStoppedMessage: 'MCPサーバーはシャットダウンされました。このウィンドウを閉じることができます。',
+  serverStoppedMessage:
+    'MCPサーバーはシャットダウンされました。このウィンドウを閉じることができます。',
   autoCloseWindow: 'このウィンドウを自動的に閉じる',
   downloadAdb: 'ADBをダウンロード',
   adbDownloaded: 'ADBが正常にダウンロードおよびインストールされました。',
@@ -232,19 +249,24 @@ export const ja = {
   expand: '展開',
   collapse: '折りたたむ',
   livePreviewTitle: 'ライブプレビュー',
-  livePreviewDescription: 'ADB（scrcpy プロトコル）経由で画面をライブミラーリング。接続されたデバイスを選択してストリーミングを開始; プレビューをクリック/ドラッグして制御します。',
+  livePreviewDescription:
+    'ADB（scrcpy プロトコル）経由で画面をライブミラーリング。接続されたデバイスを選択してストリーミングを開始; プレビューをクリック/ドラッグして制御します。',
   livePreviewSelectDevice: 'デバイス',
-  livePreviewNoDevices: '接続されたデバイスがありません。デバイスを接続するか、エミュレータを起動してここでプレビューします。',
+  livePreviewNoDevices:
+    '接続されたデバイスがありません。デバイスを接続するか、エミュレータを起動してここでプレビューします。',
   livePreviewStart: 'プレビューを開始',
   livePreviewStop: 'プレビューを停止',
   livePreviewConnecting: '接続中…',
   livePreviewConnected: 'ストリーミング中',
   livePreviewDisconnected: '停止',
   livePreviewError: 'ライブプレビューエラー',
-  livePreviewControlHint: 'プレビューをクリックまたはドラッグして、デバイスにタッチ入力を送信します。',
-  livePreviewUnsupportedBrowser: 'このブラウザは WebCodecs をサポートしていません。ライブ動画ストリームのデコードに必要です。',
+  livePreviewControlHint:
+    'プレビューをクリックまたはドラッグして、デバイスにタッチ入力を送信します。',
+  livePreviewUnsupportedBrowser:
+    'このブラウザは WebCodecs をサポートしていません。ライブ動画ストリームのデコードに必要です。',
   emulatorsTitle: 'エミュレータ',
-  emulatorsDescription: 'このマシンで利用可能な Android 仮想デバイス（AVD）。起動、停止、名前変更、削除が可能です。',
+  emulatorsDescription:
+    'このマシンで利用可能な Android 仮想デバイス（AVD）。起動、停止、名前変更、削除が可能です。',
   emulatorsRefresh: '更新',
   emulatorsLoading: 'エミュレータを読み込み中…',
   emulatorsNone: 'エミュレータが見つかりませんでした。',
@@ -259,10 +281,11 @@ export const ja = {
   emulatorsRenameTitle: 'エミュレータの名前を変更',
   emulatorsRenameNewNameLabel: '新しい名前',
   emulatorsDeleteConfirmTitle: 'エミュレータを削除しますか？',
-  emulatorsDeleteConfirmContent: 'これにより AVD "{name}" とそのデータが永久に削除されます。この操作は元に戻せません。',
+  emulatorsDeleteConfirmContent:
+    'これにより AVD "{name}" とそのデータが永久に削除されます。この操作は元に戻せません。',
   emulatorsActionStarted: 'エミュレータを起動中…',
   emulatorsActionStopped: 'エミュレータを停止しました。',
   emulatorsActionRenamed: 'エミュレータの名前を変更しました。',
   emulatorsActionDeleted: 'エミュレータを削除しました。',
-  emulatorsActionError: 'エミュレータの操作に失敗しました'
+  emulatorsActionError: 'エミュレータの操作に失敗しました',
 };

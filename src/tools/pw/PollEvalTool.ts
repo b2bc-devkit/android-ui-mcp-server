@@ -3,10 +3,15 @@
  * Run pw_eval repeatedly until stop condition is met or maxIterations is reached.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { PlaywrightController } from '../../playwright/controller.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
+
+const IIFE_FUNCTION_RE = /^\(\s*(function|async\s+function|\()/;
+const IIFE_ASYNC_ARROW_RE = /^\(\s*async\s*\(/;
+const STATEMENT_KEYWORDS_RE =
+  /^(var|let|const|function|class|if|for|while|do|switch|try|return|throw)\b/;
 
 /**
  * Determines whether a JavaScript expression should be wrapped in an IIFE.
@@ -18,11 +23,11 @@ const controller = PlaywrightController.getInstance();
 function shouldWrapInIIFE(expression: string): boolean {
   const trimmed = expression.trim();
   // Already an IIFE
-  if (/^\(\s*(function|async\s+function|\()/.test(trimmed) || /^\(\s*async\s*\(/.test(trimmed)) {
+  if (IIFE_FUNCTION_RE.test(trimmed) || IIFE_ASYNC_ARROW_RE.test(trimmed)) {
     return false;
   }
   // Contains statement-level constructs that require a block scope
-  if (/^(var|let|const|function|class|if|for|while|do|switch|try|return|throw)\b/.test(trimmed)) {
+  if (STATEMENT_KEYWORDS_RE.test(trimmed)) {
     return true;
   }
   // Contains multiple statements (semicolons not inside strings/parens)
@@ -68,19 +73,36 @@ export interface PwPollEvalArgs {
  */
 export class PollEvalTool implements McpTool {
   readonly name = 'pw_poll_eval';
-  readonly description = 'Run pw_eval repeatedly until stop condition is met or maxIterations is reached.';
+  readonly description =
+    'Run pw_eval repeatedly until stop condition is met or maxIterations is reached.';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      expression: { type: 'string', description: 'JavaScript expression executed in each iteration.' },
-      stopCondition: { type: 'string', description: 'JavaScript boolean expression evaluated with local variable `result` from current iteration.' },
+      expression: {
+        type: 'string',
+        description: 'JavaScript expression executed in each iteration.',
+      },
+      stopCondition: {
+        type: 'string',
+        description:
+          'JavaScript boolean expression evaluated with local variable `result` from current iteration.',
+      },
       maxIterations: { type: 'number', description: 'Maximum number of polling iterations.' },
       intervalMs: { type: 'number', description: 'Delay between iterations in milliseconds.' },
-      returnAll: { type: 'boolean', description: 'When true, return all iteration results; otherwise only the last one.' },
-      timeoutMs: { type: 'number', description: 'Per-iteration RPC timeout for evaluate (default: 30000).' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection.' }
+      returnAll: {
+        type: 'boolean',
+        description: 'When true, return all iteration results; otherwise only the last one.',
+      },
+      timeoutMs: {
+        type: 'number',
+        description: 'Per-iteration RPC timeout for evaluate (default: 30000).',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection.',
+      },
     },
-    required: ['expression', 'stopCondition', 'maxIterations', 'intervalMs']
+    required: ['expression', 'stopCondition', 'maxIterations', 'intervalMs'],
   };
 
   /**
@@ -110,16 +132,18 @@ export class PollEvalTool implements McpTool {
         const wrappedExpr = shouldWrapInIIFE(args.expression)
           ? `(function(){${args.expression}})()`
           : args.expression;
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         const evalResponse = await controller.request(
           'evaluate',
           { expression: wrappedExpr, packageName: args.packageName },
-          perEvalTimeout
+          perEvalTimeout,
         );
 
         const evalRec = evalResponse as unknown as Record<string, unknown>;
         const evalResult = evalRec.result as Record<string, unknown> | undefined;
         const current = evalResult?.value;
-        const currentString = typeof current === 'string' ? current : JSON.stringify(current ?? null);
+        const currentString =
+          typeof current === 'string' ? current : JSON.stringify(current ?? null);
         results.push(currentString);
 
         const stopCheckExpr = `(function(){
@@ -134,7 +158,7 @@ export class PollEvalTool implements McpTool {
         const stopResponse = await controller.request(
           'evaluate',
           { expression: stopCheckExpr, packageName: args.packageName },
-          perEvalTimeout
+          perEvalTimeout,
         );
         const stopRec = stopResponse as unknown as Record<string, unknown>;
         const stopValue = (stopRec.result as Record<string, unknown> | undefined)?.value;
@@ -145,7 +169,7 @@ export class PollEvalTool implements McpTool {
             success: true,
             results: args.returnAll ? results : results.slice(-1),
             iterations: i + 1,
-            stopped: true
+            stopped: true,
           };
         }
 
@@ -158,7 +182,7 @@ export class PollEvalTool implements McpTool {
           error: error instanceof Error ? error.message : 'pw_poll_eval failed',
           results: args.returnAll ? results : results.slice(-1),
           iterations: i + 1,
-          stopped: false
+          stopped: false,
         };
       }
     }
@@ -167,7 +191,7 @@ export class PollEvalTool implements McpTool {
       success: true,
       results: args.returnAll ? results : results.slice(-1),
       iterations: maxIterations,
-      stopped: false
+      stopped: false,
     };
   }
 }

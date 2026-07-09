@@ -10,59 +10,50 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Row, Col, Card, Typography, Checkbox } from 'antd';
-import type { ThemeConfig } from 'antd';
 import { PoweroffOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
+import type { ThemeConfig } from 'antd';
+import { Card, Checkbox, Col, ConfigProvider, Row, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
-
-import {
-  UI_STRINGS,
-  LOCALE_OPTIONS,
-  detectLocale,
-  type Locale,
-  type LocaleOption
-} from './i18n/index.js';
-
-import type {
-  Snapshot,
-  ThemeMode,
-  AdbRuntime,
-  AdbDownloadProgress
-} from './types.js';
-import { EMPTY_SNAPSHOT } from './types.js';
-import { normalizeSnapshot } from './utils/sessionHelpers.js';
-import { formatTemplate } from './utils/formatHelpers.js';
-import { translateUiLogMessage, parseLogs } from './utils/logHelpers.js';
-import {
-  getPhaseDisplay,
-  getSocketDisplay,
-  getStatusLevelDisplay
-} from './utils/phaseHelpers.js';
-
-import { useSocket } from './hooks/useSocket.js';
-import { useBootstrap } from './hooks/useBootstrap.js';
-import { useWizard } from './hooks/useWizard.js';
-import { useSessions } from './hooks/useSessions.js';
-import { useConsole } from './hooks/useConsole.js';
-import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
-import { useErrorToast } from './hooks/useErrorToast.js';
-import { useConnectLookup } from './hooks/useConnectLookup.js';
-import { useTools } from './hooks/useTools.js';
-import { useReadme } from './hooks/useReadme.js';
-
-import { Header } from './components/Header.js';
 import { AboutSection } from './components/AboutSection.js';
-import { SetupSection } from './components/SetupSection.js';
-import { SessionsList } from './components/SessionsList.js';
-import { Wizard } from './components/Wizard.js';
 import { AgentsList } from './components/AgentsList.js';
+import { Diagnostics } from './components/Diagnostics.js';
+import { EmulatorsSection } from './components/EmulatorsSection.js';
+import { Header } from './components/Header.js';
+import { buildLivePreviewDevices, LivePreviewSection } from './components/LivePreviewSection.js';
+import { SessionsList } from './components/SessionsList.js';
+import { SetupSection } from './components/SetupSection.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
-import { Diagnostics } from './components/Diagnostics.js';
-import { LivePreviewSection, buildLivePreviewDevices } from './components/LivePreviewSection.js';
-import { EmulatorsSection } from './components/EmulatorsSection.js';
+import { Wizard } from './components/Wizard.js';
+import { useBootstrap } from './hooks/useBootstrap.js';
+import { useConnectLookup } from './hooks/useConnectLookup.js';
+import { useConsole } from './hooks/useConsole.js';
+import { useErrorToast } from './hooks/useErrorToast.js';
+import { useReadme } from './hooks/useReadme.js';
+import { useSessions } from './hooks/useSessions.js';
+import { useSocket } from './hooks/useSocket.js';
+import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
+import { useTools } from './hooks/useTools.js';
+import { useWizard } from './hooks/useWizard.js';
+import {
+  detectLocale,
+  LOCALE_OPTIONS,
+  type Locale,
+  type LocaleOption,
+  UI_STRINGS,
+} from './i18n/index.js';
+import type { AdbDownloadProgress, AdbRuntime, Snapshot, ThemeMode } from './types.js';
+import { EMPTY_SNAPSHOT } from './types.js';
+import { formatTemplate } from './utils/formatHelpers.js';
+import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
+import { getPhaseDisplay, getSocketDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
+import { normalizeSnapshot } from './utils/sessionHelpers.js';
+
+const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
+const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
+const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
 
 // ─── Ant Design theme configs ──────────────────────────────────────────────
 
@@ -74,14 +65,14 @@ const LIGHT_THEME: ThemeConfig = {
     colorTextBase: '#0f172a',
     colorTextSecondary: '#334155',
     borderRadius: 10,
-    fontSize: 15
+    fontSize: 15,
   },
   components: {
     Card: { colorBgContainer: '#ffffff' },
     Input: { colorBgContainer: '#ffffff' },
     Select: { colorBgContainer: '#ffffff' },
-    Progress: { defaultColor: '#16a34a', remainingColor: '#cbd5e1' }
-  }
+    Progress: { defaultColor: '#16a34a', remainingColor: '#cbd5e1' },
+  },
 };
 
 /** Dark theme tokens for Ant Design. */
@@ -92,14 +83,14 @@ const DARK_THEME: ThemeConfig = {
     colorTextBase: '#e5e7eb',
     colorTextSecondary: '#cbd5e1',
     borderRadius: 10,
-    fontSize: 15
+    fontSize: 15,
   },
   components: {
     Card: { colorBgContainer: '#111827' },
     Input: { colorBgContainer: '#0b1220' },
     Select: { colorBgContainer: '#0b1220' },
-    Progress: { defaultColor: '#22c55e', remainingColor: '#1f2937' }
-  }
+    Progress: { defaultColor: '#22c55e', remainingColor: '#1f2937' },
+  },
 };
 
 // ─── App component ─────────────────────────────────────────────────────────
@@ -139,7 +130,11 @@ export function App() {
   useEffect(() => {
     if (!serverShuttingDown || !autoCloseOnShutdown) return;
     const timer = setTimeout(() => {
-      try { window.close(); } catch { /* no-op */ }
+      try {
+        window.close();
+      } catch {
+        /* no-op */
+      }
     }, 1500);
     return () => clearTimeout(timer);
   }, [serverShuttingDown, autoCloseOnShutdown]);
@@ -147,14 +142,25 @@ export function App() {
   // ── Section collapse state ─────────────────────────────────────────────
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     about: true,
-    setup: true
+    setup: true,
   });
   const [manuallyToggled, setManuallyToggled] = useState<Record<string, boolean>>({});
 
-  const toggleSection = (key: string) => {
+  const toggleSection = useCallback((key: string) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
     setManuallyToggled((prev) => ({ ...prev, [key]: true }));
-  };
+  }, []);
+
+  const onToggleAbout = useCallback(() => toggleSection('about'), [toggleSection]);
+  const onToggleSetup = useCallback(() => toggleSection('setup'), [toggleSection]);
+  const onToggleSessions = useCallback(() => toggleSection('sessions'), [toggleSection]);
+  const onToggleWizard = useCallback(() => toggleSection('wizard'), [toggleSection]);
+  const onToggleAgents = useCallback(() => toggleSection('agents'), [toggleSection]);
+  const onToggleToolProgress = useCallback(() => toggleSection('toolProgress'), [toggleSection]);
+  const onToggleTools = useCallback(() => toggleSection('tools'), [toggleSection]);
+  const onToggleDiagnostics = useCallback(() => toggleSection('diagnostics'), [toggleSection]);
+  const onToggleLivePreview = useCallback(() => toggleSection('livePreview'), [toggleSection]);
+  const onToggleEmulators = useCallback(() => toggleSection('emulators'), [toggleSection]);
 
   // Auto-collapse the agents section when empty and auto-expand when agents appear.
   const prevAgentCountRef = useRef<number | null>(null);
@@ -188,43 +194,58 @@ export function App() {
   const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
 
   const detectTheme = (): ThemeMode => {
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
       return 'dark';
     }
     return 'light';
   };
 
-  const t = useCallback((key: string): string => {
-    const bundle = UI_STRINGS[activeLocale as Locale] || UI_STRINGS.en;
-    return (bundle as Record<string, string>)[key] || (UI_STRINGS.en as Record<string, string>)[key] || key;
-  }, [activeLocale]);
+  const t = useCallback(
+    (key: string): string => {
+      const bundle = UI_STRINGS[activeLocale as Locale] || UI_STRINGS.en;
+      return (
+        (bundle as Record<string, string>)[key] ||
+        (UI_STRINGS.en as Record<string, string>)[key] ||
+        key
+      );
+    },
+    [activeLocale],
+  );
 
   // ── Derived state ──────────────────────────────────────────────────────
-  const isFinished = useMemo(() => snapshot.phase === 'finished' || snapshot.phase === 'completed', [snapshot.phase]);
-  const hasTrackedSessions = useMemo(() => snapshot.activeSessions.length > 0, [snapshot.activeSessions]);
-  const livePreviewDevices = useMemo(() => buildLivePreviewDevices(snapshot.activeSessions), [snapshot.activeSessions]);
-  const showServerControls = useMemo(() => hasTrackedSessions || (isFinished && (
-    snapshot.transport === 'wifi' || snapshot.transport === 'usb'
-  )), [hasTrackedSessions, isFinished, snapshot.transport]);
+  const isFinished = useMemo(
+    () => snapshot.phase === 'finished' || snapshot.phase === 'completed',
+    [snapshot.phase],
+  );
+  const hasTrackedSessions = useMemo(
+    () => snapshot.activeSessions.length > 0,
+    [snapshot.activeSessions],
+  );
+  const livePreviewDevices = useMemo(
+    () => buildLivePreviewDevices(snapshot.activeSessions),
+    [snapshot.activeSessions],
+  );
+  const showServerControls = useMemo(
+    () =>
+      hasTrackedSessions ||
+      (isFinished && (snapshot.transport === 'wifi' || snapshot.transport === 'usb')),
+    [hasTrackedSessions, isFinished, snapshot.transport],
+  );
 
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
 
   // ── Socket ─────────────────────────────────────────────────────────────
-  const {
-    socketState,
-    setSocketState,
-    socketRef,
-    transportRef
-  } = useSocket(
+  const { socketState, socketRef, transportRef } = useSocket(
     (next) => setSnapshot(next),
-    (line) => setSnapshot((prev) => ({
-      ...prev,
-      logs: [...prev.logs, line].slice(-1000)
-    })),
+    (line) =>
+      setSnapshot((prev) => ({
+        ...prev,
+        logs: [...prev.logs, line].slice(-1000),
+      })),
     (msg) => {
       showError(`${t('socketError')}: ${msg}`, msg, { t });
-    }
+    },
   );
 
   // ── ADB runtime updates via socket ─────────────────────────────────────
@@ -255,7 +276,7 @@ export function App() {
   }, [socketRef]);
 
   // ── Bootstrap ──────────────────────────────────────────────────────────
-  const { data: bootstrapData, error: bootstrapError, refetch: refetchBootstrap } = useBootstrap();
+  const { data: bootstrapData, error: bootstrapError } = useBootstrap();
 
   useEffect(() => {
     if (!bootstrapData) return;
@@ -268,7 +289,8 @@ export function App() {
   // Re-fetch bootstrap when entering QR discovery phase (new QR code)
   const prevQrPhaseRef = useRef(false);
   useEffect(() => {
-    const inQrPhase = snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr';
+    const inQrPhase =
+      snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr';
     if (!inQrPhase) {
       prevQrPhaseRef.current = false;
       return;
@@ -291,7 +313,8 @@ export function App() {
 
   useEffect(() => {
     if (!bootstrapError) return;
-    const message = bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
+    const message =
+      bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
     showError(`${t('bootstrapError')}: ${message}`, bootstrapError, { t });
   }, [bootstrapError, showError, t]);
 
@@ -307,7 +330,7 @@ export function App() {
     },
     refetchInterval: 2000,
     refetchIntervalInBackground: true,
-    retry: 1
+    retry: 1,
   });
 
   useEffect(() => {
@@ -319,12 +342,14 @@ export function App() {
       return normalizeSnapshot({
         ...prev,
         ...pingSnapshot,
-        ...(preserveRealtimeState ? {
-          activeTools: prev.activeTools,
-          aiAgents: prev.aiAgents,
-          toolProgress: prev.toolProgress
-        } : {}),
-        logs: mergedLogs.slice(-1000)
+        ...(preserveRealtimeState
+          ? {
+              activeTools: prev.activeTools,
+              aiAgents: prev.aiAgents,
+              toolProgress: prev.toolProgress,
+            }
+          : {}),
+        logs: mergedLogs.slice(-1000),
       });
     });
   }, [pingSnapshot, socketState]);
@@ -336,6 +361,7 @@ export function App() {
   }, []);
 
   // ── Transport ref sync ─────────────────────────────────────────────────
+  // biome-ignore lint/correctness/useExhaustiveDependencies: transportRef is a stable ref
   useEffect(() => {
     transportRef.current = snapshot.transport;
   }, [snapshot.transport]);
@@ -356,42 +382,39 @@ export function App() {
   // ── Parsed logs ────────────────────────────────────────────────────────
   const parsedLogs = useMemo(
     () => parseLogs(snapshot.logs, activeLocale, t, formatTemplate),
-    [snapshot.logs, activeLocale, t]
+    [snapshot.logs, activeLocale, t],
   );
 
   // ── Console hook ───────────────────────────────────────────────────────
-  const {
-    autoScrollEnabled,
-    setAutoScrollEnabled
-  } = useConsole();
+  const { autoScrollEnabled, setAutoScrollEnabled } = useConsole();
 
   const {
     autoScrollEnabled: toolProgressAutoScroll,
     setAutoScrollEnabled: setToolProgressAutoScroll,
     toolProgressSimpleBarRef,
     onToolProgressScroll,
-    scrollToolProgressToBottom
+    scrollToolProgressToBottom,
   } = useToolProgressScroll(snapshot.toolProgress);
 
   // ── Clear log handler ──────────────────────────────────────────────────
-  const onClearLog = async () => {
+  const onClearLog = useCallback(async () => {
     try {
       await fetch('/control/log/clear', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}'
+        body: '{}',
       });
     } catch {
       // best-effort
     }
     setSnapshot((prev) => ({ ...prev, logs: [] }));
-  };
+  }, []);
 
   // ── Copy log handler ───────────────────────────────────────────────────
-  const onCopyLog = () => {
+  const onCopyLog = useCallback(() => {
     const text = snapshot.logs.join('\n');
     void navigator.clipboard?.writeText(text);
-  };
+  }, [snapshot.logs]);
 
   // ── Derived display values ─────────────────────────────────────────────
   const antdTheme = useMemo(() => (themeMode === 'light' ? LIGHT_THEME : DARK_THEME), [themeMode]);
@@ -419,7 +442,7 @@ export function App() {
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),
-    [snapshot.statusMessage, activeLocale, t]
+    [snapshot.statusMessage, t],
   );
 
   const currentStepIndex = useMemo(() => {
@@ -436,7 +459,7 @@ export function App() {
 
   const adbVersionShort = useMemo(() => {
     const full = adbRuntime?.version || '';
-    const versionMatch = full.match(/(\d+\.\d+\.\d+)/);
+    const versionMatch = full.match(ADB_VERSION_RE);
     return versionMatch ? versionMatch[1] : full;
   }, [adbRuntime?.version]);
 
@@ -449,10 +472,10 @@ export function App() {
     : `${t('adbVersion')}: ${adbRuntime?.message || t('adbMissing')}`;
 
   const usbAttemptNumber = useMemo(() => {
-    const fromStatus = snapshot.statusMessage.match(/(?:Próba USB|USB attempt) #(\d+)/i);
+    const fromStatus = snapshot.statusMessage.match(USB_ATTEMPT_STATUS_RE);
     if (fromStatus) return Number(fromStatus[1]);
     for (let i = snapshot.logs.length - 1; i >= 0; i -= 1) {
-      const match = snapshot.logs[i].match(/(?:Próba USB|USB retry|USB attempt) #(\d+)/i);
+      const match = snapshot.logs[i].match(USB_ATTEMPT_LOG_RE);
       if (match) return Number(match[1]);
     }
     return 0;
@@ -462,39 +485,39 @@ export function App() {
 
   // ── Connect lookup state ───────────────────────────────────────────────
   const hasSuggestedConnectAddress = Boolean(snapshot.suggestedConnectAddress?.trim());
-  const isConnectDiscoveryStep = snapshot.transport === 'wifi'
-    && Boolean(snapshot.pairingMethod)
-    && (
-      snapshot.phase === 'discovering-connect-endpoint'
-      || snapshot.phase === 'waiting-connect-endpoint'
-      || snapshot.phase === 'waiting-manual-fallback'
-    );
+  const isConnectDiscoveryStep =
+    snapshot.transport === 'wifi' &&
+    Boolean(snapshot.pairingMethod) &&
+    (snapshot.phase === 'discovering-connect-endpoint' ||
+      snapshot.phase === 'waiting-connect-endpoint' ||
+      snapshot.phase === 'waiting-manual-fallback');
 
-  const connectEndpointAutoDiscoveryFailed = isConnectDiscoveryStep
-    && !hasSuggestedConnectAddress
-    && snapshot.showConnectStep;
+  const connectEndpointAutoDiscoveryFailed =
+    isConnectDiscoveryStep && !hasSuggestedConnectAddress && snapshot.showConnectStep;
 
-  const showConnectDiscoveryLoading = isConnectDiscoveryStep
-    && !hasSuggestedConnectAddress
-    && !connectEndpointAutoDiscoveryFailed
-    && (
-      snapshot.phase === 'discovering-connect-endpoint'
-      || snapshot.phase === 'waiting-connect-endpoint'
-    );
+  const showConnectDiscoveryLoading =
+    isConnectDiscoveryStep &&
+    !hasSuggestedConnectAddress &&
+    !connectEndpointAutoDiscoveryFailed &&
+    (snapshot.phase === 'discovering-connect-endpoint' ||
+      snapshot.phase === 'waiting-connect-endpoint');
 
-  const { connectLookupInfoVisible, connectLookupInfoFadingOut } = useConnectLookup(showConnectDiscoveryLoading);
-  const showConnectDiscoveryWarning = connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
+  const { connectLookupInfoVisible, connectLookupInfoFadingOut } = useConnectLookup(
+    showConnectDiscoveryLoading,
+  );
+  const showConnectDiscoveryWarning =
+    connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
 
-  const showConnectStep = snapshot.transport === 'wifi'
-    && Boolean(snapshot.pairingMethod)
-    && snapshot.showConnectStep;
+  const showConnectStep =
+    snapshot.transport === 'wifi' && Boolean(snapshot.pairingMethod) && snapshot.showConnectStep;
 
   const wizardLocked = snapshot.activeSessions.some((session) => session.online !== false);
-  const pairingMethodSelectionDisabled = wizardLocked
-    || snapshot.transport !== 'wifi'
-    || !(
-      snapshot.phase === 'waiting-pairing-method'
-      || (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
+  const pairingMethodSelectionDisabled =
+    wizardLocked ||
+    snapshot.transport !== 'wifi' ||
+    !(
+      snapshot.phase === 'waiting-pairing-method' ||
+      (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
     );
 
   // ── Display strings ────────────────────────────────────────────────────
@@ -521,6 +544,7 @@ export function App() {
   }, [wizardLocked, manuallyToggled.wizard]);
 
   // ── Init locale & theme on mount ───────────────────────────────────────
+  // biome-ignore lint/correctness/useExhaustiveDependencies: detectLocale/detectTheme are stable imports; run once on mount
   useEffect(() => {
     setActiveLocale(detectLocale());
     setThemeMode(detectTheme());
@@ -532,6 +556,7 @@ export function App() {
   }, [themeMode]);
 
   // ── Sticky header height ───────────────────────────────────────────────
+  // biome-ignore lint/correctness/useExhaustiveDependencies: activeLocale/themeMode/showServerControls are intentional triggers to recalculate layout on UI changes
   useEffect(() => {
     const root = document.documentElement;
     const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;
@@ -590,9 +615,24 @@ export function App() {
   // ── Document title ─────────────────────────────────────────────────────
   useEffect(() => {
     document.title = t('title');
-  }, [activeLocale]);
+  }, [t]);
 
   // ─── Render ────────────────────────────────────────────────────────────
+
+  const onShutdownServer = useCallback(async () => {
+    setServerShuttingDown(true);
+    await sessions.onShutdownServer();
+  }, [sessions.onShutdownServer]);
+
+  const onPreviewDevice = useCallback((serial: string) => {
+    setSelectedLivePreviewSerial(serial);
+    setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
+    setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
+  }, []);
+
+  const onAutoCloseChange = useCallback((e: { target: { checked: boolean } }) => {
+    setAutoCloseOnShutdown(e.target.checked);
+  }, []);
 
   return (
     <ConfigProvider theme={antdTheme}>
@@ -617,10 +657,7 @@ export function App() {
             adbDownloading={adbDownloading}
             onDownloadAdb={sessions.onDownloadAdb}
             shuttingDown={shuttingDown}
-            onShutdownServer={async () => {
-              setServerShuttingDown(true);
-              await sessions.onShutdownServer();
-            }}
+            onShutdownServer={onShutdownServer}
             appLogo={appLogo}
           />
 
@@ -630,13 +667,13 @@ export function App() {
                 t={t}
                 readme={readme}
                 collapsed={!!collapsedSections.about}
-                onToggleCollapse={() => toggleSection('about')}
+                onToggleCollapse={onToggleAbout}
               />
 
               <SetupSection
                 t={t}
                 collapsed={!!collapsedSections.setup}
-                onToggleCollapse={() => toggleSection('setup')}
+                onToggleCollapse={onToggleSetup}
               />
 
               <SessionsList
@@ -653,7 +690,7 @@ export function App() {
                 setQuickConnectPort={sessions.setQuickConnectPort}
                 onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
                 collapsed={!!collapsedSections.sessions}
-                onToggleCollapse={() => toggleSection('sessions')}
+                onToggleCollapse={onToggleSessions}
               />
 
               <Wizard
@@ -689,14 +726,14 @@ export function App() {
                 usbRetryBadgeText={usbRetryBadgeText}
                 usbAttemptNumber={usbAttemptNumber}
                 collapsed={!!collapsedSections.wizard}
-                onToggleCollapse={() => toggleSection('wizard')}
+                onToggleCollapse={onToggleWizard}
               />
 
               <AgentsList
                 t={t}
                 aiAgents={snapshot.aiAgents}
                 collapsed={!!collapsedSections.agents}
-                onToggleCollapse={() => toggleSection('agents')}
+                onToggleCollapse={onToggleAgents}
                 onDisconnectAgent={sessions.onDisconnectAgent}
                 sessionActionInFlight={sessions.sessionActionInFlight}
               />
@@ -713,7 +750,7 @@ export function App() {
                 onToolProgressScroll={onToolProgressScroll}
                 scrollToolProgressToBottom={scrollToolProgressToBottom}
                 collapsed={!!collapsedSections.toolProgress}
-                onToggleCollapse={() => toggleSection('toolProgress')}
+                onToggleCollapse={onToggleToolProgress}
               />
 
               <ToolsList
@@ -723,7 +760,7 @@ export function App() {
                 setExpandedToolKeys={tools.setExpandedToolKeys}
                 toolMdCache={tools.toolMdCache}
                 collapsed={!!collapsedSections.tools}
-                onToggleCollapse={() => toggleSection('tools')}
+                onToggleCollapse={onToggleTools}
               />
             </Col>
 
@@ -752,13 +789,13 @@ export function App() {
                 wizardLocked={wizardLocked}
                 hasTrackedSessions={hasTrackedSessions}
                 collapsed={!!collapsedSections.diagnostics}
-                onToggleCollapse={() => toggleSection('diagnostics')}
+                onToggleCollapse={onToggleDiagnostics}
               />
 
               <LivePreviewSection
                 t={t}
                 collapsed={!!collapsedSections.livePreview}
-                onToggleCollapse={() => toggleSection('livePreview')}
+                onToggleCollapse={onToggleLivePreview}
                 devices={livePreviewDevices}
                 selectedSerial={selectedLivePreviewSerial}
                 setSelectedSerial={setSelectedLivePreviewSerial}
@@ -768,21 +805,17 @@ export function App() {
               <EmulatorsSection
                 t={t}
                 collapsed={!!collapsedSections.emulators}
-                onToggleCollapse={() => toggleSection('emulators')}
+                onToggleCollapse={onToggleEmulators}
                 showSuccess={showSuccess}
                 showInfo={showInfo}
                 showError={showError}
-                onPreviewDevice={(serial) => {
-                  setSelectedLivePreviewSerial(serial);
-                  setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
-                  setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
-                }}
+                onPreviewDevice={onPreviewDevice}
               />
             </Col>
           </Row>
         </Card>
       </div>
-      {serverShuttingDown && (
+      {serverShuttingDown ? (
         <div className="server-shutdown-overlay">
           <div className="server-shutdown-card">
             <PoweroffOutlined className="server-shutdown-icon" />
@@ -794,14 +827,14 @@ export function App() {
             </Typography.Text>
             <Checkbox
               checked={autoCloseOnShutdown}
-              onChange={(e) => setAutoCloseOnShutdown(e.target.checked)}
+              onChange={onAutoCloseChange}
               className="server-shutdown-checkbox"
             >
               {t('autoCloseWindow')}
             </Checkbox>
           </div>
         </div>
-      )}
+      ) : null}
     </ConfigProvider>
   );
 }

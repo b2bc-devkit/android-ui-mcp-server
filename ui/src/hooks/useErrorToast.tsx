@@ -57,40 +57,38 @@ export function useErrorToast() {
   /**
    * Opens a modal dialog with the full error details.
    */
-  const openDetailsModal = useCallback(
-    (title: string, detailsText: string, closeLabel: string) => {
-      modalInstanceRef.current.error({
-        title,
-        width: 600,
-        content: (
-          <pre
-            style={{
-              margin: 0,
-              padding: 12,
-              background: 'rgba(0,0,0,0.25)',
-              borderRadius: 6,
-              fontSize: 12,
-              lineHeight: 1.5,
-              overflowX: 'auto',
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              maxHeight: '60vh'
-            }}
-          >
-            {detailsText}
-          </pre>
-        ),
-        okText: closeLabel,
-        okButtonProps: { type: 'default' }
-      });
-    },
-    []
-  );
+  const openDetailsModal = useCallback((title: string, detailsText: string, closeLabel: string) => {
+    modalInstanceRef.current.error({
+      title,
+      width: 600,
+      content: (
+        <pre
+          style={{
+            margin: 0,
+            padding: 12,
+            background: 'rgba(0,0,0,0.25)',
+            borderRadius: 6,
+            fontSize: 12,
+            lineHeight: 1.5,
+            overflowX: 'auto',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+            maxHeight: '60vh',
+          }}
+        >
+          {detailsText}
+        </pre>
+      ),
+      okText: closeLabel,
+      okButtonProps: { type: 'default' },
+    });
+  }, []);
 
   /**
    * Displays an error toast with a "Details" button.
    * Clicking "Details" opens a modal with the full error text.
    */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: normalizeDetails is a pure function with stable behavior
   const showError = useCallback(
     (title: string, details?: string | Error | unknown, options?: ShowErrorOptions) => {
       const t = options?.t;
@@ -109,6 +107,7 @@ export function useErrorToast() {
             size="small"
             type="primary"
             danger
+            // biome-ignore lint/performance/noJsxPropsBind: handler closes over local variables within useCallback
             onClick={() => {
               openDetailsModal(title, detailsText, closeLabel);
               notification.destroy();
@@ -116,10 +115,10 @@ export function useErrorToast() {
           >
             {detailsLabel}
           </Button>
-        )
+        ),
       });
     },
-    [notification, openDetailsModal]
+    [notification, openDetailsModal],
   );
 
   /** Displays a success toast. */
@@ -127,7 +126,7 @@ export function useErrorToast() {
     (title: string) => {
       message.success({ content: title, duration: 3 });
     },
-    [message]
+    [message],
   );
 
   /** Displays an info toast. */
@@ -135,7 +134,7 @@ export function useErrorToast() {
     (title: string) => {
       message.info({ content: title, duration: 3 });
     },
-    [message]
+    [message],
   );
 
   return { showError, showSuccess, showInfo };

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Android MCP Server - Main Entry Point
  *
@@ -6,42 +7,58 @@
  * automation using ADB and UIAutomator2.
  */
 
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import * as http from 'http';
-import { promises as fs, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, promises as fs, readFileSync, writeFileSync } from 'node:fs';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as http from 'node:http';
+// biome-ignore lint/performance/noNamespaceImport: Node.js built-in module
+import * as net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'child_process';
-import os from 'node:os';
-import * as net from 'node:net';
-import { Server as SocketIOServer } from 'socket.io';
-import { WebSocketServer, type WebSocket } from 'ws';
-import QRCode from 'qrcode';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
-  ListToolsRequestSchema,
   ErrorCode,
-  McpError
+  ListToolsRequestSchema,
+  McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { getAdbClient, type AdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
-import { listAvds, renameAvd, deleteAvd, startAvd, stopAvd } from './emulator/emulatorManager.js';
-import { scrcpySessionManager, type LivePreviewTouchInput } from './scrcpy/scrcpyManager.js';
-import { downloadAndInstallAdb, type DownloadProgressCallback } from './adb/adbDownloader.js';
-import {
-  getToolDefinitions,
-  executeTool,
-  listTools,
-  setToolActivityReporter,
-  type ToolActivityEvent
-} from './tools/registry.js';
-import { setToolProgressReporter } from './tools/toolProgress.js';
+import QRCode from 'qrcode';
+import { Server as SocketIOServer } from 'socket.io';
+import { type WebSocket, WebSocketServer } from 'ws';
+import { type AdbClient, getAdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
+import { type DownloadProgressCallback, downloadAndInstallAdb } from './adb/adbDownloader.js';
+import { deleteAvd, listAvds, renameAvd, startAvd, stopAvd } from './emulator/emulatorManager.js';
 import { PlaywrightController } from './playwright/controller.js';
+import { type LivePreviewTouchInput, scrcpySessionManager } from './scrcpy/scrcpyManager.js';
 import {
-  detectSetupClients,
   applySetupClients,
   buildInstalledAppServerSpec,
+  detectSetupClients,
 } from './setup/index.js';
+import {
+  executeTool,
+  getToolDefinitions,
+  listTools,
+  setToolActivityReporter,
+  type ToolActivityEvent,
+} from './tools/registry.js';
+import { setToolProgressReporter } from './tools/toolProgress.js';
+
+const ADB_TLS_PAIRING_SUFFIX_RE = /\._adb-tls-pairing\._tcp\.?$/i;
+const LOCAL_SUFFIX_RE = /\.local\.?$/i;
+const TRAILING_DOT_RE = /\.$/;
+const SPLIT_CRLF_RE = /\r?\n/;
+const IP_PORT_PREFIX_RE = /^\d+\.\d+\.\d+\.\d+:/;
+const LEADING_SLASHES_RE = /^\/+/;
+const EMULATOR_START_ROUTE_RE = /^\/emulators\/([^/]+)\/start$/;
+const EMULATOR_STOP_ROUTE_RE = /^\/emulators\/([^/]+)\/stop$/;
+const EMULATOR_RENAME_ROUTE_RE = /^\/emulators\/([^/]+)\/rename$/;
+const EMULATOR_DELETE_ROUTE_RE = /^\/emulators\/([^/]+)$/;
+const TOOL_DOCS_ROUTE_RE = /^\/tools\/([a-zA-Z0-9_]+)\/docs$/;
+const AVD_NAME_VALIDATION_RE = /^[A-Za-z0-9_.-]+$/;
+const NON_ALPHA_RE = /[^a-z]/g;
 
 // When the server is running inside the packaged Electron app (ELECTRON_RUN_AS_NODE=1),
 // the Electron launcher is responsible for opening windows. Auto-opening the UI here
@@ -49,8 +66,15 @@ import {
 // launched from the NSIS installer "Run" checkbox. Force-disable auto-UI unless the user
 // explicitly opted in with ANDROID_MCP_DISABLE_AUTO_UI=false.
 const disableAutoUiFlag = process.env.ANDROID_MCP_DISABLE_AUTO_UI?.trim().toLowerCase();
-const explicitlyEnabledAutoUi = disableAutoUiFlag === 'false' || disableAutoUiFlag === '0' || disableAutoUiFlag === 'no' || disableAutoUiFlag === 'off';
-if ((process as NodeJS.Process & { resourcesPath?: string }).resourcesPath && !explicitlyEnabledAutoUi) {
+const explicitlyEnabledAutoUi =
+  disableAutoUiFlag === 'false' ||
+  disableAutoUiFlag === '0' ||
+  disableAutoUiFlag === 'no' ||
+  disableAutoUiFlag === 'off';
+if (
+  (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath &&
+  !explicitlyEnabledAutoUi
+) {
   process.env.ANDROID_MCP_DISABLE_AUTO_UI = '1';
 }
 
@@ -185,7 +209,7 @@ function ensureRealtimeTool(name: string, description?: string): RealtimeToolSta
     description: description || '',
     activeInvocations: 0,
     inUse: false,
-    invocationHistory: []
+    invocationHistory: [],
   };
   realtimeTools.set(normalizedName, state);
   return state;
@@ -209,7 +233,7 @@ function ensureRealtimeAgent(agentId?: string, agentLabel?: string): RealtimeAge
     activeInvocations: 0,
     activeTools: [],
     inUse: false,
-    lastSeenAt: Date.now()
+    lastSeenAt: Date.now(),
   };
 
   realtimeAgents.set(id, state);
@@ -227,7 +251,7 @@ function getRealtimeToolsSnapshot(): RealtimeToolState[] {
       lastFinishedAt: tool.lastFinishedAt,
       lastRequestArgs: tool.lastRequestArgs,
       lastResult: tool.lastResult,
-      invocationHistory: [...tool.invocationHistory]
+      invocationHistory: [...tool.invocationHistory],
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -240,7 +264,7 @@ function getRealtimeAgentsSnapshot(): RealtimeAgentState[] {
       activeInvocations: agent.activeInvocations,
       activeTools: [...agent.activeTools].sort((a, b) => a.localeCompare(b)),
       inUse: agent.activeInvocations > 0,
-      lastSeenAt: agent.lastSeenAt
+      lastSeenAt: agent.lastSeenAt,
     }))
     .sort((a, b) => {
       if (a.inUse !== b.inUse) return a.inUse ? -1 : 1;
@@ -305,7 +329,7 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
     elapsedMs: event.elapsedMs ?? 0,
     success: event.success ?? true,
     requestArgs: storedArgs,
-    result: event.result
+    result: event.result,
   };
   tool.invocationHistory = [historyRecord, ...tool.invocationHistory].slice(0, 10);
 
@@ -321,9 +345,10 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
   if (event.result) {
     try {
       const resultStr = JSON.stringify(event.result);
-      responseResult = resultStr.length <= 50000
-        ? event.result as Record<string, unknown>
-        : { _truncated: true, size: resultStr.length };
+      responseResult =
+        resultStr.length <= 50000
+          ? (event.result as Record<string, unknown>)
+          : { _truncated: true, size: resultStr.length };
     } catch {
       responseResult = { _error: 'not serializable' };
     }
@@ -339,7 +364,7 @@ function updateRealtimeUsage(event: ToolActivityEvent): void {
     startedAt: event.startedAt,
     completedAt,
     requestArgs: storedArgs,
-    responseResult
+    responseResult,
   });
 
   const previousCleanupTimer = toolProgressCleanupTimers.get(event.invocationId);
@@ -441,10 +466,11 @@ async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> 
   if (!installed) {
     return {
       installed: false,
-      message: 'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)',
+      message:
+        'ADB server not reachable (check ADB_SERVER_HOST / ADB_SERVER_PORT or start adb server)',
       path: exePath,
       host,
-      port
+      port,
     };
   }
 
@@ -458,7 +484,7 @@ async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> 
       path: exePath,
       pid,
       host,
-      port
+      port,
     };
   }
 
@@ -468,7 +494,7 @@ async function getAdbRuntimeInfo(adbClient: AdbClient): Promise<AdbRuntimeInfo> 
     path: exePath,
     pid,
     host,
-    port
+    port,
   };
 }
 
@@ -516,9 +542,13 @@ function getCliWifiConfig(): CliWifiArgs {
     pairingIp: getCliArgValue('--pairing-ip', '--pair-ip', '--adb-pair-ip'),
     pairingPort: getCliArgValue('--pairing-port', '--pair-port', '--adb-pair-port'),
     pairingCode: getCliArgValue('--pairing-code', '--pair-code', '--adb-pair-code'),
-    connectAddress: getCliArgValue('--connect-address', '--adb-connect-address', '--device-address'),
+    connectAddress: getCliArgValue(
+      '--connect-address',
+      '--adb-connect-address',
+      '--device-address',
+    ),
     connectIp: getCliArgValue('--connect-ip', '--device-ip', '--adb-connect-ip'),
-    connectPort: getCliArgValue('--connect-port', '--device-port', '--adb-connect-port')
+    connectPort: getCliArgValue('--connect-port', '--device-port', '--adb-connect-port'),
   };
 }
 
@@ -542,7 +572,7 @@ function describeLocalIpv4Ranges(limit = 4): string {
 
     for (const iface of Object.values(nets)) {
       for (const entry of iface || []) {
-        if (!entry || entry.family !== 'IPv4' || entry.internal) continue;
+        if (entry?.family !== 'IPv4' || entry.internal) continue;
         const parts = entry.address.split('.');
         if (parts.length !== 4) continue;
         ranges.add(`${parts[0]}.${parts[1]}.${parts[2]}.x`);
@@ -557,8 +587,8 @@ function describeLocalIpv4Ranges(limit = 4): string {
 }
 
 function parseKnownConnectPorts(): number[] {
-  const raw = process.env.ADB_WIFI_KNOWN_CONNECT_PORTS
-    ?? '5555,37099,37173,37265,37331,37489,37557';
+  const raw =
+    process.env.ADB_WIFI_KNOWN_CONNECT_PORTS ?? '5555,37099,37173,37265,37331,37489,37557';
 
   const parsed = raw
     .split(',')
@@ -587,11 +617,12 @@ async function discoverConnectEndpointWithRetry(
   adbClient: AdbClient,
   host: string,
   timeoutMs = 15000,
-  pollIntervalMs = 1000
+  pollIntervalMs = 1000,
 ): Promise<string | null> {
   const startedAt = Date.now();
 
   while (Date.now() - startedAt < timeoutMs) {
+    // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
     const endpoint = await adbClient.discoverWifiConnectEndpoint(host);
     if (endpoint) {
       return endpoint;
@@ -606,22 +637,26 @@ async function discoverConnectEndpointWithRetry(
 async function captureConnectMdnsSnapshot(
   adbClient: AdbClient,
   host: string,
-  previewLimit = 8
+  previewLimit = 8,
 ): Promise<string> {
   try {
     const services = await adbClient.listMdnsServices();
     const connectServices = services.filter((service) => service.type === '_adb-tls-connect._tcp');
-    const matchingHostServices = connectServices.filter((service) => service.endpoint.startsWith(`${host}:`));
+    const matchingHostServices = connectServices.filter((service) =>
+      service.endpoint.startsWith(`${host}:`),
+    );
 
-    const matchingPreview = matchingHostServices
-      .slice(0, previewLimit)
-      .map((service) => `${service.name}=>${service.endpoint}`)
-      .join(' | ') || 'none';
+    const matchingPreview =
+      matchingHostServices
+        .slice(0, previewLimit)
+        .map((service) => `${service.name}=>${service.endpoint}`)
+        .join(' | ') || 'none';
 
-    const allPreview = connectServices
-      .slice(0, previewLimit)
-      .map((service) => `${service.name}=>${service.endpoint}`)
-      .join(' | ') || 'none';
+    const allPreview =
+      connectServices
+        .slice(0, previewLimit)
+        .map((service) => `${service.name}=>${service.endpoint}`)
+        .join(' | ') || 'none';
 
     return `mDNS connect services snapshot: host=${host}, matching=${matchingHostServices.length}/${connectServices.length}, total=${services.length}, matchingPreview=${matchingPreview}, allPreview=${allPreview}`;
   } catch (error: unknown) {
@@ -638,14 +673,14 @@ async function resolveConnectEndpointAfterPairing(
     discoveryPollIntervalMs?: number;
     onMdnsFallback?: (snapshot: string) => void;
     onMdnsValidationFail?: (endpoint: string, error: string) => void;
-  }
+  },
 ): Promise<{ endpoint: string | null; source: 'mdns' | 'known-port-scan' | null }> {
   const host = extractHost(pairingAddress);
   const discovered = await discoverConnectEndpointWithRetry(
     adbClient,
     host,
     options?.discoveryTimeoutMs ?? 15000,
-    options?.discoveryPollIntervalMs ?? 1000
+    options?.discoveryPollIntervalMs ?? 1000,
   );
 
   if (discovered) {
@@ -657,7 +692,9 @@ async function resolveConnectEndpointAfterPairing(
     }
 
     const validationError = validation.error || 'Connection refused';
-    console.error(`[WARN][connect-resolve] mDNS endpoint ${discovered} failed validation: ${validationError}. Falling back to port scan.`);
+    console.error(
+      `[WARN][connect-resolve] mDNS endpoint ${discovered} failed validation: ${validationError}. Falling back to port scan.`,
+    );
     options?.onMdnsValidationFail?.(discovered, validationError);
     // fall through to port scan
   }
@@ -682,9 +719,9 @@ function normalizeMdnsServiceNameForMatch(value: string): string {
   return String(value || '')
     .trim()
     .toLowerCase()
-    .replace(/\._adb-tls-pairing\._tcp\.?$/i, '')
-    .replace(/\.local\.?$/i, '')
-    .replace(/\.$/, '');
+    .replace(ADB_TLS_PAIRING_SUFFIX_RE, '')
+    .replace(LOCAL_SUFFIX_RE, '')
+    .replace(TRAILING_DOT_RE, '');
 }
 
 async function discoverPairingEndpointWithRetry(
@@ -695,7 +732,7 @@ async function discoverPairingEndpointWithRetry(
     pollIntervalMs: number;
     shouldAbort: () => boolean;
     onPollLog?: (line: string) => void;
-  }
+  },
 ): Promise<PairingEndpointDiscoveryResult> {
   const startedAt = Date.now();
   const expectedServiceName = normalizeMdnsServiceNameForMatch(serviceName);
@@ -706,40 +743,46 @@ async function discoverPairingEndpointWithRetry(
     pollCount += 1;
 
     if (options.shouldAbort()) {
-      options.onPollLog?.(`QR discovery aborted by user after poll #${pollCount - 1} (switch to manual requested).`);
+      options.onPollLog?.(
+        `QR discovery aborted by user after poll #${pollCount - 1} (switch to manual requested).`,
+      );
       return { status: 'switched-to-manual' };
     }
 
+    // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
     const services = await adbClient.listMdnsServices();
     const pairingServices = services.filter((service) => service.type === '_adb-tls-pairing._tcp');
     const connectServices = services.filter((service) => service.type === '_adb-tls-connect._tcp');
 
     const matched = pairingServices.find(
-      (service) => normalizeMdnsServiceNameForMatch(service.name) === expectedServiceName && !!service.endpoint
+      (service) =>
+        normalizeMdnsServiceNameForMatch(service.name) === expectedServiceName &&
+        !!service.endpoint,
     );
 
-    const pairingPreview = pairingServices
-      .slice(0, 5)
-      .map((service) => `${service.name}=>${service.endpoint}`)
-      .join(' | ') || 'none';
+    const pairingPreview =
+      pairingServices
+        .slice(0, 5)
+        .map((service) => `${service.name}=>${service.endpoint}`)
+        .join(' | ') || 'none';
 
     options.onPollLog?.(
-      `mDNS poll #${pollCount}: total=${services.length}, pairing=${pairingServices.length}, connect=${connectServices.length}, expected=${serviceName}, matched=${matched ? matched.endpoint : 'none'}, pairingPreview=${pairingPreview}`
+      `mDNS poll #${pollCount}: total=${services.length}, pairing=${pairingServices.length}, connect=${connectServices.length}, expected=${serviceName}, matched=${matched ? matched.endpoint : 'none'}, pairingPreview=${pairingPreview}`,
     );
 
     if (services.length === 0) {
       consecutiveEmptyPolls += 1;
       if (consecutiveEmptyPolls === 5) {
         options.onPollLog?.(
-          'mDNS WARN: 5 consecutive empty polls. Upewnij się że serwer ADB działa i że telefon jest w tej samej sieci WiFi co komputer. Jeśli kod QR nie został jeszcze zeskanowany – zrób to teraz.'
+          'mDNS WARN: 5 consecutive empty polls. Upewnij się że serwer ADB działa i że telefon jest w tej samej sieci WiFi co komputer. Jeśli kod QR nie został jeszcze zeskanowany – zrób to teraz.',
         );
       } else if (consecutiveEmptyPolls > 0 && consecutiveEmptyPolls % 20 === 0) {
         options.onPollLog?.(
-          `mDNS WARN: ${consecutiveEmptyPolls} consecutive empty polls. Sprawdź firewall/sieć lub użyj metody ręcznej.`
+          `mDNS WARN: ${consecutiveEmptyPolls} consecutive empty polls. Sprawdź firewall/sieć lub użyj metody ręcznej.`,
         );
         const localRanges = describeLocalIpv4Ranges();
         options.onPollLog?.(
-          `mDNS DIAG: Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera (lub sieć gościnna/AP isolation). Host widzi lokalne zakresy: ${localRanges}. Upewnij się, że telefon jest w tym samym segmencie LAN.`
+          `mDNS DIAG: Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera (lub sieć gościnna/AP isolation). Host widzi lokalne zakresy: ${localRanges}. Upewnij się, że telefon jest w tym samym segmencie LAN.`,
         );
       }
     } else {
@@ -759,7 +802,7 @@ async function discoverPairingEndpointWithRetry(
 async function scanKnownConnectPorts(
   adbClient: AdbClient,
   host: string,
-  pairingAddress?: string
+  pairingAddress?: string,
 ): Promise<string | null> {
   const knownPorts = parseKnownConnectPorts();
   const { maxAttempts, perAttemptTimeoutMs } = getConnectScanLimits();
@@ -770,11 +813,14 @@ async function scanKnownConnectPorts(
     : knownPorts;
 
   const limitedPorts = scanPorts.slice(0, maxAttempts);
-  console.error(`[INFO] mDNS connect endpoint missing, scanning known ports for ${host} (limit=${limitedPorts.length}, timeout=${perAttemptTimeoutMs}ms each)...`);
+  console.error(
+    `[INFO] mDNS connect endpoint missing, scanning known ports for ${host} (limit=${limitedPorts.length}, timeout=${perAttemptTimeoutMs}ms each)...`,
+  );
 
   for (const port of limitedPorts) {
     const candidate = `${host}:${port}`;
     console.error(`[INFO] Trying ADB connect candidate: ${candidate}`);
+    // biome-ignore lint/performance/noAwaitInLoops: sequential port scan returns first success
     const result = await adbClient.connectWifi(candidate, perAttemptTimeoutMs);
 
     if (result.success) {
@@ -788,12 +834,17 @@ async function scanKnownConnectPorts(
   return null;
 }
 
-async function validateConnectedDeviceState(adbClient: AdbClient, expectedAddress: string): Promise<boolean> {
+async function validateConnectedDeviceState(
+  adbClient: AdbClient,
+  expectedAddress: string,
+): Promise<boolean> {
   const devices = await adbClient.listDevices();
   const connectedDevices = devices.filter((device) => device.state === 'device');
 
   if (connectedDevices.length === 0) {
-    console.error('[WARN] ADB connect reported success, but adb devices -l has no device in state "device".');
+    console.error(
+      '[WARN] ADB connect reported success, but adb devices -l has no device in state "device".',
+    );
     return false;
   }
 
@@ -804,7 +855,9 @@ async function validateConnectedDeviceState(adbClient: AdbClient, expectedAddres
 
   if (matched) {
     adbClient.setDevice(matched.serial);
-    console.error(`[INFO] Connection validated via adb devices -l: ${matched.serial} (${matched.model || 'unknown model'})`);
+    console.error(
+      `[INFO] Connection validated via adb devices -l: ${matched.serial} (${matched.model || 'unknown model'})`,
+    );
     return true;
   }
 
@@ -830,12 +883,12 @@ async function launchElectronUI(url: string): Promise<boolean> {
       // ELECTRON_RUN_AS_NODE makes Electron behave as plain Node.js (no GUI).
       // Remove it so the Electron binary gets its full BrowserWindow API.
       const env = { ...process.env };
-      delete env.ELECTRON_RUN_AS_NODE;
+      env.ELECTRON_RUN_AS_NODE = undefined;
       const child = spawn(electronBinary, [electronMainPath], {
         detached: true,
         stdio: 'ignore',
         env,
-        windowsHide: false
+        windowsHide: false,
       });
       child.unref();
       return true;
@@ -907,7 +960,7 @@ async function openUrlInBrowser(url: string): Promise<boolean> {
       const child = spawn('cmd', ['/c', 'start', '', url], {
         detached: true,
         stdio: 'ignore',
-        windowsHide: true
+        windowsHide: true,
       });
       child.unref();
       return true;
@@ -947,7 +1000,10 @@ async function pathExists(targetPath: string): Promise<boolean> {
 
 function logPrefixedOutput(prefix: string, chunk: string | Buffer): void {
   const text = chunk.toString();
-  const lines = text.split(/\r?\n/).map((line) => line.trimEnd()).filter(Boolean);
+  const lines = text
+    .split(SPLIT_CRLF_RE)
+    .map((line) => line.trimEnd())
+    .filter(Boolean);
   for (const line of lines) {
     console.error(`${prefix} ${line}`);
   }
@@ -960,7 +1016,7 @@ async function runNpmBuildUi(cwd: string): Promise<boolean> {
     const child = spawn(npmExecutable, ['run', 'build:ui'], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
+      windowsHide: true,
     });
 
     child.stdout?.on('data', (chunk) => logPrefixedOutput('[UI BUILD]', chunk));
@@ -990,7 +1046,9 @@ async function ensureStartupUiBuildArtifacts(): Promise<boolean> {
     return true;
   }
 
-  console.error('[INFO] Startup UI build artifacts missing. Running `npm run build:ui` automatically...');
+  console.error(
+    '[INFO] Startup UI build artifacts missing. Running `npm run build:ui` automatically...',
+  );
   const buildOk = await runNpmBuildUi(PROJECT_ROOT);
 
   if (!buildOk) {
@@ -1014,6 +1072,7 @@ async function ensureStartupUiBuildArtifacts(): Promise<boolean> {
  * @param adbClient - The AdbClient to use for pairing.
  * @returns The resulting WiFi config on success, or `null` on failure/cancel.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: QR pairing setup with mDNS discovery, QR cycling, and multi-step connection flow
 async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfig | null> {
   const previousTerminalMirrorSink = terminalMirrorSink;
   let keepWebUiActive = false;
@@ -1038,7 +1097,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       | 'error';
 
     type TransportChoice = 'usb' | 'wifi';
-  type PairingMethodChoice = 'qr' | 'manual';
+    type PairingMethodChoice = 'qr' | 'manual';
 
     const diagnosticsLog: string[] = [];
     let setupPhase: SetupPhase = 'init';
@@ -1088,7 +1147,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       activeSessions: [...activeSessions],
       activeTools: getRealtimeToolsSnapshot(),
       aiAgents: getRealtimeAgentsSnapshot(),
-      toolProgress: getToolProgressSnapshot()
+      toolProgress: getToolProgressSnapshot(),
     });
 
     const emitDiagnosticSnapshot = (): void => {
@@ -1105,10 +1164,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           fn();
         } else {
           if (timer) clearTimeout(timer);
-          timer = setTimeout(() => {
-            lastCall = Date.now();
-            fn();
-          }, delayMs - (now - lastCall));
+          timer = setTimeout(
+            () => {
+              lastCall = Date.now();
+              fn();
+            },
+            delayMs - (now - lastCall),
+          );
         }
       };
     };
@@ -1134,9 +1196,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return `wifi:${preferredEndpoint}`;
       }
 
-      const mdnsIdentity = [session.serial, session.endpoint].find((value): value is string => (
-        typeof value === 'string' && value.trim().length > 0 && isLikelyMdnsWifiSerial(value)
-      ));
+      const mdnsIdentity = [session.serial, session.endpoint].find(
+        (value): value is string =>
+          typeof value === 'string' && value.trim().length > 0 && isLikelyMdnsWifiSerial(value),
+      );
 
       if (mdnsIdentity) {
         return `wifi-mdns:${mdnsIdentity}`;
@@ -1146,10 +1209,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     };
 
     const isGenericWizardWifiLabel = (session: SetupActiveSession): boolean => {
-      return session.transport === 'wifi'
-        && session.source === 'wizard'
-        && Boolean(session.endpoint)
-        && session.label.trim() === `WiFi ${session.endpoint}`;
+      return (
+        session.transport === 'wifi' &&
+        session.source === 'wizard' &&
+        Boolean(session.endpoint) &&
+        session.label.trim() === `WiFi ${session.endpoint}`
+      );
     };
 
     const buildSessionLabel = (params: {
@@ -1204,17 +1269,24 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       return score;
     };
 
-    const mergeDuplicateSessions = (current: SetupActiveSession, incoming: SetupActiveSession): SetupActiveSession => {
+    const mergeDuplicateSessions = (
+      current: SetupActiveSession,
+      incoming: SetupActiveSession,
+    ): SetupActiveSession => {
       const preferred = scoreSession(incoming) > scoreSession(current) ? incoming : current;
       const other = preferred === current ? incoming : current;
 
-      const serialCandidates = [preferred.serial, other.serial].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
-      const endpointCandidates = [preferred.endpoint, other.endpoint].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+      const serialCandidates = [preferred.serial, other.serial].filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      );
+      const endpointCandidates = [preferred.endpoint, other.endpoint].filter(
+        (value): value is string => typeof value === 'string' && value.trim().length > 0,
+      );
 
-      const serial = serialCandidates.find((value) => !isLikelyMdnsWifiSerial(value))
-        || serialCandidates[0];
-      const endpoint = endpointCandidates.find((value) => !isLikelyMdnsWifiSerial(value))
-        || endpointCandidates[0];
+      const serial =
+        serialCandidates.find((value) => !isLikelyMdnsWifiSerial(value)) || serialCandidates[0];
+      const endpoint =
+        endpointCandidates.find((value) => !isLikelyMdnsWifiSerial(value)) || endpointCandidates[0];
 
       return {
         ...other,
@@ -1224,8 +1296,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         serial,
         endpoint,
         online: Boolean(current.online || incoming.online),
-        state: current.state === 'connected' || incoming.state === 'connected' ? 'connected' : preferred.state,
-        disconnectedManually: Boolean(current.disconnectedManually || incoming.disconnectedManually)
+        state:
+          current.state === 'connected' || incoming.state === 'connected'
+            ? 'connected'
+            : preferred.state,
+        disconnectedManually: Boolean(
+          current.disconnectedManually || incoming.disconnectedManually,
+        ),
       };
     };
 
@@ -1281,13 +1358,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         .map((session) => ({
           ...session,
           state: session.transport === 'wifi' ? 'pending' : session.state,
-          online: false
+          online: false,
         }));
     };
 
     const sessionsFromConnectedDevices = (
       devices: Array<{ serial: string; model?: string; product?: string; device?: string }>,
-      source: SetupActiveSession['source'] = 'detected'
+      source: SetupActiveSession['source'] = 'detected',
     ): SetupActiveSession[] => {
       const adbPath = adbClient.getAdbExecutableSync();
       return devices.map((device) => {
@@ -1304,7 +1381,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             serial: device.serial,
             endpoint: wifi ? device.serial : undefined,
             fallbackLabel: device.serial,
-            isEmulator: emulator
+            isEmulator: emulator,
           }),
           serial: device.serial,
           endpoint: wifi ? device.serial : undefined,
@@ -1314,27 +1391,28 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           product: device.product,
           device: device.device,
           adbPath,
-          isEmulator: emulator
+          isEmulator: emulator,
         } satisfies SetupActiveSession;
       });
     };
 
     const attachMdnsSerialToSingleWizardWifiSession = (
       sessions: SetupActiveSession[],
-      connectedDevices: Array<{ serial: string; model?: string }>
+      connectedDevices: Array<{ serial: string; model?: string }>,
     ): SetupActiveSession[] => {
       const wizardWifiSessions = sessions.filter(
-        (session) => session.transport === 'wifi' && session.source === 'wizard'
+        (session) => session.transport === 'wifi' && session.source === 'wizard',
       );
 
       if (wizardWifiSessions.length !== 1) {
         return sessions;
       }
 
-      const disconnectedMdnsDevices = connectedDevices.filter((device) => (
-        isLikelyMdnsWifiSerial(device.serial)
-        && !sessions.some((session) => isSessionOnline(session, device.serial))
-      ));
+      const disconnectedMdnsDevices = connectedDevices.filter(
+        (device) =>
+          isLikelyMdnsWifiSerial(device.serial) &&
+          !sessions.some((session) => isSessionOnline(session, device.serial)),
+      );
 
       if (disconnectedMdnsDevices.length !== 1) {
         return sessions;
@@ -1352,7 +1430,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           serial: mdnsSerial,
           online: true,
           state: 'connected',
-          disconnectedManually: false
+          disconnectedManually: false,
         };
       });
     };
@@ -1360,12 +1438,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     const waitForSessionDisconnect = async (
       session: SetupActiveSession,
       timeoutMs = 4000,
-      pollIntervalMs = 250
+      pollIntervalMs = 250,
     ): Promise<boolean> => {
       const startedAt = Date.now();
 
       while (Date.now() - startedAt < timeoutMs) {
         try {
+          // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
           const devices = await adbClient.listDevices();
           const stillConnected = devices
             .filter((device) => device.state === 'device')
@@ -1389,44 +1468,60 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         const devices = await adbClient.listDevices();
         const connectedDevices = devices.filter((device) => device.state === 'device');
         const connectedSerials = new Set(connectedDevices.map((device) => device.serial));
-        const wizardFlowActive = Boolean(selectedTransport)
-          && setupPhase !== 'finished'
-          && setupPhase !== 'error'
-          && setupPhase !== 'timeout';
-        const preferredSource: SetupActiveSession['source'] = wizardFlowActive ? 'wizard' : 'detected';
+        const wizardFlowActive =
+          Boolean(selectedTransport) &&
+          setupPhase !== 'finished' &&
+          setupPhase !== 'error' &&
+          setupPhase !== 'timeout';
+        const preferredSource: SetupActiveSession['source'] = wizardFlowActive
+          ? 'wizard'
+          : 'detected';
 
         if (activeSessions.length === 0) {
           if (connectedDevices.length > 0) {
             setActiveSessions(sessionsFromConnectedDevices(connectedDevices, preferredSource));
-          } else if (!mdnsAutoConnectInFlight && Date.now() - lastMdnsAutoConnectAttemptMs >= 10000) {
+          } else if (
+            !mdnsAutoConnectInFlight &&
+            Date.now() - lastMdnsAutoConnectAttemptMs >= 10000
+          ) {
             lastMdnsAutoConnectAttemptMs = Date.now();
             mdnsAutoConnectInFlight = true;
             // No devices in adb list — probe mDNS for _adb-tls-connect services
             // and auto-connect. This handles the case where the phone shows
             // "Currently connected" but the ADB server hasn't established the
             // connection yet (requires explicit adb connect <ip:port>).
+            // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: mDNS auto-connect probe with filtering and connection attempts
             void (async () => {
               try {
                 const mdnsServices = await adbClient.listMdnsServices();
                 const connectServices = mdnsServices.filter(
-                  (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+                  (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint),
                 );
                 if (connectServices.length === 0) return;
                 pushDiagnostic(
                   'info',
-                  `Auto-detect: Znaleziono ${connectServices.length} usługę/_adb-tls-connect mDNS: ${connectServices.map((s) => s.endpoint).join(', ')}. Próba połączenia...`
+                  `Auto-detect: Znaleziono ${connectServices.length} usługę/_adb-tls-connect mDNS: ${connectServices.map((s) => s.endpoint).join(', ')}. Próba połączenia...`,
                 );
                 for (const service of connectServices) {
+                  // biome-ignore lint/performance/noAwaitInLoops: sequential connect attempts with result checks
                   const result = await adbClient.connectWifi(service.endpoint, 5000);
                   if (!result.success) {
-                    pushDiagnostic('info', `Auto-detect: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`);
+                    pushDiagnostic(
+                      'info',
+                      `Auto-detect: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`,
+                    );
                     continue;
                   }
                   const devicesAfter = await adbClient.listDevices();
                   const connectedAfter = devicesAfter.filter((d) => d.state === 'device');
                   if (connectedAfter.length > 0) {
-                    pushDiagnostic('info', `Auto-detect: Połączono z ${service.endpoint}. Rejestruję sesje.`);
-                    setAndTrackActiveSessions(sessionsFromConnectedDevices(connectedAfter, 'detected'));
+                    pushDiagnostic(
+                      'info',
+                      `Auto-detect: Połączono z ${service.endpoint}. Rejestruję sesje.`,
+                    );
+                    setAndTrackActiveSessions(
+                      sessionsFromConnectedDevices(connectedAfter, 'detected'),
+                    );
                     return;
                   }
                 }
@@ -1442,21 +1537,29 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         const wifiSessions = activeSessions.filter((session) => session.transport === 'wifi');
 
+        // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: session reconciliation with per-session state transitions
         const nextSessions = activeSessions.map((session) => {
           if (session.disconnectedManually) {
             return {
               ...session,
               online: false,
-              state: session.transport === 'wifi' ? 'pending' : session.state
+              state: session.transport === 'wifi' ? 'pending' : session.state,
             };
           }
 
-          let matchedSerial = Array.from(connectedSerials).find((serial) => isSessionOnline(session, serial));
+          let matchedSerial = Array.from(connectedSerials).find((serial) =>
+            isSessionOnline(session, serial),
+          );
 
           // Fallback for ADB WiFi sessions that may switch to mDNS-style serials
           // after daemon restart (e.g. adb-xxxx._adb-tls-connect._tcp), where host:port
           // matching no longer works.
-          if (!matchedSerial && session.transport === 'wifi' && connectedDevices.length === 1 && wifiSessions.length === 1) {
+          if (
+            !matchedSerial &&
+            session.transport === 'wifi' &&
+            connectedDevices.length === 1 &&
+            wifiSessions.length === 1
+          ) {
             const candidate = connectedDevices[0].serial;
             if (isLikelyMdnsWifiSerial(candidate)) {
               matchedSerial = candidate;
@@ -1479,28 +1582,33 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               serial: matchedSerial ?? session.serial,
               endpoint: session.endpoint,
               fallbackLabel: session.label,
-              isEmulator: emulatorFlag
+              isEmulator: emulatorFlag,
             }),
             serial: matchedSerial ?? session.serial,
             online,
             isEmulator: emulatorFlag,
-            state: session.transport === 'wifi'
-              ? (online ? 'connected' : 'pending')
-              : session.state
+            state:
+              session.transport === 'wifi' ? (online ? 'connected' : 'pending') : session.state,
           };
         });
 
-        const normalizedSessions = attachMdnsSerialToSingleWizardWifiSession(nextSessions, connectedDevices);
-
-        const missingConnectedDevices = connectedDevices.filter(
-          (device) => !normalizedSessions.some(
-            (session) => isSessionOnline(session, device.serial)
-          )
+        const normalizedSessions = attachMdnsSerialToSingleWizardWifiSession(
+          nextSessions,
+          connectedDevices,
         );
 
-        const mergedSessions = missingConnectedDevices.length > 0
-          ? [...normalizedSessions, ...sessionsFromConnectedDevices(missingConnectedDevices, preferredSource)]
-          : normalizedSessions;
+        const missingConnectedDevices = connectedDevices.filter(
+          (device) =>
+            !normalizedSessions.some((session) => isSessionOnline(session, device.serial)),
+        );
+
+        const mergedSessions =
+          missingConnectedDevices.length > 0
+            ? [
+                ...normalizedSessions,
+                ...sessionsFromConnectedDevices(missingConnectedDevices, preferredSource),
+              ]
+            : normalizedSessions;
 
         activeSessions = dedupeActiveSessions(mergedSessions);
         emitDiagnosticSnapshot();
@@ -1511,16 +1619,17 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         // _adb-tls-connect._tcp services and tries to reconnect, so the session
         // turns green again automatically without any manual action.
         const offlineWifiSessions = activeSessions.filter(
-          (s) => s.transport === 'wifi' && !s.online && !s.disconnectedManually
+          (s) => s.transport === 'wifi' && !s.online && !s.disconnectedManually,
         );
         if (
-          offlineWifiSessions.length > 0
-          && connectedDevices.length === 0
-          && !mdnsReconnectInFlight
-          && Date.now() - lastMdnsReconnectAttemptMs >= 10000
+          offlineWifiSessions.length > 0 &&
+          connectedDevices.length === 0 &&
+          !mdnsReconnectInFlight &&
+          Date.now() - lastMdnsReconnectAttemptMs >= 10000
         ) {
           lastMdnsReconnectAttemptMs = Date.now();
           mdnsReconnectInFlight = true;
+          // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: mDNS reconnect with host extraction and connection retry logic
           void (async () => {
             try {
               // Extract IP hosts from offline sessions (endpoint or serial may
@@ -1529,15 +1638,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                 ...new Set(
                   offlineWifiSessions
                     .map((s) => {
-                      const ep = [s.endpoint, s.serial].find((v) => v && /^\d+\.\d+\.\d+\.\d+:/.test(v));
+                      const ep = [s.endpoint, s.serial].find((v) => v && IP_PORT_PREFIX_RE.test(v));
                       return ep ? ep.split(':')[0] : null;
                     })
-                    .filter((h): h is string => Boolean(h))
+                    .filter((h): h is string => Boolean(h)),
                 ),
               ];
               const mdnsServices = await adbClient.listMdnsServices();
               const connectServices = mdnsServices.filter(
-                (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+                (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint),
               );
               // Prefer services from the same host IP as the offline sessions,
               // but fall back to any discovered service when we cannot extract
@@ -1545,20 +1654,21 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               const candidates =
                 offlineHosts.length > 0
                   ? connectServices.filter((s) =>
-                      offlineHosts.some((h) => s.endpoint.startsWith(`${h}:`))
+                      offlineHosts.some((h) => s.endpoint.startsWith(`${h}:`)),
                     )
                   : connectServices;
               if (candidates.length === 0) return;
               pushDiagnostic(
                 'info',
-                `Auto-reconnect: wykryto offline sesję WiFi, próba ponownego połączenia z: ${candidates.map((s) => s.endpoint).join(', ')}`
+                `Auto-reconnect: wykryto offline sesję WiFi, próba ponownego połączenia z: ${candidates.map((s) => s.endpoint).join(', ')}`,
               );
               for (const service of candidates) {
+                // biome-ignore lint/performance/noAwaitInLoops: sequential reconnect attempts with result checks
                 const result = await adbClient.connectWifi(service.endpoint, 5000);
                 if (!result.success) {
                   pushDiagnostic(
                     'info',
-                    `Auto-reconnect: ${service.endpoint} nieudane: ${result.error ?? 'unknown'}`
+                    `Auto-reconnect: ${service.endpoint} nieudane: ${result.error ?? 'unknown'}`,
                   );
                   continue;
                 }
@@ -1570,7 +1680,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
                   const freshSessions = sessionsFromConnectedDevices(connectedAfter, 'detected');
                   activeSessions = dedupeActiveSessions([
                     ...activeSessions.filter(
-                      (s) => !(s.transport === 'wifi' && !s.online && !s.disconnectedManually)
+                      (s) => !(s.transport === 'wifi' && !s.online && !s.disconnectedManually),
                     ),
                     ...freshSessions,
                   ]);
@@ -1616,9 +1726,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       void refreshActiveSessionsHealth();
     };
 
-    const upsertWizardWifiSession = (connectAddress: string, state: SetupActiveSession['state'], online: boolean): void => {
+    const upsertWizardWifiSession = (
+      connectAddress: string,
+      state: SetupActiveSession['state'],
+      online: boolean,
+    ): void => {
       const nextSessions: SetupActiveSession[] = [
-        ...activeSessions.filter((session) => !(session.transport === 'wifi' && session.source === 'wizard')),
+        ...activeSessions.filter(
+          (session) => !(session.transport === 'wifi' && session.source === 'wizard'),
+        ),
         {
           id: `wifi:${connectAddress}`,
           transport: 'wifi' as const,
@@ -1627,16 +1743,21 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           label: `WiFi ${connectAddress}`,
           endpoint: connectAddress,
           online,
-          disconnectedManually: false
-        }
+          disconnectedManually: false,
+        },
       ];
 
       setAndTrackActiveSessions(nextSessions);
     };
 
-    const attemptWizardWifiReconnect = async (connectAddress: string): Promise<{ success: boolean; error?: string }> => {
+    const attemptWizardWifiReconnect = async (
+      connectAddress: string,
+    ): Promise<{ success: boolean; error?: string }> => {
       if (wifiReconnectInFlight) {
-        pushDiagnostic('warn', 'Ponowne łączenie WiFi jest już w toku. Poczekaj na wynik poprzedniej próby.');
+        pushDiagnostic(
+          'warn',
+          'Ponowne łączenie WiFi jest już w toku. Poczekaj na wynik poprzedniej próby.',
+        );
         return { success: false, error: 'Reconnect already in progress.' };
       }
 
@@ -1647,16 +1768,25 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
         const connectResult = await adbClient.connectWifi(connectAddress, 5000);
         if (!connectResult.success) {
-          pushDiagnostic('warn', `WiFi connection failed: ${connectResult.error || 'unknown error'}`);
+          pushDiagnostic(
+            'warn',
+            `WiFi connection failed: ${connectResult.error || 'unknown error'}`,
+          );
           await refreshActiveSessionsHealth();
           return { success: false, error: connectResult.error || 'WiFi connection failed.' };
         }
 
-        pushDiagnostic('info', `WiFi connection established: ${connectResult.output || `connected to ${connectAddress}`}`);
+        pushDiagnostic(
+          'info',
+          `WiFi connection established: ${connectResult.output || `connected to ${connectAddress}`}`,
+        );
         const validated = await validateConnectedDeviceState(adbClient, connectAddress);
 
         if (!validated) {
-          pushDiagnostic('warn', 'Połączenie WiFi zgłosiło sukces, ale walidacja urządzenia nie powiodła się.');
+          pushDiagnostic(
+            'warn',
+            'Połączenie WiFi zgłosiło sukces, ale walidacja urządzenia nie powiodła się.',
+          );
           await refreshActiveSessionsHealth();
           return { success: false, error: 'Connection validation failed.' };
         }
@@ -1671,8 +1801,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             endpoint: connectAddress,
             serial: adbClient.getDeviceSerial(),
             online: true,
-            disconnectedManually: false
-          }
+            disconnectedManually: false,
+          },
         ]);
 
         return { success: true };
@@ -1698,7 +1828,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         level: 'info',
         message: line,
         line: mirroredLine,
-        ts: Date.now()
+        ts: Date.now(),
       });
       emitDiagnosticSnapshotThrottled();
     };
@@ -1713,12 +1843,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         level,
         message,
         line,
-        ts: Date.now()
+        ts: Date.now(),
       });
       emitDiagnosticSnapshot();
     };
 
-    const updateSetupStatus = (phase: SetupPhase, level: SetupStatusLevel, message: string): void => {
+    const updateSetupStatus = (
+      phase: SetupPhase,
+      level: SetupStatusLevel,
+      message: string,
+    ): void => {
       setupPhase = phase;
       setupStatusLevel = level;
       setupStatusMessage = message;
@@ -1740,16 +1874,21 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     };
 
     const canSwitchPairingMethodAfterLock = (requestedMethod: PairingMethodChoice): boolean => {
-      return selectedPairingMethod === 'qr'
-        && requestedMethod === 'manual'
-        && setupPhase === 'discovering-pairing-endpoint';
+      return (
+        selectedPairingMethod === 'qr' &&
+        requestedMethod === 'manual' &&
+        setupPhase === 'discovering-pairing-endpoint'
+      );
     };
 
     updateSetupStatus('init', 'info', 'Rozpoczęto setup.');
 
     const startupUiReady = await ensureStartupUiBuildArtifacts();
     if (!startupUiReady) {
-      pushDiagnostic('warn', 'Startup UI build is unavailable. Electron app may show fallback message with manual build hint.');
+      pushDiagnostic(
+        'warn',
+        'Startup UI build is unavailable. Electron app may show fallback message with manual build hint.',
+      );
     }
 
     let qrPayload = adbClient.createWifiQrPairingPayload();
@@ -1757,7 +1896,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     let qrImageDataUrl = await QRCode.toDataURL(qrPayload.qrPayload, {
       margin: 2,
       width: 360,
-      errorCorrectionLevel: 'M'
+      errorCorrectionLevel: 'M',
     });
 
     let transportResolve: ((value: TransportChoice) => void) | null = null;
@@ -1787,7 +1926,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       connectResolve = resolve;
     });
 
-    pushDiagnostic('info', 'Wizard diagnostics armed: waiting for transport, pairing method, manual pair payload, and connect payload.');
+    pushDiagnostic(
+      'info',
+      'Wizard diagnostics armed: waiting for transport, pairing method, manual pair payload, and connect payload.',
+    );
 
     const waitForUsbConnectRequest = (lastSeenRequest: number): Promise<number> =>
       new Promise((resolve) => {
@@ -1831,11 +1973,14 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       '.jpg': 'image/jpeg',
       '.jpeg': 'image/jpeg',
       '.ico': 'image/x-icon',
-      '.map': 'application/json; charset=utf-8'
+      '.map': 'application/json; charset=utf-8',
     };
 
-    const serveUiFile = async (res: http.ServerResponse, relativePath: string): Promise<boolean> => {
-      const safeRelativePath = relativePath.replace(/^\/+/, '');
+    const serveUiFile = async (
+      res: http.ServerResponse,
+      relativePath: string,
+    ): Promise<boolean> => {
+      const safeRelativePath = relativePath.replace(LEADING_SLASHES_RE, '');
       const absolutePath = path.resolve(uiDistDir, safeRelativePath);
 
       if (!absolutePath.startsWith(uiDistDir)) {
@@ -1901,6 +2046,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         currentCycleRejectConnect = reject;
       });
 
+      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: QR pairing cycle with cancellation, payload generation, and multi-step connect
       void (async () => {
         const isCancelled = () => repairingGeneration !== myGeneration;
 
@@ -1909,7 +2055,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           const cycleQrImageDataUrl = await QRCode.toDataURL(cycleQrPayload.qrPayload, {
             margin: 2,
             width: 360,
-            errorCorrectionLevel: 'M'
+            errorCorrectionLevel: 'M',
           });
 
           if (isCancelled()) return;
@@ -1925,12 +2071,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           if (isCancelled()) return;
 
           if (transport !== 'wifi') {
-            pushDiagnostic('warn', '[repairing] Only WiFi re-pairing is supported after initial setup.');
-            updateSetupStatus('waiting-choice', 'warn', 'Tylko WiFi jest obsługiwane przy ponownym parowaniu. Wybierz WiFi.');
+            pushDiagnostic(
+              'warn',
+              '[repairing] Only WiFi re-pairing is supported after initial setup.',
+            );
+            updateSetupStatus(
+              'waiting-choice',
+              'warn',
+              'Tylko WiFi jest obsługiwane przy ponownym parowaniu. Wybierz WiFi.',
+            );
             return;
           }
 
-          updateSetupStatus('waiting-pairing-method', 'info', 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).');
+          updateSetupStatus(
+            'waiting-pairing-method',
+            'info',
+            'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).',
+          );
 
           const method = await mPromise;
           if (isCancelled()) return;
@@ -1940,47 +2097,86 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           let effectiveMethod: PairingMethodChoice = method;
 
           if (effectiveMethod === 'qr') {
-            updateSetupStatus('discovering-pairing-endpoint', 'info', `Skanuję mDNS dla usługi QR: ${cycleQrPayload.serviceName}`);
-            pushDiagnostic('info', `[repairing] QR: service=${cycleQrPayload.serviceName}, timeout=120s`);
+            updateSetupStatus(
+              'discovering-pairing-endpoint',
+              'info',
+              `Skanuję mDNS dla usługi QR: ${cycleQrPayload.serviceName}`,
+            );
+            pushDiagnostic(
+              'info',
+              `[repairing] QR: service=${cycleQrPayload.serviceName}, timeout=120s`,
+            );
 
-            const pairingResult = await discoverPairingEndpointWithRetry(adbClient, cycleQrPayload.serviceName, {
-              timeoutMs: 120000,
-              pollIntervalMs: 1000,
-              shouldAbort: () => isCancelled() || selectedPairingMethod === 'manual',
-              onPollLog: (line) => pushDiagnostic('info', line)
-            });
+            const pairingResult = await discoverPairingEndpointWithRetry(
+              adbClient,
+              cycleQrPayload.serviceName,
+              {
+                timeoutMs: 120000,
+                pollIntervalMs: 1000,
+                shouldAbort: () => isCancelled() || selectedPairingMethod === 'manual',
+                onPollLog: (line) => pushDiagnostic('info', line),
+              },
+            );
 
             if (isCancelled()) return;
 
             if (pairingResult.status === 'switched-to-manual') {
               effectiveMethod = 'manual';
-              updateSetupStatus('pairing', 'info', 'Przełączono z QR na ręczne parowanie. Czekam na IP/PORT/KOD.');
+              updateSetupStatus(
+                'pairing',
+                'info',
+                'Przełączono z QR na ręczne parowanie. Czekam na IP/PORT/KOD.',
+              );
             } else if (pairingResult.status === 'timeout') {
               const connected = await adbClient.getConnectedDevice();
-              const connectedWifiSerial = connected?.serial && connected.serial.includes(':') ? connected.serial : undefined;
+              const connectedWifiSerial = connected?.serial?.includes(':')
+                ? connected.serial
+                : undefined;
 
               if (connectedWifiSerial) {
                 pairingAddress = connectedWifiSerial;
                 suggestedConnectAddress = connectedWifiSerial;
                 showConnectStep = false;
                 highlightConnectManual = false;
-                pushDiagnostic('warn', `[repairing] QR mDNS timeout, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`);
-                updateSetupStatus('pairing', 'warn', `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`);
+                pushDiagnostic(
+                  'warn',
+                  `[repairing] QR mDNS timeout, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`,
+                );
+                updateSetupStatus(
+                  'pairing',
+                  'warn',
+                  `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`,
+                );
               } else {
-                updateSetupStatus('error', 'warn', 'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.');
+                updateSetupStatus(
+                  'error',
+                  'warn',
+                  'Nie wykryto endpointu QR. Zresetuj kreator i spróbuj ponownie.',
+                );
                 return;
               }
             } else {
               pairingAddress = pairingResult.endpoint;
               pairingCode = cycleQrPayload.password;
-              updateSetupStatus('pairing', 'info', `Wykryto endpoint: ${pairingAddress}. Parowanie QR...`);
+              updateSetupStatus(
+                'pairing',
+                'info',
+                `Wykryto endpoint: ${pairingAddress}. Parowanie QR...`,
+              );
 
               const pairResult = await adbClient.pairWifi(pairingAddress, pairingCode);
               if (!pairResult.success) {
-                updateSetupStatus('error', 'warn', `QR pairing failed: ${pairResult.error || 'unknown error'}`);
+                updateSetupStatus(
+                  'error',
+                  'warn',
+                  `QR pairing failed: ${pairResult.error || 'unknown error'}`,
+                );
                 return;
               }
-              pushDiagnostic('info', `[repairing] QR pairing successful: ${pairResult.output || 'OK'}`);
+              pushDiagnostic(
+                'info',
+                `[repairing] QR pairing successful: ${pairResult.output || 'OK'}`,
+              );
             }
           }
 
@@ -1999,10 +2195,17 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
             const pairResult = await adbClient.pairWifi(pairingAddress, pairingCode);
             if (!pairResult.success) {
-              updateSetupStatus('error', 'warn', `Manual pairing failed: ${pairResult.error || 'unknown error'}`);
+              updateSetupStatus(
+                'error',
+                'warn',
+                `Manual pairing failed: ${pairResult.error || 'unknown error'}`,
+              );
               return;
             }
-            pushDiagnostic('info', `[repairing] Manual pairing successful: ${pairResult.output || 'OK'}`);
+            pushDiagnostic(
+              'info',
+              `[repairing] Manual pairing successful: ${pairResult.output || 'OK'}`,
+            );
           }
 
           if (!pairingAddress) {
@@ -2011,19 +2214,33 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           }
 
           if (!suggestedConnectAddress) {
-            updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla ${extractHost(pairingAddress)}...`);
+            updateSetupStatus(
+              'discovering-connect-endpoint',
+              'info',
+              `Szukam endpointu _adb-tls-connect dla ${extractHost(pairingAddress)}...`,
+            );
 
-            const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
-              discoveryTimeoutMs: 15000,
-              discoveryPollIntervalMs: 1000,
-              onMdnsFallback: (s) => {
-                pushDiagnostic('warn', '[repairing] mDNS connect endpoint missing. Fallback: port scan.');
-                pushDiagnostic('warn', s);
+            const connectResolution = await resolveConnectEndpointAfterPairing(
+              adbClient,
+              pairingAddress,
+              {
+                discoveryTimeoutMs: 15000,
+                discoveryPollIntervalMs: 1000,
+                onMdnsFallback: (s) => {
+                  pushDiagnostic(
+                    'warn',
+                    '[repairing] mDNS connect endpoint missing. Fallback: port scan.',
+                  );
+                  pushDiagnostic('warn', s);
+                },
+                onMdnsValidationFail: (endpoint, error) => {
+                  pushDiagnostic(
+                    'warn',
+                    `[repairing] mDNS endpoint ${endpoint} rejected (${error}). Fallback: port scan.`,
+                  );
+                },
               },
-              onMdnsValidationFail: (endpoint, error) => {
-                pushDiagnostic('warn', `[repairing] mDNS endpoint ${endpoint} rejected (${error}). Fallback: port scan.`);
-              }
-            });
+            );
 
             if (isCancelled()) return;
 
@@ -2032,14 +2249,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             highlightConnectManual = showConnectStep;
 
             if (suggestedConnectAddress) {
-              pushDiagnostic('info', `[repairing] Connect endpoint: ${suggestedConnectAddress} (source=${connectResolution.source})`);
+              pushDiagnostic(
+                'info',
+                `[repairing] Connect endpoint: ${suggestedConnectAddress} (source=${connectResolution.source})`,
+              );
             } else {
-              pushDiagnostic('warn', '[repairing] Could not auto-discover connect endpoint. Manual step required.');
+              pushDiagnostic(
+                'warn',
+                '[repairing] Could not auto-discover connect endpoint. Manual step required.',
+              );
             }
           } else {
             showConnectStep = false;
             highlightConnectManual = false;
-            pushDiagnostic('info', `[repairing] Reusing already-connected WiFi endpoint: ${suggestedConnectAddress}`);
+            pushDiagnostic(
+              'info',
+              `[repairing] Reusing already-connected WiFi endpoint: ${suggestedConnectAddress}`,
+            );
           }
 
           updateSetupStatus(
@@ -2047,7 +2273,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             showConnectStep ? 'warn' : 'info',
             showConnectStep
               ? 'Podaj końcowe IP/PORT połączenia ręcznie.'
-              : 'Wykryto endpoint connect. Finalizuję połączenie...'
+              : 'Wykryto endpoint connect. Finalizuję połączenie...',
           );
 
           const cConfig = await cPromise;
@@ -2059,16 +2285,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             return;
           }
 
-          updateSetupStatus('completed', 'info', 'Wizard re-pairing complete. Łączę z urządzeniem...');
+          updateSetupStatus(
+            'completed',
+            'info',
+            'Wizard re-pairing complete. Łączę z urządzeniem...',
+          );
           void attemptWizardWifiReconnect(connectAddress);
-
         } catch (error: unknown) {
           const err = error as { message?: string };
           if (err.message === 'Cycle cancelled') {
             pushDiagnostic('info', '[repairing] Cycle superseded by newer reset.');
           } else {
             pushDiagnostic('warn', `[repairing] Cycle failed: ${err.message || 'unknown error'}`);
-            updateSetupStatus('error', 'warn', `Re-pairing failed: ${err.message || 'unknown error'}`);
+            updateSetupStatus(
+              'error',
+              'warn',
+              `Re-pairing failed: ${err.message || 'unknown error'}`,
+            );
           }
         } finally {
           if (repairingGeneration === myGeneration) {
@@ -2082,19 +2315,25 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     };
     // ---------------------------------------------------------------------------
 
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: HTTP request handler dispatching many admin UI API routes
     const setupServer = http.createServer(async (req, res) => {
       const requestUrl = req.url || '/';
       const parsedUrl = new URL(requestUrl, 'http://127.0.0.1');
       const pathname = parsedUrl.pathname;
 
       if (req.method === 'GET' && (pathname === '/bootstrap' || pathname === '/bootstrap/')) {
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({
-          qrImageDataUrl,
-          serviceName: qrPayload.serviceName,
-          adb: adbRuntimeInfo,
-          diagnostics: getDiagnosticsSnapshot()
-        }));
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(
+          JSON.stringify({
+            qrImageDataUrl,
+            serviceName: qrPayload.serviceName,
+            adb: adbRuntimeInfo,
+            diagnostics: getDiagnosticsSnapshot(),
+          }),
+        );
         return;
       }
 
@@ -2103,7 +2342,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       if (req.method === 'GET' && (pathname === '/setup/detect' || pathname === '/setup/detect/')) {
         try {
           const clients = await detectSetupClients();
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(JSON.stringify(clients));
         } catch (error: unknown) {
           const err = error as { message?: string };
@@ -2122,7 +2364,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           const ids = rawIds as import('./setup/mcpClients.js').McpClientId[];
           const serverSpec = buildInstalledAppServerSpec();
           const results = await applySetupClients(ids, serverSpec);
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(JSON.stringify(results));
         } catch (error: unknown) {
           const err = error as { message?: string };
@@ -2142,10 +2387,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       }
 
       if (
-        req.method === 'GET'
-        && !pathname.startsWith('/socket.io')
-        && pathname !== '/status'
-        && !pathname.startsWith('/wizard/')
+        req.method === 'GET' &&
+        !pathname.startsWith('/socket.io') &&
+        pathname !== '/status' &&
+        !pathname.startsWith('/wizard/')
       ) {
         const served = await serveUiFile(res, pathname);
         if (served) {
@@ -2154,7 +2399,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       }
 
       if (req.method === 'GET' && (pathname === '/' || pathname === '')) {
-        const initialDiagnosticsPayload = JSON.stringify(getDiagnosticsSnapshot()).replace(/</g, '\\u003c');
+        const initialDiagnosticsPayload = JSON.stringify(getDiagnosticsSnapshot()).replace(
+          /</g,
+          '\\u003c',
+        );
         const htmlContent = `<!doctype html>
 <html lang="pl">
   <head>
@@ -2423,7 +2671,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           titleMain: 'Android UI MCP Server - Startup Setup',
                     wizardProgressLabel: 'Progression',
           hintMain: 'Vous avez deux options : scanner le QR ou saisir les valeurs manuellement ci-dessous puis cliquer sur « Utiliser les valeurs manuelles ».',
-          hintManualFallback: 'Si le téléphone reste sur « Appairage de l\'appareil... », utilisez les champs manuels ci-dessous.',
+          hintManualFallback: 'Si le téléphone reste sur « Appairage de l'appareil... », utilisez les champs manuels ci-dessous.',
           qrMethodTitle: 'Méthode QR',
           manualMethodTitle: 'Méthode manuelle',
           serviceNameLabel: 'Nom du service (QR) :',
@@ -2441,7 +2689,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           diagInit: 'Initialisation...',
           diagScriptStart: 'Script de diagnostic démarré, connexion à /status...',
           manualSaved: 'Valeurs manuelles acceptées. Retour au serveur...',
-          manualSaveError: 'Échec de l\'enregistrement des valeurs manuelles.',
+          manualSaveError: 'Échec de l'enregistrement des valeurs manuelles.',
           diagReadError: 'Échec de lecture du statut diagnostic : '
         },
         ru: {
@@ -3055,7 +3303,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       if (req.method === 'POST' && pathname === '/wizard/transport') {
         try {
           const parsed = await parseJsonBody(req);
-          const transport = String(parsed.transport || '').trim().toLowerCase();
+          const transport = String(parsed.transport || '')
+            .trim()
+            .toLowerCase();
           if (transport !== 'usb' && transport !== 'wifi') {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ success: false, error: 'Niepoprawny transport.' }));
@@ -3068,7 +3318,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             transportResolve?.(selectedTransport);
             pushDiagnostic('info', `Transport promise resolved with: ${selectedTransport}`);
           } else {
-            pushDiagnostic('warn', `Transport selection received again (${selectedTransport}) after promise was already resolved. Ignoring duplicate.`);
+            pushDiagnostic(
+              'warn',
+              `Transport selection received again (${selectedTransport}) after promise was already resolved. Ignoring duplicate.`,
+            );
           }
           pushDiagnostic('info', `Wizard transport selected: ${selectedTransport}`);
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3084,7 +3337,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       if (req.method === 'POST' && pathname === '/wizard/pairing-method') {
         try {
           const parsed = await parseJsonBody(req);
-          const method = String(parsed.method || '').trim().toLowerCase();
+          const method = String(parsed.method || '')
+            .trim()
+            .toLowerCase();
           if (method !== 'qr' && method !== 'manual') {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ success: false, error: 'Niepoprawna metoda parowania.' }));
@@ -3097,39 +3352,69 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             selectedPairingMethod = requestedMethod;
             pairingMethodLocked = true;
             methodResolve?.(selectedPairingMethod);
-            pushDiagnostic('info', `Pairing method promise resolved with: ${selectedPairingMethod}`);
+            pushDiagnostic(
+              'info',
+              `Pairing method promise resolved with: ${selectedPairingMethod}`,
+            );
             pushDiagnostic('info', `Wizard pairing method selected: ${selectedPairingMethod}`);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: true, pairingMethod: selectedPairingMethod, accepted: true }));
+            res.end(
+              JSON.stringify({
+                success: true,
+                pairingMethod: selectedPairingMethod,
+                accepted: true,
+              }),
+            );
             return;
           }
 
           if (requestedMethod === selectedPairingMethod) {
-            pushDiagnostic('info', `Wizard pairing method selected again: ${selectedPairingMethod}`);
+            pushDiagnostic(
+              'info',
+              `Wizard pairing method selected again: ${selectedPairingMethod}`,
+            );
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: true, pairingMethod: selectedPairingMethod, accepted: true }));
+            res.end(
+              JSON.stringify({
+                success: true,
+                pairingMethod: selectedPairingMethod,
+                accepted: true,
+              }),
+            );
             return;
           }
 
           if (canSwitchPairingMethodAfterLock(requestedMethod)) {
             selectedPairingMethod = requestedMethod;
-            pushDiagnostic('info', `Wizard pairing method switched during QR discovery: ${selectedPairingMethod}`);
+            pushDiagnostic(
+              'info',
+              `Wizard pairing method switched during QR discovery: ${selectedPairingMethod}`,
+            );
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: true, pairingMethod: selectedPairingMethod, accepted: true, switchedDuringDiscovery: true }));
+            res.end(
+              JSON.stringify({
+                success: true,
+                pairingMethod: selectedPairingMethod,
+                accepted: true,
+                switchedDuringDiscovery: true,
+              }),
+            );
             return;
           }
 
           pushDiagnostic(
             'warn',
-            `Ignored pairing method change to '${requestedMethod}' during phase '${setupPhase}'. Effective method remains '${selectedPairingMethod}'.`
+            `Ignored pairing method change to '${requestedMethod}' during phase '${setupPhase}'. Effective method remains '${selectedPairingMethod}'.`,
           );
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({
-            success: true,
-            pairingMethod: selectedPairingMethod,
-            accepted: false,
-            message: `Bieżąca metoda parowania pozostaje: ${selectedPairingMethod}.`
-          }));
+          res.end(
+            JSON.stringify({
+              success: true,
+              pairingMethod: selectedPairingMethod,
+              accepted: false,
+              message: `Bieżąca metoda parowania pozostaje: ${selectedPairingMethod}.`,
+            }),
+          );
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3149,7 +3434,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           pushDiagnostic(
             'info',
-            `Manual pairing payload #${manualPairSubmittedCount}: ip=${pairingIp || '<empty>'}, port=${pairingPort || '<empty>'}, codeLength=${pairingCode.length}, selectedMethod=${selectedPairingMethod || 'n/a'}`
+            `Manual pairing payload #${manualPairSubmittedCount}: ip=${pairingIp || '<empty>'}, port=${pairingPort || '<empty>'}, codeLength=${pairingCode.length}, selectedMethod=${selectedPairingMethod || 'n/a'}`,
           );
 
           if (!pairingAddress || !pairingCode) {
@@ -3160,11 +3445,14 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           manualPairResolve?.({
             pairingAddress,
-            pairingCode
+            pairingCode,
           });
 
           if (selectedPairingMethod && selectedPairingMethod !== 'manual') {
-            pushDiagnostic('warn', `Manual pairing payload accepted while selectedPairingMethod='${selectedPairingMethod}'. Payload is stored, but this run may still be executing '${selectedPairingMethod}'.`);
+            pushDiagnostic(
+              'warn',
+              `Manual pairing payload accepted while selectedPairingMethod='${selectedPairingMethod}'. Payload is stored, but this run may still be executing '${selectedPairingMethod}'.`,
+            );
           }
 
           pushDiagnostic('info', `Manual pairing data submitted: ${pairingAddress}`);
@@ -3186,32 +3474,50 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           const connectAddress = composeAddress(connectIp, connectPort);
           connectSubmittedCount += 1;
 
-          pushDiagnostic('info', `Connect payload #${connectSubmittedCount}: ip=${connectIp || '<empty>'}, port=${connectPort || '<empty>'}, pairingMethod=${selectedPairingMethod || 'n/a'}`);
+          pushDiagnostic(
+            'info',
+            `Connect payload #${connectSubmittedCount}: ip=${connectIp || '<empty>'}, port=${connectPort || '<empty>'}, pairingMethod=${selectedPairingMethod || 'n/a'}`,
+          );
 
           if (!connectIp || !connectPort) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Podaj końcowe Connect IP i Connect PORT.' }));
+            res.end(
+              JSON.stringify({ success: false, error: 'Podaj końcowe Connect IP i Connect PORT.' }),
+            );
             return;
           }
 
           const portAsNumber = Number(connectPort);
           if (!Number.isInteger(portAsNumber) || portAsNumber < 1 || portAsNumber > 65535) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Connect PORT musi być liczbą z zakresu 1-65535.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'Connect PORT musi być liczbą z zakresu 1-65535.',
+              }),
+            );
             return;
           }
 
           if (!connectAddress) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Nie udało się zbudować adresu connect z podanych danych.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'Nie udało się zbudować adresu connect z podanych danych.',
+              }),
+            );
             return;
           }
 
           connectResolve?.({
-            connectAddress
+            connectAddress,
           });
 
-          pushDiagnostic('info', `Connect endpoint submitted from wizard: ${connectAddress || '-'}`);
+          pushDiagnostic(
+            'info',
+            `Connect endpoint submitted from wizard: ${connectAddress || '-'}`,
+          );
           pushDiagnostic('info', `Connect promise resolved with endpoint: ${connectAddress}`);
 
           if (setupPhase === 'completed' || setupPhase === 'finished') {
@@ -3245,27 +3551,47 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           if (!connectIp || !connectPort) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Connect IP and Connect PORT are required.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'Connect IP and Connect PORT are required.',
+              }),
+            );
             return;
           }
 
           const portAsNumber = Number(connectPort);
           if (!Number.isInteger(portAsNumber) || portAsNumber < 1 || portAsNumber > 65535) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Connect PORT must be a number in range 1-65535.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'Connect PORT must be a number in range 1-65535.',
+              }),
+            );
             return;
           }
 
           if (!connectAddress) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'Could not build connect address from provided values.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'Could not build connect address from provided values.',
+              }),
+            );
             return;
           }
 
           const reconnectResult = await attemptWizardWifiReconnect(connectAddress);
           if (!reconnectResult.success) {
             res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: reconnectResult.error || 'WiFi reconnect failed.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: reconnectResult.error || 'WiFi reconnect failed.',
+              }),
+            );
             return;
           }
 
@@ -3289,7 +3615,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Nie udało się uruchomić kroku USB connect.' }));
+          res.end(
+            JSON.stringify({ success: false, error: 'Nie udało się uruchomić kroku USB connect.' }),
+          );
           return;
         }
       }
@@ -3312,7 +3640,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         }
 
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: stopResult.error || 'Failed to stop ADB server' }));
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: stopResult.error || 'Failed to stop ADB server',
+          }),
+        );
         return;
       }
 
@@ -3322,6 +3655,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         res.end(JSON.stringify({ success: true, message: 'Server shutting down' }));
 
         // Perform graceful shutdown in the background (after the response is sent).
+        // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: graceful shutdown sequence with multi-resource cleanup
         setImmediate(async () => {
           try {
             pushDiagnostic('info', 'Server shutdown requested from admin UI.');
@@ -3338,7 +3672,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             }
 
             // Clear tool progress cleanup timers
-            toolProgressCleanupTimers.forEach((timer) => clearTimeout(timer));
+            for (const timer of toolProgressCleanupTimers.values()) {
+              clearTimeout(timer);
+            }
             toolProgressCleanupTimers.clear();
 
             // 2. Kill ADB server
@@ -3401,11 +3737,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             new Set(
               rememberedSessions
                 .filter((session) => session.transport === 'wifi' && session.endpoint)
-                .map((session) => session.endpoint as string)
-            )
+                .map((session) => session.endpoint as string),
+            ),
           );
 
           for (const endpoint of wifiEndpoints) {
+            // biome-ignore lint/performance/noAwaitInLoops: sequential best-effort reconnect
             const reconnectResult = await adbClient.connectWifi(endpoint, 3000);
             if (reconnectResult.success) {
               pushDiagnostic('info', `WiFi session auto-reconnected after restart: ${endpoint}`);
@@ -3430,12 +3767,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           updateSetupStatus('finished', 'info', 'ADB server zrestartowany z panelu Web UI.');
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: true, message: 'ADB server restarted', details: restartResult.output }));
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'ADB server restarted',
+              details: restartResult.output,
+            }),
+          );
           return;
         }
 
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ success: false, error: restartResult.error || 'Failed to restart ADB server' }));
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: restartResult.error || 'Failed to restart ADB server',
+          }),
+        );
         return;
       }
 
@@ -3460,14 +3808,20 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             socketServer.emit('adb-runtime-update', updatedInfo);
           }
 
-          updateSetupStatus('finished', 'info', `ADB platform-tools downloaded and installed from Google servers.`);
+          updateSetupStatus(
+            'finished',
+            'info',
+            `ADB platform-tools downloaded and installed from Google servers.`,
+          );
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({
-            success: true,
-            message: 'ADB downloaded and installed successfully',
-            adbPath,
-            adb: updatedInfo
-          }));
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'ADB downloaded and installed successfully',
+              adbPath,
+              adb: updatedInfo,
+            }),
+          );
           return;
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
@@ -3501,20 +3855,28 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             const targetSessionKey = getCanonicalSessionKey(targetSession);
             const disconnectTargets = Array.from(
               new Set(
-                [targetSession.serial, targetSession.endpoint, targetEndpoint]
-                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-              )
+                [targetSession.serial, targetSession.endpoint, targetEndpoint].filter(
+                  (value): value is string => typeof value === 'string' && value.trim().length > 0,
+                ),
+              ),
             );
 
             if (disconnectTargets.length === 0) {
               res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-              res.end(JSON.stringify({ success: false, error: 'WiFi session has no endpoint/serial to disconnect.' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'WiFi session has no endpoint/serial to disconnect.',
+                }),
+              );
               return;
             }
 
-            let disconnectResult: Awaited<ReturnType<typeof adbClient.disconnectWifi>> | null = null;
+            let disconnectResult: Awaited<ReturnType<typeof adbClient.disconnectWifi>> | null =
+              null;
 
             for (const disconnectTarget of disconnectTargets) {
+              // biome-ignore lint/performance/noAwaitInLoops: sequential attempts, breaks on first success
               const attempt = await adbClient.disconnectWifi(disconnectTarget);
               disconnectResult = attempt;
               if (attempt.success) {
@@ -3532,7 +3894,13 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             const disconnected = await waitForSessionDisconnect(targetSession);
             if (!disconnected) {
               res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-              res.end(JSON.stringify({ success: false, error: 'ADB reported disconnect, but the WiFi transport is still visible in adb devices.' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error:
+                    'ADB reported disconnect, but the WiFi transport is still visible in adb devices.',
+                }),
+              );
               return;
             }
 
@@ -3541,7 +3909,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
               adbClient.clearDevice();
             }
 
-            const nextSessions = activeSessions.filter((session) => getCanonicalSessionKey(session) !== targetSessionKey);
+            const nextSessions = activeSessions.filter(
+              (session) => getCanonicalSessionKey(session) !== targetSessionKey,
+            );
             setAndTrackActiveSessions(nextSessions);
             pushDiagnostic('info', `Session disconnected successfully: ${sessionId}`);
 
@@ -3557,11 +3927,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           if (targetSession.transport === 'usb') {
             const targetSessionKey = getCanonicalSessionKey(targetSession);
             const currentSerial = adbClient.getDeviceSerial();
-            if (currentSerial && (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)) {
+            if (
+              currentSerial &&
+              (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)
+            ) {
               adbClient.clearDevice();
             }
 
-            const nextSessions = activeSessions.filter((session) => getCanonicalSessionKey(session) !== targetSessionKey);
+            const nextSessions = activeSessions.filter(
+              (session) => getCanonicalSessionKey(session) !== targetSessionKey,
+            );
             setAndTrackActiveSessions(nextSessions);
             pushDiagnostic('info', `USB session removed from tracking: ${sessionId}`);
 
@@ -3571,7 +3946,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           }
 
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Disconnect is supported only for WiFi and USB sessions.' }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: 'Disconnect is supported only for WiFi and USB sessions.',
+            }),
+          );
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3602,28 +3982,38 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             const targetEndpoint = targetSession.endpoint || targetSession.serial;
             if (!targetEndpoint) {
               res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-              res.end(JSON.stringify({ success: false, error: 'WiFi session has no endpoint/serial to reconnect.' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: 'WiFi session has no endpoint/serial to reconnect.',
+                }),
+              );
               return;
             }
 
             const reconnectResult = await adbClient.connectWifi(targetEndpoint, 5000);
             if (!reconnectResult.success) {
               res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-              res.end(JSON.stringify({ success: false, error: reconnectResult.error || 'Failed to reconnect session.' }));
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: reconnectResult.error || 'Failed to reconnect session.',
+                }),
+              );
               return;
             }
 
             await refreshActiveSessionsHealth();
-            const nextSessions = activeSessions.map<SetupActiveSession>((session) => (
+            const nextSessions = activeSessions.map<SetupActiveSession>((session) =>
               session.id === sessionId
                 ? {
                     ...session,
                     state: 'connected',
                     online: true,
-                    disconnectedManually: false
+                    disconnectedManually: false,
                   }
-                : session
-            ));
+                : session,
+            );
             setAndTrackActiveSessions(nextSessions);
             pushDiagnostic('info', `Session reconnect requested: ${sessionId}`);
 
@@ -3666,7 +4056,12 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           }
 
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: 'Reconnect is supported only for WiFi and USB sessions.' }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: 'Reconnect is supported only for WiFi and USB sessions.',
+            }),
+          );
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3700,13 +4095,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           if (targetSession.transport === 'wifi') {
             const killTargets = Array.from(
               new Set(
-                [targetSession.serial, targetSession.endpoint]
-                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-              )
+                [targetSession.serial, targetSession.endpoint].filter(
+                  (value): value is string => typeof value === 'string' && value.trim().length > 0,
+                ),
+              ),
             );
 
             for (const killTarget of killTargets) {
               try {
+                // biome-ignore lint/performance/noAwaitInLoops: sequential best-effort disconnect
                 await adbClient.disconnectWifi(killTarget);
               } catch {
                 // Best effort — continue even if disconnect fails
@@ -3726,16 +4123,16 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           // Clear active device if it matches
           const currentSerial = adbClient.getDeviceSerial();
-          if (currentSerial && (
-            currentSerial === targetSession.serial ||
-            currentSerial === targetSession.endpoint
-          )) {
+          if (
+            currentSerial &&
+            (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)
+          ) {
             adbClient.clearDevice();
           }
 
           // Remove the session from tracking
           const nextSessions = activeSessions.filter(
-            (session) => getCanonicalSessionKey(session) !== targetSessionKey
+            (session) => getCanonicalSessionKey(session) !== targetSessionKey,
           );
           setAndTrackActiveSessions(nextSessions);
           pushDiagnostic('info', `Session killed: ${sessionId}`);
@@ -3777,13 +4174,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           if (targetSession.transport === 'wifi') {
             const killTargets = Array.from(
               new Set(
-                [targetSession.serial, targetSession.endpoint]
-                  .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-              )
+                [targetSession.serial, targetSession.endpoint].filter(
+                  (value): value is string => typeof value === 'string' && value.trim().length > 0,
+                ),
+              ),
             );
 
             for (const killTarget of killTargets) {
               try {
+                // biome-ignore lint/performance/noAwaitInLoops: sequential best-effort disconnect
                 await adbClient.disconnectWifi(killTarget);
               } catch {
                 // Best effort — continue even if disconnect fails
@@ -3803,26 +4202,26 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
           // Clear active device if it matches
           const currentSerial = adbClient.getDeviceSerial();
-          if (currentSerial && (
-            currentSerial === targetSession.serial ||
-            currentSerial === targetSession.endpoint
-          )) {
+          if (
+            currentSerial &&
+            (currentSerial === targetSession.serial || currentSerial === targetSession.endpoint)
+          ) {
             adbClient.clearDevice();
           }
 
           // Keep the session in tracking but mark it as manually disconnected
           // (and offline) so the auto-detection loop skips it and doesn't
           // re-add the device when it reappears in `adb devices`.
-          const nextSessions = activeSessions.map((session) => (
+          const nextSessions = activeSessions.map((session) =>
             getCanonicalSessionKey(session) === targetSessionKey
               ? {
                   ...session,
                   disconnectedManually: true,
                   online: false,
-                  state: session.transport === 'wifi' ? 'pending' : session.state
+                  state: session.transport === 'wifi' ? 'pending' : session.state,
                 }
-              : session
-          ));
+              : session,
+          );
           setAndTrackActiveSessions(nextSessions);
           pushDiagnostic('info', `Session killed and marked no-reconnect: ${sessionId}`);
 
@@ -3864,7 +4263,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           emitDiagnosticSnapshot();
 
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: true, agentId, aiAgents: getRealtimeAgentsSnapshot() }));
+          res.end(
+            JSON.stringify({ success: true, agentId, aiAgents: getRealtimeAgentsSnapshot() }),
+          );
           return;
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -3875,7 +4276,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
       if (req.method === 'GET' && (pathname === '/status' || pathname === '/status/')) {
         await refreshActiveSessionsHealth();
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
         res.end(JSON.stringify(getDiagnosticsSnapshot()));
         return;
       }
@@ -3898,17 +4302,25 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         try {
           const adbExecutable = await adbClient.getAdbExecutablePath();
           const avds = await listAvds(adbExecutable);
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(JSON.stringify({ success: true, avds }));
         } catch (error: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to list emulators') }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to list emulators'),
+            }),
+          );
         }
         return;
       }
 
       // POST /emulators/:name/start
-      const emulatorStartMatch = pathname.match(/^\/emulators\/([^/]+)\/start$/);
+      const emulatorStartMatch = pathname.match(EMULATOR_START_ROUTE_RE);
       if (req.method === 'POST' && emulatorStartMatch) {
         try {
           startAvd(decodeURIComponent(emulatorStartMatch[1]));
@@ -3916,20 +4328,30 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           res.end(JSON.stringify({ success: true }));
         } catch (error: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to start emulator') }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to start emulator'),
+            }),
+          );
         }
         return;
       }
 
       // POST /emulators/:name/stop  { serial }
-      const emulatorStopMatch = pathname.match(/^\/emulators\/([^/]+)\/stop$/);
+      const emulatorStopMatch = pathname.match(EMULATOR_STOP_ROUTE_RE);
       if (req.method === 'POST' && emulatorStopMatch) {
         try {
           const parsed = await parseJsonBody(req);
           const serial = String(parsed.serial || '').trim();
           if (!serial) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'serial is required to stop a running emulator.' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'serial is required to stop a running emulator.',
+              }),
+            );
             return;
           }
           const adbExecutable = await adbClient.getAdbExecutablePath();
@@ -3938,20 +4360,31 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           res.end(JSON.stringify({ success: true }));
         } catch (error: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to stop emulator') }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to stop emulator'),
+            }),
+          );
         }
         return;
       }
 
       // POST /emulators/:name/rename  { newName }
-      const emulatorRenameMatch = pathname.match(/^\/emulators\/([^/]+)\/rename$/);
+      const emulatorRenameMatch = pathname.match(EMULATOR_RENAME_ROUTE_RE);
       if (req.method === 'POST' && emulatorRenameMatch) {
         try {
           const parsed = await parseJsonBody(req);
           const newName = String(parsed.newName || '').trim();
-          if (!newName || !/^[A-Za-z0-9_.-]+$/.test(newName)) {
+          if (!newName || !AVD_NAME_VALIDATION_RE.test(newName)) {
             res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ success: false, error: 'newName must be non-empty and contain only letters, digits, "_", "-" or "."' }));
+            res.end(
+              JSON.stringify({
+                success: false,
+                error:
+                  'newName must be non-empty and contain only letters, digits, "_", "-" or "."',
+              }),
+            );
             return;
           }
           await renameAvd(decodeURIComponent(emulatorRenameMatch[1]), newName);
@@ -3959,13 +4392,18 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           res.end(JSON.stringify({ success: true }));
         } catch (error: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to rename emulator') }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to rename emulator'),
+            }),
+          );
         }
         return;
       }
 
       // DELETE /emulators/:name
-      const emulatorDeleteMatch = pathname.match(/^\/emulators\/([^/]+)$/);
+      const emulatorDeleteMatch = pathname.match(EMULATOR_DELETE_ROUTE_RE);
       if (req.method === 'DELETE' && emulatorDeleteMatch) {
         try {
           await deleteAvd(decodeURIComponent(emulatorDeleteMatch[1]));
@@ -3973,18 +4411,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           res.end(JSON.stringify({ success: true }));
         } catch (error: unknown) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to delete emulator') }));
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to delete emulator'),
+            }),
+          );
         }
         return;
       }
 
       // Serve tool documentation markdown files
       // GET /tools/:name/docs?locale=en
-      const docsMatch = pathname.match(/^\/tools\/([a-zA-Z0-9_]+)\/docs$/);
+      const docsMatch = pathname.match(TOOL_DOCS_ROUTE_RE);
       if (req.method === 'GET' && docsMatch) {
         const toolName = docsMatch[1];
         const searchParams = new URL(req.url || '/', `http://localhost`).searchParams;
-        const locale = (searchParams.get('locale') || 'en').replace(/[^a-z]/g, '');
+        const locale = (searchParams.get('locale') || 'en').replace(NON_ALPHA_RE, '');
         const DOCS_DIR = path.join(PROJECT_ROOT, 'docs', 'tools');
         const tryPaths = [
           path.join(DOCS_DIR, locale, `${toolName}.md`),
@@ -3993,6 +4436,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         let content: string | null = null;
         for (const p of tryPaths) {
           try {
+            // biome-ignore lint/performance/noAwaitInLoops: sequential file lookup returns first match
             content = await fs.readFile(p, 'utf-8');
             break;
           } catch {
@@ -4000,7 +4444,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           }
         }
         if (content !== null) {
-          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.writeHead(200, {
+            'Content-Type': 'text/markdown; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(content);
         } else {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -4016,20 +4463,36 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       if (req.method === 'GET' && pathname === '/readme') {
         const readmeSearchParams = new URL(req.url || '/', `http://localhost`).searchParams;
         const langParam = readmeSearchParams.get('lang');
-        const supportedLocales = ['en', 'pl', 'de', 'fr', 'es', 'pt', 'ru', 'zh', 'ja', 'ko', 'ar', 'hi'];
+        const supportedLocales = [
+          'en',
+          'pl',
+          'de',
+          'fr',
+          'es',
+          'pt',
+          'ru',
+          'zh',
+          'ja',
+          'ko',
+          'ar',
+          'hi',
+        ];
         const lang = langParam && supportedLocales.includes(langParam) ? langParam : 'en';
 
         // Try localized README first (e.g. README.pl.md), fall back to README.md
-        const localizedPath = lang !== 'en'
-          ? path.join(PROJECT_ROOT, `README.${lang}.md`)
-          : null;
+        const localizedPath = lang !== 'en' ? path.join(PROJECT_ROOT, `README.${lang}.md`) : null;
         const readmePath = localizedPath
-          ? (existsSync(localizedPath) ? localizedPath : path.join(PROJECT_ROOT, 'README.md'))
+          ? existsSync(localizedPath)
+            ? localizedPath
+            : path.join(PROJECT_ROOT, 'README.md')
           : path.join(PROJECT_ROOT, 'README.md');
 
         try {
           const content = await fs.readFile(readmePath, 'utf-8');
-          res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.writeHead(200, {
+            'Content-Type': 'text/markdown; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(content);
         } catch {
           res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -4046,8 +4509,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       path: '/socket.io',
       transports: ['websocket'],
       cors: {
-        origin: '*'
-      }
+        origin: '*',
+      },
     });
 
     socketServer.on('connection', (socket) => {
@@ -4093,13 +4556,22 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         session.on('resize', (size: { width: number; height: number }) => {
           sendJson({ type: 'resize', ...size });
         });
-        session.on('video', (packet: { type: 'configuration' | 'data'; data: Uint8Array; keyframe?: boolean }) => {
-          if (ws.readyState !== ws.OPEN) return;
-          const header = Buffer.from([packet.type === 'configuration' ? 0 : 1, packet.keyframe ? 1 : 0]);
-          ws.send(Buffer.concat([header, Buffer.from(packet.data)]));
-        });
+        session.on(
+          'video',
+          (packet: { type: 'configuration' | 'data'; data: Uint8Array; keyframe?: boolean }) => {
+            if (ws.readyState !== ws.OPEN) return;
+            const header = Buffer.from([
+              packet.type === 'configuration' ? 0 : 1,
+              packet.keyframe ? 1 : 0,
+            ]);
+            ws.send(Buffer.concat([header, Buffer.from(packet.data)]));
+          },
+        );
         session.on('error', (error: unknown) => {
-          sendJson({ type: 'error', message: (error as { message?: string })?.message || String(error) });
+          sendJson({
+            type: 'error',
+            message: (error as { message?: string })?.message || String(error),
+          });
         });
         session.on('closed', () => {
           sendJson({ type: 'closed' });
@@ -4109,8 +4581,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         ws.on('message', (data, isBinary) => {
           if (isBinary) return;
           try {
-            const message = JSON.parse(String(data)) as { type?: string } & Partial<LivePreviewTouchInput>;
-            if (message.type === 'touch' && message.action && typeof message.x === 'number' && typeof message.y === 'number') {
+            const message = JSON.parse(String(data)) as {
+              type?: string;
+            } & Partial<LivePreviewTouchInput>;
+            if (
+              message.type === 'touch' &&
+              message.action &&
+              typeof message.x === 'number' &&
+              typeof message.y === 'number'
+            ) {
               void session.injectTouch({ action: message.action, x: message.x, y: message.y });
             } else if (message.type === 'back') {
               void session.injectBack();
@@ -4124,7 +4603,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           void scrcpySessionManager.stop(serial);
         });
       } catch (error: unknown) {
-        sendJson({ type: 'error', message: (error as { message?: string })?.message || 'Failed to start live preview' });
+        sendJson({
+          type: 'error',
+          message: (error as { message?: string })?.message || 'Failed to start live preview',
+        });
         ws.close();
       }
     }
@@ -4147,7 +4629,9 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       writeFileSync(DASHBOARD_PORT_FILE, String(localPort), 'utf8');
     } catch (error: unknown) {
       const err = error as { message?: string };
-      console.error(`[WARN] Could not write dashboard port file "${DASHBOARD_PORT_FILE}": ${err.message || 'unknown error'}`);
+      console.error(
+        `[WARN] Could not write dashboard port file "${DASHBOARD_PORT_FILE}": ${err.message || 'unknown error'}`,
+      );
     }
 
     if (process.env.ANDROID_MCP_DISABLE_AUTO_UI) {
@@ -4173,31 +4657,41 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         const startupDevices = await adbClient.listDevices();
         const startupConnected = startupDevices.filter((d) => d.state === 'device');
         if (startupConnected.length > 0) {
-          pushDiagnostic('info', `Startup scan: wykryto ${startupConnected.length} połączone urządzenie ADB: ${startupConnected.map((d) => d.serial).join(', ')}`);
+          pushDiagnostic(
+            'info',
+            `Startup scan: wykryto ${startupConnected.length} połączone urządzenie ADB: ${startupConnected.map((d) => d.serial).join(', ')}`,
+          );
           setAndTrackActiveSessions(sessionsFromConnectedDevices(startupConnected, 'detected'));
           return;
         }
         // No devices — check mDNS for _adb-tls-connect services
         const startupMdns = await adbClient.listMdnsServices();
         const startupConnectServices = startupMdns.filter(
-          (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint)
+          (s) => s.type === '_adb-tls-connect._tcp' && Boolean(s.endpoint),
         );
         if (startupConnectServices.length === 0) return;
         pushDiagnostic(
           'info',
-          `Startup scan: znaleziono ${startupConnectServices.length} usługę/_adb-tls-connect mDNS: ${startupConnectServices.map((s) => s.endpoint).join(', ')}. Próba auto-połączenia...`
+          `Startup scan: znaleziono ${startupConnectServices.length} usługę/_adb-tls-connect mDNS: ${startupConnectServices.map((s) => s.endpoint).join(', ')}. Próba auto-połączenia...`,
         );
         lastMdnsAutoConnectAttemptMs = Date.now();
         for (const service of startupConnectServices) {
+          // biome-ignore lint/performance/noAwaitInLoops: sequential connect attempts with result checks
           const result = await adbClient.connectWifi(service.endpoint, 5000);
           if (!result.success) {
-            pushDiagnostic('info', `Startup scan: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`);
+            pushDiagnostic(
+              'info',
+              `Startup scan: Połączenie z ${service.endpoint} nieudane: ${result.error || 'unknown'}`,
+            );
             continue;
           }
           const devicesAfter = await adbClient.listDevices();
           const connectedAfter = devicesAfter.filter((d) => d.state === 'device');
           if (connectedAfter.length > 0) {
-            pushDiagnostic('info', `Startup scan: Połączono z ${service.endpoint}. Rejestruję sesje.`);
+            pushDiagnostic(
+              'info',
+              `Startup scan: Połączono z ${service.endpoint}. Rejestruję sesje.`,
+            );
             setAndTrackActiveSessions(sessionsFromConnectedDevices(connectedAfter, 'detected'));
             return;
           }
@@ -4220,46 +4714,78 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     pushDiagnostic('info', `transportPromise resolved: ${transportChoice}`);
 
     if (transportChoice === 'usb') {
-      updateSetupStatus('waiting-connect-endpoint', 'info', 'Krok 2 (USB): Podłącz telefon przewodem i kliknij przycisk Connect.');
+      updateSetupStatus(
+        'waiting-connect-endpoint',
+        'info',
+        'Krok 2 (USB): Podłącz telefon przewodem i kliknij przycisk Connect.',
+      );
       let lastHandledUsbRequest = 0;
       let usbAttempt = 0;
 
       while (true) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential polling required
         const usbConfirmed = await waitForUsbConnectRequest(lastHandledUsbRequest);
 
         lastHandledUsbRequest = usbConfirmed;
         usbAttempt += 1;
 
-        updateSetupStatus('pairing', 'info', `Próba USB #${usbAttempt}: Wykonuję komendy ADB dla połączenia USB...`);
+        updateSetupStatus(
+          'pairing',
+          'info',
+          `Próba USB #${usbAttempt}: Wykonuję komendy ADB dla połączenia USB...`,
+        );
         pushDiagnostic('info', `USB retry #${usbAttempt}: uruchamiam adb start-server.`);
         const startServerResult = await adbClient.startServer();
         if (!startServerResult.success) {
-          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB start-server failed: ${startServerResult.error || 'unknown error'}. Popraw problem i kliknij Connect ponownie.`);
+          updateSetupStatus(
+            'waiting-connect-endpoint',
+            'warn',
+            `Próba USB #${usbAttempt}: ADB start-server failed: ${startServerResult.error || 'unknown error'}. Popraw problem i kliknij Connect ponownie.`,
+          );
           continue;
         }
 
         pushDiagnostic('info', `USB retry #${usbAttempt}: przełączam transport adb usb.`);
         const forceUsbResult = await adbClient.forceUsbMode();
         if (!forceUsbResult.success) {
-          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB usb failed: ${forceUsbResult.error || 'unknown error'}. Kliknij Connect ponownie.`);
+          updateSetupStatus(
+            'waiting-connect-endpoint',
+            'warn',
+            `Próba USB #${usbAttempt}: ADB usb failed: ${forceUsbResult.error || 'unknown error'}. Kliknij Connect ponownie.`,
+          );
           continue;
         }
 
-        pushDiagnostic('info', `USB retry #${usbAttempt}: czekam na urządzenie (adb wait-for-device)...`);
+        pushDiagnostic(
+          'info',
+          `USB retry #${usbAttempt}: czekam na urządzenie (adb wait-for-device)...`,
+        );
         const waitForDeviceResult = await adbClient.waitForDevice(60000);
         if (!waitForDeviceResult.success) {
-          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: USB wait-for-device failed: ${waitForDeviceResult.error || 'unknown error'}. Kliknij Connect ponownie.`);
+          updateSetupStatus(
+            'waiting-connect-endpoint',
+            'warn',
+            `Próba USB #${usbAttempt}: USB wait-for-device failed: ${waitForDeviceResult.error || 'unknown error'}. Kliknij Connect ponownie.`,
+          );
           continue;
         }
 
         const connected = await adbClient.getConnectedDevice();
         if (!connected) {
-          updateSetupStatus('waiting-connect-endpoint', 'warn', `Próba USB #${usbAttempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.`);
+          updateSetupStatus(
+            'waiting-connect-endpoint',
+            'warn',
+            `Próba USB #${usbAttempt}: ADB nie wykrył aktywnego urządzenia USB po wait-for-device. Kliknij Connect ponownie.`,
+          );
           continue;
         }
 
         adbClient.setDevice(connected.serial);
-        updateSetupStatus('completed', 'info', `Połączenie USB gotowe: ${connected.serial}${connected.model ? ` (${connected.model})` : ''}.`);
+        updateSetupStatus(
+          'completed',
+          'info',
+          `Połączenie USB gotowe: ${connected.serial}${connected.model ? ` (${connected.model})` : ''}.`,
+        );
         const usbEmulator = isEmulatorByMetadata(connected);
         setAndTrackActiveSessions([
           {
@@ -4270,8 +4796,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             label: connected.model ? `${connected.model} (${connected.serial})` : connected.serial,
             serial: connected.serial,
             online: true,
-            isEmulator: usbEmulator
-          }
+            isEmulator: usbEmulator,
+          },
         ]);
         keepWebUiActive = true;
 
@@ -4282,7 +4808,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       // Unreachable: loop intentionally waits without global timeout.
     }
 
-    updateSetupStatus('waiting-pairing-method', 'info', 'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).');
+    updateSetupStatus(
+      'waiting-pairing-method',
+      'info',
+      'Wybrano WiFi. Czekam na metodę parowania (QR / ręczna).',
+    );
     pushDiagnostic('info', 'Awaiting methodPromise resolution...');
 
     const pairingMethod = await methodPromise;
@@ -4295,38 +4825,67 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     if (effectivePairingMethod === 'qr') {
       const pairingDiscoveryTimeoutMs = 120000;
-      updateSetupStatus('discovering-pairing-endpoint', 'info', `Skanuję mDNS dla usługi QR: ${qrPayload.serviceName}`);
-      pushDiagnostic('info', `QR pairing diagnostics: service=${qrPayload.serviceName}, timeoutMs=${pairingDiscoveryTimeoutMs}, pollIntervalMs=1000`);
+      updateSetupStatus(
+        'discovering-pairing-endpoint',
+        'info',
+        `Skanuję mDNS dla usługi QR: ${qrPayload.serviceName}`,
+      );
+      pushDiagnostic(
+        'info',
+        `QR pairing diagnostics: service=${qrPayload.serviceName}, timeoutMs=${pairingDiscoveryTimeoutMs}, pollIntervalMs=1000`,
+      );
 
-      const pairingDiscoveryResult = await discoverPairingEndpointWithRetry(adbClient, qrPayload.serviceName, {
-        timeoutMs: pairingDiscoveryTimeoutMs,
-        pollIntervalMs: 1000,
-        shouldAbort: () => selectedPairingMethod === 'manual',
-        onPollLog: (line) => pushDiagnostic('info', line)
-      });
+      const pairingDiscoveryResult = await discoverPairingEndpointWithRetry(
+        adbClient,
+        qrPayload.serviceName,
+        {
+          timeoutMs: pairingDiscoveryTimeoutMs,
+          pollIntervalMs: 1000,
+          shouldAbort: () => selectedPairingMethod === 'manual',
+          onPollLog: (line) => pushDiagnostic('info', line),
+        },
+      );
 
       if (pairingDiscoveryResult.status === 'switched-to-manual') {
         effectivePairingMethod = 'manual';
-        updateSetupStatus('pairing', 'info', 'Przełączono z QR na ręczne parowanie podczas skanowania mDNS. Czekam na IP/PORT/KOD.');
+        updateSetupStatus(
+          'pairing',
+          'info',
+          'Przełączono z QR na ręczne parowanie podczas skanowania mDNS. Czekam na IP/PORT/KOD.',
+        );
       } else if (pairingDiscoveryResult.status === 'timeout') {
         const connected = await adbClient.getConnectedDevice();
-        const connectedWifiSerial = connected?.serial && connected.serial.includes(':') ? connected.serial : undefined;
+        const connectedWifiSerial = connected?.serial?.includes(':') ? connected.serial : undefined;
 
         if (connectedWifiSerial) {
           pairingAddress = connectedWifiSerial;
           suggestedConnectAddress = connectedWifiSerial;
           showConnectStep = false;
           highlightConnectManual = false;
-          pushDiagnostic('warn', `QR pairing endpoint not found, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`);
-          updateSetupStatus('pairing', 'warn', `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`);
+          pushDiagnostic(
+            'warn',
+            `QR pairing endpoint not found, but active WiFi session detected: ${connectedWifiSerial}. Skipping pair step.`,
+          );
+          updateSetupStatus(
+            'pairing',
+            'warn',
+            `Nie wykryto endpointu QR, ale urządzenie jest już połączone przez WiFi (${connectedWifiSerial}). Pomijam adb pair.`,
+          );
         } else {
           const mdnsSnapshot = await adbClient.listMdnsServices();
           const pairingServices = mdnsSnapshot
             .filter((service) => service.type === '_adb-tls-pairing._tcp')
             .map((service) => `${service.name} -> ${service.endpoint}`)
             .slice(0, 8);
-          pushDiagnostic('warn', `QR pairing endpoint not found. mDNS pairing services snapshot (${pairingServices.length}/${mdnsSnapshot.length} total services): ${pairingServices.length > 0 ? pairingServices.join(' | ') : 'none'}`);
-          updateSetupStatus('error', 'warn', 'Nie wykryto endpointu parowania QR w czasie oczekiwania.');
+          pushDiagnostic(
+            'warn',
+            `QR pairing endpoint not found. mDNS pairing services snapshot (${pairingServices.length}/${mdnsSnapshot.length} total services): ${pairingServices.length > 0 ? pairingServices.join(' | ') : 'none'}`,
+          );
+          updateSetupStatus(
+            'error',
+            'warn',
+            'Nie wykryto endpointu parowania QR w czasie oczekiwania.',
+          );
           socketServer?.close();
           setupServer.close();
           return null;
@@ -4335,12 +4894,23 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         const pairingEndpoint = pairingDiscoveryResult.endpoint;
         pairingAddress = pairingEndpoint;
         pairingCode = qrPayload.password;
-        updateSetupStatus('pairing', 'info', `Wykryto endpoint parowania: ${pairingEndpoint}. Uruchamiam adb pair...`);
+        updateSetupStatus(
+          'pairing',
+          'info',
+          `Wykryto endpoint parowania: ${pairingEndpoint}. Uruchamiam adb pair...`,
+        );
         const pairResult = await adbClient.pairWifi(pairingEndpoint, qrPayload.password);
 
         if (!pairResult.success) {
-          pushDiagnostic('warn', `QR pairing command failed for ${pairingEndpoint}: ${pairResult.error || 'unknown error'}`);
-          updateSetupStatus('error', 'warn', `QR pairing failed: ${pairResult.error || 'unknown error'}`);
+          pushDiagnostic(
+            'warn',
+            `QR pairing command failed for ${pairingEndpoint}: ${pairResult.error || 'unknown error'}`,
+          );
+          updateSetupStatus(
+            'error',
+            'warn',
+            `QR pairing failed: ${pairResult.error || 'unknown error'}`,
+          );
           socketServer?.close();
           setupServer.close();
           return null;
@@ -4355,7 +4925,10 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       pushDiagnostic('info', 'Awaiting manualPairPromise resolution...');
 
       const manualPairConfig = await manualPairPromise;
-      pushDiagnostic('info', `manualPairPromise resolved: pairingAddress=${manualPairConfig.pairingAddress || '<empty>'}, codeLength=${manualPairConfig.pairingCode?.length || 0}`);
+      pushDiagnostic(
+        'info',
+        `manualPairPromise resolved: pairingAddress=${manualPairConfig.pairingAddress || '<empty>'}, codeLength=${manualPairConfig.pairingCode?.length || 0}`,
+      );
 
       if (!manualPairConfig.pairingAddress || !manualPairConfig.pairingCode) {
         updateSetupStatus('error', 'warn', 'Niekompletne dane ręcznego parowania.');
@@ -4371,8 +4944,15 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
       const pairResult = await adbClient.pairWifi(pairingAddress, pairingCode);
       if (!pairResult.success) {
-        pushDiagnostic('warn', `Manual pairing command failed for ${pairingAddress}: ${pairResult.error || 'unknown error'}`);
-        updateSetupStatus('error', 'warn', `Manual pairing failed: ${pairResult.error || 'unknown error'}`);
+        pushDiagnostic(
+          'warn',
+          `Manual pairing command failed for ${pairingAddress}: ${pairResult.error || 'unknown error'}`,
+        );
+        updateSetupStatus(
+          'error',
+          'warn',
+          `Manual pairing failed: ${pairResult.error || 'unknown error'}`,
+        );
         socketServer?.close();
         setupServer.close();
         return null;
@@ -4384,18 +4964,32 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
     if (pairingAddress) {
       if (!suggestedConnectAddress) {
         const host = extractHost(pairingAddress);
-        updateSetupStatus('discovering-connect-endpoint', 'info', `Szukam endpointu _adb-tls-connect dla hosta ${host} (retry do 15s)...`);
-        const connectResolution = await resolveConnectEndpointAfterPairing(adbClient, pairingAddress, {
-          discoveryTimeoutMs: 15000,
-          discoveryPollIntervalMs: 1000,
-          onMdnsFallback: (snapshot) => {
-            pushDiagnostic('warn', 'mDNS nie zwrócił endpointu connect w limicie czasu. Uruchamiam fallback: skan znanych portów ADB WiFi.');
-            pushDiagnostic('warn', snapshot);
+        updateSetupStatus(
+          'discovering-connect-endpoint',
+          'info',
+          `Szukam endpointu _adb-tls-connect dla hosta ${host} (retry do 15s)...`,
+        );
+        const connectResolution = await resolveConnectEndpointAfterPairing(
+          adbClient,
+          pairingAddress,
+          {
+            discoveryTimeoutMs: 15000,
+            discoveryPollIntervalMs: 1000,
+            onMdnsFallback: (snapshot) => {
+              pushDiagnostic(
+                'warn',
+                'mDNS nie zwrócił endpointu connect w limicie czasu. Uruchamiam fallback: skan znanych portów ADB WiFi.',
+              );
+              pushDiagnostic('warn', snapshot);
+            },
+            onMdnsValidationFail: (endpoint, error) => {
+              pushDiagnostic(
+                'warn',
+                `mDNS zwróciło endpoint ${endpoint} ale połączenie odrzucone (${error}). Uruchamiam fallback: skan znanych portów ADB WiFi.`,
+              );
+            },
           },
-          onMdnsValidationFail: (endpoint, error) => {
-            pushDiagnostic('warn', `mDNS zwróciło endpoint ${endpoint} ale połączenie odrzucone (${error}). Uruchamiam fallback: skan znanych portów ADB WiFi.`);
-          }
-        });
+        );
         suggestedConnectAddress = connectResolution.endpoint || undefined;
         if (suggestedConnectAddress) {
           showConnectStep = false;
@@ -4403,11 +4997,14 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             'info',
             connectResolution.source === 'known-port-scan'
               ? `Connect endpoint resolved by known-port scan: ${suggestedConnectAddress}`
-              : `Suggested connect endpoint: ${suggestedConnectAddress}`
+              : `Suggested connect endpoint: ${suggestedConnectAddress}`,
           );
         } else {
           showConnectStep = true;
-          pushDiagnostic('warn', 'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.');
+          pushDiagnostic(
+            'warn',
+            'Nie udało się automatycznie wykryć endpointu connect. Wpisz ręcznie IP/PORT w kroku 4.',
+          );
         }
       } else {
         showConnectStep = false;
@@ -4423,14 +5020,17 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       showConnectStep ? 'warn' : 'info',
       showConnectStep
         ? 'Krok 4: Podaj końcowe IP/PORT połączenia i zatwierdź przyciskiem.'
-        : 'Automatycznie wykryto endpoint connect. Finalizuję połączenie...'
+        : 'Automatycznie wykryto endpoint connect. Finalizuję połączenie...',
     );
     pushDiagnostic('info', 'Awaiting connectPromise resolution...');
 
     const connectConfig = await connectPromise;
-    pushDiagnostic('info', `connectPromise resolved: ${connectConfig?.connectAddress || '<empty>'}`);
+    pushDiagnostic(
+      'info',
+      `connectPromise resolved: ${connectConfig?.connectAddress || '<empty>'}`,
+    );
 
-    let connectAddress = connectConfig?.connectAddress;
+    const connectAddress = connectConfig?.connectAddress;
     if (!connectAddress) {
       updateSetupStatus('error', 'warn', 'Nie podano końcowego Connect IP/PORT.');
       socketServer?.close();
@@ -4440,7 +5040,11 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
 
     highlightConnectManual = false;
     showConnectStep = false;
-    updateSetupStatus('completed', 'info', 'Wizard setup completed. Kontynuuję uruchamianie serwera MCP.');
+    updateSetupStatus(
+      'completed',
+      'info',
+      'Wizard setup completed. Kontynuuję uruchamianie serwera MCP.',
+    );
     setAndTrackActiveSessions([
       {
         id: `wifi:${connectAddress}`,
@@ -4449,8 +5053,8 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         source: 'wizard',
         label: `WiFi ${connectAddress}`,
         endpoint: connectAddress,
-        online: false
-      }
+        online: false,
+      },
     ]);
     keepWebUiActive = true;
 
@@ -4460,7 +5064,7 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
       pairingAddress,
       pairingCode,
       connectAddress,
-      alreadyPaired: true
+      alreadyPaired: true,
     };
 
     return finalConfig;
@@ -4491,17 +5095,18 @@ async function getStartupWifiConfig(adbClient: AdbClient): Promise<StartupWifiCo
   const cliConnectAddress = cli.connectAddress || composeAddress(cli.connectIp, cli.connectPort);
 
   const startupPromptFlag = process.env.ADB_WIFI_STARTUP_PROMPT?.trim().toLowerCase();
-  const startupPromptDisabled = startupPromptFlag === '0'
-    || startupPromptFlag === 'false'
-    || startupPromptFlag === 'no'
-    || startupPromptFlag === 'off';
+  const startupPromptDisabled =
+    startupPromptFlag === '0' ||
+    startupPromptFlag === 'false' ||
+    startupPromptFlag === 'no' ||
+    startupPromptFlag === 'off';
   const startupPromptEnabled = !startupPromptDisabled;
 
   if (!startupPromptEnabled && (cliPairingAddress || cli.pairingCode || cliConnectAddress)) {
     return {
       pairingAddress: cliPairingAddress,
       pairingCode: cli.pairingCode,
-      connectAddress: cliConnectAddress
+      connectAddress: cliConnectAddress,
     };
   }
 
@@ -4522,14 +5127,16 @@ async function getStartupWifiConfig(adbClient: AdbClient): Promise<StartupWifiCo
       return {
         pairingAddress: composedPairingAddress,
         pairingCode: envPairingCode,
-        connectAddress: composedConnectAddress
+        connectAddress: composedConnectAddress,
       };
     }
 
     return null;
   }
 
-  console.error('\n[SETUP] Android WiFi startup setup will open in Electron app (QR + manual 5 fields).');
+  console.error(
+    '\n[SETUP] Android WiFi startup setup will open in Electron app (QR + manual 5 fields).',
+  );
   return runQrPairingSetup(adbClient);
 }
 
@@ -4538,14 +5145,17 @@ async function getStartupWifiConfig(adbClient: AdbClient): Promise<StartupWifiCo
  * reachability, cleans up stale connections, and optionally connects to a
  * WiFi device if startup configuration is provided.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: ADB startup verification with device discovery, WiFi connect, and wizard fallback
 async function verifyAdbSetup(): Promise<void> {
   const adb = getAdbClient();
-  
+
   // Check if ADB server is reachable (but don't block opening startup wizard).
   let adbReachable = await adb.verifyAdb();
   if (!adbReachable) {
     console.error('[WARN] ADB server is not reachable right now. Startup wizard will still open.');
-    console.error('[WARN] Start ADB daemon and keep this wizard open to continue pairing/connection.');
+    console.error(
+      '[WARN] Start ADB daemon and keep this wizard open to continue pairing/connection.',
+    );
   } else {
     console.error('[INFO] ADB verified');
 
@@ -4591,12 +5201,16 @@ async function verifyAdbSetup(): Promise<void> {
             discoveryTimeoutMs: 15000,
             discoveryPollIntervalMs: 1000,
             onMdnsFallback: (snapshot) => {
-              console.error('[WARN] Could not auto-discover connect endpoint from mDNS after pairing. Trying known-port scan...');
+              console.error(
+                '[WARN] Could not auto-discover connect endpoint from mDNS after pairing. Trying known-port scan...',
+              );
               console.error(`[WARN] ${snapshot}`);
             },
             onMdnsValidationFail: (endpoint, error) => {
-              console.error(`[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`);
-            }
+              console.error(
+                `[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`,
+              );
+            },
           });
 
           if (resolution.endpoint) {
@@ -4604,10 +5218,12 @@ async function verifyAdbSetup(): Promise<void> {
             console.error(
               resolution.source === 'known-port-scan'
                 ? `[INFO] Connect endpoint resolved by known-port scan: ${connectAddress}`
-                : `[INFO] Auto-discovered connect endpoint: ${connectAddress}`
+                : `[INFO] Auto-discovered connect endpoint: ${connectAddress}`,
             );
           } else {
-            console.error('[WARN] Could not auto-discover connect endpoint after pairing (retry timeout reached).');
+            console.error(
+              '[WARN] Could not auto-discover connect endpoint after pairing (retry timeout reached).',
+            );
           }
         }
       } else {
@@ -4616,24 +5232,32 @@ async function verifyAdbSetup(): Promise<void> {
     }
 
     if (!connectAddress && pairingHost) {
-      const resolution = await resolveConnectEndpointAfterPairing(adb, pairingAddress || pairingHost, {
-        discoveryTimeoutMs: 10000,
-        discoveryPollIntervalMs: 1000,
-        onMdnsFallback: (snapshot) => {
-          console.error('[WARN] Connect endpoint still missing after retry. Trying known-port scan...');
-          console.error(`[WARN] ${snapshot}`);
+      const resolution = await resolveConnectEndpointAfterPairing(
+        adb,
+        pairingAddress || pairingHost,
+        {
+          discoveryTimeoutMs: 10000,
+          discoveryPollIntervalMs: 1000,
+          onMdnsFallback: (snapshot) => {
+            console.error(
+              '[WARN] Connect endpoint still missing after retry. Trying known-port scan...',
+            );
+            console.error(`[WARN] ${snapshot}`);
+          },
+          onMdnsValidationFail: (endpoint, error) => {
+            console.error(
+              `[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`,
+            );
+          },
         },
-        onMdnsValidationFail: (endpoint, error) => {
-          console.error(`[WARN] mDNS endpoint ${endpoint} failed validation (${error}). Trying known-port scan...`);
-        }
-      });
+      );
 
       if (resolution.endpoint) {
         connectAddress = resolution.endpoint;
         console.error(
           resolution.source === 'known-port-scan'
             ? `[INFO] Connect endpoint resolved by known-port scan: ${connectAddress}`
-            : `[INFO] Connect endpoint resolved after retry: ${connectAddress}`
+            : `[INFO] Connect endpoint resolved after retry: ${connectAddress}`,
         );
       } else {
         console.error('[WARN] Known-port scan did not find a working connect endpoint.');
@@ -4656,13 +5280,15 @@ async function verifyAdbSetup(): Promise<void> {
               source: 'wizard',
               label: `WiFi ${connectAddress}`,
               endpoint: connectAddress,
-              serial: adb.getDeviceSerial()
-            }
+              serial: adb.getDeviceSerial(),
+            },
           ]);
           return;
         }
 
-        console.error('[WARN] Post-connect validation failed; will continue with USB fallback checks.');
+        console.error(
+          '[WARN] Post-connect validation failed; will continue with USB fallback checks.',
+        );
       }
 
       console.error(`[WARN] WiFi connection failed: ${connectResult.error}`);
@@ -4672,7 +5298,7 @@ async function verifyAdbSetup(): Promise<void> {
       console.error('[INFO] Fill Connect IP/Port in startup setup to complete WiFi connection.');
     }
   }
-  
+
   // Check for connected devices (USB or already connected WiFi)
   const device = await adb.getConnectedDevice();
   if (device) {
@@ -4687,11 +5313,13 @@ async function verifyAdbSetup(): Promise<void> {
         source: 'detected',
         label: device.model ? `${device.model} (${device.serial})` : device.serial,
         serial: device.serial,
-        isEmulator: startupEmulator
-      }
+        isEmulator: startupEmulator,
+      },
     ]);
   } else {
-    console.error('[WARN] No devices connected. Connect a device with USB debugging enabled or configure ADB WiFi startup values.');
+    console.error(
+      '[WARN] No devices connected. Connect a device with USB debugging enabled or configure ADB WiFi startup values.',
+    );
   }
 }
 
@@ -4711,37 +5339,45 @@ function getFirstNonEmptyString(...values: unknown[]): string | undefined {
  * @param request - The MCP request object with optional params/meta.
  * @returns `{ id, label }` identifying the calling agent.
  */
-function extractAgentInfoFromRequest(request: { params?: unknown; method?: string }): { id: string; label: string } {
-  const params = (request.params && typeof request.params === 'object')
-    ? request.params as Record<string, unknown>
-    : {};
-
-  const meta = (params._meta && typeof params._meta === 'object')
-    ? params._meta as Record<string, unknown>
-    : (params.meta && typeof params.meta === 'object')
-      ? params.meta as Record<string, unknown>
+function extractAgentInfoFromRequest(request: { params?: unknown; method?: string }): {
+  id: string;
+  label: string;
+} {
+  const params =
+    request.params && typeof request.params === 'object'
+      ? (request.params as Record<string, unknown>)
       : {};
 
-  const args = (params.arguments && typeof params.arguments === 'object')
-    ? params.arguments as Record<string, unknown>
-    : {};
+  const meta =
+    params._meta && typeof params._meta === 'object'
+      ? (params._meta as Record<string, unknown>)
+      : params.meta && typeof params.meta === 'object'
+        ? (params.meta as Record<string, unknown>)
+        : {};
 
-  const agentId = getFirstNonEmptyString(
-    meta.agentId,
-    meta.clientId,
-    meta.sessionId,
-    meta.requestId,
-    args.agentId,
-    process.env.MCP_AGENT_ID
-  ) || DEFAULT_AGENT_ID;
+  const args =
+    params.arguments && typeof params.arguments === 'object'
+      ? (params.arguments as Record<string, unknown>)
+      : {};
 
-  const agentLabel = getFirstNonEmptyString(
-    meta.agentName,
-    meta.clientName,
-    meta.userAgent,
-    args.agentName,
-    process.env.MCP_AGENT_NAME
-  ) || DEFAULT_AGENT_LABEL;
+  const agentId =
+    getFirstNonEmptyString(
+      meta.agentId,
+      meta.clientId,
+      meta.sessionId,
+      meta.requestId,
+      args.agentId,
+      process.env.MCP_AGENT_ID,
+    ) || DEFAULT_AGENT_ID;
+
+  const agentLabel =
+    getFirstNonEmptyString(
+      meta.agentName,
+      meta.clientName,
+      meta.userAgent,
+      args.agentName,
+      process.env.MCP_AGENT_NAME,
+    ) || DEFAULT_AGENT_LABEL;
 
   return { id: agentId, label: agentLabel };
 }
@@ -4782,29 +5418,32 @@ interface JsonRpcResponse {
  * @param result - The raw result from tool execution.
  * @returns Array of content blocks for the MCP response.
  */
-function createToolResultContent(result: object): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
+function createToolResultContent(
+  result: object,
+): Array<{ type: string; text?: string; data?: string; mimeType?: string }> {
   const resultObj = result as Record<string, unknown>;
-  const hasImage = resultObj.success === true
-    && typeof resultObj.base64 === 'string'
-    && typeof resultObj.mimeType === 'string'
-    && (resultObj.mimeType as string).startsWith('image/');
+  const hasImage =
+    resultObj.success === true &&
+    typeof resultObj.base64 === 'string' &&
+    typeof resultObj.mimeType === 'string' &&
+    (resultObj.mimeType as string).startsWith('image/');
 
   if (hasImage) {
     const textSummary = Object.fromEntries(
-      Object.entries(resultObj).filter(([k]) => k !== 'base64')
+      Object.entries(resultObj).filter(([k]) => k !== 'base64'),
     );
 
     return [
       { type: 'text', text: JSON.stringify(textSummary, null, 2) },
-      { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string }
+      { type: 'image', data: resultObj.base64 as string, mimeType: resultObj.mimeType as string },
     ];
   }
 
   return [
     {
       type: 'text',
-      text: JSON.stringify(result, null, 2)
-    }
+      text: JSON.stringify(result, null, 2),
+    },
   ];
 }
 
@@ -4818,45 +5457,49 @@ function createToolResultContent(result: object): Array<{ type: string; text?: s
 async function executeToolForMcp(
   toolName: string,
   args: unknown,
-  requestForAgentMeta: { params?: unknown; method?: string }
+  requestForAgentMeta: { params?: unknown; method?: string },
 ): Promise<{ content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> }> {
   const startedAt = Date.now();
   const agent = extractAgentInfoFromRequest(requestForAgentMeta);
 
-  console.error(`[DEBUG][MCP] call_tool received name=${toolName} agent=${agent.label}(${agent.id})`);
+  console.error(
+    `[DEBUG][MCP] call_tool received name=${toolName} agent=${agent.label}(${agent.id})`,
+  );
 
   try {
-    const result = await executeTool(toolName, (args && typeof args === 'object') ? args as Record<string, unknown> : {}, {
-      agentId: agent.id,
-      agentLabel: agent.label
-    });
+    const result = await executeTool(
+      toolName,
+      args && typeof args === 'object' ? (args as Record<string, unknown>) : {},
+      {
+        agentId: agent.id,
+        agentLabel: agent.label,
+      },
+    );
 
     const elapsedMs = Date.now() - startedAt;
-    console.error(`[DEBUG][MCP] call_tool completed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs}`);
+    console.error(
+      `[DEBUG][MCP] call_tool completed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs}`,
+    );
 
     return {
-      content: createToolResultContent(result)
+      content: createToolResultContent(result),
     };
   } catch (error: unknown) {
     const err = error as { message?: string };
     const elapsedMs = Date.now() - startedAt;
     const stack = error instanceof Error ? error.stack : undefined;
-    console.error(`[ERROR][MCP] call_tool failed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs} message=${err.message || 'unknown error'}`);
+    console.error(
+      `[ERROR][MCP] call_tool failed name=${toolName} agent=${agent.label}(${agent.id}) elapsedMs=${elapsedMs} message=${err.message || 'unknown error'}`,
+    );
     if (stack) {
       console.error(`[ERROR][MCP] stack for ${toolName}:\n${stack}`);
     }
 
     if (err.message?.startsWith('Unknown tool:')) {
-      throw new McpError(
-        ErrorCode.MethodNotFound,
-        `Unknown tool: ${toolName}`
-      );
+      throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${toolName}`);
     }
 
-    throw new McpError(
-      ErrorCode.InternalError,
-      err.message || 'Tool execution failed'
-    );
+    throw new McpError(ErrorCode.InternalError, err.message || 'Tool execution failed');
   }
 }
 
@@ -4882,8 +5525,8 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
       id,
       error: {
         code: -32600,
-        message: 'Invalid Request: missing method'
-      }
+        message: 'Invalid Request: missing method',
+      },
     };
   }
 
@@ -4895,13 +5538,13 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
         result: {
           protocolVersion: '2024-11-05',
           capabilities: {
-            tools: {}
+            tools: {},
           },
           serverInfo: {
             name: SERVER_NAME,
-            version: SERVER_VERSION
-          }
-        }
+            version: SERVER_VERSION,
+          },
+        },
       };
     }
 
@@ -4914,16 +5557,17 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
           tools: toolDefs.map((tool) => ({
             name: tool.name,
             description: loadToolDescriptionFromMd(tool.name, tool.description),
-            inputSchema: tool.inputSchema
-          }))
-        }
+            inputSchema: tool.inputSchema,
+          })),
+        },
       };
     }
 
     if (method === 'tools/call') {
-      const params = (request.params && typeof request.params === 'object')
-        ? request.params as Record<string, unknown>
-        : {};
+      const params =
+        request.params && typeof request.params === 'object'
+          ? (request.params as Record<string, unknown>)
+          : {};
 
       const name = typeof params.name === 'string' ? params.name.trim() : '';
       if (!name) {
@@ -4932,20 +5576,20 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
           id,
           error: {
             code: -32602,
-            message: 'Invalid params: tool name is required'
-          }
+            message: 'Invalid params: tool name is required',
+          },
         };
       }
 
       const result = await executeToolForMcp(name, params.arguments, {
         method,
-        params
+        params,
       });
 
       return {
         jsonrpc: '2.0',
         id,
-        result
+        result,
       };
     }
 
@@ -4954,20 +5598,20 @@ async function handleJsonRpcRequest(request: JsonRpcRequest): Promise<JsonRpcRes
       id,
       error: {
         code: -32601,
-        message: `Method not found: ${method}`
-      }
+        message: `Method not found: ${method}`,
+      },
     };
   } catch (error: unknown) {
     const err = error as { code?: number; message?: string; data?: unknown };
-    const code = Number.isInteger(err.code) ? err.code as number : -32603;
+    const code = Number.isInteger(err.code) ? (err.code as number) : -32603;
     return {
       jsonrpc: '2.0',
       id,
       error: {
         code,
         message: err.message || 'Internal error',
-        data: err.data
-      }
+        data: err.data,
+      },
     };
   }
 }
@@ -5028,6 +5672,7 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
     socket.on('end', cleanupSocket);
     socket.on('error', cleanupSocket);
 
+    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: TCP bridge protocol parsing with framing and message dispatch
     socket.on('data', (chunk: string) => {
       buffer += chunk;
 
@@ -5049,8 +5694,8 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
               id: null,
               error: {
                 code: -32600,
-                message: 'Invalid Request'
-              }
+                message: 'Invalid Request',
+              },
             });
             continue;
           }
@@ -5061,16 +5706,19 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
             id: null,
             error: {
               code: -32700,
-              message: 'Parse error'
-            }
+              message: 'Parse error',
+            },
           });
           continue;
         }
 
         // Register the socket for this agent
-        const agent = extractAgentInfoFromRequest({ params: request.params, method: request.method });
-        if (agent && agent.id) {
-          let sockets = agentSockets.get(agent.id) || [];
+        const agent = extractAgentInfoFromRequest({
+          params: request.params,
+          method: request.method,
+        });
+        if (agent?.id) {
+          const sockets = agentSockets.get(agent.id) || [];
           if (!sockets.includes(socket)) {
             sockets.push(socket);
             agentSockets.set(agent.id, sockets);
@@ -5090,8 +5738,8 @@ function startMcpTcpServerIfConfigured(): net.Server | null {
               id: request.id ?? null,
               error: {
                 code: -32603,
-                message: err.message || 'Internal error'
-              }
+                message: err.message || 'Internal error',
+              },
             });
           });
       }
@@ -5118,9 +5766,7 @@ const TOOL_DOCS_DIR = path.join(PROJECT_ROOT, 'docs', 'tools');
  * Falls back to the inline description if the MD file is not found.
  */
 function loadToolDescriptionFromMd(toolName: string, fallback: string): string {
-  const tryPaths = [
-    path.join(TOOL_DOCS_DIR, 'en', `${toolName}.md`),
-  ];
+  const tryPaths = [path.join(TOOL_DOCS_DIR, 'en', `${toolName}.md`)];
   for (const p of tryPaths) {
     try {
       // Use sync read since this is called at server startup
@@ -5130,7 +5776,9 @@ function loadToolDescriptionFromMd(toolName: string, fallback: string): string {
       let afterH1 = false;
       for (const line of lines) {
         if (!afterH1) {
-          if (line.startsWith('# ')) { afterH1 = true; }
+          if (line.startsWith('# ')) {
+            afterH1 = true;
+          }
           continue;
         }
         const trimmed = line.trim();
@@ -5155,34 +5803,34 @@ function createServer(): Server {
   const server = new Server(
     {
       name: SERVER_NAME,
-      version: SERVER_VERSION
+      version: SERVER_VERSION,
     },
     {
       capabilities: {
-        tools: {}
-      }
-    }
+        tools: {},
+      },
+    },
   );
-  
+
   // Handle list_tools request
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const toolDefs = getToolDefinitions();
-    
+
     return {
-      tools: toolDefs.map(tool => ({
+      tools: toolDefs.map((tool) => ({
         name: tool.name,
         description: loadToolDescriptionFromMd(tool.name, tool.description),
-        inputSchema: tool.inputSchema
-      }))
+        inputSchema: tool.inputSchema,
+      })),
     };
   });
-  
+
   // Handle call_tool request
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
     return executeToolForMcp(name, args, request as { params?: unknown; method?: string });
   });
-  
+
   return server;
 }
 
@@ -5218,11 +5866,11 @@ async function main(): Promise<void> {
       stage: event.stage,
       transferredBytes: event.transferredBytes,
       totalBytes: event.totalBytes,
-      startedAt: event.startedAt
+      startedAt: event.startedAt,
     });
     diagnosticsSnapshotBroadcaster?.();
   });
-  
+
   // Create and start the MCP server first (do not block initialize on startup wizard)
   const server = createServer();
   const tcpServer = startMcpTcpServerIfConfigured();
@@ -5237,11 +5885,13 @@ async function main(): Promise<void> {
   if (tcpServer) {
     console.error('[INFO] TCP MCP bridge is ready');
   }
-  
+
   // Run startup ADB/WiFi setup in background so MCP handshake is never blocked.
   void verifyAdbSetup().catch((error: unknown) => {
     const err = error as { message?: string };
-    console.error(`[WARN] Startup ADB setup failed in background: ${err.message || 'unknown error'}`);
+    console.error(
+      `[WARN] Startup ADB setup failed in background: ${err.message || 'unknown error'}`,
+    );
   });
 }
 

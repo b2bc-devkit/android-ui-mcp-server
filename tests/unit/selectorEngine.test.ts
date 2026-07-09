@@ -1,12 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  resolveSelector,
+  findFirstByXPath,
   isValidSelector,
   isValidXPath,
   queryByXPath,
-  findFirstByXPath,
+  resolveSelector,
   selector,
-  XPathPatterns
+  XPathPatterns,
 } from '../../src/ui/selectorEngine.js';
 
 const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -17,26 +17,29 @@ const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 describe('resolveSelector', () => {
   it('treats // and (/ prefixed strings as raw xpath', () => {
-    expect(resolveSelector('//node[@text="X"]')).toMatchObject({ type: 'xpath', xpath: '//node[@text="X"]' });
+    expect(resolveSelector('//node[@text="X"]')).toMatchObject({
+      type: 'xpath',
+      xpath: '//node[@text="X"]',
+    });
     expect(resolveSelector('(/node)[1]').type).toBe('xpath');
   });
 
   it('resolves @id:, @desc:, @class:, @text: shorthand', () => {
     expect(resolveSelector('@id:foo')).toMatchObject({
       type: 'resourceId',
-      xpath: "//*[@resource-id='foo']"
+      xpath: "//*[@resource-id='foo']",
     });
     expect(resolveSelector('@desc:foo')).toMatchObject({
       type: 'contentDesc',
-      xpath: "//*[@content-desc='foo']"
+      xpath: "//*[@content-desc='foo']",
     });
     expect(resolveSelector('@class:android.widget.Button')).toMatchObject({
       type: 'className',
-      xpath: "//*[@class='android.widget.Button']"
+      xpath: "//*[@class='android.widget.Button']",
     });
     expect(resolveSelector('@text:Login')).toMatchObject({
       type: 'text',
-      xpath: "//*[@text='Login']"
+      xpath: "//*[@text='Login']",
     });
   });
 

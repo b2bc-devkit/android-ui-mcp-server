@@ -5,12 +5,12 @@
  * status badges (in-use/idle), active invocation counts, and the active
  * tools per agent.
  */
-import type React from 'react';
-import { Alert, Button, Space, Tag, Typography } from 'antd';
-import { RobotOutlined } from '@ant-design/icons';
 
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { RobotOutlined } from '@ant-design/icons';
+import { Alert, Button, Space, Tag, Typography } from 'antd';
+import type React from 'react';
 import type { AiAgent } from '../types.js';
+import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
  * Props for the {@link AgentsList} component.
@@ -42,17 +42,17 @@ export function AgentsList({
   collapsed,
   onToggleCollapse,
   onDisconnectAgent,
-  sessionActionInFlight
+  sessionActionInFlight,
 }: AgentsListProps): React.ReactElement {
   return (
     <CollapsibleSection
       className="stacked-section"
-      title={(
+      title={
         <Space>
           <RobotOutlined className="section-title-icon section-title-icon-agents" />
           {t('aiAgents')}
         </Space>
-      )}
+      }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -68,32 +68,40 @@ export function AgentsList({
               key={agent.id}
               showIcon
               type={agent.inUse ? 'success' : 'info'}
-              message={(
+              message={
                 <Space size={8} wrap>
                   <Typography.Text strong>{agent.label}</Typography.Text>
-                  <Tag color={agent.inUse ? 'green' : 'default'}>{agent.inUse ? t('inUse') : t('idle')}</Tag>
-                  <Tag color="blue">{t('countPrefix')}{agent.activeInvocations}</Tag>
+                  <Tag color={agent.inUse ? 'green' : 'default'}>
+                    {agent.inUse ? t('inUse') : t('idle')}
+                  </Tag>
+                  <Tag color="blue">
+                    {t('countPrefix')}
+                    {agent.activeInvocations}
+                  </Tag>
                 </Space>
-              )}
-              description={(
+              }
+              description={
                 <Space size={[6, 6]} wrap>
                   <Typography.Text code>{agent.id}</Typography.Text>
                   {agent.activeTools.map((toolName) => (
-                    <Tag key={`${agent.id}:${toolName}`} color="geekblue">{toolName}</Tag>
+                    <Tag key={`${agent.id}:${toolName}`} color="geekblue">
+                      {toolName}
+                    </Tag>
                   ))}
                 </Space>
-              )}
-              action={(
+              }
+              action={
                 <Button
                   size="small"
                   danger
+                  // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable agent.id
                   onClick={() => onDisconnectAgent(agent.id)}
                   loading={sessionActionInFlight === actionKey}
                   disabled={sessionActionInFlight !== null}
                 >
                   {t('disconnect')}
                 </Button>
-              )}
+              }
             />
           );
         })}

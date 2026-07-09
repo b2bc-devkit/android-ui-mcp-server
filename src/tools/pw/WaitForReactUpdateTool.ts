@@ -3,9 +3,9 @@
  * Wait for React Fiber update via injected WebView automation engine.
  */
 
-import type { McpTool } from '../McpTool.js';
-import { PlaywrightController, isPlaywrightBootstrapError } from '../../playwright/controller.js';
+import { isPlaywrightBootstrapError, PlaywrightController } from '../../playwright/controller.js';
 import { getChromeDevToolsBridge } from '../../webview/chromeDevTools.js';
+import type { McpTool } from '../McpTool.js';
 
 const controller = PlaywrightController.getInstance();
 
@@ -32,20 +32,20 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
   }
 
   switch (error.code) {
-  case 'NO_WEBVIEW_AVAILABLE':
-    return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
-  case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
-    return packageName
-      ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
-      : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
-  case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
-    return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
-  case 'WEBVIEW_CONNECT_FAILED':
-    return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
-  case 'WEBVIEW_ENUMERATION_FAILED':
-    return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
-  default:
-    return undefined;
+    case 'NO_WEBVIEW_AVAILABLE':
+      return 'Open a screen that actually renders WebView content and make sure WebView debugging is enabled in the app.';
+    case 'PREFERRED_PACKAGE_WEBVIEW_NOT_FOUND':
+      return packageName
+        ? `The package '${packageName}' currently has no debuggable WebView. Launch the relevant screen first, then retry.`
+        : 'The requested package currently has no debuggable WebView. Launch the relevant screen first, then retry.';
+    case 'MULTIPLE_WEBVIEWS_REQUIRE_SELECTION':
+      return 'More than one debuggable WebView is available. Pass packageName explicitly to target the correct app.';
+    case 'WEBVIEW_CONNECT_FAILED':
+      return 'The WebView was discovered but Chrome DevTools could not attach. Keep the WebView visible and verify debugging is enabled.';
+    case 'WEBVIEW_ENUMERATION_FAILED':
+      return 'WebView enumeration failed. Check device connectivity and retry once the app screen is visible.';
+    default:
+      return undefined;
   }
 }
 
@@ -59,7 +59,7 @@ function getBootstrapHint(error: unknown, packageName?: string): string | undefi
 async function buildPwFailureResult(error: unknown, packageName?: string): Promise<object> {
   const result: Record<string, unknown> = {
     success: false,
-    error: getErrorMessage(error)
+    error: getErrorMessage(error),
   };
 
   const hint = getBootstrapHint(error, packageName);
@@ -74,31 +74,32 @@ async function buildPwFailureResult(error: unknown, packageName?: string): Promi
     if (cspInfo.blocked) {
       result.cspBlocking = true;
       result.hint =
-        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the '
-        + 'Playwright automation engine from being injected. '
-        + 'All pw_* tools require eval access. Options: '
-        + '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, '
-        + '(2) Use ui_* native tools or ui_webview CDP commands instead. '
-        + 'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
+        'CSP (Content-Security-Policy) in this WebView blocks unsafe-eval, which prevents the ' +
+        'Playwright automation engine from being injected. ' +
+        'All pw_* tools require eval access. Options: ' +
+        '(1) Disable CSP for debug builds: allow unsafe-eval in the Content-Security-Policy, ' +
+        '(2) Use ui_* native tools or ui_webview CDP commands instead. ' +
+        'Run ui_webview connect then pw_getPageInfo to confirm current page URL/title without eval.';
       result.troubleshooting = [
         'pw_getPageInfo — get URL/title without eval (works even with CSP)',
         'ui_webview evaluate — basic CDP eval (may also be blocked by strict CSP)',
         'ui_findElements with webview:true and css selector — uses DOM.querySelectorAll, not eval',
-        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds'
+        'Remove or relax the CSP unsafe-eval restriction in the app for debug/test builds',
       ];
       if (cspInfo.directive) {
         result.cspDirective = cspInfo.directive;
       }
     } else {
-      result.hint = 'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: '
-        + '(1) WebView is not visible or lost its connection, '
-        + '(2) Heavy JavaScript workload. '
-        + 'Steps to fix: run ui_webview connect to re-establish the session, then retry. '
-        + 'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
+      result.hint =
+        'Playwright RPC timeout: the injected automation engine did not respond in time. Common causes: ' +
+        '(1) WebView is not visible or lost its connection, ' +
+        '(2) Heavy JavaScript workload. ' +
+        'Steps to fix: run ui_webview connect to re-establish the session, then retry. ' +
+        'You can also increase the timeout with the timeoutMs parameter (default: 30000ms).';
       result.troubleshooting = [
         'ui_webview list — verify a debuggable WebView is available',
         'ui_webview connect — re-establish WebView CDP session',
-        'Increase timeoutMs parameter to 60000 or more for slow pages'
+        'Increase timeoutMs parameter to 60000 or more for slow pages',
       ];
     }
   }
@@ -139,11 +140,22 @@ export class WaitForReactUpdateTool implements McpTool {
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
-      timeout: { type: 'number', description: 'Maximum time in milliseconds to wait for a React Fiber update to occur (Playwright-side).' },
-      timeoutMs: { type: 'number', description: 'CDP RPC timeout in milliseconds (default: 30000). Should be greater than timeout.' },
-      packageName: { type: 'string', description: 'Optional package name for explicit WebView selection' }
+      timeout: {
+        type: 'number',
+        description:
+          'Maximum time in milliseconds to wait for a React Fiber update to occur (Playwright-side).',
+      },
+      timeoutMs: {
+        type: 'number',
+        description:
+          'CDP RPC timeout in milliseconds (default: 30000). Should be greater than timeout.',
+      },
+      packageName: {
+        type: 'string',
+        description: 'Optional package name for explicit WebView selection',
+      },
     },
-    required: [] as string[]
+    required: [] as string[],
   };
 
   /**
@@ -162,7 +174,11 @@ export class WaitForReactUpdateTool implements McpTool {
    */
   async executePwWaitForReactUpdate(args: PwWaitForReactUpdateArgs): Promise<object> {
     try {
-      const response = await controller.request('waitForReactUpdate', { timeout: args.timeout, packageName: args.packageName }, args.timeoutMs);
+      const response = await controller.request(
+        'waitForReactUpdate',
+        { timeout: args.timeout, packageName: args.packageName },
+        args.timeoutMs,
+      );
       return response;
     } catch (error: unknown) {
       return await buildPwFailureResult(error, args.packageName);

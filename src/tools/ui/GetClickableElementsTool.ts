@@ -3,9 +3,9 @@
  * Dump the current UI hierarchy and return only clickable/focusable elements.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getAdbClient } from '../../adb/adbClient.js';
-import { parseUiXml, UiNode } from '../../ui/xmlParser.js';
+import { parseUiXml, type UiNode } from '../../ui/xmlParser.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface GetClickableElementsArgs {
   /** Also include focusable elements that are not explicitly clickable (default: true). */
@@ -54,24 +54,26 @@ function flattenTree(nodes: UiNode[], out: UiNode[] = []): UiNode[] {
  */
 export class GetClickableElementsTool implements McpTool {
   readonly name = 'ui_getClickableElements';
-  readonly description = 'Dump the current UI hierarchy and return only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates. Use this when you need to quickly find all interactive elements without parsing the full UI tree.';
+  readonly description =
+    'Dump the current UI hierarchy and return only elements that are clickable or focusable, with their text labels, resource IDs, content descriptions, and center tap coordinates. Use this when you need to quickly find all interactive elements without parsing the full UI tree.';
   readonly inputSchema = {
     type: 'object' as const,
     properties: {
       includeFocusable: {
         type: 'boolean',
-        description: 'Also include focusable elements that are not explicitly clickable (default: true)'
+        description:
+          'Also include focusable elements that are not explicitly clickable (default: true)',
       },
       packageName: {
         type: 'string',
-        description: 'Filter by package name — only return elements from this package'
+        description: 'Filter by package name — only return elements from this package',
       },
       serial: {
         type: 'string',
-        description: 'Device serial number (optional, uses first device if omitted)'
-      }
+        description: 'Device serial number (optional, uses first device if omitted)',
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -98,7 +100,9 @@ export class GetClickableElementsTool implements McpTool {
 
     try {
       // Dump UI hierarchy to device storage and read it back
-      const dumpResult = await adb.shell('uiautomator dump --compressed /sdcard/window_dump.xml 2>&1 && echo __DONE__');
+      const dumpResult = await adb.shell(
+        'uiautomator dump --compressed /sdcard/window_dump.xml 2>&1 && echo __DONE__',
+      );
       if (!dumpResult.success) {
         return { success: false, error: dumpResult.error || 'Failed to dump UI hierarchy' };
       }
@@ -109,7 +113,7 @@ export class GetClickableElementsTool implements McpTool {
       }
 
       const xml = catResult.output.trim();
-      if (!xml || !xml.includes('<hierarchy')) {
+      if (!xml?.includes('<hierarchy')) {
         return { success: false, error: 'UI hierarchy XML is empty or malformed' };
       }
 
@@ -117,20 +121,24 @@ export class GetClickableElementsTool implements McpTool {
       const allNodes = flattenTree(tree.nodes);
 
       const elements: ClickableElement[] = allNodes
-        .filter(node => {
+        .filter((node) => {
           if (!node.enabled) return false;
-          if (args.packageName && node.packageName && node.packageName !== args.packageName) return false;
+          if (args.packageName && node.packageName && node.packageName !== args.packageName)
+            return false;
           if (node.clickable) return true;
           // Include focusable-only elements, but exclude WebView/ViewGroup containers that are
           // focusable but serve only as layout containers (their content is not in the a11y tree).
           if (includeFocusable && node.focusable) {
             const cls = node.className || '';
-            const isContainerOnly = cls === 'android.webkit.WebView' || cls === 'android.view.ViewGroup' || cls === 'android.widget.FrameLayout';
+            const isContainerOnly =
+              cls === 'android.webkit.WebView' ||
+              cls === 'android.view.ViewGroup' ||
+              cls === 'android.widget.FrameLayout';
             return !isContainerOnly;
           }
           return false;
         })
-        .map(node => {
+        .map((node) => {
           const el: ClickableElement = {
             text: node.text || '',
             contentDesc: node.contentDesc || '',
@@ -152,13 +160,13 @@ export class GetClickableElementsTool implements McpTool {
         success: true,
         serial: args.serial,
         count: elements.length,
-        elements
+        elements,
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to get clickable elements'
+        error: err.message || 'Failed to get clickable elements',
       };
     }
   }

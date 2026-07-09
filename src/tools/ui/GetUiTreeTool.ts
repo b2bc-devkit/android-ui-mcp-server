@@ -3,10 +3,10 @@
  * Returns the full UI hierarchy as JSON, with optional filtering.
  */
 
-import type { McpTool } from '../McpTool.js';
 import { getUiAutomatorBridge } from '../../ui/uiAutomatorBridge.js';
-import { treeToJson } from '../../ui/xmlParser.js';
 import type { UiNode } from '../../ui/xmlParser.js';
+import { treeToJson } from '../../ui/xmlParser.js';
+import type { McpTool } from '../McpTool.js';
 
 export interface GetUiTreeArgs {
   /** If true, returns a flat array of all nodes instead of a nested tree structure. */
@@ -51,7 +51,10 @@ function nodeMatchesFilters(node: UiNode, args: GetUiTreeArgs): boolean {
  * @param args - Filter criteria (maxDepth, packageFilter, classFilter, visibleOnly).
  * @returns Array of `{ node, depth }` entries for matching nodes.
  */
-function flattenWithDepth(nodes: UiNode[], args: GetUiTreeArgs): Array<{ node: UiNode; depth: number }> {
+function flattenWithDepth(
+  nodes: UiNode[],
+  args: GetUiTreeArgs,
+): Array<{ node: UiNode; depth: number }> {
   const result: Array<{ node: UiNode; depth: number }> = [];
 
   function traverse(nodeList: UiNode[], depth: number): void {
@@ -89,31 +92,34 @@ When all filters are default (none applied) and the tree is too large, a summary
       flat: {
         type: 'boolean',
         description: 'If true, returns a flat array of all nodes instead of a tree structure',
-        default: false
+        default: false,
       },
       maxDepth: {
         type: 'number',
-        description: 'Maximum depth of nodes to include (root = 0). Default: unlimited.'
+        description: 'Maximum depth of nodes to include (root = 0). Default: unlimited.',
       },
       packageFilter: {
         type: 'string',
-        description: 'Only include nodes whose package attribute matches (substring match). Example: "com.example".'
+        description:
+          'Only include nodes whose package attribute matches (substring match). Example: "com.example".',
       },
       classFilter: {
         type: 'string',
-        description: 'Only include nodes whose className matches (substring match). Example: "TextView".'
+        description:
+          'Only include nodes whose className matches (substring match). Example: "TextView".',
       },
       visibleOnly: {
         type: 'boolean',
-        description: 'If true, exclude nodes with displayed=false (Android 12+) or bounds {0,0,0,0}.'
+        description:
+          'If true, exclude nodes with displayed=false (Android 12+) or bounds {0,0,0,0}.',
       },
       includeBounds: {
         type: 'boolean',
         description: 'Include bounds/center in flat mode (default: true).',
-        default: true
-      }
+        default: true,
+      },
     },
-    required: []
+    required: [],
   };
 
   /**
@@ -135,7 +141,12 @@ When all filters are default (none applied) and the tree is too large, a summary
    */
   async executeGetUiTree(args: GetUiTreeArgs): Promise<object> {
     const bridge = getUiAutomatorBridge();
-    const hasFilters = !!(args.maxDepth !== undefined || args.packageFilter || args.classFilter || args.visibleOnly);
+    const hasFilters = !!(
+      args.maxDepth !== undefined ||
+      args.packageFilter ||
+      args.classFilter ||
+      args.visibleOnly
+    );
 
     try {
       bridge.clearCache();
@@ -150,7 +161,12 @@ When all filters are default (none applied) and the tree is too large, a summary
           rotation: tree.rotation,
           nodeCount: allWithDepth.length,
           filtersApplied: hasFilters
-            ? { maxDepth: args.maxDepth, packageFilter: args.packageFilter, classFilter: args.classFilter, visibleOnly: args.visibleOnly }
+            ? {
+                maxDepth: args.maxDepth,
+                packageFilter: args.packageFilter,
+                classFilter: args.classFilter,
+                visibleOnly: args.visibleOnly,
+              }
             : undefined,
           nodes: allWithDepth.map(({ node, depth }) => {
             const entry: Record<string, unknown> = {
@@ -162,7 +178,7 @@ When all filters are default (none applied) and the tree is too large, a summary
               enabled: node.enabled || undefined,
               focused: node.focused || undefined,
               scrollable: node.scrollable || undefined,
-              depth
+              depth,
             };
             if (node.checkable) {
               entry.checkable = node.checkable;
@@ -174,19 +190,19 @@ When all filters are default (none applied) and the tree is too large, a summary
             }
             // Remove undefined entries for compactness
             return Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== undefined));
-          })
+          }),
         };
       }
 
       return {
         success: true,
-        ...treeToJson(tree)
+        ...treeToJson(tree),
       };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {
         success: false,
-        error: err.message || 'Failed to get UI tree'
+        error: err.message || 'Failed to get UI tree',
       };
     }
   }

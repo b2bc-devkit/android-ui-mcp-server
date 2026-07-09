@@ -34,6 +34,22 @@ import {
 } from './tools/registry.js';
 import { setToolProgressReporter } from './tools/toolProgress.js';
 import { PlaywrightController } from './playwright/controller.js';
+import {
+  detectSetupClients,
+  applySetupClients,
+  buildInstalledAppServerSpec,
+} from './setup/index.js';
+
+// When the server is running inside the packaged Electron app (ELECTRON_RUN_AS_NODE=1),
+// the Electron launcher is responsible for opening windows. Auto-opening the UI here
+// would cause duplicate windows or unwanted browser tabs, especially when the app is
+// launched from the NSIS installer "Run" checkbox. Force-disable auto-UI unless the user
+// explicitly opted in with ANDROID_MCP_DISABLE_AUTO_UI=false.
+const disableAutoUiFlag = process.env.ANDROID_MCP_DISABLE_AUTO_UI?.trim().toLowerCase();
+const explicitlyEnabledAutoUi = disableAutoUiFlag === 'false' || disableAutoUiFlag === '0' || disableAutoUiFlag === 'no' || disableAutoUiFlag === 'off';
+if ((process as NodeJS.Process & { resourcesPath?: string }).resourcesPath && !explicitlyEnabledAutoUi) {
+  process.env.ANDROID_MCP_DISABLE_AUTO_UI = '1';
+}
 
 // Server metadata
 const SERVER_NAME = 'Android UI MCP Server';
@@ -836,6 +852,19 @@ async function launchElectronUI(url: string): Promise<boolean> {
  * Falls back to node_modules/.bin/electron on Unix systems.
  */
 async function resolveElectronBinary(): Promise<string | null> {
+  // When running inside the packaged Electron app, the current process itself
+  // IS the Electron binary. Re-use it instead of looking for node_modules/electron,
+  // which doesn't exist in the installed package and would cause a browser fallback.
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) {
+    try {
+      await fs.access(process.execPath);
+      return process.execPath;
+    } catch {
+      // packaged binary not accessible — fall through to node_modules resolution
+    }
+  }
+
   try {
     // The electron package writes path.txt during postinstall, containing
     // the relative binary name (e.g. "electron.exe" on Windows, "electron"
@@ -2063,6 +2092,40 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
           adb: adbRuntimeInfo,
           diagnostics: getDiagnosticsSnapshot()
         }));
+        return;
+      }
+
+      // IDE / AI-agent setup API used by the "Setup Android MCP Server" section
+      // in the admin dashboard. Mirrors the IPC handlers in electron/launcher.cjs.
+      if (req.method === 'GET' && (pathname === '/setup/detect' || pathname === '/setup/detect/')) {
+        try {
+          const clients = await detectSetupClients();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(clients));
+        } catch (error: unknown) {
+          const err = error as { message?: string };
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: err.message || 'Detection failed.' }));
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && (pathname === '/setup/apply' || pathname === '/setup/apply/')) {
+        try {
+          const parsed = await parseJsonBody(req);
+          const rawIds = Array.isArray(parsed.ids)
+            ? parsed.ids.filter((id): id is string => typeof id === 'string')
+            : [];
+          const ids = rawIds as import('./setup/mcpClients.js').McpClientId[];
+          const serverSpec = buildInstalledAppServerSpec();
+          const results = await applySetupClients(ids, serverSpec);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(results));
+        } catch (error: unknown) {
+          const err = error as { message?: string };
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: err.message || 'Apply failed.' }));
+        }
         return;
       }
 

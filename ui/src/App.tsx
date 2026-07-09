@@ -54,6 +54,7 @@ import { useReadme } from './hooks/useReadme.js';
 
 import { Header } from './components/Header.js';
 import { AboutSection } from './components/AboutSection.js';
+import { SetupSection } from './components/SetupSection.js';
 import { SessionsList } from './components/SessionsList.js';
 import { Wizard } from './components/Wizard.js';
 import { AgentsList } from './components/AgentsList.js';
@@ -621,6 +622,12 @@ export function App() {
                 readme={readme}
                 collapsed={!!collapsedSections.about}
                 onToggleCollapse={() => toggleSection('about')}
+              />
+
+              <SetupSection
+                t={t}
+                collapsed={!!collapsedSections.setup}
+                onToggleCollapse={() => toggleSection('setup')}
               />
 
               <SessionsList

@@ -8,9 +8,7 @@ files:
   - electron/**
   - assets/icons/**
   - package.json
-asarUnpack:
-  - dist/**
-  - ui/dist/**
+asar: false
 extraMetadata:
   main: electron/launcher.cjs
 npmRebuild: false
@@ -22,8 +20,10 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
+  createDesktopShortcut: false
+  createStartMenuShortcut: false
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
 mac:
   target:
     - dmg

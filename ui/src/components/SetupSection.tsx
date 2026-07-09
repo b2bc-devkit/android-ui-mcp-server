@@ -1,0 +1,254 @@
+/**
+ * Setup section component for the admin UI.
+ *
+ * Detects installed IDEs and AI agents, then lets the user add the packaged
+ * Android UI MCP Server to the selected clients' MCP configs. This mirrors the
+ * first-run wizard in electron/wizard.html but lives inside the main dashboard.
+ */
+import type React from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Button, Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
+import { SettingOutlined } from '@ant-design/icons';
+import { CollapsibleSection } from './CollapsibleSection.js';
+
+interface SetupClient {
+  id: string;
+  displayName: string;
+  kind: 'ide' | 'agent';
+  installed: boolean;
+  configPath: string | null;
+  alreadyConfigured: boolean;
+}
+
+interface SetupResult {
+  id: string;
+  ok: boolean;
+  created: boolean;
+  configPath: string | null;
+  error?: string;
+}
+
+/**
+ * Props for the {@link SetupSection} component.
+ */
+export interface SetupSectionProps {
+  /** Translation function for the active locale. */
+  t: (key: string) => string;
+  /** Whether the section body is currently collapsed. */
+  collapsed: boolean;
+  /** Callback invoked when the user clicks the collapse/expand toggle. */
+  onToggleCollapse: () => void;
+}
+
+/**
+ * Renders the "Setup Android MCP Server" section of the admin UI.
+ *
+ * @param props - The {@link SetupSectionProps} for the component.
+ * @returns The setup section JSX element.
+ */
+export function SetupSection({
+  t,
+  collapsed,
+  onToggleCollapse
+}: SetupSectionProps): React.ReactElement {
+  const [clients, setClients] = useState<SetupClient[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [message, setMessage] = useState<string>('');
+  const [messageTone, setMessageTone] = useState<'info' | 'warn' | 'error'>('info');
+
+  const fetchClients = useCallback(async () => {
+    setLoading(true);
+    setMessage('');
+    try {
+      const res = await fetch('/setup/detect');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as SetupClient[];
+      setClients(data);
+      setSelectedIds(new Set(data.filter((c) => c.installed || c.alreadyConfigured).map((c) => c.id)));
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      setMessage(t('setupDetectError') || `Detection failed: ${err.message ?? 'unknown'}`);
+      setMessageTone('error');
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!collapsed) {
+      void fetchClients();
+    }
+  }, [collapsed, fetchClients]);
+
+  const toggleClient = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleApply = async () => {
+    if (selectedIds.size === 0) {
+      setMessage(t('setupSelectAtLeastOne') || 'Select at least one client.');
+      setMessageTone('warn');
+      return;
+    }
+    setApplying(true);
+    setMessage('');
+    try {
+      const res = await fetch('/setup/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: Array.from(selectedIds) })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const results = (await res.json()) as SetupResult[];
+      const failed = results.filter((r) => !r.ok);
+      const added = results.filter((r) => r.ok && r.created);
+      const updated = results.filter((r) => r.ok && !r.created);
+      if (failed.length > 0) {
+        setMessage(`${t('setupApplyFailed') || 'Failed for'} ${failed.map((r) => r.id).join(', ')}.`);
+        setMessageTone('error');
+      } else if (added.length > 0 || updated.length > 0) {
+        setMessage(
+          [
+            added.length > 0 ? `${t('setupAdded') || 'Added'} ${added.length}.` : '',
+            updated.length > 0 ? `${t('setupUpdated') || 'Updated'} ${updated.length}.` : ''
+          ]
+            .filter(Boolean)
+            .join(' ') || (t('setupApplySuccess') || 'Configuration applied.')
+        );
+        setMessageTone('info');
+      } else {
+        setMessage(t('setupApplySuccess') || 'Configuration applied.');
+        setMessageTone('info');
+      }
+      await fetchClients();
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      setMessage(`${t('setupApplyError') || 'Apply failed'}: ${err.message ?? 'unknown'}`);
+      setMessageTone('error');
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  const groupLabel = (kind: 'ide' | 'agent') =>
+    kind === 'agent' ? t('setupAiAgents') || 'AI Agents' : t('setupIdes') || 'IDEs';
+
+  const grouped = clients.reduce(
+    (acc, client) => {
+      acc[client.kind].push(client);
+      return acc;
+    },
+    { ide: [] as SetupClient[], agent: [] as SetupClient[] }
+  );
+
+  const renderClient = (client: SetupClient) => {
+    const disabled = !client.installed;
+    const checked = selectedIds.has(client.id);
+    return (
+      <Card
+        key={client.id}
+        className={`setup-client-card ${disabled ? 'setup-client-disabled' : ''}`}
+        size="small"
+      >
+        <div className="setup-client-row">
+          <Checkbox
+            checked={checked}
+            disabled={disabled}
+            onChange={() => toggleClient(client.id)}
+          />
+          <div className="setup-client-body">
+            <div className="setup-client-name-line">
+              <Typography.Text strong>{client.displayName}</Typography.Text>
+              {client.alreadyConfigured ? (
+                <Tag color="success">{t('setupAlreadyAdded') || 'already added'}</Tag>
+              ) : disabled ? (
+                <Tag>{t('setupNotDetected') || 'not detected'}</Tag>
+              ) : (
+                <Tag color="processing">{t('setupDetected') || 'detected'}</Tag>
+              )}
+            </div>
+            <Typography.Text type="secondary" className="setup-client-path">
+              {client.configPath || (t('setupNoConfigPath') || 'No config file detected yet.')}
+            </Typography.Text>
+            {client.alreadyConfigured && (
+              <Typography.Text type="success" className="setup-client-status">
+                {t('setupAlreadyConfigured') || 'Already configured.'}
+              </Typography.Text>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
+  };
+
+  return (
+    <CollapsibleSection
+      className="stacked-section setup-section"
+      title={(
+        <Space>
+          <SettingOutlined className="section-title-icon section-title-icon-setup" />
+          {t('setupTitle') || 'Setup Android MCP Server'}
+        </Space>
+      )}
+      collapsed={collapsed}
+      onToggle={onToggleCollapse}
+      t={t}
+    >
+      <Typography.Paragraph className="setup-description">
+        {t('setupDescription') || 'Detect your installed IDEs and AI agents, then add this MCP server to the ones you choose.'}
+      </Typography.Paragraph>
+
+      {loading && clients.length === 0 && (
+        <div className="setup-loading">
+          <Spin tip={t('setupDetecting') || 'Detecting clients…'} />
+        </div>
+      )}
+
+      {!loading && clients.length === 0 && !message && (
+        <Typography.Text type="secondary">
+          {t('setupNoClients') || 'No clients detected.'}
+        </Typography.Text>
+      )}
+
+      {(['ide', 'agent'] as const).map((kind) => {
+        const items = grouped[kind];
+        if (items.length === 0) return null;
+        return (
+          <div key={kind} className="setup-group">
+            <Typography.Text className="setup-group-title" type="secondary">
+              {groupLabel(kind)}
+            </Typography.Text>
+            {items.map(renderClient)}
+          </div>
+        );
+      })}
+
+      {message && (
+        <Typography.Paragraph className={`setup-message setup-message-${messageTone}`}>
+          {message}
+        </Typography.Paragraph>
+      )}
+
+      <div className="setup-actions">
+        <Button
+          type="primary"
+          loading={applying}
+          disabled={loading || clients.length === 0}
+          onClick={handleApply}
+        >
+          {t('setupAddToSelected') || 'Add to selected'}
+        </Button>
+        <Button onClick={fetchClients} loading={loading} disabled={loading}>
+          {t('setupRefresh') || 'Refresh'}
+        </Button>
+      </div>
+    </CollapsibleSection>
+  );
+}

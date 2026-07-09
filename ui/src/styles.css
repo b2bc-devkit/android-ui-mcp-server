@@ -1181,3 +1181,103 @@ body,
   margin-top: 16px;
   color: var(--text-main);
 }
+
+/* ─── Setup Android MCP Server section ─────────────────────────────────── */
+
+.setup-description {
+  margin-bottom: 16px !important;
+  color: var(--text-main);
+  opacity: 0.85;
+}
+
+.setup-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.setup-group {
+  margin-bottom: 16px;
+}
+
+.setup-group-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.setup-client-card {
+  margin-bottom: 8px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+}
+
+.setup-client-card.setup-client-disabled {
+  opacity: 0.6;
+}
+
+.setup-client-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.setup-client-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.setup-client-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setup-client-path,
+.setup-client-status {
+  font-size: 12px;
+}
+
+.setup-message {
+  margin-top: 12px !important;
+  margin-bottom: 0 !important;
+  font-size: 13px;
+}
+
+.setup-message-info {
+  color: #22c55e;
+}
+
+.setup-message-warn {
+  color: #f59e0b;
+}
+
+.setup-message-error {
+  color: #ef4444;
+}
+
+.setup-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+:root[data-theme='light'] .setup-message-info {
+  color: #16a34a;
+}
+
+:root[data-theme='light'] .setup-message-warn {
+  color: #d97706;
+}
+
+:root[data-theme='light'] .setup-message-error {
+  color: #dc2626;
+}

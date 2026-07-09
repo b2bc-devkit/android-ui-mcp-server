@@ -209,12 +209,16 @@ export async function applySetupClients(
 
 /**
  * Builds the server spec used by the packaged Electron launcher.
+ *
+ * Supports both asar (`app.asar.unpacked/dist/index.js`) and non-asar
+ * (`app/dist/index.js`) packaged builds. electron-builder.yml uses `asar: false`,
+ * so the default path resolves to `resources/app/dist/index.js` on Windows.
  */
 export function buildInstalledAppServerSpec(options: InstalledServerSpecOptions = {}): SetupServerSpec {
   const execPath = options.execPath ?? process.execPath;
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
     ?? path.resolve(path.dirname(execPath), '..', 'Resources');
-  const serverEntry = options.serverEntry ?? path.join(resourcesPath, 'app.asar.unpacked', 'dist', 'index.js');
+  const serverEntry = options.serverEntry ?? resolvePackagedServerEntry(resourcesPath);
   return {
     command: execPath,
     args: [serverEntry],
@@ -222,4 +226,18 @@ export function buildInstalledAppServerSpec(options: InstalledServerSpecOptions 
       ELECTRON_RUN_AS_NODE: '1',
     },
   };
+}
+
+function resolvePackagedServerEntry(resourcesPath: string): string {
+  const asarUnpacked = path.join(resourcesPath, 'app.asar.unpacked', 'dist', 'index.js');
+  if (existsSync(asarUnpacked)) {
+    return asarUnpacked;
+  }
+  const looseApp = path.join(resourcesPath, 'app', 'dist', 'index.js');
+  if (existsSync(looseApp)) {
+    return looseApp;
+  }
+  // Fallback to the asar-unpacked path even if it doesn't exist; callers can
+  // override via options.serverEntry when needed.
+  return asarUnpacked;
 }

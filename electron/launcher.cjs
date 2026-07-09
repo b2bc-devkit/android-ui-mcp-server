@@ -1,3 +1,34 @@
+// ── ELECTRON_RUN_AS_NODE guard ─────────────────────────────────────────────
+// When the Electron binary is launched from an environment that has
+// ELECTRON_RUN_AS_NODE=1 set (e.g. an IDE integrated terminal where the MCP
+// server was configured with that env var), Electron starts in plain Node.js
+// mode — no GUI, no BrowserWindow, app.whenReady() never fires, and the
+// process exits silently ("nothing happens" from the user's perspective).
+//
+// This env var is checked by the Electron binary at process startup, before
+// any JavaScript runs, so we cannot simply delete it from process.env and
+// continue. Instead, we detect the situation here, re-spawn the same binary
+// without the env var (so the child starts in full GUI mode), and exit.
+if (process.env.ELECTRON_RUN_AS_NODE) {
+  const { spawn: _spawn } = require('node:child_process');
+  const _env = { ...process.env };
+  delete _env.ELECTRON_RUN_AS_NODE;
+  // In Node.js mode, argv = [execPath, scriptPath, ...extraArgs].
+  // In GUI mode, Electron loads the main script from package.json's "main"
+  // field automatically, so we only forward extraArgs (skip execPath + script).
+  const _args = process.argv.slice(2);
+  const _child = _spawn(process.execPath, _args, {
+    detached: true,
+    stdio: 'ignore',
+    env: _env,
+    windowsHide: false,
+  });
+  _child.unref();
+  _child.on('error', () => {});
+  process.exit(0);
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -215,6 +246,17 @@ async function openWizardWindow() {
     return wizardWindow;
   }
 
+  // Mark setup as shown so the wizard only appears once per user profile.
+  // The actual MCP configuration is applied separately via the wizard buttons
+  // or the new "Setup Android MCP Server" section in the main dashboard.
+  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
+  try {
+    await fs.promises.mkdir(path.dirname(markerPath), { recursive: true });
+    await fs.promises.writeFile(markerPath, new Date().toISOString(), 'utf8');
+  } catch {
+    // ignore marker write failures
+  }
+
   wizardWindow = new BrowserWindow({
     width: 1080,
     height: 820,
@@ -273,9 +315,13 @@ function installMenu() {
 }
 
 async function bootstrap() {
+  console.log('[Launcher] bootstrap: deleting stale port file');
   deleteStalePortFile();
+  console.log('[Launcher] bootstrap: spawning server');
   spawnServer();
+  console.log('[Launcher] bootstrap: installing menu');
   installMenu();
+  console.log('[Launcher] bootstrap: checking setup marker');
 
   ipcMain.handle('setup:detect', async () => {
     const setup = await readSetupModule();
@@ -294,17 +340,21 @@ async function bootstrap() {
   });
 
   const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
+  console.log('[Launcher] bootstrap: marker path =', markerPath, ', exists =', fs.existsSync(markerPath));
   if (!fs.existsSync(markerPath)) {
+    console.log('[Launcher] bootstrap: opening wizard window');
     await openWizardWindow();
     return;
   }
 
+  console.log('[Launcher] bootstrap: opening dashboard window');
   await openDashboardWindow();
 }
 
 app.whenReady().then(() => {
+  console.log('[Launcher] app ready, starting bootstrap...');
   bootstrap().catch((error) => {
-    console.error('Launcher bootstrap failed:', error);
+    console.error('[Launcher] Bootstrap failed:', error);
     app.quit();
   });
 });

@@ -14,6 +14,27 @@
  * 5. When the window is closed, Electron exits (the server keeps running)
  */
 
+// ── ELECTRON_RUN_AS_NODE guard ─────────────────────────────────────────────
+// See electron/launcher.cjs for full explanation. In short: if the env var
+// is set (e.g. launched from an IDE terminal), Electron runs as plain Node.js
+// with no GUI. Re-spawn without the env var and exit.
+if (process.env.ELECTRON_RUN_AS_NODE) {
+  const { spawn: _spawn } = require('node:child_process');
+  const _env = { ...process.env };
+  delete _env.ELECTRON_RUN_AS_NODE;
+  const _args = process.argv.slice(2);
+  const _child = _spawn(process.execPath, _args, {
+    detached: true,
+    stdio: 'ignore',
+    env: _env,
+    windowsHide: false,
+  });
+  _child.unref();
+  _child.on('error', () => {});
+  process.exit(0);
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 const { app, BrowserWindow, shell } = require('electron');
 const { readFileSync, existsSync, unlinkSync } = require('node:fs');
 const { join } = require('node:path');

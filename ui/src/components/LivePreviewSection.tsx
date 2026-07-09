@@ -60,7 +60,8 @@ export function LivePreviewSection({
   setSelectedSerial,
   showError
 }: LivePreviewSectionProps): React.ReactElement {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const decoderRef = useRef<WebCodecsVideoDecoder | null>(null);
   const writerRef = useRef<ReturnType<WebCodecsVideoDecoder['writable']['getWriter']> | null>(null);
@@ -68,6 +69,7 @@ export function LivePreviewSection({
 
   const [connectionState, setConnectionState] = useState<ConnectionState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [hasCanvas, setHasCanvas] = useState(false);
 
   const isSupported = typeof globalThis.VideoDecoder !== 'undefined';
 
@@ -78,7 +80,9 @@ export function LivePreviewSection({
     writerRef.current = null;
     decoderRef.current?.dispose();
     decoderRef.current = null;
-    if (containerRef.current) containerRef.current.innerHTML = '';
+    // Only clear the imperative canvas mount — never touch React-managed nodes.
+    if (canvasMountRef.current) canvasMountRef.current.innerHTML = '';
+    setHasCanvas(false);
     setConnectionState('idle');
   }, []);
 
@@ -119,7 +123,7 @@ export function LivePreviewSection({
   };
 
   const startPreview = useCallback(() => {
-    if (!selectedSerial || !containerRef.current) return;
+    if (!selectedSerial || !canvasMountRef.current) return;
     teardown();
     setConnectionState('connecting');
     setErrorMessage(null);
@@ -129,8 +133,10 @@ export function LivePreviewSection({
       : new BitmapVideoFrameRenderer();
     const element = renderer.canvas as HTMLCanvasElement;
     element.className = 'live-preview-video';
-    containerRef.current.innerHTML = '';
-    containerRef.current.appendChild(element);
+    // Only manipulate the imperative mount node, never a React-managed container.
+    canvasMountRef.current.innerHTML = '';
+    canvasMountRef.current.appendChild(element);
+    setHasCanvas(true);
 
     const decoder = new WebCodecsVideoDecoder({ codec: ScrcpyVideoCodecId.H264, renderer });
     decoderRef.current = decoder;
@@ -246,13 +252,17 @@ export function LivePreviewSection({
 
           <div
             className="live-preview-stage"
-            ref={containerRef}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            ref={stageRef}
           >
-            {connectionState !== 'connected' && (
+            <div
+              className="live-preview-canvas-mount"
+              ref={canvasMountRef}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+            />
+            {!hasCanvas && connectionState !== 'connected' && (
               <div className="live-preview-empty">
                 <Typography.Text type="secondary">
                   {devices.length === 0 ? t('livePreviewNoDevices') : t('livePreviewSelectDevice')}

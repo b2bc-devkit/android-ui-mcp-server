@@ -8,7 +8,20 @@ files:
   - electron/**
   - assets/icons/**
   - package.json
-asar: false
+# asar is enabled, but the MCP server (dist/index.js) is spawned by the Electron
+# launcher as a SEPARATE plain Node.js process (ELECTRON_RUN_AS_NODE=1). Plain
+# Node.js cannot read from an asar archive, so everything the server touches at
+# runtime must be unpacked onto the real filesystem:
+#   - dist/**            → server entry + compiled tools
+#   - ui/dist/**         → admin dashboard static assets served over HTTP
+#   - node_modules/**    → all server dependencies (native + pure JS)
+# The Electron shell itself (launcher.cjs, wizard.html, preload, icons) stays
+# inside app.asar — Electron can read from asar natively.
+asar: true
+asarUnpack:
+  - dist/**
+  - ui/dist/**
+  - node_modules/**
 extraMetadata:
   main: electron/launcher.cjs
 npmRebuild: false

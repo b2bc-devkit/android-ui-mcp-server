@@ -623,6 +623,19 @@ export class AdbClient {
     return this.deviceSerial ? { serial: this.deviceSerial } : undefined;
   }
 
+  /**
+   * Creates a low-level `Adb` (yume-chan) transport for an arbitrary device
+   * serial, independent of the currently "selected" device. Used by features
+   * that need to target any connected device directly (e.g. Live Preview /
+   * scrcpy sessions), rather than only the tool-call target device.
+   *
+   * @param serial - The ADB serial of the device to create a transport for.
+   */
+  async createAdbForSerial(serial: string): Promise<Adb> {
+    const client = this.getServerClient();
+    return client.createAdb({ serial });
+  }
+
   private getSerialHost(serial: string): string | null {
     const separatorIndex = serial.lastIndexOf(':');
     if (separatorIndex <= 0) {

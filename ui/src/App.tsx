@@ -61,6 +61,8 @@ import { AgentsList } from './components/AgentsList.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
 import { Diagnostics } from './components/Diagnostics.js';
+import { LivePreviewSection, buildLivePreviewDevices } from './components/LivePreviewSection.js';
+import { EmulatorsSection } from './components/EmulatorsSection.js';
 
 // ─── Ant Design theme configs ──────────────────────────────────────────────
 
@@ -123,6 +125,9 @@ export function App() {
   const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
   const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
 
+  // ── Live Preview (scrcpy) ──────────────────────────────────────────────
+  const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
+
   // ── Server shutdown state ──────────────────────────────────────────────
   const [serverShuttingDown, setServerShuttingDown] = useState(false);
   const [autoCloseOnShutdown, setAutoCloseOnShutdown] = useState(true);
@@ -140,7 +145,10 @@ export function App() {
   }, [serverShuttingDown, autoCloseOnShutdown]);
 
   // ── Section collapse state ─────────────────────────────────────────────
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
+    about: true,
+    setup: true
+  });
   const [manuallyToggled, setManuallyToggled] = useState<Record<string, boolean>>({});
 
   const toggleSection = (key: string) => {
@@ -194,6 +202,7 @@ export function App() {
   // ── Derived state ──────────────────────────────────────────────────────
   const isFinished = useMemo(() => snapshot.phase === 'finished' || snapshot.phase === 'completed', [snapshot.phase]);
   const hasTrackedSessions = useMemo(() => snapshot.activeSessions.length > 0, [snapshot.activeSessions]);
+  const livePreviewDevices = useMemo(() => buildLivePreviewDevices(snapshot.activeSessions), [snapshot.activeSessions]);
   const showServerControls = useMemo(() => hasTrackedSessions || (isFinished && (
     snapshot.transport === 'wifi' || snapshot.transport === 'usb'
   )), [hasTrackedSessions, isFinished, snapshot.transport]);
@@ -744,6 +753,30 @@ export function App() {
                 hasTrackedSessions={hasTrackedSessions}
                 collapsed={!!collapsedSections.diagnostics}
                 onToggleCollapse={() => toggleSection('diagnostics')}
+              />
+
+              <LivePreviewSection
+                t={t}
+                collapsed={!!collapsedSections.livePreview}
+                onToggleCollapse={() => toggleSection('livePreview')}
+                devices={livePreviewDevices}
+                selectedSerial={selectedLivePreviewSerial}
+                setSelectedSerial={setSelectedLivePreviewSerial}
+                showError={showError}
+              />
+
+              <EmulatorsSection
+                t={t}
+                collapsed={!!collapsedSections.emulators}
+                onToggleCollapse={() => toggleSection('emulators')}
+                showSuccess={showSuccess}
+                showInfo={showInfo}
+                showError={showError}
+                onPreviewDevice={(serial) => {
+                  setSelectedLivePreviewSerial(serial);
+                  setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
+                  setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
+                }}
               />
             </Col>
           </Row>

@@ -16,6 +16,7 @@ import { spawn } from 'child_process';
 import os from 'node:os';
 import * as net from 'node:net';
 import { Server as SocketIOServer } from 'socket.io';
+import { WebSocketServer, type WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import {
   CallToolRequestSchema,
@@ -24,6 +25,8 @@ import {
   McpError
 } from '@modelcontextprotocol/sdk/types.js';
 import { getAdbClient, type AdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
+import { listAvds, renameAvd, deleteAvd, startAvd, stopAvd } from './emulator/emulatorManager.js';
+import { scrcpySessionManager, type LivePreviewTouchInput } from './scrcpy/scrcpyManager.js';
 import { downloadAndInstallAdb, type DownloadProgressCallback } from './adb/adbDownloader.js';
 import {
   getToolDefinitions,
@@ -3885,6 +3888,96 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         return;
       }
 
+      // ── Emulator (AVD) management ────────────────────────────────────
+      const toErrorMessage = (error: unknown, fallback: string): string =>
+        (error as { message?: string })?.message || fallback;
+
+      // GET /emulators — list all configured AVDs, cross-referenced with
+      // any currently running instances.
+      if (req.method === 'GET' && pathname === '/emulators') {
+        try {
+          const adbExecutable = await adbClient.getAdbExecutablePath();
+          const avds = await listAvds(adbExecutable);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ success: true, avds }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to list emulators') }));
+        }
+        return;
+      }
+
+      // POST /emulators/:name/start
+      const emulatorStartMatch = pathname.match(/^\/emulators\/([^/]+)\/start$/);
+      if (req.method === 'POST' && emulatorStartMatch) {
+        try {
+          startAvd(decodeURIComponent(emulatorStartMatch[1]));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to start emulator') }));
+        }
+        return;
+      }
+
+      // POST /emulators/:name/stop  { serial }
+      const emulatorStopMatch = pathname.match(/^\/emulators\/([^/]+)\/stop$/);
+      if (req.method === 'POST' && emulatorStopMatch) {
+        try {
+          const parsed = await parseJsonBody(req);
+          const serial = String(parsed.serial || '').trim();
+          if (!serial) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'serial is required to stop a running emulator.' }));
+            return;
+          }
+          const adbExecutable = await adbClient.getAdbExecutablePath();
+          await stopAvd(adbExecutable, serial);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to stop emulator') }));
+        }
+        return;
+      }
+
+      // POST /emulators/:name/rename  { newName }
+      const emulatorRenameMatch = pathname.match(/^\/emulators\/([^/]+)\/rename$/);
+      if (req.method === 'POST' && emulatorRenameMatch) {
+        try {
+          const parsed = await parseJsonBody(req);
+          const newName = String(parsed.newName || '').trim();
+          if (!newName || !/^[A-Za-z0-9_.-]+$/.test(newName)) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ success: false, error: 'newName must be non-empty and contain only letters, digits, "_", "-" or "."' }));
+            return;
+          }
+          await renameAvd(decodeURIComponent(emulatorRenameMatch[1]), newName);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to rename emulator') }));
+        }
+        return;
+      }
+
+      // DELETE /emulators/:name
+      const emulatorDeleteMatch = pathname.match(/^\/emulators\/([^/]+)$/);
+      if (req.method === 'DELETE' && emulatorDeleteMatch) {
+        try {
+          await deleteAvd(decodeURIComponent(emulatorDeleteMatch[1]));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: false, error: toErrorMessage(error, 'Failed to delete emulator') }));
+        }
+        return;
+      }
+
       // Serve tool documentation markdown files
       // GET /tools/:name/docs?locale=en
       const docsMatch = pathname.match(/^\/tools\/([a-zA-Z0-9_]+)\/docs$/);
@@ -3965,6 +4058,76 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
         }
       }
     });
+
+    // ── Live Preview (scrcpy) WebSocket bridge ─────────────────────────
+    // Raw `ws` server (kept separate from Socket.IO) at /live-preview?serial=...
+    // Streams H.264 Annex B video packets to the browser as binary frames,
+    // and accepts touch/back input as JSON text frames.
+    const livePreviewWss = new WebSocketServer({ noServer: true });
+
+    setupServer.on('upgrade', (upgradeReq, socket, head) => {
+      const { pathname, searchParams } = new URL(upgradeReq.url || '/', 'http://localhost');
+      if (pathname !== '/live-preview') return; // let Socket.IO (or others) handle it
+      const serial = searchParams.get('serial');
+      if (!serial) {
+        socket.destroy();
+        return;
+      }
+      livePreviewWss.handleUpgrade(upgradeReq, socket, head, (ws) => {
+        void handleLivePreviewConnection(ws, serial);
+      });
+    });
+
+    async function handleLivePreviewConnection(ws: WebSocket, serial: string): Promise<void> {
+      const sendJson = (payload: unknown) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(payload));
+      };
+
+      try {
+        const adb = await adbClient.createAdbForSerial(serial);
+        const session = await scrcpySessionManager.start(serial, adb);
+
+        session.on('metadata', (metadata: { codec: number; width: number; height: number }) => {
+          sendJson({ type: 'metadata', ...metadata });
+        });
+        session.on('resize', (size: { width: number; height: number }) => {
+          sendJson({ type: 'resize', ...size });
+        });
+        session.on('video', (packet: { type: 'configuration' | 'data'; data: Uint8Array; keyframe?: boolean }) => {
+          if (ws.readyState !== ws.OPEN) return;
+          const header = Buffer.from([packet.type === 'configuration' ? 0 : 1, packet.keyframe ? 1 : 0]);
+          ws.send(Buffer.concat([header, Buffer.from(packet.data)]));
+        });
+        session.on('error', (error: unknown) => {
+          sendJson({ type: 'error', message: (error as { message?: string })?.message || String(error) });
+        });
+        session.on('closed', () => {
+          sendJson({ type: 'closed' });
+          if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close();
+        });
+
+        ws.on('message', (data, isBinary) => {
+          if (isBinary) return;
+          try {
+            const message = JSON.parse(String(data)) as { type?: string } & Partial<LivePreviewTouchInput>;
+            if (message.type === 'touch' && message.action && typeof message.x === 'number' && typeof message.y === 'number') {
+              void session.injectTouch({ action: message.action, x: message.x, y: message.y });
+            } else if (message.type === 'back') {
+              void session.injectBack();
+            }
+          } catch {
+            // ignore malformed input messages
+          }
+        });
+
+        ws.on('close', () => {
+          void scrcpySessionManager.stop(serial);
+        });
+      } catch (error: unknown) {
+        sendJson({ type: 'error', message: (error as { message?: string })?.message || 'Failed to start live preview' });
+        ws.close();
+      }
+    }
 
     const localPort = await new Promise<number>((resolve, reject) => {
       setupServer.once('error', reject);

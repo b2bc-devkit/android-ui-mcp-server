@@ -1281,3 +1281,104 @@ body,
 :root[data-theme='light'] .setup-message-error {
   color: #dc2626;
 }
+
+/* ─── Emulators section ──────────────────────────────────────────────── */
+
+.section-title-icon-emulators {
+  color: #0891b2;
+}
+
+:root[data-theme='dark'] .section-title-icon-emulators {
+  color: #22d3ee;
+}
+
+.emulators-description {
+  margin-bottom: 12px !important;
+}
+
+.emulators-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.emulator-card {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+}
+
+.emulator-card-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.emulator-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.emulator-card-target {
+  font-size: 12px;
+}
+
+.emulator-action-buttons {
+  flex-shrink: 0;
+}
+
+/* ─── Live Preview section ───────────────────────────────────────────── */
+
+.section-title-icon-livepreview {
+  color: #db2777;
+}
+
+:root[data-theme='dark'] .section-title-icon-livepreview {
+  color: #f472b6;
+}
+
+.live-preview-description {
+  margin-bottom: 12px !important;
+}
+
+.live-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.live-preview-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  min-height: 240px;
+}
+
+.live-preview-video {
+  max-width: 100%;
+  max-height: 70vh;
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.live-preview-empty {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.live-preview-hint {
+  margin-top: 8px !important;
+  font-size: 12px;
+}

@@ -64,10 +64,7 @@ ui/src/
 
 ```
 electron/
-├── launcher.cjs             # Electron main process — sole entry point (spawns server, opens dashboard/wizard)
-├── wizard.html              # First-run setup wizard UI
-├── wizard-preload.cjs       # Preload script for wizard window (IPC bridge)
-└── wizard.js                # Wizard renderer logic
+└── launcher.cjs             # Electron main process — sole entry point (spawns server, opens dashboard)
 ```
 
 ## Electron UI
@@ -81,9 +78,9 @@ doesn't interfere with the MCP stdio transport used by AI agents.
 
 Electron's `launcher.cjs` is the sole entry point (set as `main` in
 `package.json` by electron-builder's `extraMetadata`). It reads the port file,
-creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`, and handles
-the first-run setup wizard — all the real UI logic (React, Ant Design,
-Socket.io, i18n, tool docs) is served by the existing HTTP server.
+creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`. All the real
+UI logic (React, Ant Design, Socket.io, i18n, tool docs, and the built-in
+"Setup Android MCP Server" section) is served by the existing HTTP server.
 
 If Electron is not installed (e.g. in CI or headless environments), the server
 falls back to opening the default browser via `openUrlInBrowser()`.
@@ -108,6 +105,29 @@ npm run biome:format  # format all files in-place
 npm run dev           # dev mode (tsx, no build needed)
 npm start             # run compiled server (node dist/index.js)
 ```
+
+## Windows Installer
+
+The Windows NSIS installer (`release/Android UI MCP Server Setup <version>.exe`)
+uses a custom page after the install-directory step to let the user choose which
+detected MCP clients/IDEs should receive the Android UI MCP Server entry. The
+page is implemented in `build/installer.nsh` via the `customPageAfterChangeDir`
+macro and uses `nsDialogs` checkboxes. Items that are not installed are shown
+unchecked and disabled.
+
+Selected clients are written by the `apply` CLI of `dist/setup/index.js` (run in
+`ELECTRON_RUN_AS_NODE=1` mode) during the `customInstall` step, after the
+application files have been extracted.
+
+Silent per-user install (no GUI, no UAC prompt):
+
+```
+"Android UI MCP Server Setup 2.0.0.exe" /S /CURRENTUSER
+```
+
+In silent mode the custom MCP client page is skipped, so no IDE configs are
+modified automatically. Users can still configure clients later from the
+dashboard's "Setup Android MCP Server" section.
 
 ## Linting & Formatting (Biome)
 

@@ -44,15 +44,12 @@ const path = require('node:path');
 const os = require('node:os');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 
 const APP_ASAR_RE = /app\.asar(?!\.unpacked)/;
 
 let serverChild = null;
 let dashboardWindow = null;
-let wizardWindow = null;
-let setupModulePromise = null;
 
 function resolvePackagedAppPath(...segments) {
   return path.resolve(__dirname, ...segments);
@@ -69,10 +66,6 @@ function getServerEntryPath() {
   return resolveUnpackedAppPath('..', 'dist', 'index.js');
 }
 
-function getSetupEntryPath() {
-  return resolveUnpackedAppPath('..', 'dist', 'setup', 'index.js');
-}
-
 function getIconPath() {
   if (process.platform === 'win32') {
     return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server.ico');
@@ -81,13 +74,6 @@ function getIconPath() {
     return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server.icns');
   }
   return resolvePackagedAppPath('..', 'assets', 'icons', 'android-ui-mcp-server-512.png');
-}
-
-async function readSetupModule() {
-  if (!setupModulePromise) {
-    setupModulePromise = import(pathToFileURL(getSetupEntryPath()).href);
-  }
-  return setupModulePromise;
 }
 
 function getPortFilePath() {
@@ -247,59 +233,6 @@ async function openDashboardWindow() {
   return dashboardWindow;
 }
 
-async function openWizardWindow() {
-  if (wizardWindow && !wizardWindow.isDestroyed()) {
-    focusWindow(wizardWindow);
-    return wizardWindow;
-  }
-
-  // Mark setup as shown so the wizard only appears once per user profile.
-  // The actual MCP configuration is applied separately via the wizard buttons
-  // or the new "Setup Android MCP Server" section in the main dashboard.
-  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
-  try {
-    await fs.promises.mkdir(path.dirname(markerPath), { recursive: true });
-    await fs.promises.writeFile(markerPath, new Date().toISOString(), 'utf8');
-  } catch {
-    // ignore marker write failures
-  }
-
-  wizardWindow = new BrowserWindow({
-    width: 1080,
-    height: 820,
-    backgroundColor: '#0b1220',
-    autoHideMenuBar: true,
-    show: false,
-    icon: getIconPath(),
-    webPreferences: {
-      preload: resolvePackagedAppPath('wizard-preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-  });
-  wizardWindow.loadFile(resolvePackagedAppPath('wizard.html'));
-  wizardWindow.once('ready-to-show', () => focusWindow(wizardWindow));
-  wizardWindow.on('closed', () => {
-    wizardWindow = null;
-  });
-  return wizardWindow;
-}
-
-async function finishSetup() {
-  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
-  try {
-    await fs.promises.mkdir(path.dirname(markerPath), { recursive: true });
-    await fs.promises.writeFile(markerPath, new Date().toISOString(), 'utf8');
-  } catch {
-    // ignore marker write failures
-  }
-  if (wizardWindow && !wizardWindow.isDestroyed()) {
-    wizardWindow.close();
-  }
-  await openDashboardWindow();
-}
-
 function installMenu() {
   // Minimal app menu: no standalone wizard window. The setup flow is
   // available only through the built-in "Setup Android MCP Server" section
@@ -330,31 +263,6 @@ async function bootstrap() {
   }
   console.log('[Launcher] bootstrap: installing menu');
   installMenu();
-  console.log('[Launcher] bootstrap: checking setup marker');
-
-  ipcMain.handle('setup:detect', async () => {
-    const setup = await readSetupModule();
-    return setup.detectSetupClients();
-  });
-
-  ipcMain.handle('setup:apply', async (_event, ids) => {
-    const setup = await readSetupModule();
-    return setup.applySetupClients(
-      ids,
-      setup.buildInstalledAppServerSpec({ serverEntry: getServerEntryPath() }),
-    );
-  });
-
-  ipcMain.on('setup:finish', () => {
-    finishSetup().catch((error) => {
-      console.error('Failed to finish setup:', error);
-    });
-  });
-
-  // Always open the dashboard instead of the standalone wizard window. The
-  // setup flow is available inside the dashboard via the built-in
-  // "Setup Android MCP Server" section, so a separate first-run wizard is no
-  // longer needed.
   console.log('[Launcher] bootstrap: opening dashboard window');
   await openDashboardWindow();
 }

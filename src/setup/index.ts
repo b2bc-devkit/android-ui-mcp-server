@@ -1,6 +1,7 @@
 import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   getClientDefinitions,
   type McpClientId,
@@ -9,7 +10,12 @@ import {
   type SetupEnvironment,
   type SetupPlatform,
 } from './mcpClients.js';
-import { getSetupDetectionState, type SetupServerSpec, upsertMcpConfigText } from './mcpConfig.js';
+import {
+  getSetupDetectionState,
+  parseConfigGroup,
+  type SetupServerSpec,
+  upsertMcpConfigText,
+} from './mcpConfig.js';
 
 /** Result of probing a single MCP client. */
 export interface SetupClientDetection {
@@ -43,72 +49,6 @@ export interface InstalledServerSpecOptions {
   serverEntry?: string;
 }
 
-function parseConfigObject(text: string | null | undefined): Record<string, unknown> | null {
-  if (text == null || text.trim() === '') {
-    return null;
-  }
-
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: JSON comment stripper handling strings, escapes, and line/block comments
-  const stripJsonComments = (value: string): string => {
-    let output = '';
-    let inString = false;
-    let escaped = false;
-
-    for (let i = 0; i < value.length; i += 1) {
-      const char = value[i];
-      const next = value[i + 1];
-
-      if (inString) {
-        output += char;
-        if (escaped) {
-          escaped = false;
-        } else if (char === '\\') {
-          escaped = true;
-        } else if (char === '"') {
-          inString = false;
-        }
-        continue;
-      }
-
-      if (char === '/' && next === '/') {
-        i += 1;
-        while (i + 1 < value.length && value[i + 1] !== '\n') {
-          i += 1;
-        }
-        if (i + 1 < value.length) {
-          output += '\n';
-        }
-        continue;
-      }
-
-      if (char === '/' && next === '*') {
-        i += 1;
-        while (i + 1 < value.length && !(value[i] === '*' && value[i + 1] === '/')) {
-          i += 1;
-        }
-        i += 1;
-        continue;
-      }
-
-      output += char;
-      if (char === '"') {
-        inString = true;
-      }
-    }
-
-    return output;
-  };
-
-  try {
-    const parsed: unknown = JSON.parse(stripJsonComments(text));
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Enumerates installed clients and whether our server is already present in each config.
  */
@@ -127,14 +67,7 @@ export async function detectSetupClients(
       const hasDetectDir = client.detectDirs.some((dir) => existsSync(dir));
       const configText = client.configPath ? await readText(client.configPath) : null;
       const configExists = client.configPath ? configText !== null : false;
-      const parsedConfig = parseConfigObject(configText);
-      const configGroup =
-        parsedConfig &&
-        typeof parsedConfig[client.configFormat] === 'object' &&
-        parsedConfig[client.configFormat] !== null &&
-        !Array.isArray(parsedConfig[client.configFormat])
-          ? (parsedConfig[client.configFormat] as Record<string, unknown>)
-          : null;
+      const configGroup = parseConfigGroup(configText, client.configFormat);
       const hasServerKey = configGroup
         ? Object.hasOwn(configGroup, 'android-ui-mcp-server')
         : false;
@@ -263,4 +196,93 @@ function resolvePackagedServerEntry(resourcesPath: string): string {
   // Fallback to the asar-unpacked path even if it doesn't exist; callers can
   // override via options.serverEntry when needed.
   return asarUnpacked;
+}
+
+function isMainModule(): boolean {
+  try {
+    return import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+  } catch {
+    return false;
+  }
+}
+
+function getCliArg(name: string): string | undefined {
+  const flag = `--${name}`;
+  const index = process.argv.findIndex((arg, i) => i > 2 && arg === flag);
+  if (index === -1 || index + 1 >= process.argv.length) {
+    return undefined;
+  }
+  return process.argv[index + 1];
+}
+
+function hasCliArg(name: string): boolean {
+  return process.argv.includes(`--${name}`);
+}
+
+async function cliDetect(): Promise<void> {
+  const runtime: SetupRuntimeOverrides = {};
+  if (hasCliArg('platform')) {
+    runtime.platform = normalizePlatform(getCliArg('platform') ?? process.platform);
+  }
+  if (hasCliArg('home-dir')) {
+    runtime.homeDir = getCliArg('home-dir');
+  }
+  if (hasCliArg('appdata')) {
+    runtime.env = { APPDATA: getCliArg('appdata') };
+  }
+
+  const clients = await detectSetupClients(runtime);
+  const lines: string[] = [];
+  for (const client of clients) {
+    lines.push(`[${client.id}]`);
+    lines.push(`displayName=${client.displayName}`);
+    lines.push(`kind=${client.kind}`);
+    lines.push(`installed=${client.installed ? 1 : 0}`);
+    lines.push(`alreadyConfigured=${client.alreadyConfigured ? 1 : 0}`);
+  }
+  const output = `${lines.join('\n')}\n`;
+  const outfile = getCliArg('outfile');
+  if (outfile) {
+    await fs.writeFile(outfile, output, 'utf8');
+  } else {
+    console.log(output);
+  }
+}
+
+async function cliApply(): Promise<void> {
+  const rawIds = getCliArg('ids');
+  if (!rawIds) {
+    console.error('Missing --ids');
+    process.exit(1);
+  }
+  const ids = rawIds.split(',').filter(Boolean) as McpClientId[];
+  const serverSpec = buildInstalledAppServerSpec({
+    execPath: getCliArg('exec-path'),
+    serverEntry: getCliArg('server-entry'),
+  });
+  const results = await applySetupClients(ids, serverSpec);
+  const failed = results.filter((r) => !r.ok);
+  if (failed.length > 0) {
+    console.error(JSON.stringify(failed, null, 2));
+    process.exit(1);
+  }
+  console.log(JSON.stringify(results, null, 2));
+}
+
+if (isMainModule()) {
+  const command = process.argv[2];
+  if (command === 'detect') {
+    cliDetect().catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  } else if (command === 'apply') {
+    cliApply().catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  } else {
+    console.error('Usage: node setup/index.js <detect|apply> [options]');
+    process.exit(1);
+  }
 }

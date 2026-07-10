@@ -118,6 +118,34 @@ describe('setup config transform', () => {
     });
     expect(mcpServersEntry['android-ui-mcp-server']).not.toHaveProperty('type');
   });
+
+  it('writes a new TOML mcp_servers config', () => {
+    const text = upsertMcpConfigText(null, 'toml-mcp-servers', 'android-ui-mcp-server', serverSpec);
+    expect(text).toContain('[mcp_servers.android-ui-mcp-server]');
+    expect(text).toContain('command = "node"');
+    expect(text).toContain('enabled = true');
+    expect(text).toContain('[mcp_servers.android-ui-mcp-server.env]');
+    expect(text).toContain('ELECTRON_RUN_AS_NODE = "1"');
+  });
+
+  it('preserves unrelated TOML servers and is idempotent', () => {
+    const original = '[mcp_servers.other]\ncommand = "npx"\n';
+    const first = upsertMcpConfigText(
+      original,
+      'toml-mcp-servers',
+      'android-ui-mcp-server',
+      serverSpec,
+    );
+    const second = upsertMcpConfigText(
+      first,
+      'toml-mcp-servers',
+      'android-ui-mcp-server',
+      serverSpec,
+    );
+    expect(second).toBe(first);
+    expect(first).toContain('[mcp_servers.other]');
+    expect(first).toContain('[mcp_servers.android-ui-mcp-server]');
+  });
 });
 
 describe('setup detection state', () => {
@@ -209,5 +237,22 @@ describe('setup runtime helpers', () => {
         },
       });
     });
+  });
+});
+
+describe('installer page parity with dashboard setup section', () => {
+  it('lists the same MCP clients in the same order as getClientDefinitions', () => {
+    const nsh = readFileSync('build/installer.nsh', 'utf8');
+    // The LeaveMcpClientPage function contains one `StrCpy $McpTmp1 "<id>"` line
+    // per client configured by the installer page.
+    const matches = [...nsh.matchAll(/StrCpy \$McpTmp1 "([^"]+)"/g)];
+    const installerIds = matches.map((m) => m[1]);
+
+    const dashboardIds = getClientDefinitions('win32', {
+      homeDir: '/home/user',
+      env: {},
+    }).map((c) => c.id);
+
+    expect(installerIds).toEqual(dashboardIds);
   });
 });

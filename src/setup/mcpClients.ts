@@ -13,12 +13,15 @@
 export type SetupPlatform = 'win32' | 'darwin' | 'linux';
 
 /**
- * The JSON key under which a client stores its MCP servers.
+ * The serialization format used by a client's MCP config file.
  *
- * - `mcpServers` — Claude Desktop, Claude Code, Cursor, Windsurf.
- * - `servers` — VS Code (`mcp.json`, entries carry an explicit `type`).
+ * - `mcpServers` — JSON with a top-level `mcpServers` object (Claude, Cursor,
+ *   Windsurf, Cline, Roo Code, Antigravity).
+ * - `servers` — JSON with a top-level `servers` array/object (VS Code `mcp.json`,
+ *   entries carry an explicit `type`).
+ * - `toml-mcp-servers` — TOML with `[mcp_servers.<name>]` tables (OpenAI Codex).
  */
-export type McpConfigFormat = 'mcpServers' | 'servers';
+export type McpConfigFormat = 'mcpServers' | 'servers' | 'toml-mcp-servers';
 
 /** Stable identifiers for the clients we know how to configure. */
 export type McpClientId =
@@ -27,7 +30,11 @@ export type McpClientId =
   | 'cursor'
   | 'windsurf'
   | 'vscode'
-  | 'vscode-insiders';
+  | 'vscode-insiders'
+  | 'antigravity'
+  | 'codex'
+  | 'cline'
+  | 'roo-code';
 
 /** Category used purely for display/grouping in the setup wizard. */
 export type McpClientKind = 'ide' | 'agent';
@@ -105,6 +112,19 @@ function vscodeUserDir(platform: SetupPlatform, envInfo: SetupEnvironment, appDi
   }
 }
 
+/**
+ * Resolves VS Code's extension globalStorage directory for a specific extension
+ * ID. Used by VS Code extension-based clients (Cline, Roo Code).
+ */
+function vscodeExtensionGlobalStorage(
+  platform: SetupPlatform,
+  envInfo: SetupEnvironment,
+  appDir: string,
+  extensionId: string,
+): string {
+  return joinPath(platform, vscodeUserDir(platform, envInfo, appDir), 'globalStorage', extensionId);
+}
+
 /** Resolves the directory that holds Claude Desktop's config, per platform. */
 function claudeDesktopDir(platform: SetupPlatform, envInfo: SetupEnvironment): string {
   switch (platform) {
@@ -134,6 +154,20 @@ export function getClientDefinitions(
   const windsurfDir = joinPath(platform, home, '.codeium', 'windsurf');
   const vscodeUser = vscodeUserDir(platform, envInfo, 'Code');
   const vscodeInsidersUser = vscodeUserDir(platform, envInfo, 'Code - Insiders');
+  const clineDir = vscodeExtensionGlobalStorage(
+    platform,
+    envInfo,
+    'Code',
+    'saoudrizwan.claude-dev',
+  );
+  const rooCodeDir = vscodeExtensionGlobalStorage(
+    platform,
+    envInfo,
+    'Code',
+    'rooveterinaryinc.roo-cline',
+  );
+  const antigravityDir = joinPath(platform, home, '.gemini', 'antigravity');
+  const codexDir = joinPath(platform, home, '.codex');
 
   return [
     {
@@ -183,6 +217,38 @@ export function getClientDefinitions(
       configFormat: 'servers',
       configPath: joinPath(platform, vscodeInsidersUser, 'mcp.json'),
       detectDirs: [vscodeInsidersUser],
+    },
+    {
+      id: 'antigravity',
+      displayName: 'Antigravity',
+      kind: 'agent',
+      configFormat: 'mcpServers',
+      configPath: joinPath(platform, antigravityDir, 'mcp_config.json'),
+      detectDirs: [antigravityDir, joinPath(platform, home, '.gemini')],
+    },
+    {
+      id: 'codex',
+      displayName: 'OpenAI Codex',
+      kind: 'agent',
+      configFormat: 'toml-mcp-servers',
+      configPath: joinPath(platform, codexDir, 'config.toml'),
+      detectDirs: [codexDir],
+    },
+    {
+      id: 'cline',
+      displayName: 'Cline',
+      kind: 'ide',
+      configFormat: 'mcpServers',
+      configPath: joinPath(platform, clineDir, 'settings', 'cline_mcp_settings.json'),
+      detectDirs: [clineDir],
+    },
+    {
+      id: 'roo-code',
+      displayName: 'Roo Code',
+      kind: 'ide',
+      configFormat: 'mcpServers',
+      configPath: joinPath(platform, rooCodeDir, 'settings', 'mcp_settings.json'),
+      detectDirs: [rooCodeDir],
     },
   ];
 }

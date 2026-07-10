@@ -34,7 +34,18 @@ describe('getClientDefinitions', () => {
   it('returns every known client exactly once', () => {
     const defs = getClientDefinitions('linux', { homeDir: POSIX_HOME, env: {} });
     expect(defs.map((d) => d.id).sort()).toEqual(
-      ['claude-code', 'claude-desktop', 'cursor', 'vscode', 'vscode-insiders', 'windsurf'].sort(),
+      [
+        'antigravity',
+        'cline',
+        'claude-code',
+        'claude-desktop',
+        'codex',
+        'cursor',
+        'roo-code',
+        'vscode',
+        'vscode-insiders',
+        'windsurf',
+      ].sort(),
     );
   });
 
@@ -85,5 +96,22 @@ describe('getClientDefinitions', () => {
     expect(format.get('vscode-insiders')).toBe('servers');
     expect(format.get('claude-desktop')).toBe('mcpServers');
     expect(format.get('cursor')).toBe('mcpServers');
+    expect(format.get('codex')).toBe('toml-mcp-servers');
+  });
+
+  it('resolves new agent paths on Linux', () => {
+    const paths = byId('linux', { homeDir: POSIX_HOME, env: {} });
+    expect(paths.get('antigravity')).toBe('/home/dev/.gemini/antigravity/mcp_config.json');
+    expect(paths.get('codex')).toBe('/home/dev/.codex/config.toml');
+  });
+
+  it('resolves VS Code extension globalStorage paths', () => {
+    const paths = byId('linux', { homeDir: POSIX_HOME, env: {} });
+    expect(paths.get('cline')).toBe(
+      '/home/dev/.config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json',
+    );
+    expect(paths.get('roo-code')).toBe(
+      '/home/dev/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json',
+    );
   });
 });

@@ -2,8 +2,8 @@
  * Setup section component for the admin UI.
  *
  * Detects installed IDEs and AI agents, then lets the user add the packaged
- * Android UI MCP Server to the selected clients' MCP configs. This mirrors the
- * first-run wizard in electron/wizard.html but lives inside the main dashboard.
+ * Android UI MCP Server to the selected clients' MCP configs. Lives inside
+ * the main dashboard.
  */
 
 import { SettingOutlined } from '@ant-design/icons';

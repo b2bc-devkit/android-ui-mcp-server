@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | **[Français](README.fr.md)** | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 Serveur MCP Android pour l'automatisation des appareils Android via ADB et UIAutomator2.
 
 Il fournit **82 outils MCP** répartis en trois catégories :
@@ -123,6 +127,24 @@ npx knip --no-exit-code   # rapport sans code de sortie
 
 La configuration se trouve dans `knip.json`. Points d'entrée : `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip détecte automatiquement `src/index.ts` et `ui/src/main.tsx` depuis `package.json`/`tsconfig.json`).
+
+## Bibliothèques et outils
+
+Le projet est construit sur une chaîne d'outils moderne et optimisée pour le CPU. Bibliothèques et outils clés :
+
+| Outil | Version | Rôle |
+|-------|---------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Serveur + UI typés (mode strict) |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler du panneau d'administration (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Runner de tests (unitaires + contrat + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + formatage (remplace ESLint/Prettier, règles `all` + nursery) |
+| [Knip](https://knip.dev/) | 6.x | Analyse du code mort (étape de build bloquante) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Orchestrateur de build avec cache (connecte les étapes de `npm run build`) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | Scan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
+| [Electron](https://www.electronjs.org/) | 43.x | Shell desktop pour le panneau d'administration |
+
+Toutes les étapes du build (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)
+sont connectées via Wireit et exécutées en un seul `npm run build` avec cache et exécution parallèle.
 
 ## Configuration WiFi au démarrage
 

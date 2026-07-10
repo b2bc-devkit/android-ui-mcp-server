@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+**[العربية](README.ar.md)** | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 خادم Android MCP لأتمتة أجهزة Android عبر ADB و UIAutomator2.
 
 يوفّر **82 أداة MCP** في ثلاث فئات:
@@ -134,6 +138,24 @@ npx knip --no-exit-code   # تقرير بدون رمز خروج
 
 يوجد الإعداد في `knip.json`. نقاط الدخول: `scripts/*.mjs`، `ui/src/App.tsx`، `tests/**/*.test.ts`
 (يكتشف knip تلقائيًا `src/index.ts` و `ui/src/main.tsx` من `package.json`/`tsconfig.json`).
+
+## المكتبات والأدوات
+
+يبنى المشروع على سلسلة أدوات حديثة ومُحسّنة لوحدة المعالجة المركزية. المكتبات والأدوات الرئيسية:
+
+| الأداة | الإصدار | الدور |
+|-------|---------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | خادم + واجهة بآمان الأنواع (الوضع الصارم) |
+| [Vite](https://vitejs.dev/) | 8.x | حزم واجهة الإدارة (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | مشغّل الاختبارات (وحدة + عقد + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + تنسيق (يحل محل ESLint/Prettier، قواعد `all` + nursery) |
+| [Knip](https://knip.dev/) | 6.x | تحليل الكود الميت (خطوة بناء حاجبة) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط خطوات `npm run build`) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
+| [Electron](https://www.electronjs.org/) | 43.x | سطح مكتب للوحة الإدارة |
+
+جميع خطوات البناء (`tsc`، `vite`، `knip`، `biome:check`، `trivy:scan`)
+متصلة عبر Wireit وتُنفّذ كأمر `npm run build` واحد مع التخزين المؤقت والتنفيذ المتوازي.
 
 ## إعداد WiFi عند بدء التشغيل
 

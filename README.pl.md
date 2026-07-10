@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **[Polski](README.pl.md)** | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 Serwer MCP Android do automatyzacji urządzeń Android przez ADB i UIAutomator2.
 
 Udostępnia **82 narzędzia MCP** w trzech kategoriach:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # raport bez kodu wyjścia
 
 Konfiguracja znajduje się w `knip.json`. Punkty wejścia: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip automatycznie wykrywa `src/index.ts` i `ui/src/main.tsx` z `package.json`/`tsconfig.json`).
+
+## Biblioteki i narzędzia
+
+Projekt jest budowany na nowoczesnym, zoptymalizowanym pod kątem CPU łańcuchu narzędzi. Kluczowe biblioteki i narzędzia:
+
+| Narzędzie | Wersja | Rola |
+|-----------|--------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Typowo-bezpieczny serwer + UI (tryb strict) |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler panelu administracyjnego (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Runner testów (jednostkowe + kontraktowe + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + formatowanie (zastępuje ESLint/Prettier, reguły `all` + nursery) |
+| [Knip](https://knip.dev/) | 6.x | Analiza martwego kodu (blokujący etap builda) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy kroki `npm run build`) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | Skan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
+| [Electron](https://www.electronjs.org/) | 43.x | Powłoka desktopowa dla panelu administracyjnego |
+
+Wszystkie etapy builda (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`) są
+połączone przez Wireit i uruchamiane jako jeden `npm run build` z buforowaniem i równoległym wykonaniem.
 
 ## Konfiguracja WiFi przy uruchomieniu
 

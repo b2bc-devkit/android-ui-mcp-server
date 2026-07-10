@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | **[한국어](README.ko.md)** | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 ADB와 UIAutomator2를 통해 Android 기기를 자동화하는 Android MCP 서버입니다.
 
 세 가지 카테고리의 **82개 MCP 도구**를 제공합니다:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # 종료 코드 없이 보고서 출력
 
 설정은 `knip.json`에 있습니다. 진입점: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip은 `package.json`/`tsconfig.json`에서 `src/index.ts`와 `ui/src/main.tsx`를 자동 감지합니다).
+
+## 라이브러리 및 도구
+
+이 프로젝트는 CPU를 고려한 최신 툴체인으로 구축되었습니다. 주요 라이브러리 및 도구:
+
+| 도구 | 버전 | 역할 |
+|------|------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | 타입 안전 서버 + UI (strict 모드) |
+| [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | 테스트 러너 (유닛 + 계약 + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + 포맷 (ESLint/Prettier 대체, `all` 규칙 + nursery) |
+| [Knip](https://knip.dev/) | 6.x | 데드 코드 분석 (블로킹 빌드 단계) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (`npm run build` 단계 연결) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
+| [Electron](https://www.electronjs.org/) | 43.x | 관리 대시보드용 데스크톱 셸 |
+
+모든 빌드 단계(`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)는
+Wireit을 통해 연결되며 캐싱 및 병렬 실행으로 단일 `npm run build`로 실행됩니다.
 
 ## 시작 시 WiFi 설정
 

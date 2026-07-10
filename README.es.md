@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | **[Español](README.es.md)** | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 Servidor MCP para Android para automatizar dispositivos Android mediante ADB y UIAutomator2.
 
 Proporciona **82 herramientas MCP** en tres categorías:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # reporte sin código de salida
 
 La configuración se encuentra en `knip.json`. Puntos de entrada: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip detecta automáticamente `src/index.ts` y `ui/src/main.tsx` desde `package.json`/`tsconfig.json`).
+
+## Bibliotecas y herramientas
+
+El proyecto está construido sobre una cadena de herramientas moderna y optimizada para la CPU. Bibliotecas y herramientas clave:
+
+| Herramienta | Versión | Rol |
+|-------------|---------|-----|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Servidor + UI con seguridad de tipos (modo strict) |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler del panel de administración (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Ejecutor de pruebas (unitarias + contrato + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + formato (reemplaza ESLint/Prettier, reglas `all` + nursery) |
+| [Knip](https://knip.dev/) | 6.x | Análisis de código muerto (paso de build bloqueante) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Orquestador de build con caché (conecta los pasos de `npm run build`) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | Escaneo de CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
+| [Electron](https://www.electronjs.org/) | 43.x | Shell de escritorio para el panel de administración |
+
+Todos los pasos del build (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)
+están conectados a través de Wireit y se ejecutan como un único `npm run build` con caché y ejecución paralela.
 
 ## Configuración de WiFi en el inicio
 

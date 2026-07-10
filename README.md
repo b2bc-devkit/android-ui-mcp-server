@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | **[English](README.md)** | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 Android MCP Server for automating Android devices via ADB and UIAutomator2.
 
 It provides **82 MCP tools** in three categories:
@@ -135,6 +139,24 @@ npx knip --no-exit-code   # report without exit code
 
 Configuration lives in `knip.json`. Entry points: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip auto-detects `src/index.ts` and `ui/src/main.tsx` from `package.json`/`tsconfig.json`).
+
+## Libraries & tooling
+
+The project is built on a modern, CPU-conscious toolchain. Key libraries and tools:
+
+| Tool | Version | Role |
+|------|---------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Type-safe server + UI (strict mode) |
+| [Vite](https://vitejs.dev/) | 8.x | Admin UI bundler (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Test runner (unit + contract + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + format (replaces ESLint/Prettier, `all` rules + nursery) |
+| [Knip](https://knip.dev/) | 6.x | Dead-code analysis (blocking build gate) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Caching build orchestrator (wires `npm run build` steps) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE scan (`@b2bc-devkit/trivy-scan` wrapper) |
+| [Electron](https://www.electronjs.org/) | 43.x | Desktop shell for the admin dashboard |
+
+All build steps (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`) are wired
+through Wireit and run as a single `npm run build` with caching and parallel execution.
 
 ## Startup WiFi setup
 

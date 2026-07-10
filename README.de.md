@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | **[Deutsch](README.de.md)** | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 Android MCP Server zur Automatisierung von Android-Geräten über ADB und UIAutomator2.
 
 Er bietet **82 MCP-Tools** in drei Kategorien:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # Bericht ohne Exit-Code
 
 Die Konfiguration befindet sich in `knip.json`. Einstiegspunkte: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip erkennt `src/index.ts` und `ui/src/main.tsx` automatisch aus `package.json`/`tsconfig.json`).
+
+## Bibliotheken & Werkzeuge
+
+Das Projekt basiert auf einer modernen, CPU-bewussten Toolchain. Wichtige Bibliotheken und Werkzeuge:
+
+| Werkzeug | Version | Rolle |
+|----------|---------|-------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Typsicherer Server + UI (Strict-Modus) |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler für das Admin-UI (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Test-Runner (Unit + Contract + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + Formatierung (ersetzt ESLint/Prettier, `all`-Regeln + Nursery) |
+| [Knip](https://knip.dev/) | 6.x | Dead-Code-Analyse (blockierender Build-Schritt) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Caching-Build-Orchestrator (verbindet `npm run build`-Schritte) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL-CVE-Scan (`@b2bc-devkit/trivy-scan`-Wrapper) |
+| [Electron](https://www.electronjs.org/) | 43.x | Desktop-Shell für das Admin-Dashboard |
+
+Alle Build-Schritte (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`) sind
+über Wireit verbunden und werden als ein einziger `npm run build` mit Caching und paralleler Ausführung gestartet.
 
 ## WiFi-Einrichtung beim Start
 

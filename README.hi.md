@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | **[हिन्दी](README.hi.md)** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 ADB और UIAutomator2 के माध्यम से Android डिवाइस को स्वचालित करने के लिए Android MCP Server।
 
 यह तीन श्रेणियों में **82 MCP tools** प्रदान करता है:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # exit code के बिना report
 
 Configuration `knip.json` में है। Entry points: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip `src/index.ts` और `ui/src/main.tsx` को `package.json`/`tsconfig.json` से auto-detect करता है)।
+
+## लाइब्रेरी और टूल्स
+
+प्रोजेक्ट एक आधुनिक, CPU-संवेदनशील टूलचेन पर बना है। प्रमुख लाइब्रेरी और टूल्स:
+
+| टूल | संस्करण | भूमिका |
+|-----|--------|-------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | टाइप-सेफ सर्वर + UI (strict मोड) |
+| [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | टेस्ट रनर (यूनिट + कॉन्ट्रैक्ट + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + फॉर्मेट (ESLint/Prettier का विकल्प, `all` नियम + nursery) |
+| [Knip](https://knip.dev/) | 6.x | डेड-कोड विश्लेषण (ब्लॉकिंग build चरण) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (`npm run build` चरण जोड़ता है) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
+| [Electron](https://www.electronjs.org/) | 43.x | एडमिन डैशबोर्ड के लिए डेस्कटॉप शेल |
+
+सभी build चरण (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)
+Wireit के माध्यम से जुड़े हैं और कैशिंग व समानांतर निष्पादन के साथ एकल `npm run build` के रूप में चलते हैं।
 
 ## Startup WiFi setup
 

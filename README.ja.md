@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | **[日本語](README.ja.md)** | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 ADBとUIAutomator2を介してAndroidデバイスを自動化するためのAndroid MCPサーバー。
 
 3つのカテゴリで**82のMCPツール**を提供します：
@@ -122,6 +126,24 @@ npx knip --no-exit-code   # 終了コードなしでレポート
 
 設定は`knip.json`にあります。エントリポイント：`scripts/*.mjs`、`ui/src/App.tsx`、`tests/**/*.test.ts`
 （knipは`package.json`/`tsconfig.json`から`src/index.ts`と`ui/src/main.tsx`を自動検出します）。
+
+## ライブラリとツール
+
+このプロジェクトは、CPUを考慮したモダンなツールチェーンで構築されています。主なライブラリとツール：
+
+| ツール | バージョン | 役割 |
+|--------|-----------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | 型安全なサーバー + UI（strictモード） |
+| [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー（React 19 + Ant Design 6） |
+| [Vitest](https://vitest.dev/) | 4.x | テストランナー（ユニット + コントラクト + e2e） |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + フォーマット（ESLint/Prettier代替、`all`ルール + nursery） |
+| [Knip](https://knip.dev/) | 6.x | デッドコード解析（ブロッキングビルドステップ） |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（`npm run build`ステップを連結） |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVEスキャン（`@b2bc-devkit/trivy-scan`ラッパー） |
+| [Electron](https://www.electronjs.org/) | 43.x | 管理ダッシュボードのデスクトップシェル |
+
+すべてのビルドステップ（`tsc`、`vite`、`knip`、`biome:check`、`trivy:scan`）は
+Wireit経由で接続され、キャッシュと並列実行により単一の`npm run build`として実行されます。
 
 ## 起動時WiFiセットアップ
 

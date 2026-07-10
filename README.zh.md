@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | **[中文](README.zh.md)**
+<!-- LANG_NAV_END -->
+
 Android MCP 服务器，通过 ADB 和 UIAutomator2 自动化操作 Android 设备。
 
 它提供 **82 个 MCP 工具**，分为三大类：
@@ -122,6 +126,24 @@ npx knip --no-exit-code   # 报告但不返回退出码
 
 配置位于 `knip.json`。入口点：`scripts/*.mjs`、`ui/src/App.tsx`、`tests/**/*.test.ts`
 （knip 从 `package.json`/`tsconfig.json` 自动检测 `src/index.ts` 和 `ui/src/main.tsx`）。
+
+## 库和工具
+
+该项目基于现代的、CPU 敏感的工具链构建。关键库和工具：
+
+| 工具 | 版本 | 作用 |
+|------|------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | 类型安全的服务器 + UI（严格模式） |
+| [Vite](https://vitejs.dev/) | 8.x | 管理面板打包器（React 19 + Ant Design 6） |
+| [Vitest](https://vitest.dev/) | 4.x | 测试运行器（单元 + 契约 + e2e） |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + 格式化（替代 ESLint/Prettier，`all` 规则 + nursery） |
+| [Knip](https://knip.dev/) | 6.x | 死代码分析（阻塞性构建步骤） |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接 `npm run build` 步骤） |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
+| [Electron](https://www.electronjs.org/) | 43.x | 管理面板的桌面外壳 |
+
+所有构建步骤（`tsc`、`vite`、`knip`、`biome:check`、`trivy:scan`）
+均通过 Wireit 连接，并以带缓存和并行执行的单个 `npm run build` 运行。
 
 ## 启动 WiFi 设置
 

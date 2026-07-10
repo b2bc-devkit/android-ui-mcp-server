@@ -1,5 +1,9 @@
 # android-ui-mcp-server
 
+<!-- LANG_NAV_START -->
+[العربية](README.ar.md) | [Deutsch](README.de.md) | [English](README.md) | [Español](README.es.md) | [Français](README.fr.md) | [हिन्दी](README.hi.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Polski](README.pl.md) | [Português](README.pt.md) | **[Русский](README.ru.md)** | [中文](README.zh.md)
+<!-- LANG_NAV_END -->
+
 MCP-сервер для Android, автоматизирующий устройства Android через ADB и UIAutomator2.
 
 Он предоставляет **82 MCP-инструмента** в трёх категориях:
@@ -133,6 +137,24 @@ npx knip --no-exit-code   # отчёт без кода выхода
 
 Конфигурация находится в `knip.json`. Точки входа: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
 (knip автоматически определяет `src/index.ts` и `ui/src/main.tsx` из `package.json`/`tsconfig.json`).
+
+## Библиотеки и инструменты
+
+Проект построен на современном, оптимизированном для CPU инструментарии. Ключевые библиотеки и инструменты:
+
+| Инструмент | Версия | Роль |
+|------------|--------|------|
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Типобезопасный сервер + UI (строгий режим) |
+| [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели (React 19 + Ant Design 6) |
+| [Vitest](https://vitest.dev/) | 4.x | Тест-раннер (unit + контракт + e2e) |
+| [Biome](https://biomejs.dev/) | 2.x | Lint + форматирование (заменяет ESLint/Prettier, правила `all` + nursery) |
+| [Knip](https://knip.dev/) | 6.x | Анализ мёртвого кода (блокирующий этап сборки) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает шаги `npm run build`) |
+| [Trivy](https://aquasecurity.github.io/trivy/) | — | Сканирование CVE HIGH/CRITICAL (обёртка `@b2bc-devkit/trivy-scan`) |
+| [Electron](https://www.electronjs.org/) | 43.x | Десктоп-оболочка для админ-панели |
+
+Все этапы сборки (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)
+связаны через Wireit и выполняются как единый `npm run build` с кэшированием и параллельным выполнением.
 
 ## Настройка WiFi при запуске
 

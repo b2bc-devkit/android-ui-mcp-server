@@ -230,8 +230,9 @@ export async function applySetupClients(
  * Builds the server spec used by the packaged Electron launcher.
  *
  * Supports both asar (`app.asar.unpacked/dist/index.js`) and non-asar
- * (`app/dist/index.js`) packaged builds. electron-builder.yml uses `asar: false`,
- * so the default path resolves to `resources/app/dist/index.js` on Windows.
+ * (`app/dist/index.js`) packaged builds. electron-builder.yml uses `asar: true`
+ * with `asarUnpack: [dist/**, node_modules/**]`, so the server entry point
+ * resolves to `resources/app.asar.unpacked/dist/index.js`.
  */
 export function buildInstalledAppServerSpec(
   options: InstalledServerSpecOptions = {},

@@ -114,7 +114,7 @@ export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
   const [isTopMetaPinned, setIsTopMetaPinned] = useState(true);
   const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
-  const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(true);
+  const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(false);
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
@@ -693,6 +693,16 @@ export function App() {
                 onToggleCollapse={onToggleSessions}
               />
 
+              <EmulatorsSection
+                t={t}
+                collapsed={!!collapsedSections.emulators}
+                onToggleCollapse={onToggleEmulators}
+                showSuccess={showSuccess}
+                showInfo={showInfo}
+                showError={showError}
+                onPreviewDevice={onPreviewDevice}
+              />
+
               <Wizard
                 t={t}
                 snapshot={snapshot}
@@ -800,16 +810,6 @@ export function App() {
                 selectedSerial={selectedLivePreviewSerial}
                 setSelectedSerial={setSelectedLivePreviewSerial}
                 showError={showError}
-              />
-
-              <EmulatorsSection
-                t={t}
-                collapsed={!!collapsedSections.emulators}
-                onToggleCollapse={onToggleEmulators}
-                showSuccess={showSuccess}
-                showInfo={showInfo}
-                showError={showError}
-                onPreviewDevice={onPreviewDevice}
               />
             </Col>
           </Row>

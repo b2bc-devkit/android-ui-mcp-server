@@ -85,7 +85,7 @@ abre automáticamente el navegador predeterminado como respaldo.
 
 ```
 electron/
-└── main.cjs            # Proceso principal de Electron — shell de UI ligero, lee el puerto de un archivo
+└── launcher.cjs        # Proceso principal de Electron — único punto de entrada, inicia servidor + abre dashboard
 ```
 
 ## Build

@@ -75,7 +75,7 @@ Lorsqu'Electron n'est pas disponible (par ex. CI, environnements headless), le s
 
 ```
 electron/
-└── main.cjs            # Processus principal Electron — coquille UI légère, lit le port depuis un fichier
+└── launcher.cjs        # Processus principal Electron — point d'entrée unique, démarre serveur + ouvre dashboard
 ```
 
 ## Build

@@ -2,7 +2,6 @@
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
     "scripts/*.mjs",
-    "electron/main.cjs",
     "electron/launcher.cjs",
     "electron/wizard-preload.cjs",
     "electron/wizard.js",

@@ -64,7 +64,10 @@ ui/src/
 
 ```
 electron/
-└── main.cjs                  # Electron main process — thin UI shell, reads dashboard port from temp file
+├── launcher.cjs             # Electron main process — sole entry point (spawns server, opens dashboard/wizard)
+├── wizard.html              # First-run setup wizard UI
+├── wizard-preload.cjs       # Preload script for wizard window (IPC bridge)
+└── wizard.js                # Wizard renderer logic
 ```
 
 ## Electron UI
@@ -76,9 +79,11 @@ port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), then
 spawns the Electron process as a **detached child** (`stdio: 'ignore'`) so it
 doesn't interfere with the MCP stdio transport used by AI agents.
 
-Electron's `main.cjs` reads the port file, creates a `BrowserWindow` pointing
-at `http://127.0.0.1:{port}/`, and that's it — all the real UI logic (React,
-Ant Design, Socket.io, i18n, tool docs) is served by the existing HTTP server.
+Electron's `launcher.cjs` is the sole entry point (set as `main` in
+`package.json` by electron-builder's `extraMetadata`). It reads the port file,
+creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`, and handles
+the first-run setup wizard — all the real UI logic (React, Ant Design,
+Socket.io, i18n, tool docs) is served by the existing HTTP server.
 
 If Electron is not installed (e.g. in CI or headless environments), the server
 falls back to opening the default browser via `openUrlInBrowser()`.

@@ -86,7 +86,7 @@ abre automaticamente o navegador padrão como fallback.
 
 ```
 electron/
-└── main.cjs            # Processo principal do Electron — shell de UI leve, lê a porta do arquivo
+└── launcher.cjs        # Processo principal do Electron — único ponto de entrada, inicia servidor + abre dashboard
 ```
 
 ## Build

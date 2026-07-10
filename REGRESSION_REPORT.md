@@ -20,7 +20,6 @@ instance before the new server had written its own port, then loaded a dead URL
 | File | Change |
 |------|--------|
 | `electron/launcher.cjs` | `deleteStalePortFile()` called in `bootstrap()` before `spawnServer()`; `waitForPortFile()` now verifies the port is TCP-reachable via `isPortReachable()` before returning it |
-| `electron/main.cjs` | Same `isPortReachable()` probe added to `waitForPortFile()` |
 | `knip.json` | `electron-builder` added to `ignoreDependencies` (pre-existing knip failure — it's a CLI binary used in npm scripts, not imported in source) |
 
 ## Verification Results

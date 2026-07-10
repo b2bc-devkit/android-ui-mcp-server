@@ -60,21 +60,18 @@ const TOOL_DOCS_ROUTE_RE = /^\/tools\/([a-zA-Z0-9_]+)\/docs$/;
 const AVD_NAME_VALIDATION_RE = /^[A-Za-z0-9_.-]+$/;
 const NON_ALPHA_RE = /[^a-z]/g;
 
-// When the server is running inside the packaged Electron app (ELECTRON_RUN_AS_NODE=1),
-// the Electron launcher is responsible for opening windows. Auto-opening the UI here
-// would cause duplicate windows or unwanted browser tabs, especially when the app is
-// launched from the NSIS installer "Run" checkbox. Force-disable auto-UI unless the user
-// explicitly opted in with ANDROID_MCP_DISABLE_AUTO_UI=false.
+// When the server is spawned by the Electron launcher (ANDROID_MCP_SERVER_RUNNING=1),
+// the launcher is responsible for opening windows — auto-opening the UI here would
+// cause duplicate windows. Disable auto-UI in that case.
+// When the server is launched by an AI agent (ELECTRON_RUN_AS_NODE=1, no
+// ANDROID_MCP_SERVER_RUNNING), the server SHOULD auto-open the Electron UI.
 const disableAutoUiFlag = process.env.ANDROID_MCP_DISABLE_AUTO_UI?.trim().toLowerCase();
 const explicitlyEnabledAutoUi =
   disableAutoUiFlag === 'false' ||
   disableAutoUiFlag === '0' ||
   disableAutoUiFlag === 'no' ||
   disableAutoUiFlag === 'off';
-if (
-  (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath &&
-  !explicitlyEnabledAutoUi
-) {
+if (process.env.ANDROID_MCP_SERVER_RUNNING === '1' && !explicitlyEnabledAutoUi) {
   process.env.ANDROID_MCP_DISABLE_AUTO_UI = '1';
 }
 
@@ -873,18 +870,29 @@ async function validateConnectedDeviceState(
  * Electron runs as a detached child process with no stdio connection so it
  * doesn't interfere with the MCP stdio transport used by AI agents.
  *
+ * The Electron binary is spawned WITHOUT a script argument — in GUI mode,
+ * Electron automatically loads the entry point from package.json's "main"
+ * field (set to electron/launcher.cjs by electron-builder's extraMetadata).
+ *
+ * ANDROID_MCP_SERVER_RUNNING=1 tells the launcher "the server is already
+ * running, don't spawn another one" — this prevents an infinite loop.
+ *
  * Falls back to opening the default browser if Electron is not available.
  */
 async function launchElectronUI(url: string): Promise<boolean> {
   const electronBinary = await resolveElectronBinary();
   if (electronBinary) {
     try {
-      const electronMainPath = path.resolve(PROJECT_ROOT, 'electron', 'main.cjs');
       // ELECTRON_RUN_AS_NODE makes Electron behave as plain Node.js (no GUI).
       // Remove it so the Electron binary gets its full BrowserWindow API.
-      const env = { ...process.env };
-      env.ELECTRON_RUN_AS_NODE = undefined;
-      const child = spawn(electronBinary, [electronMainPath], {
+      // IMPORTANT: We must REMOVE the key, not set it to `undefined`. Setting
+      // to `undefined` leaves the key in the object and child_process serialises
+      // it as the string "undefined" (truthy), causing the launcher guard to
+      // respawn infinitely. Destructuring with rest creates a clean object.
+      const { ELECTRON_RUN_AS_NODE: _removed, ...envWithoutNode } = process.env;
+      void _removed;
+      const env = { ...envWithoutNode, ANDROID_MCP_SERVER_RUNNING: '1' };
+      const child = spawn(electronBinary, [], {
         detached: true,
         stdio: 'ignore',
         env,

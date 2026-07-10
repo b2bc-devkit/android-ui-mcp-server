@@ -23,7 +23,7 @@
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "electron": "electron electron/main.cjs",
+    "electron": "electron electron/launcher.cjs",
     "clean": "rm -rf dist",
     "prepare": "npm run build",
     "test": "vitest run",

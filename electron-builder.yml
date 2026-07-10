@@ -26,13 +26,19 @@ files:
 #   - dist/**            → server entry + compiled tools
 #   - ui/dist/**         → admin dashboard static assets served over HTTP
 #   - node_modules/**    → all server dependencies (native + pure JS)
-# The Electron shell itself (launcher.cjs, wizard.html, preload, icons) stays
-# inside app.asar — Electron can read from asar natively.
+#   - electron/**        → launcher.cjs must be loadable in Node.js mode (the
+#                          ELECTRON_RUN_AS_NODE guard respawns in GUI mode)
+#   - assets/icons/**    → Windows shortcut icons need real filesystem paths
+# The Electron shell loads launcher.cjs from the "main" field in package.json
+# (Electron can read from asar natively), but the NSIS installer and shortcuts
+# pass the unpacked path as argv[1] so the guard works in Node.js mode too.
 asar: true
 asarUnpack:
   - dist/**
   - ui/dist/**
   - node_modules/**
+  - electron/**
+  - assets/icons/**
 extraMetadata:
   main: electron/launcher.cjs
 npmRebuild: false

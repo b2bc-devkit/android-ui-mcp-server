@@ -1,18 +1,28 @@
 // ── ELECTRON_RUN_AS_NODE guard ─────────────────────────────────────────────
 // When the Electron binary is launched from an environment that has
 // ELECTRON_RUN_AS_NODE=1 set (e.g. an IDE integrated terminal where the MCP
-// server was configured with that env var), Electron starts in plain Node.js
-// mode — no GUI, no BrowserWindow, app.whenReady() never fires, and the
-// process exits silently ("nothing happens" from the user's perspective).
+// server was configured with that env var, or the NSIS installer inherited it
+// from the parent process), Electron starts in plain Node.js mode — no GUI,
+// no BrowserWindow, app.whenReady() never fires, and the process exits silently
+// ("nothing happens" from the user's perspective).
 //
 // This env var is checked by the Electron binary at process startup, before
 // any JavaScript runs, so we cannot simply delete it from process.env and
 // continue. Instead, we detect the situation here, re-spawn the same binary
 // without the env var (so the child starts in full GUI mode), and exit.
+//
+// IMPORTANT: `delete _env.ELECTRON_RUN_AS_NODE` must be used — NOT
+// `_env.ELECTRON_RUN_AS_NODE = undefined`. Setting to `undefined` leaves the
+// key in the object, and Node.js' child_process.spawn serialises it as the
+// string "undefined" (truthy), causing an infinite respawn loop.
 if (process.env.ELECTRON_RUN_AS_NODE) {
   const { spawn: _spawn } = require('node:child_process');
-  const _env = { ...process.env };
-  _env.ELECTRON_RUN_AS_NODE = undefined;
+  // IMPORTANT: We must REMOVE ELECTRON_RUN_AS_NODE from the env, not set it to
+  // undefined. `= undefined` leaves the key in the object, and child_process
+  // serialises it as the string "undefined" (truthy), causing an infinite
+  // respawn loop. Destructuring with rest creates a new object without the key.
+  const { ELECTRON_RUN_AS_NODE: _removed, ..._env } = process.env;
+  void _removed;
   // In Node.js mode, argv = [execPath, scriptPath, ...extraArgs].
   // In GUI mode, Electron loads the main script from package.json's "main"
   // field automatically, so we only forward extraArgs (skip execPath + script).
@@ -312,10 +322,20 @@ function installMenu() {
 }
 
 async function bootstrap() {
-  console.log('[Launcher] bootstrap: deleting stale port file');
-  deleteStalePortFile();
-  console.log('[Launcher] bootstrap: spawning server');
-  spawnServer();
+  // When the server is already running (launched by an AI agent via stdio),
+  // it spawns Electron with ANDROID_MCP_SERVER_RUNNING=1 to tell us "don't
+  // spawn another server, just open the dashboard window". This prevents an
+  // infinite loop: server → Electron → server → Electron → ...
+  const serverAlreadyRunning = process.env.ANDROID_MCP_SERVER_RUNNING === '1';
+
+  if (serverAlreadyRunning) {
+    console.log('[Launcher] bootstrap: server already running, skipping server spawn');
+  } else {
+    console.log('[Launcher] bootstrap: deleting stale port file');
+    deleteStalePortFile();
+    console.log('[Launcher] bootstrap: spawning server');
+    spawnServer();
+  }
   console.log('[Launcher] bootstrap: installing menu');
   installMenu();
   console.log('[Launcher] bootstrap: checking setup marker');
@@ -365,6 +385,8 @@ app.whenReady().then(() => {
 });
 
 function shutdown() {
+  // Only kill the server if we spawned it. If the server was already running
+  // (launched by an AI agent), closing the window should NOT kill the server.
   if (serverChild && !serverChild.killed) {
     serverChild.kill();
   }

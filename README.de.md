@@ -85,7 +85,7 @@ automatisch den Standardbrowser als Fallback.
 
 ```
 electron/
-└── main.cjs            # Electron-Hauptprozess — dünne UI-Hülle, liest Port aus Datei
+└── launcher.cjs        # Electron-Hauptprozess — einziger Einstiegspunkt, startet Server + öffnet Dashboard
 ```
 
 ## Build

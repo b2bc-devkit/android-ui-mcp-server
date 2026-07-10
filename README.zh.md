@@ -75,7 +75,7 @@ ui/src/
 
 ```
 electron/
-└── main.cjs            # Electron 主进程 — 轻量 UI 外壳，从文件读取端口
+└── launcher.cjs        # Electron 主进程 — 唯一入口点，启动服务器 + 打开仪表板
 ```
 
 ## 构建

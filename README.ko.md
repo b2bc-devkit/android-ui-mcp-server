@@ -85,7 +85,7 @@ Electron을 사용할 수 없는 경우(예: CI, 헤드리스 환경), 서버는
 
 ```
 electron/
-└── main.cjs            # Electron 메인 프로세스 — 얇은 UI 셸, 파일에서 포트 읽기
+└── launcher.cjs        # Electron 메인 프로세스 — 유일한 진입점, 서버 시작 + 대시보드 열기
 ```
 
 ## 빌드

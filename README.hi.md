@@ -85,7 +85,7 @@ agent (MCP protocol) से जुड़ा रखता है, जबकि El
 
 ```
 electron/
-└── main.cjs            # Electron main process — thin UI shell, file से port पढ़ता है
+└── launcher.cjs        # Electron मुख्य प्रक्रिया — एकमात्र entry point, सर्वर शुरू करता है + dashboard खोलता है
 ```
 
 ## Build

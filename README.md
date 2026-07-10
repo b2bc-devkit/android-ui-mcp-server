@@ -85,7 +85,7 @@ automatically opens the default browser as a fallback.
 
 ```
 electron/
-└── main.cjs            # Electron main process — thin UI shell, reads port from file
+└── launcher.cjs        # Electron main process — sole entry point, spawns server + opens dashboard
 ```
 
 ## Build

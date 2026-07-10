@@ -85,7 +85,7 @@ automatycznie otwiera domyślną przeglądarkę jako rozwiązanie awaryjne.
 
 ```
 electron/
-└── main.cjs            # Proces główny Electron — cienka powłoka UI, odczytuje port z pliku
+└── launcher.cjs        # Proces główny Electron — jedyny entry point, uruchamia serwer + otwiera dashboard
 ```
 
 ## Build

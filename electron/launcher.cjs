@@ -301,21 +301,13 @@ async function finishSetup() {
 }
 
 function installMenu() {
+  // Minimal app menu: no standalone wizard window. The setup flow is
+  // available only through the built-in "Setup Android MCP Server" section
+  // inside the dashboard.
   const template = [
     {
       label: app.name,
-      submenu: [
-        {
-          label: 'Configure IDEs…',
-          click: () => {
-            openWizardWindow().catch((error) => {
-              console.error('Failed to open setup wizard:', error);
-            });
-          },
-        },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
+      submenu: [{ role: 'quit' }],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -359,19 +351,10 @@ async function bootstrap() {
     });
   });
 
-  const markerPath = path.join(app.getPath('userData'), '.mcp-setup-done');
-  console.log(
-    '[Launcher] bootstrap: marker path =',
-    markerPath,
-    ', exists =',
-    fs.existsSync(markerPath),
-  );
-  if (!fs.existsSync(markerPath)) {
-    console.log('[Launcher] bootstrap: opening wizard window');
-    await openWizardWindow();
-    return;
-  }
-
+  // Always open the dashboard instead of the standalone wizard window. The
+  // setup flow is available inside the dashboard via the built-in
+  // "Setup Android MCP Server" section, so a separate first-run wizard is no
+  // longer needed.
   console.log('[Launcher] bootstrap: opening dashboard window');
   await openDashboardWindow();
 }

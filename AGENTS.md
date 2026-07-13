@@ -100,6 +100,31 @@ first process (which focuses the existing window), and quit immediately.
 If Electron is not installed (e.g. in CI or headless environments), the server
 falls back to opening the default browser via `openUrlInBrowser()`.
 
+### Cold-start loading window
+
+On the first launch after installation (or after an antivirus signature
+update), the MCP server can take 30–60 seconds to cold-start on Windows
+because Defender scans every unpacked `node_modules` file on first read.
+Previously the launcher waited only 15 seconds for the server's port file,
+then silently quit — the user clicked the shortcut and "nothing happened".
+
+The launcher now creates the `BrowserWindow` **immediately** and loads a
+dark-themed loading page (`staticPageUrl()` with a spinner) via a `data:`
+URL. The window is visible from the moment the app starts. Once the server
+writes its port file (timeout: `SERVER_START_TIMEOUT_MS = 120000`), the
+window navigates to `http://127.0.0.1:{port}/`. If the server fails to
+start within the timeout, the window shows an error page instead of
+quitting silently.
+
+### `package.json` unpacked from asar
+
+`package.json` is listed in `asarUnpack` alongside `dist/`, `node_modules/`,
+etc. Node.js resolves the nearest `package.json` to decide whether a `.js`
+file is CommonJS or ESM. Without `package.json` next to the unpacked
+`dist/index.js`, every ESM import triggers a slow "reparse as ES module"
+fallback (`MODULE_TYPELESS_PACKAGE_JSON` warning), adding tens of seconds
+to cold-start time. Unpacking `package.json` eliminates this overhead.
+
 ```
 npm run electron       # launch Electron standalone (reads port file, connects to running server)
 npm start              # start MCP server (auto-spawns Electron UI on startup)
@@ -161,6 +186,38 @@ page is implemented in `build/installer.nsh` via the `customPageAfterChangeDir`
 macro and uses `nsDialogs` checkboxes. Items that are not installed are shown
 unchecked and disabled.
 
+### Visible install details
+
+electron-builder's NSIS template hides per-file progress:
+- `common.nsh` sets `ShowInstDetails nevershow` — the details pane is hidden.
+- `installSection.nsh` sets `SetDetailsPrint none` — all `DetailPrint` output
+  is suppressed during file extraction.
+
+Both are overridden in `build/installer.nsh`:
+- `customHeader` (inserted by `installer.nsi` after `common.nsh`) sets
+  `ShowInstDetails show` + `AutoCloseWindow false`. The last occurrence of an
+  attribute wins, so this overrides the template's `nevershow`.
+- `customCheckAppRunning` (the earliest hook inside the install section, before
+  file extraction) sets `SetDetailsPrint both`, then prints a header and calls
+  the default app-running check (`IS_POWERSHELL_AVAILABLE` + `_CHECK_APP_RUNNING`).
+  This re-enables visible `DetailPrint` output for the entire extraction phase.
+
+`Var pid` is declared explicitly because `allowOnlyOneInstallerInstance.nsh`
+skips its own `Var pid` when `customCheckAppRunning` is defined. Similarly,
+`getProcessInfo.nsh` is included explicitly because the template only includes
+it when `customCheckAppRunning` is **not** defined.
+
+### Finish-page launch
+
+`customFinishPage` replaces the default finish page. The template's
+`$launchLink` resolves to the bare exe (because `createStartMenuShortcut` is
+false, `$newStartMenuLink` never exists). The custom `StartAppFromFinish`
+function explicitly uses the Start Menu shortcut created in `customInstall`
+(which has the `launcher.cjs` argument baked in), falling back to
+`$launchLink` if the shortcut doesn't exist. This ensures the
+`ELECTRON_RUN_AS_NODE` guard in `launcher.cjs` fires correctly even if the
+env var leaked from the parent process.
+
 Selected clients are written by the `apply` CLI of `dist/setup/index.js` (run in
 `ELECTRON_RUN_AS_NODE=1` mode) during the `customInstall` step, after the
 application files have been extracted.
@@ -174,6 +231,25 @@ Silent per-user install (no GUI, no UAC prompt):
 In silent mode the custom MCP client page is skipped, so no IDE configs are
 modified automatically. Users can still configure clients later from the
 dashboard's "Setup Android MCP Server" section.
+
+### Fast dev builds (5x faster)
+
+The default `dist:win` script uses `electron-builder.yml` with LZMA compression
+and code signing (signtool) — produces a ~90 MB installer in ~4 minutes.
+
+For rapid iteration during development, use the fast profile:
+
+```
+npm run dist:win:fast
+```
+
+This uses `electron-builder.dev.yml` which:
+- **`compression: store`** — skips LZMA, writes uncompressed NSIS (~125 MB but 5x faster)
+- **`signAndEditExecutable: false`** — skips all 4 signtool calls (exe, elevate.exe, uninstaller, installer)
+
+Build time: **~45s** vs ~240s for the production build. The resulting installer
+is fully functional (silent + GUI install, reinstall, uninstall all work) — it's
+just larger and unsigned. Use the production `dist:win` for final release builds.
 
 ### Automatic uninstall on reinstall
 

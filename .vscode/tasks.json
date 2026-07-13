@@ -195,6 +195,14 @@
       "problemMatcher": []
     },
     {
+      "label": "MCP: README language nav injector",
+      "detail": "Runs scripts/inject-readme-lang-nav.mjs to inject cross-language navigation links into all README.*.md files. Part of the build pipeline.",
+      "type": "shell",
+      "command": "npm run readme-nav",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
       "label": "MCP: CVE scan (trivy)",
       "detail": "Runs trivy vulnerability scanner focusing on HIGH and CRITICAL CVEs with known fixes (--ignore-unfixed). Scans package-lock.json. This is the blocking gate used in 'npm run build'.",
       "type": "shell",
@@ -215,6 +223,14 @@
       "detail": "Builds the project and packages it into a Windows NSIS installer (.exe). Output goes to release/. Includes the custom MCP client configuration page.",
       "type": "shell",
       "command": "npm run dist:win",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Build Windows Installer (Fast)",
+      "detail": "Fast dev build — skips code signing and uses store compression. ~45s vs ~4min. Installer is ~125MB (vs ~90MB) but fully functional.",
+      "type": "shell",
+      "command": "npm run dist:win:fast",
       "group": "build",
       "problemMatcher": []
     },

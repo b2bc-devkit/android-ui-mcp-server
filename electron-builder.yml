@@ -32,6 +32,11 @@ files:
 # The Electron shell loads launcher.cjs from the "main" field in package.json
 # (Electron can read from asar natively), but the NSIS installer and shortcuts
 # pass the unpacked path as argv[1] so the guard works in Node.js mode too.
+#   - package.json        → Node.js resolves the nearest package.json to decide
+#                          module type; without it next to the unpacked dist/,
+#                          every ESM file triggers a slow "reparse as ES module"
+#                          fallback (MODULE_TYPELESS_PACKAGE_JSON), delaying
+#                          server startup by tens of seconds on cold start.
 asar: true
 asarUnpack:
   - dist/**
@@ -39,6 +44,7 @@ asarUnpack:
   - node_modules/**
   - electron/**
   - assets/icons/**
+  - package.json
 extraMetadata:
   main: electron/launcher.cjs
 npmRebuild: false

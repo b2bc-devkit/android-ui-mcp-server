@@ -1,11 +1,40 @@
 ; Custom NSIS script — forces the details window visible and logs each step.
-; electron-builder's template calls SetDetailsPrint none (hiding per-file output),
-; but DetailPrint still works and ShowInstDetails show forces the details pane open.
-
-ShowInstDetails show
-AutoCloseWindow false
+; electron-builder's template calls SetDetailsPrint none (hiding per-file output)
+; and ShowInstDetails nevershow (common.nsh). Both must be overridden AFTER the
+; template sets them: ShowInstDetails via customHeader (inserted after
+; common.nsh — the last occurrence of an attribute wins), SetDetailsPrint via
+; customCheckAppRunning (the earliest hook inside the install section, before
+; the app package is extracted).
 
 !include "nsDialogs.nsh"
+!include "getProcessInfo.nsh"
+
+; Declared here because allowOnlyOneInstallerInstance.nsh skips its own
+; "Var pid" declaration when customCheckAppRunning is defined.
+Var pid
+
+; customHeader — inserted by installer.nsi AFTER common.nsh, so these attribute
+; values override the template's "ShowInstDetails nevershow" (last one wins).
+!macro customHeader
+  ShowInstDetails show
+  AutoCloseWindow false
+!macroend
+
+; customCheckAppRunning — replaces the template's app-running check inside the
+; install section. It runs BEFORE the app package is extracted, which makes it
+; the right place to re-enable detail text (the template's installSection.nsh
+; sets "SetDetailsPrint none" at section start, hiding all DetailPrint output).
+; The default behavior (IS_POWERSHELL_AVAILABLE + _CHECK_APP_RUNNING) is
+; preserved by inserting the same macros the template would have used.
+!macro customCheckAppRunning
+  SetDetailsPrint both
+  DetailPrint "=== Android UI MCP Server — Installation Started ==="
+  DetailPrint "Install directory: $INSTDIR"
+  DetailPrint "Checking for running instances..."
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+  DetailPrint "Extracting application files (this may take a while)..."
+!macroend
 
 ; ===== Global detection & uninstall of ALL existing installations =====
 ; Before any wizard pages, the installer finds ALL existing Android UI MCP
@@ -105,7 +134,10 @@ AutoCloseWindow false
 
 ; ===== Hooks provided by electron-builder's NSIS template =====
 
-; customInit — called inside .onInit, after multi-user init
+; customInit — called inside .onInit, after multi-user init.
+; DetailPrint calls here go to the install log file but are NOT visible in the
+; UI (the details window does not exist yet). The visible details pane is
+; opened by customCheckAppRunning (which runs in the install section).
 !macro customInit
   DetailPrint "=== Android UI MCP Server — Installation Started ==="
   DetailPrint "Install Directory: $INSTDIR"
@@ -424,15 +456,22 @@ AutoCloseWindow false
 !macroend
 
 ; customFinishPage — replaces the default finish page to ensure the "Launch"
-; checkbox starts the app correctly. Uses $launchLink (the Start Menu shortcut
-; created in customInstall) which already has the launcher.cjs argument baked
-; in, so we don't need to pass arguments separately.
+; checkbox starts the app correctly. The template's $launchLink resolves to the
+; bare exe (createStartMenuShortcut is false, so $newStartMenuLink never
+; exists), so we explicitly use the Start Menu shortcut created in
+; customInstall — it has the launcher.cjs argument baked in, which makes the
+; ELECTRON_RUN_AS_NODE guard work even if the env var leaked into the shell.
 !macro customFinishPage
   !define MUI_FINISHPAGE_RUN
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartAppFromFinish"
 
   Function StartAppFromFinish
-    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
+    StrCpy $0 "$SMPROGRAMS\Android UI MCP Server\Android UI MCP Server.lnk"
+    IfFileExists "$0" 0 +3
+      ${StdUtils.ExecShellAsUser} $1 "$0" "open" ""
+      goto start_done
+    ${StdUtils.ExecShellAsUser} $1 "$launchLink" "open" ""
+    start_done:
   FunctionEnd
 
   !insertmacro MUI_PAGE_FINISH

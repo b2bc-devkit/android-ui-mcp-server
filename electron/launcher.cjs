@@ -48,6 +48,12 @@ const { app, BrowserWindow, Menu, shell } = require('electron');
 
 const APP_ASAR_RE = /app\.asar(?!\.unpacked)/;
 
+// How long to wait for the MCP server to write its dashboard port file.
+// A freshly installed app can take 30-60s to cold-start on Windows (antivirus
+// scans every unpacked node_modules file on first read), so this must be
+// generous — the user sees a loading screen in the meantime.
+const SERVER_START_TIMEOUT_MS = 120000;
+
 let serverChild = null;
 let dashboardWindow = null;
 
@@ -180,7 +186,7 @@ function wait(ms) {
  * accepting connections. This prevents loading a stale port from a previous
  * server instance (blank dashboard on relaunch).
  */
-async function waitForPortFile(timeoutMs = 15000) {
+async function waitForPortFile(timeoutMs = SERVER_START_TIMEOUT_MS) {
   const portFile = getPortFilePath();
   const deadline = Date.now() + timeoutMs;
   let lastPort = 0;
@@ -245,20 +251,67 @@ function focusWindow(window) {
   window.focus();
 }
 
+/**
+ * Build a data: URL for a minimal static page shown inside the dashboard
+ * window while the MCP server is starting (or after it failed to start).
+ * Styled to match the dashboard's dark theme (#0b1220 background).
+ */
+function staticPageUrl({ title, message, spinner }) {
+  const spinnerHtml = spinner
+    ? '<div style="width:42px;height:42px;border:4px solid #1e293b;border-top-color:#38bdf8;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 24px"></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style>'
+    : '';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head>
+<body style="margin:0;background:#0b1220;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
+<div style="text-align:center;max-width:520px;padding:24px">${spinnerHtml}
+<h2 style="margin:0 0 12px;font-weight:600">${title}</h2>
+<p style="margin:0;color:#94a3b8;line-height:1.6">${message}</p></div></body></html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
 async function openDashboardWindow() {
   if (dashboardWindow && !dashboardWindow.isDestroyed()) {
     focusWindow(dashboardWindow);
     return dashboardWindow;
   }
 
-  const port = await waitForPortFile();
+  // Create and show the window IMMEDIATELY with a loading screen. Previously
+  // the window was only created after waitForPortFile() resolved — if the
+  // server was slow to start (cold start + antivirus scan can take 30-60s on
+  // a fresh install), the 15s timeout fired first and the app quit silently,
+  // so clicking the shortcut appeared to do nothing.
   dashboardWindow = new BrowserWindow(buildWindowOptions());
   attachExternalLinkHandlers(dashboardWindow);
-  dashboardWindow.loadURL(`http://127.0.0.1:${port}/`);
   dashboardWindow.once('ready-to-show', () => focusWindow(dashboardWindow));
   dashboardWindow.on('closed', () => {
     dashboardWindow = null;
   });
+  dashboardWindow.loadURL(
+    staticPageUrl({
+      title: 'Android UI MCP Server',
+      message:
+        'Starting the MCP server\u2026 The first launch after installation may take a minute.',
+      spinner: true,
+    }),
+  );
+
+  try {
+    const port = await waitForPortFile();
+    if (dashboardWindow && !dashboardWindow.isDestroyed()) {
+      dashboardWindow.loadURL(`http://127.0.0.1:${port}/`);
+    }
+  } catch (error) {
+    console.error('[Launcher] Server did not start:', error);
+    if (dashboardWindow && !dashboardWindow.isDestroyed()) {
+      dashboardWindow.loadURL(
+        staticPageUrl({
+          title: 'The MCP server did not start',
+          message:
+            'Timed out waiting for the server to report its dashboard port. Close this window and try launching Android UI MCP Server again.',
+          spinner: false,
+        }),
+      );
+    }
+  }
   return dashboardWindow;
 }
 

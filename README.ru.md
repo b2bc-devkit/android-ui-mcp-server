@@ -93,7 +93,6 @@ electron/
 ```
 npm run build         # vite build (UI) + tsc (сервер) + knip + trivy:scan (блокирующие ворота)
 npm run build:ui      # только сборка бандла админ-панели UI
-npm run build:full    # сборка (такая же, как build, сохранена для обратной совместимости)
 npm run knip          # отдельное сканирование мёртвого кода (knip)
 npm run dev           # запуск сервера в режиме разработки (tsx, авто-запуск Electron)
 npm start             # запуск скомпилированного сервера (node dist/index.js, авто-запуск Electron)

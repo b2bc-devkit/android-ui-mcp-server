@@ -82,6 +82,21 @@ creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`. All the real
 UI logic (React, Ant Design, Socket.io, i18n, tool docs, and the built-in
 "Setup Android MCP Server" section) is served by the existing HTTP server.
 
+### Single-instance lock
+
+The MCP server is typically configured in multiple AI clients simultaneously
+(Claude Code, Windsurf, Cursor, Devin, etc.). Each client spawns its own MCP
+server instance, and each instance calls `launchElectronUI()` which spawns the
+Electron binary. Without a single-instance lock, every spawn creates a new
+`BrowserWindow` — the user sees N duplicate dashboard windows (one per running
+MCP server instance).
+
+`launcher.cjs` uses `app.requestSingleInstanceLock()` to ensure only **one**
+dashboard window exists regardless of how many MCP server instances are running.
+The first Electron process acquires the lock and opens the window. Subsequent
+spawns fail to acquire the lock, trigger the `second-instance` event on the
+first process (which focuses the existing window), and quit immediately.
+
 If Electron is not installed (e.g. in CI or headless environments), the server
 falls back to opening the default browser via `openUrlInBrowser()`.
 
@@ -95,8 +110,10 @@ npm run dev            # dev mode (tsx, also spawns Electron)
 
 ```
 npm run build         # vite build (UI) + tsc (server) + knip + biome:check + trivy-scan (blocking gates)
+                       # Uses cross-env WIREIT_LOGGER=metrics — shows each command + timing summary
 npm run build:ui      # only build the admin UI bundle
-npm run build:full    # build (same as build, kept for backward compatibility)
+npm run build:wireit  # internal wireit entry point (called by build via cross-env)
+npm run clean         # remove dist/ and .wireit/ cache (cross-platform)
 npm run knip          # standalone dead-code scan (knip)
 npm run biome:check   # lint + format check (errors only, blocking gate)
 npm run biome:fix     # auto-fix all safe lint + format issues
@@ -105,6 +122,35 @@ npm run biome:format  # format all files in-place
 npm run dev           # dev mode (tsx, no build needed)
 npm start             # run compiled server (node dist/index.js)
 ```
+
+### Wireit build system
+
+The build uses [Wireit](https://github.com/google/wireit) for incremental
+caching. Each script in the `wireit` section of `package.json` declares its
+`files` (inputs) and `output` (artifacts). Wireit computes a content hash of
+all inputs and skips a script if nothing changed since the last successful run.
+
+**Verbose logging**: `npm run build` uses `cross-env WIREIT_LOGGER=metrics` so
+every run shows each command being executed plus a timing summary table at the
+end. This works cross-platform (Windows, macOS, Linux) without manual env var
+setup. The `build` script delegates to `build:wireit` (the actual wireit entry
+point) via `cross-env` because wireit requires the script command to be exactly
+`"wireit"` when a script is configured in the `wireit` section.
+
+**Cache location**: `.wireit/` in the project root. `npm run clean` removes
+both `dist/` and `.wireit/`. Wireit uses **content hashing** (not timestamps),
+so `touch` alone won't invalidate the cache — you must actually change file
+contents.
+
+**Wireit config audit**: The `files` globs in each wireit task are carefully
+scoped to avoid over- or under-invalidation:
+- `trivy:scan` tracks `ui/src/**` (not `ui/**`) to avoid re-running when
+  `ui/dist/**` changes (which happens on every `build:ui`).
+- `biome:check` includes `tests/**/*.ts` so lint errors in tests invalidate
+  the cache.
+- `build:ui` includes `ui/tsconfig.json` so tsconfig changes trigger a rebuild.
+- `dist:*` tasks declare `files` (`electron-builder.yml`, `build/installer.nsh`,
+  `assets/icons/**`) and `output` (`release/**`) so wireit can cache them.
 
 ## Windows Installer
 
@@ -128,6 +174,63 @@ Silent per-user install (no GUI, no UAC prompt):
 In silent mode the custom MCP client page is skipped, so no IDE configs are
 modified automatically. Users can still configure clients later from the
 dashboard's "Setup Android MCP Server" section.
+
+### Automatic uninstall on reinstall
+
+When the installer is run again over an existing installation, **ALL** old
+versions are **automatically and silently uninstalled** before any wizard pages
+appear. This happens in the `customInit` hook (inside `.onInit`, after
+multi-user detection) and uses a multi-layered detection system:
+
+1. **Kill running processes** — `taskkill /F /IM "Android UI MCP Server.exe"`
+   ensures the exe is not in use (can't uninstall while running).
+
+2. **PowerShell registry scan by DisplayName** — a scanner script
+   (`$PLUGINSDIR\scan-uninstall.ps1`, written at runtime via `FileWrite`)
+   enumerates ALL uninstall entries in three registry roots:
+   - `HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall`
+   - `HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall`
+   - `HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`
+
+   It matches any entry whose `DisplayName` contains "Android UI MCP Server",
+   parses the quoted exe path from `UninstallString`, and writes each unique
+   uninstaller path to `$PLUGINSDIR\uninstall-list.txt`. NSIS reads this file
+   and runs each uninstaller via the `UninstallOneInstance` macro.
+
+   This catches installations from **any** version regardless of GUID —
+   including orphaned entries from previous versions with different appIds,
+   and both per-user/per-machine installs.
+
+3. **Filesystem fallback** — after the registry scan, the installer checks
+   common install paths directly in case the registry is corrupt or the
+   uninstaller entry was manually deleted:
+   - `$LOCALAPPDATA\Programs\Android UI MCP Server\Uninstall *.exe` (per-user)
+   - `$PROGRAMFILES\Android UI MCP Server\Uninstall *.exe` (per-machine 64-bit)
+   - `$PROGRAMFILES32\Android UI MCP Server\Uninstall *.exe` (per-machine 32-bit)
+
+Each found uninstaller is:
+1. Copied to `$PLUGINSDIR` (it cannot run from its own directory while that
+   directory is being deleted).
+2. Run with `/S /KEEP_APP_DATA /currentuser|/allusers --updated _?=$instDir`.
+   The mode (`/currentuser` vs `/allusers`) is auto-detected from the path
+   (`$PROGRAMFILES` → per-machine, else per-user).
+3. Waited on via `ExecWait` for completion.
+
+**User data is preserved** during the automatic uninstall:
+
+- `deleteAppDataOnUninstall: false` in `electron-builder.yml` ensures Electron
+  app-data directories are not removed.
+- The `--updated` flag passed to the uninstaller overrides
+  `DELETE_APP_DATA_ON_UNINSTALL` even if it were defined.
+- `/KEEP_APP_DATA` flag explicitly tells the uninstaller to preserve app data.
+- MCP client configs (Claude, Cursor, Windsurf, etc.) live in the user profile
+  (`$APPDATA`, `$PROFILE`), not in the install directory, so they are never
+  touched by the uninstaller.
+
+electron-builder's template also calls `uninstallOldVersion` in the install
+section (after the directory and MCP-client pages), but by that point the
+registry key is already gone (our early uninstall removed it), so the template's
+call is a no-op fallback.
 
 ## Linting & Formatting (Biome)
 

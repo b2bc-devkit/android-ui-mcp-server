@@ -3,7 +3,10 @@
 /node_modules
 /ui/src/*.js
 /coverage
-/build
+/build/*
+# Exception: build/installer.nsh is a source file (NSIS custom script),
+# not a build artifact — it must be tracked in git.
+!/build/installer.nsh
 /release
 /circular-dependency-report
 /.playwright-mcp/

@@ -93,7 +93,6 @@ electron/
 ```
 npm run build         # vite build (UI) + tsc (serwer) + knip + trivy:scan (bramy blokujące)
 npm run build:ui      # tylko zbuduj paczkę panelu administracyjnego
-npm run build:full    # build (taki sam jak build, zachowany dla zgodności wstecznej)
 npm run knip          # samodzielny skan martwego kodu (knip)
 npm run dev           # uruchom serwer w trybie dev (tsx, automatycznie uruchamia Electron)
 npm start             # uruchom skompilowany serwer (node dist/index.js, automatycznie uruchamia Electron)

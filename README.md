@@ -93,7 +93,6 @@ electron/
 ```
 npm run build         # vite build (UI) + tsc (server) + knip + trivy-scan (blocking gates)
 npm run build:ui      # only build the admin UI bundle
-npm run build:full    # build (same as build, kept for backward compatibility)
 npm run knip          # standalone dead-code scan (knip)
 npm run dev           # run the server in dev mode (tsx, auto-spawn Electron)
 npm start             # run the compiled server (node dist/index.js, auto-spawn Electron)

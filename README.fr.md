@@ -83,7 +83,6 @@ electron/
 ```
 npm run build         # vite build (UI) + tsc (serveur) + knip + trivy:scan (barrières bloquantes)
 npm run build:ui      # construire uniquement le bundle de l'UI d'administration
-npm run build:full    # build (identique à build, conservé pour la rétrocompatibilité)
 npm run knip          # analyse de code mort autonome (knip)
 npm run dev           # exécuter le serveur en mode dev (tsx, lance automatiquement Electron)
 npm start             # exécuter le serveur compilé (node dist/index.js, lance automatiquement Electron)

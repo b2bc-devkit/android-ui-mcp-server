@@ -51,6 +51,35 @@ const APP_ASAR_RE = /app\.asar(?!\.unpacked)/;
 let serverChild = null;
 let dashboardWindow = null;
 
+// ── Single-instance lock ───────────────────────────────────────────────────
+// The MCP server is configured in multiple AI clients (Claude Code, Windsurf,
+// Devin, etc.). Each client spawns its own MCP server instance, and each
+// instance calls launchElectronUI() which spawns the Electron binary. Without
+// a single-instance lock, every spawn creates a new BrowserWindow — the user
+// sees N duplicate dashboard windows (one per running MCP server instance).
+//
+// With the lock, only the FIRST Electron process gets a window. Subsequent
+// spawns fail to acquire the lock, trigger the 'second-instance' event on the
+// first process (which focuses the existing window), and quit immediately.
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  // Another instance already has the lock — exit silently.
+  // The first instance will focus its window via the 'second-instance' handler.
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    // A second Electron process tried to start — focus our existing window.
+    if (dashboardWindow && !dashboardWindow.isDestroyed()) {
+      if (dashboardWindow.isMinimized()) {
+        dashboardWindow.restore();
+      }
+      dashboardWindow.show();
+      dashboardWindow.focus();
+    }
+  });
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 function resolvePackagedAppPath(...segments) {
   return path.resolve(__dirname, ...segments);
 }

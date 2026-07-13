@@ -83,7 +83,6 @@ electron/
 ```
 npm run build         # vite build（UI）+ tsc（サーバー）+ knip + trivy:scan（ブロッキングゲート）
 npm run build:ui      # 管理UIバンドルのみビルド
-npm run build:full    # ビルド（build と同じ、後方互換性のために維持）
 npm run knip          # 単体のデッドコードスキャン（knip）
 npm run dev           # 開発モードでサーバーを実行（tsx、Electron自動起動）
 npm start             # コンパイル済みサーバーを実行（node dist/index.js、Electron自動起動）

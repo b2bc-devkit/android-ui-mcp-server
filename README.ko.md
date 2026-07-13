@@ -93,7 +93,6 @@ electron/
 ```
 npm run build         # vite build (UI) + tsc (서버) + knip + trivy:scan (차단 게이트)
 npm run build:ui      # 관리 UI 번들만 빌드
-npm run build:full    # build (build와 동일, 하위 호환성을 위해 유지)
 npm run knip          # 독립 실행형 데드 코드 스캔 (knip)
 npm run dev           # 개발 모드에서 서버 실행 (tsx, Electron 자동 생성)
 npm start             # 컴파일된 서버 실행 (node dist/index.js, Electron 자동 생성)

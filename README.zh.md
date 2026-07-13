@@ -83,7 +83,6 @@ electron/
 ```
 npm run build         # vite build（UI）+ tsc（服务器）+ knip + trivy:scan（阻断性关卡）
 npm run build:ui      # 仅构建管理 UI 包
-npm run build:full    # build（与 build 相同，为向后兼容保留）
 npm run knip          # 独立死代码扫描（knip）
 npm run dev           # 以开发模式运行服务器（tsx，自动生成 Electron）
 npm start             # 运行编译后的服务器（node dist/index.js，自动生成 Electron）

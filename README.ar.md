@@ -94,7 +94,6 @@ electron/
 ```
 npm run build         # بناء vite (واجهة المستخدم) + tsc (الخادم) + knip + trivy:scan (بوابات مُحجِبة)
 npm run build:ui      # بناء حزمة واجهة الإدارة فقط
-npm run build:full    # بناء (نفس build، مُحافَظ عليه للتوافقية الرجعية)
 npm run knip          # فحص مستقل للكود غير المستخدم (knip)
 npm run dev           # تشغيل الخادم في وضع التطوير (tsx، إطلاق تلقائي لـ Electron)
 npm start             # تشغيل الخادم المُترجم (node dist/index.js، إطلاق تلقائي لـ Electron)

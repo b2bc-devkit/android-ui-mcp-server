@@ -29,7 +29,17 @@ import { Server as SocketIOServer } from 'socket.io';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type AdbClient, getAdbClient, isEmulatorByMetadata } from './adb/adbClient.js';
 import { type DownloadProgressCallback, downloadAndInstallAdb } from './adb/adbDownloader.js';
-import { deleteAvd, listAvds, renameAvd, startAvd, stopAvd } from './emulator/emulatorManager.js';
+import {
+  createAvd,
+  deleteAvd,
+  installSystemImage,
+  listAvds,
+  listDevices,
+  listSystemImages,
+  renameAvd,
+  startAvd,
+  stopAvd,
+} from './emulator/emulatorManager.js';
 import { PlaywrightController } from './playwright/controller.js';
 import { type LivePreviewTouchInput, scrcpySessionManager } from './scrcpy/scrcpyManager.js';
 import {
@@ -56,6 +66,7 @@ const EMULATOR_START_ROUTE_RE = /^\/emulators\/([^/]+)\/start$/;
 const EMULATOR_STOP_ROUTE_RE = /^\/emulators\/([^/]+)\/stop$/;
 const EMULATOR_RENAME_ROUTE_RE = /^\/emulators\/([^/]+)\/rename$/;
 const EMULATOR_DELETE_ROUTE_RE = /^\/emulators\/([^/]+)$/;
+const EMULATOR_IMAGES_INSTALL_ROUTE_RE = /^\/emulators\/images\/install$/;
 const TOOL_DOCS_ROUTE_RE = /^\/tools\/([a-zA-Z0-9_]+)\/docs$/;
 const AVD_NAME_VALIDATION_RE = /^[A-Za-z0-9_.-]+$/;
 const NON_ALPHA_RE = /[^a-z]/g;
@@ -4321,6 +4332,121 @@ async function runQrPairingSetup(adbClient: AdbClient): Promise<StartupWifiConfi
             JSON.stringify({
               success: false,
               error: toErrorMessage(error, 'Failed to list emulators'),
+            }),
+          );
+        }
+        return;
+      }
+
+      // GET /emulators/images — list available system images (installed + downloadable)
+      if (req.method === 'GET' && pathname === '/emulators/images') {
+        try {
+          const images = await listSystemImages();
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(JSON.stringify({ success: true, images }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to list system images'),
+            }),
+          );
+        }
+        return;
+      }
+
+      // GET /emulators/devices — list available device profiles
+      if (req.method === 'GET' && pathname === '/emulators/devices') {
+        try {
+          const devices = await listDevices();
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(JSON.stringify({ success: true, devices }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to list device profiles'),
+            }),
+          );
+        }
+        return;
+      }
+
+      // POST /emulators/images/install — install a system image (long-running)
+      const emulatorInstallMatch = pathname.match(EMULATOR_IMAGES_INSTALL_ROUTE_RE);
+      if (req.method === 'POST' && emulatorInstallMatch) {
+        try {
+          const parsed = await parseJsonBody(req);
+          const imagePath = String(parsed.imagePath || '').trim();
+          if (!imagePath) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'imagePath is required.',
+              }),
+            );
+            return;
+          }
+          await installSystemImage(imagePath);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to install system image'),
+            }),
+          );
+        }
+        return;
+      }
+
+      // POST /emulators — create a new AVD
+      if (req.method === 'POST' && pathname === '/emulators') {
+        try {
+          const parsed = await parseJsonBody(req);
+          const name = String(parsed.name || '').trim();
+          const imagePath = String(parsed.imagePath || '').trim();
+          const device = String(parsed.device || 'pixel_6').trim();
+          if (!name || !imagePath) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'name and imagePath are required.',
+              }),
+            );
+            return;
+          }
+          if (!AVD_NAME_VALIDATION_RE.test(name)) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: 'name must be non-empty and contain only letters, digits, "_", "-" or "."',
+              }),
+            );
+            return;
+          }
+          await createAvd(name, imagePath, device);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ success: true }));
+        } catch (error: unknown) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: toErrorMessage(error, 'Failed to create emulator'),
             }),
           );
         }

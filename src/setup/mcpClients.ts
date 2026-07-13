@@ -16,7 +16,7 @@ export type SetupPlatform = 'win32' | 'darwin' | 'linux';
  * The serialization format used by a client's MCP config file.
  *
  * - `mcpServers` — JSON with a top-level `mcpServers` object (Claude, Cursor,
- *   Windsurf, Cline, Roo Code, Antigravity).
+ *   Windsurf / Devin, Cline, Roo Code, Antigravity).
  * - `servers` — JSON with a top-level `servers` array/object (VS Code `mcp.json`,
  *   entries carry an explicit `type`).
  * - `toml-mcp-servers` — TOML with `[mcp_servers.<name>]` tables (OpenAI Codex).
@@ -196,7 +196,7 @@ export function getClientDefinitions(
     },
     {
       id: 'windsurf',
-      displayName: 'Windsurf',
+      displayName: 'Windsurf / Devin',
       kind: 'ide',
       configFormat: 'mcpServers',
       configPath: joinPath(platform, windsurfDir, 'mcp_config.json'),

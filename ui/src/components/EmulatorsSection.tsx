@@ -13,6 +13,7 @@ import {
   EyeOutlined,
   MobileOutlined,
   PlayCircleOutlined,
+  PlusOutlined,
   ReloadOutlined,
   StopOutlined,
 } from '@ant-design/icons';
@@ -21,6 +22,7 @@ import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
+import { CreateEmulatorWizard } from './CreateEmulatorWizard.js';
 
 /** A single Android Virtual Device, as reported by the server's `/emulators` endpoint. */
 interface EmulatorAvd {
@@ -82,6 +84,7 @@ export function EmulatorsSection({
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [createWizardOpen, setCreateWizardOpen] = useState(false);
 
   const fetchAvds = useCallback(async () => {
     setLoading(true);
@@ -251,9 +254,24 @@ export function EmulatorsSection({
       onToggle={onToggleCollapse}
       t={t}
       extra={
-        <Button size="small" icon={<ReloadOutlined />} onClick={onRefreshClick} loading={loading}>
-          {t('emulatorsRefresh')}
-        </Button>
+        <Space>
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlusOutlined />}
+            // biome-ignore lint/performance/noJsxPropsBind: simple state setter + stopPropagation
+            onClick={(e) => {
+              e.stopPropagation();
+              setCreateWizardOpen(true);
+            }}
+            disabled={sdkMissing}
+          >
+            {t('emulatorsCreate')}
+          </Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={onRefreshClick} loading={loading}>
+            {t('emulatorsRefresh')}
+          </Button>
+        </Space>
       }
     >
       <Typography.Paragraph className="emulators-description">
@@ -385,6 +403,19 @@ export function EmulatorsSection({
           style={{ marginTop: 8 }}
         />
       </Modal>
+
+      <CreateEmulatorWizard
+        t={t}
+        open={createWizardOpen}
+        // biome-ignore lint/performance/noJsxPropsBind: simple state setter
+        onClose={() => setCreateWizardOpen(false)}
+        // biome-ignore lint/performance/noJsxPropsBind: triggers refresh after create
+        onSuccess={() => void fetchAvds()}
+        showError={showError}
+        showSuccess={showSuccess}
+        showInfo={showInfo}
+        existingNames={avds.map((a) => a.name)}
+      />
     </CollapsibleSection>
   );
 }

@@ -185,23 +185,20 @@ multi-user detection) and uses a multi-layered detection system:
 1. **Kill running processes** — `taskkill /F /IM "Android UI MCP Server.exe"`
    ensures the exe is not in use (can't uninstall while running).
 
-2. **PowerShell registry scan by DisplayName** — a scanner script
-   (`$PLUGINSDIR\scan-uninstall.ps1`, written at runtime via `FileWrite`)
-   enumerates ALL uninstall entries in three registry roots:
-   - `HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall`
-   - `HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall`
-   - `HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`
+2. **Registry check** — pure NSIS (no PowerShell, no external processes that
+   could hang) reads `UninstallString` from the known uninstall registry key
+   (`UNINSTALL_APP_KEY`, defined by electron-builder from the appId) in three
+   registry roots:
+   - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall` (per-user)
+   - `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall` (per-machine 64-bit)
+   - `HKLM\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall` (per-machine 32-bit)
 
-   It matches any entry whose `DisplayName` contains "Android UI MCP Server",
-   parses the quoted exe path from `UninstallString`, and writes each unique
-   uninstaller path to `$PLUGINSDIR\uninstall-list.txt`. NSIS reads this file
-   and runs each uninstaller via the `UninstallOneInstance` macro.
+   The GUID is stable (derived from `appId` in `electron-builder.yml`), so this
+   catches all versions of this product. The quoted exe path is parsed from
+   `UninstallString` and each uninstaller is run via the `UninstallOneInstance`
+   macro.
 
-   This catches installations from **any** version regardless of GUID —
-   including orphaned entries from previous versions with different appIds,
-   and both per-user/per-machine installs.
-
-3. **Filesystem fallback** — after the registry scan, the installer checks
+3. **Filesystem fallback** — after the registry check, the installer checks
    common install paths directly in case the registry is corrupt or the
    uninstaller entry was manually deleted:
    - `$LOCALAPPDATA\Programs\Android UI MCP Server\Uninstall *.exe` (per-user)

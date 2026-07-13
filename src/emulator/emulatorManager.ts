@@ -28,6 +28,11 @@ const AVD_BASED_ON_RE = /Based on:\s*([^\n\r]+?)(?:\s+Tag\/ABI:.*)?$/m;
 const AVD_TAG_ABI_RE = /Tag\/ABI:\s*(.+)/;
 const WHITESPACE_SPLIT_RE = /\s+/;
 const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
+const INSTALLED_PACKAGES_RE = /^Installed packages:/;
+const AVAILABLE_PACKAGES_RE = /^Available Packages:/;
+const AVAILABLE_UPDATES_RE = /^Available Updates:/;
+const DONE_RE = /^done$/;
+const DEVICE_ID_RE = /^id:\s+\d+\s+or\s+"([^"]+)"/;
 
 /** A single Android Virtual Device as reported by `avdmanager list avd`. */
 export interface EmulatorAvd {
@@ -483,4 +488,224 @@ export async function stopAvd(adbExecutable: string, serial: string): Promise<vo
       result.stderr.trim() || result.stdout.trim() || `Failed to stop emulator "${serial}".`,
     );
   }
+}
+
+/** A downloadable system image as reported by `sdkmanager --list`. */
+export interface SystemImage {
+  /** Full package path (e.g. "system-images;android-35;google_apis;x86_64"). */
+  path: string;
+  /** Android API level (e.g. 35). */
+  apiLevel: number;
+  /** Display label (e.g. "Android 15.0"). */
+  label: string;
+  /** Whether the image is already installed locally. */
+  installed: boolean;
+}
+
+const SYSIMG_LINE_RE = /^(system-images;android-(\d+);([^;]+);([^;\s]+))\s+(.+)$/;
+
+/** Parses `sdkmanager --list` output into installed paths + available images. */
+function parseSystemImageList(output: string): {
+  installedPaths: Set<string>;
+  available: SystemImage[];
+} {
+  const installedPaths = new Set<string>();
+  const available: SystemImage[] = [];
+
+  const lines = output.split(SPLIT_CRLF_RE);
+  let inInstalled = false;
+  let inAvailable = false;
+
+  for (const line of lines) {
+    if (INSTALLED_PACKAGES_RE.test(line)) {
+      inInstalled = true;
+      inAvailable = false;
+      continue;
+    }
+    if (AVAILABLE_PACKAGES_RE.test(line)) {
+      inInstalled = false;
+      inAvailable = true;
+      continue;
+    }
+    if (AVAILABLE_UPDATES_RE.test(line) || DONE_RE.test(line.trim())) {
+      inInstalled = false;
+      inAvailable = false;
+      continue;
+    }
+
+    const match = line.match(SYSIMG_LINE_RE);
+    if (!match) continue;
+
+    const [, fullPath, apiStr, , , label] = match;
+    const apiLevel = parseInt(apiStr, 10);
+    const img: SystemImage = {
+      path: fullPath,
+      apiLevel,
+      label: label.trim(),
+      installed: false,
+    };
+
+    if (inInstalled) {
+      installedPaths.add(fullPath);
+    } else if (inAvailable) {
+      available.push(img);
+    }
+  }
+
+  // Mark installed images
+  for (const img of available) {
+    if (installedPaths.has(img.path)) {
+      img.installed = true;
+    }
+  }
+
+  // Also add installed-only images (not in available list)
+  for (const installedPath of installedPaths) {
+    if (!available.some((a) => a.path === installedPath)) {
+      const m = installedPath.match(SYSIMG_LINE_RE);
+      if (m) {
+        available.push({
+          path: m[1],
+          apiLevel: parseInt(m[2], 10),
+          label: 'Installed',
+          installed: true,
+        });
+      }
+    }
+  }
+
+  // Sort: installed first, then by API level descending
+  available.sort((a, b) => {
+    if (a.installed !== b.installed) return a.installed ? -1 : 1;
+    return b.apiLevel - a.apiLevel;
+  });
+
+  return { installedPaths, available };
+}
+
+/** Lists available system images via `sdkmanager --list`. */
+export async function listSystemImages(): Promise<SystemImage[]> {
+  const sdkRoot = findAndroidSdkRoot();
+  if (!sdkRoot) {
+    throw new Error(
+      'Could not locate an Android SDK (checked ANDROID_SDK_ROOT, ANDROID_HOME, and common install paths).',
+    );
+  }
+
+  const sdkManagerPath = findCmdlineTool(sdkRoot, 'sdkmanager');
+  if (!sdkManagerPath) {
+    throw new Error(
+      `Android SDK found at "${sdkRoot}" but "sdkmanager" was not found. ` +
+        'Install cmdline-tools via Android Studio > SDK Manager > SDK Tools.',
+    );
+  }
+
+  const result = await runCmdlineTool(sdkManagerPath, ['--list'], { sdkRoot });
+  if (result.exitCode !== 0) {
+    const detail =
+      result.stderr.trim() ||
+      result.stdout.trim() ||
+      `sdkmanager exited with code ${result.exitCode}`;
+    throw new Error(`Failed to list system images: ${detail}`);
+  }
+
+  const { available } = parseSystemImageList(result.stdout);
+  return available;
+}
+
+/**
+ * Installs a system image via `sdkmanager <package>`.
+ * This can take several minutes to download.
+ */
+export async function installSystemImage(imagePath: string): Promise<void> {
+  const sdkRoot = findAndroidSdkRoot();
+  if (!sdkRoot) throw new Error('Could not locate an Android SDK.');
+  const sdkManagerPath = findCmdlineTool(sdkRoot, 'sdkmanager');
+  if (!sdkManagerPath) throw new Error('sdkmanager not found in the Android SDK.');
+
+  const result = await runCmdlineTool(sdkManagerPath, [imagePath], { sdkRoot });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      result.stderr.trim() ||
+        result.stdout.trim() ||
+        `sdkmanager install failed (exit ${result.exitCode}).`,
+    );
+  }
+}
+
+/**
+ * Creates a new AVD via `avdmanager create avd -n <name> -k <package> [-d <device>]`.
+ * The system image package must already be installed (use installSystemImage first).
+ *
+ * @param name - AVD name (must be unique, only letters/digits/_/-/.)
+ * @param imagePath - System image package path (e.g. "system-images;android-35;google_apis;x86_64")
+ * @param device - Optional device profile (e.g. "pixel_7"), defaults to "pixel_6"
+ */
+export async function createAvd(
+  name: string,
+  imagePath: string,
+  device = 'pixel_6',
+): Promise<void> {
+  const sdkRoot = findAndroidSdkRoot();
+  if (!sdkRoot) throw new Error('Could not locate an Android SDK.');
+  const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
+  if (!avdManagerPath) throw new Error('avdmanager not found in the Android SDK.');
+
+  // avdmanager create avd prompts "Do you wish to create a custom hardware profile? [no]"
+  // We pipe "no\n" to stdin to answer automatically.
+  const result = await runCmdlineTool(
+    avdManagerPath,
+    ['create', 'avd', '-n', name, '-k', imagePath, '-d', device],
+    { sdkRoot, input: 'no\n' },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      result.stderr.trim() ||
+        result.stdout.trim() ||
+        `avdmanager create failed (exit ${result.exitCode}).`,
+    );
+  }
+}
+
+/** Lists available device profiles via `avdmanager list device`. */
+export async function listDevices(): Promise<string[]> {
+  const sdkRoot = findAndroidSdkRoot();
+  if (!sdkRoot) throw new Error('Could not locate an Android SDK.');
+  const avdManagerPath = findCmdlineTool(sdkRoot, 'avdmanager');
+  if (!avdManagerPath) throw new Error('avdmanager not found in the Android SDK.');
+
+  const result = await runCmdlineTool(avdManagerPath, ['list', 'device'], { sdkRoot });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      result.stderr.trim() ||
+        result.stdout.trim() ||
+        `avdmanager list device failed (exit ${result.exitCode}).`,
+    );
+  }
+
+  // Parse device names — they appear as lines starting with "Name: " or id lines
+  // avdmanager list device output format: each device has "id: <N> or Name: <name>"
+  const devices: string[] = [];
+  const lines = result.stdout.split(SPLIT_CRLF_RE);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    // Device entries look like: "id: 1 or \"pixel_7\""
+    const match = trimmed.match(DEVICE_ID_RE);
+    if (match) {
+      devices.push(match[1]);
+    }
+  }
+
+  // Filter to common device profiles for cleaner UX
+  const common = [
+    'pixel_6',
+    'pixel_7',
+    'pixel_7_pro',
+    'pixel_8',
+    'pixel_8_pro',
+    'pixel_fold',
+    'nexus_10',
+  ];
+  const filtered = devices.filter((d) => common.includes(d));
+  return filtered.length > 0 ? filtered : devices.slice(0, 20);
 }

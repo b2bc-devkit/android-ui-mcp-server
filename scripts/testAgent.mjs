@@ -39,7 +39,7 @@
  * Usage:
  *   node scripts/testAgent.mjs <emulator|device> <serial>
  * (also reads MCP_TEST_TARGET / MCP_TEST_SERIAL / ANDROID_SERIAL / MCP_PORT
- * as fallbacks, matching scripts/run-tests-on-target.mjs)
+ * as fallbacks, matching scripts/runTestsOnTarget.mjs)
  */
 
 import { spawn, spawnSync } from 'node:child_process';

@@ -1,0 +1,68 @@
+[package]
+name = "android-ui-mcp-installer"
+version = "2.0.0"
+description = "Custom Tauri-based installer for Android UI MCP Server"
+authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "installer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "android-ui-mcp-installer"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = "2"
+winreg = "0.52"
+sha2 = "0.10"
+hex = "0.4"
+glob = "0.3"
+log = "0.4"
+env_logger = "0.11"
+
+# Online installer: HTTP download
+reqwest = { version = "0.12", features = ["stream"], default-features = false, optional = true }
+tokio = { version = "1", features = ["full"], optional = true }
+futures-util = { version = "0.3", optional = true }
+
+# Windows-specific
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Threading",
+    "Win32_Security",
+] }
+winapi = { version = "0.3", features = ["shellapi", "winuser", "shlobj", "knownfolders", "combaseapi"] }
+
+[features]
+default = ["offline"]
+offline = []
+online = ["dep:reqwest", "dep:tokio", "dep:futures-util"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+
+[profile.dev]
+opt-level = 1

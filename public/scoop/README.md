@@ -27,17 +27,17 @@ scoop update android-mcp-server
 ## Publish a new version
 
 From the project root, after building the Windows installer and creating a
-GitHub release tagged `v<version>` (with the NSIS installer uploaded as a
+GitHub release tagged `v<version>` (with the installer uploaded as a
 release asset):
 
 ```sh
 npm run publish:scoop
 ```
 
-This runs `scripts/publish-scoop.mjs`, which:
+This runs `scripts/publishScoop.mjs`, which:
 
 1. Reads the current version from `package.json`.
-2. Locates the NSIS installer — either locally in `release/` or by downloading
+2. Locates the installer — either locally in `release/` or by downloading
    it from the matching GitHub release.
 3. Computes the SHA256 hash of the installer.
 4. Updates `public/scoop/android-mcp-server.json` with the correct `version`,
@@ -47,13 +47,13 @@ This runs `scripts/publish-scoop.mjs`, which:
 Use `--dry-run` to preview without modifying files:
 
 ```sh
-node scripts/publish-scoop.mjs --dry-run
+node scripts/publishScoop.mjs --dry-run
 ```
 
 ## Prerequisites
 
 - A GitHub release tagged `v<version>` must exist.
-- The NSIS installer (produced by `npm run dist:win`, e.g.
+- The installer (produced by `npm run dist:tauri:offline`, e.g.
   `Android-UI-MCP-Server-Setup-2.0.0.exe`) must be uploaded as a release asset.
 - A Scoop bucket repository (e.g. `marcin-uliasz/scoop-bucket`) where the
   manifest is published.

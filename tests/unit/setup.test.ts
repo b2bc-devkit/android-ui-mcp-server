@@ -242,10 +242,11 @@ describe('setup runtime helpers', () => {
 
 describe('installer page parity with dashboard setup section', () => {
   it('lists the same MCP clients in the same order as getClientDefinitions', () => {
-    const nsh = readFileSync('build/installer.nsh', 'utf8');
-    // The LeaveMcpClientPage function contains one `StrCpy $McpTmp1 "<id>"` line
-    // per client configured by the installer page.
-    const matches = [...nsh.matchAll(/StrCpy \$McpTmp1 "([^"]+)"/g)];
+    // The Tauri installer's mcp_clients.rs contains the client list in
+    // `McpClientDef { id: "<id>", ... }` entries. We extract the IDs in
+    // order and verify they match the dashboard's getClientDefinitions.
+    const rust = readFileSync('installer/src-tauri/src/mcp_clients.rs', 'utf8');
+    const matches = [...rust.matchAll(/id: "([^"]+)"/g)];
     const installerIds = matches.map((m) => m[1]);
 
     const dashboardIds = getClientDefinitions('win32', {

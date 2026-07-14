@@ -2,9 +2,9 @@
 
 This document describes how to publish the **Android UI MCP Server** desktop app
 to [WinGet](https://learn.microsoft.com/windows/package-manager/winget/), the
-Windows Package Manager. The app is an Electron desktop app built with
-electron-builder; the Windows installer is an NSIS `.exe` produced by
-`npm run dist:win` (output in `release/`).
+Windows Package Manager. The app is an Electron desktop app packaged with
+`@electron/packager`; the Windows installer is a Tauri-based `.exe` produced by
+`npm run dist:tauri:offline` (output in `release/`).
 
 - **Package identifier:** `marcinuliasz.AndroidMCPServer`
 - **Version:** 2.0.0
@@ -35,14 +35,14 @@ winget uninstall marcinuliasz.AndroidMCPServer  # remove the app
 1. **Build the Windows installer.** From the project root:
 
    ```bash
-   npm run dist:win
+   npm run dist:tauri:offline
    ```
 
-   This produces an NSIS installer in `release/`, e.g.
-   `Android UI MCP Server Setup 2.0.0.exe`.
+   This produces a Tauri installer in `release/`, e.g.
+   `Android-UI-MCP-Server-Setup-2.0.0.exe`.
 
 2. **Create a GitHub release** tagged `v<version>` (e.g. `v2.0.0`) and upload the
-   NSIS installer as a release asset. The release URL pattern is:
+   installer as a release asset. The release URL pattern is:
 
    ```
    https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v2.0.0/Android-UI-MCP-Server-Setup-2.0.0.exe
@@ -62,12 +62,12 @@ From the project root:
 npm run publish:winget
 ```
 
-This runs `scripts/publish-winget.mjs`, which:
+This runs `scripts/publishWinget.mjs`, which:
 
 1. Reads the current version from `package.json`.
 2. Reads the installer manifest from
    `public/winget/marcinuliasz.AndroidMCPServer.installer.yaml`.
-3. Downloads the NSIS installer from the GitHub release (or finds it locally in
+3. Downloads the installer from the GitHub release (or finds it locally in
    `release/` if a matching file is present).
 4. Computes the SHA-256 hash of the installer.
 5. Updates all three manifest files with the correct version and hash.

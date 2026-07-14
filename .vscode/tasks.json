@@ -196,7 +196,7 @@
     },
     {
       "label": "MCP: README language nav injector",
-      "detail": "Runs scripts/inject-readme-lang-nav.mjs to inject cross-language navigation links into all README.*.md files. Part of the build pipeline.",
+      "detail": "Runs scripts/injectReadmeLangNav.mjs to inject cross-language navigation links into all README.*.md files. Part of the build pipeline.",
       "type": "shell",
       "command": "npm run readme-nav",
       "group": "build",
@@ -211,42 +211,42 @@
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Installer (all platforms)",
-      "detail": "Builds the project and packages it into platform-specific installers (NSIS for Windows, DMG for macOS, AppImage/deb for Linux) using electron-builder. Output goes to release/.",
+      "label": "MCP: Build Windows Installer (Tauri, offline)",
+      "detail": "Packages the Electron app, compresses it to zip, and builds the Tauri installer with the zip embedded. Output: release/Android-UI-MCP-Server-Setup-<version>.exe (~177 MB).",
       "type": "shell",
-      "command": "npm run dist",
+      "command": "npm run dist:tauri:offline",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Windows Installer",
-      "detail": "Builds the project and packages it into a Windows NSIS installer (.exe). Output goes to release/. Includes the custom MCP client configuration page.",
+      "label": "MCP: Build Windows Installer (Tauri, online)",
+      "detail": "Builds a small (~5 MB) Tauri installer that downloads app-package.zip from GitHub Releases at install time.",
       "type": "shell",
-      "command": "npm run dist:win",
+      "command": "npm run dist:tauri:online",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Windows Installer (Fast)",
-      "detail": "Fast dev build — skips code signing and uses store compression. ~45s vs ~4min. Installer is ~125MB (vs ~90MB) but fully functional.",
+      "label": "MCP: Build Windows Installer (Fast debug)",
+      "detail": "Fast dev build — debug profile, no optimization. Useful for iterating on the installer UI/logic.",
       "type": "shell",
-      "command": "npm run dist:win:fast",
+      "command": "npm run dist:tauri:fast",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build macOS Installer",
-      "detail": "Builds the project and packages it into a macOS DMG installer. Output goes to release/.",
+      "label": "MCP: Package Electron App",
+      "detail": "Packages the Electron app into release/app-packaged/ without building the installer. Uses @electron/packager + @electron/asar.",
       "type": "shell",
-      "command": "npm run dist:mac",
+      "command": "npm run package:electron",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Linux Installer",
-      "detail": "Builds the project and packages it into Linux AppImage and DEB installers. Output goes to release/.",
+      "label": "MCP: Compress Packaged App",
+      "detail": "Compresses the packaged Electron app to release/app-package.zip with SHA256 checksum.",
       "type": "shell",
-      "command": "npm run dist:linux",
+      "command": "npm run package:compress:prod",
       "group": "build",
       "problemMatcher": []
     },

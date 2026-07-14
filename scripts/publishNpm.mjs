@@ -10,8 +10,8 @@
  * Usage:
  *   npm run publish:npm                 # build, preview, then publish
  *   npm run publish:npm -- --dry-run    # build + preview only, no publish
- *   node scripts/publish-npm.mjs
- *   node scripts/publish-npm.mjs --dry-run
+ *   node scripts/publishNpm.mjs
+ *   node scripts/publishNpm.mjs --dry-run
  *
  * Prerequisites:
  *   - `npm login` (you must be authenticated as the package owner)

@@ -17,7 +17,8 @@
       "**/*.mjs",
       "**/*.json",
       "**/*.jsonc",
-      "**/*.css"
+      "**/*.css",
+      "!installer"
     ],
     "ignoreUnknown": true
   },

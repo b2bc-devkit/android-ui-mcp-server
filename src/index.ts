@@ -883,7 +883,7 @@ async function validateConnectedDeviceState(
  *
  * The Electron binary is spawned WITHOUT a script argument — in GUI mode,
  * Electron automatically loads the entry point from package.json's "main"
- * field (set to electron/launcher.cjs by electron-builder's extraMetadata).
+ * field (set to electron/launcher.cjs by @electron/packager's extraMetadata).
  *
  * ANDROID_MCP_SERVER_RUNNING=1 tells the launcher "the server is already
  * running, don't spawn another one" — this prevents an infinite loop.

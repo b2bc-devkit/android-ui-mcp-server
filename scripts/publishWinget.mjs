@@ -2,7 +2,7 @@
 /**
  * WinGet manifest publisher for android-mcp-server.
  *
- * Reads the current version from package.json, locates the NSIS installer
+ * Reads the current version from package.json, locates the installer
  * (locally in release/ or by downloading it from the GitHub release), computes
  * its SHA-256 hash, and updates the three WinGet manifest files under
  * public/winget/ with the correct version and hash. Finally, it prints
@@ -11,11 +11,11 @@
  * Usage:
  *   npm run publish:winget                 # compute hash + update manifests
  *   npm run publish:winget -- --dry-run    # preview only, no file changes
- *   node scripts/publish-winget.mjs
- *   node scripts/publish-winget.mjs --dry-run
+ *   node scripts/publishWinget.mjs
+ *   node scripts/publishWinget.mjs --dry-run
  *
  * Prerequisites:
- *   - The Windows installer has been built (`npm run dist:win`) and either:
+ *   - The Windows installer has been built (`npm run dist:tauri:offline`) and either:
  *       * is present locally in release/, or
  *       * has been uploaded to a GitHub release tagged v<version>.
  *   - version bumped in package.json to match the release you are publishing.
@@ -106,38 +106,51 @@ function buildInstallerUrl(version) {
 }
 
 /**
- * Attempts to find the NSIS installer locally in the release/ directory.
- * electron-builder names the artifact "Android UI MCP Server Setup <version>.exe"
- * (with spaces); the release asset uses dashes instead.
+ * Attempts to find the installer locally — checks release/ and the Tauri
+ * build output directory.
  * @param {string} version - The package version.
  * @returns {string|null} Absolute path to the local installer, or null if not found.
  */
 function findLocalInstaller(version) {
   const releaseDir = resolve(projectRoot, 'release');
-  if (!existsSync(releaseDir)) return null;
+  if (existsSync(releaseDir)) {
+    const candidates = [
+      `Android UI MCP Server Setup ${version}.exe`, // legacy electron-builder (spaces)
+      `Android-UI-MCP-Server-Setup-${version}.exe`, // release-asset style (dashes)
+    ];
 
-  const candidates = [
-    `Android UI MCP Server Setup ${version}.exe`, // electron-builder default (spaces)
-    `Android-UI-MCP-Server-Setup-${version}.exe`, // release-asset style (dashes)
-  ];
-
-  for (const name of candidates) {
-    const full = join(releaseDir, name);
-    if (existsSync(full) && statSync(full).isFile()) {
-      return full;
-    }
-  }
-
-  // Fallback: scan release/ for any .exe matching the version.
-  try {
-    for (const entry of readdirSync(releaseDir)) {
-      if (EXE_FILE_RE.test(entry) && entry.includes(version)) {
-        return join(releaseDir, entry);
+    for (const name of candidates) {
+      const full = join(releaseDir, name);
+      if (existsSync(full) && statSync(full).isFile()) {
+        return full;
       }
     }
-  } catch {
-    // ignore
+
+    // Fallback: scan release/ for any .exe matching the version.
+    try {
+      for (const entry of readdirSync(releaseDir)) {
+        if (EXE_FILE_RE.test(entry) && entry.includes(version)) {
+          return join(releaseDir, entry);
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
+
+  // Check Tauri build output directly (before finalizeTauri.mjs runs)
+  const tauriExe = resolve(
+    projectRoot,
+    'installer',
+    'src-tauri',
+    'target',
+    'release',
+    'android-ui-mcp-installer.exe',
+  );
+  if (existsSync(tauriExe) && statSync(tauriExe).isFile()) {
+    return tauriExe;
+  }
+
   return null;
 }
 

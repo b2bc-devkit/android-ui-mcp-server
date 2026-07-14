@@ -1,0 +1,374 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { open } from '@tauri-apps/plugin-dialog';
+import { useCallback, useEffect, useState } from 'react';
+
+const logoUrl = new URL('./assets/logo.png', import.meta.url).href;
+
+interface McpClient {
+  id: string;
+  display_name: string;
+  installed: boolean;
+}
+
+interface ProgressEvent {
+  phase: string;
+  percent: number;
+  message: string;
+  error?: boolean;
+}
+
+type InstallScope = 'currentUser' | 'allUsers';
+type Step = 'welcome' | 'mcp-clients' | 'path' | 'progress' | 'finish';
+
+interface InstallRequest {
+  path: string;
+  mcpClientIds: string[];
+  launchAfter: boolean;
+  scope: InstallScope;
+}
+
+interface InstallerContext {
+  currentUserPath: string;
+  allUsersPath: string;
+  isElevated: boolean;
+  cleanupRequiresElevation: boolean;
+  resumeRequest: InstallRequest | null;
+}
+
+export default function App() {
+  const [step, setStep] = useState<Step>('welcome');
+  const [context, setContext] = useState<InstallerContext | null>(null);
+  const [scope, setScope] = useState<InstallScope>('currentUser');
+  const [mcpClients, setMcpClients] = useState<McpClient[]>([]);
+  const [selectedClients, setSelectedClients] = useState<Set<string>>(new Set());
+  const [installPath, setInstallPath] = useState('');
+  const [progress, setProgress] = useState<ProgressEvent | null>(null);
+  const [logLines, setLogLines] = useState<string[]>([]);
+  const [launchOnFinish, setLaunchOnFinish] = useState(true);
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [loadingClients, setLoadingClients] = useState(false);
+
+  const executeInstall = useCallback(async (request: InstallRequest) => {
+    setLogLines([]);
+    setInstallError(null);
+    setProgress(null);
+    setStep('progress');
+    try {
+      await invoke('start_install', { request });
+      setStep('finish');
+    } catch (error) {
+      const message = typeof error === 'string' ? error : String(error);
+      setInstallError(message);
+      setLogLines((previous) => [...previous, `[ERROR] ${message}`]);
+    }
+  }, []);
+
+  useEffect(() => {
+    let unlisten: UnlistenFn | undefined;
+    let cancelled = false;
+    const initialize = async () => {
+      unlisten = await listen<ProgressEvent>('install-progress', (event) => {
+        const data = event.payload;
+        setProgress(data);
+        if (data.message) {
+          setLogLines((previous) => [
+            ...previous,
+            `${data.error ? '[ERROR] ' : ''}${data.message}`,
+          ]);
+        }
+      });
+      const installerContext = await invoke<InstallerContext>('get_installer_context');
+      if (cancelled) return;
+      setContext(installerContext);
+      setInstallPath(installerContext.currentUserPath);
+      if (installerContext.resumeRequest) {
+        const request = installerContext.resumeRequest;
+        setScope(request.scope);
+        setInstallPath(request.path);
+        setSelectedClients(new Set(request.mcpClientIds));
+        setLaunchOnFinish(request.launchAfter);
+        await executeInstall(request);
+      }
+    };
+    void initialize().catch((error) => setInstallError(String(error)));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [executeInstall]);
+
+  useEffect(() => {
+    if (step !== 'mcp-clients') return;
+    setLoadingClients(true);
+    void invoke<McpClient[]>('detect_mcp_clients')
+      .then((clients) => {
+        setMcpClients(clients);
+        setSelectedClients(new Set(clients.filter((client) => client.installed).map((client) => client.id)));
+      })
+      .catch(() => setMcpClients([]))
+      .finally(() => setLoadingClients(false));
+  }, [step]);
+
+  const startInstall = useCallback(async () => {
+    if (!context) return;
+    const request: InstallRequest = {
+      path: installPath,
+      mcpClientIds: Array.from(selectedClients),
+      launchAfter: launchOnFinish,
+      scope,
+    };
+    const needsElevation =
+      !context.isElevated && (scope === 'allUsers' || context.cleanupRequiresElevation);
+    if (needsElevation) {
+      try {
+        await invoke('relaunch_elevated', { request });
+      } catch (error) {
+        setInstallError(typeof error === 'string' ? error : String(error));
+      }
+      return;
+    }
+    await executeInstall(request);
+  }, [context, executeInstall, installPath, launchOnFinish, scope, selectedClients]);
+
+  const browsePath = async () => {
+    const selected = await open({ directory: true, multiple: false, defaultPath: installPath });
+    if (typeof selected === 'string') setInstallPath(selected);
+  };
+
+  const changeScope = (nextScope: InstallScope) => {
+    setScope(nextScope);
+    if (context) {
+      setInstallPath(nextScope === 'allUsers' ? context.allUsersPath : context.currentUserPath);
+    }
+  };
+
+  const toggleClient = (id: string) => {
+    setSelectedClients((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const steps: Step[] = ['welcome', 'mcp-clients', 'path', 'progress', 'finish'];
+  const currentStepIndex = steps.indexOf(step);
+
+  return (
+    <div className="installer-container">
+      <div className="installer-header">
+        <img className="installer-logo" src={logoUrl} alt="Android UI MCP Server" />
+        <div>
+          <div className="installer-title">Android UI MCP Server</div>
+          <div className="installer-subtitle">Setup Wizard v2.0.0</div>
+        </div>
+      </div>
+
+      {step !== 'progress' && step !== 'finish' && (
+        <div className="step-indicator">
+          {steps.slice(0, 4).map((item, index) => (
+            <div
+              key={item}
+              className={`step-dot ${
+                index === currentStepIndex ? 'active' : index < currentStepIndex ? 'completed' : ''
+              }`}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="installer-content">
+        {step === 'welcome' && <WelcomeStep />}
+        {step === 'mcp-clients' && (
+          <McpClientsStep
+            clients={mcpClients}
+            selected={selectedClients}
+            onToggle={toggleClient}
+            loading={loadingClients}
+          />
+        )}
+        {step === 'path' && (
+          <PathStep
+            path={installPath}
+            scope={scope}
+            elevated={context?.isElevated ?? false}
+            onChange={setInstallPath}
+            onScopeChange={changeScope}
+            onBrowse={browsePath}
+          />
+        )}
+        {step === 'progress' && (
+          <ProgressStep progress={progress} logLines={logLines} error={installError} />
+        )}
+        {step === 'finish' && (
+          <FinishStep launchOnFinish={launchOnFinish} onToggleLaunch={setLaunchOnFinish} />
+        )}
+      </div>
+
+      <div className="installer-footer">
+        <div>
+          {step !== 'welcome' && step !== 'progress' && step !== 'finish' && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setStep(step === 'path' ? 'mcp-clients' : 'welcome')}
+            >
+              Back
+            </button>
+          )}
+        </div>
+        <div>
+          {step === 'welcome' && (
+            <button type="button" className="btn btn-primary" onClick={() => setStep('mcp-clients')}>
+              Next
+            </button>
+          )}
+          {step === 'mcp-clients' && (
+            <button type="button" className="btn btn-primary" onClick={() => setStep('path')}>
+              Next
+            </button>
+          )}
+          {step === 'path' && (
+            <button type="button" className="btn btn-primary" onClick={() => void startInstall()}>
+              {scope === 'allUsers' && !context?.isElevated ? 'Install as administrator' : 'Install'}
+            </button>
+          )}
+          {step === 'finish' && (
+            <button type="button" className="btn btn-primary" onClick={() => void invoke('close_app')}>
+              Finish
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WelcomeStep() {
+  return (
+    <div>
+      <p className="welcome-text">
+        Welcome to the <strong>Android UI MCP Server</strong> installer.
+      </p>
+      <br />
+      <p className="welcome-text">This setup wizard will:</p>
+      <br />
+      <ul className="welcome-list">
+        <li>Install the Android UI MCP Server application</li>
+        <li>Configure your AI tools and IDEs to use the MCP server</li>
+        <li>Create desktop and Start Menu shortcuts</li>
+      </ul>
+    </div>
+  );
+}
+
+function McpClientsStep({
+  clients,
+  selected,
+  onToggle,
+  loading,
+}: {
+  clients: McpClient[];
+  selected: Set<string>;
+  onToggle: (id: string) => void;
+  loading: boolean;
+}) {
+  if (loading) return <p className="welcome-text">Detecting installed AI tools...</p>;
+  return (
+    <div>
+      <p className="welcome-text">
+        Select the <strong>AI tools and IDEs</strong> where Android UI MCP Server should be configured.
+      </p>
+      <div className="mcp-clients-list">
+        {clients.map((client) => (
+          <label key={client.id} className={`mcp-client ${!client.installed ? 'disabled' : ''}`}>
+            <input
+              type="checkbox"
+              checked={selected.has(client.id)}
+              onChange={() => onToggle(client.id)}
+              disabled={!client.installed}
+            />
+            <span className="mcp-client-label">{client.display_name}</span>
+            <span className="mcp-client-status">{client.installed ? '' : 'not installed'}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PathStep({
+  path,
+  scope,
+  elevated,
+  onChange,
+  onScopeChange,
+  onBrowse,
+}: {
+  path: string;
+  scope: InstallScope;
+  elevated: boolean;
+  onChange: (path: string) => void;
+  onScopeChange: (scope: InstallScope) => void;
+  onBrowse: () => void;
+}) {
+  return (
+    <div>
+      <p className="welcome-text">Choose who can use this installation:</p>
+      <div className="scope-options">
+        <label className={`scope-option ${scope === 'currentUser' ? 'selected' : ''}`}>
+          <input
+            type="radio"
+            name="scope"
+            checked={scope === 'currentUser'}
+            onChange={() => onScopeChange('currentUser')}
+          />
+          <span><strong>Install for me only</strong><small>No administrator permission required</small></span>
+        </label>
+        <label className={`scope-option ${scope === 'allUsers' ? 'selected' : ''}`}>
+          <input
+            type="radio"
+            name="scope"
+            checked={scope === 'allUsers'}
+            onChange={() => onScopeChange('allUsers')}
+          />
+          <span><strong>Install for all users</strong><small>{elevated ? 'Administrator permission granted' : 'Requires administrator permission'}</small></span>
+        </label>
+      </div>
+      <p className="welcome-text path-heading">Installation directory:</p>
+      <div className="path-selector">
+        <input className="path-input" value={path} onChange={(event) => onChange(event.target.value)} spellCheck={false} />
+        <button type="button" className="btn btn-secondary" onClick={onBrowse}>Browse...</button>
+      </div>
+      <p className="path-note">Approximately 430 MB of application files will be extracted.</p>
+    </div>
+  );
+}
+
+function ProgressStep({ progress, logLines, error }: { progress: ProgressEvent | null; logLines: string[]; error: string | null }) {
+  const percent = progress?.percent ?? 0;
+  return (
+    <div className="progress-container">
+      <div className="progress-text">{progress?.phase ?? 'Starting...'} — {percent}%</div>
+      <div className="progress-bar"><div className="progress-fill" style={{ width: `${percent}%` }} /></div>
+      <div className="progress-log">
+        {logLines.map((line, index) => <div key={`${index}-${line}`} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
+      </div>
+      {error && <div className="install-error">Installation failed: {error}</div>}
+    </div>
+  );
+}
+
+function FinishStep({ launchOnFinish, onToggleLaunch }: { launchOnFinish: boolean; onToggleLaunch: (value: boolean) => void }) {
+  return (
+    <div className="finish-container">
+      <div className="finish-icon">✓</div>
+      <div className="finish-text"><strong>Android UI MCP Server</strong> has been installed successfully.</div>
+      <label className="finish-checkbox">
+        <input type="checkbox" checked={launchOnFinish} onChange={(event) => onToggleLaunch(event.target.checked)} />
+        Launch Android UI MCP Server now
+      </label>
+    </div>
+  );
+}

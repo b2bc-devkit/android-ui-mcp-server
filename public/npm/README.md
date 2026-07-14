@@ -43,7 +43,7 @@ From the project root:
 npm run publish:npm
 ```
 
-This runs `scripts/publish-npm.mjs`, which:
+This runs `scripts/publishNpm.mjs`, which:
 
 1. Reads the current version from `package.json`.
 2. Runs `npm run build` to ensure `dist/` (and `ui/dist/`) are up to date.

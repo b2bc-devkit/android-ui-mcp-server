@@ -4,12 +4,15 @@
 /ui/src/*.js
 /coverage
 /build/*
-# Exception: build/installer.nsh is a source file (NSIS custom script),
-# not a build artifact — it must be tracked in git.
-!/build/installer.nsh
 /release
 /circular-dependency-report
 /.playwright-mcp/
 /trivy-report.json
 /trivy-report.html
 /.wireit/
+
+# Tauri installer build artifacts
+/installer/src-tauri/target/
+/installer/node_modules/
+/installer/dist/
+/installer/src-tauri/resources/app-package.zip

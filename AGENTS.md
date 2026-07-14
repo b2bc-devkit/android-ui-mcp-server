@@ -67,6 +67,28 @@ electron/
 └── launcher.cjs             # Electron main process — sole entry point (spawns server, opens dashboard)
 ```
 
+```
+installer/                    # Custom Tauri/Rust Windows installer
+├── src/                      # React frontend — 5-step wizard (welcome → MCP clients → path → progress → finish)
+│   ├── App.tsx               # Wizard component with step state management
+│   └── styles.css            # Dark theme CSS
+└── src-tauri/
+    ├── Cargo.toml            # Rust deps (tauri, zip, winreg, sha2, reqwest for online)
+    ├── tauri.conf.json       # Tauri config (window, CSP, resources)
+    └── src/
+        ├── main.rs           # Entry point — --uninstall flag check, else launches GUI
+        ├── lib.rs            # Tauri app builder + command handlers
+        ├── detect.rs         # Kill running instances + find/uninstall old versions
+        ├── extract.rs        # Zip extraction with progress events (include_bytes! for offline)
+        ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+        ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
+        ├── registry.rs       # Write/remove uninstall registry entries
+        ├── setup_runner.rs   # Run dist/setup/index.js in ELECTRON_RUN_AS_NODE mode
+        ├── install.rs        # Main install orchestration
+        ├── uninstall.rs      # Uninstaller logic (--uninstall --silent)
+        └── download.rs       # Online variant: download zip from GitHub Releases
+```
+
 ## Electron UI
 
 The admin dashboard runs in a dedicated **Electron** desktop app (v43) instead
@@ -76,8 +98,8 @@ port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), then
 spawns the Electron process as a **detached child** (`stdio: 'ignore'`) so it
 doesn't interfere with the MCP stdio transport used by AI agents.
 
-Electron's `launcher.cjs` is the sole entry point (set as `main` in
-`package.json` by electron-builder's `extraMetadata`). It reads the port file,
+Electron's `launcher.cjs` is the sole entry point (set as `main` by
+`scripts/packageElectron.mjs`). It reads the port file,
 creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`. All the real
 UI logic (React, Ant Design, Socket.io, i18n, tool docs, and the built-in
 "Setup Android MCP Server" section) is served by the existing HTTP server.
@@ -148,6 +170,19 @@ npm run dev           # dev mode (tsx, no build needed)
 npm start             # run compiled server (node dist/index.js)
 ```
 
+### Windows installer build
+
+```
+npm run dist:tauri:offline    # full offline installer (~177 MB, embedded zip)
+npm run dist:tauri:online     # online installer (~5 MB, downloads zip at runtime)
+npm run dist:tauri:fast       # fast dev build (debug profile)
+npm run package:electron      # package Electron app without installer
+npm run package:compress      # compress packaged app to zip (store)
+npm run package:compress:prod # compress with deflate level 9
+```
+
+See the [Windows Installer](#windows-installer) section below for details.
+
 ### Wireit build system
 
 The build uses [Wireit](https://github.com/google/wireit) for incremental
@@ -174,136 +209,167 @@ scoped to avoid over- or under-invalidation:
 - `biome:check` includes `tests/**/*.ts` so lint errors in tests invalidate
   the cache.
 - `build:ui` includes `ui/tsconfig.json` so tsconfig changes trigger a rebuild.
-- `dist:*` tasks declare `files` (`electron-builder.yml`, `build/installer.nsh`,
-  `assets/icons/**`) and `output` (`release/**`) so wireit can cache them.
 
 ## Windows Installer
 
-The Windows NSIS installer (`release/Android UI MCP Server Setup <version>.exe`)
-uses a custom page after the install-directory step to let the user choose which
-detected MCP clients/IDEs should receive the Android UI MCP Server entry. The
-page is implemented in `build/installer.nsh` via the `customPageAfterChangeDir`
-macro and uses `nsDialogs` checkboxes. Items that are not installed are shown
-unchecked and disabled.
-
-### Visible install details
-
-electron-builder's NSIS template hides per-file progress:
-- `common.nsh` sets `ShowInstDetails nevershow` — the details pane is hidden.
-- `installSection.nsh` sets `SetDetailsPrint none` — all `DetailPrint` output
-  is suppressed during file extraction.
-
-Both are overridden in `build/installer.nsh`:
-- `customHeader` (inserted by `installer.nsi` after `common.nsh`) sets
-  `ShowInstDetails show` + `AutoCloseWindow false`. The last occurrence of an
-  attribute wins, so this overrides the template's `nevershow`.
-- `customCheckAppRunning` (the earliest hook inside the install section, before
-  file extraction) sets `SetDetailsPrint both`, then prints a header and calls
-  the default app-running check (`IS_POWERSHELL_AVAILABLE` + `_CHECK_APP_RUNNING`).
-  This re-enables visible `DetailPrint` output for the entire extraction phase.
-
-`Var pid` is declared explicitly because `allowOnlyOneInstallerInstance.nsh`
-skips its own `Var pid` when `customCheckAppRunning` is defined. Similarly,
-`getProcessInfo.nsh` is included explicitly because the template only includes
-it when `customCheckAppRunning` is **not** defined.
-
-### Finish-page launch
-
-`customFinishPage` replaces the default finish page. The template's
-`$launchLink` resolves to the bare exe (because `createStartMenuShortcut` is
-false, `$newStartMenuLink` never exists). The custom `StartAppFromFinish`
-function explicitly uses the Start Menu shortcut created in `customInstall`
-(which has the `launcher.cjs` argument baked in), falling back to
-`$launchLink` if the shortcut doesn't exist. This ensures the
-`ELECTRON_RUN_AS_NODE` guard in `launcher.cjs` fires correctly even if the
-env var leaked from the parent process.
-
-Selected clients are written by the `apply` CLI of `dist/setup/index.js` (run in
-`ELECTRON_RUN_AS_NODE=1` mode) during the `customInstall` step, after the
-application files have been extracted.
-
-Silent per-user install (no GUI, no UAC prompt):
+The Windows installer is a custom **Tauri/Rust** application. It lives in
+`installer/` and produces a standalone `.exe` that serves as both
+the installer and the uninstaller (via `--uninstall` flag).
 
 ```
-"Android UI MCP Server Setup 2.0.0.exe" /S /CURRENTUSER
+release/Android-UI-MCP-Server-Setup-<version>.exe   (~177 MB, offline)
 ```
 
-In silent mode the custom MCP client page is skipped, so no IDE configs are
-modified automatically. Users can still configure clients later from the
-dashboard's "Setup Android MCP Server" section.
+### Architecture
 
-### Fast dev builds (5x faster)
-
-The default `dist:win` script uses `electron-builder.yml` with LZMA compression
-and code signing (signtool) — produces a ~90 MB installer in ~4 minutes.
-
-For rapid iteration during development, use the fast profile:
+The installer is a Tauri v2 app with a React frontend and Rust backend:
 
 ```
-npm run dist:win:fast
+installer/
+├── package.json              # Frontend deps (react, @tauri-apps/api, vite)
+├── vite.config.ts            # Vite config (port 1420, esnext target)
+├── tsconfig.json             # TypeScript config for frontend
+├── index.html                # HTML entry point
+├── src/                      # React frontend (wizard UI)
+│   ├── main.tsx              # React root
+│   ├── App.tsx               # 5-step wizard: welcome → MCP clients → path → progress → finish
+│   └── styles.css            # Dark theme CSS
+└── src-tauri/
+    ├── Cargo.toml            # Rust deps (tauri, zip, winreg, sha2, reqwest for online)
+    ├── tauri.conf.json       # Tauri config (window size, CSP, resources)
+    ├── build.rs              # Tauri build script
+    ├── capabilities/         # Tauri v2 permissions (shell, dialog, events)
+    ├── icons/                # App icons (.ico, .png)
+    ├── resources/            # app-package.zip (embedded via include_bytes! for offline)
+    └── src/
+        ├── main.rs           # Entry point — checks --uninstall flag, else launches GUI
+        ├── lib.rs            # Tauri app builder + command handlers
+        ├── detect.rs         # Kill running instances + find/uninstall old versions
+        ├── extract.rs        # Zip extraction with progress events
+        ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+        ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
+        ├── registry.rs       # Write/remove uninstall registry entries
+        ├── setup_runner.rs   # Run dist/setup/index.js in ELECTRON_RUN_AS_NODE mode
+        ├── install.rs        # Main install orchestration (coordinates all steps)
+        ├── privilege.rs      # UAC elevation + resumed install request handling
+        ├── scope.rs          # Current-user/all-users paths and CLI scope parsing
+        ├── uninstall.rs      # Rust uninstaller logic (--uninstall --silent)
+        └── download.rs       # Online variant: download zip from GitHub Releases
 ```
 
-This uses `electron-builder.dev.yml` which:
-- **`compression: store`** — skips LZMA, writes uncompressed NSIS (~125 MB but 5x faster)
-- **`signAndEditExecutable: false`** — skips all 4 signtool calls (exe, elevate.exe, uninstaller, installer)
+### Build commands
 
-Build time: **~45s** vs ~240s for the production build. The resulting installer
-is fully functional (silent + GUI install, reinstall, uninstall all work) — it's
-just larger and unsigned. Use the production `dist:win` for final release builds.
+```bash
+# Full offline installer build (packages Electron + compresses + builds Tauri)
+npm run dist:tauri:offline
 
-### Automatic uninstall on reinstall
+# Online installer (no bundled zip — downloads from GitHub Releases at runtime)
+npm run dist:tauri:online
 
-When the installer is run again over an existing installation, **ALL** old
-versions are **automatically and silently uninstalled** before any wizard pages
-appear. This happens in the `customInit` hook (inside `.onInit`, after
-multi-user detection) and uses a multi-layered detection system:
+# Fast dev build (debug profile, no optimization)
+npm run dist:tauri:fast
 
-1. **Kill running processes** — `taskkill /F /IM "Android UI MCP Server.exe"`
-   ensures the exe is not in use (can't uninstall while running).
+# Regenerate Electron, shortcut, and Tauri icons from the master SVG
+npm run icons:generate
 
-2. **Registry check** — pure NSIS (no PowerShell, no external processes that
-   could hang) reads `UninstallString` from the known uninstall registry key
-   (`UNINSTALL_APP_KEY`, defined by electron-builder from the appId) in three
-   registry roots:
-   - `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall` (per-user)
-   - `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall` (per-machine 64-bit)
-   - `HKLM\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall` (per-machine 32-bit)
+# Just package Electron (no installer build)
+npm run package:electron
 
-   The GUID is stable (derived from `appId` in `electron-builder.yml`), so this
-   catches all versions of this product. The quoted exe path is parsed from
-   `UninstallString` and each uninstaller is run via the `UninstallOneInstance`
-   macro.
+# Just compress the packaged app to zip
+npm run package:compress           # store (fast, no compression)
+npm run package:compress:prod      # deflate level 9 (smaller, slower)
+```
 
-3. **Filesystem fallback** — after the registry check, the installer checks
-   common install paths directly in case the registry is corrupt or the
-   uninstaller entry was manually deleted:
-   - `$LOCALAPPDATA\Programs\Android UI MCP Server\Uninstall *.exe` (per-user)
-   - `$PROGRAMFILES\Android UI MCP Server\Uninstall *.exe` (per-machine 64-bit)
-   - `$PROGRAMFILES32\Android UI MCP Server\Uninstall *.exe` (per-machine 32-bit)
+**Prerequisites for building the Tauri installer:**
+- Rust toolchain (`rustup`, `cargo`) — MSVC target (`stable-x86_64-pc-windows-msvc`)
+- Visual Studio 2022 Build Tools with the "C++ build tools" workload
 
-Each found uninstaller is:
-1. Copied to `$PLUGINSDIR` (it cannot run from its own directory while that
-   directory is being deleted).
-2. Run with `/S /KEEP_APP_DATA /currentuser|/allusers --updated _?=$instDir`.
-   The mode (`/currentuser` vs `/allusers`) is auto-detected from the path
-   (`$PROGRAMFILES` → per-machine, else per-user).
-3. Waited on via `ExecWait` for completion.
+The `npm run dist:tauri:*` scripts use `scripts/buildTauri.mjs` as a wrapper
+that automatically locates `vcvars64.bat` and `cargo.exe`, then runs the
+Tauri build in a single `cmd.exe` process with the MSVC environment set up.
+This avoids the need to manually run `vcvars64.bat` before building, and
+prevents scoop's BusyBox `link.exe` from shadowing the MSVC linker.
 
-**User data is preserved** during the automatic uninstall:
+**Windows Defender note:** The default `target/` directory inside the project
+may cause file-lock errors (`os error 32`) when Windows Defender scans `.o`
+files during compilation. Setting `CARGO_TARGET_DIR` to a temp directory
+(e.g. `C:\temp\tauri-build`) avoids this. Alternatively, add a Defender
+exclusion for the target directory.
 
-- `deleteAppDataOnUninstall: false` in `electron-builder.yml` ensures Electron
-  app-data directories are not removed.
-- The `--updated` flag passed to the uninstaller overrides
-  `DELETE_APP_DATA_ON_UNINSTALL` even if it were defined.
-- `/KEEP_APP_DATA` flag explicitly tells the uninstaller to preserve app data.
-- MCP client configs (Claude, Cursor, Windsurf, etc.) live in the user profile
-  (`$APPDATA`, `$PROFILE`), not in the install directory, so they are never
-  touched by the uninstaller.
+### Install flow
 
-electron-builder's template also calls `uninstallOldVersion` in the install
-section (after the directory and MCP-client pages), but by that point the
-registry key is already gone (our early uninstall removed it), so the template's
-call is a no-op fallback.
+The installer wizard has 5 steps:
+
+1. **Welcome** — intro screen with "Next" button
+2. **MCP clients** — checkboxes for 10 detected AI tools (Claude Desktop,
+   Claude Code, Cursor, Windsurf, VS Code, VS Code Insiders, Antigravity,
+   Codex, Cline, Roo Code). Uninstalled tools are disabled.
+3. **Scope and path** — choose current-user installation under
+   `%LOCALAPPDATA%\Programs` or all-users installation under `%ProgramFiles%`.
+   The all-users option relaunches the installer through UAC and resumes the
+   selected settings automatically.
+4. **Progress** — extraction bar with live log (Tauri events from Rust backend)
+5. **Finish** — success screen with "Launch now" checkbox
+
+The Rust backend (`install.rs`) coordinates these steps:
+1. Determine whether UAC is required for the selected scope or cleanup.
+2. Kill running instances and remove existing application directories, shortcuts,
+   and registry entries directly in Rust (`detect.rs`). No external uninstaller
+   executable is invoked.
+3. Get the app package zip (embedded `include_bytes!` for offline, downloaded
+   for online).
+4. Extract zip to the selected install path (`extract.rs`).
+5. Run MCP client setup (`setup_runner.rs`) with the selected client IDs.
+6. Create per-user or all-users Desktop and Start Menu shortcuts (`shortcuts.rs`).
+7. Copy the current Tauri executable as the Rust uninstaller and write the
+   matching HKCU or HKLM uninstall registry entry (`registry.rs`).
+8. Optionally launch the application.
+
+### Existing installation cleanup
+
+Before extraction, `detect.rs` stops running application processes and discovers
+existing current-user and all-users installations through HKCU/HKLM registry
+entries and the standard install directories. Rust then removes the installation
+directory, matching shortcuts, and uninstall registry entry directly. It never
+launches or embeds another uninstall technology. Cleanup under `Program Files`
+causes the installer to relaunch through UAC before any files are changed.
+
+User data and MCP client configuration are preserved because cleanup is limited
+to the installation directory, application shortcuts, and uninstall registry
+metadata.
+
+### Uninstaller
+
+The same Tauri/Rust executable serves as installer and uninstaller. When launched
+with `--uninstall`, `uninstall.rs` determines the installation scope, requests
+UAC for all-users removal when necessary, stops the application, removes the
+scope-appropriate shortcuts and registry entry, and schedules deletion of the
+entire install directory after the uninstaller process exits.
+
+### Offline vs online variants
+
+- **Offline** (`--features offline`): The `app-package.zip` is embedded in the
+  exe via `include_bytes!`. The exe is ~177 MB but works without internet.
+- **Online** (`--features online`): The exe is ~5 MB. It downloads
+  `app-package.zip` from GitHub Releases at install time using `reqwest` with
+  streaming progress reporting.
+
+### Electron packaging
+
+The Electron app is packaged by `scripts/packageElectron.mjs`:
+
+1. `@electron/packager` creates the Electron binary skeleton (win32-x64)
+2. Non-en-US locale `.pak` files are pruned (~45 MB saved)
+3. App source (dist, ui/dist, electron, assets, node_modules) is staged in a
+   temp directory with `npm ci --omit=dev --ignore-scripts` (production deps only)
+4. `@electron/asar` creates `app.asar` with selective unpacking
+   (`asarUnpack`: dist, ui/dist, node_modules, electron, assets/icons, package.json)
+5. The loose `app/` dir is replaced by `app.asar` + `app.asar.unpacked/`
+
+Output: `release/app-packaged/Android UI MCP Server-win32-x64/` (~426 MB)
+
+Then `scripts/compressApp.mjs` compresses it to `release/app-package.zip`
+(~172 MB with deflate, ~426 MB with store) and generates a SHA256 checksum.
 
 ## Linting & Formatting (Biome)
 
@@ -458,7 +524,7 @@ npm run test:device    # select a connected real device (USB or ADB-over-Wi-Fi),
                         # run the full suite against it for real (including tests/e2e)
 ```
 
-`test:device` (see `scripts/run-tests-on-target.mjs`) queries `adb devices` and picks a
+`test:device` (see `scripts/runTestsOnTarget.mjs`) queries `adb devices` and picks a
 matching online real device (failing fast with a clear error if none is connected).
 
 `test:emulator` always targets one dedicated, predictable AVD named `mcp_test_avd` (see

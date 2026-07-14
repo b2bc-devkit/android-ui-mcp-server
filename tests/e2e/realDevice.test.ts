@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
  *
  * These tests only run when MCP_TEST_SERIAL (or ANDROID_SERIAL) is set, which
  * happens automatically via `npm run test:emulator` / `npm run test:device`
- * (see scripts/run-tests-on-target.mjs). In a normal `npm test` run (e.g. in
+ * (see scripts/runTestsOnTarget.mjs). In a normal `npm test` run (e.g. in
  * CI, where no device is attached) this whole suite is skipped rather than
  * failing, since no target is selected.
  *

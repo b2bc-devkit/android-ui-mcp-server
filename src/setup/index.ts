@@ -163,9 +163,10 @@ export async function applySetupClients(
  * Builds the server spec used by the packaged Electron launcher.
  *
  * Supports both asar (`app.asar.unpacked/dist/index.js`) and non-asar
- * (`app/dist/index.js`) packaged builds. electron-builder.yml uses `asar: true`
- * with `asarUnpack: [dist/**, node_modules/**]`, so the server entry point
- * resolves to `resources/app.asar.unpacked/dist/index.js`.
+ * (`app/dist/index.js`) packaged builds. The Tauri installer's packaging
+ * script (`scripts/packageElectron.mjs`) uses `@electron/asar` with
+ * selective unpacking (`asarUnpack: [dist/**, node_modules/**]`), so the
+ * server entry point resolves to `resources/app.asar.unpacked/dist/index.js`.
  */
 export function buildInstalledAppServerSpec(
   options: InstalledServerSpecOptions = {},

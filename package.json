@@ -12,11 +12,14 @@
     "build": "cross-env WIREIT_LOGGER=metrics npm run build:wireit",
     "build:wireit": "wireit",
     "build:ui": "wireit",
-    "dist": "wireit",
-    "dist:win": "wireit",
-    "dist:win:fast": "electron-builder --win --config electron-builder.dev.yml",
-    "dist:mac": "wireit",
-    "dist:linux": "wireit",
+    "icons:generate": "node scripts/generateIcons.mjs",
+    "package:electron": "npm run icons:generate && node scripts/packageElectron.mjs",
+    "package:compress": "node scripts/compressApp.mjs",
+    "package:compress:prod": "node scripts/compressApp.mjs --compress",
+    "dist:tauri:offline": "npm run package:electron && npm run package:compress:prod && node scripts/buildTauri.mjs offline && node scripts/finalizeTauri.mjs",
+    "dist:tauri:online": "node scripts/buildTauri.mjs online && node scripts/finalizeTauri.mjs",
+    "dist:tauri:fast": "npm run package:electron && npm run package:compress && node scripts/buildTauri.mjs offline --debug && node scripts/finalizeTauri.mjs",
+    "dist:tauri:finalize": "node scripts/finalizeTauri.mjs",
     "knip": "wireit",
     "tsc": "wireit",
     "biome:check": "wireit",
@@ -30,17 +33,17 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:emulator": "node scripts/run-tests-on-target.mjs emulator",
-    "test:device": "node scripts/run-tests-on-target.mjs device",
+    "test:emulator": "node scripts/runTestsOnTarget.mjs emulator",
+    "test:device": "node scripts/runTestsOnTarget.mjs device",
     "test:agent": "node scripts/testAgent.mjs",
     "biome:fix": "biome check --write",
     "biome:lint": "biome lint",
     "biome:format": "biome format --write",
     "trivy:scan": "wireit",
-    "publish:npm": "node scripts/publish-npm.mjs",
-    "publish:scoop": "node scripts/publish-scoop.mjs",
-    "publish:winget": "node scripts/publish-winget.mjs",
-    "publish:all": "node scripts/publish-npm.mjs && node scripts/publish-scoop.mjs && node scripts/publish-winget.mjs"
+    "publish:npm": "node scripts/publishNpm.mjs",
+    "publish:scoop": "node scripts/publishScoop.mjs",
+    "publish:winget": "node scripts/publishWinget.mjs",
+    "publish:all": "node scripts/publishNpm.mjs && node scripts/publishScoop.mjs && node scripts/publishWinget.mjs"
   },
   "wireit": {
     "build:wireit": {
@@ -108,9 +111,9 @@
       "output": []
     },
     "readme-nav": {
-      "command": "node scripts/inject-readme-lang-nav.mjs",
+      "command": "node scripts/injectReadmeLangNav.mjs",
       "files": [
-        "scripts/inject-readme-lang-nav.mjs",
+        "scripts/injectReadmeLangNav.mjs",
         "README.md",
         "README.*.md"
       ],
@@ -133,68 +136,6 @@
         "package-lock.json"
       ],
       "output": []
-    },
-    "dist": {
-      "command": "electron-builder",
-      "dependencies": [
-        "build"
-      ],
-      "files": [
-        "electron-builder.yml",
-        "build/installer.nsh",
-        "assets/icons/**",
-        "package.json",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/**"
-      ]
-    },
-    "dist:win": {
-      "command": "electron-builder --win",
-      "dependencies": [
-        "build"
-      ],
-      "files": [
-        "electron-builder.yml",
-        "build/installer.nsh",
-        "assets/icons/**",
-        "package.json",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/**"
-      ]
-    },
-    "dist:mac": {
-      "command": "electron-builder --mac",
-      "dependencies": [
-        "build"
-      ],
-      "files": [
-        "electron-builder.yml",
-        "assets/icons/**",
-        "package.json",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/**"
-      ]
-    },
-    "dist:linux": {
-      "command": "electron-builder --linux",
-      "dependencies": [
-        "build"
-      ],
-      "files": [
-        "electron-builder.yml",
-        "assets/icons/**",
-        "package.json",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/**"
-      ]
     }
   },
   "keywords": [
@@ -250,6 +191,8 @@
   "devDependencies": {
     "@ant-design/icons": "^6.3.2",
     "@biomejs/biome": "2.5.3",
+    "@electron/asar": "^4.2.0",
+    "@electron/packager": "^20.0.2",
     "@tanstack/react-query": "^5.101.2",
     "@types/adm-zip": "^0.5.7",
     "@types/node": "^26.1.0",
@@ -263,9 +206,9 @@
     "@xterm/xterm": "^6.0.0",
     "@yume-chan/scrcpy-decoder-webcodecs": "^2.5.3",
     "antd": "^6.5.0",
+    "archiver": "^8.0.0",
     "cross-env": "^10.1.0",
     "electron": "^43.0.0",
-    "electron-builder": "^26.15.6",
     "knip": "^6.24.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

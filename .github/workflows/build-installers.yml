@@ -7,13 +7,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-installers:
-    name: Build installers (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  build-windows-installer:
+    name: Build Windows installer (Tauri)
+    runs-on: windows-latest
 
     steps:
       - name: Checkout
@@ -25,19 +21,34 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Install installer dependencies
+        run: npm ci
+        working-directory: installer
 
       - name: Build project
         run: npm run build
 
-      - name: Build installers
-        run: npx electron-builder --publish never
+      - name: Build Windows installer (Tauri, offline)
+        run: npm run dist:tauri:offline
+        env:
+          # Avoid Windows Defender file-lock issues on CI
+          CARGO_TARGET_DIR: ${{ runner.temp }}\tauri-build
 
-      - name: Upload installers
+      - name: Upload installer
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.os }}
-          path: release/
+          name: windows-installer
+          path: |
+            release/Android-UI-MCP-Server-Setup-*.exe
+            release/app-package.zip
+            release/app-package.zip.sha256
           retention-days: 7

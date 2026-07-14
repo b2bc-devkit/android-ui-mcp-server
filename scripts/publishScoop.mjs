@@ -3,17 +3,17 @@
 /**
  * Publishes the Android UI MCP Server Scoop manifest.
  *
- * Reads package.json for the current version, locates the NSIS installer
+ * Reads package.json for the current version, locates the installer
  * (either locally in release/ or by downloading it from the matching GitHub
  * release), computes its SHA256, and updates the Scoop manifest at
  * public/scoop/android-mcp-server.json with the correct version, URL and hash.
  *
  * Usage:
- *   node scripts/publish-scoop.mjs          # update the manifest in place
- *   node scripts/publish-scoop.mjs --dry-run # show what would be done
+ *   node scripts/publishScoop.mjs          # update the manifest in place
+ *   node scripts/publishScoop.mjs --dry-run # show what would be done
  *
  * Prerequisite: a GitHub release tagged v<version> must exist and contain the
- * NSIS installer as an asset (produced by `npm run dist:win`).
+ * installer as an asset (produced by `npm run dist:tauri:offline`).
  */
 
 import { spawn } from 'node:child_process';
@@ -88,19 +88,34 @@ function computeSha256(filePath) {
 }
 
 /**
- * Find the NSIS installer locally in the release/ directory.
+ * Find the installer locally — checks release/ and the Tauri build output.
  * @param {string} version
  * @returns {string|null}
  */
 function findLocalInstaller(version) {
-  if (!existsSync(RELEASE_DIR)) return null;
-  const candidates = readdirSync(RELEASE_DIR).filter(
-    (name) => name.endsWith('.exe') && name.toLowerCase().includes('setup'),
+  // 1. Check release/ for the finalized installer
+  if (existsSync(RELEASE_DIR)) {
+    const candidates = readdirSync(RELEASE_DIR).filter(
+      (name) => name.endsWith('.exe') && name.toLowerCase().includes('setup'),
+    );
+    // Prefer a file whose name contains the current version.
+    const match = candidates.find((name) => name.includes(version));
+    if (match) return path.join(RELEASE_DIR, match);
+    if (candidates.length > 0) return path.join(RELEASE_DIR, candidates[0]);
+  }
+
+  // 2. Check Tauri build output directly (before finalizeTauri.mjs runs)
+  const tauriExe = path.join(
+    PROJECT_ROOT,
+    'installer',
+    'src-tauri',
+    'target',
+    'release',
+    'android-ui-mcp-installer.exe',
   );
-  // Prefer a file whose name contains the current version.
-  const match = candidates.find((name) => name.includes(version));
-  if (match) return path.join(RELEASE_DIR, match);
-  return candidates.length > 0 ? path.join(RELEASE_DIR, candidates[0]) : null;
+  if (existsSync(tauriExe)) return tauriExe;
+
+  return null;
 }
 
 /**

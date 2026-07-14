@@ -18,8 +18,8 @@
  * fast with a clear message if no physical/Wi-Fi device is online.
  *
  * Usage:
- *   node scripts/run-tests-on-target.mjs emulator
- *   node scripts/run-tests-on-target.mjs device
+ *   node scripts/runTestsOnTarget.mjs emulator
+ *   node scripts/runTestsOnTarget.mjs device
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -36,7 +36,7 @@ const EMULATOR_SERIAL_RE = /^emulator-\d+$/i;
 const TARGET = process.argv[2];
 
 if (TARGET !== 'emulator' && TARGET !== 'device') {
-  console.error('Usage: node scripts/run-tests-on-target.mjs <emulator|device>');
+  console.error('Usage: node scripts/runTestsOnTarget.mjs <emulator|device>');
   process.exit(1);
 }
 

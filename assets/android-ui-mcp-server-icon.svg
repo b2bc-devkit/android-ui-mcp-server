@@ -1,10 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Android UI MCP Server">
-  <rect width="512" height="512" rx="96" fill="#0F172A"/>
-  <rect x="96" y="140" width="320" height="252" rx="64" fill="#22C55E"/>
-  <rect x="136" y="180" width="240" height="172" rx="48" fill="#0B1220"/>
-  <circle cx="196" cy="236" r="18" fill="#22C55E"/>
-  <circle cx="316" cy="236" r="18" fill="#22C55E"/>
-  <rect x="216" y="280" width="80" height="24" rx="12" fill="#22C55E"/>
-  <rect x="156" y="108" width="56" height="28" rx="14" fill="#22C55E" transform="rotate(-30 156 108)"/>
-  <rect x="300" y="108" width="56" height="28" rx="14" fill="#22C55E" transform="rotate(30 300 108)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Android UI MCP Server">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07182b"/>
+      <stop offset="1" stop-color="#0b2843"/>
+    </linearGradient>
+    <linearGradient id="android" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b7dc3c"/>
+      <stop offset="1" stop-color="#6fae32"/>
+    </linearGradient>
+    <radialGradient id="core">
+      <stop offset="0" stop-color="#fff16a"/>
+      <stop offset="0.35" stop-color="#ffc928"/>
+      <stop offset="0.7" stop-color="#2aaee8"/>
+      <stop offset="1" stop-color="#123a58"/>
+    </radialGradient>
+    <pattern id="grid" width="128" height="128" patternUnits="userSpaceOnUse">
+      <path d="M128 0H0V128" fill="none" stroke="#6ca4bf" stroke-opacity=".13" stroke-width="2"/>
+      <circle cx="64" cy="64" r="4" fill="#4a8baa" fill-opacity=".32"/>
+    </pattern>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity=".48"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="112" fill="url(#background)"/>
+  <rect width="1024" height="1024" rx="112" fill="url(#grid)"/>
+  <g opacity=".38" stroke="#4b91b5" stroke-width="4" fill="none">
+    <path d="M80 270H235M789 270H944M64 500H224M800 500H960"/>
+    <path d="M150 205v130M874 205v130M150 435v130M874 435v130"/>
+    <rect x="90" y="235" width="38" height="48" rx="5"/>
+    <path d="M98 247h22M98 259h22M98 271h22"/>
+    <rect x="896" y="467" width="38" height="48" rx="5"/>
+    <path d="M904 479h22M904 491h22M904 503h22"/>
+  </g>
+  <path d="M512 78C620 78 735 186 764 294v225c-18 108-132 205-252 205S278 627 260 519V294C289 186 404 78 512 78Z" fill="#12344f" fill-opacity=".66" stroke="#6b9bb8" stroke-width="8" filter="url(#shadow)"/>
+  <g stroke="#75a53a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity=".73">
+    <path d="M300 320h86v112h252V320h86M330 385h-62M694 385h62M360 262v370M664 262v370" fill="none"/>
+    <circle cx="300" cy="320" r="14" fill="#a4cf39"/>
+    <circle cx="724" cy="320" r="14" fill="#a4cf39"/>
+    <circle cx="268" cy="385" r="14" fill="#a4cf39"/>
+    <circle cx="756" cy="385" r="14" fill="#a4cf39"/>
+  </g>
+  <g fill="url(#android)" filter="url(#shadow)">
+    <path d="M392 238a120 120 0 0 1 240 0v22H392Z"/>
+    <rect x="392" y="270" width="240" height="250" rx="20"/>
+    <rect x="330" y="286" width="48" height="192" rx="24"/>
+    <rect x="646" y="286" width="48" height="192" rx="24"/>
+    <rect x="426" y="495" width="58" height="150" rx="28"/>
+    <rect x="540" y="495" width="58" height="150" rx="28"/>
+  </g>
+  <g stroke="#9dcb39" stroke-width="14" stroke-linecap="round">
+    <path d="M430 150l-38-58M594 150l38-58"/>
+  </g>
+  <g fill="#17334b">
+    <circle cx="452" cy="216" r="14"/>
+    <circle cx="572" cy="216" r="14"/>
+    <path d="M426 292h172L512 390Z"/>
+  </g>
+  <circle cx="512" cy="430" r="42" fill="#174462" stroke="#68a8c8" stroke-width="8"/>
+  <circle cx="512" cy="430" r="23" fill="url(#core)"/>
+  <text x="512" y="790" text-anchor="middle" fill="#fff" font-family="Segoe UI, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="2">ANDROID UI</text>
+  <text x="512" y="865" text-anchor="middle" fill="#fff" font-family="Segoe UI, Arial, sans-serif" font-size="54" font-weight="500" letter-spacing="5">MCP SERVER</text>
 </svg>

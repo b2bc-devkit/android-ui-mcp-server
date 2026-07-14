@@ -16,7 +16,7 @@
  * Handles both LF and CRLF line endings, preserving the original EOL style.
  *
  * Usage:
- *   node scripts/inject-readme-lang-nav.mjs
+ *   node scripts/injectReadmeLangNav.mjs
  *
  * Exit codes:
  *   0 - all files processed successfully

@@ -1,0 +1,369 @@
+:root {
+  --bg: #0b1220;
+  --surface: #131f33;
+  --surface-hover: #1a2942;
+  --border: #1e293b;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --success: #22c55e;
+  --error: #ef4444;
+  --radius: 8px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Layout */
+.installer-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 32px 40px;
+  gap: 24px;
+}
+
+.installer-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.installer-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.installer-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.installer-subtitle {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.installer-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.installer-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* Buttons */
+.btn {
+  padding: 10px 24px;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #0b1220;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-hover);
+}
+
+/* Welcome step */
+.welcome-text {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.welcome-text strong {
+  color: var(--text);
+}
+
+.welcome-list {
+  padding-left: 20px;
+  font-size: 15px;
+  line-height: 2;
+  color: var(--text-muted);
+}
+
+/* MCP clients step */
+.mcp-clients-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.mcp-client {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mcp-client:hover:not(.disabled) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.mcp-client.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mcp-client input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.mcp-client.disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+
+.mcp-client-label {
+  font-size: 14px;
+}
+
+.mcp-client-status {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+/* Path step */
+.scope-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.scope-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.scope-option.selected {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.scope-option input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.scope-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.scope-option small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.path-heading {
+  margin-top: 20px;
+}
+
+.path-note {
+  margin-top: 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.path-selector {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.path-input {
+  flex: 1;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+  font-family: "Cascadia Code", "Consolas", monospace;
+}
+
+.path-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Progress step */
+.progress-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 8px;
+  background: var(--surface);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+  border-radius: 4px;
+}
+
+.progress-text {
+  font-size: 14px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.progress-log {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-y: auto;
+  max-height: 200px;
+  white-space: pre-wrap;
+}
+
+.progress-log-line {
+  margin-bottom: 2px;
+}
+
+.progress-log-line.error {
+  color: var(--error);
+}
+
+.progress-log-line.success {
+  color: var(--success);
+}
+
+.install-error {
+  color: var(--error);
+  font-size: 14px;
+}
+
+/* Finish step */
+.finish-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex: 1;
+  text-align: center;
+}
+
+.finish-icon {
+  font-size: 48px;
+}
+
+.finish-text {
+  font-size: 16px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.finish-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+/* Step indicator */
+.step-indicator {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background 0.2s;
+}
+
+.step-dot.active {
+  background: var(--accent);
+}
+
+.step-dot.completed {
+  background: var(--success);
+}

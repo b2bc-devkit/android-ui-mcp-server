@@ -46,6 +46,9 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
 
     let total_files = archive.len();
     log::info!("Archive contains {} files", total_files);
+    if total_files == 0 {
+        return Err("The app package zip is empty.".to_string());
+    }
 
     // Create destination directory
     std::fs::create_dir_all(dest_dir)

@@ -18,7 +18,10 @@
       "**/*.json",
       "**/*.jsonc",
       "**/*.css",
-      "!installer"
+      "!installer",
+      "!src-tauri/gen",
+      "!src-tauri/target",
+      "!target"
     ],
     "ignoreUnknown": true
   },

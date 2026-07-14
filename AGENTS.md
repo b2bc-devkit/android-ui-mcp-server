@@ -606,3 +606,91 @@ is a local-only, developer-driven flow via the commands/tasks above.
 `windows-latest` (the project has Windows-specific ADB fallback code), and runs
 `npm ci && npm run build && npm run test:coverage`. A separate `security-scan` job
 runs Trivy in parallel and fails on HIGH/CRITICAL CVEs.
+
+## Rust workspace (Tauri migration — in progress)
+
+The project is being migrated from Electron+Node.js to 100% Tauri (Rust backend,
+React UI retained). The Rust workspace lives at the project root and contains
+three crates:
+
+```
+Cargo.toml                     # Workspace root (members, shared deps, release profile)
+crates/
+├── mcp-common/                # Shared crate (installer + server)
+│   └── src/
+│       ├── lib.rs             # Re-exports
+│       ├── scope.rs           # InstallScope (CurrentUser / AllUsers)
+│       ├── registry.rs        # Windows uninstall registry entries
+│       ├── shortcuts.rs       # Desktop + Start Menu .lnk creation
+│       ├── detect.rs          # Find/remove existing installations
+│       ├── mcp_clients.rs     # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+│       └── privilege.rs       # UAC elevation (ShellExecuteW "runas")
+└── mcp-server/                # Main MCP server crate (82 tools, 3 transports)
+    └── src/
+        ├── lib.rs             # Module declarations + re-exports
+        ├── main.rs            # Binary entry point (tokio + env_logger)
+        ├── server.rs          # MCP stdio transport (JSON-RPC 2.0 over stdin/stdout)
+        ├── adb/               # ADB client (adb_client crate, pure Rust TCP protocol)
+        ├── ui/                # UIAutomator2 bridge (XML parser, selector engine)
+        ├── webview/           # Chrome DevTools Protocol client (tokio-tungstenite)
+        ├── playwright/        # Playwright controller (CDP-based WebView automation)
+        ├── scrcpy/            # Live Preview (H.264 streaming + touch injection)
+        ├── emulator/          # AVD management (avdmanager/emulator CLI wrappers)
+        ├── setup/             # MCP client config detection + apply
+        ├── http/              # HTTP server (axum + socketioxide + REST API)
+        └── tools/             # All 82 MCP tool implementations
+            ├── registry.rs    # ToolRegistry + McpTool trait
+            ├── adb/           # 22 ADB tools
+            ├── ui/            # 32 UI tools
+            └── pw/            # 28 Playwright/WebView tools
+src-tauri/                     # Tauri desktop shell (replaces electron/launcher.cjs)
+├── Cargo.toml                 # Tauri deps (tauri, single-instance, shell plugin)
+├── tauri.conf.json            # Window config, CSP, bundle settings
+├── capabilities/default.json  # Tauri v2 permissions
+├── icons/                     # App icons (copied from installer)
+└── src/
+    ├── main.rs                # Binary entry point (windows_subsystem = "windows")
+    └── lib.rs                 # Tauri app builder + background task spawning
+```
+
+### Build
+
+```bash
+# Set CARGO_TARGET_DIR to a temp dir to avoid Windows Defender file-lock issues
+$env:CARGO_TARGET_DIR = "C:/temp/android-mcp-build"
+
+cargo check --workspace         # type-check all crates
+cargo build --workspace         # build all crates
+cargo build -p mcp-server       # build just the MCP server binary
+cargo build -p android-ui-mcp-server-app  # build the Tauri app
+```
+
+### Key Rust crate dependencies
+
+| Node.js dep (original) | Rust crate | Notes |
+|---|---|---|
+| `@modelcontextprotocol/sdk` | `rust-mcp-sdk` 0.10 (server+stdio only) | 100% MCP conformance, stdio transport |
+| `@yume-chan/adb` (6 pkgs) | `adb_client` 3.2 | Pure Rust ADB protocol over TCP |
+| `socket.io` | `socketioxide` 0.18 | Full Socket.IO v4/v5 server, Axum layer |
+| `ws` (CDP) | `tokio-tungstenite` 0.27 | WebSocket client for CDP |
+| `sharp` | `image` + `imageproc` | Template matching via `match_template_parallel` |
+| `fast-xml-parser` + `xpath` | `quick-xml` | UIAutomator XML hierarchy parsing |
+| `execa` | `std::process::Command` / `tokio::process::Command` | |
+| `adm-zip` | `zip` (already in installer) | |
+| `qrcode` | `qrcode` | |
+
+### Architecture notes
+
+- **MCP stdio transport**: `server.rs` implements a minimal JSON-RPC 2.0 loop over
+  stdin/stdout (handles `initialize`, `tools/list`, `tools/call`). Will be replaced
+  by `rust-mcp-sdk`'s `StdioTransport` once fully integrated.
+- **Tool registry**: `tools/registry.rs` defines the `McpTool` trait (async `execute`)
+  and `ToolRegistry` struct. All 82 tools are registered in `register_all()`.
+- **Tauri shell**: `src-tauri/src/lib.rs` spawns the MCP server in a dedicated
+  `std::thread` (not `tokio::spawn`) because stdio I/O is not `Send`. The HTTP
+  server runs in a `tauri::async_runtime::spawn` task.
+- **HTTP server**: `http/server.rs` uses axum with socketioxide layer. Serves
+  static UI from `../ui/dist` (ServeDir fallback). REST API routes in `http/routes.rs`.
+- **CDP tools**: All 28 Playwright tools currently return a placeholder
+  "WebView CDP connection not yet established" — they need a runtime device context
+  to discover the WebView debugging port via ADB.

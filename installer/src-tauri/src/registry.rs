@@ -1,9 +1,7 @@
 use crate::scope::InstallScope;
 use std::io::ErrorKind;
 use std::path::Path;
-use winreg::enums::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
-};
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
 use winreg::RegKey;
 
 pub const UNINSTALL_KEY: &str =
@@ -18,7 +16,6 @@ pub fn write_uninstall_entry(
     let uninstaller_path = install_dir.join("Uninstall Android UI MCP Server.exe");
     let display_icon = install_dir
         .join("resources")
-        .join("app.asar.unpacked")
         .join("assets")
         .join("icons")
         .join("android-ui-mcp-server.ico");
@@ -74,7 +71,9 @@ fn remove_current_user_entry() -> Result<(), String> {
     match RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(UNINSTALL_KEY) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("Failed to remove current-user uninstall entry: {error}")),
+        Err(error) => Err(format!(
+            "Failed to remove current-user uninstall entry: {error}"
+        )),
     }
 }
 
@@ -85,7 +84,9 @@ fn remove_all_users_entries() -> Result<(), String> {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => {
-                return Err(format!("Failed to remove all-users uninstall entry: {error}"));
+                return Err(format!(
+                    "Failed to remove all-users uninstall entry: {error}"
+                ));
             }
         }
     }

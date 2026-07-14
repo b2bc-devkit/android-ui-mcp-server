@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capability for the Android UI MCP Server","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open","shell:default"]}}

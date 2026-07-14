@@ -1,4 +1,25 @@
 #![allow(linker_messages)]
+#![deny(
+    clippy::pedantic,
+    clippy::perf,
+    clippy::complexity,
+    clippy::correctness,
+    clippy::suspicious,
+    clippy::style,
+    clippy::nursery,
+    warnings
+)]
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::doc_markdown,
+    clippy::similar_names,
+    clippy::needless_pass_by_value,
+    clippy::future_not_send,
+    clippy::struct_excessive_bools
+)]
 
 mod detect;
 #[cfg(feature = "online")]
@@ -16,7 +37,7 @@ pub mod uninstall;
 use install::{InstallRequest, InstallState};
 use scope::InstallScope;
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::State;
 
 #[derive(Serialize)]
@@ -61,10 +82,19 @@ async fn relaunch_elevated(app: tauri::AppHandle, request: InstallRequest) -> Re
 #[tauri::command]
 async fn start_install(
     window: tauri::Window,
-    state: State<'_, Mutex<InstallState>>,
+    state: State<'_, Arc<Mutex<InstallState>>>,
     request: InstallRequest,
 ) -> Result<(), String> {
-    install::run_install(&window, state.inner(), &request)
+    // run_install does blocking I/O (zip extraction, file copies, registry
+    // writes, possibly a download). Run it in spawn_blocking so we don't
+    // stall Tauri's async runtime (which would freeze the installer UI).
+    let window = window.clone();
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        install::run_install(&window, &state, &request)
+    })
+    .await
+    .map_err(|e| format!("Install task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -78,7 +108,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Mutex::new(InstallState::default()))
+        .manage(Arc::new(Mutex::new(InstallState::default())))
         .invoke_handler(tauri::generate_handler![
             get_installer_context,
             detect_mcp_clients,

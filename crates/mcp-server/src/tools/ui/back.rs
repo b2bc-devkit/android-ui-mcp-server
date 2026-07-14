@@ -1,0 +1,69 @@
+use crate::tools::{McpTool, ToolResult};
+use crate::ui::UiAutomatorBridge;
+use serde_json::{json, Value};
+
+pub struct BackTool;
+
+impl BackTool {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[async_trait::async_trait]
+impl McpTool for BackTool {
+    fn name(&self) -> &str {
+        "ui_back"
+    }
+
+    fn description(&self) -> &str {
+        "Press the Android Back button (KEYCODE_BACK)."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "serial": { "type": "string", "description": "Optional device serial to target when multiple Android devices are connected" }
+            },
+            "required": []
+        })
+    }
+
+    async fn execute(&self, args: &Value) -> ToolResult {
+        let serial = args.get("serial").and_then(serde_json::Value::as_str);
+
+        let bridge = match UiAutomatorBridge::new() {
+            Ok(b) => b,
+            Err(e) => return ToolResult::err(e),
+        };
+
+        let result = bridge.press_back(serial);
+
+        let mut data = serde_json::Map::new();
+        data.insert("success".into(), json!(result.success));
+        if let Some(output) = &result.output {
+            data.insert("output".into(), json!(output));
+        }
+        if let Some(error) = &result.error {
+            if result.success {
+                data.insert("warning".into(), json!(error));
+            } else {
+                data.insert("error".into(), json!(error));
+            }
+        }
+        if let Some(s) = serial {
+            data.insert("serial".into(), json!(s));
+        }
+
+        if result.success {
+            ToolResult::ok(data)
+        } else {
+            ToolResult {
+                success: false,
+                error: result.error,
+                data,
+            }
+        }
+    }
+}

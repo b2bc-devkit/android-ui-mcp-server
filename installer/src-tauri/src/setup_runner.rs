@@ -6,6 +6,12 @@ use std::process::Command;
 
 /// Run the MCP client setup tool.
 /// This configures the selected AI tools to use our MCP server.
+///
+/// TODO: After the Tauri migration, the installed app no longer ships
+/// `resources/app.asar.unpacked/dist/setup/index.js` (that was an Electron
+/// artifact). Setup should be reimplemented to call the Rust
+/// `mcp_server::setup::apply_setup()` function directly (or via a small
+/// CLI subcommand of the Tauri binary) instead of spawning a Node script.
 pub fn run_setup(install_dir: &PathBuf, client_ids: &[String]) -> Result<(), String> {
     if client_ids.is_empty() {
         log::info!("No MCP clients selected, skipping setup.");

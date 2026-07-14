@@ -1,0 +1,117 @@
+use crate::tools::{McpTool, ToolResult};
+use base64::Engine as _;
+use serde_json::{json, Value};
+
+pub struct ScreenshotRegionTool;
+
+impl ScreenshotRegionTool {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+/// Capture a full-device screenshot and return it as an `image::DynamicImage`.
+fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
+    use crate::adb::AdbManager;
+    let manager = AdbManager::new()?;
+
+    let remote_path = "/sdcard/screenshot.png";
+    let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
+    if !capture.success {
+        return Err(capture
+            .error
+            .unwrap_or_else(|| "screencap failed".to_string()));
+    }
+
+    let local_tmp =
+        std::env::temp_dir().join(format!("ui_screenshot_{}.png", uuid::Uuid::new_v4()));
+    let local_tmp_str = local_tmp.to_string_lossy().to_string();
+    let pull = manager.pull(serial, remote_path, &local_tmp_str);
+    if !pull.success {
+        let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+        return Err(pull.error.unwrap_or_else(|| "pull failed".to_string()));
+    }
+
+    let bytes = std::fs::read(&local_tmp).map_err(|e| format!("Failed to read screenshot: {e}"))?;
+    let _ = std::fs::remove_file(&local_tmp);
+    let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+
+    image::load_from_memory(&bytes).map_err(|e| format!("Failed to decode screenshot: {e}"))
+}
+
+#[async_trait::async_trait]
+impl McpTool for ScreenshotRegionTool {
+    fn name(&self) -> &str {
+        "ui_screenshot_region"
+    }
+
+    fn description(&self) -> &str {
+        "Capture a screenshot cropped to a rectangular region (x, y, width, height) in device pixels. Returns base64-encoded PNG."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "x": { "type": "number", "description": "Region top-left x coordinate" },
+                "y": { "type": "number", "description": "Region top-left y coordinate" },
+                "width": { "type": "number", "description": "Region width in pixels" },
+                "height": { "type": "number", "description": "Region height in pixels" },
+                "serial": { "type": "string", "description": "Optional device serial to target when multiple Android devices are connected" }
+            },
+            "required": ["x", "y", "width", "height"]
+        })
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    async fn execute(&self, args: &Value) -> ToolResult {
+        let x = args.get("x").and_then(serde_json::Value::as_f64);
+        let y = args.get("y").and_then(serde_json::Value::as_f64);
+        let width = args.get("width").and_then(serde_json::Value::as_f64);
+        let height = args.get("height").and_then(serde_json::Value::as_f64);
+        let serial = args.get("serial").and_then(serde_json::Value::as_str);
+
+        let (Some(x), Some(y), Some(width), Some(height)) = (x, y, width, height) else {
+            return ToolResult::err("x, y, width, height are required");
+        };
+        if width <= 0.0 || height <= 0.0 {
+            return ToolResult::err("width and height must be positive");
+        }
+
+        let img = match capture_screenshot(serial) {
+            Ok(i) => i,
+            Err(e) => return ToolResult::err(e),
+        };
+
+        let crop_x = (x.max(0.0) as u32).min(img.width());
+        let crop_y = (y.max(0.0) as u32).min(img.height());
+        let crop_w = (width as u32).min(img.width().saturating_sub(crop_x));
+        let crop_h = (height as u32).min(img.height().saturating_sub(crop_y));
+
+        if crop_w == 0 || crop_h == 0 {
+            return ToolResult::err("Region is outside the screenshot bounds");
+        }
+
+        let cropped = img.crop_imm(crop_x, crop_y, crop_w, crop_h);
+        let mut buf = Vec::new();
+        if let Err(e) =
+            cropped.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+        {
+            return ToolResult::err(format!("Failed to encode cropped PNG: {e}"));
+        }
+        let base64_data = base64::engine::general_purpose::STANDARD.encode(&buf);
+
+        let mut data = serde_json::Map::new();
+        data.insert("success".into(), json!(true));
+        data.insert("base64".into(), json!(base64_data));
+        data.insert("mimeType".into(), json!("image/png"));
+        data.insert(
+            "region".into(),
+            json!({ "x": x, "y": y, "width": crop_w, "height": crop_h }),
+        );
+        if let Some(s) = serial {
+            data.insert("serial".into(), json!(s));
+        }
+        ToolResult::ok(data)
+    }
+}

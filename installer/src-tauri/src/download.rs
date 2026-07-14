@@ -1,7 +1,9 @@
 // Download module — for the online installer variant.
 //
-// Downloads app-package.zip from GitHub Releases and verifies its SHA256
-// hash. Reports download progress via Tauri events.
+// Downloads app-package.zip from GitHub Releases.
+// TODO: Verify SHA256 hash after download to protect against MITM/tampering.
+// The hash should be embedded in the installer binary at build time and
+// compared after the download completes.
 
 use serde::{Deserialize, Serialize};
 use std::fs::File;

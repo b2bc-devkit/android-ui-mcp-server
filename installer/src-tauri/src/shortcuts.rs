@@ -77,18 +77,14 @@ fn create_lnk(
 
 pub fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), String> {
     let exe_path = install_dir.join("Android UI MCP Server.exe");
-    let launcher_path = install_dir
-        .join("resources")
-        .join("app.asar.unpacked")
-        .join("electron")
-        .join("launcher.cjs");
+    // After the Tauri migration, the installed app is a single Tauri binary
+    // (no Electron launcher.cjs). The shortcut points directly at the exe
+    // with no arguments. The icon path matches registry.rs (no app.asar.unpacked).
     let icon_path = install_dir
         .join("resources")
-        .join("app.asar.unpacked")
         .join("assets")
         .join("icons")
         .join("android-ui-mcp-server.ico");
-    let launcher_arguments = format!("\"{}\"", launcher_path.display());
 
     let desktop = desktop_dir(scope);
     std::fs::create_dir_all(&desktop)
@@ -96,7 +92,7 @@ pub fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), S
     create_lnk(
         &desktop.join("Android UI MCP Server.lnk"),
         &exe_path,
-        &launcher_arguments,
+        "",
         &icon_path,
     )?;
 
@@ -106,7 +102,7 @@ pub fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), S
     create_lnk(
         &start_menu.join("Android UI MCP Server.lnk"),
         &exe_path,
-        &launcher_arguments,
+        "",
         &icon_path,
     )
 }

@@ -193,15 +193,10 @@ fn verify_install_dir_writable(install_dir: &Path) -> Result<(), String> {
 }
 
 fn launch_application(install_dir: &Path) {
+    // After the Tauri migration, the installed app is a single Tauri binary
+    // (no Electron launcher.cjs). Just spawn the exe directly.
     let exe_path = install_dir.join("Android UI MCP Server.exe");
-    let launcher_path = install_dir
-        .join("resources")
-        .join("app.asar.unpacked")
-        .join("electron")
-        .join("launcher.cjs");
-    let _ = std::process::Command::new(exe_path)
-        .arg(launcher_path)
-        .spawn();
+    let _ = std::process::Command::new(exe_path).spawn();
 }
 
 fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str, error: bool) {

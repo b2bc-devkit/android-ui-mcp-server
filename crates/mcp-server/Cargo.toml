@@ -1,0 +1,66 @@
+[package]
+name = "mcp-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Android UI MCP Server — Rust backend (ADB, UIAutomator2, CDP, scrcpy, OCR)"
+
+[lib]
+name = "mcp_server"
+crate-type = ["lib"]
+
+[[bin]]
+name = "android-mcp-server"
+path = "src/main.rs"
+
+[dependencies]
+# MCP protocol — only server + stdio (no SSE/HTTP/auth to avoid aws-lc-sys/NASM dependency)
+rust-mcp-sdk = { version = "0.10", default-features = false, features = ["server", "macros", "stdio"] }
+
+# Async runtime
+tokio = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# HTTP server (axum + socketioxide)
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors", "fs"] }
+socketioxide = "0.18"
+
+# ADB
+adb_client = { version = "3.2", features = ["mdns", "framebuffer"] }
+
+# WebSocket (CDP client + live preview)
+tokio-tungstenite = "0.27"
+
+# Image processing (template matching)
+image = "0.25"
+imageproc = { version = "0.27", features = ["rayon"] }
+
+# XML parsing (UIAutomator hierarchy)
+quick-xml = "0.36"
+
+# QR code generation
+qrcode = "0.14"
+
+# Misc utilities
+log = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+regex = { workspace = true }
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+async-trait = "0.1"
+which = "7"
+env_logger = "0.11"
+futures-util = "0.3"
+
+# Shared crate
+mcp-common = { path = "../mcp-common" }
+
+[dev-dependencies]
+tokio-test = "0.4"

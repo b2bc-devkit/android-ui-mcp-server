@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Default capability for the Android UI MCP Server",
+  "windows": ["main"],
+  "permissions": ["core:default", "shell:allow-open", "shell:default"]
+}

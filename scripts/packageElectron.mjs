@@ -168,13 +168,10 @@ async function stageAndCreateAsar(resourcesDir) {
     'utf8',
   );
 
-  const { stderr } = await execAsync(
-    'npm ci --omit=dev --no-audit --no-fund --ignore-scripts',
-    {
-      cwd: stagingDir,
-      timeout: 120000,
-    },
-  );
+  const { stderr } = await execAsync('npm ci --omit=dev --no-audit --no-fund --ignore-scripts', {
+    cwd: stagingDir,
+    timeout: 120000,
+  });
   if (stderr) process.stderr.write(stderr);
 
   // Remove package-lock.json from staging (not needed at runtime)

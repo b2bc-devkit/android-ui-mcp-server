@@ -67,7 +67,7 @@ fn get_config_path(client_id: &str) -> Option<String> {
             appdata?
                 .join("Code")
                 .join("User")
-                .join("settings.json")
+                .join("mcp.json")
                 .to_string_lossy()
                 .to_string(),
         ),
@@ -75,7 +75,7 @@ fn get_config_path(client_id: &str) -> Option<String> {
             appdata?
                 .join("Code - Insiders")
                 .join("User")
-                .join("settings.json")
+                .join("mcp.json")
                 .to_string_lossy()
                 .to_string(),
         ),
@@ -121,9 +121,17 @@ pub fn apply_setup(
                 Ok(v) => v,
                 Err(e) => {
                     log::warn!(
-                        "Config for {client_id} is invalid JSON ({e}); starting fresh. \
-                         A backup of the original file would be advisable."
+                        "Config for {client_id} is invalid JSON ({e}); creating backup and starting fresh."
                     );
+                    let backup_path = path.with_extension("json.bak");
+                    if let Err(backup_err) = std::fs::copy(&path, &backup_path) {
+                        log::error!(
+                            "Failed to create backup of {}: {backup_err}",
+                            path.display()
+                        );
+                    } else {
+                        log::info!("Created backup: {}", backup_path.display());
+                    }
                     serde_json::json!({})
                 }
             }
@@ -131,16 +139,24 @@ pub fn apply_setup(
             serde_json::json!({})
         };
 
-        // Ensure mcpServers exists and is an object (not null or other type)
-        match config.get("mcpServers") {
+        // VS Code uses a separate mcp.json file with a "servers" key (not
+        // "mcpServers"). All other clients use "mcpServers".
+        let servers_key = if client_id == "vscode" || client_id == "vscode-insiders" {
+            "servers"
+        } else {
+            "mcpServers"
+        };
+
+        // Ensure the servers key exists and is an object (not null or other type)
+        match config.get(servers_key) {
             Some(serde_json::Value::Object(_)) => {} // already correct
             _ => {
-                config["mcpServers"] = serde_json::json!({});
+                config[servers_key] = serde_json::json!({});
             }
         }
 
         // Add/update our server entry
-        config["mcpServers"][server_name] = serde_json::json!({
+        config[servers_key][server_name] = serde_json::json!({
             "command": server_command,
             "args": [],
         });

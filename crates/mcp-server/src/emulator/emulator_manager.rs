@@ -42,6 +42,38 @@ fn sdk_root() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Validate an AVD name — only alphanumeric, underscores, hyphens, and dots.
+/// This prevents command injection through `avdmanager` / `emulator` arguments.
+fn validate_avd_name(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("AVD name cannot be empty".to_string());
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+    {
+        return Err(
+            "AVD name may only contain letters, digits, underscores, hyphens, and dots".to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Validate a SDK package path (e.g. "system-images;android-34;google_apis;x86_64").
+/// Allows alphanumerics, semicolons, underscores, hyphens, and dots.
+fn validate_package_path(package: &str) -> Result<(), String> {
+    if package.is_empty() {
+        return Err("Package path cannot be empty".to_string());
+    }
+    if !package
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == ';' || c == '_' || c == '-' || c == '.')
+    {
+        return Err("Package path contains invalid characters".to_string());
+    }
+    Ok(())
+}
+
 /// Find the `avdmanager` binary.
 fn avdmanager_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
@@ -128,6 +160,7 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
 
 /// Start an emulator by AVD name.
 pub async fn start_avd(name: &str) -> Result<(), String> {
+    validate_avd_name(name)?;
     let emulator =
         emulator_path().ok_or_else(|| "emulator not found. Set ANDROID_HOME.".to_string())?;
 
@@ -155,6 +188,8 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
 
 /// Rename an AVD.
 pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
+    validate_avd_name(name)?;
+    validate_avd_name(new_name)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
     let output = Command::new(&avdmanager)
@@ -172,6 +207,7 @@ pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
 
 /// Delete an AVD.
 pub async fn delete_avd(name: &str) -> Result<(), String> {
+    validate_avd_name(name)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
     let output = Command::new(&avdmanager)
@@ -189,6 +225,9 @@ pub async fn delete_avd(name: &str) -> Result<(), String> {
 
 /// Create a new AVD.
 pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), String> {
+    validate_avd_name(name)?;
+    validate_package_path(package)?;
+    validate_avd_name(device)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
     let output = Command::new(&avdmanager)
@@ -236,6 +275,7 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
 
 /// Install a system image.
 pub async fn install_system_image(package: &str) -> Result<(), String> {
+    validate_package_path(package)?;
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
         sdk.join("cmdline-tools")
@@ -268,16 +308,75 @@ pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
         .map_err(|e| format!("Failed to list devices: {e}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    // Parse device profiles — simplified
-    Ok(stdout
-        .lines()
-        .filter(|line| line.starts_with("id:") || line.starts_with("Name:"))
-        .map(|line| DeviceProfile {
-            id: line.trim().to_string(),
-            name: line.trim().to_string(),
-            manufacturer: "Generic".to_string(),
-        })
-        .collect())
+    Ok(parse_device_profiles(&stdout))
+}
+
+/// Parse the output of `avdmanager list device` into structured profiles.
+///
+/// The output looks like:
+/// ```text
+/// id: 0 or "tv_1080p" Name: TV (1080p) [id]
+///     Manufacturer: Generic
+/// id: 1 or "tv_720p" Name: TV (720p) [id]
+///     Manufacturer: Generic
+/// ```
+fn parse_device_profiles(output: &str) -> Vec<DeviceProfile> {
+    let mut profiles = Vec::new();
+    let mut current_id: Option<String> = None;
+    let mut current_name: Option<String> = None;
+    let mut current_manufacturer = String::from("Generic");
+
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("id:") {
+            // Push the previous profile if we were accumulating one.
+            if let (Some(id), Some(name)) = (&current_id, &current_name) {
+                profiles.push(DeviceProfile {
+                    id: id.clone(),
+                    name: name.clone(),
+                    manufacturer: current_manufacturer.clone(),
+                });
+            }
+            current_manufacturer = String::from("Generic");
+
+            // Parse: id: 0 or "tv_1080p" Name: TV (1080p) [id]
+            // Extract the quoted id (e.g. "tv_1080p") or fall back to the
+            // numeric id.
+            current_id = extract_quoted_or_numeric(trimmed);
+            // Extract the Name field from the same line.
+            current_name = trimmed
+                .split_once("Name:")
+                .map(|(_, rest)| rest.trim().trim_end_matches(" [id]").trim().to_string());
+        } else if let Some(rest) = trimmed.strip_prefix("Manufacturer:") {
+            current_manufacturer = rest.trim().to_string();
+        }
+    }
+
+    // Push the last profile.
+    if let (Some(id), Some(name)) = (&current_id, &current_name) {
+        profiles.push(DeviceProfile {
+            id: id.clone(),
+            name: name.clone(),
+            manufacturer: current_manufacturer,
+        });
+    }
+
+    profiles
+}
+
+/// Extract the quoted id from a line like `id: 0 or "tv_1080p" Name: ...`.
+/// Falls back to the numeric id if no quoted string is found.
+fn extract_quoted_or_numeric(line: &str) -> Option<String> {
+    // Try to find a quoted string: "..."
+    if let Some(start) = line.find('"') {
+        if let Some(end) = line[start + 1..].find('"') {
+            return Some(line[start + 1..start + 1 + end].to_string());
+        }
+    }
+    // Fall back to the numeric id: "id: 0 or ..."
+    let after_id = line.strip_prefix("id:")?.trim();
+    let num = after_id.split_whitespace().next()?;
+    Some(num.to_string())
 }
 
 use crate::adb::AdbManager;

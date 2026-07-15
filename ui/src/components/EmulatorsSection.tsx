@@ -17,10 +17,11 @@ import {
   ReloadOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Button, Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
+import { Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { formatTemplate } from '../utils/formatHelpers.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { CreateEmulatorWizard } from './CreateEmulatorWizard.js';
 
@@ -255,7 +256,7 @@ export function EmulatorsSection({
       t={t}
       extra={
         <Space>
-          <Button
+          <AppButton
             size="small"
             type="primary"
             icon={<PlusOutlined />}
@@ -267,10 +268,15 @@ export function EmulatorsSection({
             disabled={sdkMissing}
           >
             {t('emulatorsCreate')}
-          </Button>
-          <Button size="small" icon={<ReloadOutlined />} onClick={onRefreshClick} loading={loading}>
+          </AppButton>
+          <AppButton
+            size="small"
+            icon={<ReloadOutlined />}
+            onClick={onRefreshClick}
+            loading={loading}
+          >
             {t('emulatorsRefresh')}
-          </Button>
+          </AppButton>
         </Space>
       }
     >
@@ -319,7 +325,7 @@ export function EmulatorsSection({
                 </div>
                 <Space wrap className="emulator-action-buttons">
                   {avd.running ? (
-                    <Button
+                    <AppButton
                       size="small"
                       danger
                       icon={<StopOutlined />}
@@ -329,9 +335,9 @@ export function EmulatorsSection({
                       disabled={actionInFlight !== null}
                     >
                       {t('emulatorsStop')}
-                    </Button>
+                    </AppButton>
                   ) : (
-                    <Button
+                    <AppButton
                       size="small"
                       type="primary"
                       icon={<PlayCircleOutlined />}
@@ -341,10 +347,10 @@ export function EmulatorsSection({
                       disabled={actionInFlight !== null}
                     >
                       {t('emulatorsStart')}
-                    </Button>
+                    </AppButton>
                   )}
                   {avd.running && avd.serial && onPreviewDevice ? (
-                    <Button
+                    <AppButton
                       size="small"
                       icon={<EyeOutlined />}
                       // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd.serial
@@ -355,9 +361,9 @@ export function EmulatorsSection({
                       disabled={actionInFlight !== null}
                     >
                       {t('emulatorsPreview')}
-                    </Button>
+                    </AppButton>
                   ) : null}
-                  <Button
+                  <AppButton
                     size="small"
                     icon={<EditOutlined />}
                     // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
@@ -366,8 +372,8 @@ export function EmulatorsSection({
                     title={avd.running ? t('emulatorsStop') : undefined}
                   >
                     {t('emulatorsRename')}
-                  </Button>
-                  <Button
+                  </AppButton>
+                  <AppButton
                     size="small"
                     danger
                     icon={<DeleteOutlined />}
@@ -377,7 +383,7 @@ export function EmulatorsSection({
                     disabled={actionInFlight !== null || avd.running}
                   >
                     {t('emulatorsDelete')}
-                  </Button>
+                  </AppButton>
                 </Space>
               </div>
             </Card>

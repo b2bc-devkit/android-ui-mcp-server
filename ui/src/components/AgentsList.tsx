@@ -6,10 +6,11 @@
  * tools per agent.
  */
 
-import { RobotOutlined } from '@ant-design/icons';
-import { Alert, Button, Space, Tag, Typography } from 'antd';
+import { DisconnectOutlined, RobotOutlined } from '@ant-design/icons';
+import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import type { AiAgent } from '../types.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
@@ -91,16 +92,17 @@ export function AgentsList({
                 </Space>
               }
               action={
-                <Button
+                <AppButton
                   size="small"
                   danger
+                  icon={<DisconnectOutlined />}
                   // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable agent.id
                   onClick={() => onDisconnectAgent(agent.id)}
                   loading={sessionActionInFlight === actionKey}
                   disabled={sessionActionInFlight !== null}
                 >
                   {t('disconnect')}
-                </Button>
+                </AppButton>
               }
             />
           );

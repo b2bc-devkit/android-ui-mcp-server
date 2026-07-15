@@ -2,15 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   getClientDefinitions,
   type McpClientId,
-  type McpClientKind,
-  type McpConfigFormat,
   normalizePlatform,
   type SetupEnvironment,
 } from '../../src/setup/mcpClients.js';
 
 const HOME = 'C:\\Users\\Administrator';
 const POSIX_HOME = '/home/dev';
-const setupClientRegistryTypes: [McpConfigFormat, McpClientKind] | null = null;
 
 function byId(platform: 'win32' | 'darwin' | 'linux', envInfo: SetupEnvironment) {
   const map = new Map<McpClientId, string | null>();
@@ -22,7 +19,6 @@ function byId(platform: 'win32' | 'darwin' | 'linux', envInfo: SetupEnvironment)
 
 describe('normalizePlatform', () => {
   it('passes through win32 and darwin, folds everything else to linux', () => {
-    expect(setupClientRegistryTypes).toBeNull();
     expect(normalizePlatform('win32')).toBe('win32');
     expect(normalizePlatform('darwin')).toBe('darwin');
     expect(normalizePlatform('linux')).toBe('linux');

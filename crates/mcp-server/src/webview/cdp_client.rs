@@ -120,6 +120,7 @@ impl CdpClient {
     }
 
     /// Send a CDP command and wait for the response.
+    /// Times out after 30 seconds to prevent hanging if the WebView is unresponsive.
     pub async fn send(&self, method: &str, params: Value) -> Result<Value, String> {
         let (tx, rx) = oneshot::channel();
         self.sender
@@ -129,8 +130,11 @@ impl CdpClient {
                 response: tx,
             })
             .map_err(|_| "CDP client closed".to_string())?;
-        rx.await
-            .map_err(|_| "Response channel closed".to_string())?
+        match tokio::time::timeout(std::time::Duration::from_secs(30), rx).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err("Response channel closed".to_string()),
+            Err(_) => Err(format!("CDP request '{method}' timed out after 30s")),
+        }
     }
 
     /// Evaluate a JavaScript expression in the page.

@@ -158,7 +158,6 @@ async function stageAndCreateAsar(resourcesDir) {
   // module resolution at runtime.
   // Set main to electron/launcher.cjs (what Electron loads)
   pkgJson.main = 'electron/launcher.cjs';
-  // Remove devDependencies so npm ci doesn't try to install them
   // Remove devDependencies so npm ci doesn't try to install them.
   // biome-ignore lint/performance/noDelete: need to remove key from existing object
   delete pkgJson.devDependencies;

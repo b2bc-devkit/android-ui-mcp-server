@@ -138,8 +138,8 @@ Common use cases:
       // Detect active WebView connection and warn that pw_scroll may be more reliable
       let webviewWarning: string | undefined;
       try {
-        const bridge = getChromeDevToolsBridge();
-        if (bridge.isConnected()) {
+        const cdpBridge = getChromeDevToolsBridge();
+        if (cdpBridge.isConnected()) {
           webviewWarning =
             'A WebView session is active. If the swipe did not scroll web content, ' +
             'try pw_scroll / pw_scrollTo / pw_scrollIntoView instead — they use JavaScript scrollBy() ' +

@@ -55,7 +55,7 @@ fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
     std::process::Command::new("cmd.exe")
         .args(["/D", "/C"])
         .arg(&script_path)
-        .creation_flags(0x08000000)
+        .creation_flags(0x0800_0000)
         .spawn()
         .map_err(|e| format!("Failed to schedule application removal: {e}"))?;
     Ok(())

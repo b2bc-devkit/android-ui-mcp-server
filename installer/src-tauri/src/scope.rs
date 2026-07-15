@@ -13,18 +13,16 @@ impl InstallScope {
     pub fn default_install_dir(self) -> PathBuf {
         match self {
             Self::CurrentUser => std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir)
+                .map_or_else(std::env::temp_dir, PathBuf::from)
                 .join("Programs")
                 .join("Android UI MCP Server"),
             Self::AllUsers => std::env::var_os("ProgramFiles")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("C:\\Program Files"))
+                .map_or_else(|| PathBuf::from("C:\\Program Files"), PathBuf::from)
                 .join("Android UI MCP Server"),
         }
     }
 
-    pub fn cli_value(self) -> &'static str {
+    pub const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
             Self::AllUsers => "all-users",

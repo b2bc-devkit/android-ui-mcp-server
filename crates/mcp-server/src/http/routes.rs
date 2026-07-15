@@ -18,13 +18,18 @@ use serde_json::{json, Value};
 /// GET /bootstrap — initial data for the admin UI.
 pub async fn bootstrap(State(_state): State<AppState>) -> impl IntoResponse {
     let clients = setup::detect_clients();
+
+    // Detect whether the ADB server is running and get its version.
+    let (adb_installed, adb_version, adb_path) =
+        crate::adb::AdbManager::new().map_or((false, None, None), |mgr| mgr.get_adb_info());
+
     Json(json!({
         "qrCode": null,
         "serviceName": "android-ui-mcp-server",
         "adbInfo": {
-            "installed": true,
-            "version": "1.0.41",
-            "path": null,
+            "installed": adb_installed,
+            "version": adb_version,
+            "path": adb_path,
         },
         "diagnostics": {
             "phase": "ready",

@@ -11,8 +11,17 @@
 /trivy-report.html
 /.wireit/
 
+# Rust build artifacts
+/target/
+
 # Tauri installer build artifacts
 /installer/src-tauri/target/
+/installer/src-tauri/gen/
 /installer/node_modules/
 /installer/dist/
 /installer/src-tauri/resources/app-package.zip
+
+# OS files
+*.log
+.DS_Store
+Thumbs.db

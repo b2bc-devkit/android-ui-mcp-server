@@ -31,11 +31,16 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
     let local_tmp_str = local_tmp.to_string_lossy().to_string();
     let pull = manager.pull(serial, remote_path, &local_tmp_str);
     if !pull.success {
+        let _ = std::fs::remove_file(&local_tmp);
         let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
         return Err(pull.error.unwrap_or_else(|| "pull failed".to_string()));
     }
 
-    let bytes = std::fs::read(&local_tmp).map_err(|e| format!("Failed to read screenshot: {e}"))?;
+    let bytes = std::fs::read(&local_tmp).map_err(|e| {
+        let _ = std::fs::remove_file(&local_tmp);
+        let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+        format!("Failed to read screenshot: {e}")
+    })?;
     let _ = std::fs::remove_file(&local_tmp);
     let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
 

@@ -209,7 +209,7 @@ export function normalizeWifiDisconnectTarget(target: string): string {
  */
 export function decodeMdnsEscapes(value: string): string {
   return value
-    .replace(/\\([0-9]{3})/g, (_full, octal: string) => {
+    .replace(/\\([0-7]{3})/g, (_full, octal: string) => {
       const code = Number.parseInt(octal, 8);
       if (Number.isNaN(code)) return _full;
       return String.fromCharCode(code);

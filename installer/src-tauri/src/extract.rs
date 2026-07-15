@@ -39,20 +39,20 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
         dest_dir.display()
     );
 
-    let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {}", e))?;
+    let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {e}"))?;
 
     let mut archive =
-        ZipArchive::new(file).map_err(|e| format!("Failed to read zip archive: {}", e))?;
+        ZipArchive::new(file).map_err(|e| format!("Failed to read zip archive: {e}"))?;
 
     let total_files = archive.len();
-    log::info!("Archive contains {} files", total_files);
+    log::info!("Archive contains {total_files} files");
     if total_files == 0 {
         return Err("The app package zip is empty.".to_string());
     }
 
     // Create destination directory
     std::fs::create_dir_all(dest_dir)
-        .map_err(|e| format!("Failed to create install directory: {}", e))?;
+        .map_err(|e| format!("Failed to create install directory: {e}"))?;
 
     emit_progress(
         window,
@@ -68,12 +68,18 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
     for i in 0..total_files {
         let mut entry = archive
             .by_index(i)
-            .map_err(|e| format!("Failed to read zip entry {}: {}", i, e))?;
+            .map_err(|e| format!("Failed to read zip entry {i}: {e}"))?;
 
         let outpath = match entry.enclosed_name() {
             Some(path) => dest_dir.join(path),
             None => continue, // Skip unsafe paths
         };
+
+        // Skip symlinks to prevent path traversal / arbitrary file writes.
+        if entry.is_symlink() {
+            log::warn!("Skipping symlink entry: {:?}", entry.name());
+            continue;
+        }
 
         if entry.is_dir() {
             std::fs::create_dir_all(&outpath)
@@ -82,7 +88,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
             // Create parent directory if needed
             if let Some(parent) = outpath.parent() {
                 std::fs::create_dir_all(parent)
-                    .map_err(|e| format!("Failed to create parent dir: {}", e))?;
+                    .map_err(|e| format!("Failed to create parent dir: {e}"))?;
             }
 
             let mut outfile = File::create(&outpath)
@@ -103,7 +109,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
                 window,
                 "extracting",
                 percent,
-                &format!("Extracting application files... {}%", percent),
+                &format!("Extracting application files... {percent}%"),
                 false,
             );
         }
@@ -116,7 +122,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
         "Application files extracted.",
         false,
     );
-    log::info!("Extraction complete: {} files", extracted);
+    log::info!("Extraction complete: {extracted} files");
 
     Ok(())
 }
@@ -130,14 +136,17 @@ pub fn get_bundled_zip_path() -> Option<PathBuf> {
     {
         // The zip is embedded at compile time via include_bytes!.
         // We extract it to a temp file so the zip crate can stream it.
-        let temp_zip = std::env::temp_dir().join("android-mcp-app-package-bundled.zip");
+        let temp_zip = std::env::temp_dir().join(format!(
+            "android-mcp-app-package-bundled-{}.zip",
+            std::process::id()
+        ));
         match std::fs::write(&temp_zip, BUNDLED_ZIP) {
-            Ok(_) => {
+            Ok(()) => {
                 log::info!("Extracted bundled zip to temp: {}", temp_zip.display());
                 Some(temp_zip)
             }
             Err(e) => {
-                log::error!("Failed to write bundled zip to temp: {}", e);
+                log::error!("Failed to write bundled zip to temp: {e}");
                 None
             }
         }

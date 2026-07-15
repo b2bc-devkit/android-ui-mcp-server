@@ -5,10 +5,16 @@
  * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
  */
 
-import { ApiOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  CloseCircleOutlined,
+  CloseSquareOutlined,
+  DisconnectOutlined,
+  InfoCircleOutlined,
+  LinkOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Col,
   Collapse,
   Descriptions,
@@ -22,6 +28,7 @@ import {
 import type React from 'react';
 import { useCallback } from 'react';
 import type { ActiveSession } from '../types.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
@@ -232,49 +239,53 @@ export function SessionsList({
               }
               action={
                 <Space wrap className="session-action-buttons">
-                  <Button
+                  <AppButton
                     size="small"
                     danger
+                    icon={<DisconnectOutlined />}
                     // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onDisconnectSession(session.id)}
                     loading={sessionActionInFlight === disconnectKey}
                     disabled={sessionActionInFlight !== null}
                   >
                     {t('disconnect')}
-                  </Button>
-                  <Button
+                  </AppButton>
+                  <AppButton
                     size="small"
                     type="primary"
+                    icon={<LinkOutlined />}
                     // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onReconnectSession(session.id)}
                     loading={sessionActionInFlight === reconnectKey}
                     disabled={sessionActionInFlight !== null}
                   >
                     {t('reconnect')}
-                  </Button>
-                  <Button
+                  </AppButton>
+                  <AppButton
                     size="small"
                     danger
                     type="primary"
+                    icon={<CloseCircleOutlined />}
                     // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillSession(session.id)}
                     loading={sessionActionInFlight === killKey}
                     disabled={sessionActionInFlight !== null}
                   >
                     {t('killSession')}
-                  </Button>
-                  <Button
+                  </AppButton>
+                  <AppButton
                     size="small"
                     danger
                     type="primary"
                     ghost
+                    icon={<CloseSquareOutlined />}
                     // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillAndNoReconnectSession(session.id)}
                     loading={sessionActionInFlight === killNrKey}
                     disabled={sessionActionInFlight !== null}
                   >
                     {t('killAndNoReconnect')}
-                  </Button>
+                  </AppButton>
                 </Space>
               }
             />
@@ -302,14 +313,15 @@ export function SessionsList({
                 />
               </Col>
             </Row>
-            <Button
+            <AppButton
               type="primary"
+              icon={<LinkOutlined />}
               onClick={onQuickReconnectEndpoint}
               loading={sessionActionInFlight === 'quick-reconnect-endpoint'}
               disabled={sessionActionInFlight !== null}
             >
               {t('quickReconnectButton')}
-            </Button>
+            </AppButton>
           </>
         )}
       </Space>

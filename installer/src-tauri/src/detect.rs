@@ -124,8 +124,7 @@ fn fallback_install_dirs() -> Vec<(PathBuf, InstallScope)> {
         ),
         (
             std::env::var_os("ProgramFiles(x86)")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("C:\\Program Files (x86)"))
+                .map_or_else(|| PathBuf::from("C:\\Program Files (x86)"), PathBuf::from)
                 .join("Android UI MCP Server"),
             InstallScope::AllUsers,
         ),

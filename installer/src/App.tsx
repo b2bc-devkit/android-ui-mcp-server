@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import SimpleBar from 'simplebar-react';
+import type SimpleBarCore from 'simplebar-core';
 
 const logoUrl = new URL('./assets/logo.png', import.meta.url).href;
 
@@ -161,7 +163,7 @@ export default function App() {
         <img className="installer-logo" src={logoUrl} alt="Android UI MCP Server" />
         <div>
           <div className="installer-title">Android UI MCP Server</div>
-          <div className="installer-subtitle">Setup Wizard v2.0.0</div>
+          <div className="installer-subtitle">Setup Wizard v3.0.0</div>
         </div>
       </div>
 
@@ -348,13 +350,39 @@ function PathStep({
 
 function ProgressStep({ progress, logLines, error }: { progress: ProgressEvent | null; logLines: string[]; error: string | null }) {
   const percent = progress?.percent ?? 0;
+  const simpleBarRef = useRef<SimpleBarCore | null>(null);
+  const autoScrollRef = useRef(true);
+
+  // Auto-scroll to bottom when new log lines arrive (if user hasn't scrolled up).
+  useEffect(() => {
+    if (!autoScrollRef.current) return;
+    const scrollElement = simpleBarRef.current?.getScrollElement?.();
+    if (scrollElement) {
+      scrollElement.scrollTop = scrollElement.scrollHeight;
+    }
+  }, [logLines]);
+
+  const onScroll = () => {
+    const scrollElement = simpleBarRef.current?.getScrollElement?.();
+    if (!scrollElement) return;
+    const isNearBottom = scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 40;
+    autoScrollRef.current = isNearBottom;
+  };
+
   return (
     <div className="progress-container">
       <div className="progress-text">{progress?.phase ?? 'Starting...'} — {percent}%</div>
       <div className="progress-bar"><div className="progress-fill" style={{ width: `${percent}%` }} /></div>
-      <div className="progress-log">
-        {logLines.map((line, index) => <div key={`${index}-${line}`} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
-      </div>
+      <SimpleBar
+        ref={simpleBarRef}
+        style={{ maxHeight: '200px' }}
+        autoHide={false}
+        scrollableNodeProps={{ onScroll }}
+      >
+        <div className="progress-log">
+          {logLines.map((line, index) => <div key={`${index}-${line}`} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
+        </div>
+      </SimpleBar>
       {error && <div className="install-error">Installation failed: {error}</div>}
     </div>
   );

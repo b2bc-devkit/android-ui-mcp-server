@@ -35,6 +35,17 @@ pub fn take_resume_request() -> Result<Option<InstallRequest>, String> {
         return Ok(None);
     };
 
+    // Validate the path is within the temp directory to prevent reading
+    // arbitrary files via the --resume-install argument.
+    let temp_dir = std::env::temp_dir();
+    let canonical_temp = temp_dir.canonicalize().unwrap_or_else(|_| temp_dir.clone());
+    let canonical_path = path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve resume request path: {e}"))?;
+    if !canonical_path.starts_with(&canonical_temp) {
+        return Err("Resume request path must be within the temp directory".to_string());
+    }
+
     let json =
         std::fs::read(&path).map_err(|e| format!("Failed to read resumed install request: {e}"))?;
     let request = serde_json::from_slice(&json)
@@ -105,9 +116,46 @@ fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
 }
 
 fn quote_windows_argument(value: &str) -> String {
-    if value.contains([' ', '\t', '"']) {
-        format!("\"{}\"", value.replace('"', "\\\""))
-    } else {
-        value.to_string()
+    // No quoting needed if no special characters.
+    if !value.contains([' ', '\t', '"']) {
+        return value.to_string();
     }
+
+    // Follow the Windows command-line quoting rules:
+    // - Wrap in double quotes
+    // - Escape backslashes that precede a quote or the closing quote
+    // - Escape double quotes with a backslash
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+
+    let mut backslashes = 0u32;
+    for c in value.chars() {
+        match c {
+            '\\' => {
+                backslashes += 1;
+                quoted.push(c);
+            }
+            '"' => {
+                // Double the backslashes before the quote, then add one more.
+                for _ in 0..backslashes {
+                    quoted.push('\\');
+                }
+                quoted.push('\\');
+                quoted.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                backslashes = 0;
+                quoted.push(c);
+            }
+        }
+    }
+
+    // Double trailing backslashes before the closing quote.
+    for _ in 0..backslashes {
+        quoted.push('\\');
+    }
+
+    quoted.push('"');
+    quoted
 }

@@ -20,22 +20,12 @@ import {
   StopOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import {
-  Button,
-  Card,
-  Col,
-  Descriptions,
-  Divider,
-  Popover,
-  Row,
-  Select,
-  Space,
-  Typography,
-} from 'antd';
+import { Card, Col, Descriptions, Divider, Popover, Row, Select, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
 import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
+import { AppButton } from './AppButton.js';
 
 /**
  * Props for the {@link Header} component.
@@ -192,7 +182,7 @@ export function Header({
                   {adbRuntime?.installed === false && (
                     <>
                       <Divider type="vertical" className="header-separator" />
-                      <Button
+                      <AppButton
                         className="adb-server-btn adb-download-btn"
                         type="primary"
                         icon={adbDownloading ? <LoadingOutlined /> : <DownloadOutlined />}
@@ -200,33 +190,33 @@ export function Header({
                         onClick={onDownloadAdb}
                       >
                         {t('downloadAdb')}
-                      </Button>
+                      </AppButton>
                     </>
                   )}
                   {showServerControls ? (
                     <Space className="header-server-controls" size={8}>
-                      <Button
+                      <AppButton
                         className="adb-server-btn adb-stop-btn"
                         danger
                         icon={<StopOutlined />}
                         onClick={onStopServer}
                       >
                         {t('stopServer')}
-                      </Button>
-                      <Button
+                      </AppButton>
+                      <AppButton
                         className="adb-server-btn adb-restart-btn"
                         type="primary"
                         icon={<ReloadOutlined />}
                         onClick={onRestartServer}
                       >
                         {t('restartServer')}
-                      </Button>
+                      </AppButton>
                     </Space>
                   ) : null}
                 </Space>
               </div>
               <Divider type="vertical" className="header-separator" />
-              <Button
+              <AppButton
                 className="mcp-shutdown-btn"
                 danger
                 type="primary"
@@ -235,7 +225,7 @@ export function Header({
                 onClick={onShutdownServer}
               >
                 {t('stopMcpServer')}
-              </Button>
+              </AppButton>
 
               <Divider type="vertical" className="header-separator" />
 
@@ -293,7 +283,7 @@ export function Header({
 
               <Divider type="vertical" className="header-separator" />
 
-              <Button
+              <AppButton
                 className={`pin-toggle-btn ${isTopMetaPinned ? 'is-pinned' : ''}`}
                 type="default"
                 icon={isTopMetaPinned ? <PushpinFilled /> : <PushpinOutlined />}
@@ -302,7 +292,7 @@ export function Header({
                 title={topMetaPinLabel}
               >
                 {topMetaPinLabel}
-              </Button>
+              </AppButton>
             </Space>
           </div>
         </Col>

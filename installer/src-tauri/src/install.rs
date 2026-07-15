@@ -102,7 +102,10 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
             "Downloading application package...",
             false,
         );
-        let temp_zip = std::env::temp_dir().join("android-mcp-app-package.zip");
+        let temp_zip = std::env::temp_dir().join(format!(
+            "android-mcp-app-package-{}.zip",
+            std::process::id()
+        ));
         download::download_app_package(&temp_zip, window).map_err(|e| e.to_string())?;
         temp_zip
     };
@@ -120,6 +123,10 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
     );
     extract::extract_zip(&zip_path, &install_dir, window)?;
 
+    // Clean up the temp zip file after extraction (offline installer writes
+    // the embedded zip to a temp file; online installer downloads it there).
+    let _ = std::fs::remove_file(&zip_path);
+
     emit_progress(
         window,
         "configuring",
@@ -128,14 +135,36 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         false,
     );
     if !request.mcp_client_ids.is_empty() {
-        setup_runner::run_setup(&install_dir, &request.mcp_client_ids)
-            .map_err(|e| e.to_string())?;
+        setup_runner::run_setup(&install_dir, &request.mcp_client_ids)?;
     }
     emit_progress(window, "configuring", 100, "MCP clients configured.", false);
 
     emit_progress(window, "finalizing", 100, "Creating shortcuts...", false);
     shortcuts::create_shortcuts(&install_dir, request.scope)?;
 
+    install_uninstaller_and_registry(window, &install_dir, request.scope)?;
+
+    if request.launch_after {
+        emit_progress(window, "finalizing", 100, "Launching application...", false);
+        launch_application(&install_dir);
+    }
+
+    emit_progress(
+        window,
+        "done",
+        100,
+        "Installation completed successfully!",
+        false,
+    );
+    Ok(())
+}
+
+/// Copy the uninstaller binary into the install dir and write the registry entry.
+fn install_uninstaller_and_registry(
+    window: &Window,
+    install_dir: &Path,
+    scope: InstallScope,
+) -> Result<(), String> {
     emit_progress(
         window,
         "finalizing",
@@ -157,20 +186,12 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         "Writing registry entries...",
         false,
     );
-    registry::write_uninstall_entry(&install_dir, "2.0.0", "Marcin Uliasz", request.scope)?;
-
-    if request.launch_after {
-        emit_progress(window, "finalizing", 100, "Launching application...", false);
-        launch_application(&install_dir);
-    }
-
-    emit_progress(
-        window,
-        "done",
-        100,
-        "Installation completed successfully!",
-        false,
-    );
+    registry::write_uninstall_entry(
+        install_dir,
+        env!("CARGO_PKG_VERSION"),
+        "Marcin Uliasz",
+        scope,
+    )?;
     Ok(())
 }
 
@@ -196,7 +217,13 @@ fn launch_application(install_dir: &Path) {
     // After the Tauri migration, the installed app is a single Tauri binary
     // (no Electron launcher.cjs). Just spawn the exe directly.
     let exe_path = install_dir.join("Android UI MCP Server.exe");
-    let _ = std::process::Command::new(exe_path).spawn();
+    match std::process::Command::new(&exe_path)
+        .current_dir(install_dir)
+        .spawn()
+    {
+        Ok(_) => log::info!("Launched application: {}", exe_path.display()),
+        Err(e) => log::error!("Failed to launch application {}: {}", exe_path.display(), e),
+    }
 }
 
 fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str, error: bool) {

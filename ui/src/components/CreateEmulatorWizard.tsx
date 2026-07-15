@@ -11,10 +11,16 @@
  * automatically before proceeding to step 2.
  */
 
-import { CheckCircleOutlined, DownloadOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  CheckCircleOutlined,
+  CheckOutlined,
+  CloseOutlined,
+  DownloadOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Input,
   Modal,
@@ -28,6 +34,7 @@ import {
 } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
 
@@ -388,18 +395,23 @@ export function CreateEmulatorWizard({
 
       {/* Navigation buttons */}
       <div style={{ marginTop: 24, display: 'flex', justifyContent: 'space-between' }}>
-        <Button onClick={onClose} disabled={creating || installing}>
+        <AppButton icon={<CloseOutlined />} onClick={onClose} disabled={creating || installing}>
           {t('emulatorsCreateCancel')}
-        </Button>
+        </AppButton>
         <Space>
           {step > 0 && (
-            <Button onClick={handleBack} disabled={creating || installing}>
+            <AppButton
+              icon={<ArrowLeftOutlined />}
+              onClick={handleBack}
+              disabled={creating || installing}
+            >
               {t('emulatorsCreateBack')}
-            </Button>
+            </AppButton>
           )}
           {step < 3 && (
-            <Button
+            <AppButton
               type="primary"
+              icon={<ArrowRightOutlined />}
               onClick={handleNext}
               disabled={
                 (step === 0 && !selectedImage) ||
@@ -411,12 +423,18 @@ export function CreateEmulatorWizard({
               {step === 0 && selectedImageObj && !selectedImageObj.installed
                 ? t('emulatorsCreateImageDownload')
                 : t('emulatorsCreateNext')}
-            </Button>
+            </AppButton>
           )}
           {step === 3 && (
-            <Button type="primary" onClick={handleCreate} disabled={!canCreate} loading={creating}>
+            <AppButton
+              type="primary"
+              icon={<CheckOutlined />}
+              onClick={handleCreate}
+              disabled={!canCreate}
+              loading={creating}
+            >
               {t('emulatorsCreateFinish')}
-            </Button>
+            </AppButton>
           )}
         </Space>
       </div>

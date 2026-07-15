@@ -259,7 +259,15 @@ impl UiAutomatorBridge {
 
     /// Scroll to an element.
     pub fn scroll_to(&self, serial: Option<&str>, xpath: &str) -> AdbResult {
-        // Try to find element, if not found, swipe up and retry
+        // Query the device screen size so we can swipe relative to the
+        // actual resolution instead of hardcoded coordinates.
+        let (width, height) = self.get_screen_size(serial);
+
+        // Swipe from 80% height to 20% height, at the horizontal center.
+        let center_x = width / 2;
+        let start_y = height * 4 / 5;
+        let end_y = height / 5;
+
         for _ in 0..10 {
             if let Ok(root) = self.dump_ui(serial) {
                 let matches = find_by_xpath(&root, xpath);
@@ -268,10 +276,22 @@ impl UiAutomatorBridge {
                 }
             }
             // Swipe up
-            let _ = self.swipe(serial, 500, 1000, 500, 300, 300);
+            let _ = self.swipe(serial, center_x, start_y, center_x, end_y, 300);
             std::thread::sleep(Duration::from_millis(500));
         }
         AdbResult::err("Element not found after scrolling")
+    }
+
+    /// Get the device screen size via `wm size`.
+    /// Falls back to 1080x1920 if the query fails.
+    fn get_screen_size(&self, serial: Option<&str>) -> (i32, i32) {
+        let result = self.manager.shell(serial, "wm size");
+        if let Some(output) = &result.output {
+            if let Some((w, h)) = parse_screen_size(output) {
+                return (w as i32, h as i32);
+            }
+        }
+        (1080, 1920)
     }
 
     /// Set clipboard content.
@@ -306,4 +326,23 @@ impl UiAutomatorBridge {
         // Select all and delete
         self.manager.shell(serial, "input keyevent KEYCODE_MOVE_END && input keyevent --longpress KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL")
     }
+}
+
+/// Parse the output of `wm size` to extract the physical screen dimensions.
+/// Expected format: "Physical size: 1080x1920"
+fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
+    for line in output.lines() {
+        if let Some(rest) = line.strip_prefix("Physical size:") {
+            let dims: Vec<u32> = rest
+                .trim()
+                .split('x')
+                .map(|s| s.trim().parse::<u32>())
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            if dims.len() == 2 {
+                return Some((dims[0], dims[1]));
+            }
+        }
+    }
+    None
 }

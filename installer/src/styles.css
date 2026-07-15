@@ -287,7 +287,6 @@ body {
 }
 
 .progress-log {
-  flex: 1;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -295,8 +294,6 @@ body {
   font-family: "Cascadia Code", "Consolas", monospace;
   font-size: 12px;
   color: var(--text-muted);
-  overflow-y: auto;
-  max-height: 200px;
   white-space: pre-wrap;
 }
 

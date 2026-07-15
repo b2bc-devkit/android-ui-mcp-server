@@ -7,11 +7,12 @@ import {
   PushpinOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { Badge, Button, Divider, Space, Switch, Tag, Typography } from 'antd';
+import { Badge, Divider, Space, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { XtermConsole } from './XtermConsole.js';
 
@@ -127,7 +128,7 @@ export function Diagnostics({
       onToggle={onToggleCollapse}
       t={t}
       extra={
-        <Button
+        <AppButton
           className={`pin-toggle-btn ${isDiagnosticsPinned ? 'is-pinned' : ''}`}
           type="default"
           size="small"
@@ -137,7 +138,7 @@ export function Diagnostics({
           title={diagnosticsPinLabel}
         >
           {diagnosticsPinLabel}
-        </Button>
+        </AppButton>
       }
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
@@ -186,12 +187,12 @@ export function Diagnostics({
             />
           </Space>
           <Space size={4}>
-            <Button size="small" icon={<CopyOutlined />} onClick={onCopyLog}>
+            <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLog}>
               {t('copyLog')}
-            </Button>
-            <Button size="small" danger icon={<DeleteOutlined />} onClick={onClearLog}>
+            </AppButton>
+            <AppButton size="small" danger icon={<DeleteOutlined />} onClick={onClearLog}>
               {t('clearLog')}
-            </Button>
+            </AppButton>
           </Space>
         </Space>
 

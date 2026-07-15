@@ -1,6 +1,6 @@
 [package]
 name = "android-ui-mcp-installer"
-version = "2.0.0"
+version = "3.0.0"
 description = "Custom Tauri-based installer for Android UI MCP Server"
 authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
 license = "MIT"

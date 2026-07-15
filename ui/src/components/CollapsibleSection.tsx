@@ -12,9 +12,10 @@
  */
 
 import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
-import { Button, Card, Space } from 'antd';
+import { Card, Space } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
+import { AppButton } from './AppButton.js';
 
 /**
  * Props for the {@link CollapsibleSection} component.
@@ -75,7 +76,7 @@ export function CollapsibleSection({
       extra={
         <Space size={8}>
           {extra}
-          <Button
+          <AppButton
             className="section-collapse-btn"
             type="default"
             size="small"

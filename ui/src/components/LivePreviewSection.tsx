@@ -16,10 +16,11 @@ import {
   WebCodecsVideoDecoder,
   WebGLVideoFrameRenderer,
 } from '@yume-chan/scrcpy-decoder-webcodecs';
-import { Button, Select, Space, Typography } from 'antd';
+import { Select, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActiveSession } from '../types.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 /** A device entry offered in the Live Preview device selector. */
@@ -260,18 +261,18 @@ export function LivePreviewSection({
               notFoundContent={t('livePreviewNoDevices')}
             />
             {connectionState === 'connected' || connectionState === 'connecting' ? (
-              <Button danger icon={<StopOutlined />} onClick={stopPreview}>
+              <AppButton danger icon={<StopOutlined />} onClick={stopPreview}>
                 {t('livePreviewStop')}
-              </Button>
+              </AppButton>
             ) : (
-              <Button
+              <AppButton
                 type="primary"
                 icon={<PlayCircleOutlined />}
                 onClick={startPreview}
                 disabled={!selectedSerial}
               >
                 {t('livePreviewStart')}
-              </Button>
+              </AppButton>
             )}
             <Typography.Text type="secondary">
               {connectionState === 'connecting' && t('livePreviewConnecting')}

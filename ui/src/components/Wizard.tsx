@@ -1,7 +1,6 @@
-import { WifiOutlined } from '@ant-design/icons';
+import { KeyOutlined, LinkOutlined, UsbOutlined, WifiOutlined } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Col,
   Divider,
@@ -18,6 +17,7 @@ import type React from 'react';
 import { useCallback } from 'react';
 import SimpleBar from 'simplebar-react';
 import type { Snapshot } from '../types.js';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 /**
@@ -211,14 +211,15 @@ export function Wizard({
                 <Typography.Title level={5}>{t('usbConnectStep')}</Typography.Title>
                 <Typography.Paragraph type="secondary">{t('usbConnectHint')}</Typography.Paragraph>
                 <Space size={10} wrap>
-                  <Button
+                  <AppButton
                     type="primary"
                     className="connect-action-btn"
+                    icon={<UsbOutlined />}
                     onClick={onSubmitUsbConnect}
                     disabled={wizardLocked}
                   >
                     {t('usbConnectButton')}
-                  </Button>
+                  </AppButton>
                   {usbAttemptNumber > 0 && <Tag color="purple">{usbRetryBadgeText}</Tag>}
                 </Space>
               </Card>
@@ -289,9 +290,14 @@ export function Wizard({
                     </Col>
                   </Row>
                   <Divider style={{ margin: '12px 0' }} />
-                  <Button type="primary" onClick={onSubmitManualPair} disabled={wizardLocked}>
+                  <AppButton
+                    type="primary"
+                    icon={<KeyOutlined />}
+                    onClick={onSubmitManualPair}
+                    disabled={wizardLocked}
+                  >
                     {t('pairManual')}
-                  </Button>
+                  </AppButton>
                 </Card>
               )}
 
@@ -336,14 +342,15 @@ export function Wizard({
                   </Col>
                 </Row>
                 <Divider style={{ margin: '12px 0' }} />
-                <Button
+                <AppButton
                   type="primary"
                   className="connect-action-btn"
+                  icon={<LinkOutlined />}
                   onClick={onSubmitConnect}
                   disabled={wizardLocked}
                 >
                   {t('submitConnect')}
-                </Button>
+                </AppButton>
               </Card>
             )}
           </Space>

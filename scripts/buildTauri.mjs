@@ -126,9 +126,15 @@ const child = spawn('cmd.exe', ['/c', batPath], {
   windowsHide: false,
 });
 
-child.on('close', (code) => {
-  // Clean up the temp .bat file
+// Clean up the temp .bat file on close or signal.
+const cleanupTempDir = () => {
   rmSync(tempDir, { recursive: true, force: true });
+};
+process.on('SIGINT', cleanupTempDir);
+process.on('SIGTERM', cleanupTempDir);
+
+child.on('close', (code) => {
+  cleanupTempDir();
 
   if (code !== 0) {
     console.error(`\nTauri build failed with exit code ${code}`);

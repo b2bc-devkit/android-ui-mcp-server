@@ -21,16 +21,15 @@ struct McpClientDef {
 
 /// Get the APPDATA environment variable as a PathBuf.
 fn appdata() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\Users\\user\\AppData\\Roaming"))
+    std::env::var_os("APPDATA").map_or_else(
+        || PathBuf::from("C:\\Users\\user\\AppData\\Roaming"),
+        PathBuf::from,
+    )
 }
 
 /// Get the USERPROFILE environment variable as a PathBuf.
 fn userprofile() -> PathBuf {
-    std::env::var_os("USERPROFILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\Users\\user"))
+    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
 }
 
 /// All supported MCP clients and their installation detection paths.

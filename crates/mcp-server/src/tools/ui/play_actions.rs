@@ -111,7 +111,8 @@ impl McpTool for PlayActionsTool {
                     let duration = action
                         .get("durationMs")
                         .and_then(serde_json::Value::as_u64)
-                        .unwrap_or(300) as u32;
+                        .unwrap_or(300)
+                        .min(u32::MAX as u64) as u32;
                     match (x1, y1, x2, y2) {
                         (Some(a), Some(b), Some(c), Some(d))
                             if [a, b, c, d].iter().all(|v| {

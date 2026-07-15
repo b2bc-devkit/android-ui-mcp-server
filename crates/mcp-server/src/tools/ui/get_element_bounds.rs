@@ -60,7 +60,10 @@ impl McpTool for GetElementBoundsTool {
         let Some((x1, y1, x2, y2)) = node.bounds() else {
             return ToolResult::err("Element found but has no bounds");
         };
-        let (cx, cy) = (x1.saturating_add(x2) / 2, y1.saturating_add(y2) / 2);
+        let (cx, cy) = (
+            ((x1 as i64 + x2 as i64) / 2) as i32,
+            ((y1 as i64 + y2 as i64) / 2) as i32,
+        );
 
         let mut data = serde_json::Map::new();
         data.insert("success".into(), json!(true));

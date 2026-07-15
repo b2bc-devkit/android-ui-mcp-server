@@ -6,10 +6,11 @@
  * the main dashboard.
  */
 
-import { SettingOutlined } from '@ant-design/icons';
-import { Button, Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
+import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 interface SetupClient {
@@ -247,17 +248,23 @@ export function SetupSection({
       ) : null}
 
       <div className="setup-actions">
-        <Button
+        <AppButton
           type="primary"
+          icon={<PlusCircleOutlined />}
           loading={applying}
           disabled={loading || clients.length === 0}
           onClick={handleApply}
         >
           {t('setupAddToSelected') || 'Add to selected'}
-        </Button>
-        <Button onClick={fetchClients} loading={loading} disabled={loading}>
+        </AppButton>
+        <AppButton
+          icon={<ReloadOutlined />}
+          onClick={fetchClients}
+          loading={loading}
+          disabled={loading}
+        >
           {t('setupRefresh') || 'Refresh'}
-        </Button>
+        </AppButton>
       </div>
     </CollapsibleSection>
   );

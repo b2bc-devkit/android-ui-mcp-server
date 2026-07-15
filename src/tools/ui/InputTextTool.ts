@@ -26,6 +26,17 @@ export interface InputTextArgs {
  *   2. `cmd clipboard set-primary` + KEYCODE_PASTE (279) — works on Android 7+ without extra APK,
  *      but replaces the current clipboard content.
  */
+/**
+ * Clear the currently focused field by selecting all (Ctrl+A) and deleting.
+ * Works on Android 6+ where Ctrl+A maps to "select all" in text fields.
+ */
+async function clearFocusedField(adb: ReturnType<typeof getAdbClient>): Promise<void> {
+  await adb.keyEvent('--ctrl 29'); // Ctrl+A = select all
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await adb.keyEvent(67); // KEYCODE_DEL
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
 async function inputUnicode(adb: ReturnType<typeof getAdbClient>, text: string): Promise<object> {
   // Escape single quotes for shell command
   const shellEscape = (s: string) => s.replace(/'/g, "'\\''");
@@ -157,6 +168,10 @@ Common XPath patterns for input fields:
           await new Promise((resolve) => setTimeout(resolve, 300));
         }
 
+        if (args.clearFirst) {
+          await clearFocusedField(adb);
+        }
+
         return await inputUnicode(adb, args.text);
       }
 
@@ -170,7 +185,22 @@ Common XPath patterns for input fields:
           };
         }
 
-        const result = await bridge.inputText(args.selector, args.text);
+        // Focus the element
+        const clickResult = await bridge.click(args.selector);
+        if (!clickResult.success) {
+          return {
+            success: false,
+            error: `Failed to focus element: ${clickResult.error}`,
+            selector: args.selector,
+          };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        if (args.clearFirst) {
+          await clearFocusedField(adb);
+        }
+
+        const result = await bridge.inputTextDirect(args.text);
 
         if (!result.success) {
           return {
@@ -189,6 +219,10 @@ Common XPath patterns for input fields:
       }
 
       // Type directly into focused element
+      if (args.clearFirst) {
+        await clearFocusedField(adb);
+      }
+
       const result = await bridge.inputTextDirect(args.text);
 
       if (!result.success) {

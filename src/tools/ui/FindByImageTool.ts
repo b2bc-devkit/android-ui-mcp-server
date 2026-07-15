@@ -235,73 +235,78 @@ Useful for:
 
       // Take screenshot
       const screenshotPath = path.join(os.tmpdir(), `screenshot_${Date.now()}.png`);
-      const result = await adb.screenshot(screenshotPath);
-
-      if (!result.success || !result.path) {
-        return {
-          success: false,
-          error: result.error || 'Failed to take screenshot',
-        };
-      }
-
-      // Load screenshot
-      const screenImage = await readImage(screenshotPath);
-
-      // Get logical screen size for coordinate scaling.
-      // Screenshots are taken at physical resolution, but touch events use logical (override) coords.
-      const logicalSize = await adb.getLogicalScreenSize();
-      const physW = screenImage.bitmap.width;
-      const physH = screenImage.bitmap.height;
-      const scaleX = logicalSize ? logicalSize.width / physW : 1;
-      const scaleY = logicalSize ? logicalSize.height / physH : 1;
-
-      // Find matches
-      const matches = await findTemplateInImage(screenImage, templateImage, threshold);
-
-      // Clean up
+      let screenshotCreated = false;
       try {
-        fs.unlinkSync(screenshotPath);
-      } catch {
-        // Ignore
-      }
+        const result = await adb.screenshot(screenshotPath);
 
-      if (matches.length === 0) {
-        return {
-          success: false,
-          error: 'Template not found on screen',
-          threshold,
-        };
-      }
+        if (!result.success || !result.path) {
+          return {
+            success: false,
+            error: result.error || 'Failed to take screenshot',
+          };
+        }
+        screenshotCreated = true;
 
-      if (args.returnAllMatches) {
+        // Load screenshot
+        const screenImage = await readImage(screenshotPath);
+
+        // Get logical screen size for coordinate scaling.
+        // Screenshots are taken at physical resolution, but touch events use logical (override) coords.
+        const logicalSize = await adb.getLogicalScreenSize();
+        const physW = screenImage.bitmap.width;
+        const physH = screenImage.bitmap.height;
+        const scaleX = logicalSize ? logicalSize.width / physW : 1;
+        const scaleY = logicalSize ? logicalSize.height / physH : 1;
+
+        // Find matches
+        const matches = await findTemplateInImage(screenImage, templateImage, threshold);
+
+        if (matches.length === 0) {
+          return {
+            success: false,
+            error: 'Template not found on screen',
+            threshold,
+          };
+        }
+
+        if (args.returnAllMatches) {
+          return {
+            success: true,
+            matches: matches.map((m) => ({
+              x: Math.round(m.x * scaleX),
+              y: Math.round(m.y * scaleY),
+              width: Math.round(m.width * scaleX),
+              height: Math.round(m.height * scaleY),
+              centerX: Math.round(m.centerX * scaleX),
+              centerY: Math.round(m.centerY * scaleY),
+              confidence: Math.round(m.confidence * 100) / 100,
+            })),
+            count: matches.length,
+          };
+        }
+
+        // Return best match
+        const best = matches[0];
         return {
           success: true,
-          matches: matches.map((m) => ({
-            x: Math.round(m.x * scaleX),
-            y: Math.round(m.y * scaleY),
-            width: Math.round(m.width * scaleX),
-            height: Math.round(m.height * scaleY),
-            centerX: Math.round(m.centerX * scaleX),
-            centerY: Math.round(m.centerY * scaleY),
-            confidence: Math.round(m.confidence * 100) / 100,
-          })),
-          count: matches.length,
+          x: Math.round(best.x * scaleX),
+          y: Math.round(best.y * scaleY),
+          width: Math.round(best.width * scaleX),
+          height: Math.round(best.height * scaleY),
+          centerX: Math.round(best.centerX * scaleX),
+          centerY: Math.round(best.centerY * scaleY),
+          confidence: Math.round(best.confidence * 100) / 100,
+          serial: args.serial,
         };
+      } finally {
+        if (screenshotCreated) {
+          try {
+            fs.unlinkSync(screenshotPath);
+          } catch {
+            // Ignore cleanup errors
+          }
+        }
       }
-
-      // Return best match
-      const best = matches[0];
-      return {
-        success: true,
-        x: Math.round(best.x * scaleX),
-        y: Math.round(best.y * scaleY),
-        width: Math.round(best.width * scaleX),
-        height: Math.round(best.height * scaleY),
-        centerX: Math.round(best.centerX * scaleX),
-        centerY: Math.round(best.centerY * scaleY),
-        confidence: Math.round(best.confidence * 100) / 100,
-        serial: args.serial,
-      };
     } catch (error: unknown) {
       const err = error as { message?: string };
       return {

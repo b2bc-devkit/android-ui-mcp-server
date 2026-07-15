@@ -56,7 +56,7 @@ pub fn write_uninstall_entry(
     key.set_value("NoRepair", &1u32)
         .map_err(|e| format!("Failed to set NoRepair: {e}"))?;
 
-    log::info!("Uninstall registry entry written for {:?}", scope);
+    log::info!("Uninstall registry entry written for {scope:?}");
     Ok(())
 }
 

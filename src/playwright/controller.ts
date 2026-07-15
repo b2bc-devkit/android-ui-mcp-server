@@ -144,7 +144,7 @@ export class PlaywrightController {
     }
 
     // Fast path: re-connect to same socket without full re-enumeration when possible
-    if (!preferredPackageName && !forceReconnect === false) {
+    if (!preferredPackageName && !forceReconnect) {
       const reconnected = await bridge.reconnect();
       if (reconnected) return;
     }

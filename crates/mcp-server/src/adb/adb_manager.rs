@@ -62,6 +62,19 @@ impl AdbManager {
         })
     }
 
+    /// Detect whether the ADB server is running and return its version.
+    /// Returns `(installed, version_string, path)` where `path` is always
+    /// `None` (the pure-Rust `adb_client` crate talks to the ADB server
+    /// over TCP; there is no external `adb` binary path).
+    pub fn get_adb_info(&self) -> (bool, Option<String>, Option<String>) {
+        let Ok(mut server) = self.server.lock() else {
+            return (false, None, None);
+        };
+        server
+            .version()
+            .map_or((false, None, None), |v| (true, Some(format!("{v}")), None))
+    }
+
     /// List all connected devices.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
         let devices: Vec<DeviceShort> = {
@@ -178,10 +191,10 @@ impl AdbManager {
 
     /// Connect to a device over WiFi.
     pub fn remote_connect(&self, host: &str, port: u16) -> AdbResult {
-        // Validate host — only allow alphanumeric, dot, dash, colon (for IPv6)
+        // Validate host — only allow IPv4 characters (digits, dots, dashes)
         if !host
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':')
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
         {
             return AdbResult::err(format!("Invalid host: {host}"));
         }
@@ -192,7 +205,7 @@ impl AdbManager {
             Ok(ip) => ip,
             Err(_) => {
                 return AdbResult::err(format!(
-                    "Invalid IP address: {host} (DNS hostnames are not supported by adb_client; use an IP address)"
+                    "Invalid IPv4 address: {host} (DNS hostnames and IPv6 are not supported by adb_client; use an IPv4 address)"
                 ));
             }
         };
@@ -209,10 +222,10 @@ impl AdbManager {
 
     /// Disconnect from a WiFi device.
     pub fn remote_disconnect(&self, host: &str, port: u16) -> AdbResult {
-        // Validate host — only allow alphanumeric, dot, dash, colon (for IPv6)
+        // Validate host — only allow IPv4 characters (digits, dots, dashes)
         if !host
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':')
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
         {
             return AdbResult::err(format!("Invalid host: {host}"));
         }
@@ -222,7 +235,7 @@ impl AdbManager {
             Ok(ip) => ip,
             Err(_) => {
                 return AdbResult::err(format!(
-                    "Invalid IP address: {host} (DNS hostnames are not supported by adb_client; use an IP address)"
+                    "Invalid IPv4 address: {host} (DNS hostnames and IPv6 are not supported by adb_client; use an IPv4 address)"
                 ));
             }
         };

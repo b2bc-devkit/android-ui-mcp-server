@@ -90,11 +90,9 @@ async fn start_install(
     // stall Tauri's async runtime (which would freeze the installer UI).
     let window = window.clone();
     let state = Arc::clone(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        install::run_install(&window, &state, &request)
-    })
-    .await
-    .map_err(|e| format!("Install task panicked: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || install::run_install(&window, &state, &request))
+        .await
+        .map_err(|e| format!("Install task panicked: {e}"))?
 }
 
 #[tauri::command]

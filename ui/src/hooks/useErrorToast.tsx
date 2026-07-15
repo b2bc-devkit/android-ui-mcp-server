@@ -11,8 +11,10 @@
  * `notification` and `modal` instances.
  */
 
-import { App, Button } from 'antd';
+import { InfoCircleOutlined } from '@ant-design/icons';
+import { App } from 'antd';
 import { useCallback, useRef } from 'react';
+import { AppButton } from '../components/AppButton.js';
 
 /**
  * Options for {@link showError}.
@@ -103,10 +105,11 @@ export function useErrorToast() {
         duration: 0,
         placement: 'bottomRight',
         btn: (
-          <Button
+          <AppButton
             size="small"
             type="primary"
             danger
+            icon={<InfoCircleOutlined />}
             // biome-ignore lint/performance/noJsxPropsBind: handler closes over local variables within useCallback
             onClick={() => {
               openDetailsModal(title, detailsText, closeLabel);
@@ -114,7 +117,7 @@ export function useErrorToast() {
             }}
           >
             {detailsLabel}
-          </Button>
+          </AppButton>
         ),
       });
     },

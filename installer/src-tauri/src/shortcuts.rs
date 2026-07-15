@@ -4,12 +4,10 @@ use std::path::{Path, PathBuf};
 fn desktop_dir(scope: InstallScope) -> PathBuf {
     match scope {
         InstallScope::CurrentUser => std::env::var_os("USERPROFILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Users\\Public"))
+            .map_or_else(|| PathBuf::from("C:\\Users\\Public"), PathBuf::from)
             .join("Desktop"),
         InstallScope::AllUsers => std::env::var_os("PUBLIC")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Users\\Public"))
+            .map_or_else(|| PathBuf::from("C:\\Users\\Public"), PathBuf::from)
             .join("Desktop"),
     }
 }
@@ -17,15 +15,16 @@ fn desktop_dir(scope: InstallScope) -> PathBuf {
 fn start_menu_dir(scope: InstallScope) -> PathBuf {
     match scope {
         InstallScope::CurrentUser => std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Users\\Default\\AppData\\Roaming"))
+            .map_or_else(
+                || PathBuf::from("C:\\Users\\Default\\AppData\\Roaming"),
+                PathBuf::from,
+            )
             .join("Microsoft")
             .join("Windows")
             .join("Start Menu")
             .join("Programs"),
         InstallScope::AllUsers => std::env::var_os("PROGRAMDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
+            .map_or_else(|| PathBuf::from("C:\\ProgramData"), PathBuf::from)
             .join("Microsoft")
             .join("Windows")
             .join("Start Menu")

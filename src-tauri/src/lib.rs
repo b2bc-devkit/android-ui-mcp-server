@@ -53,26 +53,95 @@ pub fn run() {
             // AI clients spawn the `android-mcp-server` binary directly (from
             // the mcp-server crate) for stdio transport — the Tauri app is
             // never spawned by AI clients and has no stdio connection to them.
-            // Starting run_server() here would block on stdin::read_line forever.
+
+            // Show a loading page immediately. The window initially loads from
+            // frontendDist (tauri.conf.json), but we replace it with a simple
+            // loading screen so the user sees "Starting the MCP server…"
+            // instead of the React app trying to fetch /bootstrap from the
+            // wrong origin (Tauri embedded server vs axum HTTP server).
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.eval(&loading_page_js());
+            }
+
+            // Create a channel to receive the HTTP server's bound port.
+            let (port_tx, port_rx) = tokio::sync::oneshot::channel::<u16>();
+
+            // Resolve the UI dist directory from Tauri's resource path.
+            // In production, ui/dist is bundled as a Tauri resource.
+            // In dev, it's at ../ui/dist relative to the CWD.
+            let ui_dist = app
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|d| d.join("ui/dist"));
 
             // Start HTTP server in background — serves the admin UI + REST API.
-            // The window will be navigated to this server once it's ready.
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = mcp_server::http::run_http_server(None).await {
+                if let Err(e) =
+                    mcp_server::http::run_http_server(None, Some(port_tx), ui_dist).await
+                {
                     log::error!("HTTP server error: {e}");
                 }
             });
 
-            // The window loads from frontendDist (tauri.conf.json) for now.
-            // In production, we'd wait for the HTTP server to be ready, then
-            // navigate the window to http://127.0.0.1:{port}/.
-            // TODO: coordinate port between HTTP server and window URL.
+            // Wait for the HTTP server to bind, then navigate the window to it.
+            // Timeout: 120s — the first launch after installation can be slow
+            // because Windows Defender scans every file on first read.
             if let Some(window) = app.get_webview_window("main") {
-                log::info!("Dashboard window opened: {:?}", window.label());
+                let window = window.clone();
+                tauri::async_runtime::spawn(async move {
+                    match tokio::time::timeout(
+                        std::time::Duration::from_secs(120),
+                        port_rx,
+                    )
+                    .await
+                    {
+                        Ok(Ok(port)) => {
+                            let url = format!("http://127.0.0.1:{port}/");
+                            log::info!("HTTP server ready, navigating window to {url}");
+                            if let Err(e) = window.eval(&format!(
+                                "window.location.replace({:?});",
+                                url
+                            )) {
+                                log::error!("Failed to navigate window: {e}");
+                            }
+                        }
+                        Ok(Err(_)) => {
+                            log::error!("HTTP server port sender dropped before port was sent");
+                            let _ = window.eval(&error_page_js(
+                                "The MCP server did not start",
+                                "The HTTP server failed to bind. Close this window and try launching Android UI MCP Server again.",
+                            ));
+                        }
+                        Err(_) => {
+                            log::error!("Timeout waiting for HTTP server to bind (120s)");
+                            let _ = window.eval(&error_page_js(
+                                "The MCP server did not start",
+                                "Timed out waiting for the server to report its dashboard port. Close this window and try launching Android UI MCP Server again.",
+                            ));
+                        }
+                    }
+                });
             }
 
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
+}
+
+/// JavaScript that replaces the current page with a dark-themed loading screen.
+/// Called via `window.eval()` immediately after the window opens.
+fn loading_page_js() -> String {
+    r#"document.open();document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Android UI MCP Server</title><style>*{margin:0;padding:0;box-sizing:border-box}body{background:#0b1220;color:#e0e6ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:24px}.logo{font-size:24px;font-weight:600;color:#22c55e}.spinner{width:40px;height:40px;border:3px solid #1e293b;border-top-color:#22c55e;border-radius:50%;animation:spin 1s linear infinite}.message{font-size:14px;color:#94a3b8;max-width:400px;text-align:center}@keyframes spin{to{transform:rotate(360deg)}}</style></head><body><div class="logo">Android UI MCP Server</div><div class="spinner"></div><div class="message">Starting the MCP server…<br>The first launch after installation may take a minute.</div></body></html>`);document.close();"#
+        .to_string()
+}
+
+/// JavaScript that replaces the current page with a dark-themed error screen.
+fn error_page_js(title: &str, message: &str) -> String {
+    format!(
+        r#"document.open();document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Android UI MCP Server</title><style>*{{margin:0;padding:0;box-sizing:border-box}}body{{background:#0b1220;color:#e0e6ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:20px}}.logo{{font-size:24px;font-weight:600;color:#ef4444}}.title{{font-size:18px;font-weight:600}}.message{{font-size:14px;color:#94a3b8;max-width:450px;text-align:center;line-height:1.5}}</style></head><body><div class="logo">Android UI MCP Server</div><div class="title">{title}</div><div class="message">{message}</div></body></html>`);document.close();"#,
+        title = title.replace('`', "\\`"),
+        message = message.replace('`', "\\`"),
+    )
 }

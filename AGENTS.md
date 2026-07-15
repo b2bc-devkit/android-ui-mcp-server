@@ -251,13 +251,15 @@ npm run build:tauri
 
 **Prerequisites for building the Tauri installer:**
 - Rust toolchain (`rustup`, `cargo`) — MSVC target (`stable-x86_64-pc-windows-msvc`)
-- Visual Studio 2022 Build Tools with the "C++ build tools" workload
+- Visual Studio 2026 Build Tools with the "C++ build tools" workload (MSVC v145)
+  - Install: `choco install visualstudio2026buildtools --package-parameters "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --quiet" -y`
+  - VS 2022 Build Tools (MSVC v143) also works as a fallback
 
 The `npm run dist:tauri:*` scripts use `scripts/buildTauri.mjs` as a wrapper
-that automatically locates `vcvars64.bat` and `cargo.exe`, then runs the
-Tauri build in a single `cmd.exe` process with the MSVC environment set up.
-This avoids the need to manually run `vcvars64.bat` before building, and
-prevents scoop's BusyBox `link.exe` from shadowing the MSVC linker.
+that automatically locates `vcvars64.bat` (prefers VS 2026, falls back to VS 2022)
+and `cargo.exe`, then runs the Tauri build in a single `cmd.exe` process with
+the MSVC environment set up. This avoids the need to manually run `vcvars64.bat`
+before building, and prevents scoop's BusyBox `link.exe` from shadowing the MSVC linker.
 
 **Windows Defender note:** The default `target/` directory inside the project
 may cause file-lock errors (`os error 32`) when Windows Defender scans `.o`

@@ -4,9 +4,10 @@
  *
  * The bootstrap payload contains the initial QR code image, service name,
  * ADB runtime info, and diagnostics snapshot needed on first page load.
- * The query is configured with `staleTime: Infinity` and `retry: false`
- * so it runs once on mount; a manual `refetch()` is used to pick up a
- * freshly generated QR code when a secondary pairing cycle begins.
+ * The query is configured with `staleTime: Infinity` and exponential backoff
+ * retry (5 attempts) so it survives the brief window where the HTTP server
+ * is still starting up; a manual `refetch()` is used to pick up a freshly
+ * generated QR code when a secondary pairing cycle begins.
  *
  * This hook does **not** manage any state of its own; it simply returns
  * the query result. The caller is responsible for processing the returned
@@ -35,7 +36,8 @@ export function useBootstrap(): {
     },
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,
-    retry: false,
+    retry: 5,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10000),
     refetchOnWindowFocus: false,
   });
 

@@ -25,7 +25,15 @@ pub struct AppState {
 
 /// Find the UI dist directory — searches common locations since CWD varies
 /// between dev (`cargo run`) and installed (Tauri app) contexts.
-fn find_ui_dist() -> std::path::PathBuf {
+///
+/// If `explicit_path` is provided (e.g. Tauri's resource dir), it takes priority.
+fn find_ui_dist(explicit_path: Option<&std::path::Path>) -> std::path::PathBuf {
+    if let Some(p) = explicit_path {
+        if p.exists() {
+            return p.to_path_buf();
+        }
+        log::warn!("Explicit UI dist path does not exist: {}", p.display());
+    }
     let candidates = [
         // Dev: run from src-tauri/ or project root
         std::path::PathBuf::from("../ui/dist"),
@@ -39,6 +47,11 @@ fn find_ui_dist() -> std::path::PathBuf {
             .ok()
             .and_then(|p| p.parent().map(|d| d.join("../ui/dist")))
             .unwrap_or_default(),
+        // Tauri resource dir (installed): resources/ui/dist
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("resources/ui/dist")))
+            .unwrap_or_default(),
     ];
     for c in &candidates {
         if c.exists() {
@@ -50,9 +63,15 @@ fn find_ui_dist() -> std::path::PathBuf {
 }
 
 /// Run the HTTP server on the specified port (or find a free port).
+///
+/// If `port_tx` is provided, the actual bound port is sent through it before
+/// the server starts accepting connections. This lets callers (e.g. the Tauri
+/// app) know the port and navigate the WebView to `http://127.0.0.1:{port}/`.
 pub async fn run_http_server(
     port: Option<u16>,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    port_tx: Option<tokio::sync::oneshot::Sender<u16>>,
+    ui_dist: Option<std::path::PathBuf>,
+) -> Result<(), Box<dyn std::error:: Error + Send + Sync>> {
     let (layer, io) = SocketIo::new_layer();
 
     // Set up socket.io event handlers
@@ -159,7 +178,7 @@ pub async fn run_http_server(
         // State must be applied before fallback_service
         .with_state(state)
         // Static UI files — search common locations since CWD varies.
-        .fallback_service(ServeDir::new(find_ui_dist()).append_index_html_on_directories(true));
+        .fallback_service(ServeDir::new(find_ui_dist(ui_dist.as_deref())).append_index_html_on_directories(true));
 
     // Bind the TCP listener first, then extract the actual port.
     // This avoids a race condition where another process could grab the port
@@ -172,10 +191,14 @@ pub async fn run_http_server(
     let actual_port = listener.local_addr()?.port();
     log::info!("HTTP server listening on http://127.0.0.1:{actual_port}");
 
-    // Write the dashboard port to a temp file so the Tauri/Electron launcher
-    // can discover and connect to the admin UI. The file path matches the
-    // convention used by the original TS implementation:
-    //   $TMPDIR/android-ui-mcp-server.dashboard-port
+    // Send the bound port to the caller (e.g. Tauri app) so it can navigate
+    // the WebView to the correct URL. Ignored if the receiver was dropped.
+    if let Some(tx) = port_tx {
+        let _ = tx.send(actual_port);
+    }
+
+    // Write the dashboard port to a temp file so external launchers can
+    // discover and connect to the admin UI.
     write_dashboard_port_file(actual_port);
 
     axum::serve(listener, app).await?;
@@ -184,8 +207,8 @@ pub async fn run_http_server(
 }
 
 /// Write the HTTP port to the dashboard port file in the system temp dir.
-/// The Tauri launcher (or Electron launcher) reads this file to discover
-/// which port the admin UI is served on.
+/// External tools (e.g. browser launcher fallback) can read this file to
+/// discover which port the admin UI is served on.
 fn write_dashboard_port_file(port: u16) {
     let tmp = std::env::temp_dir();
     let port_file = tmp.join("android-ui-mcp-server.dashboard-port");

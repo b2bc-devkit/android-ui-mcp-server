@@ -25,7 +25,7 @@ pub async fn run_server() -> anyhow::Result<()> {
 
         log::info!("Starting HTTP admin UI server in background...");
         tokio::spawn(async move {
-            if let Err(e) = crate::http::server::run_http_server(http_port).await {
+            if let Err(e) = crate::http::server::run_http_server(http_port, None, None).await {
                 log::error!("HTTP server error: {e:#}");
                 // Don't abort — the stdio MCP transport can still work without the admin UI.
             }

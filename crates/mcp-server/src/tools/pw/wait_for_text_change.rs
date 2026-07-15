@@ -1,3 +1,4 @@
+use crate::tools::pw::helpers::{lock_session, opt_number, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -45,16 +46,33 @@ impl McpTool for WaitForTextChangeTool {
         })
     }
 
-    async fn execute(&self, _args: &Value) -> ToolResult {
-        // TODO: Connect to WebView CDP endpoint via ADB
-        // For now, return placeholder — CDP connection requires runtime device context
-        let mut data = serde_json::Map::new();
-        data.insert("success".into(), json!(false));
-        data.insert("error".into(), json!("WebView CDP connection not yet established. This tool requires a connected device with WebView debugging enabled."));
-        ToolResult {
-            success: false,
-            error: Some("WebView CDP connection not yet established".to_string()),
-            data,
+    async fn execute(&self, args: &Value) -> ToolResult {
+        let selector = match require_str(args, "selector") {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let original_text = match require_str(args, "originalText") {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let timeout_ms = opt_number(args, "timeoutMs", 5000);
+        let mut guard = match lock_session().await {
+            Ok(g) => g,
+            Err(e) => return e,
+        };
+        let session = guard.as_mut().expect("session guard checked");
+        match session
+            .controller
+            .wait_for_text_change(selector, original_text, timeout_ms)
+            .await
+        {
+            Ok(new_text) => {
+                let mut data = serde_json::Map::new();
+                data.insert("success".into(), json!(true));
+                data.insert("newText".into(), json!(new_text));
+                ToolResult::ok(data)
+            }
+            Err(e) => ToolResult::err(e),
         }
     }
 }

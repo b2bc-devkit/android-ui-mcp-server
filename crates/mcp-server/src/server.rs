@@ -3,14 +3,42 @@
 use crate::tools::registry::ToolRegistry;
 use serde_json::Value;
 
-/// Run the MCP server with stdio transport.
+/// Run the MCP server — starts the HTTP admin UI server and the stdio transport concurrently.
+///
 /// This is the primary entry point when spawned by an AI agent (Claude, Cursor, etc.).
+/// The HTTP server runs in a background task (admin UI + WebSocket live preview),
+/// while the stdio loop runs on the main task (MCP JSON-RPC protocol for AI agents).
+///
+/// If `ANDROID_MCP_DISABLE_HTTP` is set, the HTTP server is skipped (headless mode).
 pub async fn run_server() -> anyhow::Result<()> {
     let registry = ToolRegistry::new();
     log::info!("Registered {} tools", registry.tool_count());
 
-    // TODO: Wire up rust-mcp-sdk StdioTransport
-    // For now, implement a minimal JSON-RPC over stdio loop
+    // Start the HTTP admin UI server in a background task (unless disabled).
+    // The HTTP server blocks forever (axum::serve), so it must run in a spawned
+    // task to avoid blocking the stdio loop.
+    let http_disabled = std::env::var_os("ANDROID_MCP_DISABLE_HTTP").is_some();
+    if !http_disabled {
+        let http_port: Option<u16> = std::env::var("ANDROID_MCP_HTTP_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok());
+
+        log::info!("Starting HTTP admin UI server in background...");
+        tokio::spawn(async move {
+            if let Err(e) = crate::http::server::run_http_server(http_port).await {
+                log::error!("HTTP server error: {e:#}");
+                // Don't abort — the stdio MCP transport can still work without the admin UI.
+            }
+        });
+
+        // Give the HTTP server a moment to bind and write the port file.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    } else {
+        log::info!("HTTP admin UI server disabled (ANDROID_MCP_DISABLE_HTTP set)");
+    }
+
+    // Run the MCP stdio loop on the main task.
+    // This blocks until the AI agent closes stdin (EOF).
     run_stdio_loop(registry).await
 }
 

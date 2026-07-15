@@ -2,9 +2,9 @@
 
 This document describes how to publish the **Android UI MCP Server** desktop app
 to [WinGet](https://learn.microsoft.com/windows/package-manager/winget/), the
-Windows Package Manager. The app is an Electron desktop app packaged with
-`@electron/packager`; the Windows installer is a Tauri-based `.exe` produced by
-`npm run dist:tauri:offline` (output in `release/`).
+Windows Package Manager. The app is a Tauri desktop app; the Windows installer
+is a Tauri-based `.exe` produced by `npm run dist:tauri:offline` (output in
+`release/`).
 
 - **Package identifier:** `marcinuliasz.AndroidMCPServer`
 - **Version:** 2.0.0

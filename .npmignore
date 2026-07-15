@@ -1,23 +1,16 @@
-# Source files (only dist/ is published)
-src/
+# Source files (only ui/dist/ is published — the backend is Rust, not npm)
 ui/src/
+crates/
+src-tauri/
+installer/
 
 # Config files
 tsconfig.json
 tsconfig.*.json
 vite.config.ts
 vite.tsconfig.json
-knip.json
-.eslintrc*
-.prettierrc*
-.editorconfig
-
-# Test files
-tests/
-vitest.config.*
-**/*.test.ts
-**/*.test.tsx
-**/*.spec.ts
+biome.json
+rustfmt.toml
 
 # Scripts (dev/CI only — not needed at runtime)
 scripts/
@@ -25,11 +18,9 @@ scripts/
 # Public manifests (publishing artifacts, not runtime)
 public/
 
-# Electron build output
+# Build output
 release/
-
-# Tauri installer project (not part of the npm package)
-installer/
+target/
 
 # CI / docs / meta
 .github/
@@ -40,9 +31,10 @@ CLAUDE.md
 .vscode/
 .trivy-*
 trivy-report.*
-REGRESSION_REPORT.md
-check-asar.mjs
-test-relaunch-fix.mjs
+TODO.md
+WIFI_CONFIGURATION.md
+docs/
+eng.traineddata
 
 # IDE / OS
 .DS_Store

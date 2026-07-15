@@ -3,23 +3,23 @@
   "tasks": [
     {
       "label": "MCP: Install dependencies",
-      "detail": "Runs 'npm install' to install all project dependencies from package.json.",
+      "detail": "Runs 'npm install' to install frontend dev dependencies from package.json.",
       "type": "shell",
       "command": "npm install",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build",
-      "detail": "Full build: vite (UI) + tsc (server) + knip (dead-code) + biome:check (lint) + trivy:scan (CVE scan). All blocking gates. Uses wireit incremental caching with WIREIT_LOGGER=metrics (shows each command + timing summary).",
+      "label": "MCP: Build (UI + lint gates)",
+      "detail": "Full build: vite (UI) + biome:check (lint) + trivy:scan (CVE scan). All blocking gates. Uses wireit incremental caching with WIREIT_LOGGER=metrics.",
       "type": "shell",
       "command": "npm run build",
       "group": "build",
-      "problemMatcher": ["$tsc"]
+      "problemMatcher": []
     },
     {
       "label": "MCP: Install + Rebuild",
-      "detail": "Runs 'npm install', which triggers the 'prepare' script (npm run build) automatically. Default build task. Use 'MCP: Build' separately for a rebuild without reinstalling.",
+      "detail": "Runs 'npm install', which triggers the 'prepare' script (npm run build) automatically. Default build task.",
       "dependsOn": ["MCP: Install dependencies"],
       "group": {
         "kind": "build",
@@ -29,7 +29,7 @@
     },
     {
       "label": "MCP: Clean build artifacts",
-      "detail": "Removes dist/ and .wireit/ cache directory. Cross-platform (uses Node.js fs.rmSync). Run this before a fully clean rebuild.",
+      "detail": "Removes .wireit/ cache directory. Cross-platform (uses Node.js fs.rmSync). Run this before a fully clean rebuild.",
       "type": "shell",
       "command": "npm run clean",
       "group": "build",
@@ -37,23 +37,31 @@
     },
     {
       "label": "MCP: Build UI only",
-      "detail": "Builds only the admin dashboard UI bundle (vite). Use when iterating on UI without touching the server. Output goes to ui/dist/.",
+      "detail": "Builds only the admin dashboard UI bundle (vite). Use when iterating on UI without touching the Rust backend. Output goes to ui/dist/.",
       "type": "shell",
       "command": "npm run build:ui",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: TypeScript compile only",
-      "detail": "Compiles only the server TypeScript (tsc → dist/). Use when iterating on server code without rebuilding the UI. Includes type checking.",
+      "label": "MCP: Build Rust server",
+      "detail": "Compiles the Rust MCP server in release mode (cargo build --release -p mcp-server). Produces the android-mcp-server binary.",
       "type": "shell",
-      "command": "npm run tsc",
+      "command": "npm run build:rust",
       "group": "build",
-      "problemMatcher": ["$tsc"]
+      "problemMatcher": []
     },
     {
-      "label": "MCP: Dev mode",
-      "detail": "Starts the MCP server in development mode using tsx (no build needed). Auto-spawns the Electron UI on startup.",
+      "label": "MCP: Build Tauri desktop app",
+      "detail": "Compiles the Tauri desktop app in release mode (cargo build --release -p android-ui-mcp-installer). Produces the GUI dashboard binary.",
+      "type": "shell",
+      "command": "npm run build:tauri",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "MCP: Dev mode (Rust server)",
+      "detail": "Starts the MCP server in development mode (cargo run -p mcp-server). Starts HTTP admin UI + stdio transport concurrently.",
       "type": "shell",
       "command": "npm run dev",
       "group": "none",
@@ -71,7 +79,7 @@
     },
     {
       "label": "MCP: Start server",
-      "detail": "Starts the compiled MCP server (npm start → node dist/index.js). The server binds an HTTP port for the admin UI and spawns the Electron desktop app automatically.",
+      "detail": "Starts the MCP server (cargo run -p mcp-server). The server binds an HTTP port for the admin UI and serves the React frontend.",
       "type": "shell",
       "command": "npm start",
       "group": "none",
@@ -79,78 +87,34 @@
       "problemMatcher": []
     },
     {
-      "label": "MCP: Start Electron (standalone)",
-      "detail": "Launches the Electron desktop app in standalone mode. Reads the dashboard port file and connects to an already-running MCP server.",
-      "type": "shell",
-      "command": "npm run electron",
-      "group": "none",
-      "problemMatcher": []
-    },
-    {
       "label": "MCP: Stop server",
-      "detail": "Kills any running MCP server and Electron processes. Cross-platform (taskkill on Windows, pkill on Unix). Safe to run even if no server is active.",
+      "detail": "Kills any running MCP server processes. Cross-platform (taskkill on Windows, pkill on Unix). Safe to run even if no server is active.",
       "type": "shell",
-      "command": "node -e \"const{spawn}=require('child_process');const cmd=process.platform==='win32'?'taskkill /F /IM Android\\\\ UI\\\\ MCP\\\\ Server.exe & taskkill /F /IM node.exe /FI \\\"WINDOWTITLE eq Android*\\\"':'pkill -f 'node dist/index.js' || true';spawn(cmd,{shell:true,stdio:'inherit'})\"",
+      "command": "node -e \"const{spawn}=require('child_process');const cmd=process.platform==='win32'?'taskkill /F /IM android-mcp-server.exe':'pkill -f 'android-mcp-server' || true';spawn(cmd,{shell:true,stdio:'inherit'})\"",
       "group": "none",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Show Server",
-      "detail": "Opens the admin dashboard if the server is already running; otherwise starts it (same as \"MCP: Start server\") and lets it open its own dashboard.",
+      "label": "MCP: Rust check",
+      "detail": "Runs cargo check -p mcp-server to verify the Rust backend compiles without errors.",
       "type": "shell",
-      "command": "node scripts/showServer.mjs",
-      "group": "none",
+      "command": "cargo check -p mcp-server",
+      "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Run Tests",
-      "detail": "Runs the full test suite (vitest run). Most tests mock ADB/UIAutomator2 boundaries so they run without a device. 127+ tests, ~15s.",
+      "label": "MCP: Rust clippy",
+      "detail": "Runs cargo clippy -p mcp-server to check for lint issues. The crate denies pedantic/nursery lints.",
       "type": "shell",
-      "command": "npm test",
-      "group": "test",
+      "command": "cargo clippy -p mcp-server",
+      "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Run Tests (watch)",
-      "detail": "Starts vitest in watch mode — re-runs affected tests on file change. Use during active development.",
+      "label": "MCP: Rust test",
+      "detail": "Runs cargo test -p mcp-server to execute Rust unit tests (when implemented).",
       "type": "shell",
-      "command": "npm run test:watch",
-      "group": "test",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Run Tests (coverage)",
-      "detail": "Runs the full test suite with V8 coverage reporting. Generates a coverage report in the coverage/ directory.",
-      "type": "shell",
-      "command": "npm run test:coverage",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Run Tests on Emulator",
-      "detail": "Runs the full test suite (npm test) pinned to a connected Android emulator (AVD). Fails with a helpful message if no emulator is online.",
-      "type": "shell",
-      "command": "npm run test:emulator",
-      "group": {
-        "kind": "test",
-        "isDefault": true
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Run Test on Android Device",
-      "detail": "Runs the full test suite (npm test) pinned to a connected real Android device (USB or ADB-over-Wi-Fi). Fails with a helpful message if no real device is online.",
-      "type": "shell",
-      "command": "npm run test:device",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Run Agent Test",
-      "detail": "Runs the agent integration test (scripts/testAgent.mjs) which connects to a running MCP server and exercises tool calls.",
-      "type": "shell",
-      "command": "npm run test:agent",
+      "command": "cargo test -p mcp-server",
       "group": "test",
       "problemMatcher": []
     },
@@ -187,14 +151,6 @@
       "problemMatcher": []
     },
     {
-      "label": "MCP: Dead-code scan (knip)",
-      "detail": "Runs knip standalone — detects unused files, exports, dependencies, and types. Exit code 1 if issues found. This is the blocking gate used in 'npm run build'.",
-      "type": "shell",
-      "command": "npm run knip",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
       "label": "MCP: README language nav injector",
       "detail": "Runs scripts/injectReadmeLangNav.mjs to inject cross-language navigation links into all README.*.md files. Part of the build pipeline.",
       "type": "shell",
@@ -211,98 +167,34 @@
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Windows Installer (Tauri, offline)",
-      "detail": "Packages the Electron app, compresses it to zip, and builds the Tauri installer with the zip embedded. Output: release/Android-UI-MCP-Server-Setup-<version>.exe (~177 MB).",
+      "label": "MCP: Windows installer (offline)",
+      "detail": "Builds the full offline Tauri installer (~177 MB with embedded zip). Requires Rust toolchain + MSVC build tools.",
       "type": "shell",
       "command": "npm run dist:tauri:offline",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Windows Installer (Tauri, online)",
-      "detail": "Builds a small (~5 MB) Tauri installer that downloads app-package.zip from GitHub Releases at install time.",
+      "label": "MCP: Windows installer (online)",
+      "detail": "Builds the online Tauri installer (~5 MB, downloads zip from GitHub Releases at runtime). Requires Rust toolchain + MSVC build tools.",
       "type": "shell",
       "command": "npm run dist:tauri:online",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Build Windows Installer (Fast debug)",
-      "detail": "Fast dev build — debug profile, no optimization. Useful for iterating on the installer UI/logic.",
+      "label": "MCP: Windows installer (fast/debug)",
+      "detail": "Fast dev build of the Tauri installer using debug profile (no optimization). Use for quick iteration.",
       "type": "shell",
       "command": "npm run dist:tauri:fast",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Package Electron App",
-      "detail": "Packages the Electron app into release/app-packaged/ without building the installer. Uses @electron/packager + @electron/asar.",
+      "label": "MCP: Generate icons",
+      "detail": "Regenerates shortcut and Tauri icons from the master SVG asset.",
       "type": "shell",
-      "command": "npm run package:electron",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Compress Packaged App",
-      "detail": "Compresses the packaged Electron app to release/app-package.zip with SHA256 checksum.",
-      "type": "shell",
-      "command": "npm run package:compress:prod",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to npm",
-      "detail": "Builds the project and publishes to npm registry. Run 'npm login' first. Use 'npm run publish:npm -- --dry-run' to preview.",
-      "type": "shell",
-      "command": "npm run publish:npm",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to npm (dry run)",
-      "detail": "Previews what would be published to npm without actually publishing.",
-      "type": "shell",
-      "command": "npm run publish:npm -- --dry-run",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to Scoop",
-      "detail": "Updates the Scoop manifest with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
-      "type": "shell",
-      "command": "npm run publish:scoop",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to Scoop (dry run)",
-      "detail": "Previews the Scoop manifest update without modifying files.",
-      "type": "shell",
-      "command": "npm run publish:scoop -- --dry-run",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to WinGet",
-      "detail": "Updates the WinGet manifests with the current version + SHA256 hash of the NSIS installer. Requires the installer in release/ or a GitHub release asset.",
-      "type": "shell",
-      "command": "npm run publish:winget",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to WinGet (dry run)",
-      "detail": "Previews the WinGet manifest update without modifying files.",
-      "type": "shell",
-      "command": "npm run publish:winget -- --dry-run",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Publish to All",
-      "detail": "Publishes to npm, Scoop, and WinGet in sequence. Make sure you are logged in to npm and have the installer built.",
-      "type": "shell",
-      "command": "npm run publish:all",
+      "command": "npm run icons:generate",
       "group": "build",
       "problemMatcher": []
     }

@@ -1,3 +1,4 @@
+use crate::tools::pw::helpers::{lock_session, opt_number};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -42,16 +43,22 @@ impl McpTool for ScrollTool {
         })
     }
 
-    async fn execute(&self, _args: &Value) -> ToolResult {
-        // TODO: Connect to WebView CDP endpoint via ADB
-        // For now, return placeholder — CDP connection requires runtime device context
-        let mut data = serde_json::Map::new();
-        data.insert("success".into(), json!(false));
-        data.insert("error".into(), json!("WebView CDP connection not yet established. This tool requires a connected device with WebView debugging enabled."));
-        ToolResult {
-            success: false,
-            error: Some("WebView CDP connection not yet established".to_string()),
-            data,
+    async fn execute(&self, args: &Value) -> ToolResult {
+        let x = opt_number(args, "x", 0) as i32;
+        let y = opt_number(args, "y", 0) as i32;
+        let mut guard = match lock_session().await {
+            Ok(g) => g,
+            Err(e) => return e,
+        };
+        let session = guard.as_mut().expect("session guard checked");
+        match session.controller.scroll(x, y).await {
+            Ok(_) => {
+                let mut data = serde_json::Map::new();
+                data.insert("success".into(), json!(true));
+                data.insert("message".into(), json!(format!("Scrolled by ({x}, {y})")));
+                ToolResult::ok(data)
+            }
+            Err(e) => ToolResult::err(e),
         }
     }
 }

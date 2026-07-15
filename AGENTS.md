@@ -4,67 +4,71 @@ Notes for AI agents (and humans) working in this repository.
 
 ## Architecture
 
-All MCP tools follow a **class-based, object-oriented** convention:
+**100% Rust backend. TypeScript is used only for the frontend (React UI).**
 
-- Each tool is a class implementing the `McpTool` interface (`src/tools/McpTool.ts`).
-- **One class per file**, file name = class name (PascalCase), e.g. `DevicesTool.ts` → tool name `adb_devices`.
-- Tools are registered centrally in `src/tools/registry.ts` by importing and instantiating each class.
+The backend is implemented in Rust across two crates:
+- `crates/mcp-server/` — the MCP server (stdio transport + HTTP admin UI + all 82 tools)
+- `crates/mcp-common/` — shared types and utilities
+
+All MCP tools follow a **struct-based** convention:
+- Each tool is a struct implementing the `McpTool` trait (`crates/mcp-server/src/tools/mcp_tool.rs`).
+- **One struct per file**, file name = tool name (snake_case), e.g. `click.rs` → tool name `ui_click`.
+- Tools are registered centrally in `crates/mcp-server/src/tools/registry.rs`.
 - 82 tools total across three categories:
-  - `src/tools/adb/` — 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, etc.)
-  - `src/tools/ui/` — 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, etc.)
-  - `src/tools/pw/` — 28 Playwright/WebView tools (click, eval, React tree, scroll, etc.)
+  - `crates/mcp-server/src/tools/adb/` — 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, etc.)
+  - `crates/mcp-server/src/tools/ui/` — 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, etc.)
+  - `crates/mcp-server/src/tools/pw/` — 28 Playwright/WebView tools (click, eval, React tree, scroll, etc.)
 
 ```
-src/
-├── index.ts                  # MCP server entry point (stdio transport + TCP bridge + admin UI)
-├── adb/                      # ADB client (yume-chan/adb), daemon launcher
-├── ui/                       # UIAutomator2 bridge, selector engine, XML parser
-├── webview/                  # Chrome DevTools Protocol bridge for WebView
-├── playwright/               # Playwright controller (CDP-based)
-├── tools/                    # All MCP tool implementations
-│   ├── McpTool.ts            # Common interface
-│   ├── registry.ts           # Central registration
-│   ├── invocationContext.ts  # AsyncLocalStorage context for logging
-│   ├── toolProgress.ts       # Progress reporting
-│   ├── adb/                  # 22 ADB tool classes
-│   ├── ui/                   # 32 UI tool classes
-│   └── pw/                   # 28 Playwright tool classes
-└── types/                    # Type declarations (tesseract.js)
+crates/
+├── mcp-common/                # Shared crate (types, constants, client detection)
+│   └── src/
+│       ├── lib.rs             # Re-exports
+│       ├── detect.rs          # MCP client detection (Claude, Cursor, Windsurf, etc.)
+│       └── registry.rs        # Tool definition types
+└── mcp-server/                # Main MCP server crate
+    ├── Cargo.toml             # Dependencies (tokio, axum, adb_client, reqwest, image, etc.)
+    └── src/
+        ├── main.rs            # Binary entry point — `android-mcp-server` (stdio + HTTP)
+        ├── lib.rs             # Library root — module declarations + lint config
+        ├── server.rs          # run_server() — starts HTTP + stdio concurrently
+        ├── adb/               # ADB manager (adb_client crate wrapper)
+        ├── emulator/          # AVD manager (avdmanager/sdkmanager wrapper + Java 17+ detection)
+        ├── http/              # HTTP admin UI server (axum + socketioxide)
+        │   ├── server.rs      # run_http_server() — axum router + port file
+        │   └── routes.rs      # REST API handlers + WebSocket live preview
+        ├── playwright/        # Playwright controller (CDP-based, custom protocol)
+        ├── scrcpy/            # Scrcpy Live Preview (H.264 streaming + touch input)
+        │   ├── manager.rs     # Session manager (ADB reverse tunnel + video/control sockets)
+        │   ├── protocol.rs    # Binary control message encoders
+        │   └── server_binary.rs # scrcpy-server.jar download + caching
+        ├── setup/             # MCP client setup (config file writing)
+        ├── tools/             # All 82 MCP tool implementations
+        │   ├── mcp_tool.rs    # McpTool trait
+        │   ├── registry.rs    # Central registration
+        │   ├── adb/           # 22 ADB tool structs
+        │   ├── ui/            # 32 UI tool structs
+        │   └── pw/            # 28 Playwright/WebView tool structs
+        └── webview/           # WebView session manager (CDP bridge via ADB)
+```
 
-ui/src/
-├── App.tsx                   # Root component — wires hooks + components (~600 lines)
+```
+src-tauri/                     # Tauri desktop app (replaces Electron)
+├── Cargo.toml                 # Rust deps (tauri, tauri-plugin-single-instance)
+├── tauri.conf.json            # Tauri config (window, CSP, frontendDist)
+└── src/
+    ├── main.rs                # Entry point — windows_subsystem attribute + run()
+    └── lib.rs                 # Tauri app builder + HTTP server spawn + WebView window
+```
+
+```
+ui/src/                        # React frontend (TypeScript — served by Rust HTTP server)
+├── App.tsx                   # Root component — wires hooks + components
 ├── types.ts                  # Shared types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                     # Internationalization (12 languages)
-│   ├── index.ts              # Aggregator: UI_STRINGS, t(), detectLocale()
-│   ├── types.ts              # Locale, LocaleOption
-│   └── ui/                   # UI string bundles (~160 keys × 12 locales, en = source of truth)
 ├── hooks/                    # React hooks (one file per concern)
-│   ├── useSocket.ts          # Socket.io: diagnostic-snapshot, diagnostic-log, connect_error
-│   ├── useBootstrap.ts       # /bootstrap fetch (TanStack Query, no-store, retry: false)
-│   ├── useWizard.ts          # Wizard state + 5 API handlers + auto-submit/auto-reset effects
-│   ├── useSessions.ts        # Session management: stop/restart/disconnect/reconnect/quick-reconnect
-│   ├── useConsole.ts         # Console auto-scroll + SimpleBar ref + onConsoleScroll
-│   ├── useConnectLookup.ts   # Connect-lookup info alert show/hide/fade animation
-│   └── useTools.ts           # Tool expansion state + MD docs fetch (per-locale)
-├── components/               # UI components (one component per file, all with JSDoc)
-│   ├── Header.tsx            # Title, logo, ADB widget, language/theme selectors, pin
-│   ├── InfoSection.tsx       # Manual status alert + setup-completed banner
-│   ├── SessionsList.tsx      # Active sessions + quick reconnect form
-│   ├── Wizard.tsx            # 4-step wizard (transport → pairing → QR/manual → connect)
-│   ├── AgentsList.tsx        # AI agents with status badges and active tools
-│   ├── ToolProgress.tsx      # Tool calls history with progress bars and countdown timers
-│   ├── ToolsList.tsx         # Collapsible tool list with MD docs, last call, invocation history
-│   └── Diagnostics.tsx       # Diagnostics panel: phase, socket, console log with SimpleBar
-├── utils/                    # Pure helpers (no React dependency)
-│   ├── sessionHelpers.ts     # getSessionDedupKey, normalizeSnapshot
-│   ├── logHelpers.ts         # parseLogs, translateUiLogMessage (30+ regex patterns)
-│   ├── formatHelpers.ts      # formatTemplate, formatJson, escapeRegex
-│   └── phaseHelpers.ts       # getPhaseDisplay, getSocketDisplay, logBadgeColor, levelColor
-```
-
-```
-electron/
-└── launcher.cjs             # Electron main process — sole entry point (spawns server, opens dashboard)
+├── components/               # UI components (one component per file)
+└── utils/                    # Pure helpers (no React dependency)
 ```
 
 ```
@@ -79,95 +83,62 @@ installer/                    # Custom Tauri/Rust Windows installer
         ├── main.rs           # Entry point — --uninstall flag check, else launches GUI
         ├── lib.rs            # Tauri app builder + command handlers
         ├── detect.rs         # Kill running instances + find/uninstall old versions
-        ├── extract.rs        # Zip extraction with progress events (include_bytes! for offline)
+        ├── extract.rs        # Zip extraction with progress events
         ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
         ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
         ├── registry.rs       # Write/remove uninstall registry entries
-        ├── setup_runner.rs   # Run dist/setup/index.js in ELECTRON_RUN_AS_NODE mode
+        ├── setup_runner.rs   # Write MCP client config files (Rust, no Node.js)
         ├── install.rs        # Main install orchestration
-        ├── uninstall.rs      # Uninstaller logic (--uninstall --silent)
+        ├── privilege.rs      # UAC elevation + resumed install request handling
+        ├── scope.rs          # Current-user/all-users paths and CLI scope parsing
+        ├── uninstall.rs      # Rust uninstaller logic (--uninstall --silent)
         └── download.rs       # Online variant: download zip from GitHub Releases
 ```
 
-## Electron UI
+## Tauri Desktop App
 
-The admin dashboard runs in a dedicated **Electron** desktop app (v43) instead
-of the system's default browser. The MCP server (`src/index.ts`) is the main
+The admin dashboard runs in a **Tauri** desktop app (replaces the former
+Electron app). The MCP server (`crates/mcp-server/src/main.rs`) is the main
 process — when it starts, it binds an HTTP port for the admin UI, writes that
-port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), then
-spawns the Electron process as a **detached child** (`stdio: 'ignore'`) so it
-doesn't interfere with the MCP stdio transport used by AI agents.
+port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), and
+serves the React frontend via axum's `ServeDir`.
 
-Electron's `launcher.cjs` is the sole entry point (set as `main` by
-`scripts/packageElectron.mjs`). It reads the port file,
-creates a `BrowserWindow` pointing at `http://127.0.0.1:{port}/`. All the real
-UI logic (React, Ant Design, Socket.io, i18n, tool docs, and the built-in
-"Setup Android MCP Server" section) is served by the existing HTTP server.
+The Tauri app (`src-tauri/src/lib.rs`) is the GUI dashboard — it starts the
+HTTP server in a background task and opens a WebView window. AI clients
+spawn the `android-mcp-server` binary directly for stdio transport; the Tauri
+app is never spawned by AI clients.
 
 ### Single-instance lock
 
 The MCP server is typically configured in multiple AI clients simultaneously
 (Claude Code, Windsurf, Cursor, Devin, etc.). Each client spawns its own MCP
-server instance, and each instance calls `launchElectronUI()` which spawns the
-Electron binary. Without a single-instance lock, every spawn creates a new
-`BrowserWindow` — the user sees N duplicate dashboard windows (one per running
-MCP server instance).
-
-`launcher.cjs` uses `app.requestSingleInstanceLock()` to ensure only **one**
-dashboard window exists regardless of how many MCP server instances are running.
-The first Electron process acquires the lock and opens the window. Subsequent
-spawns fail to acquire the lock, trigger the `second-instance` event on the
-first process (which focuses the existing window), and quit immediately.
-
-If Electron is not installed (e.g. in CI or headless environments), the server
-falls back to opening the default browser via `openUrlInBrowser()`.
-
-### Cold-start loading window
-
-On the first launch after installation (or after an antivirus signature
-update), the MCP server can take 30–60 seconds to cold-start on Windows
-because Defender scans every unpacked `node_modules` file on first read.
-Previously the launcher waited only 15 seconds for the server's port file,
-then silently quit — the user clicked the shortcut and "nothing happened".
-
-The launcher now creates the `BrowserWindow` **immediately** and loads a
-dark-themed loading page (`staticPageUrl()` with a spinner) via a `data:`
-URL. The window is visible from the moment the app starts. Once the server
-writes its port file (timeout: `SERVER_START_TIMEOUT_MS = 120000`), the
-window navigates to `http://127.0.0.1:{port}/`. If the server fails to
-start within the timeout, the window shows an error page instead of
-quitting silently.
-
-### `package.json` unpacked from asar
-
-`package.json` is listed in `asarUnpack` alongside `dist/`, `node_modules/`,
-etc. Node.js resolves the nearest `package.json` to decide whether a `.js`
-file is CommonJS or ESM. Without `package.json` next to the unpacked
-`dist/index.js`, every ESM import triggers a slow "reparse as ES module"
-fallback (`MODULE_TYPELESS_PACKAGE_JSON` warning), adding tens of seconds
-to cold-start time. Unpacking `package.json` eliminates this overhead.
+server instance. The Tauri app uses `tauri-plugin-single-instance` to ensure
+only **one** dashboard window exists regardless of how many MCP server
+instances are running. The first Tauri process acquires the lock and opens
+the window. Subsequent launches focus the existing window and quit immediately.
 
 ```
-npm run electron       # launch Electron standalone (reads port file, connects to running server)
-npm start              # start MCP server (auto-spawns Electron UI on startup)
-npm run dev            # dev mode (tsx, also spawns Electron)
+npm start              # start MCP server (Rust binary: cargo run -p mcp-server)
+npm run dev            # dev mode (same as start — cargo run -p mcp-server)
+npm run dev:ui         # Vite dev server for frontend only (hot reload)
 ```
 
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip + biome:check + trivy-scan (blocking gates)
+npm run build         # vite build (UI) + biome:check + trivy-scan (blocking gates)
                        # Uses cross-env WIREIT_LOGGER=metrics — shows each command + timing summary
-npm run build:ui      # only build the admin UI bundle
+npm run build:ui      # only build the admin UI bundle (vite)
+npm run build:rust    # cargo build --release -p mcp-server (Rust backend)
+npm run build:tauri   # cargo build --release -p android-ui-mcp-installer (Tauri installer)
 npm run build:wireit  # internal wireit entry point (called by build via cross-env)
-npm run clean         # remove dist/ and .wireit/ cache (cross-platform)
-npm run knip          # standalone dead-code scan (knip)
+npm run clean         # remove .wireit/ cache
 npm run biome:check   # lint + format check (errors only, blocking gate)
 npm run biome:fix     # auto-fix all safe lint + format issues
 npm run biome:lint    # lint only (all severities)
 npm run biome:format  # format all files in-place
-npm run dev           # dev mode (tsx, no build needed)
-npm start             # run compiled server (node dist/index.js)
+npm run dev           # dev mode (cargo run -p mcp-server)
+npm start             # run MCP server (cargo run -p mcp-server)
 ```
 
 ### Windows installer build
@@ -176,9 +147,8 @@ npm start             # run compiled server (node dist/index.js)
 npm run dist:tauri:offline    # full offline installer (~177 MB, embedded zip)
 npm run dist:tauri:online     # online installer (~5 MB, downloads zip at runtime)
 npm run dist:tauri:fast       # fast dev build (debug profile)
-npm run package:electron      # package Electron app without installer
-npm run package:compress      # compress packaged app to zip (store)
-npm run package:compress:prod # compress with deflate level 9
+npm run build:rust            # cargo build --release -p mcp-server (Rust backend binary)
+npm run build:tauri           # cargo build --release -p android-ui-mcp-installer (Tauri app)
 ```
 
 See the [Windows Installer](#windows-installer) section below for details.
@@ -206,7 +176,7 @@ contents.
 scoped to avoid over- or under-invalidation:
 - `trivy:scan` tracks `ui/src/**` (not `ui/**`) to avoid re-running when
   `ui/dist/**` changes (which happens on every `build:ui`).
-- `biome:check` includes `tests/**/*.ts` so lint errors in tests invalidate
+- `biome:check` includes `scripts/**/*.mjs` so lint errors in scripts invalidate
   the cache.
 - `build:ui` includes `ui/tsconfig.json` so tsconfig changes trigger a rebuild.
 
@@ -249,7 +219,7 @@ installer/
         ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
         ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
         ├── registry.rs       # Write/remove uninstall registry entries
-        ├── setup_runner.rs   # Run dist/setup/index.js in ELECTRON_RUN_AS_NODE mode
+        ├── setup_runner.rs   # Write MCP client config files (Rust, no Node.js)
         ├── install.rs        # Main install orchestration (coordinates all steps)
         ├── privilege.rs      # UAC elevation + resumed install request handling
         ├── scope.rs          # Current-user/all-users paths and CLI scope parsing
@@ -260,7 +230,7 @@ installer/
 ### Build commands
 
 ```bash
-# Full offline installer build (packages Electron + compresses + builds Tauri)
+# Full offline installer build (builds Rust binary + UI + Tauri installer)
 npm run dist:tauri:offline
 
 # Online installer (no bundled zip — downloads from GitHub Releases at runtime)
@@ -269,15 +239,14 @@ npm run dist:tauri:online
 # Fast dev build (debug profile, no optimization)
 npm run dist:tauri:fast
 
-# Regenerate Electron, shortcut, and Tauri icons from the master SVG
+# Regenerate shortcut and Tauri icons from the master SVG
 npm run icons:generate
 
-# Just package Electron (no installer build)
-npm run package:electron
+# Build just the Rust MCP server binary
+npm run build:rust
 
-# Just compress the packaged app to zip
-npm run package:compress           # store (fast, no compression)
-npm run package:compress:prod      # deflate level 9 (smaller, slower)
+# Build just the Tauri desktop app
+npm run build:tauri
 ```
 
 **Prerequisites for building the Tauri installer:**
@@ -354,22 +323,19 @@ entire install directory after the uninstaller process exits.
   `app-package.zip` from GitHub Releases at install time using `reqwest` with
   streaming progress reporting.
 
-### Electron packaging
+### App packaging (Rust binary + UI assets)
 
-The Electron app is packaged by `scripts/packageElectron.mjs`:
+The installer embeds the Rust MCP server binary and UI assets. The offline
+variant uses `include_bytes!` to embed the zip at compile time; the online
+variant downloads it from GitHub Releases at install time.
 
-1. `@electron/packager` creates the Electron binary skeleton (win32-x64)
-2. Non-en-US locale `.pak` files are pruned (~45 MB saved)
-3. App source (dist, ui/dist, electron, assets, node_modules) is staged in a
-   temp directory with `npm ci --omit=dev --ignore-scripts` (production deps only)
-4. `@electron/asar` creates `app.asar` with selective unpacking
-   (`asarUnpack`: dist, ui/dist, node_modules, electron, assets/icons, package.json)
-5. The loose `app/` dir is replaced by `app.asar` + `app.asar.unpacked/`
+The `app-package.zip` contains:
+1. `android-mcp-server.exe` — the Rust MCP server binary (stdio + HTTP)
+2. `Android UI MCP Server.exe` — the Tauri desktop app (GUI dashboard)
+3. `ui/dist/` — the built React frontend (served by the HTTP server)
+4. `assets/icons/` — application icons
 
-Output: `release/app-packaged/Android UI MCP Server-win32-x64/` (~426 MB)
-
-Then `scripts/compressApp.mjs` compresses it to `release/app-package.zip`
-(~172 MB with deflate, ~426 MB with store) and generates a SHA256 checksum.
+Output: `release/app-package.zip` (~50 MB with deflate)
 
 ## Linting & Formatting (Biome)
 
@@ -488,130 +454,34 @@ which includes `trivy:scan` as a blocking gate, and a separate
 `security-reports` job generates JSON + HTML reports as artifacts (30-day
 retention).
 
-## Dead code analysis (Knip)
-
-The project uses [Knip](https://knip.dev/) to detect unused files, exports,
-dependencies, and types. Knip runs as a **blocking step** in `npm run build`
-(after `tsc`), so any dead code (unused exports, unused files, unused
-dependencies) will fail the build both locally and in CI.
-
-```
-npm run knip              # standalone scan (exit code 1 if issues found)
-npx knip --no-exit-code   # report without exit code
-```
-
-Configuration lives in `knip.json`. Entry points: `scripts/*.mjs`,
-`ui/src/App.tsx`, `tests/**/*.test.ts` (knip auto-detects `src/index.ts` and
-`ui/src/main.tsx` from `package.json`/`tsconfig.json`).
-
 ## Tests
 
-The project uses [Vitest](https://vitest.dev/). Most of the suite mocks the ADB,
-UIAutomator2, Chrome DevTools/WebView, and Playwright-controller boundaries — see
-`tests/contract/allToolsSmoke.test.ts` for the shared mocking strategy — so it runs
-anywhere, including CI, without a device attached. `tests/e2e/realDevice.test.ts` is the
-exception: it talks to a real ADB target for real (no mocking) and is skipped
-automatically unless `MCP_TEST_SERIAL` (or `ANDROID_SERIAL`) is set.
+The TypeScript test suite (Vitest) has been removed along with the TS backend.
+The Rust crates (`mcp-server`, `mcp-common`) do not yet have unit tests — this
+is tracked as a TODO item (H11 in `TODO.md`). The frontend (`ui/`) has no
+dedicated tests yet either.
 
 ```
-npm test             # run the full test suite once (vitest run); real-device e2e tests
-                      # are skipped unless MCP_TEST_SERIAL/ANDROID_SERIAL is set
-npm run test:watch   # watch mode
-npm run test:coverage
-npm run test:emulator  # select a connected Android emulator, then run the full suite
-                        # against it for real (including tests/e2e)
-npm run test:device    # select a connected real device (USB or ADB-over-Wi-Fi), then
-                        # run the full suite against it for real (including tests/e2e)
+cargo test -p mcp-server    # run Rust unit tests (when implemented)
+cargo test -p mcp-common    # run shared crate tests
 ```
-
-`test:device` (see `scripts/runTestsOnTarget.mjs`) queries `adb devices` and picks a
-matching online real device (failing fast with a clear error if none is connected).
-
-`test:emulator` always targets one dedicated, predictable AVD named `mcp_test_avd` (see
-`scripts/ensureEmulator.mjs`), fully automatically:
-- If it's already running, it's reused as-is (fast path).
-- If it exists but isn't running, it's booted headlessly (`-no-window -no-audio`).
-- If it doesn't exist yet, it's created from whatever Android system image is already
-  installed in the SDK (or, if none is installed, one is downloaded via `sdkmanager`).
-- If the SDK's cmdline-tools (`avdmanager`/`sdkmanager`) aren't installed at all, they're
-  downloaded and installed automatically too (scraped from developer.android.com, since
-  the download URL's version number changes over time).
-
-Override the name/timeout/system-image via `MCP_EMULATOR_AVD_NAME`,
-`MCP_EMULATOR_BOOT_TIMEOUT_MS`, `MCP_EMULATOR_SYSTEM_IMAGE`. Requires `ANDROID_SDK_ROOT`/
-`ANDROID_HOME` (or the SDK in its default per-OS location) and the "emulator" SDK package;
-if `JAVA_HOME` points at a JDK older than 17 (common when juggling multiple JDKs),
-it's ignored in favor of PATH's `java` when invoking avdmanager/sdkmanager.
-
-Both flows export the selected serial as `ANDROID_SERIAL`/`MCP_TEST_SERIAL` and then run
-`npm test`. With that env var set, `tests/e2e/realDevice.test.ts` activates and genuinely
-exercises `adb_devices`, `ui_getDeviceInfo`, `ui_getTree`, and `ui_pressKey` against the
-selected device/emulator (all read-only/non-destructive). The same two flows are available
-as VS Code tasks: **MCP: Run Tests on Emulator** and **MCP: Run Test on Android Device**.
-
-### Real MCP test agent (visible in the admin UI)
-
-After the vitest suite above, `test:emulator`/`test:device` also run
-`scripts/testAgent.mjs` against the same target. Unlike `tests/e2e/realDevice.test.ts`
-(which imports tool implementations directly), this connects a genuine
-`@modelcontextprotocol/sdk` `Client` to the MCP server's TCP JSON-RPC bridge
-(`MCP_PORT`, default `7333`) and drives every registered tool through the real protocol
-with best-effort synthesized arguments, tagged with a distinct agent identity
-(`Test Agent (Emulator/Urządzenie <serial>)`). Because it attaches to the TCP bridge
-rather than spawning its own server over stdio, its invocations show up live in the
-admin UI of whichever server instance is already running (the "Agenci"/"Narzędzia"
-panels) — attaching over stdio isn't possible here since stdio only works between a
-process and a child it directly spawned, not to an already-running external process.
-
-- If no MCP server answers on `127.0.0.1:$MCP_PORT` yet, it is started automatically
-  (building the project first via `npm run build` if `dist/index.js` is missing).
-- Most tools are expected to genuinely succeed (device/app queries, screenshots, UI
-  tree/element inspection, ...); tools needing very specific context (an open WebView,
-  a matching UI element, ...) are expected to fail cleanly — the goal is that every
-  tool was really invoked, not that all of them succeed.
-- Package-lifecycle tools (`adb_install`, `adb_clearAppData`, `adb_uninstall`, and
-  anything else needing a `packageName`, e.g. `adb_getAppInfo`/`adb_setPermission`) are
-  run for real too, but always against a throwaway, dedicated test APK built on the fly
-  by `scripts/ensureTestApk.mjs` (package `com.mcp.testagent.dummy`) — never against a
-  real, user-installed app. `adb_install` runs first, everything else that needs a
-  `packageName` uses that test app, and `adb_clearAppData`/`adb_uninstall` run last to
-  tear it back down. Building the APK requires Android build-tools + a platform
-  `android.jar` (auto-installed via `sdkmanager` if missing, same as the emulator system
-  image above) and a JDK for `keytool`; if that tooling can't be found, those specific
-  tools are skipped (logged) rather than failing the whole run.
-- `adb_wifi_disconnect` is run for real too (there's no way to sandbox it against a
-  test app), but always dead last, since it may drop the ADB-over-WiFi link the rest of
-  the sweep depends on.
-- Run it standalone with `npm run test:agent -- <emulator|device> <serial>` (or set
-  `MCP_TEST_TARGET`/`MCP_TEST_SERIAL`/`ANDROID_SERIAL`).
-
-Test layout:
-- `tests/unit/` — pure logic (XML/UI-tree parsing, selector resolution, ADB helper parsing functions).
-- `tests/contract/` — validates every registered MCP tool's schema/name/description, plus a
-  generic smoke test that calls every tool with mocked I/O to catch crashes/hangs.
-- `tests/protocol/` — spins up a real `@modelcontextprotocol/sdk` `Server`/`Client` pair over
-  `InMemoryTransport`, mirroring the wiring in `src/index.ts`'s `createServer()`, to verify
-  `tools/list` and `tools/call` behave correctly end-to-end.
-- `tests/tools/` — targeted executor tests per tool category (adb/ui/pw) with mocked dependencies.
-- `tests/e2e/` — genuine, unmocked tests against a real ADB target; skipped unless
-  `MCP_TEST_SERIAL`/`ANDROID_SERIAL` is set (see `npm run test:emulator`/`test:device` above).
 
 There is no GitHub Actions e2e workflow: GitHub-hosted runners can't reliably run the
 Android emulator, and there's no real device attached in CI. Real-device/emulator testing
-is a local-only, developer-driven flow via the commands/tasks above.
+is a local-only, developer-driven flow.
 
 ## CI
 
 `.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest` and
 `windows-latest` (the project has Windows-specific ADB fallback code), and runs
-`npm ci && npm run build && npm run test:coverage`. A separate `security-scan` job
-runs Trivy in parallel and fails on HIGH/CRITICAL CVEs.
+`npm ci && npm run build` (UI build + lint gates). A separate `security-scan` job
+runs Trivy in parallel and fails on HIGH/CRITICAL CVEs. Rust builds are verified
+via `cargo check` / `cargo clippy`.
 
-## Rust workspace (Tauri migration — in progress)
+## Rust workspace
 
-The project is being migrated from Electron+Node.js to 100% Tauri (Rust backend,
-React UI retained). The Rust workspace lives at the project root and contains
-three crates:
+The project uses a 100% Rust backend (the TypeScript backend has been completely
+removed). The Rust workspace lives at the project root and contains three crates:
 
 ```
 Cargo.toml                     # Workspace root (members, shared deps, release profile)
@@ -629,7 +499,7 @@ crates/
     └── src/
         ├── lib.rs             # Module declarations + re-exports
         ├── main.rs            # Binary entry point (tokio + env_logger)
-        ├── server.rs          # MCP stdio transport (JSON-RPC 2.0 over stdin/stdout)
+        ├── server.rs          # run_server() — starts HTTP + stdio concurrently
         ├── adb/               # ADB client (adb_client crate, pure Rust TCP protocol)
         ├── ui/                # UIAutomator2 bridge (XML parser, selector engine)
         ├── webview/           # Chrome DevTools Protocol client (tokio-tungstenite)
@@ -643,7 +513,7 @@ crates/
             ├── adb/           # 22 ADB tools
             ├── ui/            # 32 UI tools
             └── pw/            # 28 Playwright/WebView tools
-src-tauri/                     # Tauri desktop shell (replaces electron/launcher.cjs)
+src-tauri/                     # Tauri desktop shell (GUI dashboard, replaces former Electron app)
 ├── Cargo.toml                 # Tauri deps (tauri, single-instance, shell plugin)
 ├── tauri.conf.json            # Window config, CSP, bundle settings
 ├── capabilities/default.json  # Tauri v2 permissions

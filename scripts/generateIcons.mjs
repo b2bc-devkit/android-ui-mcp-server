@@ -2,11 +2,10 @@
  * Regenerate all application and installer icons from the single square SVG
  * source in assets/android-ui-mcp-server-icon.svg.
  *
- * The script renders PNG files used by Electron and the installer frontend,
- * invokes the Tauri CLI to create the Windows ICO and platform icon set, then
- * copies the generated ICO to the Electron assets directory. Keeping one source
- * image prevents the executable, taskbar, shortcuts and installer from drifting
- * to different branding.
+ * The script renders PNG files used by the Tauri desktop app and the installer
+ * frontend, invokes the Tauri CLI to create the Windows ICO and platform icon
+ * set. Keeping one source image prevents the executable, taskbar, shortcuts and
+ * installer from drifting to different branding.
  *
  * Usage:
  *   node scripts/generateIcons.mjs

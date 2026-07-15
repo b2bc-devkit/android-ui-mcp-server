@@ -1,57 +1,40 @@
 {
   "name": "android-mcp-server",
   "version": "3.0.0",
-  "description": "Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition",
+  "description": "Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition — 100% Rust backend",
   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBbmRyb2lkIFVJIE1DUCBTZXJ2ZXIiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iOTYiIGZpbGw9IiMwRjE3MkEiLz4KICA8cmVjdCB4PSI5NiIgeT0iMTQwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjI1MiIgcng9IjY0IiBmaWxsPSIjMjJDNTVFIi8+CiAgPHJlY3QgeD0iMTM2IiB5PSIxODAiIHdpZHRoPSIyNDAiIGhlaWdodD0iMTcyIiByeD0iNDgiIGZpbGw9IiMwQjEyMjAiLz4KICA8Y2lyY2xlIGN4PSIxOTYiIGN5PSIyMzYiIHI9IjE4IiBmaWxsPSIjMjJDNTVFIi8+CiAgPGNpcmNsZSBjeD0iMzE2IiBjeT0iMjM2IiByPSIxOCIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjIxNiIgeT0iMjgwIiB3aWR0aD0iODAiIGhlaWdodD0iMjQiIHJ4PSIxMiIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjE1NiIgeT0iMTA0IiB3aWR0aD0iNTYiIGhlaWdodD0iMjgiIHJ4PSIxNCIgZmlsbD0iIzIyQzU1RSIgdHJhbnNmb3JtPSJyb3RhdGUoLTMwIDE1NiAxMDgpIi8+CiAgPHJlY3QgeD0iMzAwIiB5PSIxMDgiIHdpZHRoPSI1NiIgaGVpZ2h0PSIyOCIgcng9IjE0IiBmaWxsPSIjMjJDNTVFIiB0cmFuc2Zvcm09InJvdGF0ZSgzMCAzMDAgMTA4KSIvPgo8L3N2Zz4K",
-  "main": "dist/index.js",
-  "bin": {
-    "android-mcp-server": "dist/index.js"
-  },
   "type": "module",
   "scripts": {
     "build": "cross-env WIREIT_LOGGER=metrics npm run build:wireit",
     "build:wireit": "wireit",
     "build:ui": "wireit",
+    "build:rust": "cargo build --release -p mcp-server",
+    "build:tauri": "cargo build --release -p android-ui-mcp-installer",
     "icons:generate": "node scripts/generateIcons.mjs",
-    "package:electron": "npm run icons:generate && node scripts/packageElectron.mjs",
-    "package:compress": "node scripts/compressApp.mjs",
-    "package:compress:prod": "node scripts/compressApp.mjs --compress",
-    "dist:tauri:offline": "npm run package:electron && npm run package:compress:prod && node scripts/buildTauri.mjs offline && node scripts/finalizeTauri.mjs",
+    "dist:tauri:offline": "node scripts/buildTauri.mjs offline && node scripts/finalizeTauri.mjs",
     "dist:tauri:online": "node scripts/buildTauri.mjs online && node scripts/finalizeTauri.mjs",
-    "dist:tauri:fast": "npm run package:electron && npm run package:compress && node scripts/buildTauri.mjs offline --debug && node scripts/finalizeTauri.mjs",
+    "dist:tauri:fast": "node scripts/buildTauri.mjs offline --debug && node scripts/finalizeTauri.mjs",
     "dist:tauri:finalize": "node scripts/finalizeTauri.mjs",
-    "knip": "wireit",
-    "tsc": "wireit",
     "biome:check": "wireit",
     "readme-nav": "wireit",
-    "start": "node dist/index.js",
-    "dev": "tsx src/index.ts",
+    "start": "cargo run -p mcp-server",
+    "dev": "cargo run -p mcp-server",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "electron": "electron electron/launcher.cjs",
-    "clean": "node -e \"const fs=require('fs');['dist','.wireit'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
+    "clean": "node -e \"const fs=require('fs');['.wireit'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
     "prepare": "npm run build",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "test:emulator": "node scripts/runTestsOnTarget.mjs emulator",
-    "test:device": "node scripts/runTestsOnTarget.mjs device",
-    "test:agent": "node scripts/testAgent.mjs",
     "biome:fix": "biome check --write",
     "biome:lint": "biome lint",
     "biome:format": "biome format --write",
     "trivy:scan": "wireit",
-    "publish:npm": "node scripts/publishNpm.mjs",
     "publish:scoop": "node scripts/publishScoop.mjs",
     "publish:winget": "node scripts/publishWinget.mjs",
-    "publish:all": "node scripts/publishNpm.mjs && node scripts/publishScoop.mjs && node scripts/publishWinget.mjs"
+    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs"
   },
   "wireit": {
     "build:wireit": {
       "dependencies": [
         "readme-nav",
         "build:ui",
-        "tsc",
-        "knip",
         "biome:check",
         "trivy:scan"
       ]
@@ -69,43 +52,13 @@
         "ui/dist/**"
       ]
     },
-    "tsc": {
-      "command": "tsc",
-      "files": [
-        "src/**/*.ts",
-        "ui/src/**/*.ts",
-        "ui/src/**/*.tsx",
-        "tsconfig.json",
-        "package-lock.json"
-      ],
-      "output": [
-        "dist/**/*.js",
-        "dist/**/*.d.ts"
-      ]
-    },
-    "knip": {
-      "command": "knip",
-      "files": [
-        "src/**/*.ts",
-        "ui/src/**/*.ts",
-        "ui/src/**/*.tsx",
-        "scripts/*.mjs",
-        "tests/**/*.ts",
-        "knip.json",
-        "package.json",
-        "package-lock.json"
-      ],
-      "output": []
-    },
     "trivy:scan": {
       "command": "npx @b2bc-devkit/trivy-scan fs --config trivy.yaml .",
       "files": [
         "trivy.yaml",
         "package-lock.json",
         "package.json",
-        "src/**",
         "ui/src/**",
-        "electron/**",
         "scripts/**"
       ],
       "output": []
@@ -122,14 +75,10 @@
     "biome:check": {
       "command": "biome check --diagnostic-level=error",
       "files": [
-        "src/**/*.ts",
         "ui/src/**/*.ts",
         "ui/src/**/*.tsx",
         "ui/src/**/*.css",
-        "tests/**/*.ts",
         "scripts/**/*.mjs",
-        "electron/**/*.cjs",
-        "vitest.config.ts",
         "ui/vite.config.ts",
         "biome.json",
         "package.json",
@@ -146,7 +95,8 @@
     "adb",
     "webview",
     "ocr",
-    "opencv"
+    "opencv",
+    "rust"
   ],
   "author": "Marcin Uliasz <marcin.uliasz@gmail.com>",
   "license": "MIT",
@@ -159,9 +109,7 @@
     "url": "https://github.com/marcin-uliasz/android-ui-mcp-server/issues"
   },
   "files": [
-    "dist/**",
     "ui/dist/**",
-    "electron/**",
     "assets/icons/android-ui-mcp-server-512.png",
     "LICENSE",
     "README.md"
@@ -169,47 +117,18 @@
   "publishConfig": {
     "access": "public"
   },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "@xmldom/xmldom": "^0.9.10",
-    "@yume-chan/adb": "^2.6.0",
-    "@yume-chan/adb-scrcpy": "^2.3.2",
-    "@yume-chan/adb-server-node-tcp": "^2.5.2",
-    "@yume-chan/scrcpy": "^2.3.0",
-    "@yume-chan/stream-extra": "^2.6.1",
-    "adm-zip": "^0.5.16",
-    "execa": "^9.6.1",
-    "fast-xml-parser": "^5.9.3",
-    "qrcode": "^1.5.4",
-    "sharp": "^0.35.3",
-    "smol-toml": "^1.7.0",
-    "socket.io": "^4.8.3",
-    "tesseract.js": "^7.0.0",
-    "ws": "^8.21.0",
-    "xpath": "^0.0.34"
-  },
   "devDependencies": {
     "@ant-design/icons": "^6.3.2",
     "@biomejs/biome": "2.5.3",
-    "@electron/asar": "^4.2.0",
-    "@electron/packager": "^20.0.2",
     "@tanstack/react-query": "^5.101.2",
-    "@types/adm-zip": "^0.5.7",
-    "@types/node": "^26.1.0",
-    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
-    "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^6.0.3",
-    "@vitest/coverage-v8": "^4.1.9",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "@yume-chan/scrcpy-decoder-webcodecs": "^2.5.3",
     "antd": "^6.5.0",
-    "archiver": "^8.0.0",
     "cross-env": "^10.1.0",
-    "electron": "^43.0.0",
-    "knip": "^6.24.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-markdown": "^10.1.0",
@@ -218,17 +137,12 @@
     "simplebar-core": "^1.3.2",
     "simplebar-react": "^3.3.2",
     "socket.io-client": "^4.8.3",
-    "tsx": "^4.22.4",
     "typescript": "^7.0.2",
     "vite": "^8.1.3",
     "vite-plugin-circular-dependency": "^0.6.0",
-    "vitest": "^4.1.9",
     "wireit": "^0.14.13"
   },
   "overrides": {
     "yauzl": "3.2.1"
-  },
-  "engines": {
-    "node": ">=18.0.0"
   }
 }

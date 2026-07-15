@@ -16,87 +16,57 @@ Android MCP 服务器，通过 ADB 和 UIAutomator2 自动化操作 Android 设�
 
 ## 架构
 
-每个工具都实现为一个类，实现 `McpTool` 接口（见 `src/tools/McpTool.ts`），遵循类似 Java 的约定：**一个类 = 一个文件**，文件名 = 类名（PascalCase），例如 `DevicesTool.ts` → `adb_devices`。
+**100% Rust 后端。** 每个工具都实现为一个结构体，实现 `McpTool` trait（见 `crates/mcp-server/src/tools/mcp_tool.rs`），遵循约定：**一个结构体 = 一个文件**，文件名 = 工具名（snake_case），例如 `click.rs` → `ui_click`。
 
 ```
-src/tools/
-├── McpTool.ts            # 通用接口
-├── registry.ts           # 所有工具的集中注册
-├── invocationContext.ts  # 用于日志的 AsyncLocalStorage 上下文
-├── toolProgress.ts       # 进度报告
+crates/mcp-server/src/tools/
+├── mcp_tool.rs           # 通用 trait
+├── registry.rs           # 所有工具的集中注册
 ├── adb/                  # 22 个 ADB 工具
 ├── ui/                   # 32 个 UI 工具
 └── pw/                   # 28 个 Playwright/WebView 工具
 ```
 
+服务器二进制文件（`android-mcp-server`）同时启动 MCP stdio 传输（供 AI 代理使用）和 HTTP 管理 UI 服务器（axum + Socket.io）。
+
 ### 管理 UI 和 i18n
 
-Web 界面（管理面板）位于 `ui/src/`。它已基于模块化的 React 19 架构重建——每个组件、hook 和 util 都是带有 JSDoc 的独立文件。
+Web 界面（管理面板）位于 `ui/src/`。它是一个由 Rust HTTP 服务器提供服务的 React 19 前端。
 
 ```
 ui/src/
-├── App.tsx               # 根组件 — 连接 hook 和组件（约 600 行）
+├── App.tsx               # 根组件 — 连接 hook 和组件
 ├── types.ts              # 共享类型（Snapshot、ActiveSession、SetupPhase，…）
 ├── i18n/                 # 国际化（12 种语言）
 │   ├── index.ts          #   包聚合器，t()，detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption 类型
 │   └── ui/               #   UI 字符串（约 160 个键 × 12 种语言，en = 真相来源）
 ├── hooks/                # React hooks（每个状态/逻辑在单独文件中）
-│   ├── useSocket.ts      #   Socket.io 连接 + diagnostic-snapshot/log 事件
-│   ├── useBootstrap.ts   #   初始 /bootstrap 获取（TanStack Query）
-│   ├── useWizard.ts      #   向导状态 + API 处理程序（transport、pairing、connect）
-│   ├── useSessions.ts    #   会话管理（断开、重连、快速重连）
-│   ├── useConsole.ts     #   控制台自动滚动 + SimpleBar 引用
-│   ├── useConnectLookup.ts # 连接查找信息提示淡入淡出动画
-│   └── useTools.ts       #   工具展开 + MD 文档获取
 ├── components/           # UI 组件（一个文件 = 一个组件）
-│   ├── Header.tsx        #   页头（logo、ADB、语言、主题、置顶）
-│   ├── InfoSection.tsx   #   状态/信息横幅
-│   ├── SessionsList.tsx  #   活动会话 + 快速重连
-│   ├── Wizard.tsx        #   4 步配对向导（USB/WiFi/QR/手动/连接）
-│   ├── AgentsList.tsx    #   带徽章的 AI 代理
-│   ├── ToolProgress.tsx  #   带进度条的调用历史
-│   ├── ToolsList.tsx     #   带 MD 文档和历史的工具列表
-│   └── Diagnostics.tsx   #   诊断面板（控制台、阶段、socket、日志）
 └── utils/                # 纯辅助函数（无 React 依赖）
-    ├── sessionHelpers.ts #   dedupeSessions、normalizeSnapshot、getSessionDedupKey
-    ├── logHelpers.ts     #   parseLogs、translateUiLogMessage、isNativeLogMessage
-    ├── formatHelpers.ts  #   formatTemplate、formatJson、escapeRegex
-    └── phaseHelpers.ts   #   getPhaseDisplay、getSocketDisplay、logBadgeColor，…
 ```
 
-英文包（`i18n/ui/en.ts`）是 UI 键的真相来源——其他语言在运行时从 `en` 继承缺失的键。键是类型安全的（`UiStrings = typeof en`），因此键中的拼写错误会在编译时被 `tsc` 捕获。
+### Tauri 桌面应用
 
-### Electron
-
-管理面板运行在专用的 **Electron** 应用（v43）中，而不是系统默认浏览器。MCP 服务器是主进程——启动并选择 HTTP 端口后，它会以分离子进程（`stdio: 'ignore'`）方式生成 Electron 进程，该进程从临时文件读取端口并加载 `http://127.0.0.1:{port}/`。这使服务器的 stdio 保持与 AI 代理（MCP 协议）连接，同时 Electron 作为 UI 窗口独立运行。
-
-当 Electron 不可用时（例如 CI、无头环境），服务器会自动打开默认浏览器作为后备方案。
-
-```
-electron/
-└── launcher.cjs        # Electron 主进程 — 唯一入口点，启动服务器 + 打开仪表板
-```
+管理面板运行在 **Tauri** 桌面应用中（替代了原来的 Electron 应用）。Tauri 应用在后台任务中启动 HTTP 服务器并打开 WebView 窗口。AI 客户端直接生成 `android-mcp-server` 二进制文件用于 stdio 传输。
 
 ## 构建
 
 ```
-npm run build         # vite build（UI）+ tsc（服务器）+ knip + trivy:scan（阻断性关卡）
+npm run build         # vite build（UI）+ biome:check（lint）+ trivy:scan（阻断性关卡）
 npm run build:ui      # 仅构建管理 UI 包
-npm run knip          # 独立死代码扫描（knip）
-npm run dev           # 以开发模式运行服务器（tsx，自动生成 Electron）
-npm start             # 运行编译后的服务器（node dist/index.js，自动生成 Electron）
-npm run electron      # 独立运行 Electron（连接到已运行的服务器）
+npm run build:rust    # cargo build --release -p mcp-server（Rust 后端）
+npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
+npm run dev           # 以开发模式运行服务器（cargo run -p mcp-server）
+npm start             # 同 dev（cargo run -p mcp-server）
 ```
 
 ## 测试
 
 ```
-npm test             # 完整套件（vitest run）；没有 MCP_TEST_SERIAL 时跳过 e2e
-npm run test:watch   # 监视模式
-npm run test:coverage
-npm run test:emulator  # 启动 AVD 模拟器并运行完整测试（e2e + 测试代理）
-npm run test:device    # 选择真实设备并运行完整测试
+cargo test -p mcp-server    # Rust 单元测试
+cargo test -p mcp-common    # 共享 crate 测试
+cargo clippy -p mcp-server  # lint（pedantic/nursery 关卡）
 ```
 
 详情见 [AGENTS.md](AGENTS.md)。
@@ -105,44 +75,27 @@ npm run test:device    # 选择真实设备并运行完整测试
 
 项目使用 [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) 来运行 [Aqua Security 的 Trivy](https://aquasecurity.github.io/trivy/) 漏洞扫描器。`trivy-scan` 会在首次使用时为你的操作系统/CPU 下载官方 Trivy 二进制文件，校验其 SHA-256 校验和，并将其缓存在你的用户缓存目录中。无需手动安装。
 
-只有一个 `npm run trivy:scan` 任务，通过 `trivy.yaml` 配置。
-
 ```
 npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）; 通过 trivy.yaml 配置
 ```
 
-在 CI（`.github/workflows/ci.yml`）中，`test` 作业会运行完整的 Wireit 构建，包括 `trivy:scan` 作为阻断性关卡，而独立的 `security-reports` 作业会生成 JSON + HTML 报告作为产物。
-
-## 死代码分析（Knip）
-
-项目使用 [Knip](https://knip.dev/) 检测未使用的文件、导出、依赖和类型。
-Knip 是 `npm run build` 中的**阻断性步骤**（在 `tsc` 之后），因此任何死代码都会导致构建失败，无论是在本地还是在 CI 中。
-
-```
-npm run knip              # 独立扫描（发现问题时退出码为 1）
-npx knip --no-exit-code   # 报告但不返回退出码
-```
-
-配置位于 `knip.json`。入口点：`scripts/*.mjs`、`ui/src/App.tsx`、`tests/**/*.test.ts`
-（knip 从 `package.json`/`tsconfig.json` 自动检测 `src/index.ts` 和 `ui/src/main.tsx`）。
+在 CI（`.github/workflows/ci.yml`）中，`test` 作业会运行完整的 Wireit 构建，包括 `trivy:scan` 作为阻断性关卡，外加 `cargo check` 和 `cargo clippy`。独立的 `security-reports` 作业会生成 JSON + HTML 报告作为产物。
 
 ## 库和工具
 
-该项目基于现代的、CPU 敏感的工具链构建。关键库和工具：
+该项目基于现代工具链构建。关键库和工具：
 
 | 工具 | 版本 | 作用 |
 |------|------|------|
-| [TypeScript](https://www.typescriptlang.org/) | 7.x | 类型安全的服务器 + UI（严格模式） |
-| [Vite](https://vitejs.dev/) | 8.x | 管理面板打包器（React 19 + Ant Design 6） |
-| [Vitest](https://vitest.dev/) | 4.x | 测试运行器（单元 + 契约 + e2e） |
+| [Rust](https://www.rust-lang.org/) | stable | 后端服务器（82 个 MCP 工具、HTTP、stdio、scrcpy、OCR） |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
+| [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + 格式化（替代 ESLint/Prettier，`all` 规则 + nursery） |
-| [Knip](https://knip.dev/) | 6.x | 死代码分析（阻塞性构建步骤） |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接 `npm run build` 步骤） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
-| [Electron](https://www.electronjs.org/) | 43.x | 管理面板的桌面外壳 |
+| [Tauri](https://tauri.app/) | 2.x | 管理仪表板的桌面外壳（替代 Electron） |
 
-所有构建步骤（`tsc`、`vite`、`knip`、`biome:check`、`trivy:scan`）
-均通过 Wireit 连接，并以带缓存和并行执行的单个 `npm run build` 运行。
+构建步骤（`vite`、`biome:check`、`trivy:scan`）均通过 Wireit 连接，并以带缓存的单个 `npm run build` 运行。Rust 通过 `cargo check` 和 `cargo clippy` 验证。
 
 ## 启动 WiFi 设置
 

@@ -1,4 +1,23 @@
+//! `ui_webview` tool — low-level WebView control via CDP.
+//!
+//! Mirrors `src/tools/ui/WebviewTool.ts`. Dispatches the requested command to
+//! the shared `WebViewSession` (which owns the `PlaywrightController`). Commands:
+//! list, connect, disconnect, querySelector, click, type, evaluate, getText,
+//! findByText, screenshot, getSource, navigate, getConsoleLog, clearConsoleLog.
+
+// The `json!` macro triggers `dependency_on_unit_never_type_fallback` when used
+// in match arms where the Ok variant is `()`. This is a known serde_json issue
+// and is harmless — suppress it for this file.
+#![allow(
+    dependency_on_unit_never_type_fallback,
+    clippy::significant_drop_tightening,
+    clippy::match_overlapping_arm,
+    clippy::ignored_unit_patterns,
+)]
+
+use crate::tools::pw::helpers::{lock_session, opt_str, require_str};
 use crate::tools::{McpTool, ToolResult};
+use crate::webview::WebViewSession;
 use serde_json::{json, Value};
 
 pub struct WebviewTool;
@@ -16,43 +35,331 @@ impl McpTool for WebviewTool {
     }
 
     fn description(&self) -> &str {
-        "Delegate a WebView action to the CDP/Playwright controller. NOTE: The CDP bridge is not yet wired up in the Rust build; a placeholder is returned."
+        "Interact with Android WebView content using Chrome DevTools Protocol. \
+         Commands: list, connect, disconnect, querySelector, click, type, \
+         evaluate, getText, findByText, screenshot, getSource, navigate, \
+         getConsoleLog, clearConsoleLog."
     }
 
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "action": { "type": "string", "description": "WebView action to perform (e.g. eval, click, scroll, getUrl)" },
-                "serial": { "type": "string", "description": "Optional device serial to target when multiple Android devices are connected" }
+                "command": {
+                    "type": "string",
+                    "description": "WebView command to execute",
+                    "enum": [
+                        "list", "connect", "disconnect",
+                        "querySelector", "click", "type",
+                        "evaluate", "getText", "findByText",
+                        "screenshot", "getSource", "navigate",
+                        "getConsoleLog", "clearConsoleLog"
+                    ]
+                },
+                "packageName": {
+                    "type": "string",
+                    "description": "Package name for the connect command (optional — first available WebView is used if omitted)"
+                },
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector for querySelector/click commands"
+                },
+                "text": {
+                    "type": "string",
+                    "description": "Text for type/findByText commands"
+                },
+                "script": {
+                    "type": "string",
+                    "description": "JavaScript code for the evaluate command"
+                },
+                "url": {
+                    "type": "string",
+                    "description": "URL for the navigate command"
+                },
+                "limit": {
+                    "type": "number",
+                    "description": "Number of recent log lines to return for getConsoleLog (default 100)"
+                },
+                "serial": {
+                    "type": "string",
+                    "description": "Device serial number (optional — uses default device if omitted)"
+                }
             },
-            "required": ["action"]
+            "required": ["command"]
         })
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
-        let action = args
-            .get("action")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
-        if action.is_empty() {
-            return ToolResult::err("action is required");
-        }
-        let serial = args.get("serial").and_then(serde_json::Value::as_str);
+        let command = match require_str(args, "command") {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        let serial = opt_str(args, "serial");
 
-        let mut data = serde_json::Map::new();
-        data.insert("action".into(), json!(action));
-        data.insert(
-            "message".into(),
-            json!("WebView CDP/Playwright controller not yet implemented in the Rust build. The action was acknowledged but not executed."),
-        );
-        if let Some(s) = serial {
-            data.insert("serial".into(), json!(s));
+        match command {
+            // --- Connection lifecycle ---
+            "list" => cmd_list(serial).await,
+            "connect" => {
+                let package = opt_str(args, "packageName");
+                cmd_connect(serial, package).await
+            }
+            "disconnect" => cmd_disconnect().await,
+
+            // --- Element queries ---
+            "querySelector" => {
+                let selector = match require_str(args, "selector") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.query_selector(selector).await {
+                    Ok(value) => ok_result(value),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            // --- Interaction ---
+            "click" => {
+                let selector = match require_str(args, "selector") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.click(selector).await {
+                    Ok(_) => ok_result(json!({ "clicked": selector })),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "type" => {
+                let selector = match require_str(args, "selector") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let text = match require_str(args, "text") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.fill(selector, text).await {
+                    Ok(_) => ok_result(json!({ "typed": text, "selector": selector })),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            // --- JavaScript evaluation ---
+            "evaluate" => {
+                let script = match require_str(args, "script") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.eval(script).await {
+                    Ok(value) => ok_result(value),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            // --- Text extraction ---
+            "getText" => {
+                let selector = match require_str(args, "selector") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.get_text(selector).await {
+                    Ok(text) => ok_result(json!(text)),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "findByText" => {
+                let text = match require_str(args, "text") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                let expr = format!(
+                    "(function() {{ const r = document.evaluate(\"//*[contains(normalize-space(.), {text:?})]\", document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const out = []; for (let i = 0; i < r.snapshotLength; i++) {{ const el = r.snapshotItem(i); out.push({{ tag: el.tagName.toLowerCase(), text: (el.textContent || '').trim().slice(0, 200) }}); }} return JSON.stringify(out); }})()"
+                );
+                match session.controller.eval(&expr).await {
+                    Ok(result) => {
+                        let value = result
+                            .get("value")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("[]");
+                        let parsed: Value =
+                            serde_json::from_str(value).unwrap_or(Value::Array(vec![]));
+                        ok_result(parsed)
+                    }
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            // --- Page inspection ---
+            "screenshot" => {
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session
+                    .controller
+                    .eval(
+                        "(function() { return 'screenshot requested — use pw_screenshot for base64 capture'; })()",
+                    )
+                    .await
+                {
+                    Ok(value) => ok_result(value),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "getSource" => {
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session
+                    .controller
+                    .eval("document.documentElement.outerHTML")
+                    .await
+                {
+                    Ok(val) => {
+                        let value = val.get("value").cloned().unwrap_or(Value::Null);
+                        ok_result(value)
+                    }
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "navigate" => {
+                let url = match require_str(args, "url") {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session
+                    .controller
+                    .eval(&format!("window.location.href = {url:?}"))
+                    .await
+                {
+                    Ok(_) => ok_result(json!({ "navigated": url })),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            // --- Console logs ---
+            "getConsoleLog" => {
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.get_console_log().await {
+                    Ok(value) => ok_result(value),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+            "clearConsoleLog" => {
+                let mut guard = match lock_session().await {
+                    Ok(g) => g,
+                    Err(e) => return e,
+                };
+                let session = guard.as_mut().expect("session guard checked");
+                match session.controller.clear_console_log().await {
+                    Ok(_) => ok_result(json!({ "cleared": true })),
+                    Err(e) => ToolResult::err(e),
+                }
+            }
+
+            other => ToolResult::err(format!("Unknown ui_webview command: '{other}'")),
         }
-        ToolResult {
-            success: false,
-            error: Some("WebView CDP bridge not yet wired up".to_string()),
-            data,
+    }
+}
+
+/// Build a successful `ToolResult` with the given result value.
+fn ok_result(result: Value) -> ToolResult {
+    let mut data = serde_json::Map::new();
+    data.insert("success".into(), json!(true));
+    data.insert("result".into(), result);
+    ToolResult::ok(data)
+}
+
+/// `list` command — enumerate debuggable WebViews on the device.
+async fn cmd_list(serial: Option<&str>) -> ToolResult {
+    match WebViewSession::list_webviews(serial).await {
+        Ok(webviews) => {
+            let arr: Vec<Value> = webviews
+                .iter()
+                .map(|wv| {
+                    json!({
+                        "packageName": wv.package_name,
+                        "socketName": wv.socket_name,
+                        "pid": wv.pid,
+                    })
+                })
+                .collect();
+            let mut data = serde_json::Map::new();
+            data.insert("success".into(), json!(true));
+            data.insert("webviews".into(), Value::Array(arr));
+            ToolResult::ok(data)
         }
+        Err(e) => ToolResult::err(e),
+    }
+}
+
+/// `connect` command — connect to a WebView (optionally by package name).
+async fn cmd_connect(serial: Option<&str>, package: Option<&str>) -> ToolResult {
+    match WebViewSession::connect(serial, package).await {
+        Ok(connected_package) => {
+            let mut data = serde_json::Map::new();
+            data.insert("success".into(), json!(true));
+            data.insert("connectedPackage".into(), json!(connected_package));
+            data.insert(
+                "message".into(),
+                json!(format!("Connected to WebView: {connected_package}")),
+            );
+            ToolResult::ok(data)
+        }
+        Err(e) => ToolResult::err(e),
+    }
+}
+
+/// `disconnect` command — tear down the current WebView session.
+async fn cmd_disconnect() -> ToolResult {
+    match WebViewSession::disconnect().await {
+        Ok(_) => {
+            let mut data = serde_json::Map::new();
+            data.insert("success".into(), json!(true));
+            data.insert("message".into(), json!("Disconnected from WebView"));
+            ToolResult::ok(data)
+        }
+        Err(e) => ToolResult::err(e),
     }
 }

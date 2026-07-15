@@ -16,97 +16,57 @@ Er bietet **82 MCP-Tools** in drei Kategorien:
 
 ## Architektur
 
-Jedes Tool ist als Klasse implementiert, die das `McpTool`-Interface umsetzt (siehe `src/tools/McpTool.ts`), nach einer Java-ähnlichen Konvention: **eine Klasse = eine Datei**, Dateiname = Klassenname (PascalCase), z. B. `DevicesTool.ts` → `adb_devices`.
+**100% Rust-Backend.** Jedes Tool ist ein Struct, der das `McpTool`-Trait umsetzt (siehe `crates/mcp-server/src/tools/mcp_tool.rs`), nach der Konvention: **ein Struct = eine Datei**, Dateiname = Tool-Name (snake_case), z. B. `click.rs` → `ui_click`.
 
 ```
-src/tools/
-├── McpTool.ts            # Gemeinsames Interface
-├── registry.ts           # Zentrale Registrierung aller Tools
-├── invocationContext.ts  # AsyncLocalStorage-Kontext für Logging
-├── toolProgress.ts       # Fortschrittsbericht
+crates/mcp-server/src/tools/
+├── mcp_tool.rs           # Gemeinsames Trait
+├── registry.rs           # Zentrale Registrierung aller Tools
 ├── adb/                  # 22 ADB-Tools
 ├── ui/                   # 32 UI-Tools
 └── pw/                   # 28 Playwright/WebView-Tools
 ```
 
+Das Server-Binary (`android-mcp-server`) startet sowohl den MCP-stdio-Transport (für KI-Agenten) als auch einen HTTP-Admin-UI-Server (axum + Socket.io) gleichzeitig.
+
 ### Admin-UI und i18n
 
-Die Web-Schnittstelle (Admin-Panel) befindet sich in `ui/src/`. Sie wurde auf einer
-modularen React-19-Architektur neu aufgebaut — jede Komponente, jeder Hook und jedes
-Utility ist eine separate Datei mit JSDoc.
+Die Web-Schnittstelle (Admin-Panel) befindet sich in `ui/src/`. Es ist ein React-19-Frontend, das vom Rust-HTTP-Server ausgeliefert wird.
 
 ```
 ui/src/
-├── App.tsx               # Root-Komponente — verbindet Hooks und Komponenten (~600 Zeilen)
+├── App.tsx               # Root-Komponente — verbindet Hooks und Komponenten
 ├── types.ts              # Gemeinsame Typen (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Internationalisierung (12 Sprachen)
 │   ├── index.ts          #   Bundle-Aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale-, LocaleOption-Typen
 │   └── ui/               #   UI-Strings (~160 Schlüssel × 12 Sprachen, en = Quelle der Wahrheit)
 ├── hooks/                # React-Hooks (jede State/Logik in separater Datei)
-│   ├── useSocket.ts      #   Socket.io-Verbindung + diagnostic-snapshot/log-Ereignisse
-│   ├── useBootstrap.ts   #   Initialer /bootstrap-Abruf (TanStack Query)
-│   ├── useWizard.ts      #   Wizard-Status + API-Handler (transport, pairing, connect)
-│   ├── useSessions.ts    #   Sitzungsverwaltung (disconnect, reconnect, quick-reconnect)
-│   ├── useConsole.ts     #   Auto-Scroll der Konsole + SimpleBar-Ref
-│   ├── useConnectLookup.ts # Connect-lookup Info-Alert Einblend-Animation
-│   └── useTools.ts       #   Tool-Erweiterung + MD-Dokumentabruf
 ├── components/           # UI-Komponenten (eine Datei = eine Komponente)
-│   ├── Header.tsx        #   Kopfzeile (Logo, ADB, Sprache, Theme, Pin)
-│   ├── InfoSection.tsx   #   Status-/Info-Banner
-│   ├── SessionsList.tsx  #   Aktive Sitzungen + Schnell-Wiederverbindung
-│   ├── Wizard.tsx        #   4-stufiger Pairing-Wizard (USB/WiFi/QR/Manual/Connect)
-│   ├── AgentsList.tsx    #   KI-Agenten mit Badges
-│   ├── ToolProgress.tsx  #   Aufrufverlauf mit Fortschrittsbalken
-│   ├── ToolsList.tsx     #   Tool-Liste mit MD-Dokumenten und Verlauf
-│   └── Diagnostics.tsx   #   Diagnose-Panel (Konsole, Phase, Socket, Logs)
 └── utils/                # Reine Hilfsfunktionen (keine React-Abhängigkeit)
-    ├── sessionHelpers.ts #   dedupeSessions, normalizeSnapshot, getSessionDedupKey
-    ├── logHelpers.ts     #   parseLogs, translateUiLogMessage, isNativeLogMessage
-    ├── formatHelpers.ts  #   formatTemplate, formatJson, escapeRegex
-    └── phaseHelpers.ts   #   getPhaseDisplay, getSocketDisplay, logBadgeColor, …
 ```
 
-Das englische Bundle (`i18n/ui/en.ts`) ist die Quelle der Wahrheit für UI-Schlüssel — andere
-Sprachen erben fehlende Schlüssel zur Laufzeit von `en`. Schlüssel sind typsicher
-(`UiStrings = typeof en`), sodass ein Tippfehler in einem Schlüssel zur Kompilierzeit von `tsc` erkannt wird.
+### Tauri-Desktop-App
 
-### Electron
-
-Das Admin-Panel läuft in einer dedizierten **Electron**-App (v43) anstelle des
-Standardbrowsers des Systems. Der MCP-Server ist der Hauptprozess — nach dem Start
-und der Auswahl eines HTTP-Ports erzeugt er den Electron-Prozess als abgetrennten
-Kind-Prozess (`stdio: 'ignore'`), der den Port aus einer temporären Datei liest und
-`http://127.0.0.1:{port}/` lädt. Dadurch bleibt die stdio-Verbindung des Servers mit dem KI-
-Agenten (MCP-Protokoll) erhalten, während Electron unabhängig als UI-Fenster läuft.
-
-Wenn Electron nicht verfügbar ist (z. B. CI, Headless-Umgebungen), öffnet der Server
-automatisch den Standardbrowser als Fallback.
-
-```
-electron/
-└── launcher.cjs        # Electron-Hauptprozess — einziger Einstiegspunkt, startet Server + öffnet Dashboard
-```
+Das Admin-Panel läuft in einer **Tauri**-Desktop-App (ersetzt die frühere Electron-App). Die Tauri-App startet den HTTP-Server in einer Hintergrund-Aufgabe und öffnet ein WebView-Fenster. KI-Clients starten das `android-mcp-server`-Binary direkt für den stdio-Transport.
 
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (Server) + knip + trivy:scan (blockierende Gates)
+npm run build         # vite build (UI) + biome:check (Lint) + trivy:scan (blockierende Gates)
 npm run build:ui      # nur das Admin-UI-Bundle bauen
-npm run knip          # eigenständiger Dead-Code-Scan (knip)
-npm run dev           # Server im Dev-Modus ausführen (tsx, startet Electron automatisch)
-npm start             # kompilierten Server ausführen (node dist/index.js, startet Electron automatisch)
-npm run electron      # Electron eigenständig ausführen (verbindet sich mit einem bereits laufenden Server)
+npm run build:rust    # cargo build --release -p mcp-server (Rust-Backend)
+npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (Tauri-App)
+npm run dev           # Server im Dev-Modus ausführen (cargo run -p mcp-server)
+npm start             # gleich wie dev (cargo run -p mcp-server)
 ```
 
 ## Tests
 
 ```
-npm test             # vollständige Suite (vitest run); e2e übersprungen ohne MCP_TEST_SERIAL
-npm run test:watch   # Watch-Modus
-npm run test:coverage
-npm run test:emulator  # einen AVD-Emulator starten und die vollständigen Tests ausführen (e2e + Test-Agent)
-npm run test:device    # ein echtes Gerät auswählen und die vollständigen Tests ausführen
+cargo test -p mcp-server    # Rust-Unit-Tests
+cargo test -p mcp-common    # Shared-Crate-Tests
+cargo clippy -p mcp-server  # Lint (pedantic/nursery-Gates)
 ```
 
 Siehe [AGENTS.md](AGENTS.md) für Details.
@@ -115,45 +75,27 @@ Siehe [AGENTS.md](AGENTS.md) für Details.
 
 Das Projekt verwendet [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan), um den Sicherheitslückenscanner [Trivy](https://aquasecurity.github.io/trivy/) von Aqua Security auszuführen. `trivy-scan` lädt die offizielle Trivy-Binärdatei für dein Betriebssystem/CPU beim ersten Einsatz herunter, prüft ihre SHA-256-Prüfsumme und cached sie im Benutzer-Cache-Verzeichnis. Keine manuelle Installation ist erforderlich.
 
-Es gibt eine einzelne Aufgabe `npm run trivy:scan`, die über `trivy.yaml` konfiguriert wird.
-
 ```
 npm run trivy:scan  # HIGH/CRITICAL-Scan (Tabellenausgabe); konfiguriert via trivy.yaml
 ```
 
-In CI (`.github/workflows/ci.yml`) führt der Job `test` den vollständigen Wireit-Build inklusive `trivy:scan` als blockierendes Gate aus, und ein separater Job `security-reports` erzeugt JSON- + HTML-Berichte als Artefakte.
-
-## Dead-Code-Analyse (Knip)
-
-Das Projekt verwendet [Knip](https://knip.dev/), um ungenutzte Dateien, Exporte, Abhängigkeiten und Typen zu erkennen.
-Knip ist ein **blockierender Schritt** in `npm run build` (nach `tsc`), sodass jeglicher Dead-Code den Build
-sowohl lokal als auch in CI fehlschlagen lässt.
-
-```
-npm run knip              # eigenständiger Scan (Exit-Code 1 bei gefundenen Problemen)
-npx knip --no-exit-code   # Bericht ohne Exit-Code
-```
-
-Die Konfiguration befindet sich in `knip.json`. Einstiegspunkte: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
-(knip erkennt `src/index.ts` und `ui/src/main.tsx` automatisch aus `package.json`/`tsconfig.json`).
+In CI (`.github/workflows/ci.yml`) führt der Job `test` den vollständigen Wireit-Build inklusive `trivy:scan` als blockierendes Gate aus, plus `cargo check` und `cargo clippy`. Ein separater Job `security-reports` erzeugt JSON- + HTML-Berichte als Artefakte.
 
 ## Bibliotheken & Werkzeuge
 
-Das Projekt basiert auf einer modernen, CPU-bewussten Toolchain. Wichtige Bibliotheken und Werkzeuge:
+Das Projekt basiert auf einer modernen Toolchain. Wichtige Bibliotheken und Werkzeuge:
 
 | Werkzeug | Version | Rolle |
 |----------|---------|-------|
-| [TypeScript](https://www.typescriptlang.org/) | 7.x | Typsicherer Server + UI (Strict-Modus) |
-| [Vite](https://vitejs.dev/) | 8.x | Bundler für das Admin-UI (React 19 + Ant Design 6) |
-| [Vitest](https://vitest.dev/) | 4.x | Test-Runner (Unit + Contract + e2e) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend-Server (82 MCP-Tools, HTTP, stdio, scrcpy, OCR) |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | Nur Frontend-UI (React 19 + Ant Design 6) |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler für das Admin-UI |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + Formatierung (ersetzt ESLint/Prettier, `all`-Regeln + Nursery) |
-| [Knip](https://knip.dev/) | 6.x | Dead-Code-Analyse (blockierender Build-Schritt) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Caching-Build-Orchestrator (verbindet `npm run build`-Schritte) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL-CVE-Scan (`@b2bc-devkit/trivy-scan`-Wrapper) |
-| [Electron](https://www.electronjs.org/) | 43.x | Desktop-Shell für das Admin-Dashboard |
+| [Tauri](https://tauri.app/) | 2.x | Desktop-Shell für das Admin-Dashboard (ersetzt Electron) |
 
-Alle Build-Schritte (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`) sind
-über Wireit verbunden und werden als ein einziger `npm run build` mit Caching und paralleler Ausführung gestartet.
+Build-Schritte (`vite`, `biome:check`, `trivy:scan`) sind über Wireit verbunden und werden als ein einziger `npm run build` mit Caching ausgeführt. Rust wird über `cargo check` und `cargo clippy` verifiziert.
 
 ## WiFi-Einrichtung beim Start
 

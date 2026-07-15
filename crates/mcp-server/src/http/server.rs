@@ -172,7 +172,29 @@ pub async fn run_http_server(
     let actual_port = listener.local_addr()?.port();
     log::info!("HTTP server listening on http://127.0.0.1:{actual_port}");
 
+    // Write the dashboard port to a temp file so the Tauri/Electron launcher
+    // can discover and connect to the admin UI. The file path matches the
+    // convention used by the original TS implementation:
+    //   $TMPDIR/android-ui-mcp-server.dashboard-port
+    write_dashboard_port_file(actual_port);
+
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+/// Write the HTTP port to the dashboard port file in the system temp dir.
+/// The Tauri launcher (or Electron launcher) reads this file to discover
+/// which port the admin UI is served on.
+fn write_dashboard_port_file(port: u16) {
+    let tmp = std::env::temp_dir();
+    let port_file = tmp.join("android-ui-mcp-server.dashboard-port");
+    if let Err(e) = std::fs::write(&port_file, port.to_string()) {
+        log::warn!(
+            "Could not write dashboard port file \"{}\": {e}",
+            port_file.display()
+        );
+    } else {
+        log::debug!("Dashboard port file written: {} → {port}", port_file.display());
+    }
 }

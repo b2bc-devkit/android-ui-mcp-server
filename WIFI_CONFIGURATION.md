@@ -1,24 +1,24 @@
-# Konfiguracja ADB WiFi
+# ADB WiFi Configuration
 
-## Wprowadzenie
+## Introduction
 
-Android MCP Server obsługuje połączenia z urządzeniami Android poprzez WiFi, co pozwala na bezprzewodową automatyzację i testowanie bez konieczności podłączania urządzenia przez USB.
+Android MCP Server supports connections to Android devices over WiFi, enabling wireless automation and testing without the need for a USB cable.
 
-## Metody konfiguracji
+## Configuration methods
 
-### 1. Konfiguracja przez Visual Studio Code Settings (Zalecane)
+### 1. Via Visual Studio Code Settings (Recommended)
 
-To jest najprostszy sposób konfiguracji, który wykorzystuje interfejs użytkownika VS Code.
+This is the simplest configuration method, using the VS Code UI.
 
-**Kroki:**
-1. Otwórz VS Code Settings (⌘+, na macOS lub Ctrl+, na Windows/Linux)
-2. Wpisz w wyszukiwarce: "Android MCP Server"
-3. Ustaw pola: Pairing IP, Pairing Port, Pairing Code, Connect IP, Connect Port
-4. Wprowadź wartości z ekranu Wireless Debugging na urządzeniu
-5. Zapisz ustawienia
-6. Zrestartuj MCP server
+**Steps:**
+1. Open VS Code Settings (⌘+, on macOS or Ctrl+, on Windows/Linux)
+2. Search for: "Android MCP Server"
+3. Set the fields: Pairing IP, Pairing Port, Pairing Code, Connect IP, Connect Port
+4. Enter the values from the Wireless Debugging screen on your device
+5. Save settings
+6. Restart the MCP server
 
-**Interfejs ustawień VS Code:**
+**VS Code settings UI:**
 ```
 ┌─────────────────────────────────────────────────┐
 │ Android MCP Server                              │
@@ -35,11 +35,11 @@ To jest najprostszy sposób konfiguracji, który wykorzystuje interfejs użytkow
 └─────────────────────────────────────────────────┘
 ```
 
-### 2. Konfiguracja przez zmienną środowiskową
+### 2. Via environment variables
 
-Dodaj zmienne środowiskowe parowania/połączenia w konfiguracji MCP server.
+Add pairing/connection environment variables in your MCP server configuration.
 
-**W pliku konfiguracyjnym MCP (`settings.json`):**
+**In the MCP config file (`settings.json`):**
 ```json
 {
   "mcp": {
@@ -47,8 +47,8 @@ Dodaj zmienne środowiskowe parowania/połączenia w konfiguracji MCP server.
       "Android UI MCP Server": {
         "type": "stdio",
         "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBbmRyb2lkIFVJIE1DUCBTZXJ2ZXIiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iOTYiIGZpbGw9IiMwRjE3MkEiLz4KICA8cmVjdCB4PSI5NiIgeT0iMTQwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjI1MiIgcng9IjY0IiBmaWxsPSIjMjJDNTVFIi8+CiAgPHJlY3QgeD0iMTM2IiB5PSIxODAiIHdpZHRoPSIyNDAiIGhlaWdodD0iMTcyIiByeD0iNDgiIGZpbGw9IiMwQjEyMjAiLz4KICA8Y2lyY2xlIGN4PSIxOTYiIGN5PSIyMzYiIHI9IjE4IiBmaWxsPSIjMjJDNTVFIi8+CiAgPGNpcmNsZSBjeD0iMzE2IiBjeT0iMjM2IiByPSIxOCIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjIxNiIgeT0iMjgwIiB3aWR0aD0iODAiIGhlaWdodD0iMjQiIHJ4PSIxMiIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjE1NiIgeT0iMTA4IiB3aWR0aD0iNTYiIGhlaWdodD0iMjgiIHJ4PSIxNCIgZmlsbD0iIzIyQzU1RSIgdHJhbnNmb3JtPSJyb3RhdGUoLTMwIDE1NiAxMDgpIi8+CiAgPHJlY3QgeD0iMzAwIiB5PSIxMDgiIHdpZHRoPSI1NiIgaGVpZ2h0PSIyOCIgcng9IjE0IiBmaWxsPSIjMjJDNTVFIiB0cmFuc2Zvcm09InJvdGF0ZSgzMCAzMDAgMTA4KSIvPgo8L3N2Zz4K",
-        "command": "node",
-        "args": ["/path/to/android-mcp-server/dist/index.js"],
+        "command": "android-mcp-server",
+        "args": [],
         "env": {
           "ANDROID_HOME": "/path/to/android-sdk",
           "PATH": "${env:PATH}:/path/to/android-sdk/platform-tools",
@@ -64,11 +64,11 @@ Dodaj zmienne środowiskowe parowania/połączenia w konfiguracji MCP server.
 }
 ```
 
-### 3. Ręczne połączenie przez narzędzie
+### 3. Manual connection via tools
 
-Możesz ręcznie łączyć i rozłączać urządzenia używając dedykowanych narzędzi MCP.
+You can manually connect and disconnect devices using dedicated MCP tools.
 
-**Połączenie:**
+**Connect:**
 ```json
 {
   "name": "adb_wifi_connect",
@@ -78,7 +78,7 @@ Możesz ręcznie łączyć i rozłączać urządzenia używając dedykowanych na
 }
 ```
 
-**Rozłączenie:**
+**Disconnect:**
 ```json
 {
   "name": "adb_wifi_disconnect",
@@ -88,7 +88,7 @@ Możesz ręcznie łączyć i rozłączać urządzenia używając dedykowanych na
 }
 ```
 
-lub rozłącz aktualne urządzenie:
+or disconnect the current device:
 ```json
 {
   "name": "adb_wifi_disconnect",
@@ -96,175 +96,149 @@ lub rozłącz aktualne urządzenie:
 }
 ```
 
-### 4. Wymuszony startup setup w przeglądarce (QR + 5 pól tekstowych)
+### 4. Forced startup setup in browser (QR + 5 text fields)
 
-Od teraz możesz uruchomić serwer tak, aby **zawsze** pokazał ekran setupu w przeglądarce,
-nawet jeśli masz już ustawione wartości WiFi w env.
+You can launch the server so that it **always** shows the setup screen in the browser, even if you already have WiFi values set in env.
 
-**Flagi CLI:**
-
-```bash
-node dist/index.js --force-wifi-prompt
-```
-
-lub:
+**CLI flags:**
 
 ```bash
-node dist/index.js --wifi-setup
+android-mcp-server --force-wifi-prompt
 ```
 
-**Zmienna środowiskowa:**
+or:
 
 ```bash
-ADB_WIFI_FORCE_PROMPT=true node dist/index.js
+android-mcp-server --wifi-setup
 ```
 
-Po starcie otwiera się jedno okno setupu, w którym użytkownik ma od razu dwie opcje:
+**Environment variable:**
 
-1. **QR pairing** (skan kodu QR z sekcji Wireless Debugging)
-2. **Ręczne wpisanie danych** w 5 polach tekstowych pod QR:
+```bash
+ADB_WIFI_FORCE_PROMPT=true android-mcp-server
+```
+
+On startup, a single setup window opens with two options:
+
+1. **QR pairing** (scan the QR code from the Wireless Debugging section)
+2. **Manual entry** in 5 text fields below the QR:
   - `Pairing IP`
   - `Pairing Port`
   - `Pairing Code`
   - `Connect IP`
   - `Connect Port`
 
-Po kliknięciu przycisku „Użyj ręcznych wartości” serwer pobiera wpisane dane i przechodzi do `adb pair`/`adb connect`.
+After clicking the "Use manual values" button, the server takes the entered data and proceeds to `adb pair`/`adb connect`.
 
-Jeśli wybierzesz QR i zeskanujesz kod, parowanie wykona się automatycznie.
+If you choose QR and scan the code, pairing is performed automatically.
 
-W środowiskach nieinteraktywnych (np. CI) możesz wyłączyć prompt:
-
-```bash
-ADB_WIFI_STARTUP_PROMPT=0 node dist/index.js
-```
-
-Możesz też podać wszystko przez env bez promptu:
+In non-interactive environments (e.g. CI) you can disable the prompt:
 
 ```bash
-ADB_WIFI_PAIRING_IP=192.168.1.17
-ADB_WIFI_PAIRING_PORT=39483
-ADB_WIFI_PAIRING_CODE=466476
-ADB_WIFI_CONNECT_IP=192.168.1.17
-ADB_WIFI_CONNECT_PORT=41103
-node dist/index.js
+ADB_WIFI_STARTUP_PROMPT=0 android-mcp-server
 ```
 
-## Przygotowanie urządzenia Android
+You can also provide everything via env without a prompt:
 
-Aby włączyć ADB przez WiFi na urządzeniu Android:
+```bash
+ADB_WIFI_PAIRING_IP=192.168.1.17 \
+ADB_WIFI_PAIRING_PORT=39483 \
+ADB_WIFI_PAIRING_CODE=466476 \
+ADB_WIFI_CONNECT_IP=192.168.1.17 \
+ADB_WIFI_CONNECT_PORT=41103 \
+android-mcp-server
+```
 
-### Metoda 1: Przez USB (tradycyjna)
-1. Podłącz urządzenie przez USB
-2. Upewnij się, że USB debugging jest włączony
-3. Otwórz terminal i wykonaj:
+## Preparing the Android device
+
+To enable ADB over WiFi on an Android device:
+
+### Method 1: Via USB (traditional)
+1. Connect the device via USB
+2. Make sure USB debugging is enabled
+3. Open a terminal and run:
    ```bash
    adb tcpip 5555
    ```
-4. Znajdź adres IP urządzenia:
-   - Ustawienia → O telefonie → Status → Adres IP
-   - lub wykonaj: `adb shell ip addr show wlan0`
-5. Odłącz kabel USB
-6. Połącz się używając adresu IP:
+4. Find the device IP address:
+   - Settings → About phone → Status → IP address
+   - or run: `adb shell ip addr show wlan0`
+5. Disconnect the USB cable
+6. Connect using the IP address:
    ```bash
    adb connect 192.168.1.100:5555
    ```
 
-### Metoda 2: Przez ustawienia dewelopera (Android 11+)
-1. Włącz Opcje dewelopera
-2. Włącz "Debugowanie bezprzewodowe" (Wireless debugging)
-3. Kliknij "Parowanie urządzenia kodem parowania"
-4. Użyj kodu i portu wyświetlonego na ekranie:
+### Method 2: Via developer settings (Android 11+)
+1. Enable Developer options
+2. Enable "Wireless debugging"
+3. Tap "Pair device with pairing code"
+4. Use the code and port shown on the screen:
    ```bash
    adb pair <IP>:<PORT>
-   <KOD_PAROWANIA>
+   <PAIRING_CODE>
    ```
-5. Po parowaniu, połącz się używając głównego adresu IP i portu z ekranu "Debugowanie bezprzewodowe"
+5. After pairing, connect using the main IP address and port from the "Wireless debugging" screen
 
-## Formatowanie adresu IP
+## IP address format
 
-Adres IP może być podany w następujących formatach:
+The IP address can be provided in the following formats:
 
-✅ **Poprawne:**
-- `192.168.1.100:5555` (z portem)
-- `192.168.1.100` (bez portu, używany domyślny port 5555)
+✅ **Valid:**
+- `192.168.1.100:5555` (with port)
+- `192.168.1.100` (without port, default port 5555 is used)
 - `10.0.0.50:5555`
 
-❌ **Niepoprawne:**
-- `192.168.1.100:` (port jest pusty)
-- `192.168.1.` (niepełny adres IP)
-- `localhost:5555` (używaj adresu IP, nie hostname)
+❌ **Invalid:**
+- `192.168.1.100:` (port is empty)
+- `192.168.1.` (incomplete IP address)
+- `localhost:5555` (use an IP address, not a hostname)
 
-## Rozwiązywanie problemów
+## Troubleshooting
 
-### Nie można połączyć się z urządzeniem
+### Cannot connect to device
 
 **Problem:** `failed to connect to <IP>:5555`
 
-**Rozwiązania:**
-1. Sprawdź, czy urządzenie i komputer są w tej samej sieci WiFi
-2. Upewnij się, że wykonałeś `adb tcpip 5555` przez USB
-3. Sprawdź, czy firewall nie blokuje połączenia
-4. Zrestartuj ADB server: `adb kill-server && adb start-server`
+**Solutions:**
+1. Check that the device and computer are on the same WiFi network
+2. Make sure you ran `adb tcpip 5555` via USB
+3. Check that the firewall is not blocking the connection
+4. Restart the ADB server: `adb kill-server && adb start-server`
 
-### Połączenie się przerywa
+### Connection drops
 
-**Problem:** Urządzenie rozłącza się po pewnym czasie
+**Problem:** Device disconnects after some time
 
-**Rozwiązania:**
-1. Wyłącz oszczędzanie baterii dla ADB
-2. W ustawieniach dewelopera ustaw "Pozostań aktywny" (Stay awake)
-3. Upewnij się, że WiFi nie wyłącza się podczas uśpienia
-4. Połącz ponownie używając `adb_wifi_connect`
+**Solutions:**
+1. Disable battery optimization for ADB
+2. In developer settings, set "Stay awake"
+3. Make sure WiFi doesn't turn off during sleep
+4. Reconnect using `adb_wifi_connect`
 
-### Wiele urządzeń podłączonych
+### Multiple devices connected
 
 **Problem:** `more than one device/emulator`
 
-**Rozwiązanie:**
-1. Wyświetl listę urządzeń: `adb devices`
-2. Rozłącz niepotrzebne urządzenia używając `adb_wifi_disconnect`
-3. Lub określ konkretne urządzenie w konfiguracji
+**Solution:**
+1. List devices: `adb devices`
+2. Disconnect unneeded devices using `adb_wifi_disconnect`
+3. Or specify a particular device in the configuration
 
-## Zalety ADB WiFi
+## Advantages of ADB WiFi
 
-✅ **Wygoda:** Brak kabli
-✅ **Mobilność:** Swobodne poruszanie urządzeniem podczas testów
-✅ **Automatyzacja:** Łatwa integracja z CI/CD
-✅ **Wiele urządzeń:** Łatwe przełączanie między urządzeniami
+✅ **Convenience:** No cables
+✅ **Mobility:** Freedom to move the device during tests
+✅ **Automation:** Easy CI/CD integration
+✅ **Multiple devices:** Easy switching between devices
 
-## Ograniczenia
+## Limitations
 
-⚠️ **Wydajność:** Może być wolniejsze niż USB
-⚠️ **Stabilność:** Zależy od jakości połączenia WiFi
-⚠️ **Bezpieczeństwo:** Wymaga tego samego WiFi dla bezpieczeństwa
-⚠️ **Bateria:** Może szybciej rozładowywać baterię
+⚠️ **Performance:** May be slower than USB
+⚠️ **Stability:** Connection can drop if WiFi is unstable
+⚠️ **Security:** Ensure your WiFi network is secure
+⚠️ **Compatibility:** Not all devices support wireless debugging
 
-## Przykłady użycia
+## See also
 
-### Automatyczne połączenie przy starcie
-
-Ustaw zmienne WiFi (`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`) w konfiguracji MCP, a server automatycznie sparuje/połączy się z urządzeniem przy starcie.
-
-### Przełączanie między USB a WiFi
-
-Zostaw pola WiFi puste, aby używać USB. Ustaw wartości WiFi, aby używać połączenia bezprzewodowego.
-
-### Testy w CI/CD
-
-```json
-{
-  "env": {
-    "ADB_WIFI_CONNECT_IP": "${DEVICE_IP_FROM_CI}",
-    "ADB_WIFI_CONNECT_PORT": "${DEVICE_PORT_FROM_CI}"
-  }
-}
-```
-
-## Wsparcie
-
-W razie problemów sprawdź logi MCP server lub uruchom:
-```bash
-adb devices -l
-```
-aby zobaczyć wszystkie podłączone urządzenia.
+- [Polska wersja](WIFI_CONFIGURATION.pl.md)

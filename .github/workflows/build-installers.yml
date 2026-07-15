@@ -33,7 +33,7 @@ jobs:
         run: npm ci
         working-directory: installer
 
-      - name: Build project
+      - name: Build project (UI bundle + lint gates)
         run: npm run build
 
       - name: Build Windows installer (Tauri, offline)
@@ -49,6 +49,4 @@ jobs:
           name: windows-installer
           path: |
             release/Android-UI-MCP-Server-Setup-*.exe
-            release/app-package.zip
-            release/app-package.zip.sha256
           retention-days: 7

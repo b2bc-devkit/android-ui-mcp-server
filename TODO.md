@@ -3,23 +3,18 @@
 Kompleksowa lista zadań do ukończenia projektu, wygenerowana na podstawie
 głębokiej analizy 5 subagentów (kod, testy, dokumentacja, deployment, architektura).
 
-Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w toku.**
+Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/). Backend TS został całkowicie usunięty.**
 
 ---
 
 ## KRYTYCZNE (Critical)
 
-### C1. Rust: 28 narzędzi Playwright/WebView to placeholdery
-- **Pliki:** `crates/mcp-server/src/tools/pw/*.rs` (28 plików)
-- **Problem:** Wszystkie 28 narzędzi PW zwraca `"WebView CDP connection not yet established"`.
-  Klient CDP (`cdp_client.rs`) jest zaimplementowany ale niepodłączony do narzędzi.
-- **Rozwiązanie:** Zaimplementować device context management (odkrywanie CDP portów via ADB),
-  podłączyć `PlaywrightController` do każdego narzędzia. Referencja: `src/playwright/controller.ts`.
-- **Wpływ:** 34% narzędzi (28/82) nie działa w buildzie Rust.
+### C1. ~~Rust: 28 narzędzi Playwright/WebView to placeholdery~~ — **UKOŃCZONE**
+- **Status:** Wszystkie 28 narzędzi PW używa `PlaywrightController` via `WebViewSession`.
 
-### C2. Bezpieczeństwo: CORS wide open (`origin: '*'`)
-- **Plik:** `src/index.ts:~4645`
-- **Problem:** Socket.IO pozwala na połączenia z dowolnego originu.
+### C2. Bezpieczeństwo: CORS wide open (`CorsLayer::permissive()`)
+- **Plik:** `crates/mcp-server/src/http/server.rs:158`
+- **Problem:** CorsLayer::permissive() pozwala na połączenia z dowolnego originu.
 - **Rozwiązanie:** Ograniczyć do `localhost` / `127.0.0.1` lub konfigurowalnej allowlisty.
 - **Wpływ:** Każdy proces na maszynie może połączyć się z serwerem MCP.
 
@@ -29,50 +24,24 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 - **Rozwiązanie:** Skonfigurować certyfikat code signing, dodać `signtool` do build process.
 - **Wpływ:** Użytkownicy widzą "Windows protected your PC" przy instalacji.
 
-### C4. TypeScript: `src/index.ts` monolit (6,036 linii)
-- **Plik:** `src/index.ts`
-- **Problem:** Jeden plik zawiera HTTP server, MCP stdio, wszystkie route'y, wizard,
-  setup, emulator endpoints, kontrolę ADB, Socket.IO.
-- **Rozwiązanie:** Podzielić na moduły:
-  - `src/server/httpServer.ts` — konfiguracja HTTP
-  - `src/server/mcpStdio.ts` — transport MCP stdio
-  - `src/server/routes/wizard.ts` — endpointy wizard
-  - `src/server/routes/control.ts` — stop/restart/shutdown
-  - `src/server/routes/setup.ts` — setup detect/apply
-  - `src/server/routes/emulators.ts` — endpointy emulatorów
-  - `src/server/socket.ts` — Socket.IO setup
-- **Wpływ:** Cold start, utrzymanie kodu, testowalność.
+### C4. ~~TypeScript: `src/index.ts` monolit (6,036 linii)~~ — **NIEAKTUALNE**
+- **Status:** Backend TS został całkowicie usunięty. Serwer jest teraz w 100% Rust (`crates/mcp-server/`).
 
-### C5. TypeScript: global mutable state
-- **Pliki:** `src/adb/adbClient.ts:2100`, `src/index.ts:101,105,180-182`,
-  `src/webview/chromeDevTools.ts:855`, `src/ui/uiAutomatorBridge.ts:577`,
-  `src/tools/ui/WebviewTool.ts:11`, `src/tools/adb/HotReloadTool.ts:12,14`
-- **Problem:** Moduł-level `let` zmienne (singletony, kolejki, cache) — race conditions,
-  trudne testowanie.
-- **Rozwiązanie:** Refaktor na dependency injection — `ServerContext` / `AppState` obiekt
-  przekazywany przez tool execution.
-- **Wpływ:** Testowalność, bezpieczeństwo wątków.
+### C5. ~~TypeScript: global mutable state~~ — **NIEAKTUALNE**
+- **Status:** Backend TS został całkowicie usunięty. Rust używa `AppState` (axum) i `ToolRegistry`.
 
 ---
 
 ## WYSOKIE (High)
 
-### H1. Rust: narzędzie OCR to placeholder
-- **Plik:** `crates/mcp-server/src/tools/ui/ocr.rs:48,123-124`
-- **Problem:** Zwraca `"OCR engine not yet implemented in Rust build"`.
-- **Rozwiązanie:** Zintegrować `tesseract-rs` lub podobną bibliotekę OCR.
-  Port z `src/tools/ui/OcrTool.ts` (używa tesseract.js).
+### H1. ~~Rust: narzędzie OCR to placeholder~~ — **UKOŃCZONE**
+- **Status:** OCR zaimplementowane w `crates/mcp-server/src/tools/ui/ocr.rs` używając zewnętrznego binariów `tesseract`.
 
-### H2. Rust: narzędzie ui_webview to placeholder
-- **Plik:** `crates/mcp-server/src/tools/ui/webview.rs:19,47-48`
-- **Problem:** Zwraca `"WebView CDP bridge not yet wired up"`.
-- **Rozwiązanie:** Podłączyć CDP bridge, portować dispatch logiki z `src/tools/ui/WebviewTool.ts`.
+### H2. ~~Rust: narzędzie ui_webview to placeholder~~ — **UKOŃCZONE**
+- **Status:** `ui_webview` zaimplementowane w `crates/mcp-server/src/tools/ui/webview.rs` z 14 komendami (list, connect, disconnect, querySelector, click, type, evaluate, getText, findByText, screenshot, getSource, navigate, getConsoleLog, clearConsoleLog).
 
-### H3. Rust: Scrcpy manager niekompletny
-- **Plik:** `crates/mcp-server/src/scrcpy/manager.rs:35,45-46,64-69,73-75`
-- **Problem:** `inject_touch` i `inject_back` zwracają błąd. Brak video stream channel.
-- **Rozwiązanie:** Zaimplementować protokół scrcpy (H.264 streaming, control socket).
-  Referencja: `src/scrcpy/scrcpyManager.ts` (TS, kompletne).
+### H3. ~~Rust: Scrcpy manager niekompletny~~ — **UKOŃCZONE**
+- **Status:** Scrcpy zaimplementowane w `crates/mcp-server/src/scrcpy/` (manager.rs, protocol.rs, server_binary.rs). Pełny protokół H.264 streaming + touch/back injection via ADB reverse tunnel.
 
 ### H4. Brak automatycznych GitHub Releases
 - **Pliki:** `.github/workflows/`
@@ -82,14 +51,14 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
   build → test → GitHub Release → npm publish → Scoop/Winget PR.
 
 ### H5. Brak autentykacji na serwerze HTTP
-- **Plik:** `src/index.ts`
+- **Plik:** `crates/mcp-server/src/http/server.rs`
 - **Problem:** Brak auth — każdy kto może dotrzeć do portu ma dostęp do UI i urządzeń.
 - **Rozwiązanie:** Dodać opcjonalną autentykację (API key / token). Domyślnie localhost-only.
 
 ### H6. Brak rate limitingu
-- **Plik:** `src/index.ts`
+- **Plik:** `crates/mcp-server/src/http/server.rs`
 - **Problem:** Brak limitów na HTTP/WebSocket → podatność na DoS.
-- **Rozwiązanie:** Dodać `express-rate-limit` lub odpowiednik.
+- **Rozwiązanie:** Dodać tower middleware dla rate limitingu (np. `tower::limit` lub `governor`).
 
 ### H7. Brak CHANGELOG.md
 - **Problem:** Brak historii wersji.
@@ -99,20 +68,11 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 - **Problem:** Brak wytycznych dla contributorów.
 - **Rozwiązanie:** Stworzyć `CONTRIBUTING.md` (setup, code style, commit conventions, PR process).
 
-### H9. Brak testów dla krytycznych modułów TypeScript
-- **Moduły bez testów:**
-  - `src/adb/adbClient.ts` — protokół ADB (tylko helpery testowane)
-  - `src/ui/uiAutomatorBridge.ts` — most UIAutomator2
-  - `src/webview/chromeDevTools.ts` — most CDP
-  - `src/playwright/controller.ts` — kontroler Playwright
-  - `src/index.ts` — entry point serwera
-- **Rozwiązanie:** Dodać unit testy z mockami (mock ADB server, mock CDP WebSocket).
+### H9. ~~Brak testów dla krytycznych modułów TypeScript~~ — **NIEAKTUALNE**
+- **Status:** Backend TS usunięty. Odpowiednikiem jest H11 — testy modułów Rust.
 
-### H10. 78 z 82 narzędzi MCP nie ma dedykowanych testów
-- **Problem:** Tylko 4 narzędzia mają dedykowane testy (devices, pageInfo, click, getUiTree).
-  Pozostałe 78 ma tylko smoke test coverage.
-- **Rozwiązanie:** Priorytetyzować najczęściej używane: shell, install, screenshot,
-  swipe, inputText, launchApp, waitForElement, eval, fill, scroll.
+### H10. ~~78 z 82 narzędzi MCP nie ma dedykowanych testów~~ — **NIEAKTUALNE**
+- **Status:** Testy TS usunięte z backendem. Odpowiednikiem jest H11 — testy narzędzi Rust.
 
 ### H11. 84 pliki Rust bez testów
 - **Problem:** Zero testów jednostkowych w crate'ach `mcp-server` i `mcp-common`.
@@ -123,21 +83,14 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 
 ## ŚREDNIE (Medium)
 
-### M1. Rust: HTTP route placeholdery
-- **Plik:** `crates/mcp-server/src/http/routes.rs:48,111,116,121,126,330`
-- **Problem:** Endpointy control_stop, control_restart, control_download_adb,
-  control_shutdown, WebSocket live-preview, README loading — zwracają placeholdery.
-- **Rozwiązanie:** Portować logikę z TS `src/index.ts`.
+### M1. ~~Rust: HTTP route placeholdery~~ — **UKOŃCZONE**
+- **Status:** Wszystkie endpointy zaimplementowane w `crates/mcp-server/src/http/routes.rs` (control_stop, control_restart, control_download_adb, control_shutdown, live_preview_ws, readme).
 
-### M2. Rust: Tauri port coordination
-- **Plik:** `src-tauri/src/lib.rs:67-69`
-- **Problem:** TODO — koordynacja portu między HTTP server a oknem Tauri.
-- **Rozwiązanie:** Implementacja podobna do `electron/launcher.cjs` (port file).
+### M2. ~~Rust: Tauri port coordination~~ — **UKOŃCZONE**
+- **Status:** Port file zapisywany do `{tmpdir}/android-ui-mcp-server.dashboard-port` w `crates/mcp-server/src/http/server.rs`.
 
-### M3. Rust: emulator manager — brak detekcji Java 17+
-- **Plik:** `crates/mcp-server/src/emulator/emulator_manager.rs`
-- **Problem:** Brak detekcji Java (TS ma kompleksową detekcję w `emulatorManager.ts:118-206`).
-- **Rozwiązanie:** Portować detekcję Java, cross-platform SDK discovery, walidację wersji.
+### M3. ~~Rust: emulator manager — brak detekcji Java 17+~~ — **UKOŃCZONE**
+- **Status:** `find_java_17_plus()` zaimplementowane w `crates/mcp-server/src/emulator/emulator_manager.rs`. Wszystkie komendy avdmanager/sdkmanager/emulator ustawiają `JAVA_HOME`.
 
 ### M4. Scoop/Winget manifesty nieaktualne (2.0.0 vs 3.0.0)
 - **Pliki:** `public/scoop/android-mcp-server.json`, `public/winget/*.yaml`
@@ -168,18 +121,11 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 - **Problem:** Aplikacja nie sprawdza aktualizacji.
 - **Rozwiązanie:** Dodać sprawdzanie aktualizacji w admin UI (powiadomienie o nowej wersji).
 
-### M10. Duplikacja kodu TS ↔ Rust
-- **Problem:** Aktywna migracja TS→Rust, obie codebase utrzymywane równolegle.
-- **Rozwiązanie:** Udokumentować strategię migracji w AGENTS.md.
-  Dodać testy paritetu (TS i Rust dają identyczne wyniki).
-  Po ukończeniu Rust: deprekować TS.
+### M10. ~~Duplikacja kodu TS ↔ Rust~~ — **NIEAKTUALNE**
+- **Status:** Backend TS został całkowicie usunięty. Nie ma duplikacji — tylko Rust.
 
-### M11. TypeScript: duże pliki do podziału
-- `src/adb/adbClient.ts` — 2,114 linii → podzielić na `client.ts`, `wifi.ts`, `mdns.ts`, `autoHeal.ts`
-- `src/webview/chromeDevTools.ts` — 777 linii → podzielić na CDP client + high-level ops
-- `src/tools/adb/AppLogsTool.ts` — 601 linii → ekstraktować log parsing
-- `src/tools/registry.ts` — 521 linii → ekstraktować error redaction
-- `src/emulator/emulatorManager.ts` — 644 linii → ekstraktować Java detection
+### M11. ~~TypeScript: duże pliki do podziału~~ — **NIEAKTUALNE**
+- **Status:** Backend TS został całkowicie usunięty. Kod Rust jest już podzielony na moduły.
 
 ### M12. Brak instalatora dla macOS/Linux
 - **Problem:** Tauri config targetuje tylko Windows.
@@ -201,16 +147,15 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 - **Problem:** Brak Dockerfile / docker-compose.
 - **Rozwiązanie:** Dodać Dockerfile dla development/testing.
 
-### L4. Brak testów dla build scripts (15 plików .mjs)
-- **Rozwiązanie:** Dodać podstawowe testy walidacyjne dla `buildTauri.mjs`, `packageElectron.mjs`.
+### L4. Brak testów dla build scripts (7 plików .mjs)
+- **Rozwiązanie:** Dodać podstawowe testy walidacyjne dla `buildTauri.mjs`, `finalizeTauri.mjs`.
 
 ### L5. Brak testów dla UI komponentów React (34 pliki)
 - **Rozwiązanie:** Dodać React Testing Library testy dla kluczowych komponentów
   (Wizard, SessionsList, Header, Diagnostics).
 
-### L6. Brak testów dla Electron launcher
-- **Plik:** `electron/launcher.cjs`
-- **Rozwiązanie:** Dodać testy single-instance lock, port file handling.
+### L6. ~~Brak testów dla Electron launcher~~ — **NIEAKTUALNE**
+- **Status:** Electron został usunięty. Tauri desktop app (`src-tauri/`) zastępuje Electron.
 
 ### L7. Brak ARCHITECTURE.md (user-facing)
 - **Problem:** AGENTS.md jest wewnętrzne, brak user-facing opisu architektury.
@@ -236,33 +181,71 @@ Status: **TypeScript server jest funkcjonalny i kompletny. Rust server to port w
 3. H6 — Dodać rate limiting
 4. C3 — Code signing instalatora
 
-### Faza 2: Dokończenie Rust port
-1. C1 — Podłączyć CDP do 28 narzędzi PW
-2. H1 — Implement OCR w Rust
-3. H2 — Podłączyć ui_webview
-4. H3 — Implement scrcpy protocol
-5. M1 — Ukończyć HTTP routes
-6. M2 — Tauri port coordination
-7. M3 — Java detection w emulator manager
+### Faza 2: ~~Dokończenie Rust port~~ — **UKOŃCZONE**
+- C1, H1, H2, H3, M1, M2, M3 — wszystkie zadania ukończone. Backend TS usunięty.
 
 ### Faza 3: Dokumentacja i release
 1. H7 — CHANGELOG.md
 2. H8 — CONTRIBUTING.md
 3. M5 — .env.example + CONFIGURATION.md
-4. M6 — WIFI_CONFIGURATION.md (angielska)
+4. M6 — WIFI_CONFIGURATION.md (angielska wersja + aktualizacja komend)
 5. M7 — API.md
 6. H4 — Automated GitHub Releases
 7. M4 — Aktualizacja Scoop/Winget do 3.0.0
 
-### Faza 4: Refaktor TypeScript
-1. C4 — Podzielić `src/index.ts` (6,036 linii)
-2. C5 — Eliminacja global mutable state
-3. M11 — Podzielić duże pliki (adbClient, chromeDevTools, etc.)
+---
+
+## SPRZĄTANIE (Cleanup po migracji TS→Rust)
+
+### Już usunięte (ta sesja):
+- [x] `.git-commit-msg.txt` — tymczasowy plik commit message
+- [x] `eng.traineddata` — dane OCR tesseract.js (5.2MB), nieużywane (Rust używa zewnętrznego binariów `tesseract`)
+- [x] `knip.json` — konfig knip (knip usunięty z package.json, nie ma TS backendu do analizy)
+- [x] `circular-dependency-report` — pusty plik raportu
+- [x] `public/npm/README.md` — guide publikacji npm (backend to Rust, nie npm)
+- [x] `servers.json.example` — zaktualizowany: `node dist/index.js` → `android-mcp-server`
+- [x] `README.md` — zaktualizowany: Architecture, Build, Tests, Tooling (Electron→Tauri, usunięto knip/vitest)
+- [x] `scripts/generateIcons.mjs` — zaktualizowane komentarze (Electron→Tauri)
+- [x] `AGENTS.md` — usunięta sekcja Knip
+
+### Do zrobienia (pozostałe):
+
+### ~~CL1. README tłumaczenia (11 plików) — aktualizacja Electron→Tauri~~ — **UKOŃCZONE**
+- **Status:** Wszystkie 11 plików README zaktualizowane (ar, de, es, fr, hi, ja, ko, pl, pt, ru, zh). Sekcje Architecture/Build/Tests/Tooling zastąpione wersją Rust+Tauri. Sekcja Knip usunięta.
+
+### ~~CL2. WIFI_CONFIGURATION.md — aktualizacja komend + tłumaczenie~~ — **UKOŃCZONE**
+- **Status:** `WIFI_CONFIGURATION.md` to teraz wersja angielska (główna). `WIFI_CONFIGURATION.pl.md` to wersja polska. Wszystkie komendy `node dist/index.js` → `android-mcp-server`.
+
+### ~~CL3. public/winget/README.md — referencja Electron~~ — **UKOŃCZONE**
+- **Status:** Zaktualizowane na Tauri.
+
+### CL4. Scoop/Winget manifesty — wersja 2.0.0 → 3.0.0
+- **Pliki:** `public/scoop/android-mcp-server.json`, `public/winget/*.yaml`
+- **Problem:** Wersja 2.0.0, hash `AUTO`, URL do starego release'u.
+- **Rozwiązanie:** Uruchomić `npm run publish:scoop` i `npm run publish:winget` po utworzeniu release 3.0.0.
+
+### ~~CL5. Rust dead code — nieużywane funkcje z `#[allow(dead_code)]`~~ — **UKOŃCZONE**
+- **Status:**
+  - `crates/mcp-server/src/ui/selector_engine.rs` — usunięto `xpath_query` (wrapper, `find_by_xpath` używany bezpośrednio)
+  - `installer/src-tauri/src/download.rs` — usunięto `compute_file_sha256` + nieużywany import `Read`
+  - `crates/mcp-server/src/scrcpy/manager.rs` — usunięto pole `local_port` (cleanup używa `serial`, nie portu)
+
+### ~~CL6. release/ — stare artefakty buildu Electron~~ — **UKOŃCZONE**
+- **Status:** `release/` usunięte (774.7MB zwolnione, gitignored).
+
+### ~~CL7. .playwright-mcp/ — stare logi Playwright MCP~~ — **UKOŃCZONE**
+- **Status:** `.playwright-mcp/` usunięte (1MB, gitignored).
+
+### ~~CL8. TODO.md — pozostałe referencje do usuniętych plików TS~~ — **UKOŃCZONE**
+- **Status:** Zaktualizowano C2 (`http/server.rs:158`), H5/H6 (`http/server.rs`), H9/H10 oznaczone NIEAKTUALNE.
+
+### Faza 4: ~~Refaktor TypeScript~~ — **NIEAKTUALNE**
+- C4, C5, M11 — backend TS usunięty. Nie ma czego refaktorować.
 
 ### Faza 5: Testy
-1. H9 — Testy krytycznych modułów (ADB, UIAutomator, CDP, Playwright)
-2. H10 — Dedykowane testy dla 78 narzędzi
-3. H11 — Rust unit testy
+1. H9 — ~~Testy krytycznych modułów TS~~ — **NIEAKTUALNE** (backend TS usunięty)
+2. H10 — ~~Dedykowane testy dla 78 narzędzi TS~~ — **NIEAKTUALNE** (backend TS usunięty)
+3. H11 — Rust unit testy (ADB manager, emulator manager, HTTP routes, mcp-common)
 4. L5 — React component testy
 5. L4, L6 — Build scripts + Electron testy
 

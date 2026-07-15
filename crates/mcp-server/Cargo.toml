@@ -21,13 +21,14 @@ rust-mcp-sdk = { version = "0.10", default-features = false, features = ["server
 
 # Async runtime
 tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["rt"] }
 
 # Serialization
 serde = { workspace = true }
 serde_json = { workspace = true }
 
 # HTTP server (axum + socketioxide)
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.6", features = ["cors", "fs"] }
 socketioxide = "0.18"
 
@@ -58,6 +59,9 @@ async-trait = "0.1"
 which = "7"
 env_logger = "0.11"
 futures-util = "0.3"
+
+# HTTP client (scrcpy server jar download)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking"] }
 
 # Shared crate
 mcp-common = { path = "../mcp-common" }

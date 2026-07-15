@@ -16,97 +16,57 @@ ADB और UIAutomator2 के माध्यम से Android डिवाइ
 
 ## Architecture
 
-प्रत्येक tool एक class के रूप में लागू किया गया है जो `McpTool` interface को लागू करता है (`src/tools/McpTool.ts` देखें), Java-जैसी परंपरा का पालन करते हुए: **एक class = एक file**, file का नाम = class का नाम (PascalCase), उदा. `DevicesTool.ts` → `adb_devices`।
+**100% Rust backend.** प्रत्येक tool एक struct है जो `McpTool` trait को लागू करता है (`crates/mcp-server/src/tools/mcp_tool.rs` देखें), इस परंपरा का पालन करते हुए: **एक struct = एक file**, file का नाम = tool का नाम (snake_case), उदा. `click.rs` → `ui_click`।
 
 ```
-src/tools/
-├── McpTool.ts            # सामान्य interface
-├── registry.ts           # सभी tools का केंद्रीय पंजीकरण
-├── invocationContext.ts  # logging के लिए AsyncLocalStorage context
-├── toolProgress.ts       # Progress reporting
+crates/mcp-server/src/tools/
+├── mcp_tool.rs           # सामान्य trait
+├── registry.rs           # सभी tools का केंद्रीय पंजीकरण
 ├── adb/                  # 22 ADB tools
 ├── ui/                   # 32 UI tools
 └── pw/                   # 28 Playwright/WebView tools
 ```
 
+Server binary (`android-mcp-server`) एक साथ MCP stdio transport (AI agents के लिए) और HTTP admin UI server (axum + Socket.io) शुरू करता है।
+
 ### Admin UI और i18n
 
-वेब interface (admin panel) `ui/src/` में स्थित है। इसे एक मॉड्यूलर React 19
-architecture पर फिर से बनाया गया है — प्रत्येक component, hook, और util एक अलग
-file है जिसमें JSDoc है।
+वेब interface (admin panel) `ui/src/` में स्थित है। यह एक React 19 frontend है जिसे Rust HTTP server सर्व करता है।
 
 ```
 ui/src/
-├── App.tsx               # Root component — hooks और components को जोड़ता है (~600 lines)
+├── App.tsx               # Root component — hooks और components को जोड़ता है
 ├── types.ts              # साझा types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # अंतर्राष्ट्रीयकरण (12 भाषाएँ)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
 │   └── ui/               #   UI strings (~160 keys × 12 भाषाएँ, en = source of truth)
 ├── hooks/                # React hooks (प्रत्येक state/logic एक अलग file में)
-│   ├── useSocket.ts      #   Socket.io connection + diagnostic-snapshot/log events
-│   ├── useBootstrap.ts   #   Initial /bootstrap fetch (TanStack Query)
-│   ├── useWizard.ts      #   Wizard state + API handlers (transport, pairing, connect)
-│   ├── useSessions.ts    #   Session प्रबंधन (disconnect, reconnect, quick-reconnect)
-│   ├── useConsole.ts     #   Console auto-scroll + SimpleBar ref
-│   ├── useConnectLookup.ts # Connect-lookup info alert fade animation
-│   └── useTools.ts       #   Tool expansion + MD docs fetch
 ├── components/           # UI components (एक file = एक component)
-│   ├── Header.tsx        #   Header (logo, ADB, language, theme, pin)
-│   ├── InfoSection.tsx   #   Status/info banner
-│   ├── SessionsList.tsx  #   Active sessions + quick reconnect
-│   ├── Wizard.tsx        #   4-step pairing wizard (USB/WiFi/QR/Manual/Connect)
-│   ├── AgentsList.tsx    #   AI agents with badges
-│   ├── ToolProgress.tsx  #   Progress bars के साथ call history
-│   ├── ToolsList.tsx     #   MD docs और history के साथ tool सूची
-│   └── Diagnostics.tsx   #   Diagnostics panel (console, phase, socket, logs)
 └── utils/                # Pure helper functions (कोई React dependency नहीं)
-    ├── sessionHelpers.ts #   dedupeSessions, normalizeSnapshot, getSessionDedupKey
-    ├── logHelpers.ts     #   parseLogs, translateUiLogMessage, isNativeLogMessage
-    ├── formatHelpers.ts  #   formatTemplate, formatJson, escapeRegex
-    └── phaseHelpers.ts   #   getPhaseDisplay, getSocketDisplay, logBadgeColor, …
 ```
 
-English bundle (`i18n/ui/en.ts`) UI keys के लिए source of truth है — अन्य
-भाषाएँ runtime पर `en` से missing keys inherit करती हैं। Keys type-safe हैं
-(`UiStrings = typeof en`), इसलिए key में कोई typo compile time पर `tsc` द्वारा पकड़ा जाता है।
+### Tauri Desktop App
 
-### Electron
-
-Admin panel एक समर्पित **Electron** app (v43) में चलता है, सिस्टम के
-default browser के बजाय। MCP server main process है — startup और
-HTTP port चुनने के बाद, यह Electron process को एक detached
-child (`stdio: 'ignore'`) के रूप में spawn करता है, जो temp file से port पढ़ता है और
-`http://127.0.0.1:{port}/` को load करता है। यह server के stdio को AI
-agent (MCP protocol) से जुड़ा रखता है, जबकि Electron स्वतंत्र रूप से UI window के रूप में चलता है।
-
-जब Electron उपलब्ध नहीं है (उदा. CI, headless environments), तो server
-स्वचालित रूप से fallback के रूप में default browser खोलता है।
-
-```
-electron/
-└── launcher.cjs        # Electron मुख्य प्रक्रिया — एकमात्र entry point, सर्वर शुरू करता है + dashboard खोलता है
-```
+Admin panel एक **Tauri** desktop app में चलता है (पूर्व Electron app का विकल्प)। Tauri app एक background task में HTTP server शुरू करता है और एक WebView window खोलता है। AI clients stdio transport के लिए `android-mcp-server` binary को सीधे spawn करते हैं।
 
 ## Build
 
 ```
-npm run build         # vite build (UI) + tsc (server) + knip + trivy:scan (blocking gates)
+npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (blocking gates)
 npm run build:ui      # केवल admin UI bundle बनाएँ
-npm run knip          # standalone dead-code scan (knip)
-npm run dev           # server को dev mode में चलाएँ (tsx, auto-spawn Electron)
-npm start             # compiled server चलाएँ (node dist/index.js, auto-spawn Electron)
-npm run electron      # Electron standalone चलाएँ (पहले से चल रहे server से जुड़ता है)
+npm run build:rust    # cargo build --release -p mcp-server (Rust backend)
+npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (Tauri app)
+npm run dev           # server को dev mode में चलाएँ (cargo run -p mcp-server)
+npm start             # dev के समान (cargo run -p mcp-server)
 ```
 
 ## Tests
 
 ```
-npm test             # पूरा suite (vitest run); MCP_TEST_SERIAL के बिना e2e skip हो जाता है
-npm run test:watch   # watch mode
-npm run test:coverage
-npm run test:emulator  # एक AVD emulator boot करें और पूरे tests चलाएँ (e2e + test agent)
-npm run test:device    # एक real device चुनें और पूरे tests चलाएँ
+cargo test -p mcp-server    # Rust unit tests
+cargo test -p mcp-common    # shared crate tests
+cargo clippy -p mcp-server  # lint (pedantic/nursery gates)
 ```
 
 विवरण के लिए [AGENTS.md](AGENTS.md) देखें।
@@ -115,45 +75,27 @@ npm run test:device    # एक real device चुनें और पूरे 
 
 The project uses [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) to run [Aqua Security's Trivy](https://aquasecurity.github.io/trivy/) vulnerability scanner. `trivy-scan` downloads the official Trivy binary for your OS/CPU on first use, verifies its SHA-256 checksum, and caches it in your user cache directory. No manual installation is required.
 
-There is one `npm run trivy:scan` task, configured via `trivy.yaml`.
-
 ```
 npm run trivy:scan  # HIGH/CRITICAL scan (table output); configured via trivy.yaml
 ```
 
-In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build including `trivy:scan` as a blocking gate, and a separate `security-reports` job generates JSON + HTML reports as artifacts.
-
-## Dead code analysis (Knip)
-
-यह project [Knip](https://knip.dev/) का उपयोग unused files, exports, dependencies, और types का पता लगाने के लिए करता है।
-Knip `npm run build` में एक **blocking step** है (`tsc` के बाद), इसलिए कोई भी dead code build को
-local और CI दोनों में fail कर देगा।
-
-```
-npm run knip              # standalone scan (issues मिलने पर exit code 1)
-npx knip --no-exit-code   # exit code के बिना report
-```
-
-Configuration `knip.json` में है। Entry points: `scripts/*.mjs`, `ui/src/App.tsx`, `tests/**/*.test.ts`
-(knip `src/index.ts` और `ui/src/main.tsx` को `package.json`/`tsconfig.json` से auto-detect करता है)।
+In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build including `trivy:scan` as a blocking gate, plus `cargo check` and `cargo clippy`. A separate `security-reports` job generates JSON + HTML reports as artifacts.
 
 ## लाइब्रेरी और टूल्स
 
-प्रोजेक्ट एक आधुनिक, CPU-संवेदनशील टूलचेन पर बना है। प्रमुख लाइब्रेरी और टूल्स:
+प्रोजेक्ट एक आधुनिक टूलचेन पर बना है। प्रमुख लाइब्रेरी और टूल्स:
 
 | टूल | संस्करण | भूमिका |
 |-----|--------|-------|
-| [TypeScript](https://www.typescriptlang.org/) | 7.x | टाइप-सेफ सर्वर + UI (strict मोड) |
-| [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर (React 19 + Ant Design 6) |
-| [Vitest](https://vitest.dev/) | 4.x | टेस्ट रनर (यूनिट + कॉन्ट्रैक्ट + e2e) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend server (82 MCP tools, HTTP, stdio, scrcpy, OCR) |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
+| [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + फॉर्मेट (ESLint/Prettier का विकल्प, `all` नियम + nursery) |
-| [Knip](https://knip.dev/) | 6.x | डेड-कोड विश्लेषण (ब्लॉकिंग build चरण) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (`npm run build` चरण जोड़ता है) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
-| [Electron](https://www.electronjs.org/) | 43.x | एडमिन डैशबोर्ड के लिए डेस्कटॉप शेल |
+| [Tauri](https://tauri.app/) | 2.x | एडमिन डैशबर्ड के लिए डेस्कटॉप शेल (Electron का विकल्प) |
 
-सभी build चरण (`tsc`, `vite`, `knip`, `biome:check`, `trivy:scan`)
-Wireit के माध्यम से जुड़े हैं और कैशिंग व समानांतर निष्पादन के साथ एकल `npm run build` के रूप में चलते हैं।
+Build चरण (`vite`, `biome:check`, `trivy:scan`) Wireit के माध्यम से जुड़े हैं और कैशिंग के साथ एकल `npm run build` के रूप में चलते हैं। Rust को `cargo check` और `cargo clippy` द्वारा सत्यापित किया जाता है।
 
 ## Startup WiFi setup
 

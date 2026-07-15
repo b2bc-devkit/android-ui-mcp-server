@@ -5,6 +5,8 @@
 //! with running emulator instances (via `adb devices` + `adb emu avd name`),
 //! and exposes start/stop/rename/delete operations.
 
+#![allow(clippy::manual_let_else, clippy::map_unwrap_or)]
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::process::Command;
@@ -108,6 +110,7 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
 
     let output = Command::new(&avdmanager)
         .args(["list", "avd"])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to run avdmanager: {e}"))?;
@@ -167,6 +170,7 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
     // Start emulator in detached mode
     Command::new(&emulator)
         .args(["-avd", name, "-no-snapshot-load"])
+        .envs(build_command_env())
         .spawn()
         .map_err(|e| format!("Failed to start emulator: {e}"))?;
 
@@ -194,6 +198,7 @@ pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
 
     let output = Command::new(&avdmanager)
         .args(["move", "avd", "-n", name, "-r", new_name])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to rename AVD: {e}"))?;
@@ -212,6 +217,7 @@ pub async fn delete_avd(name: &str) -> Result<(), String> {
 
     let output = Command::new(&avdmanager)
         .args(["delete", "avd", "-n", name])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to delete AVD: {e}"))?;
@@ -234,6 +240,7 @@ pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), S
         .args([
             "create", "avd", "-n", name, "-k", package, "-d", device, "--force",
         ])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to create AVD: {e}"))?;
@@ -257,6 +264,7 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
 
     let output = Command::new(&sdkmanager)
         .args(["--list"])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to run sdkmanager: {e}"))?;
@@ -286,6 +294,7 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
 
     let output = Command::new(&sdkmanager)
         .args([package])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to install system image: {e}"))?;
@@ -303,6 +312,7 @@ pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
 
     let output = Command::new(&avdmanager)
         .args(["list", "device"])
+        .envs(build_command_env())
         .output()
         .await
         .map_err(|e| format!("Failed to list devices: {e}"))?;
@@ -380,3 +390,198 @@ fn extract_quoted_or_numeric(line: &str) -> Option<String> {
 }
 
 use crate::adb::AdbManager;
+
+/// Check if a `java` at the given JAVA_HOME (or PATH if None) is Java 17+.
+///
+/// Runs `java -version` and parses the version string. The `java -version`
+/// output goes to stderr (not stdout) in all known JDK implementations.
+fn check_java_version(java_home: Option<&str>) -> bool {
+    let java_exe = if let Some(home) = java_home {
+        let exe = if cfg!(windows) { "java.exe" } else { "java" };
+        let path = PathBuf::from(home).join("bin").join(exe);
+        if !path.exists() {
+            return false;
+        }
+        path
+    } else {
+        // Use `java` from PATH.
+        PathBuf::from("java")
+    };
+
+    let output = match std::process::Command::new(&java_exe).arg("-version").output() {
+        Ok(o) => o,
+        Err(_) => return false,
+    };
+    // `java -version` prints to stderr.
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    parse_java_major_version(&combined)
+        .map(|major| major >= 17)
+        .unwrap_or(false)
+}
+
+/// Parse the major version from `java -version` output.
+///
+/// Format: `openjdk version "25.0.3"` or `java version "1.8.0_421"`.
+/// Pre-Java-9 used "1.8.0" where the real major is the minor (8).
+fn parse_java_major_version(version_output: &str) -> Option<u32> {
+    // Look for `version "X.Y.Z"` or `version "X"`.
+    let version_line = version_output
+        .lines()
+        .find(|l| l.contains("version"))?;
+    let quoted = version_line.split('"').nth(1)?;
+    let parts: Vec<&str> = quoted.split('.').collect();
+    let major: u32 = parts.first()?.parse().ok()?;
+    // Pre-Java-9: "1.8.0" → real major is the second number (8).
+    if major == 1 {
+        return parts.get(1).and_then(|s| s.parse().ok());
+    }
+    Some(major)
+}
+
+/// Find a Java 17+ installation suitable for avdmanager/sdkmanager.
+///
+/// Search order (mirrors `emulatorManager.ts`):
+/// 1. `JAVA_HOME` env var (if it points at Java 17+)
+/// 2. `java` from PATH (if it's 17+ — resolves actual install path)
+/// 3. Android Studio's bundled JBR (per-OS locations)
+/// 4. Common JDK install directories (scoop, Eclipse Adoptium, Corretto, etc.)
+pub fn find_java_17_plus() -> Option<PathBuf> {
+    // 1. Check JAVA_HOME.
+    if let Some(home) = std::env::var_os("JAVA_HOME") {
+        let home_str = home.to_string_lossy();
+        if check_java_version(Some(&home_str)) {
+            return Some(PathBuf::from(home));
+        }
+    }
+
+    // 2. Check java from PATH.
+    if let Some(home) = resolve_java_home_from_path() {
+        return Some(home);
+    }
+
+    // 3. Android Studio bundled JBR.
+    let jbr_candidates: Vec<PathBuf> = if cfg!(windows) {
+        let program_files = std::env::var_os("ProgramFiles")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
+        let program_files_x86 = std::env::var_os("ProgramFiles(x86)")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files (x86)"));
+        let localappdata = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            program_files.join("Android").join("Android Studio").join("jbr"),
+            program_files_x86.join("Android").join("Android Studio").join("jbr"),
+            localappdata.join("Programs").join("Android Studio").join("jbr"),
+        ]
+    } else if cfg!(target_os = "macos") {
+        vec![PathBuf::from("/Applications/Android Studio.app/Contents/jbr/Contents/Home")]
+    } else {
+        // Linux
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        vec![home.join(".local").join("share").join("android-studio").join("jbr")]
+    };
+    for jbr in &jbr_candidates {
+        if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {
+            return Some(jbr.clone());
+        }
+    }
+
+    // 4. Common JDK install directories.
+    let jdk_roots: Vec<PathBuf> = if cfg!(windows) {
+        let program_files = std::env::var_os("ProgramFiles")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let localappdata = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            program_files.join("Java"),
+            program_files.join("Eclipse Adoptium"),
+            program_files.join("Amazon Corretto"),
+            home.join("scoop").join("apps"),
+            localappdata.join("Programs").join("Eclipse Adoptium"),
+        ]
+    } else if cfg!(target_os = "macos") {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        vec![
+            PathBuf::from("/Library/Java/JavaVirtualMachines"),
+            home.join("Library").join("Java").join("JavaVirtualMachines"),
+        ]
+    } else {
+        // Linux
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        vec![
+            PathBuf::from("/usr/lib/jvm"),
+            home.join(".sdkman").join("candidates").join("java"),
+        ]
+    };
+
+    for root in &jdk_roots {
+        if !root.exists() {
+            continue;
+        }
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                // scoop uses "<name>/current" layout; others use direct JDK dirs.
+                let jdk_home = if name == "current" || name.contains("jdk") {
+                    entry.path().join("current")
+                } else {
+                    entry.path()
+                };
+                // macOS .jdk dirs: actual home is Contents/Home.
+                let mac_home = jdk_home.join("Contents").join("Home");
+                for candidate in [mac_home, jdk_home] {
+                    if candidate.exists()
+                        && check_java_version(Some(&candidate.to_string_lossy()))
+                    {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Resolve the JAVA_HOME for the `java` found in PATH, if it's Java 17+.
+fn resolve_java_home_from_path() -> Option<PathBuf> {
+    if !check_java_version(None) {
+        return None;
+    }
+    // Use `which java` to find the binary path, then walk up to the JDK root.
+    let java_path = which::which("java").ok()?;
+    // java is at <java_home>/bin/java[.exe] → JAVA_HOME = dirname(dirname(java_path))
+    let bin_dir = java_path.parent()?;
+    let home_dir = bin_dir.parent()?;
+    // Verify it has bin/java.
+    let exe = if cfg!(windows) { "java.exe" } else { "java" };
+    let expected = home_dir.join("bin").join(exe);
+    if expected.exists() {
+        Some(home_dir.to_path_buf())
+    } else {
+        None
+    }
+}
+
+/// Build the environment for running avdmanager/sdkmanager/emulator commands.
+/// Sets `JAVA_HOME` to a Java 17+ installation if one is found.
+fn build_command_env() -> std::collections::HashMap<String, String> {
+    let mut env: std::collections::HashMap<String, String> =
+        std::env::vars().collect();
+    if let Some(java_home) = find_java_17_plus() {
+        env.insert("JAVA_HOME".to_string(), java_home.to_string_lossy().to_string());
+    }
+    env
+}

@@ -1,3 +1,4 @@
+use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -33,15 +34,21 @@ impl McpTool for GetConsoleLogTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
-        // TODO: Connect to WebView CDP endpoint via ADB
-        // For now, return placeholder — CDP connection requires runtime device context
-        let mut data = serde_json::Map::new();
-        data.insert("success".into(), json!(false));
-        data.insert("error".into(), json!("WebView CDP connection not yet established. This tool requires a connected device with WebView debugging enabled."));
-        ToolResult {
-            success: false,
-            error: Some("WebView CDP connection not yet established".to_string()),
-            data,
+        let mut guard = match lock_session().await {
+            Ok(g) => g,
+            Err(e) => return e,
+        };
+        let session = guard.as_mut().expect("session guard checked");
+        match session.controller.get_console_log().await {
+            Ok(logs) => {
+                let count = logs.as_array().map_or(0, |a| a.len());
+                let mut data = serde_json::Map::new();
+                data.insert("success".into(), json!(true));
+                data.insert("logs".into(), logs);
+                data.insert("count".into(), json!(count));
+                ToolResult::ok(data)
+            }
+            Err(e) => ToolResult::err(e),
         }
     }
 }

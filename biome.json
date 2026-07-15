@@ -13,7 +13,6 @@
       "**/*.tsx",
       "**/*.js",
       "**/*.jsx",
-      "**/*.cjs",
       "**/*.mjs",
       "**/*.json",
       "**/*.jsonc",
@@ -21,7 +20,8 @@
       "!installer",
       "!src-tauri/gen",
       "!src-tauri/target",
-      "!target"
+      "!target",
+      "!crates"
     ],
     "ignoreUnknown": true
   },
@@ -151,15 +151,6 @@
     }
   },
   "overrides": [
-    {
-      "includes": ["electron/**/*.cjs"],
-      "javascript": {
-        "formatter": {
-          "quoteStyle": "single",
-          "semicolons": "always"
-        }
-      }
-    },
     {
       "includes": ["scripts/**/*.mjs"],
       "javascript": {

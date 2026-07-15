@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 use tauri::{Emitter, Window};
 
@@ -164,23 +164,4 @@ fn verify_hash(hasher: Sha256, dest: &Path, window: &Window) -> Result<(), Strin
     }
 
     Ok(())
-}
-
-/// Compute the SHA256 hash of a file on disk.
-/// Useful for generating the expected hash during the build/release process.
-#[allow(dead_code)]
-pub fn compute_file_sha256(path: &Path) -> Result<String, String> {
-    let mut file = File::open(path).map_err(|e| format!("Failed to open file: {}", e))?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 8192];
-    loop {
-        let n = file
-            .read(&mut buffer)
-            .map_err(|e| format!("Failed to read file: {}", e))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buffer[..n]);
-    }
-    Ok(hex::encode(hasher.finalize()))
 }

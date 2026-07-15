@@ -16,87 +16,57 @@ ADBとUIAutomator2を介してAndroidデバイスを自動化するためのAndr
 
 ## アーキテクチャ
 
-各ツールは`McpTool`インターフェースを実装するクラスとして実装されています（`src/tools/McpTool.ts`を参照）。Java風の規約に従っています：**1クラス = 1ファイル**、ファイル名 = クラス名（PascalCase）、例：`DevicesTool.ts` → `adb_devices`。
+**100% Rustバックエンド。** 各ツールは`McpTool`トレイトを実装する構造体です（`crates/mcp-server/src/tools/mcp_tool.rs`を参照）。規約：**1構造体 = 1ファイル**、ファイル名 = ツール名（snake_case）、例：`click.rs` → `ui_click`。
 
 ```
-src/tools/
-├── McpTool.ts            # 共通インターフェース
-├── registry.ts           # 全ツールの中央登録
-├── invocationContext.ts  # ロギング用のAsyncLocalStorageコンテキスト
-├── toolProgress.ts       # 進捗報告
+crates/mcp-server/src/tools/
+├── mcp_tool.rs           # 共通トレイト
+├── registry.rs           # 全ツールの中央登録
 ├── adb/                  # 22のADBツール
 ├── ui/                   # 32のUIツール
 └── pw/                   # 28のPlaywright/WebViewツール
 ```
 
+サーバーバイナリ（`android-mcp-server`）は、MCP stdioトランスポート（AIエージェント用）とHTTP管理UIサーバー（axum + Socket.io）を同時に起動します。
+
 ### 管理UIとi18n
 
-Webインターフェース（管理パネル）は`ui/src/`にあります。モジュラーなReact 19アーキテクチャで再構築されており、すべてのコンポーネント、フック、ユーティリティがJSDoc付きの個別ファイルになっています。
+Webインターフェース（管理パネル）は`ui/src/`にあります。Rust HTTPサーバーが提供するReact 19フロントエンドです。
 
 ```
 ui/src/
-├── App.tsx               # ルートコンポーネント — フックとコンポーネントを接続（約600行）
+├── App.tsx               # ルートコンポーネント — フックとコンポーネントを接続
 ├── types.ts              # 共有型（Snapshot、ActiveSession、SetupPhase、…）
 ├── i18n/                 # 国際化（12言語）
 │   ├── index.ts          #   バンドルアグリゲータ、t()、detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption型
 │   └── ui/               #   UI文字列（約160キー × 12言語、en = 真の情報源）
 ├── hooks/                # Reactフック（各状態/ロジックは個別ファイル）
-│   ├── useSocket.ts      #   Socket.io接続 + diagnostic-snapshot/logイベント
-│   ├── useBootstrap.ts   #   初回/bootstrapフェッチ（TanStack Query）
-│   ├── useWizard.ts      #   ウィザード状態 + APIハンドラ（transport、pairing、connect）
-│   ├── useSessions.ts    #   セッション管理（disconnect、reconnect、quick-reconnect）
-│   ├── useConsole.ts     #   コンソール自動スクロール + SimpleBar ref
-│   ├── useConnectLookup.ts # Connect-lookup情報アラートのフェードアニメーション
-│   └── useTools.ts       #   ツール展開 + MDドキュメントフェッチ
 ├── components/           # UIコンポーネント（1ファイル = 1コンポーネント）
-│   ├── Header.tsx        #   ヘッダー（ロゴ、ADB、言語、テーマ、ピン）
-│   ├── InfoSection.tsx   #   ステータス/情報バナー
-│   ├── SessionsList.tsx  #   アクティブセッション + クイック再接続
-│   ├── Wizard.tsx        #   4ステップペアリングウィザード（USB/WiFi/QR/Manual/Connect）
-│   ├── AgentsList.tsx    #   バッジ付きAIエージェント
-│   ├── ToolProgress.tsx  #   プログレスバー付き呼び出し履歴
-│   ├── ToolsList.tsx     #   MDドキュメントと履歴付きツールリスト
-│   └── Diagnostics.tsx   #   診断パネル（コンソール、フェーズ、ソケット、ログ）
 └── utils/                # 純粋なヘルパー関数（React依存なし）
-    ├── sessionHelpers.ts #   dedupeSessions、normalizeSnapshot、getSessionDedupKey
-    ├── logHelpers.ts     #   parseLogs、translateUiLogMessage、isNativeLogMessage
-    ├── formatHelpers.ts  #   formatTemplate、formatJson、escapeRegex
-    └── phaseHelpers.ts   #   getPhaseDisplay、getSocketDisplay、logBadgeColor、…
 ```
 
-英語バンドル（`i18n/ui/en.ts`）がUIキーの真の情報源であり、他の言語は実行時に`en`から欠落キーを継承します。キーは型安全（`UiStrings = typeof en`）であり、キーのタイプミスはコンパイル時に`tsc`で検出されます。
+### Tauriデスクトップアプリ
 
-### Electron
-
-管理パネルはシステムのデフォルトブラウザではなく、専用の**Electron**アプリ（v43）で実行されます。MCPサーバーがメインプロセスであり、起動後にHTTPポートを選択すると、Electronプロセスをデタッチされた子プロセス（`stdio: 'ignore'`）として起動します。Electronはテンポラリファイルからポートを読み取り、`http://127.0.0.1:{port}/`を読み込みます。これにより、サーバーのstdioはAIエージェント（MCPプロトコル）に接続されたまま、ElectronはUIウィンドウとして独立して実行されます。
-
-Electronが利用できない場合（CI、ヘッドレス環境など）、サーバーはフォールバックとしてデフォルトブラウザを自動的に開きます。
-
-```
-electron/
-└── launcher.cjs        # Electronメインプロセス — 唯一のエントリポイント、サーバー起動 + ダッシュボードを開く
-```
+管理パネルは**Tauri**デスクトップアプリ（旧Electronアプリの代替）で実行されます。TauriアプリはバックグラウンドタスクでHTTPサーバーを起動し、WebViewウィンドウを開きます。AIクライアントはstdioトランスポート用に`android-mcp-server`バイナリを直接起動します。
 
 ## ビルド
 
 ```
-npm run build         # vite build（UI）+ tsc（サーバー）+ knip + trivy:scan（ブロッキングゲート）
+npm run build         # vite build（UI）+ biome:check（lint）+ trivy:scan（ブロッキングゲート）
 npm run build:ui      # 管理UIバンドルのみビルド
-npm run knip          # 単体のデッドコードスキャン（knip）
-npm run dev           # 開発モードでサーバーを実行（tsx、Electron自動起動）
-npm start             # コンパイル済みサーバーを実行（node dist/index.js、Electron自動起動）
-npm run electron      # Electron単体実行（既に実行中のサーバーに接続）
+npm run build:rust    # cargo build --release -p mcp-server（Rustバックエンド）
+npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app（Tauriアプリ）
+npm run dev           # 開発モードでサーバーを実行（cargo run -p mcp-server）
+npm start             # devと同じ（cargo run -p mcp-server）
 ```
 
 ## テスト
 
 ```
-npm test             # フルスイート（vitest run）; MCP_TEST_SERIALがない場合e2eはスキップ
-npm run test:watch   # ウォッチモード
-npm run test:coverage
-npm run test:emulator  # AVDエミュレータを起動してフルテストを実行（e2e + テストエージェント）
-npm run test:device    # 実機を選択してフルテストを実行
+cargo test -p mcp-server    # Rustユニットテスト
+cargo test -p mcp-common    # 共有クレートのテスト
+cargo clippy -p mcp-server  # lint（pedantic/nurseryゲート）
 ```
 
 詳細は[AGENTS.md](AGENTS.md)を参照してください。
@@ -105,44 +75,27 @@ npm run test:device    # 実機を選択してフルテストを実行
 
 このプロジェクトは [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) を使用して、Aqua Security の [Trivy](https://aquasecurity.github.io/trivy/) 脆弱性スキャナーを実行します。`trivy-scan` は初回使用時に、お使いの OS/CPU 用の公式 Trivy バイナリーをダウンロードし、SHA-256 チェックサムを検証して、ユーザーキャッシュディレクトリにキャッシュします。手動でのインストールは必要ありません。
 
-単一のタスク `npm run trivy:scan` が `trivy.yaml` で設定されています。
-
 ```
 npm run trivy:scan  # HIGH/CRITICALスキャン（テーブル出力）; trivy.yaml で設定
 ```
 
-CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` をブロッキングゲートとして含む完全な Wireit ビルドを実行し、別の `security-reports` ジョブが JSON + HTML レポートをアーティファクトとして生成します。
-
-## デッドコード解析（Knip）
-
-このプロジェクトは[Knip](https://knip.dev/)を使用して、未使用のファイル、エクスポート、依存関係、型を検出します。
-Knipは`npm run build`の**ブロッキングステップ**（`tsc`の後）であるため、デッドコードが見つかるとローカルでもCIでもビルドが失敗します。
-
-```
-npm run knip              # 単体スキャン（問題が見つかった場合は終了コード1）
-npx knip --no-exit-code   # 終了コードなしでレポート
-```
-
-設定は`knip.json`にあります。エントリポイント：`scripts/*.mjs`、`ui/src/App.tsx`、`tests/**/*.test.ts`
-（knipは`package.json`/`tsconfig.json`から`src/index.ts`と`ui/src/main.tsx`を自動検出します）。
+CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` をブロッキングゲートとして含む完全な Wireit ビルドに加え、`cargo check` と `cargo clippy` を実行します。別の `security-reports` ジョブが JSON + HTML レポートをアーティファクトとして生成します。
 
 ## ライブラリとツール
 
-このプロジェクトは、CPUを考慮したモダンなツールチェーンで構築されています。主なライブラリとツール：
+このプロジェクトは、モダンなツールチェーンで構築されています。主なライブラリとツール：
 
 | ツール | バージョン | 役割 |
 |--------|-----------|------|
-| [TypeScript](https://www.typescriptlang.org/) | 7.x | 型安全なサーバー + UI（strictモード） |
-| [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー（React 19 + Ant Design 6） |
-| [Vitest](https://vitest.dev/) | 4.x | テストランナー（ユニット + コントラクト + e2e） |
+| [Rust](https://www.rust-lang.org/) | stable | バックエンドサーバー（82のMCPツール、HTTP、stdio、scrcpy、OCR） |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
+| [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + フォーマット（ESLint/Prettier代替、`all`ルール + nursery） |
-| [Knip](https://knip.dev/) | 6.x | デッドコード解析（ブロッキングビルドステップ） |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（`npm run build`ステップを連結） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVEスキャン（`@b2bc-devkit/trivy-scan`ラッパー） |
-| [Electron](https://www.electronjs.org/) | 43.x | 管理ダッシュボードのデスクトップシェル |
+| [Tauri](https://tauri.app/) | 2.x | 管理ダッシュボードのデスクトップシェル（Electronの代替） |
 
-すべてのビルドステップ（`tsc`、`vite`、`knip`、`biome:check`、`trivy:scan`）は
-Wireit経由で接続され、キャッシュと並列実行により単一の`npm run build`として実行されます。
+ビルドステップ（`vite`、`biome:check`、`trivy:scan`）はWireit経由で接続され、キャッシュ付きの単一の`npm run build`として実行されます。Rustは`cargo check`と`cargo clippy`で検証されます。
 
 ## 起動時WiFiセットアップ
 

@@ -16,98 +16,57 @@
 
 ## البنية
 
-كل أداة مُنفَّذة كصنف (class) يُطبِّق واجهة `McpTool` (انظر `src/tools/McpTool.ts`)، باتباع اصطلاح شبيه بـ Java: **صنف واحد = ملف واحد**، اسم الملف = اسم الصنف (PascalCase)، مثال: `DevicesTool.ts` ← `adb_devices`.
+**خلفية Rust بنسبة 100%.** كل أداة مُنفَّذة كبنية (struct) تُطبِّق سمة `McpTool` trait (انظر `crates/mcp-server/src/tools/mcp_tool.rs`)، باتباع الاصطلاح: **بنية واحدة = ملف واحد**، اسم الملف = اسم الأداة (snake_case)، مثال: `click.rs` ← `ui_click`.
 
 ```
-src/tools/
-├── McpTool.ts            # الواجهة المشتركة
-├── registry.ts           # التسجيل المركزي لجميع الأدوات
-├── invocationContext.ts  # سياق AsyncLocalStorage للتسجيل
-├── toolProgress.ts       # الإبلاغ عن التقدّم
+crates/mcp-server/src/tools/
+├── mcp_tool.rs           # السمة المشتركة
+├── registry.rs           # التسجيل المركزي لجميع الأدوات
 ├── adb/                  # 22 أداة ADB
 ├── ui/                   # 32 أداة UI
 └── pw/                   # 28 أداة Playwright/WebView
 ```
 
+يبدأ الثنائي الخاص بالخادم (`android-mcp-server`) كلًا من نقل MCP stdio (لوكلاء الذكاء الاصطناعي) وخادم واجهة إدارة HTTP (axum + Socket.io) في آنٍ واحد.
+
 ### واجهة الإدارة و i18n
 
-توجد واجهة الويب (لوحة الإدارة) في `ui/src/`. وقد أُعيد بناؤها على
-بنية React 19 معيارية — كل مكوّن (component) وخطّاف (hook) ودالة مساعدة (util)
-في ملف منفصل مع JSDoc.
+توجد واجهة الويب (لوحة الإدارة) في `ui/src/`. وهي واجهة أمامية بـ React 19 يقدّمها خادم HTTP المكتوب بـ Rust.
 
 ```
 ui/src/
-├── App.tsx               # المكوّن الجذري — يربط الخطّافات والمكوّنات (~600 سطر)
+├── App.tsx               # المكوّن الجذري — يربط الخطّافات والمكوّنات
 ├── types.ts              # الأنواع المشتركة (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # التدويل (12 لغة)
 │   ├── index.ts          #   مجمّع الحزم، t()، detectLocale()
 │   ├── types.ts          #   أنواع Locale, LocaleOption
 │   └── ui/               #   سلاسل واجهة المستخدم (~160 مفتاح × 12 لغة، en = المصدر المرجعي)
 ├── hooks/                # خطّافات React (كل حالة/منطق في ملف منفصل)
-│   ├── useSocket.ts      #   اتصال Socket.io + أحداث diagnostic-snapshot/log
-│   ├── useBootstrap.ts   #   جلب /bootstrap الأولي (TanStack Query)
-│   ├── useWizard.ts      #   حالة المعالج + معالجات API (النقل، الاقتران، الاتصال)
-│   ├── useSessions.ts    #   إدارة الجلسات (قطع الاتصال، إعادة الاتصال، إعادة الاتصال السريع)
-│   ├── useConsole.ts     #   تمرير تلقائي للوحدة الطرفية + مرجع SimpleBar
-│   ├── useConnectLookup.ts # حركة تلاشِي تنبيه معلومات connect-lookup
-│   └── useTools.ts       #   توسيع الأدوات + جلب توثيق MD
 ├── components/           # مكوّنات واجهة المستخدم (ملف واحد = مكوّن واحد)
-│   ├── Header.tsx        #   الترويسة (الشعار، ADB، اللغة، السمة، التثبيت)
-│   ├── InfoSection.tsx   #   لافتة الحالة/المعلومات
-│   ├── SessionsList.tsx  #   الجلسات النشطة + إعادة الاتصال السريع
-│   ├── Wizard.tsx        #   معالج اقتران من 4 خطوات (USB/WiFi/QR/يدوي/اتصال)
-│   ├── AgentsList.tsx    #   وكلاء الذكاء الاصطناعي مع شارات
-│   ├── ToolProgress.tsx  #   سجلّ الاستدعاءات مع أشرطة التقدّم
-│   ├── ToolsList.tsx     #   قائمة الأدوات مع توثيق MD والسجلّ
-│   └── Diagnostics.tsx   #   لوحة التشخيص (الوحدة الطرفية، الطور، socket، السجلّات)
 └── utils/                # دوال مساعدة نقية (بدون اعتماد على React)
-    ├── sessionHelpers.ts #   dedupeSessions, normalizeSnapshot, getSessionDedupKey
-    ├── logHelpers.ts     #   parseLogs, translateUiLogMessage, isNativeLogMessage
-    ├── formatHelpers.ts  #   formatTemplate, formatJson, escapeRegex
-    └── phaseHelpers.ts   #   getPhaseDisplay, getSocketDisplay, logBadgeColor, …
 ```
 
-حزمة الإنجليزية (`i18n/ui/en.ts`) هي المصدر المرجعي لمفاتيح واجهة المستخدم —
-بقية اللغات ترث المفاتيح المفقودة من `en` أثناء التشغيل. المفاتيح آمنة نوعيًا
-(`UiStrings = typeof en`)، لذا فإن أي خطأ إملائي في مفتاح يُكتشف بواسطة `tsc`
-أثناء وقت الترجمة.
+### تطبيق Tauri لسطح المكتب
 
-### Electron
-
-تعمل لوحة الإدارة في تطبيق **Electron** مخصص (الإصدار 43) بدلاً من
-المتصفح الافتراضي للنظام. خادم MCP هو العملية الرئيسية — بعد بدء التشغيل
-واختيار منفذ HTTP، يقوم بإطلاق عملية Electron كعملية فرعية منفصلة
-(`stdio: 'ignore'`)، والتي تقرأ المنفذ من ملف مؤقت وتحمّل
-`http://127.0.0.1:{port}/`. يبقي هذا stdio الخاص بالخادم متصلًا بوكيل
-الذكاء الاصطناعي (بروتوكول MCP)، بينما يعمل Electron بشكل مستقل كنافذة واجهة.
-
-عندما لا يكون Electron متاحًا (مثلًا في CI أو البيئات بلا واجهة)، يقوم الخادم
-بفتح المتصفح الافتراضي تلقائيًا كبديل.
-
-```
-electron/
-└── launcher.cjs        # العملية الرئيسية لـ Electron — نقطة الدخول الوحيدة، يشغل الخادم + يفتح لوحة التحكم
-```
+تعمل لوحة الإدارة في تطبيق **Tauri** لسطح المكتب (يحل محل تطبيق Electron السابق). يبدأ تطبيق Tauri خادم HTTP في مهمة خلفية ويفتح نافذة WebView. يقوم وكلاء الذكاء الاصطناعي بإطلاق الثنائي `android-mcp-server` مباشرة لنقل stdio.
 
 ## البناء
 
 ```
-npm run build         # بناء vite (واجهة المستخدم) + tsc (الخادم) + knip + trivy:scan (بوابات مُحجِبة)
+npm run build         # بناء vite (واجهة المستخدم) + biome:check (lint) + trivy:scan (بوابات مُحجِبة)
 npm run build:ui      # بناء حزمة واجهة الإدارة فقط
-npm run knip          # فحص مستقل للكود غير المستخدم (knip)
-npm run dev           # تشغيل الخادم في وضع التطوير (tsx، إطلاق تلقائي لـ Electron)
-npm start             # تشغيل الخادم المُترجم (node dist/index.js، إطلاق تلقائي لـ Electron)
-npm run electron      # تشغيل Electron بشكل مستقل (يتصل بخادم قيد التشغيل بالفعل)
+npm run build:rust    # cargo build --release -p mcp-server (خلفية Rust)
+npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
+npm run dev           # تشغيل الخادم في وضع التطوير (cargo run -p mcp-server)
+npm start             # نفس dev (cargo run -p mcp-server)
 ```
 
 ## الاختبارات
 
 ```
-npm test             # المجموعة الكاملة (vitest run)؛ تُتخطى اختبارات e2e بدون MCP_TEST_SERIAL
-npm run test:watch   # وضع المراقبة
-npm run test:coverage
-npm run test:emulator  # تشغيل محاكي AVD وتنفيذ الاختبارات الكاملة (e2e + وكيل الاختبار)
-npm run test:device    # اختيار جهاز حقيقي وتنفيذ الاختبارات الكاملة
+cargo test -p mcp-server    # اختبارات وحدة Rust
+cargo test -p mcp-common    # اختبارات crate المشتركة
+cargo clippy -p mcp-server  # lint (بوابات pedantic/nursery)
 ```
 
 انظر [AGENTS.md](AGENTS.md) للاطلاع على التفاصيل.
@@ -116,45 +75,27 @@ npm run test:device    # اختيار جهاز حقيقي وتنفيذ الاخ�
 
 يستخدم المشروع [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) لتشغيل ماسح ثغرات [Trivy](https://aquasecurity.github.io/trivy/) الخاص بـ Aqua Security. يقوم `trivy-scan` بتنزيل الثنائي الرسمي لـ Trivy المناسب لنظام التشغيل/المعالج عند الاستخدام الأول، والتحقق من checksum SHA-256 الخاص به، وتخزينه مؤقتًا في دليل ذاكرة التخزين المؤقت للمستخدم. لا يلزم التثبيت اليدوي.
 
-توجد مهمة واحدة `npm run trivy:scan`، يتم تكوينها عبر `trivy.yaml`.
-
 ```
 npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي); مُكوّن عبر trivy.yaml
 ```
 
-في CI (`.github/workflows/ci.yml`)، تُشغّل مهمة `test` البناء الكامل لـ Wireit بما في ذلك `trivy:scan` كبوابة مُحجِبة، وتُنشئ مهمة `security-reports` منفصلة تقارير JSON + HTML كمخرجات (artefacts).
-
-## تحليل الكود غير المستخدم (Knip)
-
-يستخدم المشروع [Knip](https://knip.dev/) للكشف عن الملفات والتصديرات والتبعيات والأنواع غير المستخدمة.
-Knip هو **خطوة مُحجِبة** في `npm run build` (بعد `tsc`)، لذا فإن أي كود غير مستخدم سيفشل البناء
-محليًا وفي CI على حدٍّ سواء.
-
-```
-npm run knip              # فحص مستقل (رمز خروج 1 إذا وُجدت مشاكل)
-npx knip --no-exit-code   # تقرير بدون رمز خروج
-```
-
-يوجد الإعداد في `knip.json`. نقاط الدخول: `scripts/*.mjs`، `ui/src/App.tsx`، `tests/**/*.test.ts`
-(يكتشف knip تلقائيًا `src/index.ts` و `ui/src/main.tsx` من `package.json`/`tsconfig.json`).
+في CI (`.github/workflows/ci.yml`)، تُشغّل مهمة `test` البناء الكامل لـ Wireit بما في ذلك `trivy:scan` كبوابة مُحجِبة، بالإضافة إلى `cargo check` و `cargo clippy`. وتُنشئ مهمة `security-reports` منفصلة تقارير JSON + HTML كمخرجات (artefacts).
 
 ## المكتبات والأدوات
 
-يبنى المشروع على سلسلة أدوات حديثة ومُحسّنة لوحدة المعالجة المركزية. المكتبات والأدوات الرئيسية:
+يبنى المشروع على سلسلة أدوات حديثة. المكتبات والأدوات الرئيسية:
 
 | الأداة | الإصدار | الدور |
 |-------|---------|------|
-| [TypeScript](https://www.typescriptlang.org/) | 7.x | خادم + واجهة بآمان الأنواع (الوضع الصارم) |
-| [Vite](https://vitejs.dev/) | 8.x | حزم واجهة الإدارة (React 19 + Ant Design 6) |
-| [Vitest](https://vitest.dev/) | 4.x | مشغّل الاختبارات (وحدة + عقد + e2e) |
+| [Rust](https://www.rust-lang.org/) | stable | خادم الخلفية (82 أداة MCP، HTTP، stdio، scrcpy، OCR) |
+| [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
+| [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + تنسيق (يحل محل ESLint/Prettier، قواعد `all` + nursery) |
-| [Knip](https://knip.dev/) | 6.x | تحليل الكود الميت (خطوة بناء حاجبة) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط خطوات `npm run build`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
-| [Electron](https://www.electronjs.org/) | 43.x | سطح مكتب للوحة الإدارة |
+| [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |
 
-جميع خطوات البناء (`tsc`، `vite`، `knip`، `biome:check`، `trivy:scan`)
-متصلة عبر Wireit وتُنفّذ كأمر `npm run build` واحد مع التخزين المؤقت والتنفيذ المتوازي.
+خطوات البناء (`vite`، `biome:check`، `trivy:scan`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` واحد مع التخزين المؤقت. يتم التحقق من Rust عبر `cargo check` و `cargo clippy`.
 
 ## إعداد WiFi عند بدء التشغيل
 

@@ -3,6 +3,7 @@
 use crate::tools::registry::ToolRegistry;
 use std::sync::Arc;
 
+pub(crate) mod helpers;
 mod clear_console_log;
 mod click;
 mod dump_react_tree;

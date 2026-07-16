@@ -160,9 +160,9 @@ mod imp {
 mod imp {
     use super::ExistingInstall;
 
-    pub fn kill_running_instances() {}
+    pub const fn kill_running_instances() {}
 
-    pub fn find_existing_installations() -> Vec<ExistingInstall> {
+    pub const fn find_existing_installations() -> Vec<ExistingInstall> {
         Vec::new()
     }
 

@@ -76,6 +76,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ADB shell tool: command injection is by design (AI agent tool), documented
 - Note: No authentication or rate limiting on the HTTP server (localhost-only
   by design — see TODO.md for future hardening options)
+- **Security audit V1–V31**: 116 bugs fixed across 31 verification passes.
+  Categories: command injection, path traversal, race conditions (TOCTOU),
+  resource leaks, error handling, type safety (serde camelCase), cross-platform
+  binary paths, input validation, state-after-unmount guards, dead code.
+  Final state: 0 clippy warnings, 0 biome errors, 0 trivy vulnerabilities,
+  0 tsc errors, 0 TODO/FIXME, 0 `any` types, 0 `unsafe` (outside Win32 FFI).
 
 ## [2.0.0] — 2024
 

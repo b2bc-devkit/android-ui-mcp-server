@@ -347,6 +347,22 @@ Emitted during ADB platform-tools download.
 
 Stages: `downloading`, `done`, `error`
 
+### `adb-runtime-update`
+Emitted after ADB download completes (or when ADB server restarts) to refresh
+the ADB widget in the admin UI without requiring a page reload.
+
+**Payload:**
+```json
+{
+  "installed": true,
+  "version": "1.0.41",
+  "path": "C:\\Users\\...\\platform-tools\\adb.exe",
+  "pid": 12345,
+  "host": "127.0.0.1",
+  "port": 5037
+}
+```
+
 ---
 
 ## Types

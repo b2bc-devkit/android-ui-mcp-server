@@ -49,7 +49,7 @@ impl PlaywrightController {
 
     /// Evaluate a JS expression and extract the `value` field from the CDP
     /// result. Returns `None` if the value is null or missing.
-    async fn eval_value(&mut self, expression: &str) -> Result<Value, String> {
+    async fn eval_value(&self, expression: &str) -> Result<Value, String> {
         let result = self.cdp.evaluate(expression).await?;
         Ok(result.get("value").cloned().unwrap_or(Value::Null))
     }
@@ -198,10 +198,10 @@ impl PlaywrightController {
     /// Dump the full React tree from a root (defaults to body).
     pub async fn dump_react_tree(&mut self, selector: Option<&str>) -> Result<Value, String> {
         self.ensure_payload().await?;
-        let expr = match selector {
-            Some(s) => format!("JSON.stringify(window.__mcpPW.dumpReactTree({s:?}))"),
-            None => "JSON.stringify(window.__mcpPW.dumpReactTree(null))".to_string(),
-        };
+        let expr = selector.map_or_else(
+            || "JSON.stringify(window.__mcpPW.dumpReactTree(null))".to_string(),
+            |s| format!("JSON.stringify(window.__mcpPW.dumpReactTree({s:?}))"),
+        );
         self.eval_value(&expr).await
     }
 
@@ -268,7 +268,7 @@ impl PlaywrightController {
                     "(function() {{ return document.querySelector({selector:?}) !== null; }})()"
                 ))
                 .await?;
-            if result.get("value").and_then(|v| v.as_bool()) == Some(true) {
+            if result.get("value").and_then(serde_json::Value::as_bool) == Some(true) {
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {
@@ -317,7 +317,7 @@ impl PlaywrightController {
                 .cdp
                 .evaluate("window.__mcpPW.getPendingNetworkRequests()")
                 .await?;
-            let pending = result.get("value").and_then(|v| v.as_i64()).unwrap_or(0);
+            let pending = result.get("value").and_then(serde_json::Value::as_i64).unwrap_or(0);
             if pending == 0 {
                 return Ok(());
             }
@@ -395,7 +395,7 @@ fn value_truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().map_or(false, |f| f != 0.0),
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
         Value::String(s) => !s.is_empty(),
         Value::Array(a) => !a.is_empty(),
         Value::Object(o) => !o.is_empty(),

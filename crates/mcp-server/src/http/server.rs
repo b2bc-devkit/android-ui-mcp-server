@@ -6,14 +6,16 @@
 //! - Socket.IO server (diagnostic-snapshot, diagnostic-log events)
 //! - WebSocket endpoint for live preview (/live-preview?serial=...)
 
+use crate::diagnostics::Diagnostics;
 use crate::scrcpy::ScrcpySessionManager;
+use crate::tools::registry::ToolRegistry;
 use axum::{
     routing::{delete, get, post},
     Router,
 };
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::Arc;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 
 /// Shared application state for HTTP handlers.
@@ -21,6 +23,8 @@ use tower_http::services::ServeDir;
 pub struct AppState {
     pub socket_io: SocketIo,
     pub scrcpy: Arc<ScrcpySessionManager>,
+    pub diagnostics: Arc<Diagnostics>,
+    pub tool_registry: Arc<ToolRegistry>,
 }
 
 /// Find the UI dist directory — searches common locations since CWD varies
@@ -71,7 +75,13 @@ pub async fn run_http_server(
     port: Option<u16>,
     port_tx: Option<tokio::sync::oneshot::Sender<u16>>,
     ui_dist: Option<std::path::PathBuf>,
-) -> Result<(), Box<dyn std::error:: Error + Send + Sync>> {
+    diagnostics: Option<Arc<Diagnostics>>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let diagnostics = diagnostics.unwrap_or_else(|| {
+        Diagnostics::try_global()
+            .unwrap_or_else(|| Diagnostics::init_logger("android-ui-mcp-server"))
+    });
+
     let (layer, io) = SocketIo::new_layer();
 
     // Set up socket.io event handlers
@@ -82,14 +92,33 @@ pub async fn run_http_server(
         });
     });
 
+    // Start broadcasting diagnostic snapshots and consuming captured logs.
+    diagnostics.start(io.clone());
+
     let state = AppState {
         socket_io: io,
         scrcpy: Arc::new(ScrcpySessionManager::new()),
+        diagnostics,
+        tool_registry: Arc::new(ToolRegistry::new()),
     };
+
+    // Restrict CORS to localhost origins only. This prevents arbitrary web pages
+    // from making cross-origin requests to the admin UI server.
+    let cors = CorsLayer::new().allow_origin(AllowOrigin::predicate(|origin, _| {
+        let Ok(origin) = origin.to_str() else {
+            return false;
+        };
+        origin.starts_with("http://localhost")
+            || origin.starts_with("http://127.0.0.1")
+            || origin.starts_with("https://localhost")
+            || origin.starts_with("https://127.0.0.1")
+            || origin.starts_with("tauri://")
+    }));
 
     let app = Router::new()
         // REST API routes
         .route("/bootstrap", get(crate::http::routes::bootstrap))
+        .route("/status", get(crate::http::routes::status))
         .route("/readme", get(crate::http::routes::readme))
         .route(
             "/wizard/transport",
@@ -123,6 +152,10 @@ pub async fn run_http_server(
             post(crate::http::routes::control_shutdown),
         )
         .route(
+            "/control/log/clear",
+            post(crate::http::routes::control_log_clear),
+        )
+        .route(
             "/control/session/disconnect",
             post(crate::http::routes::control_session_disconnect),
         )
@@ -135,8 +168,16 @@ pub async fn run_http_server(
             post(crate::http::routes::control_session_kill),
         )
         .route(
+            "/control/session/kill-no-reconnect",
+            post(crate::http::routes::control_session_kill_no_reconnect),
+        )
+        .route(
             "/control/session/quick-reconnect",
             post(crate::http::routes::control_session_quick_reconnect),
+        )
+        .route(
+            "/control/session/reconnect-endpoint",
+            post(crate::http::routes::control_session_reconnect_endpoint),
         )
         .route(
             "/control/agent/disconnect",
@@ -149,19 +190,19 @@ pub async fn run_http_server(
             get(crate::http::routes::list_emulators).post(crate::http::routes::create_emulator),
         )
         .route(
-            "/emulators/:name/start",
+            "/emulators/{name}/start",
             post(crate::http::routes::start_emulator),
         )
         .route(
-            "/emulators/:name/stop",
+            "/emulators/{name}/stop",
             post(crate::http::routes::stop_emulator),
         )
         .route(
-            "/emulators/:name/rename",
+            "/emulators/{name}/rename",
             post(crate::http::routes::rename_emulator),
         )
         .route(
-            "/emulators/:name",
+            "/emulators/{name}",
             delete(crate::http::routes::delete_emulator),
         )
         .route(
@@ -169,12 +210,12 @@ pub async fn run_http_server(
             get(crate::http::routes::list_images).post(crate::http::routes::install_image),
         )
         .route("/emulators/devices", get(crate::http::routes::list_devices))
-        .route("/tools/:name/docs", get(crate::http::routes::tool_docs))
+        .route("/tools/{name}/docs", get(crate::http::routes::tool_docs))
         .route("/live-preview", get(crate::http::routes::live_preview_ws))
         // Socket.IO layer
         .layer(layer)
         // CORS
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         // State must be applied before fallback_service
         .with_state(state)
         // Static UI files — search common locations since CWD varies.

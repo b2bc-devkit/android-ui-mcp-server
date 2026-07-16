@@ -31,7 +31,6 @@ pub fn opt_str<'a>(args: &'a serde_json::Value, key: &str) -> Option<&'a str> {
 /// Extract a numeric argument with a default.
 pub fn opt_number(args: &serde_json::Value, key: &str, default: u64) -> u64 {
     args.get(key)
-        .and_then(|v| v.as_f64())
-        .map(|f| f as u64)
-        .unwrap_or(default)
+        .and_then(serde_json::Value::as_f64)
+        .map_or(default, |f| f as u64)
 }

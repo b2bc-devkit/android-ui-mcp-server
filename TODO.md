@@ -12,11 +12,9 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 ### C1. ~~Rust: 28 narzędzi Playwright/WebView to placeholdery~~ — **UKOŃCZONE**
 - **Status:** Wszystkie 28 narzędzi PW używa `PlaywrightController` via `WebViewSession`.
 
-### C2. Bezpieczeństwo: CORS wide open (`CorsLayer::permissive()`)
-- **Plik:** `crates/mcp-server/src/http/server.rs:158`
-- **Problem:** CorsLayer::permissive() pozwala na połączenia z dowolnego originu.
-- **Rozwiązanie:** Ograniczyć do `localhost` / `127.0.0.1` lub konfigurowalnej allowlisty.
-- **Wpływ:** Każdy proces na maszynie może połączyć się z serwerem MCP.
+### C2. ~~Bezpieczeństwo: CORS wide open (`CorsLayer::permissive()`)~~ — **UKOŃCZONE**
+- **Plik:** `crates/mcp-server/src/http/server.rs:105`
+- **Status:** CORS ograniczony do `localhost` / `127.0.0.1` oraz `tauri://` origins.
 
 ### C3. Brak code signing dla instalatora Windows
 - **Plik:** `installer/src-tauri/tauri.conf.json`
@@ -30,56 +28,31 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 ### C5. ~~TypeScript: global mutable state~~ — **NIEAKTUALNE**
 - **Status:** Backend TS został całkowicie usunięty. Rust używa `AppState` (axum) i `ToolRegistry`.
 
-### C6. Socket.io nie emituje zdarzeń diagnostycznych
-- **Pliki:** `crates/mcp-server/src/http/server.rs`, `ui/src/hooks/useSocket.ts`
-- **Problem:** Rust Socket.io server tylko loguje `connect`/`disconnect`. Frontend oczekuje
-  zdarzeń `diagnostic-snapshot` (pełny snapshot stanu) i `diagnostic-log` (pojedyncza linia
-  logu). Bez tego UI dashboard nie dostaje real-time update'ów — sekcja Diagnostics pozostaje pusta.
-- **Rozwiązanie:** Zaimplementować emisję zdarzeń z `AppState`/diagnostic buffer przez
-  Socket.io. Zgodnie z formatem oczekiwanym przez `ui/src/types.ts` (`Snapshot`).
-- **Wpływ:** UI dashboard nie działa poprawnie bez real-time danych.
+### C6. ~~Socket.io nie emituje zdarzeń diagnostycznych~~ — **UKOŃCZONE**
+- **Pliki:** `crates/mcp-server/src/diagnostics.rs`, `crates/mcp-server/src/http/server.rs`, `ui/src/hooks/useSocket.ts`
+- **Status:** Moduł `diagnostics.rs` odpowiada za stan diagnostyczny, przechwytywanie logów oraz emisję
+  zdarzeń `diagnostic-snapshot` (co 2s) i `diagnostic-log` przez Socket.io. Format zgodny z `ui/src/types.ts`.
 
-### C7. Bootstrap payload — niezgodność nazw pól z frontendem
-- **Plik:** `crates/mcp-server/src/http/routes.rs` (handler `GET /bootstrap`)
-- **Problem:** Rust zwraca pola niezgodne z `BootstrapPayload` w `ui/src/types.ts`:
-  - `qrCode` (Rust) vs `qrImageDataUrl` (frontend) — zła nazwa + `null` zamiast string
-  - `adbInfo` (Rust) vs `adb` (frontend) — zła nazwa
-  - `adbInfo.path` — extra pole nieobecne w typie TS
-  - `diagnostics.connected` — pole nieistniejące w `Snapshot`
-  - `mcpClients` — extra pole nieobecne w typie TS
-- **Rozwiązanie:** Dostosować strukturę odpowiedzi Rust do `BootstrapPayload` z `ui/src/types.ts`.
-- **Wpływ:** Frontend nie zrenderuje poprawnie danych bootstrap — białe ekrany / błędy typów.
+### C7. ~~Bootstrap payload — niezgodność nazw pól z frontendem~~ — **UKOŃCZONE**
+- **Plik:** `crates/mcp-server/src/diagnostics.rs` (handler `GET /bootstrap` w `routes.rs`)
+- **Status:** `build_bootstrap_payload()` zwraca dokładny kształt oczekiwany przez frontend:
+  `qrImageDataUrl`, `serviceName`, `adb`, `diagnostics` (zgodne z `BootstrapPayload` w `ui/src/types.ts`).
 
-### C8. Brakujące endpointy HTTP wywoływane przez frontend
-- **Plik:** `crates/mcp-server/src/http/routes.rs`
-- **Problem:** Frontend wywołuje endpointy, których nie ma w Rust serverze:
-  - `GET /status` — polling co 2s (fallback gdy Socket.io nie działa)
-  - `POST /control/log/clear` — czyszczenie logów
-  - `POST /control/session/kill-no-reconnect` — trwałe zabicie sesji
-  - `POST /control/session/reconnect-endpoint` — szybki reconnect do zapisanego endpointu
-- **Rozwiązanie:** Dodać brakujące handlery axum z poprawnym formatem odpowiedzi.
-- **Wpływ:** Błędy 404 w konsoli przeglądarki, niedziałające przyciski UI.
+### C8. ~~Brakujące endpointy HTTP wywoływane przez frontend~~ — **UKOŃCZONE**
+- **Plik:** `crates/mcp-server/src/http/routes.rs`, `crates/mcp-server/src/http/server.rs`
+- **Status:** Dodano handlery:
+  - `GET /status` — zwraca snapshot diagnostyczny
+  - `POST /control/log/clear` — czyści bufor logów
+  - `POST /control/session/kill-no-reconnect` — zabija sesję i oznacza ją jako disconnected
+  - `POST /control/session/reconnect-endpoint` — przywraca połączenie do zapisanego endpointu
 
-### C9. Niezgodność parametrów emulatora (imagePath vs package)
-- **Pliki:** `crates/mcp-server/src/http/routes.rs`, `ui/src/components/CreateEmulatorWizard.tsx`
-- **Problem:** Frontend wysyła `{ imagePath, ... }`, Rust oczekuje `{ package, ... }`:
-  - `POST /emulators/images` (install) — frontend: `imagePath`, Rust: `package`
-  - `POST /emulators` (create) — frontend: `imagePath`, Rust: `package`
-  - Endpoint zawsze failuje błędem "package is required".
-- **Rozwiązanie:** Ujednolicić nazwy parametrów (najlepiej `imagePath` po stronie Rust).
-- **Wpływ:** Kreator tworzenia emulatora jest całkowicie niedziałający.
+### C9. ~~Niezgodność parametrów emulatora (imagePath vs package)~~ — **UKOŃCZONE**
+- **Pliki:** `crates/mcp-server/src/http/routes.rs`
+- **Status:** Handlery emulatora (`POST /emulators/images` oraz `POST /emulators`) akceptują zarówno `package` jak i `imagePath`. Kreator wysyłający `imagePath` działa poprawnie.
 
-### C10. Brak skryptu generującego `app-package.zip` dla offline installera
-- **Plik:** `installer/src-tauri/src/extract.rs:166` (`include_bytes!("../resources/app-package.zip")`)
-- **Problem:** `installer/src-tauri/resources/app-package.zip` jest gitignored i nie istnieje.
-  Żaden skrypt go nie generuje. Build offline installera się nie powiedzie.
-- **Rozwiązanie:** Stworzyć skrypt (np. `scripts/packageApp.mjs`), który:
-  1. Buduje `cargo build --release -p mcp-server` → `android-mcp-server.exe`
-  2. Buduje `cargo build --release -p android-ui-mcp-server-app` → `Android UI MCP Server.exe`
-  3. Buduje UI: `npm run build:ui` → `ui/dist/`
-  4. Pakuje do zip: `android-mcp-server.exe`, `Android UI MCP Server.exe`, `ui/dist/**`, `assets/icons/**`
-  5. Kopiuje zip do `installer/src-tauri/resources/app-package.zip`
-- **Wpływ:** `npm run dist:tauri:offline` failuje na `include_bytes!`.
+### C10. ~~Brak skryptu generującego `app-package.zip` dla offline installera~~ — **UKOŃCZONE**
+- **Pliki:** `scripts/packageApp.mjs`, `package.json`
+- **Status:** Skrypt `scripts/packageApp.mjs` buduje główną aplikację Tauri (`android-ui-mcp-server-app`) oraz pakuje ją z `ui/dist/` do `installer/src-tauri/resources/app-package.zip`. Wbudowany w pipeline `dist:tauri:offline` i `dist:tauri:fast`.
 
 ---
 
@@ -131,24 +104,20 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 - **Rozwiązanie:** Dodać testy dla: ADB manager, emulator manager, HTTP routes,
   mcp-common (detect, registry, shortcuts, scope).
 
-### H12. Stub endpointy HTTP (11 sztuk)
-- **Plik:** `crates/mcp-server/src/http/routes.rs`
-- **Problem:** 11 endpointów zwraca hardcoded odpowiedzi bez realnej logiki:
-  - 6 wizard: `/wizard/transport`, `/wizard/pairing-method`, `/wizard/pair-manual`,
-    `/wizard/connect`, `/wizard/usb-connect`, `/wizard/reset`
-  - 5 session: `/control/session/disconnect`, `/control/session/reconnect`,
-    `/control/session/kill`, `/control/session/quick-reconnect`, `/control/agent/disconnect`
-  - 1 tool docs: `/tools/:name/docs` (placeholder tekst)
-- **Rozwiązanie:** Zaimplementować realną logikę dla każdego endpointu (wizard paring
-  via `adb pair`, session management via `scrcpy` manager, tool docs z `ToolRegistry`).
-- **Wpływ:** Kreator WiFi pairing i zarządzanie sesjami nie działają.
+### H12. ~~Stub endpointy HTTP~~ — **UKOŃCZONE**
+- **Plik:** `crates/mcp-server/src/http/routes.rs`, `crates/mcp-server/src/http/server.rs`
+- **Status:** Zaimplementowano logikę endpointów:
+  - Wizard: `transport`, `pairing-method`, `pair-manual`, `connect`, `usb-connect`, `reset`
+    (aktualizacja stanu diagnostycznego oraz wywołania `adb pair` / `AdbManager`).
+  - Session control: `disconnect`, `reconnect`, `kill`, `quick-reconnect`, `agent/disconnect`,
+    `kill-no-reconnect`, `reconnect-endpoint` — wszystkie współpracują z `AdbManager` i `Diagnostics`.
+  - `GET /tools/{name}/docs` zwraca dokumentację narzędzia na podstawie `ToolRegistry`.
 
-### H13. `control_download_adb` — TODO w kodzie
-- **Plik:** `crates/mcp-server/src/http/routes.rs:212`
-- **Problem:** Handler ma TODO: "Implement full ADB download + extraction (port from adbDownloader.ts)".
-  Emituje error event "ADB download not yet implemented in Rust build".
-- **Rozwiązanie:** Port logiki pobierania platform-tools z Google + ekstrakcja zip.
-- **Wpływ:** Przycisk "Download ADB" w UI nie działa.
+### H13. ~~`control_download_adb` — TODO w kodzie~~ — **UKOŃCZONE**
+- **Pliki:** `crates/mcp-server/src/http/routes.rs`, `crates/mcp-server/src/adb/downloader.rs`
+- **Status:** Zaimplementowano pobieranie platform-tools z Google dla bieżącej platformy, ekstrakcję zip
+  do `%USERPROFILE%/.android-ui-mcp-server/adb` oraz start lokalnego serwera ADB z pobranego binaria.
+  Postęp emitowany jest przez zdarzenie `adb-download-progress`.
 
 ---
 
@@ -244,11 +213,11 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 
 | Kategoria | Aktywne | Ukończone | Nieaktualne |
 |-----------|---------|-----------|-------------|
-| Krytyczne | 7 (C2, C3, C6-C10) | 1 (C1) | 2 (C4, C5) |
-| Wysokie | 7 (H4-H8, H11-H13) | 3 (H1-H3) | 2 (H9, H10) |
+| Krytyczne | 1 (C3) | 7 (C1-C2, C6-C10) | 2 (C4, C5) |
+| Wysokie | 6 (H4-H8, H11) | 5 (H1-H3, H12-H13) | 2 (H9, H10) |
 | Średnie | 6 (M4, M5, M7-M9, M12) | 4 (M1, M2, M3, M6) | 2 (M10, M11) |
 | Niskie | 7 (L1-L5, L7, L8) | 0 | 1 (L6) |
-| **Razem** | **27** | **8** | **7** |
+| **Razem** | **20** | **16** | **7** |
 
 ---
 
@@ -257,22 +226,19 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 ### Faza 1: ~~Dokończenie Rust port~~ — **UKOŃCZONE**
 - C1, H1, H2, H3, M1, M2, M3 — wszystkie zadania ukończone. Backend TS usunięty.
 
-### Faza 2: Naprawa integracji HTTP/Socket.io/frontend (BLOKUJE działający UI dashboard)
-1. C6 — Socket.io: emitowanie `diagnostic-snapshot` + `diagnostic-log`
-2. C7 — Bootstrap payload: dopasowanie nazw pól do `ui/src/types.ts`
-3. C8 — Dodanie brakujących endpointów (`/status`, `/control/log/clear`, session control)
-4. C9 — Naprawa parametrów emulatora (`imagePath` → `package` lub odwrotnie)
-5. H12 — Implementacja stub endpointów (wizard + session control)
-6. H13 — Implementacja `control_download_adb`
+### Faza 2: ~~Naprawa integracji HTTP/Socket.io/frontend~~ — **UKOŃCZONA**
+Wszystkie zadania fazy 2 zakończone:
+- C6, C7, C8, C9, H12, H13 — zaimplementowane i przetestowane.
+- Pozostaje C2 (CORS) w Fazie 3 i C10 w Fazie 4 (oba już ukończone w tej sesji).
 
 ### Faza 3: Bezpieczeństwo (przed produkcją)
-1. C2 — Ograniczyć CORS do localhost
+1. ~~C2 — Ograniczyć CORS do localhost~~ — **UKOŃCZONE**
 2. H5 — Dodać autentykację (opcjonalną)
 3. H6 — Dodać rate limiting
 4. C3 — Code signing instalatora
 
 ### Faza 4: Build infrastruktura
-1. C10 — Skrypt generujący `app-package.zip` (blokuje offline installer)
+1. ~~C10 — Skrypt generujący `app-package.zip` (blokuje offline installer)~~ — **UKOŃCZONE**
 2. L8 — Usunąć `knip.json` z CI path triggers
 
 ### Faza 5: Dokumentacja i release
@@ -356,3 +322,11 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
   4 brakujące endpointy, niezgodność parametrów emulatora).
   Dodano zadania: C6-C10, H12, H13, L8. Zaktualizowano M1 (częściowo ukończone),
   H11 (liczba plików 84→108), podsumowanie statystyk i rekomendowaną kolejność.
+
+- **2026-07-16**: Implementacja i build Phase 2 + C2/C10.
+  Ukończono C2 (CORS), C6-C10, H12, H13. Dodano moduł `diagnostics.rs` ze snapshotami
+  i logami Socket.IO, poprawiono payload `/bootstrap`, dodano brakujące endpointy HTTP,
+  zaimplementowano wizard/session control, pobieranie ADB (`downloader.rs`)
+  oraz `scripts/packageApp.mjs` dla offline installera. Build `npm run build`,
+  `cargo clippy --workspace`, `cargo test -p mcp-common -p mcp-server` oraz
+  `npm run dist:tauri:fast` przechodzą pomyślnie przy użyciu VS 2026.

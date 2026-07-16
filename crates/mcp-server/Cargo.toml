@@ -59,9 +59,14 @@ async-trait = "0.1"
 which = "7"
 env_logger = "0.11"
 futures-util = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rand = "0.8"
 
-# HTTP client (scrcpy server jar download)
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking"] }
+# HTTP client (scrcpy server jar download + ADB platform-tools)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "stream"] }
+
+# ZIP extraction (ADB platform-tools installer)
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # Shared crate
 mcp-common = { path = "../mcp-common" }

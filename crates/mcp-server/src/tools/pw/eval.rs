@@ -42,12 +42,14 @@ impl McpTool for EvalTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.eval(expression).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.eval(expression).await {
+        match result {
             Ok(result) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

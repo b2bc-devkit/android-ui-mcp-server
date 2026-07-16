@@ -42,21 +42,23 @@ impl McpTool for ScrollToTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
-        let x = match args.get("x").and_then(|v| v.as_f64()) {
+        let x = match args.get("x").and_then(serde_json::Value::as_f64) {
             Some(v) => v as i32,
             None => return ToolResult::err("x is required"),
         };
-        let y = match args.get("y").and_then(|v| v.as_f64()) {
+        let y = match args.get("y").and_then(serde_json::Value::as_f64) {
             Some(v) => v as i32,
             None => return ToolResult::err("y is required"),
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.scroll_to(x, y).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.scroll_to(x, y).await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Scrolled to ({x}, {y})")));

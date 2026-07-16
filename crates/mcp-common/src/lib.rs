@@ -30,9 +30,12 @@
 
 pub mod detect;
 pub mod mcp_clients;
+#[cfg(windows)]
 pub mod privilege;
+#[cfg(windows)]
 pub mod registry;
 pub mod scope;
+#[cfg(windows)]
 pub mod shortcuts;
 
 pub use detect::{find_existing_installations, kill_running_instances, ExistingInstall};

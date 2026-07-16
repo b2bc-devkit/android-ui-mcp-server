@@ -36,7 +36,7 @@
 use tauri::Manager;
 
 pub fn run() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    mcp_server::diagnostics::Diagnostics::init_logger("android-ui-mcp-server");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -60,7 +60,7 @@ pub fn run() {
             // instead of the React app trying to fetch /bootstrap from the
             // wrong origin (Tauri embedded server vs axum HTTP server).
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.eval(&loading_page_js());
+                let _ = window.eval(loading_page_js());
             }
 
             // Create a channel to receive the HTTP server's bound port.
@@ -78,7 +78,7 @@ pub fn run() {
             // Start HTTP server in background — serves the admin UI + REST API.
             tauri::async_runtime::spawn(async move {
                 if let Err(e) =
-                    mcp_server::http::run_http_server(None, Some(port_tx), ui_dist).await
+                    mcp_server::http::run_http_server(None, Some(port_tx), ui_dist, None).await
                 {
                     log::error!("HTTP server error: {e}");
                 }
@@ -88,7 +88,6 @@ pub fn run() {
             // Timeout: 120s — the first launch after installation can be slow
             // because Windows Defender scans every file on first read.
             if let Some(window) = app.get_webview_window("main") {
-                let window = window.clone();
                 tauri::async_runtime::spawn(async move {
                     match tokio::time::timeout(
                         std::time::Duration::from_secs(120),
@@ -99,23 +98,22 @@ pub fn run() {
                         Ok(Ok(port)) => {
                             let url = format!("http://127.0.0.1:{port}/");
                             log::info!("HTTP server ready, navigating window to {url}");
-                            if let Err(e) = window.eval(&format!(
-                                "window.location.replace({:?});",
-                                url
+                            if let Err(e) = window.eval(format!(
+                                "window.location.replace({url:?});"
                             )) {
                                 log::error!("Failed to navigate window: {e}");
                             }
                         }
                         Ok(Err(_)) => {
                             log::error!("HTTP server port sender dropped before port was sent");
-                            let _ = window.eval(&error_page_js(
+                            let _ = window.eval(error_page_js(
                                 "The MCP server did not start",
                                 "The HTTP server failed to bind. Close this window and try launching Android UI MCP Server again.",
                             ));
                         }
                         Err(_) => {
                             log::error!("Timeout waiting for HTTP server to bind (120s)");
-                            let _ = window.eval(&error_page_js(
+                            let _ = window.eval(error_page_js(
                                 "The MCP server did not start",
                                 "Timed out waiting for the server to report its dashboard port. Close this window and try launching Android UI MCP Server again.",
                             ));

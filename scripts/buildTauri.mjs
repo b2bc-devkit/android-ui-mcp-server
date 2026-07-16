@@ -56,8 +56,8 @@ if (!existsSync(cargoExe)) {
 }
 
 // --- Locate vcvars64.bat ----------------------------------------------------
-// Search common VS installation paths for vcvars64.bat.
-// VS 2026 (MSVC v145) is preferred; VS 2022 (MSVC v143) is the fallback.
+// Search common VS 2026 installation paths for vcvars64.bat.
+// No fallback to older VS versions is allowed per project requirements.
 const vsPaths = [
   // VS 2026 Build Tools (choco: visualstudio2026buildtools)
   'C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat',
@@ -65,12 +65,6 @@ const vsPaths = [
   'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat',
   'C:\\Program Files\\Microsoft Visual Studio\\18\\Professional\\VC\\Auxiliary\\Build\\vcvars64.bat',
   'C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Auxiliary\\Build\\vcvars64.bat',
-  // VS 2022 Build Tools (winget: Microsoft.VisualStudio.2022.BuildTools)
-  'C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat',
-  // VS 2022 Community / Professional / Enterprise
-  'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat',
-  'C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC\\Auxiliary\\Build\\vcvars64.bat',
-  'C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Auxiliary\\Build\\vcvars64.bat',
 ];
 
 const vcvars = vsPaths.find((p) => existsSync(p));
@@ -82,8 +76,6 @@ if (!vcvars) {
   console.error(
     '    "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --quiet" -y',
   );
-  console.error('Or VS 2022 Build Tools:');
-  console.error('  winget install Microsoft.VisualStudio.2022.BuildTools');
   process.exit(1);
 }
 

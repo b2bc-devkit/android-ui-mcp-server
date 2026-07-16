@@ -1,0 +1,623 @@
+//! Real-time diagnostics state for the admin UI.
+//!
+//! Maintains a live snapshot (sessions, tools, agents, logs) and pushes it to
+//! connected Socket.IO clients. Also captures `log` crate records and exposes a
+//! global logger so the diagnostics console in the UI reflects backend activity.
+
+use crate::adb::AdbManager;
+use base64::Engine;
+use chrono::Utc;
+use log::Log;
+use serde::Serialize;
+use socketioxide::SocketIo;
+use std::collections::HashSet;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, OnceLock,
+};
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, RwLock};
+
+/// A single active ADB session as seen by the admin UI.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSession {
+    pub id: String,
+    pub transport: String,
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serial: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub online: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disconnected_manually: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adb_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_emulator: Option<bool>,
+}
+
+/// An active MCP tool with realtime state.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveTool {
+    pub name: String,
+    pub description: String,
+    pub active_invocations: u32,
+    pub in_use: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_started_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_finished_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_request_args: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_result: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invocation_history: Option<Vec<serde_json::Value>>,
+}
+
+/// An AI agent currently connected to the MCP server.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAgent {
+    pub id: String,
+    pub label: String,
+    pub active_invocations: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_tools: Option<Vec<String>>,
+    pub in_use: bool,
+    pub last_seen_at: u64,
+}
+
+/// A tool progress event (file transfers, etc.).
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolProgressEntry {
+    pub invocation_id: u64,
+    pub tool_name: String,
+    pub stage: String,
+    pub transferred_bytes: u64,
+    pub total_bytes: u64,
+    pub started_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_args: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_result: Option<serde_json::Value>,
+}
+
+/// The complete diagnostic snapshot consumed by the React dashboard.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub phase: String,
+    pub status_level: String,
+    pub status_message: String,
+    pub elapsed_ms: u64,
+    pub timeout_ms: u64,
+    pub logs: Vec<String>,
+    pub highlight_connect_manual: bool,
+    pub show_connect_step: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transport: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pairing_method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_connect_address: Option<String>,
+    pub active_sessions: Vec<ActiveSession>,
+    pub active_tools: Vec<ActiveTool>,
+    pub ai_agents: Vec<AiAgent>,
+    pub tool_progress: Vec<ToolProgressEntry>,
+}
+
+/// ADB runtime info returned in the bootstrap payload.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdbRuntime {
+    pub installed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pid: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+}
+
+struct DiagnosticsInner {
+    phase: String,
+    status_level: String,
+    status_message: String,
+    transport: Option<String>,
+    pairing_method: Option<String>,
+    suggested_connect_address: Option<String>,
+    active_sessions: Vec<ActiveSession>,
+    active_tools: Vec<ActiveTool>,
+    ai_agents: Vec<AiAgent>,
+    tool_progress: Vec<ToolProgressEntry>,
+    logs: Vec<String>,
+    qr_image_data_url: String,
+    adb_installed: bool,
+    adb_version: Option<String>,
+    adb_message: Option<String>,
+    adb_path: Option<String>,
+    adb_host: String,
+    adb_port: u16,
+    start: Instant,
+}
+
+static GLOBAL: OnceLock<Arc<Diagnostics>> = OnceLock::new();
+
+/// Shared diagnostics state for the MCP server.
+///
+/// Cheaply cloneable (`Arc` inside) and safe to share between HTTP handlers,
+/// tool implementations, and the Socket.IO broadcaster.
+pub struct Diagnostics {
+    inner: Arc<RwLock<DiagnosticsInner>>,
+    log_tx: mpsc::UnboundedSender<String>,
+    log_rx: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    started: AtomicBool,
+    manual_disconnects: Arc<RwLock<HashSet<String>>>,
+}
+
+impl Clone for Diagnostics {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            log_tx: self.log_tx.clone(),
+            log_rx: Mutex::new(self.log_rx.lock().unwrap().take()),
+            started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
+            manual_disconnects: Arc::clone(&self.manual_disconnects),
+        }
+    }
+}
+
+fn generate_qr_payload(_service_name: &str) -> String {
+    let service_suffix: String = uuid::Uuid::new_v4()
+        .to_string()
+        .replace('-', "")
+        .chars()
+        .take(10)
+        .collect();
+    let password: String = (0..12)
+        .map(|_| (b'!' + (rand::random::<u8>() % 86)) as char)
+        .collect();
+    format!("WIFI:T:ADB;S:studio-{service_suffix};P:{password};;")
+}
+
+fn generate_qr_data_url(payload: &str) -> String {
+    qrcode::QrCode::new(payload).map_or_else(
+        |_| String::new(),
+        |code| {
+            let svg = code
+                .render::<qrcode::render::svg::Color>()
+                .min_dimensions(256, 256)
+                .dark_color(qrcode::render::svg::Color("#22c55e"))
+                .light_color(qrcode::render::svg::Color("#0b1220"))
+                .build();
+            let b64 = base64::engine::general_purpose::STANDARD.encode(svg.as_bytes());
+            format!("data:image/svg+xml;base64,{b64}")
+        },
+    )
+}
+
+impl Diagnostics {
+    /// Create a new diagnostics state and the associated log capture channel.
+    pub fn new(service_name: &str) -> Self {
+        let (log_tx, log_rx) = mpsc::unbounded_channel();
+        let payload = generate_qr_payload(service_name);
+        let qr = generate_qr_data_url(&payload);
+        let inner = DiagnosticsInner {
+            phase: String::from("init"),
+            status_level: String::from("info"),
+            status_message: String::from("Waiting for transport choice (USB/WiFi)."),
+            transport: None,
+            pairing_method: None,
+            suggested_connect_address: None,
+            active_sessions: Vec::new(),
+            active_tools: Vec::new(),
+            ai_agents: Vec::new(),
+            tool_progress: Vec::new(),
+            logs: Vec::new(),
+            qr_image_data_url: qr,
+            adb_installed: false,
+            adb_version: None,
+            adb_message: None,
+            adb_path: None,
+            adb_host: String::from("127.0.0.1"),
+            adb_port: 5037,
+            start: Instant::now(),
+        };
+        Self {
+            inner: Arc::new(RwLock::new(inner)),
+            log_tx,
+            log_rx: Mutex::new(Some(log_rx)),
+            started: AtomicBool::new(false),
+            manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
+        }
+    }
+
+    /// Initialize the global logger that forwards to both stderr and this diagnostics state.
+    ///
+    /// Safe to call multiple times; subsequent calls return the existing global diagnostics.
+    pub fn init_logger(service_name: &str) -> Arc<Self> {
+        GLOBAL
+            .get_or_init(|| {
+                let diag = Arc::new(Self::new(service_name));
+                let env_logger = env_logger::Builder::from_env(
+                    env_logger::Env::default().default_filter_or("info"),
+                )
+                .build();
+                let logger = Box::new(CompositeLogger {
+                    env_logger,
+                    diagnostics: Arc::clone(&diag),
+                });
+                let _ = log::set_boxed_logger(logger);
+                log::set_max_level(log::LevelFilter::Info);
+                diag
+            })
+            .clone()
+    }
+
+    /// Global diagnostics accessor. Panics if [`init_logger`] has not been called.
+    pub fn global() -> Arc<Self> {
+        GLOBAL
+            .get()
+            .expect("Diagnostics::init_logger must be called before Diagnostics::global")
+            .clone()
+    }
+
+    /// Try to get the global diagnostics, returning `None` if not initialized.
+    pub fn try_global() -> Option<Arc<Self>> {
+        GLOBAL.get().cloned()
+    }
+
+    /// Start the background snapshot broadcaster and log consumer.
+    ///
+    /// This should be called once the `SocketIo` handle is available, typically
+    /// from `run_http_server`.
+    pub fn start(&self, io: SocketIo) {
+        if self.started.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let log_rx = self.log_rx.lock().unwrap().take();
+        let diag = self.clone();
+        tokio::spawn(snapshot_broadcaster(io.clone(), diag));
+        if let Some(log_rx) = log_rx {
+            let diag2 = self.clone();
+            tokio::spawn(log_consumer(io, diag2, log_rx));
+        }
+    }
+
+    /// Push a raw log line and emit a `diagnostic-log` event to clients.
+    pub fn log(&self, message: impl Into<String>) {
+        let _ = self.log_tx.send(message.into());
+    }
+
+    /// Set the current wizard phase.
+    pub async fn set_phase(&self, phase: impl Into<String>) {
+        let mut inner = self.inner.write().await;
+        inner.phase = phase.into();
+    }
+
+    /// Set the human-readable status message and level.
+    pub async fn set_status(&self, level: impl Into<String>, message: impl Into<String>) {
+        let mut inner = self.inner.write().await;
+        inner.status_level = level.into();
+        inner.status_message = message.into();
+    }
+
+    /// Set the selected transport (usb/wifi).
+    pub async fn set_transport(&self, transport: Option<String>) {
+        let mut inner = self.inner.write().await;
+        inner.transport = transport;
+    }
+
+    /// Set the selected pairing method (qr/manual).
+    pub async fn set_pairing_method(&self, method: Option<String>) {
+        let mut inner = self.inner.write().await;
+        inner.pairing_method = method;
+    }
+
+    /// Set the connect address suggested by mDNS discovery.
+    pub async fn set_suggested_connect_address(&self, address: Option<String>) {
+        let mut inner = self.inner.write().await;
+        inner.suggested_connect_address = address;
+    }
+
+    /// Replace the captured log buffer.
+    pub async fn set_logs(&self, logs: Vec<String>) {
+        let mut inner = self.inner.write().await;
+        inner.logs = logs;
+    }
+
+    /// Clear the captured log buffer.
+    pub async fn clear_logs(&self) {
+        let mut inner = self.inner.write().await;
+        inner.logs.clear();
+    }
+
+    /// Replace the list of active sessions.
+    pub async fn set_active_sessions(&self, sessions: Vec<ActiveSession>) {
+        let mut inner = self.inner.write().await;
+        inner.active_sessions = sessions;
+    }
+
+    /// Replace the list of active tools.
+    pub async fn set_active_tools(&self, tools: Vec<ActiveTool>) {
+        let mut inner = self.inner.write().await;
+        inner.active_tools = tools;
+    }
+
+    /// Replace the list of AI agents.
+    pub async fn set_ai_agents(&self, agents: Vec<AiAgent>) {
+        let mut inner = self.inner.write().await;
+        inner.ai_agents = agents;
+    }
+
+    /// Update cached ADB runtime information.
+    pub async fn set_adb_info(
+        &self,
+        installed: bool,
+        version: Option<String>,
+        message: Option<String>,
+        path: Option<String>,
+    ) {
+        let mut inner = self.inner.write().await;
+        inner.adb_installed = installed;
+        inner.adb_version = version;
+        inner.adb_message = message;
+        inner.adb_path = path;
+    }
+
+    /// Mark a session (by serial/endpoint) as manually disconnected so it is not
+    /// re-added by the periodic ADB scan.
+    pub async fn mark_manual_disconnect(&self, serial: &str) {
+        let mut set = self.manual_disconnects.write().await;
+        set.insert(serial.to_string());
+    }
+
+    /// Remove a manual-disconnect block (e.g. on explicit reconnect).
+    pub async fn clear_manual_disconnect(&self, serial: &str) {
+        let mut set = self.manual_disconnects.write().await;
+        set.remove(serial);
+    }
+
+    /// Set the QR code image data URL shown during QR pairing.
+    pub async fn set_qr_image_data_url(&self, url: impl Into<String>) {
+        let mut inner = self.inner.write().await;
+        inner.qr_image_data_url = url.into();
+    }
+
+    /// Build the current diagnostic snapshot.
+    pub async fn build_snapshot(&self) -> Snapshot {
+        let inner = self.inner.read().await;
+        let elapsed = inner.start.elapsed().as_millis() as u64;
+        Snapshot {
+            phase: inner.phase.clone(),
+            status_level: inner.status_level.clone(),
+            status_message: inner.status_message.clone(),
+            elapsed_ms: elapsed,
+            timeout_ms: 0,
+            logs: inner.logs.clone(),
+            highlight_connect_manual: false,
+            show_connect_step: inner.transport.as_deref() == Some("wifi")
+                && inner.pairing_method.is_some()
+                && inner.suggested_connect_address.is_none(),
+            transport: inner.transport.clone(),
+            pairing_method: inner.pairing_method.clone(),
+            suggested_connect_address: inner.suggested_connect_address.clone(),
+            active_sessions: inner.active_sessions.clone(),
+            active_tools: inner.active_tools.clone(),
+            ai_agents: inner.ai_agents.clone(),
+            tool_progress: inner.tool_progress.clone(),
+        }
+    }
+
+    /// Build the ADB runtime payload used by `/bootstrap`.
+    pub async fn build_adb_runtime(&self) -> AdbRuntime {
+        let inner = self.inner.read().await;
+        let mut runtime = AdbRuntime {
+            installed: inner.adb_installed,
+            host: Some(inner.adb_host.clone()),
+            port: Some(inner.adb_port),
+            ..Default::default()
+        };
+        if inner.adb_installed {
+            runtime.version.clone_from(&inner.adb_version);
+            runtime.path.clone_from(&inner.adb_path);
+            runtime.message = None;
+        } else {
+            runtime.message.clone_from(&inner.adb_message);
+        }
+        runtime
+    }
+
+    /// Build the bootstrap payload used by the React UI on first load.
+    pub async fn build_bootstrap_payload(&self) -> serde_json::Value {
+        let qr_image_data_url = self.qr_image_data_url().await;
+        let adb = self.build_adb_runtime().await;
+        let snapshot = self.build_snapshot().await;
+        serde_json::json!({
+            "qrImageDataUrl": qr_image_data_url,
+            "serviceName": "android-ui-mcp-server",
+            "adb": adb,
+            "diagnostics": snapshot,
+        })
+    }
+
+    /// Get the current pairing/connection phase.
+    pub async fn phase(&self) -> String {
+        let inner = self.inner.read().await;
+        inner.phase.clone()
+    }
+
+    /// Get the current QR code image data URL.
+    pub async fn qr_image_data_url(&self) -> String {
+        let inner = self.inner.read().await;
+        inner.qr_image_data_url.clone()
+    }
+}
+
+struct CompositeLogger {
+    env_logger: env_logger::Logger,
+    diagnostics: Arc<Diagnostics>,
+}
+
+impl Log for CompositeLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        self.env_logger.enabled(metadata)
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        self.env_logger.log(record);
+        let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let line = format!("[{timestamp}] [{}] {}", record.level(), record.args());
+        let _ = self.diagnostics.log_tx.send(line);
+    }
+
+    fn flush(&self) {
+        self.env_logger.flush();
+    }
+}
+
+async fn log_consumer(
+    io: SocketIo,
+    diagnostics: Diagnostics,
+    mut rx: mpsc::UnboundedReceiver<String>,
+) {
+    while let Some(line) = rx.recv().await {
+        {
+            let mut inner = diagnostics.inner.write().await;
+            inner.logs.push(line.clone());
+            let log_count = inner.logs.len();
+            if log_count > 1000 {
+                inner.logs.drain(0..log_count - 1000);
+            }
+        }
+        let payload = serde_json::json!({ "line": line });
+        let _ = io.emit("diagnostic-log", &payload).await;
+    }
+}
+
+fn is_emulator(serial: &str, product: Option<&str>, model: Option<&str>, device: Option<&str>) -> bool {
+    let s = serial.to_lowercase();
+    if s.starts_with("emulator-") {
+        return true;
+    }
+    let mut check = String::new();
+    if let Some(p) = product {
+        check.push_str(p);
+        check.push(' ');
+    }
+    if let Some(m) = model {
+        check.push_str(m);
+        check.push(' ');
+    }
+    if let Some(d) = device {
+        check.push_str(d);
+    }
+    let check = check.to_lowercase();
+    check.contains("emulator") || check.contains("sdk_gphone")
+}
+
+fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
+    if serial.contains(':') || emulator {
+        "wifi"
+    } else {
+        "usb"
+    }
+}
+
+pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
+    let manual = diagnostics.manual_disconnects.read().await.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let manager = AdbManager::new()?;
+        let (installed, version, _) = manager.get_adb_info();
+        let devices = manager.list_devices()?;
+        Ok::<_, String>((installed, version, devices))
+    })
+    .await;
+
+    match result {
+        Ok(Ok((installed, version, devices))) => {
+            let sessions: Vec<ActiveSession> = devices
+                .into_iter()
+                .filter(|d| !manual.contains(&d.serial))
+                .map(|d| {
+                    let model = d.model.as_deref().unwrap_or("");
+                    let product = d.product.as_deref().unwrap_or("");
+                    let device = d.device.as_deref().unwrap_or("");
+                    let emulator = is_emulator(&d.serial, Some(product), Some(model), Some(device));
+                    let transport = transport_for_serial(&d.serial, emulator).to_string();
+                    let endpoint = if transport == "wifi" || d.serial.contains(':') {
+                        Some(d.serial.clone())
+                    } else {
+                        None
+                    };
+                    ActiveSession {
+                        id: d.serial.clone(),
+                        transport,
+                        state: d.state.clone(),
+                        source: Some(String::from("detected")),
+                        label: d
+                            .model
+                            .clone()
+                            .or_else(|| d.product.clone())
+                            .unwrap_or_else(|| d.serial.clone()),
+                        serial: Some(d.serial.clone()),
+                        endpoint,
+                        online: Some(d.state == "device"),
+                        disconnected_manually: Some(false),
+                        model: d.model,
+                        product: d.product,
+                        device: d.device,
+                        adb_path: None,
+                        is_emulator: Some(emulator),
+                    }
+                })
+                .collect();
+            diagnostics.set_active_sessions(sessions).await;
+            diagnostics.set_adb_info(installed, version, None, None).await;
+        }
+        Ok(Err(e)) => {
+            let msg = e.clone();
+            diagnostics.set_active_sessions(Vec::new()).await;
+            diagnostics.set_adb_info(false, None, Some(msg), None).await;
+        }
+        Err(e) => {
+            let msg = e.to_string();
+            diagnostics.set_active_sessions(Vec::new()).await;
+            diagnostics.set_adb_info(false, None, Some(msg), None).await;
+        }
+    }
+}
+
+async fn snapshot_broadcaster(io: SocketIo, diagnostics: Diagnostics) {
+    let mut interval = tokio::time::interval(Duration::from_secs(2));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        interval.tick().await;
+        refresh_active_sessions(&diagnostics).await;
+        let snapshot = diagnostics.build_snapshot().await;
+        let _ = io.emit("diagnostic-snapshot", &snapshot).await;
+    }
+}

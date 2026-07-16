@@ -4,7 +4,7 @@
 //! `adb_client` is a pure-Rust ADB protocol implementation that communicates
 //! with the local ADB server over TCP (port 5037), no external `adb` binary needed.
 
-use adb_client::server::{ADBServer, DeviceShort};
+use adb_client::server::ADBServer;
 use adb_client::server_device::ADBServerDevice;
 use adb_client::ADBDeviceExt;
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -75,21 +75,22 @@ impl AdbManager {
             .map_or((false, None, None), |v| (true, Some(format!("{v}")), None))
     }
 
-    /// List all connected devices.
+    /// List all connected devices with extended metadata.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
-        let devices: Vec<DeviceShort> = {
-            let mut server = self.server.lock().map_err(|e| format!("Lock error: {e}"))?;
-            server.devices().map_err(|e| format!("list_devices: {e}"))?
-        };
+        let mut server = self.server.lock().map_err(|e| format!("Lock error: {e}"))?;
+        let devices = server
+            .devices_long()
+            .map_err(|e| format!("list_devices: {e}"))?;
+        drop(server);
 
         Ok(devices
             .into_iter()
             .map(|d| AdbDevice {
                 serial: d.identifier,
                 state: format!("{:?}", d.state).to_lowercase(),
-                product: None,
-                model: None,
-                device: None,
+                product: if d.product.is_empty() { None } else { Some(d.product) },
+                model: if d.model.is_empty() { None } else { Some(d.model) },
+                device: if d.device.is_empty() { None } else { Some(d.device) },
             })
             .collect())
     }
@@ -248,6 +249,65 @@ impl AdbManager {
             Ok(()) => AdbResult::ok(format!("Disconnected from {host}:{port}")),
             Err(e) => AdbResult::err(format!("disconnect: {e}")),
         }
+    }
+
+    /// Pair with a wireless debugging endpoint.
+    pub fn pair(&self, host: &str, port: u16, code: &str) -> AdbResult {
+        if !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        {
+            return AdbResult::err(format!("Invalid host: {host}"));
+        }
+        let ip: std::net::Ipv4Addr = match host.parse() {
+            Ok(ip) => ip,
+            Err(_) => {
+                return AdbResult::err(format!(
+                    "Invalid IPv4 address: {host} (DNS hostnames and IPv6 are not supported by adb_client; use an IPv4 address)"
+                ));
+            }
+        };
+        let addr = std::net::SocketAddrV4::new(ip, port);
+        let mut server = match self.server.lock() {
+            Ok(s) => s,
+            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
+        };
+        match server.pair(addr, code.to_string()) {
+            Ok(()) => AdbResult::ok(format!("Paired with {host}:{port}")),
+            Err(e) => AdbResult::err(format!("pair: {e}")),
+        }
+    }
+
+    /// Reconnect offline (TCP) devices.
+    pub fn reconnect_offline(&self) -> AdbResult {
+        let mut server = match self.server.lock() {
+            Ok(s) => s,
+            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
+        };
+        match server.reconnect_offline() {
+            Ok(()) => AdbResult::ok("Reconnected offline devices"),
+            Err(e) => AdbResult::err(format!("reconnect: {e}")),
+        }
+    }
+
+    /// Ask the local ADB server to quit.
+    pub fn kill_server(&self) -> AdbResult {
+        let mut server = match self.server.lock() {
+            Ok(s) => s,
+            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
+        };
+        match server.kill() {
+            Ok(()) => AdbResult::ok("ADB server killed"),
+            Err(e) => AdbResult::err(format!("kill: {e}")),
+        }
+    }
+
+    /// Start a local ADB server (launches the adb binary if an external one exists).
+    pub fn start_server(&self, adb_path: Option<&std::path::Path>) -> AdbResult {
+        let envs = std::collections::HashMap::<String, String>::new();
+        let path: Option<String> = adb_path.map(|p| p.to_string_lossy().into_owned());
+        ADBServer::start(&envs, &path);
+        AdbResult::ok("ADB server started")
     }
 
     /// Get a global instance (lazy static).

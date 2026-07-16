@@ -21,12 +21,20 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const TAURI_EXE = path.join(
+const RELEASE_EXE = path.join(
   ROOT,
   'installer',
   'src-tauri',
   'target',
   'release',
+  'android-ui-mcp-installer.exe',
+);
+const DEBUG_EXE = path.join(
+  ROOT,
+  'installer',
+  'src-tauri',
+  'target',
+  'debug',
   'android-ui-mcp-installer.exe',
 );
 const RELEASE_DIR = path.join(ROOT, 'release');
@@ -36,18 +44,28 @@ async function main() {
   const pkg = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version;
 
-  const destName = `Android-UI-MCP-Server-Setup-${version}.exe`;
+  const debug = process.argv.includes('--debug');
+  const sourceExe = debug ? DEBUG_EXE : RELEASE_EXE;
+  const destName = debug
+    ? `Android-UI-MCP-Server-Setup-${version}-Debug.exe`
+    : `Android-UI-MCP-Server-Setup-${version}.exe`;
   const destPath = path.join(RELEASE_DIR, destName);
 
   process.stdout.write('=== Finalizing Tauri installer build ===\n');
 
-  // Verify Tauri exe exists
+  // Verify Tauri exe exists (release preferred, debug fallback)
+  let tauriExe = sourceExe;
   try {
-    await fs.access(TAURI_EXE);
+    await fs.access(tauriExe);
   } catch {
-    console.error(`Tauri installer not found at: ${TAURI_EXE}`);
-    console.error('Run "npm run dist:tauri:offline" first.');
-    process.exit(1);
+    tauriExe = tauriExe === RELEASE_EXE ? DEBUG_EXE : RELEASE_EXE;
+    try {
+      await fs.access(tauriExe);
+    } catch {
+      console.error(`Tauri installer not found at: ${sourceExe}`);
+      console.error('Run "npm run dist:tauri:offline" first.');
+      process.exit(1);
+    }
   }
 
   // Ensure release/ exists
@@ -55,7 +73,7 @@ async function main() {
 
   // Copy Tauri exe to release/ with the expected name
   process.stdout.write(`Copying Tauri installer to release/${destName}\n`);
-  await fs.copyFile(TAURI_EXE, destPath);
+  await fs.copyFile(tauriExe, destPath);
 
   const sizeMb = Math.round((await fs.stat(destPath)).size / (1024 * 1024));
   process.stdout.write(`  Size: ~${sizeMb} MB\n`);

@@ -34,13 +34,15 @@ impl McpTool for ClearConsoleLogTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.clear_console_log().await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.clear_console_log().await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!("Console log buffer cleared"));

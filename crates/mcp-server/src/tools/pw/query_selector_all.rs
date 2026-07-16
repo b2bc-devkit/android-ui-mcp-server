@@ -42,14 +42,16 @@ impl McpTool for QuerySelectorAllTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.query_selector_all(selector).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.query_selector_all(selector).await {
+        match result {
             Ok(elements) => {
-                let count = elements.as_array().map_or(0, |a| a.len());
+                let count = elements.as_array().map_or(0, std::vec::Vec::len);
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("elements".into(), elements);

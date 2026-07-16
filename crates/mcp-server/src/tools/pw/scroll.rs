@@ -46,13 +46,15 @@ impl McpTool for ScrollTool {
     async fn execute(&self, args: &Value) -> ToolResult {
         let x = opt_number(args, "x", 0) as i32;
         let y = opt_number(args, "y", 0) as i32;
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.scroll(x, y).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.scroll(x, y).await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Scrolled by ({x}, {y})")));

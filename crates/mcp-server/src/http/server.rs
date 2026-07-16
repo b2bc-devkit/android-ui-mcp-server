@@ -149,19 +149,19 @@ pub async fn run_http_server(
             get(crate::http::routes::list_emulators).post(crate::http::routes::create_emulator),
         )
         .route(
-            "/emulators/:name/start",
+            "/emulators/{name}/start",
             post(crate::http::routes::start_emulator),
         )
         .route(
-            "/emulators/:name/stop",
+            "/emulators/{name}/stop",
             post(crate::http::routes::stop_emulator),
         )
         .route(
-            "/emulators/:name/rename",
+            "/emulators/{name}/rename",
             post(crate::http::routes::rename_emulator),
         )
         .route(
-            "/emulators/:name",
+            "/emulators/{name}",
             delete(crate::http::routes::delete_emulator),
         )
         .route(
@@ -169,7 +169,7 @@ pub async fn run_http_server(
             get(crate::http::routes::list_images).post(crate::http::routes::install_image),
         )
         .route("/emulators/devices", get(crate::http::routes::list_devices))
-        .route("/tools/:name/docs", get(crate::http::routes::tool_docs))
+        .route("/tools/{name}/docs", get(crate::http::routes::tool_docs))
         .route("/live-preview", get(crate::http::routes::live_preview_ws))
         // Socket.IO layer
         .layer(layer)

@@ -99,7 +99,7 @@ pub async fn readme(
         .into_response()
 }
 
-/// GET /tools/:name/docs — tool documentation.
+/// GET /tools/{name}/docs — tool documentation.
 #[allow(clippy::collection_is_never_read)]
 pub async fn tool_docs(
     Path(name): Path<String>,

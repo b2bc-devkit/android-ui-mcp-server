@@ -1,4 +1,4 @@
-use crate::adb::AdbManager;
+use crate::adb::{validate_package_name, AdbManager};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -56,11 +56,8 @@ impl McpTool for UninstallTool {
         // so if keep_data is true, we fall back to shell with validated input.
         let result = if keep_data {
             // Validate package name to prevent command injection.
-            let safe = package
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_');
-            if !safe {
-                return ToolResult::err(format!("Invalid package name: {package}"));
+            if let Err(e) = validate_package_name(package) {
+                return ToolResult::err(e);
             }
             manager.shell(serial, &format!("pm uninstall -k {package}"))
         } else {

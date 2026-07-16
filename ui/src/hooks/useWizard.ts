@@ -68,6 +68,13 @@ export function useWizard(
 
   const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
   const wizardAutoResetSessionRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // The setSnapshot parameter is accepted for API symmetry with other hooks.
   // It is intentionally not invoked here; the wizard handlers update server
@@ -108,7 +115,7 @@ export function useWizard(
     try {
       await postJson('/wizard/transport', { transport });
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -124,7 +131,7 @@ export function useWizard(
     try {
       await postJson('/wizard/pairing-method', { method });
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -137,10 +144,14 @@ export function useWizard(
    */
   const onSubmitManualPair = async () => {
     try {
-      await postJson('/wizard/pair-manual', { pairingIp, pairingPort, pairingCode });
-      showSuccess(t('statusManualAccepted'));
+      await postJson('/wizard/pair-manual', {
+        pairingIp,
+        pairingPort: Number(pairingPort),
+        pairingCode,
+      });
+      if (mountedRef.current) showSuccess(t('statusManualAccepted'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -152,10 +163,10 @@ export function useWizard(
    */
   const onSubmitConnect = async () => {
     try {
-      await postJson('/wizard/connect', { connectIp, connectPort });
-      showSuccess(t('statusConnectAccepted'));
+      await postJson('/wizard/connect', { connectIp, connectPort: Number(connectPort) });
+      if (mountedRef.current) showSuccess(t('statusConnectAccepted'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -168,9 +179,9 @@ export function useWizard(
   const onSubmitUsbConnect = async () => {
     try {
       await postJson('/wizard/usb-connect', {});
-      showInfo(t('logUsbConnectRequested'));
+      if (mountedRef.current) showInfo(t('logUsbConnectRequested'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -197,12 +208,14 @@ export function useWizard(
     setConnectIp((prev) => prev || ip);
     setConnectPort((prev) => prev || port);
 
+    const abortController = new AbortController();
     void (async () => {
       try {
         const response = await fetch('/wizard/connect', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ connectIp: ip, connectPort: port }),
+          body: JSON.stringify({ connectIp: ip, connectPort: Number(port) }),
+          signal: abortController.signal,
         });
 
         const data = (await response.json()) as { success?: boolean; error?: string };
@@ -212,10 +225,13 @@ export function useWizard(
 
         showSuccess(t('statusConnectAccepted'));
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
         autoSubmittedConnectEndpointRef.current = null;
         showError(String(error), error, { t });
       }
     })();
+
+    return () => abortController.abort();
   }, [
     snapshot.transport,
     snapshot.phase,
@@ -270,12 +286,14 @@ export function useWizard(
     setConnectPort('');
     autoSubmittedConnectEndpointRef.current = null;
 
+    const abortController = new AbortController();
     void (async () => {
       try {
         const response = await fetch('/wizard/reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({}),
+          signal: abortController.signal,
         });
 
         const data = (await response.json()) as { success?: boolean; error?: string };
@@ -283,10 +301,13 @@ export function useWizard(
           throw new Error(data.error || `Request failed: ${response.status}`);
         }
       } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
         wizardAutoResetSessionRef.current = null;
         showError(String(error), error, { t });
       }
     })();
+
+    return () => abortController.abort();
   }, [connectedWizardSessionKey, snapshot.phase, showError, t]);
 
   return {

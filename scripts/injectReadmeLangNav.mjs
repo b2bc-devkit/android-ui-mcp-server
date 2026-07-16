@@ -210,4 +210,9 @@ function main() {
   console.log(`${TAG} Done. ${modified} file(s) updated, ${unchanged} unchanged.`);
 }
 
-main();
+try {
+  main();
+} catch (err) {
+  console.error(`${TAG} Error:`, err);
+  process.exit(1);
+}

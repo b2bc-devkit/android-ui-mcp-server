@@ -289,6 +289,10 @@ impl McpTool for WebviewTool {
 
             // --- Console logs ---
             "getConsoleLog" => {
+                let limit = args
+                    .get("limit")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(100) as usize;
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
@@ -297,7 +301,16 @@ impl McpTool for WebviewTool {
                     Err(e) => return e,
                 };
                 match result {
-                    Ok(value) => ok_result(value),
+                    Ok(value) => {
+                        // Apply limit — return only the last `limit` log entries.
+                        ok_result(value.as_array().map_or_else(
+                            || value.clone(),
+                            |arr| {
+                                let start = arr.len().saturating_sub(limit);
+                                json!(arr[start..])
+                            },
+                        ))
+                    }
                     Err(e) => ToolResult::err(e),
                 }
             }

@@ -132,14 +132,14 @@ export function Wizard({
   onToggleCollapse,
 }: WizardProps): React.ReactElement {
   const onTransportChange = useCallback(
-    (event: { target: { value: string } }) =>
-      onSelectTransport(event.target.value as 'usb' | 'wifi'),
+    (event: { target: { value?: string } }) =>
+      onSelectTransport((event.target.value ?? '') as 'usb' | 'wifi'),
     [onSelectTransport],
   );
 
   const onPairingMethodChange = useCallback(
-    (event: { target: { value: string } }) =>
-      onSelectPairingMethod(event.target.value as 'qr' | 'manual'),
+    (event: { target: { value?: string } }) =>
+      onSelectPairingMethod((event.target.value ?? '') as 'qr' | 'manual'),
     [onSelectPairingMethod],
   );
 

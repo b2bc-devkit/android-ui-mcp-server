@@ -99,9 +99,8 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 ## 起動時WiFiセットアップ
 
-- デフォルトでは、インタラクティブなWiFi起動ウィザードがMCP起動時に**常に実行**され、ブラウザでWeb UIを開きます。
-- `ADB_WIFI_STARTUP_PROMPT=0`（または`false` / `no` / `off`）で明示的に無効化できます。
-- ウィザードが無効化されている場合（`ADB_WIFI_STARTUP_PROMPT=0`）、サーバーはUIを開かずに環境変数（`ADB_WIFI_PAIRING_*`、`ADB_WIFI_CONNECT_*`）を使用できます。
+- インタラクティブなWiFiセットアップウィザードは管理ダッシュボードUIで利用できます（Tauriアプリまたは`http://127.0.0.1:<port>`のブラウザ）。
+- ペアリングと接続はウィザードUIから行います — 環境変数は不要です。
 
 詳細は[WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)を参照してください。
 
@@ -158,7 +157,6 @@ WebView用のPlaywright/ReactツールはアクティブなCDP接続上で動作
 ### 並列`pw_*`呼び出し
 
 - `pw_*`リクエストは並列呼び出し時のRPC競合を避けるため、コントローラセッションごとに直列化されます（例：`pw_eval` + `pw_getReactTree`）。
-- キュースロットの待機時間は`MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS`で変更できます（デフォルト`20000`）。
 
 ### スモークシナリオ（WebView + `pw_*`）
 

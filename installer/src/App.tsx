@@ -134,8 +134,12 @@ export default function App() {
   }, [context, executeInstall, installPath, launchOnFinish, scope, selectedClients]);
 
   const browsePath = async () => {
-    const selected = await open({ directory: true, multiple: false, defaultPath: installPath });
-    if (typeof selected === 'string') setInstallPath(selected);
+    try {
+      const selected = await open({ directory: true, multiple: false, defaultPath: installPath });
+      if (typeof selected === 'string') setInstallPath(selected);
+    } catch {
+      // Dialog was cancelled or failed — silently ignore
+    }
   };
 
   const changeScope = (nextScope: InstallScope) => {
@@ -237,7 +241,15 @@ export default function App() {
             </button>
           )}
           {step === 'finish' && (
-            <button type="button" className="btn btn-primary" onClick={() => void invoke('close_app')}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                void invoke('close_app').catch((error) => {
+                  console.error('Failed to close app:', error);
+                });
+              }}
+            >
               Finish
             </button>
           )}
@@ -380,7 +392,7 @@ function ProgressStep({ progress, logLines, error }: { progress: ProgressEvent |
         scrollableNodeProps={{ onScroll }}
       >
         <div className="progress-log">
-          {logLines.map((line, index) => <div key={`${index}-${line}`} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
+          {logLines.map((line, index) => <div key={index} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
         </div>
       </SimpleBar>
       {error && <div className="install-error">Installation failed: {error}</div>}

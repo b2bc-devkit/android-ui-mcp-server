@@ -28,14 +28,85 @@ fn get_config_path(client_id: &str) -> Option<PathBuf> {
                 .join("User")
                 .join("mcp.json"),
         ),
-        "codex" => Some(profile?.join(".codex").join("config.json")),
+        "codex" => Some(profile?.join(".codex").join("config.toml")),
         "antigravity" => Some(
             profile?
                 .join(".gemini")
-                .join("antigravity")
-                .join("settings.json"),
+                .join("config")
+                .join("mcp_config.json"),
         ),
+        "cline" => {
+            // Cline may be in VS Code or VS Code Insiders — detect which.
+            let appdata = appdata?;
+            let code_dir = ["Code - Insiders", "Code"]
+                .iter()
+                .map(|d| appdata.join(d))
+                .find(|d| {
+                    d.join("User")
+                        .join("globalStorage")
+                        .join("saoudrizwan.claude-dev")
+                        .exists()
+                })
+                .unwrap_or_else(|| appdata.join("Code"));
+            Some(
+                code_dir
+                    .join("User")
+                    .join("globalStorage")
+                    .join("saoudrizwan.claude-dev")
+                    .join("settings")
+                    .join("cline_mcp_settings.json"),
+            )
+        }
+        "roo-code" => {
+            // Roo Code may be in VS Code or VS Code Insiders — detect which.
+            let appdata = appdata?;
+            let code_dir = ["Code - Insiders", "Code"]
+                .iter()
+                .map(|d| appdata.join(d))
+                .find(|d| {
+                    d.join("User")
+                        .join("globalStorage")
+                        .join("rooveterinaryinc.roo-cline")
+                        .exists()
+                })
+                .unwrap_or_else(|| appdata.join("Code"));
+            Some(
+                code_dir
+                    .join("User")
+                    .join("globalStorage")
+                    .join("rooveterinaryinc.roo-cline")
+                    .join("settings")
+                    .join("mcp_settings.json"),
+            )
+        }
         _ => None,
+    }
+}
+
+/// Read a config file as a JSON Value, handling both TOML (Codex) and JSON formats.
+fn read_config(config_path: &Path, is_toml: bool) -> Result<serde_json::Value, String> {
+    if !config_path.exists() {
+        return Ok(serde_json::json!({}));
+    }
+    let content = std::fs::read_to_string(config_path)
+        .map_err(|e| format!("Failed to read config: {e}"))?;
+    if is_toml {
+        toml::from_str::<toml::Value>(&content)
+            .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| serde_json::json!({})))
+            .map_err(|e| format!("Invalid TOML: {e}"))
+    } else {
+        serde_json::from_str(&content).map_err(|e| format!("Invalid JSON: {e}"))
+    }
+}
+
+/// Serialize a JSON Value to a config file string, handling both TOML and JSON.
+fn write_config_string(config: &serde_json::Value, is_toml: bool) -> Result<String, String> {
+    if is_toml {
+        let toml_val: toml::Value = serde_json::from_value(config.clone())
+            .map_err(|e| format!("Failed to convert to TOML: {e}"))?;
+        toml::to_string_pretty(&toml_val).map_err(|e| format!("Failed to serialize TOML: {e}"))
+    } else {
+        serde_json::to_string_pretty(config).map_err(|e| format!("Failed to serialize JSON: {e}"))
     }
 }
 
@@ -83,35 +154,35 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
         }
 
         // Read existing config or create new
-        let mut config: Value = if config_path.exists() {
-            let content = std::fs::read_to_string(&config_path)
-                .map_err(|e| format!("Failed to read config for {client_id}: {e}"))?;
-            match serde_json::from_str(&content) {
-                Ok(v) => v,
-                Err(e) => {
-                    log::warn!(
-                        "Config for {client_id} is invalid JSON ({e}); creating backup and starting fresh."
+        // Codex uses TOML format (config.toml); all other clients use JSON.
+        let is_toml = client_id == "codex";
+
+        let mut config: Value = match read_config(&config_path, is_toml) {
+            Ok(v) => v,
+            Err(e) => {
+                log::warn!(
+                    "Config for {client_id} is invalid ({e}); creating backup and starting fresh."
+                );
+                let backup_ext = if is_toml { "toml.bak" } else { "json.bak" };
+                let backup_path = config_path.with_extension(backup_ext);
+                if let Err(backup_err) = std::fs::copy(&config_path, &backup_path) {
+                    log::error!(
+                        "Failed to create backup of {}: {backup_err}",
+                        config_path.display()
                     );
-                    let backup_path = config_path.with_extension("json.bak");
-                    if let Err(backup_err) = std::fs::copy(&config_path, &backup_path) {
-                        log::error!(
-                            "Failed to create backup of {}: {backup_err}",
-                            config_path.display()
-                        );
-                    } else {
-                        log::info!("Created backup: {}", backup_path.display());
-                    }
-                    serde_json::json!({})
+                } else {
+                    log::info!("Created backup: {}", backup_path.display());
                 }
+                serde_json::json!({})
             }
-        } else {
-            serde_json::json!({})
         };
 
-        // VS Code uses a separate mcp.json file with a "servers" key (not
-        // "mcpServers"). All other clients use "mcpServers".
+        // VS Code uses "servers" key; Codex (TOML) uses "mcp_servers";
+        // all other clients use "mcpServers".
         let servers_key = if client_id == "vscode" || client_id == "vscode-insiders" {
             "servers"
+        } else if is_toml {
+            "mcp_servers"
         } else {
             "mcpServers"
         };
@@ -130,15 +201,88 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
             "args": [],
         });
 
-        // Write back
-        let json = serde_json::to_string_pretty(&config)
+        // Write back — TOML for Codex, JSON for all other clients.
+        let output = write_config_string(&config, is_toml)
             .map_err(|e| format!("Failed to serialize config for {client_id}: {e}"))?;
-        std::fs::write(&config_path, json)
+        std::fs::write(&config_path, output)
             .map_err(|e| format!("Failed to write config for {client_id}: {e}"))?;
+
+        // Remove the backup file if it was created earlier (invalid config case).
+        let backup_ext = if is_toml { "toml.bak" } else { "json.bak" };
+        let backup_path = config_path.with_extension(backup_ext);
+        if backup_path.exists() {
+            let _ = std::fs::remove_file(&backup_path);
+        }
 
         log::info!("  Configured {client_id} → {}", config_path.display());
     }
 
     log::info!("MCP client setup completed successfully");
     Ok(())
+}
+
+/// Remove the "android-ui-mcp-server" entry from all known MCP client config files.
+/// Called during uninstall to prevent clients from trying to spawn a non-existent server.
+pub fn remove_mcp_configs() {
+    const SERVER_NAME: &str = "android-ui-mcp-server";
+    let all_clients = [
+        "claude-desktop",
+        "claude-code",
+        "cursor",
+        "windsurf",
+        "vscode",
+        "vscode-insiders",
+        "codex",
+        "antigravity",
+        "cline",
+        "roo-code",
+    ];
+
+    for client_id in &all_clients {
+        let Some(config_path) = get_config_path(client_id) else {
+            continue;
+        };
+        if !config_path.exists() {
+            continue;
+        }
+
+        let is_toml = *client_id == "codex";
+        let mut config: Value = match read_config(&config_path, is_toml) {
+            Ok(v) => v,
+            Err(e) => {
+                log::warn!("Could not parse {} config for cleanup: {e}", config_path.display());
+                continue;
+            }
+        };
+
+        let servers_key = if *client_id == "vscode" || *client_id == "vscode-insiders" {
+            "servers"
+        } else if is_toml {
+            "mcp_servers"
+        } else {
+            "mcpServers"
+        };
+
+        let mut changed = false;
+        if let Some(servers) = config.get_mut(servers_key).and_then(|v| v.as_object_mut()) {
+            if servers.remove(SERVER_NAME).is_some() {
+                changed = true;
+            }
+        }
+
+        if changed {
+            let output = match write_config_string(&config, is_toml) {
+                Ok(o) => o,
+                Err(e) => {
+                    log::warn!("Could not serialize {} config after cleanup: {e}", config_path.display());
+                    continue;
+                }
+            };
+            if let Err(e) = std::fs::write(&config_path, output) {
+                log::warn!("Could not write {} config after cleanup: {e}", config_path.display());
+            } else {
+                log::info!("Removed {SERVER_NAME} from {client_id} config ({})", config_path.display());
+            }
+        }
+    }
 }

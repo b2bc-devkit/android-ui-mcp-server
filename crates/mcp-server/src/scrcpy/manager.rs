@@ -96,7 +96,8 @@ impl ScrcpySession {
         // 1. Push scrcpy server jar.
         let jar_bytes = read_server_binary()?;
         let local_jar = std::env::temp_dir().join(format!(
-            "scrcpy-server-v{SCRCPY_SERVER_VERSION}.jar"
+            "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
+            uuid::Uuid::new_v4()
         ));
         std::fs::write(&local_jar, &jar_bytes)
             .map_err(|e| format!("Failed to write temp jar: {e}"))?;
@@ -105,6 +106,8 @@ impl ScrcpySession {
             &local_jar.to_string_lossy(),
             SCRCPY_SERVER_REMOTE_PATH,
         );
+        // Clean up the temp JAR regardless of push result — it's no longer needed.
+        let _ = std::fs::remove_file(&local_jar);
         if !push.success {
             return Err(format!(
                 "Failed to push scrcpy server: {}",
@@ -278,9 +281,15 @@ impl ScrcpySession {
             let mut guard = self.control.lock().await;
             *guard = None;
         }
-        // Remove the ADB reverse tunnel.
+        // Kill the scrcpy-server process on the device and remove the ADB reverse tunnel.
         let manager = AdbManager::new();
         if let Ok(m) = manager {
+            // Kill the scrcpy server process by its class name to avoid
+            // leaving zombie processes on the device.
+            let _ = m.shell(
+                Some(&self.serial),
+                "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+            );
             let _ = m.shell(
                 Some(&self.serial),
                 "reverse --remove localabstract:scrcpy",
@@ -308,6 +317,20 @@ async fn read_video_stream(
 ) {
     use tokio::io::AsyncReadExt;
     let mut buf = vec![0u8; 65536];
+
+    // Consume the scrcpy 3.x video stream header: 1 dummy byte + 64 bytes
+    // device metadata. Without this, the first 65 bytes would be treated as
+    // H.264 data and corrupt the decoder.
+    let mut header = [0u8; 65];
+    if let Err(e) = stream.read_exact(&mut header).await {
+        log::warn!("Scrcpy video header read failed for {serial}: {e}");
+        return;
+    }
+    let device_name = String::from_utf8_lossy(&header[1..])
+        .trim_end_matches('\0')
+        .to_string();
+    log::info!("Scrcpy video stream started for {serial} (device: {device_name})");
+
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,

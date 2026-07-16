@@ -43,7 +43,8 @@ impl McpTool for SwipeTool {
         let duration_ms = args
             .get("durationMs")
             .and_then(serde_json::Value::as_u64)
-            .unwrap_or(300) as u32;
+            .unwrap_or(300)
+            .min(u32::MAX as u64) as u32;
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let (x1, y1, x2, y2) = match (x1, y1, x2, y2) {

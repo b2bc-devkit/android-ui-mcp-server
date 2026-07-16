@@ -17,9 +17,8 @@ import { type ActiveSession, EMPTY_SNAPSHOT, type Snapshot } from '../types.js';
  * @returns A string key used to identify duplicate sessions.
  */
 export const getSessionDedupKey = (session: ActiveSession): string => {
-  if (session.transport === 'usb') {
-    const prefix = session.isEmulator ? 'emulator' : 'usb';
-    return `${prefix}:${session.serial || session.label}`;
+  if (session.transport === 'usb' || session.transport === 'emulator') {
+    return `${session.transport}:${session.serial || session.label}`;
   }
   const endpointLike = [session.endpoint, session.serial].find(
     (value): value is string =>

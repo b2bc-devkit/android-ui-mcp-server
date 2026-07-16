@@ -20,6 +20,7 @@ import { AboutSection } from './components/AboutSection.js';
 import { AgentsList } from './components/AgentsList.js';
 import { Diagnostics } from './components/Diagnostics.js';
 import { EmulatorsSection } from './components/EmulatorsSection.js';
+import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
 import { buildLivePreviewDevices, LivePreviewSection } from './components/LivePreviewSection.js';
 import { SessionsList } from './components/SessionsList.js';
@@ -298,17 +299,22 @@ export function App() {
     if (prevQrPhaseRef.current) return;
     prevQrPhaseRef.current = true;
 
+    const abortController = new AbortController();
     void (async () => {
       try {
-        const response = await fetch('/bootstrap', { cache: 'no-store' });
+        const response = await fetch('/bootstrap', {
+          cache: 'no-store',
+          signal: abortController.signal,
+        });
         if (!response.ok) return;
         const data = (await response.json()) as { qrImageDataUrl?: string; serviceName?: string };
         if (data.qrImageDataUrl) setQrImage(data.qrImageDataUrl);
         if (data.serviceName) setServiceName(data.serviceName);
       } catch {
-        // best-effort refresh — ignore errors
+        // best-effort refresh — ignore errors (including AbortError)
       }
     })();
+    return () => abortController.abort();
   }, [snapshot.phase, snapshot.pairingMethod]);
 
   useEffect(() => {
@@ -635,206 +641,208 @@ export function App() {
   }, []);
 
   return (
-    <ConfigProvider theme={antdTheme}>
-      <div className="page">
-        <Card className="main-card" variant="borderless">
-          <Header
-            t={t}
-            activeLocale={activeLocale}
-            setActiveLocale={setActiveLocale}
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-            isTopMetaPinned={isTopMetaPinned}
-            setIsTopMetaPinned={setIsTopMetaPinned}
-            isTopMetaSticky={isTopMetaSticky}
-            localeOptions={localeOptions}
-            adbRuntime={adbRuntime}
-            adbWidgetTitle={adbWidgetTitle}
-            adbWidgetText={adbWidgetText}
-            showServerControls={showServerControls}
-            onStopServer={sessions.onStopServer}
-            onRestartServer={sessions.onRestartServer}
-            adbDownloading={adbDownloading}
-            onDownloadAdb={sessions.onDownloadAdb}
-            shuttingDown={shuttingDown}
-            onShutdownServer={onShutdownServer}
-            appLogo={appLogo}
-          />
+    <ErrorBoundary>
+      <ConfigProvider theme={antdTheme}>
+        <div className="page">
+          <Card className="main-card" variant="borderless">
+            <Header
+              t={t}
+              activeLocale={activeLocale}
+              setActiveLocale={setActiveLocale}
+              themeMode={themeMode}
+              setThemeMode={setThemeMode}
+              isTopMetaPinned={isTopMetaPinned}
+              setIsTopMetaPinned={setIsTopMetaPinned}
+              isTopMetaSticky={isTopMetaSticky}
+              localeOptions={localeOptions}
+              adbRuntime={adbRuntime}
+              adbWidgetTitle={adbWidgetTitle}
+              adbWidgetText={adbWidgetText}
+              showServerControls={showServerControls}
+              onStopServer={sessions.onStopServer}
+              onRestartServer={sessions.onRestartServer}
+              adbDownloading={adbDownloading}
+              onDownloadAdb={sessions.onDownloadAdb}
+              shuttingDown={shuttingDown}
+              onShutdownServer={onShutdownServer}
+              appLogo={appLogo}
+            />
 
-          <Row gutter={[0, 0]}>
-            <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
-              <AboutSection
-                t={t}
-                readme={readme}
-                collapsed={!!collapsedSections.about}
-                onToggleCollapse={onToggleAbout}
-              />
+            <Row gutter={[0, 0]}>
+              <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
+                <AboutSection
+                  t={t}
+                  readme={readme}
+                  collapsed={!!collapsedSections.about}
+                  onToggleCollapse={onToggleAbout}
+                />
 
-              <SetupSection
-                t={t}
-                collapsed={!!collapsedSections.setup}
-                onToggleCollapse={onToggleSetup}
-              />
+                <SetupSection
+                  t={t}
+                  collapsed={!!collapsedSections.setup}
+                  onToggleCollapse={onToggleSetup}
+                />
 
-              <SessionsList
-                t={t}
-                activeSessions={snapshot.activeSessions}
-                sessionActionInFlight={sessions.sessionActionInFlight}
-                onDisconnectSession={sessions.onDisconnectSession}
-                onReconnectSession={sessions.onReconnectSession}
-                onKillSession={sessions.onKillSession}
-                onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
-                quickConnectIp={sessions.quickConnectIp}
-                setQuickConnectIp={sessions.setQuickConnectIp}
-                quickConnectPort={sessions.quickConnectPort}
-                setQuickConnectPort={sessions.setQuickConnectPort}
-                onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
-                collapsed={!!collapsedSections.sessions}
-                onToggleCollapse={onToggleSessions}
-              />
+                <SessionsList
+                  t={t}
+                  activeSessions={snapshot.activeSessions}
+                  sessionActionInFlight={sessions.sessionActionInFlight}
+                  onDisconnectSession={sessions.onDisconnectSession}
+                  onReconnectSession={sessions.onReconnectSession}
+                  onKillSession={sessions.onKillSession}
+                  onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
+                  quickConnectIp={sessions.quickConnectIp}
+                  setQuickConnectIp={sessions.setQuickConnectIp}
+                  quickConnectPort={sessions.quickConnectPort}
+                  setQuickConnectPort={sessions.setQuickConnectPort}
+                  onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
+                  collapsed={!!collapsedSections.sessions}
+                  onToggleCollapse={onToggleSessions}
+                />
 
-              <EmulatorsSection
-                t={t}
-                collapsed={!!collapsedSections.emulators}
-                onToggleCollapse={onToggleEmulators}
-                showSuccess={showSuccess}
-                showInfo={showInfo}
-                showError={showError}
-                onPreviewDevice={onPreviewDevice}
-              />
+                <EmulatorsSection
+                  t={t}
+                  collapsed={!!collapsedSections.emulators}
+                  onToggleCollapse={onToggleEmulators}
+                  showSuccess={showSuccess}
+                  showInfo={showInfo}
+                  showError={showError}
+                  onPreviewDevice={onPreviewDevice}
+                />
 
-              <Wizard
-                t={t}
-                snapshot={snapshot}
-                currentStepIndex={currentStepIndex}
-                qrImage={qrImage}
-                serviceName={serviceName}
-                pairingIp={wizard.pairingIp}
-                setPairingIp={wizard.setPairingIp}
-                pairingPort={wizard.pairingPort}
-                setPairingPort={wizard.setPairingPort}
-                pairingCode={wizard.pairingCode}
-                setPairingCode={wizard.setPairingCode}
-                connectIp={wizard.connectIp}
-                setConnectIp={wizard.setConnectIp}
-                connectPort={wizard.connectPort}
-                setConnectPort={wizard.setConnectPort}
-                onSelectTransport={wizard.onSelectTransport}
-                onSelectPairingMethod={wizard.onSelectPairingMethod}
-                onSubmitManualPair={wizard.onSubmitManualPair}
-                onSubmitConnect={wizard.onSubmitConnect}
-                onSubmitUsbConnect={wizard.onSubmitUsbConnect}
-                wizardLocked={wizardLocked}
-                pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
-                showConnectStep={showConnectStep}
-                hasSuggestedConnectAddress={hasSuggestedConnectAddress}
-                isConnectDiscoveryStep={isConnectDiscoveryStep}
-                showConnectDiscoveryLoading={showConnectDiscoveryLoading}
-                showConnectDiscoveryWarning={showConnectDiscoveryWarning}
-                connectLookupInfoVisible={connectLookupInfoVisible}
-                connectLookupInfoFadingOut={connectLookupInfoFadingOut}
-                usbRetryBadgeText={usbRetryBadgeText}
-                usbAttemptNumber={usbAttemptNumber}
-                collapsed={!!collapsedSections.wizard}
-                onToggleCollapse={onToggleWizard}
-              />
+                <Wizard
+                  t={t}
+                  snapshot={snapshot}
+                  currentStepIndex={currentStepIndex}
+                  qrImage={qrImage}
+                  serviceName={serviceName}
+                  pairingIp={wizard.pairingIp}
+                  setPairingIp={wizard.setPairingIp}
+                  pairingPort={wizard.pairingPort}
+                  setPairingPort={wizard.setPairingPort}
+                  pairingCode={wizard.pairingCode}
+                  setPairingCode={wizard.setPairingCode}
+                  connectIp={wizard.connectIp}
+                  setConnectIp={wizard.setConnectIp}
+                  connectPort={wizard.connectPort}
+                  setConnectPort={wizard.setConnectPort}
+                  onSelectTransport={wizard.onSelectTransport}
+                  onSelectPairingMethod={wizard.onSelectPairingMethod}
+                  onSubmitManualPair={wizard.onSubmitManualPair}
+                  onSubmitConnect={wizard.onSubmitConnect}
+                  onSubmitUsbConnect={wizard.onSubmitUsbConnect}
+                  wizardLocked={wizardLocked}
+                  pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
+                  showConnectStep={showConnectStep}
+                  hasSuggestedConnectAddress={hasSuggestedConnectAddress}
+                  isConnectDiscoveryStep={isConnectDiscoveryStep}
+                  showConnectDiscoveryLoading={showConnectDiscoveryLoading}
+                  showConnectDiscoveryWarning={showConnectDiscoveryWarning}
+                  connectLookupInfoVisible={connectLookupInfoVisible}
+                  connectLookupInfoFadingOut={connectLookupInfoFadingOut}
+                  usbRetryBadgeText={usbRetryBadgeText}
+                  usbAttemptNumber={usbAttemptNumber}
+                  collapsed={!!collapsedSections.wizard}
+                  onToggleCollapse={onToggleWizard}
+                />
 
-              <AgentsList
-                t={t}
-                aiAgents={snapshot.aiAgents}
-                collapsed={!!collapsedSections.agents}
-                onToggleCollapse={onToggleAgents}
-                onDisconnectAgent={sessions.onDisconnectAgent}
-                sessionActionInFlight={sessions.sessionActionInFlight}
-              />
+                <AgentsList
+                  t={t}
+                  aiAgents={snapshot.aiAgents}
+                  collapsed={!!collapsedSections.agents}
+                  onToggleCollapse={onToggleAgents}
+                  onDisconnectAgent={sessions.onDisconnectAgent}
+                  sessionActionInFlight={sessions.sessionActionInFlight}
+                />
 
-              <ToolProgress
-                t={t}
-                toolProgress={snapshot.toolProgress}
-                nowMs={nowMs}
-                expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
-                setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
-                autoScrollEnabled={toolProgressAutoScroll}
-                setAutoScrollEnabled={setToolProgressAutoScroll}
-                toolProgressSimpleBarRef={toolProgressSimpleBarRef}
-                onToolProgressScroll={onToolProgressScroll}
-                scrollToolProgressToBottom={scrollToolProgressToBottom}
-                collapsed={!!collapsedSections.toolProgress}
-                onToggleCollapse={onToggleToolProgress}
-              />
+                <ToolProgress
+                  t={t}
+                  toolProgress={snapshot.toolProgress}
+                  nowMs={nowMs}
+                  expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
+                  setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
+                  autoScrollEnabled={toolProgressAutoScroll}
+                  setAutoScrollEnabled={setToolProgressAutoScroll}
+                  toolProgressSimpleBarRef={toolProgressSimpleBarRef}
+                  onToolProgressScroll={onToolProgressScroll}
+                  scrollToolProgressToBottom={scrollToolProgressToBottom}
+                  collapsed={!!collapsedSections.toolProgress}
+                  onToggleCollapse={onToggleToolProgress}
+                />
 
-              <ToolsList
-                t={t}
-                activeTools={snapshot.activeTools}
-                expandedToolKeys={tools.expandedToolKeys}
-                setExpandedToolKeys={tools.setExpandedToolKeys}
-                toolMdCache={tools.toolMdCache}
-                collapsed={!!collapsedSections.tools}
-                onToggleCollapse={onToggleTools}
-              />
-            </Col>
+                <ToolsList
+                  t={t}
+                  activeTools={snapshot.activeTools}
+                  expandedToolKeys={tools.expandedToolKeys}
+                  setExpandedToolKeys={tools.setExpandedToolKeys}
+                  toolMdCache={tools.toolMdCache}
+                  collapsed={!!collapsedSections.tools}
+                  onToggleCollapse={onToggleTools}
+                />
+              </Col>
 
-            <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
-              <Diagnostics
-                themeMode={themeMode}
-                t={t}
-                isDiagnosticsPinned={isDiagnosticsPinned}
-                setIsDiagnosticsPinned={setIsDiagnosticsPinned}
-                socketDisplay={socketDisplay}
-                socketState={socketState}
-                statusLevelDisplay={statusLevelDisplay}
-                statusLevel={snapshot.statusLevel}
-                phaseDisplay={phaseDisplay}
-                phase={snapshot.phase}
-                elapsedSec={elapsedSec}
-                timeoutMs={snapshot.timeoutMs}
-                nowMs={nowMs}
-                localizedStatusMessage={localizedStatusMessage}
-                parsedLogs={parsedLogs}
-                autoScrollEnabled={autoScrollEnabled}
-                setAutoScrollEnabled={setAutoScrollEnabled}
-                onClearLog={onClearLog}
-                onCopyLog={onCopyLog}
-                isFinished={isFinished}
-                wizardLocked={wizardLocked}
-                hasTrackedSessions={hasTrackedSessions}
-                collapsed={!!collapsedSections.diagnostics}
-                onToggleCollapse={onToggleDiagnostics}
-              />
+              <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
+                <Diagnostics
+                  themeMode={themeMode}
+                  t={t}
+                  isDiagnosticsPinned={isDiagnosticsPinned}
+                  setIsDiagnosticsPinned={setIsDiagnosticsPinned}
+                  socketDisplay={socketDisplay}
+                  socketState={socketState}
+                  statusLevelDisplay={statusLevelDisplay}
+                  statusLevel={snapshot.statusLevel}
+                  phaseDisplay={phaseDisplay}
+                  phase={snapshot.phase}
+                  elapsedSec={elapsedSec}
+                  timeoutMs={snapshot.timeoutMs}
+                  nowMs={nowMs}
+                  localizedStatusMessage={localizedStatusMessage}
+                  parsedLogs={parsedLogs}
+                  autoScrollEnabled={autoScrollEnabled}
+                  setAutoScrollEnabled={setAutoScrollEnabled}
+                  onClearLog={onClearLog}
+                  onCopyLog={onCopyLog}
+                  isFinished={isFinished}
+                  wizardLocked={wizardLocked}
+                  hasTrackedSessions={hasTrackedSessions}
+                  collapsed={!!collapsedSections.diagnostics}
+                  onToggleCollapse={onToggleDiagnostics}
+                />
 
-              <LivePreviewSection
-                t={t}
-                collapsed={!!collapsedSections.livePreview}
-                onToggleCollapse={onToggleLivePreview}
-                devices={livePreviewDevices}
-                selectedSerial={selectedLivePreviewSerial}
-                setSelectedSerial={setSelectedLivePreviewSerial}
-                showError={showError}
-              />
-            </Col>
-          </Row>
-        </Card>
-      </div>
-      {serverShuttingDown ? (
-        <div className="server-shutdown-overlay">
-          <div className="server-shutdown-card">
-            <PoweroffOutlined className="server-shutdown-icon" />
-            <Typography.Title level={3} className="server-shutdown-title">
-              {t('serverStopped')}
-            </Typography.Title>
-            <Typography.Text type="secondary" className="server-shutdown-message">
-              {t('serverStoppedMessage')}
-            </Typography.Text>
-            <Checkbox
-              checked={autoCloseOnShutdown}
-              onChange={onAutoCloseChange}
-              className="server-shutdown-checkbox"
-            >
-              {t('autoCloseWindow')}
-            </Checkbox>
-          </div>
+                <LivePreviewSection
+                  t={t}
+                  collapsed={!!collapsedSections.livePreview}
+                  onToggleCollapse={onToggleLivePreview}
+                  devices={livePreviewDevices}
+                  selectedSerial={selectedLivePreviewSerial}
+                  setSelectedSerial={setSelectedLivePreviewSerial}
+                  showError={showError}
+                />
+              </Col>
+            </Row>
+          </Card>
         </div>
-      ) : null}
-    </ConfigProvider>
+        {serverShuttingDown ? (
+          <div className="server-shutdown-overlay">
+            <div className="server-shutdown-card">
+              <PoweroffOutlined className="server-shutdown-icon" />
+              <Typography.Title level={3} className="server-shutdown-title">
+                {t('serverStopped')}
+              </Typography.Title>
+              <Typography.Text type="secondary" className="server-shutdown-message">
+                {t('serverStoppedMessage')}
+              </Typography.Text>
+              <Checkbox
+                checked={autoCloseOnShutdown}
+                onChange={onAutoCloseChange}
+                className="server-shutdown-checkbox"
+              >
+                {t('autoCloseWindow')}
+              </Checkbox>
+            </div>
+          </div>
+        ) : null}
+      </ConfigProvider>
+    </ErrorBoundary>
   );
 }

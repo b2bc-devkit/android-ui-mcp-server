@@ -87,8 +87,11 @@ async function main() {
   archive.on('warning', (err) => {
     console.warn(`Archiver warning: ${err.message}`);
   });
-  archive.on('error', (err) => {
-    throw err;
+
+  const archiveDone = new Promise((resolve, reject) => {
+    archive.on('error', reject);
+    output.on('close', resolve);
+    output.on('error', reject);
   });
 
   archive.pipe(output);
@@ -96,11 +99,7 @@ async function main() {
   archive.directory(UI_DIST, 'ui/dist');
 
   await archive.finalize();
-
-  await new Promise((resolve, reject) => {
-    output.on('close', resolve);
-    output.on('error', reject);
-  });
+  await archiveDone;
 
   const size = statSync(ZIP_PATH).size;
   console.log(`\nCreated ${ZIP_PATH} (${(size / 1024 / 1024).toFixed(2)} MB)`);

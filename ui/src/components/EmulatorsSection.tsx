@@ -19,7 +19,7 @@ import {
 } from '@ant-design/icons';
 import { Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -86,6 +86,13 @@ export function EmulatorsSection({
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [createWizardOpen, setCreateWizardOpen] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchAvds = useCallback(async () => {
     setLoading(true);
@@ -113,6 +120,7 @@ export function EmulatorsSection({
       setLoading(false);
     }
   }, []);
+  void mountedRef;
 
   const onRefreshClick = useCallback(
     (e: React.MouseEvent) => {
@@ -153,12 +161,14 @@ export function EmulatorsSection({
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
-      showInfo(t('emulatorsActionStarted'));
-      void fetchAvds();
+      if (mountedRef.current) {
+        showInfo(t('emulatorsActionStarted'));
+        void fetchAvds();
+      }
     } catch (error) {
-      showError(t('emulatorsActionError'), error, { t });
+      if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
-      setActionInFlight(null);
+      if (mountedRef.current) setActionInFlight(null);
     }
   };
 
@@ -174,12 +184,14 @@ export function EmulatorsSection({
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
-      showSuccess(t('emulatorsActionStopped'));
-      void fetchAvds();
+      if (mountedRef.current) {
+        showSuccess(t('emulatorsActionStopped'));
+        void fetchAvds();
+      }
     } catch (error) {
-      showError(t('emulatorsActionError'), error, { t });
+      if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
-      setActionInFlight(null);
+      if (mountedRef.current) setActionInFlight(null);
     }
   };
 
@@ -199,12 +211,14 @@ export function EmulatorsSection({
           });
           const data = (await res.json()) as { success: boolean; error?: string };
           if (!data.success) throw new Error(data.error || 'Failed');
-          showSuccess(t('emulatorsActionDeleted'));
-          void fetchAvds();
+          if (mountedRef.current) {
+            showSuccess(t('emulatorsActionDeleted'));
+            void fetchAvds();
+          }
         } catch (error) {
-          showError(t('emulatorsActionError'), error, { t });
+          if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
         } finally {
-          setActionInFlight(null);
+          if (mountedRef.current) setActionInFlight(null);
         }
       },
     });
@@ -232,13 +246,15 @@ export function EmulatorsSection({
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
-      showSuccess(t('emulatorsActionRenamed'));
-      setRenameTarget(null);
-      void fetchAvds();
+      if (mountedRef.current) {
+        showSuccess(t('emulatorsActionRenamed'));
+        setRenameTarget(null);
+        void fetchAvds();
+      }
     } catch (error) {
-      showError(t('emulatorsActionError'), error, { t });
+      if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
-      setActionInFlight(null);
+      if (mountedRef.current) setActionInFlight(null);
     }
   }, [renameTarget, renameValue, showSuccess, t, fetchAvds, showError]);
 
@@ -355,8 +371,8 @@ export function EmulatorsSection({
                       icon={<EyeOutlined />}
                       // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd.serial
                       onClick={() => {
-                        // biome-ignore lint/style/noNonNullAssertion: avd.serial is guaranteed truthy by the enclosing condition
-                        onPreviewDevice(avd.serial!);
+                        const serial = avd.serial;
+                        if (serial) onPreviewDevice(serial);
                       }}
                       disabled={actionInFlight !== null}
                     >

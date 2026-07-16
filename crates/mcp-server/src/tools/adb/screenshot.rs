@@ -57,9 +57,11 @@ impl McpTool for ScreenshotTool {
         };
 
         // 1. Capture the screenshot on the device.
-        let remote_path = "/sdcard/screenshot.png";
+        let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
         let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
         if !capture.success {
+            // Clean up the remote file best-effort even on capture failure.
+            let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
             return ToolResult {
                 success: false,
                 error: capture.error,
@@ -77,7 +79,7 @@ impl McpTool for ScreenshotTool {
         let local_tmp =
             std::env::temp_dir().join(format!("adb_screenshot_{}.png", uuid::Uuid::new_v4()));
         let local_tmp_str = local_tmp.to_string_lossy().to_string();
-        let pull = manager.pull(serial, remote_path, &local_tmp_str);
+        let pull = manager.pull(serial, &remote_path, &local_tmp_str);
         if !pull.success {
             // Clean up the remote file best-effort.
             let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
@@ -109,7 +111,9 @@ impl McpTool for ScreenshotTool {
         if let Some(out) = output_path {
             if !out.is_empty() {
                 if let Err(e) = std::fs::copy(&local_tmp, out) {
-                    log::warn!("Failed to copy screenshot to {out}: {e}");
+                    let _ = std::fs::remove_file(&local_tmp);
+                    let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+                    return ToolResult::err(format!("Failed to copy screenshot to {out}: {e}"));
                 }
             }
         }

@@ -20,7 +20,7 @@
     "start": "cargo run -p mcp-server",
     "dev": "cargo run -p mcp-server",
     "dev:ui": "vite --config ui/vite.config.ts",
-    "clean": "node -e \"const fs=require('fs');['.wireit'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
+    "clean": "node -e \"const fs=require('fs');['.wireit','ui/dist','installer/dist'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
     "prepare": "npm run build",
     "biome:fix": "biome check --write",
     "biome:lint": "biome lint",

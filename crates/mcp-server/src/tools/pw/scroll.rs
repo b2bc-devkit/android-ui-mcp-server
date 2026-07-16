@@ -1,4 +1,4 @@
-use crate::tools::pw::helpers::{lock_session, opt_number};
+use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -44,8 +44,17 @@ impl McpTool for ScrollTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
-        let x = opt_number(args, "x", 0) as i32;
-        let y = opt_number(args, "y", 0) as i32;
+        // Use as_f64 directly (not opt_number) to support negative offsets.
+        let x_f = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
+        let y_f = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+        if !x_f.is_finite() || !y_f.is_finite() {
+            return ToolResult::err("x and y must be finite numbers");
+        }
+        if x_f > i32::MAX as f64 || x_f < i32::MIN as f64 || y_f > i32::MAX as f64 || y_f < i32::MIN as f64 {
+            return ToolResult::err("x and y must be within i32 range");
+        }
+        let x = x_f as i32;
+        let y = y_f as i32;
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");

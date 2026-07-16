@@ -79,6 +79,9 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
     use quick_xml::events::Event;
     use quick_xml::Reader;
 
+    // Strip UTF-8 BOM if present — some Android devices include it in the dump.
+    let xml = xml.trim_start_matches('\u{FEFF}');
+
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
 

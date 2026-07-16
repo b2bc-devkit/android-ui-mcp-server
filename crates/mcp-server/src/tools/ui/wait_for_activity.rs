@@ -44,7 +44,8 @@ impl McpTool for WaitForActivityTool {
         let timeout_ms = args
             .get("timeoutMs")
             .and_then(serde_json::Value::as_u64)
-            .unwrap_or(10000);
+            .unwrap_or(10000)
+            .min(300_000); // Cap at 5 minutes to prevent resource exhaustion
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {

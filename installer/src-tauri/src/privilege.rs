@@ -46,11 +46,14 @@ pub fn take_resume_request() -> Result<Option<InstallRequest>, String> {
         return Err("Resume request path must be within the temp directory".to_string());
     }
 
-    let json =
-        std::fs::read(&path).map_err(|e| format!("Failed to read resumed install request: {e}"))?;
+    // Read from the canonical path (not the original) to avoid TOCTOU:
+    // an attacker could replace the file with a symlink after canonicalize
+    // but before read.
+    let json = std::fs::read(&canonical_path)
+        .map_err(|e| format!("Failed to read resumed install request: {e}"))?;
     let request = serde_json::from_slice(&json)
         .map_err(|e| format!("Failed to parse resumed install request: {e}"))?;
-    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(&canonical_path);
     Ok(Some(request))
 }
 

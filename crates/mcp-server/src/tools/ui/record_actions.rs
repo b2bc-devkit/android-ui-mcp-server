@@ -16,7 +16,7 @@ impl McpTool for RecordActionsTool {
     }
 
     fn description(&self) -> &str {
-        "Start recording UI actions on the device. NOTE: Recording is a UI-side feature and is not implemented in the Rust backend; a placeholder is returned."
+        "Start recording UI actions on the device. Recording is a client-side feature handled by the admin dashboard (the MCP backend does not record — it returns success with recording=false)."
     }
 
     fn input_schema(&self) -> Value {
@@ -36,14 +36,14 @@ impl McpTool for RecordActionsTool {
         data.insert("recording".into(), json!(false));
         data.insert(
             "message".into(),
-            json!("Recording not implemented — this is a UI-side feature handled by the admin dashboard."),
+            json!("Recording is a client-side feature handled by the admin dashboard. The MCP backend does not record UI actions."),
         );
         if let Some(s) = serial {
             data.insert("serial".into(), json!(s));
         }
         ToolResult {
-            success: false,
-            error: Some("Recording is not implemented in the Rust backend".to_string()),
+            success: true,
+            error: None,
             data,
         }
     }

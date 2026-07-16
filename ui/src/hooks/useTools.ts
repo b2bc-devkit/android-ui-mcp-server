@@ -35,7 +35,7 @@ export function useTools(
   const [expandedCollapsedToolKeys, setExpandedCollapsedToolKeys] = useState<string[]>([]);
 
   const prevLocaleRef = useRef(activeLocale);
-  const pendingRequestsRef = useRef<Record<string, Promise<string | null>>>({});
+  const pendingRequestsRef = useRef<Record<string, Promise<string | null | undefined>>>({});
 
   // Clean up expandedToolKeys when tools are removed from the snapshot
   useEffect(() => {
@@ -68,20 +68,29 @@ export function useTools(
       return { ...prev, ...patch };
     });
 
+    const abortControllers = new Map<string, AbortController>();
+
     for (const toolName of toolsToFetch) {
-      if (pendingRequestsRef.current[toolName]) {
+      if (pendingRequestsRef.current[toolName] !== undefined) {
         continue;
       }
 
+      const abortController = new AbortController();
+      abortControllers.set(toolName, abortController);
+
       const promise = fetch(
         `/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`,
+        { signal: abortController.signal },
       )
         .then((r) => {
           if (r.status === 404) return null;
           if (!r.ok) throw new Error('Transient error');
           return r.text();
         })
-        .catch(() => undefined);
+        .catch((error) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return undefined;
+          return undefined;
+        });
 
       pendingRequestsRef.current[toolName] = promise;
 
@@ -98,6 +107,12 @@ export function useTools(
         delete pendingRequestsRef.current[toolName];
       });
     }
+
+    return () => {
+      for (const [, controller] of abortControllers) {
+        controller.abort();
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedToolKeys, toolMdCache, activeLocale]);
 

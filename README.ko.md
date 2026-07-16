@@ -99,9 +99,8 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 ## 시작 시 WiFi 설정
 
-- 기본적으로 대화형 WiFi 시작 마법사는 MCP 시작 시 **항상 실행**되며 브라우저에서 Web UI를 엽니다.
-- `ADB_WIFI_STARTUP_PROMPT=0`(또는 `false` / `no` / `off`)로 명시적으로 비활성화할 수 있습니다.
-- 마법사가 비활성화된 경우(`ADB_WIFI_STARTUP_PROMPT=0`), 서버는 UI를 열지 않고 환경 변수(`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`)를 사용할 수 있습니다.
+- 대화형 WiFi 설정 마법사는 관리 대시보드 UI에서 사용할 수 있습니다(Tauri 앱 또는 `http://127.0.0.1:<port>`의 브라우저).
+- 페어링 및 연결은 마법사 UI를 통해 수행됩니다 — 환경 변수가 필요하지 않습니다.
 
 자세한 내용은 [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)를 참조하세요.
 
@@ -158,7 +157,6 @@ WebView용 Playwright/React 도구는 활성 CDP 연결에서 작동합니다.
 ### 병렬 `pw_*` 호출
 
 - `pw_*` 요청은 병렬 호출(예: `pw_eval` + `pw_getReactTree`) 시 RPC 경쟁을 피하기 위해 컨트롤러 세션별로 직렬화됩니다.
-- 큐 슬롯 대기 시간은 `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS`(기본값 `20000`)로 변경할 수 있습니다.
 
 ### 스모크 시나리오 (WebView + `pw_*`)
 

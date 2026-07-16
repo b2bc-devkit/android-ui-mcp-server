@@ -135,6 +135,12 @@ const cleanupTempDir = () => {
 process.on('SIGINT', cleanupTempDir);
 process.on('SIGTERM', cleanupTempDir);
 
+child.on('error', (err) => {
+  cleanupTempDir();
+  console.error(`\nFailed to spawn cmd.exe: ${err.message}`);
+  process.exit(1);
+});
+
 child.on('close', (code) => {
   cleanupTempDir();
 

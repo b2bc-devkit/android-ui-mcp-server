@@ -81,20 +81,34 @@ fn get_client_defs() -> Vec<McpClientDef> {
         McpClientDef {
             id: "cline",
             display_name: "Cline",
-            detect_paths: vec![appdata
-                .join("Code")
-                .join("User")
-                .join("globalStorage")
-                .join("saoudrizwan.claude-dev")],
+            detect_paths: vec![
+                appdata
+                    .join("Code")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("saoudrizwan.claude-dev"),
+                appdata
+                    .join("Code - Insiders")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("saoudrizwan.claude-dev"),
+            ],
         },
         McpClientDef {
             id: "roo-code",
             display_name: "Roo Code",
-            detect_paths: vec![appdata
-                .join("Code")
-                .join("User")
-                .join("globalStorage")
-                .join("rooveterinaryinc.roo-cline")],
+            detect_paths: vec![
+                appdata
+                    .join("Code")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("rooveterinaryinc.roo-cline"),
+                appdata
+                    .join("Code - Insiders")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("rooveterinaryinc.roo-cline"),
+            ],
         },
     ]
 }

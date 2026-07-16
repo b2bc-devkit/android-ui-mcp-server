@@ -204,7 +204,7 @@ async fn handle_tools_call(id: &Value, request: &Value, registry: &ToolRegistry)
         }
         Err(e) => serde_json::json!({
             "jsonrpc": "2.0",
-            "error": {"code": -32601, "message": format!("Tool not found: {e}")},
+            "error": {"code": -32603, "message": format!("Tool execution error: {e}")},
             "id": id
         }),
     }

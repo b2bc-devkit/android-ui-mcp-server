@@ -33,7 +33,7 @@ import {
   Typography,
 } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -77,6 +77,13 @@ export function CreateEmulatorWizard({
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [installProgress, setInstallProgress] = useState('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [devices, setDevices] = useState<string[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -154,14 +161,18 @@ export function CreateEmulatorWizard({
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
-      showSuccess(t('emulatorsCreateImageInstallOk'));
-      // Refresh images to mark as installed
-      await fetchImages();
+      if (mountedRef.current) {
+        showSuccess(t('emulatorsCreateImageInstallOk'));
+        // Refresh images to mark as installed
+        await fetchImages();
+      }
     } catch (error: unknown) {
-      showError(t('emulatorsCreateImageInstallFail'), error, { t });
+      if (mountedRef.current) showError(t('emulatorsCreateImageInstallFail'), error, { t });
     } finally {
-      setInstalling(false);
-      setInstallProgress('');
+      if (mountedRef.current) {
+        setInstalling(false);
+        setInstallProgress('');
+      }
     }
   }, [selectedImage, fetchImages, showSuccess, showError, t]);
 
@@ -194,13 +205,15 @@ export function CreateEmulatorWizard({
       });
       const data = (await res.json()) as { success: boolean; error?: string };
       if (!data.success) throw new Error(data.error || 'Failed');
-      showSuccess(t('emulatorsCreateCreated'));
-      onSuccess();
-      onClose();
+      if (mountedRef.current) {
+        showSuccess(t('emulatorsCreateCreated'));
+        onSuccess();
+        onClose();
+      }
     } catch (error: unknown) {
-      showError(t('emulatorsCreateFailed'), error, { t });
+      if (mountedRef.current) showError(t('emulatorsCreateFailed'), error, { t });
     } finally {
-      setCreating(false);
+      if (mountedRef.current) setCreating(false);
     }
   }, [
     canCreate,

@@ -15,9 +15,8 @@ on:
       - 'package-lock.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'knip.json'
       - 'trivy.yaml'
-      - '.github/workflows/CI.yml'
+      - '.github/workflows/ci.yml'
   pull_request:
     branches: [main]
     paths:
@@ -30,9 +29,8 @@ on:
       - 'package-lock.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'knip.json'
       - 'trivy.yaml'
-      - '.github/workflows/CI.yml'
+      - '.github/workflows/ci.yml'
 
 jobs:
   test:
@@ -58,6 +56,16 @@ jobs:
         with:
           components: clippy
 
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
       - name: Install dependencies
         run: npm ci
 
@@ -70,10 +78,13 @@ jobs:
       - name: Rust clippy (mcp-server)
         run: cargo clippy -p mcp-server -- -D warnings
 
+      - name: Rust tests (mcp-server)
+        run: cargo test -p mcp-server
+
   test-windows:
     name: Build & Lint (Windows)
     runs-on: windows-2025-vs2026
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
 
     steps:
       - name: Checkout
@@ -90,6 +101,16 @@ jobs:
         with:
           components: clippy
 
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
       - name: Install dependencies
         run: npm ci
 
@@ -101,6 +122,9 @@ jobs:
 
       - name: Rust clippy (mcp-server)
         run: cargo clippy -p mcp-server -- -D warnings
+
+      - name: Rust tests (mcp-server)
+        run: cargo test -p mcp-server
 
   security-reports:
     name: Generate Trivy CVE reports

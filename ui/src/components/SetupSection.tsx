@@ -9,7 +9,7 @@
 import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import { Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
@@ -59,6 +59,13 @@ export function SetupSection({
   const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState<string>('');
   const [messageTone, setMessageTone] = useState<'info' | 'warn' | 'error'>('info');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchClients = useCallback(async () => {
     setLoading(true);
@@ -67,16 +74,20 @@ export function SetupSection({
       const res = await fetch('/setup/detect');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as SetupClient[];
-      setClients(data);
-      setSelectedIds(
-        new Set(data.filter((c) => c.installed || c.alreadyConfigured).map((c) => c.id)),
-      );
+      if (mountedRef.current) {
+        setClients(data);
+        setSelectedIds(
+          new Set(data.filter((c) => c.installed || c.alreadyConfigured).map((c) => c.id)),
+        );
+      }
     } catch (error: unknown) {
-      const err = error as { message?: string };
-      setMessage(t('setupDetectError') || `Detection failed: ${err.message ?? 'unknown'}`);
-      setMessageTone('error');
+      if (mountedRef.current) {
+        const err = error as { message?: string };
+        setMessage(t('setupDetectError') || `Detection failed: ${err.message ?? 'unknown'}`);
+        setMessageTone('error');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [t]);
 
@@ -115,34 +126,38 @@ export function SetupSection({
       const failed = results.filter((r) => !r.ok);
       const added = results.filter((r) => r.ok && r.created);
       const updated = results.filter((r) => r.ok && !r.created);
-      if (failed.length > 0) {
-        setMessage(
-          `${t('setupApplyFailed') || 'Failed for'} ${failed.map((r) => r.id).join(', ')}.`,
-        );
-        setMessageTone('error');
-      } else if (added.length > 0 || updated.length > 0) {
-        setMessage(
-          [
-            added.length > 0 ? `${t('setupAdded') || 'Added'} ${added.length}.` : '',
-            updated.length > 0 ? `${t('setupUpdated') || 'Updated'} ${updated.length}.` : '',
-          ]
-            .filter(Boolean)
-            .join(' ') ||
-            t('setupApplySuccess') ||
-            'Configuration applied.',
-        );
-        setMessageTone('info');
-      } else {
-        setMessage(t('setupApplySuccess') || 'Configuration applied.');
-        setMessageTone('info');
+      if (mountedRef.current) {
+        if (failed.length > 0) {
+          setMessage(
+            `${t('setupApplyFailed') || 'Failed for'} ${failed.map((r) => r.id).join(', ')}.`,
+          );
+          setMessageTone('error');
+        } else if (added.length > 0 || updated.length > 0) {
+          setMessage(
+            [
+              added.length > 0 ? `${t('setupAdded') || 'Added'} ${added.length}.` : '',
+              updated.length > 0 ? `${t('setupUpdated') || 'Updated'} ${updated.length}.` : '',
+            ]
+              .filter(Boolean)
+              .join(' ') ||
+              t('setupApplySuccess') ||
+              'Configuration applied.',
+          );
+          setMessageTone('info');
+        } else {
+          setMessage(t('setupApplySuccess') || 'Configuration applied.');
+          setMessageTone('info');
+        }
+        await fetchClients();
       }
-      await fetchClients();
     } catch (error: unknown) {
-      const err = error as { message?: string };
-      setMessage(`${t('setupApplyError') || 'Apply failed'}: ${err.message ?? 'unknown'}`);
-      setMessageTone('error');
+      if (mountedRef.current) {
+        const err = error as { message?: string };
+        setMessage(`${t('setupApplyError') || 'Apply failed'}: ${err.message ?? 'unknown'}`);
+        setMessageTone('error');
+      }
     } finally {
-      setApplying(false);
+      if (mountedRef.current) setApplying(false);
     }
   }, [selectedIds, t, fetchClients]);
 

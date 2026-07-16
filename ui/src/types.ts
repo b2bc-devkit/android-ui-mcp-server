@@ -51,7 +51,7 @@ export type SocketState = 'connecting' | 'connected' | 'error' | 'inactive';
 /** A single active ADB session (USB or WiFi). */
 export interface ActiveSession {
   id: string;
-  transport: 'usb' | 'wifi';
+  transport: 'usb' | 'wifi' | 'emulator';
   state: 'connected' | 'pending';
   source?: 'wizard' | 'detected';
   label: string;

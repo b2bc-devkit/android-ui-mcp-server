@@ -61,8 +61,8 @@ impl McpTool for GetElementBoundsTool {
             return ToolResult::err("Element found but has no bounds");
         };
         let (cx, cy) = (
-            ((x1 as i64 + x2 as i64) / 2) as i32,
-            ((y1 as i64 + y2 as i64) / 2) as i32,
+            x1.saturating_add(x2) / 2,
+            y1.saturating_add(y2) / 2,
         );
 
         let mut data = serde_json::Map::new();

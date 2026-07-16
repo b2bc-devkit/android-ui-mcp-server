@@ -99,9 +99,8 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）; 通过 trivy.yaml 
 
 ## 启动 WiFi 设置
 
-- 默认情况下，交互式 WiFi 启动向导在 MCP 启动时**始终运行**，并在浏览器中打开 Web UI。
-- 你可以使用 `ADB_WIFI_STARTUP_PROMPT=0`（或 `false` / `no` / `off`）显式禁用它。
-- 当向导被禁用时（`ADB_WIFI_STARTUP_PROMPT=0`），服务器可以使用环境变量（`ADB_WIFI_PAIRING_*`、`ADB_WIFI_CONNECT_*`）而无需打开 UI。
+- 交互式 WiFi 设置向导可在管理仪表板 UI 中使用（Tauri 应用或浏览器访问 `http://127.0.0.1:<port>`）。
+- 配对和连接通过向导 UI 执行 — 无需环境变量。
 
 详情见 [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)。
 
@@ -158,7 +157,6 @@ WebView 的 Playwright/React 工具基于活动的 CDP 连接运行。
 ### 并行 `pw_*` 调用
 
 - `pw_*` 请求按控制器会话串行化，以避免并行调用时的 RPC 竞争（例如 `pw_eval` + `pw_getReactTree`）。
-- 队列槽等待时间可通过 `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS` 更改（默认 `20000`）。
 
 ### 冒烟测试场景（WebView + `pw_*`）
 

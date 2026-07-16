@@ -15,7 +15,7 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
     use crate::adb::AdbManager;
     let manager = AdbManager::new()?;
 
-    let remote_path = "/sdcard/screenshot.png";
+    let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
     let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
     if !capture.success {
         return Err(capture
@@ -26,7 +26,7 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
     let local_tmp =
         std::env::temp_dir().join(format!("ui_screenshot_{}.png", uuid::Uuid::new_v4()));
     let local_tmp_str = local_tmp.to_string_lossy().to_string();
-    let pull = manager.pull(serial, remote_path, &local_tmp_str);
+    let pull = manager.pull(serial, &remote_path, &local_tmp_str);
     if !pull.success {
         let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
         return Err(pull.error.unwrap_or_else(|| "pull failed".to_string()));
@@ -77,16 +77,19 @@ impl McpTool for ScreenshotRegionTool {
         if width <= 0.0 || height <= 0.0 {
             return ToolResult::err("width and height must be positive");
         }
+        if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() {
+            return ToolResult::err("x, y, width, height must be finite numbers");
+        }
 
         let img = match capture_screenshot(serial) {
             Ok(i) => i,
             Err(e) => return ToolResult::err(e),
         };
 
-        let crop_x = (x.max(0.0) as u32).min(img.width());
-        let crop_y = (y.max(0.0) as u32).min(img.height());
-        let crop_w = (width as u32).min(img.width().saturating_sub(crop_x));
-        let crop_h = (height as u32).min(img.height().saturating_sub(crop_y));
+        let crop_x = (x.max(0.0).min(u32::MAX as f64) as u32).min(img.width());
+        let crop_y = (y.max(0.0).min(u32::MAX as f64) as u32).min(img.height());
+        let crop_w = (width.min(u32::MAX as f64) as u32).min(img.width().saturating_sub(crop_x));
+        let crop_h = (height.min(u32::MAX as f64) as u32).min(img.height().saturating_sub(crop_y));
 
         if crop_w == 0 || crop_h == 0 {
             return ToolResult::err("Region is outside the screenshot bounds");

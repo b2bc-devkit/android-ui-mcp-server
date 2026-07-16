@@ -303,11 +303,17 @@ impl AdbManager {
     }
 
     /// Start a local ADB server (launches the adb binary if an external one exists).
+    /// After starting, verifies the server is reachable by querying its version.
     pub fn start_server(&self, adb_path: Option<&std::path::Path>) -> AdbResult {
         let envs = std::collections::HashMap::<String, String>::new();
         let path: Option<String> = adb_path.map(|p| p.to_string_lossy().into_owned());
         ADBServer::start(&envs, &path);
-        AdbResult::ok("ADB server started")
+        // Verify the server actually started — ADBServer::start is fire-and-forget
+        // and logs errors internally without returning a result.
+        match self.get_adb_info() {
+            (true, Some(version), _) => AdbResult::ok(format!("ADB server started ({version})")),
+            _ => AdbResult::err("ADB server failed to start — check ANDROID_HOME and adb binary"),
+        }
     }
 
     /// Get a global instance (lazy static).

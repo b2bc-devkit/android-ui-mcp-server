@@ -284,6 +284,10 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
 
     // Parse http://127.0.0.1:PORT/path
     let (port, path) = parse_local_url(url)?;
+    // Reject CRLF in the path to prevent HTTP request smuggling.
+    if path.contains('\r') || path.contains('\n') {
+        return Err(format!("Invalid path characters in URL: {url}"));
+    }
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .map_err(|e| format!("TCP connect error: {e}"))?;
@@ -310,6 +314,15 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         .ok_or_else(|| "HTTP response has no body separator".to_string())?;
     let headers = &response[..body_start];
     let body = &response[body_start + 4..];
+
+    // Validate the HTTP status code before attempting to parse the body.
+    let status_line = headers
+        .split("\r\n")
+        .next()
+        .ok_or_else(|| "Empty HTTP response".to_string())?;
+    if !status_line.contains(" 200 ") && !status_line.contains(" 200\r") {
+        return Err(format!("HTTP request failed: {status_line}"));
+    }
 
     // Check for chunked encoding — DevTools typically uses Content-Length, but
     // handle chunked as a fallback.
@@ -363,7 +376,9 @@ fn dechunk(body: &str) -> Result<String, String> {
         let nl = body[pos..]
             .find("\r\n")
             .ok_or_else(|| "Chunked body: missing CRLF after size".to_string())?;
-        let size_str = body[pos..pos + nl].trim();
+        let size_line = &body[pos..pos + nl];
+        // Strip chunk extensions (e.g. "1000;name=value") per RFC 7230 §4.1.1.
+        let size_str = size_line.split(';').next().unwrap_or(size_line).trim();
         let size: usize = usize::from_str_radix(size_str, 16)
             .map_err(|_| format!("Chunked body: invalid chunk size '{size_str}'"))?;
         pos += nl + 2;
@@ -374,7 +389,12 @@ fn dechunk(body: &str) -> Result<String, String> {
             return Err("Chunked body: chunk size exceeds remaining data".to_string());
         }
         out.push_str(&body[pos..pos + size]);
-        pos += size + 2; // skip chunk data + trailing CRLF
+        pos += size; // skip chunk data
+        // Verify and skip trailing CRLF
+        if pos + 2 > bytes.len() || &bytes[pos..pos + 2] != b"\r\n" {
+            return Err("Chunked body: missing CRLF after chunk data".to_string());
+        }
+        pos += 2;
     }
     Ok(out)
 }

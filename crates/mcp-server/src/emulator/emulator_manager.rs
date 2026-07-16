@@ -13,6 +13,7 @@ use tokio::process::Command;
 
 /// A single Android Virtual Device.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EmulatorAvd {
     pub name: String,
     pub path: Option<String>,
@@ -20,17 +21,24 @@ pub struct EmulatorAvd {
     pub based: Option<String>,
     pub tag_abi: Option<String>,
     pub running: bool,
+    /// Serial of the running emulator instance (e.g. "emulator-5554"), if running.
+    /// Populated by cross-referencing `adb devices` with `adb emu avd name`.
+    pub serial: Option<String>,
 }
 
 /// A downloadable system image.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SystemImage {
     pub path: String,
-    pub description: String,
+    pub api_level: u32,
+    pub label: String,
+    pub installed: bool,
 }
 
 /// A device profile (from `avdmanager list device`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DeviceProfile {
     pub id: String,
     pub name: String,
@@ -79,11 +87,12 @@ fn validate_package_path(package: &str) -> Result<(), String> {
 /// Find the `avdmanager` binary.
 fn avdmanager_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
+    let bin_name = if cfg!(windows) { "avdmanager.bat" } else { "avdmanager" };
     let path = sdk
         .join("cmdline-tools")
         .join("latest")
         .join("bin")
-        .join("avdmanager.bat");
+        .join(bin_name);
     if path.exists() {
         Some(path)
     } else {
@@ -95,7 +104,8 @@ fn avdmanager_path() -> Option<PathBuf> {
 /// Find the `emulator` binary.
 fn emulator_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
-    let path = sdk.join("emulator").join("emulator.exe");
+    let bin_name = if cfg!(windows) { "emulator.exe" } else { "emulator" };
+    let path = sdk.join("emulator").join(bin_name);
     if path.exists() {
         Some(path)
     } else {
@@ -103,7 +113,7 @@ fn emulator_path() -> Option<PathBuf> {
     }
 }
 
-/// List all configured AVDs.
+/// List all configured AVDs, cross-referenced with running emulator instances.
 pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     let avdmanager =
         avdmanager_path().ok_or_else(|| "avdmanager not found. Set ANDROID_HOME.".to_string())?;
@@ -116,7 +126,26 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
         .map_err(|e| format!("Failed to run avdmanager: {e}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(parse_avd_list(&stdout))
+    let mut avds = parse_avd_list(&stdout);
+
+    // Cross-reference with running emulator instances via `adb devices` +
+    // `adb emu avd name` to populate the `serial` and `running` fields.
+    // Run in a blocking task since ADB shell calls are synchronous.
+    let running = tokio::task::spawn_blocking(running_emulator_serials)
+        .await
+        .map_err(|e| format!("Failed to query running emulators: {e}"))?;
+    if let Ok(running) = running {
+        for (serial, avd_name) in &running {
+            for avd in &mut avds {
+                if &avd.name == avd_name {
+                    avd.running = true;
+                    avd.serial = Some(serial.clone());
+                }
+            }
+        }
+    }
+
+    Ok(avds)
 }
 
 fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
@@ -140,6 +169,7 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
                 based: None,
                 tag_abi: None,
                 running: false,
+                serial: None,
             });
         } else if let Some(ref mut avd) = current {
             if let Some(val) = trimmed.strip_prefix("Path:") {
@@ -159,6 +189,36 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
     }
 
     avds
+}
+
+/// Discover running emulator serials and their AVD names.
+///
+/// Runs `adb devices` to find emulator serials (e.g. "emulator-5554"), then
+/// for each runs `adb -s <serial> emu avd name` to get the AVD name.
+/// Returns a list of (serial, avd_name) pairs.
+fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
+    let manager = AdbManager::new()?;
+    let devices = manager.list_devices()?;
+
+    let mut result = Vec::new();
+    for device in devices {
+        // Only consider emulator serials (e.g. "emulator-5554").
+        if !device.serial.starts_with("emulator-") {
+            continue;
+        }
+        // Query the AVD name for this running emulator.
+        let r = manager.shell(Some(&device.serial), "emu avd name");
+        if r.success {
+            if let Some(output) = r.output {
+                // The output is the AVD name, possibly with trailing whitespace/newline.
+                let name = output.trim().to_string();
+                if !name.is_empty() {
+                    result.push((device.serial, name));
+                }
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// Start an emulator by AVD name.
@@ -256,10 +316,11 @@ pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), S
 pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
-            .join("sdkmanager.bat")
+            .join(bin_name)
     };
 
     let output = Command::new(&sdkmanager)
@@ -270,15 +331,65 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
         .map_err(|e| format!("Failed to run sdkmanager: {e}"))?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    // Parse system images from sdkmanager output
-    Ok(stdout
-        .lines()
-        .filter(|line| line.contains("system-images"))
-        .map(|line| SystemImage {
-            path: line.split_whitespace().next().unwrap_or("").to_string(),
-            description: line.trim().to_string(),
-        })
-        .collect())
+
+    // sdkmanager --list output has sections: "Installed Items:", "Available Items:", "Available Updates:"
+    // We track which section we're in to set the `installed` flag.
+    let mut in_installed_section = false;
+    let mut images = Vec::new();
+
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("Installed Items:") {
+            in_installed_section = true;
+            continue;
+        }
+        if trimmed.starts_with("Available Items:")
+            || trimmed.starts_with("Available Updates:")
+            || trimmed.starts_with("done")
+        {
+            in_installed_section = false;
+            continue;
+        }
+        if !trimmed.contains("system-images") {
+            continue;
+        }
+
+        // Path is the first whitespace-delimited token
+        let path = trimmed.split_whitespace().next().unwrap_or("").to_string();
+        if path.is_empty() {
+            continue;
+        }
+
+        // Extract API level from path: "system-images;android-34;google_apis;x86_64" → 34
+        let api_level = path
+            .split(';')
+            .find(|part| part.starts_with("android-"))
+            .and_then(|part| part.strip_prefix("android-"))
+            .and_then(|num| num.parse::<u32>().ok())
+            .unwrap_or(0);
+
+        // Build a human-readable label from the path components
+        // e.g. "system-images;android-34;google_apis;x86_64" → "Android 34 (google_apis x86_64)"
+        let parts: Vec<&str> = path.split(';').collect();
+        let tag = parts.get(2).copied().unwrap_or("");
+        let abi = parts.get(3).copied().unwrap_or("");
+        let label = if !tag.is_empty() && !abi.is_empty() {
+            format!("Android {api_level} ({tag} {abi})")
+        } else if !tag.is_empty() {
+            format!("Android {api_level} ({tag})")
+        } else {
+            format!("Android {api_level}")
+        };
+
+        images.push(SystemImage {
+            path,
+            api_level,
+            label,
+            installed: in_installed_section,
+        });
+    }
+
+    Ok(images)
 }
 
 /// Install a system image.
@@ -286,10 +397,11 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
     validate_package_path(package)?;
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
-            .join("sdkmanager.bat")
+            .join(bin_name)
     };
 
     let output = Command::new(&sdkmanager)

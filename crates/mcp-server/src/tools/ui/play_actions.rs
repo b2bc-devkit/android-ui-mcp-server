@@ -147,7 +147,8 @@ impl McpTool for PlayActionsTool {
                     let ms = action
                         .get("durationMs")
                         .and_then(serde_json::Value::as_u64)
-                        .unwrap_or(500);
+                        .unwrap_or(500)
+                        .min(300_000); // Cap at 5 minutes to prevent resource exhaustion
                     tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
                     json!({ "index": i, "type": "wait", "durationMs": ms, "success": true })
                 }

@@ -132,22 +132,9 @@ After clicking the "Use manual values" button, the server takes the entered data
 
 If you choose QR and scan the code, pairing is performed automatically.
 
-In non-interactive environments (e.g. CI) you can disable the prompt:
-
-```bash
-ADB_WIFI_STARTUP_PROMPT=0 android-mcp-server
-```
-
-You can also provide everything via env without a prompt:
-
-```bash
-ADB_WIFI_PAIRING_IP=192.168.1.17 \
-ADB_WIFI_PAIRING_PORT=39483 \
-ADB_WIFI_PAIRING_CODE=466476 \
-ADB_WIFI_CONNECT_IP=192.168.1.17 \
-ADB_WIFI_CONNECT_PORT=41103 \
-android-mcp-server
-```
+> **Note:** WiFi configuration is performed entirely through the wizard UI.
+> There are no environment variables for WiFi pairing — the Rust backend
+> handles pairing via HTTP endpoints (`/wizard/pair-manual`, `/wizard/connect`).
 
 ## Preparing the Android device
 

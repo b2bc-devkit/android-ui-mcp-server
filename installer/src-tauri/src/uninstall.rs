@@ -2,6 +2,7 @@ use crate::detect;
 use crate::privilege;
 use crate::registry;
 use crate::scope::InstallScope;
+use crate::setup_runner;
 use crate::shortcuts;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -30,6 +31,16 @@ fn uninstall(scope: InstallScope) -> Result<(), String> {
     shortcuts::remove_shortcuts(scope)?;
     registry::remove_uninstall_entry(scope)?;
 
+    // Remove "android-ui-mcp-server" entries from all MCP client config files
+    // so clients don't try to spawn a non-existent server after uninstall.
+    setup_runner::remove_mcp_configs();
+
+    // Remove the dashboard port file from temp (if present).
+    let port_file = std::env::temp_dir().join("android-ui-mcp-server.dashboard-port");
+    if port_file.exists() {
+        let _ = std::fs::remove_file(&port_file);
+    }
+
     let current_exe =
         std::env::current_exe().map_err(|e| format!("Failed to resolve uninstaller path: {e}"))?;
     let install_dir = current_exe
@@ -43,12 +54,15 @@ fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
         "android-ui-mcp-uninstall-{}.cmd",
         std::process::id()
     ));
+    // Escape `%` as `%%` for the batch file context. Inside double quotes in
+    // batch, `&`/`|`/`<`/`>` are literal, but `%` is still expanded as a
+    // variable reference — a path containing `%APPDATA%` would be substituted.
+    let escaped = install_dir.display().to_string().replace('%', "%%");
     let script = format!(
         "@echo off\r\n\
          timeout /t 2 /nobreak >nul\r\n\
-         rmdir /s /q \"{}\"\r\n\
-         del /f /q \"%~f0\"\r\n",
-        install_dir.display()
+         rmdir /s /q \"{escaped}\"\r\n\
+         del /f /q \"%~f0\"\r\n"
     );
     std::fs::write(&script_path, script)
         .map_err(|e| format!("Failed to create self-removal script: {e}"))?;

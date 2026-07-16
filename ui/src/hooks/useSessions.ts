@@ -8,7 +8,7 @@
  * from the first WiFi session's endpoint when they are empty.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../types.js';
 import { getSessionDedupKey } from '../utils/sessionHelpers.js';
 
@@ -53,6 +53,13 @@ export function useSessions(
   const [quickConnectIp, setQuickConnectIp] = useState('');
   const [quickConnectPort, setQuickConnectPort] = useState('');
   const [sessionActionInFlight, setSessionActionInFlight] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   /**
    * POST a JSON payload to the given URL and throw on non-OK or
@@ -102,9 +109,9 @@ export function useSessions(
   const onStopServer = async () => {
     try {
       await postJson('/control/stop', {});
-      showInfo(t('stopServerRequested'));
+      if (mountedRef.current) showInfo(t('stopServerRequested'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -115,9 +122,9 @@ export function useSessions(
   const onRestartServer = async () => {
     try {
       await postJson('/control/restart', {});
-      showInfo(t('restartServerRequested'));
+      if (mountedRef.current) showInfo(t('restartServerRequested'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     }
   };
 
@@ -133,12 +140,12 @@ export function useSessions(
         '/control/download-adb',
         {},
       );
-      showSuccess(t('adbDownloaded'));
+      if (mountedRef.current) showSuccess(t('adbDownloaded'));
       void result;
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -150,7 +157,7 @@ export function useSessions(
   const onShutdownServer = async () => {
     try {
       setSessionActionInFlight('shutdown');
-      showInfo(t('shutdownRequested'));
+      if (mountedRef.current) showInfo(t('shutdownRequested'));
       // Use fetch directly — the server will exit and won't send a proper
       // JSON response, so we tolerate any network error.
       try {
@@ -163,7 +170,7 @@ export function useSessions(
         // Expected — the server process exits before responding
       }
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -181,21 +188,23 @@ export function useSessions(
       await postJson('/control/session/disconnect', { id: sessionId });
       const removedSession = snapshot.activeSessions.find((session) => session.id === sessionId);
       const removedSessionKey = removedSession ? getSessionDedupKey(removedSession) : null;
-      setSnapshot((prev) => ({
-        ...prev,
-        activeSessions: prev.activeSessions.filter((session) => {
-          if (session.id === sessionId) return false;
-          if (removedSessionKey) {
-            return getSessionDedupKey(session) !== removedSessionKey;
-          }
-          return true;
-        }),
-      }));
-      showInfo(t('disconnectSessionRequested'));
+      if (mountedRef.current) {
+        setSnapshot((prev) => ({
+          ...prev,
+          activeSessions: prev.activeSessions.filter((session) => {
+            if (session.id === sessionId) return false;
+            if (removedSessionKey) {
+              return getSessionDedupKey(session) !== removedSessionKey;
+            }
+            return true;
+          }),
+        }));
+        showInfo(t('disconnectSessionRequested'));
+      }
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -210,15 +219,17 @@ export function useSessions(
     setSessionActionInFlight(actionKey);
     try {
       await postJson('/control/agent/disconnect', { id: agentId });
-      setSnapshot((prev) => ({
-        ...prev,
-        aiAgents: prev.aiAgents.filter((agent) => agent.id !== agentId),
-      }));
-      showInfo(t('disconnectAgentRequested'));
+      if (mountedRef.current) {
+        setSnapshot((prev) => ({
+          ...prev,
+          aiAgents: prev.aiAgents.filter((agent) => agent.id !== agentId),
+        }));
+        showInfo(t('disconnectAgentRequested'));
+      }
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -234,17 +245,19 @@ export function useSessions(
     setSessionActionInFlight(actionKey);
     try {
       await postJson('/control/session/reconnect', { id: sessionId });
-      setSnapshot((prev) => ({
-        ...prev,
-        activeSessions: prev.activeSessions.map((session) =>
-          session.id === sessionId ? { ...session, state: 'connected', online: true } : session,
-        ),
-      }));
-      showInfo(t('reconnectSessionRequested'));
+      if (mountedRef.current) {
+        setSnapshot((prev) => ({
+          ...prev,
+          activeSessions: prev.activeSessions.map((session) =>
+            session.id === sessionId ? { ...session, state: 'connected', online: true } : session,
+          ),
+        }));
+        showInfo(t('reconnectSessionRequested'));
+      }
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -260,15 +273,17 @@ export function useSessions(
     setSessionActionInFlight(actionKey);
     try {
       await postJson('/control/session/kill', { id: sessionId });
-      setSnapshot((prev) => ({
-        ...prev,
-        activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId),
-      }));
-      showInfo(t('killSessionRequested'));
+      if (mountedRef.current) {
+        setSnapshot((prev) => ({
+          ...prev,
+          activeSessions: prev.activeSessions.filter((session) => session.id !== sessionId),
+        }));
+        showInfo(t('killSessionRequested'));
+      }
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -284,36 +299,40 @@ export function useSessions(
     // Optimistically mark the session as offline + manually disconnected so
     // the auto-detection loop won't re-add it when the device reappears. The
     // server confirms (or the socket snapshot catches up) regardless.
-    setSnapshot((prev) => ({
-      ...prev,
-      activeSessions: prev.activeSessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              disconnectedManually: true,
-              online: false,
-              state: session.transport === 'wifi' ? 'pending' : session.state,
-            }
-          : session,
-      ),
-    }));
+    if (mountedRef.current) {
+      setSnapshot((prev) => ({
+        ...prev,
+        activeSessions: prev.activeSessions.map((session) =>
+          session.id === sessionId
+            ? {
+                ...session,
+                disconnectedManually: true,
+                online: false,
+                state: session.transport === 'wifi' ? 'pending' : session.state,
+              }
+            : session,
+        ),
+      }));
+    }
     try {
       await postJson('/control/session/kill-no-reconnect', { id: sessionId });
-      showInfo(t('killAndNoReconnectRequested'));
+      if (mountedRef.current) showInfo(t('killAndNoReconnectRequested'));
     } catch (error) {
       // The server may have dropped the HTTP connection (e.g. adb reconnect
       // offline can briefly disrupt the ADB daemon). Revert the optimistic
       // flag so the session isn't stuck in a manually-disconnected state if
       // the kill actually failed.
-      setSnapshot((prev) => ({
-        ...prev,
-        activeSessions: prev.activeSessions.map((session) =>
-          session.id === sessionId ? { ...session, disconnectedManually: false } : session,
-        ),
-      }));
-      showError(String(error), error, { t });
+      if (mountedRef.current) {
+        setSnapshot((prev) => ({
+          ...prev,
+          activeSessions: prev.activeSessions.map((session) =>
+            session.id === sessionId ? { ...session, disconnectedManually: false } : session,
+          ),
+        }));
+        showError(String(error), error, { t });
+      }
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 
@@ -327,13 +346,13 @@ export function useSessions(
     try {
       await postJson('/control/session/reconnect-endpoint', {
         connectIp: quickConnectIp,
-        connectPort: quickConnectPort,
+        connectPort: Number(quickConnectPort),
       });
-      showInfo(t('quickReconnectRequested'));
+      if (mountedRef.current) showInfo(t('quickReconnectRequested'));
     } catch (error) {
-      showError(String(error), error, { t });
+      if (mountedRef.current) showError(String(error), error, { t });
     } finally {
-      setSessionActionInFlight(null);
+      if (mountedRef.current) setSessionActionInFlight(null);
     }
   };
 

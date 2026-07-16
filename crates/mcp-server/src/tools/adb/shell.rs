@@ -1,4 +1,4 @@
-use crate::adb::AdbManager;
+use crate::adb::{AdbManager, AdbResult};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 
@@ -65,7 +65,49 @@ impl McpTool for ShellTool {
             Err(e) => return ToolResult::err(e),
         };
 
-        let result = manager.shell(serial, &command_to_run);
+        // Apply timeout if specified. The underlying adb_client shell_command
+        // is blocking, so we run it in a spawn_blocking task with a timeout.
+        let timeout_ms = args
+            .get("timeoutMs")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        let result = if timeout_ms > 0 {
+            let serial_owned = serial.map(std::string::ToString::to_string);
+            let cmd_owned = command_to_run.clone();
+            let timeout = std::time::Duration::from_millis(timeout_ms);
+            match tokio::time::timeout(
+                timeout,
+                tokio::task::spawn_blocking(move || {
+                    let manager = match AdbManager::new() {
+                        Ok(m) => m,
+                        Err(e) => return AdbResult::err(e),
+                    };
+                    manager.shell(serial_owned.as_deref(), &cmd_owned)
+                }),
+            )
+            .await
+            {
+                Ok(Ok(r)) => r,
+                Ok(Err(e)) => AdbResult::err(format!("Task join error: {e}")),
+                Err(_) => AdbResult::err(format!(
+                    "Command timed out after {timeout_ms}ms"
+                )),
+            }
+        } else {
+            manager.shell(serial, &command_to_run)
+        };
+
+        // Audit log: record all adb_shell invocations for security traceability.
+        // The tool intentionally allows arbitrary commands (by design — AI agent tool),
+        // but every invocation is logged with the command, serial, and result status.
+        log::info!(
+            target: "audit::adb_shell",
+            "adb_shell invoked: serial={:?} run_as={:?} command={:?} success={}",
+            serial,
+            run_as,
+            command,
+            result.success
+        );
 
         let mut data = serde_json::Map::new();
         data.insert("success".into(), json!(result.success));

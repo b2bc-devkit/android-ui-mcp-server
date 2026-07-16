@@ -99,9 +99,8 @@ Os passos de build (`vite`, `biome:check`, `trivy:scan`) estão conectados via W
 
 ## Configuração de WiFi na inicialização
 
-- Por padrão, o wizard interativo de WiFi **sempre executa** na inicialização do MCP e abre a Web UI em um navegador.
-- Você pode desativá-lo explicitamente com `ADB_WIFI_STARTUP_PROMPT=0` (ou `false` / `no` / `off`).
-- Quando o wizard está desativado (`ADB_WIFI_STARTUP_PROMPT=0`), o servidor pode usar variáveis de ambiente (`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`) sem abrir a UI.
+- O wizard interativo de configuração WiFi está disponível no painel de administração (app Tauri ou navegador em `http://127.0.0.1:<port>`).
+- O pareamento e a conexão são realizados através do wizard na UI — não são necessárias variáveis de ambiente.
 
 Veja [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) para detalhes.
 
@@ -158,7 +157,6 @@ As ferramentas Playwright/React para WebView operam em uma conexão CDP ativa.
 ### Invocações `pw_*` paralelas
 
 - requisições `pw_*` são serializadas por sessão de controller para evitar corridas de RPC em chamadas paralelas (ex. `pw_eval` + `pw_getReactTree`).
-- O tempo de espera do slot da fila pode ser alterado via `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS` (padrão `20000`).
 
 ### Cenário de smoke test (WebView + `pw_*`)
 

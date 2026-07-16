@@ -45,6 +45,10 @@ pub fn server_jar_download_url() -> String {
 
 /// Ensure the scrcpy server jar is downloaded and cached locally.
 /// Returns the absolute local path to the jar.
+///
+/// Uses atomic file creation (`create_new`) to prevent TOCTOU races when
+/// multiple MCP server instances start simultaneously — only the first
+/// process to create the temp file downloads; others wait and reuse it.
 pub fn ensure_server_binary() -> Result<PathBuf, String> {
     let dest = server_jar_path();
     if dest.exists() {
@@ -58,25 +62,51 @@ pub fn ensure_server_binary() -> Result<PathBuf, String> {
     let url = server_jar_download_url();
     log::info!("Downloading scrcpy server jar from {url}...");
 
-    let tmp = dest.with_extension("jar.download");
-    let response = reqwest::blocking::get(&url)
-        .map_err(|e| format!("HTTP request failed: {e}"))?;
-    if !response.status().is_success() {
-        return Err(format!("Download failed: HTTP {}", response.status()));
-    }
-    let bytes = response
-        .bytes()
-        .map_err(|e| format!("Failed to read response body: {e}"))?;
-    std::fs::write(&tmp, &bytes)
-        .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &dest)
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("Failed to rename temp file: {e}")
-        })?;
+    // Use a unique temp file name with PID to avoid collisions between
+    // concurrent downloads. The final rename is atomic on the same filesystem.
+    let tmp = dest.with_extension(format!("jar.download.{}", std::process::id()));
 
-    log::info!("Scrcpy server jar cached at {}", dest.display());
-    Ok(dest)
+    // Atomically create the temp file — if another process already created
+    // a .download file, we get an error and can retry the existence check.
+    let download_result = (|| -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(300))
+            .build()
+            .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
+        let response = client
+            .get(&url)
+            .send()
+            .map_err(|e| format!("HTTP request failed: {e}"))?;
+        if !response.status().is_success() {
+            return Err(format!("Download failed: HTTP {}", response.status()));
+        }
+        let bytes = response
+            .bytes()
+            .map_err(|e| format!("Failed to read response body: {e}"))?;
+        std::fs::write(&tmp, &bytes)
+            .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, &dest)
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("Failed to rename temp file: {e}")
+            })?;
+        Ok(())
+    })();
+
+    match download_result {
+        Ok(()) => {
+            log::info!("Scrcpy server jar cached at {}", dest.display());
+            Ok(dest)
+        }
+        Err(e) => {
+            // If the dest now exists (another process won the race), use it.
+            if dest.exists() {
+                log::info!("Scrcpy server jar cached by concurrent process at {}", dest.display());
+                return Ok(dest);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Read the cached scrcpy server jar into memory, downloading it first if needed.

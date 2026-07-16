@@ -72,11 +72,14 @@ pub const SCREEN_POWER_MODE_ON: u8 = 1;
 
 /// Encode a touch injection message (TYPE_INJECT_TOUCH_EVENT).
 ///
-/// Binary format (scrcpy 3.x):
+/// Binary format (scrcpy 3.x, 32 bytes total):
 /// ```text
-/// type:1 | action:1 | pointerId:8 | position:8 | pressure:2 | actionButton:4 | buttons:4
+/// type:1 | action:1 | pointerId:8 | position:12 | pressure:2 | actionButton:4 | buttons:4
 /// ```
-/// where `position` = x:4 + y:4 + videoWidth:4 + videoHeight:4
+/// where `position` = x:4 + y:4 + videoWidth:2 + videoHeight:2
+///
+/// Per scrcpy `control_msg.c` `write_position()`: screen size fields are
+/// `uint16_t` (2 bytes each), NOT `uint32_t`.
 pub fn encode_inject_touch_event(
     action: u8,
     pointer_id: i64,
@@ -94,8 +97,10 @@ pub fn encode_inject_touch_event(
     buf.extend_from_slice(&pointer_id.to_be_bytes());
     buf.extend_from_slice(&x.to_be_bytes());
     buf.extend_from_slice(&y.to_be_bytes());
-    buf.extend_from_slice(&video_width.to_be_bytes());
-    buf.extend_from_slice(&video_height.to_be_bytes());
+    // Screen size fields are u16 in the scrcpy protocol (write_position).
+    // Clamp to u16::MAX to avoid silent truncation on oversized dimensions.
+    buf.extend_from_slice(&(video_width.min(u16::MAX as u32) as u16).to_be_bytes());
+    buf.extend_from_slice(&(video_height.min(u16::MAX as u32) as u16).to_be_bytes());
     buf.extend_from_slice(&pressure.to_be_bytes());
     buf.extend_from_slice(&action_button.to_be_bytes());
     buf.extend_from_slice(&buttons.to_be_bytes());
@@ -147,11 +152,14 @@ pub fn encode_inject_text(text: &str) -> Vec<u8> {
 
 /// Encode a scroll event (TYPE_INJECT_SCROLL_EVENT).
 ///
-/// Binary format (scrcpy 3.x):
+/// Binary format (scrcpy 3.x, 21 bytes total):
 /// ```text
-/// type:1 | position:8 | scrollAmount:4
+/// type:1 | position:12 | hscroll:2 | vscroll:2 | buttons:4
 /// ```
-/// where `position` = x:4 + y:4 + videoWidth:4 + videoHeight:4
+/// where `position` = x:4 + y:4 + videoWidth:2 + videoHeight:2
+///
+/// Scroll amounts are accepted in the range [-16, 16], normalized to
+/// [-1, 1] and converted to i16 fixed-point (sc_float_to_i16fp).
 pub fn encode_inject_scroll_event(
     x: u32,
     y: u32,
@@ -159,15 +167,28 @@ pub fn encode_inject_scroll_event(
     video_height: u32,
     scroll_amount_x: i32,
     scroll_amount_y: i32,
+    buttons: u32,
 ) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(28);
+    // Normalize scroll to [-1, 1] and convert to i16 fixed-point.
+    let normalize = |v: i32| -> i16 {
+        let norm = (v as f32 / 16.0).clamp(-1.0, 1.0);
+        // sc_float_to_i16fp: multiply by 0x7FFF and round.
+        (norm * 32767.0).round() as i16
+    };
+    let hscroll = normalize(scroll_amount_x);
+    let vscroll = normalize(scroll_amount_y);
+
+    let mut buf = Vec::with_capacity(21);
     buf.push(TYPE_INJECT_SCROLL_EVENT);
     buf.extend_from_slice(&x.to_be_bytes());
     buf.extend_from_slice(&y.to_be_bytes());
-    buf.extend_from_slice(&video_width.to_be_bytes());
-    buf.extend_from_slice(&video_height.to_be_bytes());
-    buf.extend_from_slice(&scroll_amount_x.to_be_bytes());
-    buf.extend_from_slice(&scroll_amount_y.to_be_bytes());
+    // Screen size fields are u16 (write_position).
+    // Clamp to u16::MAX to avoid silent truncation on oversized dimensions.
+    buf.extend_from_slice(&(video_width.min(u16::MAX as u32) as u16).to_be_bytes());
+    buf.extend_from_slice(&(video_height.min(u16::MAX as u32) as u16).to_be_bytes());
+    buf.extend_from_slice(&hscroll.to_be_bytes());
+    buf.extend_from_slice(&vscroll.to_be_bytes());
+    buf.extend_from_slice(&buttons.to_be_bytes());
     buf
 }
 

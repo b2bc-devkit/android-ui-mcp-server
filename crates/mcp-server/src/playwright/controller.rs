@@ -57,22 +57,30 @@ impl PlaywrightController {
     /// Click an element by selector.
     pub async fn click(&mut self, selector: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!(
                 "(function() {{ const el = document.querySelector({selector:?}); if (el) {{ el.click(); return true; }} return false; }})()"
             ))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 
     /// Fill an input field (sets value + dispatches input event).
     pub async fn fill(&mut self, selector: &str, value: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!(
                 "(function() {{ const el = document.querySelector({selector:?}); if (el) {{ el.value = {value:?}; el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}})); return true; }} return false; }})()"
             ))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 
@@ -132,9 +140,13 @@ impl PlaywrightController {
     /// Scroll an element into view.
     pub async fn scroll_into_view(&mut self, selector: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!("window.__mcpPW.scrollIntoView({selector:?})"))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 
@@ -208,20 +220,28 @@ impl PlaywrightController {
     /// Click using React's synthetic event system via Fiber.
     pub async fn react_click(&mut self, selector: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!("window.__mcpPW.reactClick({selector:?})"))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 
     /// Set value on a React-controlled input via Fiber.
     pub async fn react_set_input(&mut self, selector: &str, value: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!(
                 "window.__mcpPW.reactSetInput({selector:?}, {value:?})"
             ))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 
@@ -237,11 +257,15 @@ impl PlaywrightController {
     /// Set value without dispatching events.
     pub async fn set_value(&mut self, selector: &str, value: &str) -> Result<(), String> {
         self.ensure_payload().await?;
-        self.cdp
+        let result = self
+            .cdp
             .evaluate(&format!(
                 "window.__mcpPW.setValue({selector:?}, {value:?})"
             ))
             .await?;
+        if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
+            return Err(format!("Element not found: {selector}"));
+        }
         Ok(())
     }
 

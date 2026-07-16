@@ -4,7 +4,20 @@ use std::path::{Path, PathBuf};
 fn desktop_dir(scope: InstallScope) -> PathBuf {
     match scope {
         InstallScope::CurrentUser => std::env::var_os("USERPROFILE")
-            .map_or_else(|| PathBuf::from("C:\\Users\\Public"), PathBuf::from)
+            .map_or_else(
+                // Fallback: derive from APPDATA (Roaming) → parent (Roaming) → parent (AppData) → parent (username)
+                || {
+                    std::env::var_os("APPDATA")
+                        .and_then(|p| {
+                            PathBuf::from(p)
+                                .parent()
+                                .and_then(|p| p.parent())
+                                .map(std::path::Path::to_path_buf)
+                        })
+                        .unwrap_or_else(|| PathBuf::from("C:\\Users\\Default"))
+                },
+                PathBuf::from,
+            )
             .join("Desktop"),
         InstallScope::AllUsers => std::env::var_os("PUBLIC")
             .map_or_else(|| PathBuf::from("C:\\Users\\Public"), PathBuf::from)

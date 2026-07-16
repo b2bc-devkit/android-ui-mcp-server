@@ -18,7 +18,7 @@ impl McpTool for HighlightElementTool {
     }
 
     fn description(&self) -> &str {
-        "Draw a temporary highlight box around an element identified by XPath (best-effort via ADB shell overlay). Returns the element bounds."
+        "Find an element by XPath and return its screen bounds. The highlight overlay is not drawn (would require a custom overlay APK); bounds are returned for reference."
     }
 
     fn input_schema(&self) -> Value {

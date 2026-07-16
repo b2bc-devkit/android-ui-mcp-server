@@ -25,9 +25,13 @@ struct ProgressPayload {
 }
 
 /// The default download URL for the app package.
-/// This should be updated for each release.
-const DEFAULT_DOWNLOAD_URL: &str =
-    "https://github.com/marcin-uliasz/android-ui-mcp-server/releases/latest/download/app-package.zip";
+/// Uses the current version tag instead of "latest" to ensure the downloaded
+/// zip matches the installer's version.
+const DEFAULT_DOWNLOAD_URL: &str = concat!(
+    "https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v",
+    env!("CARGO_PKG_VERSION"),
+    "/app-package.zip"
+);
 
 /// Expected SHA256 hash of the downloaded zip, embedded at build time.
 /// Set the `EXPECTED_SHA256` env var before building to enable verification.
@@ -128,6 +132,16 @@ async fn download_stream(
     }
 
     log::info!("Download complete: {} bytes", downloaded);
+
+    // Verify that we received all the bytes the server promised.
+    if total_size > 0 && downloaded != total_size {
+        let _ = std::fs::remove_file(dest);
+        return Err(format!(
+            "Download incomplete: received {} of {} bytes",
+            downloaded, total_size
+        ));
+    }
+
     Ok(hasher)
 }
 

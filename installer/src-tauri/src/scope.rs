@@ -13,7 +13,18 @@ impl InstallScope {
     pub fn default_install_dir(self) -> PathBuf {
         match self {
             Self::CurrentUser => std::env::var_os("LOCALAPPDATA")
-                .map_or_else(std::env::temp_dir, PathBuf::from)
+                .map_or_else(
+                    || {
+                        // Fallback: derive from USERPROFILE if LOCALAPPDATA is missing.
+                        std::env::var_os("USERPROFILE")
+                            .map(PathBuf::from)
+                            .map_or_else(
+                                || PathBuf::from("C:\\Users\\Default"),
+                                |p| p.join("AppData").join("Local"),
+                            )
+                    },
+                    PathBuf::from,
+                )
                 .join("Programs")
                 .join("Android UI MCP Server"),
             Self::AllUsers => std::env::var_os("ProgramFiles")

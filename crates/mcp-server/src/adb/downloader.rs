@@ -92,9 +92,12 @@ where
     drop(zip_file);
 
     // Extract into install_dir; the archive contains a `platform-tools/` folder.
-    extract_zip(&zip_path, &install_dir)?;
+    let extract_result = extract_zip(&zip_path, &install_dir);
 
+    // Always clean up the zip file, even if extraction failed.
     let _ = std::fs::remove_file(&zip_path);
+
+    extract_result?;
 
     let adb_path = install_dir.join("platform-tools").join(adb_binary_name());
     if !adb_path.exists() {

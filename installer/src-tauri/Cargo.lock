@@ -61,6 +61,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-shell",
  "tokio",
+ "toml 1.1.2+spec-1.1.0",
  "winapi",
  "windows 0.58.0",
  "winreg 0.52.0",

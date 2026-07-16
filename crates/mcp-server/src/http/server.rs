@@ -15,6 +15,7 @@ use axum::{
 };
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::Arc;
+use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::ServeDir;
 
@@ -25,6 +26,7 @@ pub struct AppState {
     pub scrcpy: Arc<ScrcpySessionManager>,
     pub diagnostics: Arc<Diagnostics>,
     pub tool_registry: Arc<ToolRegistry>,
+    pub start_time: std::time::Instant,
 }
 
 /// Find the UI dist directory — searches common locations since CWD varies
@@ -77,6 +79,21 @@ pub async fn run_http_server(
     ui_dist: Option<std::path::PathBuf>,
     diagnostics: Option<Arc<Diagnostics>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    run_http_server_with_shutdown(port, port_tx, ui_dist, diagnostics, None).await
+}
+
+/// Like `run_http_server` but accepts an optional shutdown signal.
+///
+/// When the `shutdown_rx` future completes, the server gracefully shuts down
+/// (in addition to the Ctrl+C handler). This is used by the Tauri app to
+/// stop the HTTP server when the window is closed.
+pub async fn run_http_server_with_shutdown(
+    port: Option<u16>,
+    port_tx: Option<tokio::sync::oneshot::Sender<u16>>,
+    ui_dist: Option<std::path::PathBuf>,
+    diagnostics: Option<Arc<Diagnostics>>,
+    shutdown_rx: Option<tokio::sync::oneshot::Receiver<()>>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let diagnostics = diagnostics.unwrap_or_else(|| {
         Diagnostics::try_global()
             .unwrap_or_else(|| Diagnostics::init_logger("android-ui-mcp-server"))
@@ -100,25 +117,59 @@ pub async fn run_http_server(
         scrcpy: Arc::new(ScrcpySessionManager::new()),
         diagnostics,
         tool_registry: Arc::new(ToolRegistry::new()),
+        start_time: std::time::Instant::now(),
     };
 
     // Restrict CORS to localhost origins only. This prevents arbitrary web pages
     // from making cross-origin requests to the admin UI server.
-    let cors = CorsLayer::new().allow_origin(AllowOrigin::predicate(|origin, _| {
-        let Ok(origin) = origin.to_str() else {
-            return false;
-        };
-        origin.starts_with("http://localhost")
-            || origin.starts_with("http://127.0.0.1")
-            || origin.starts_with("https://localhost")
-            || origin.starts_with("https://127.0.0.1")
-            || origin.starts_with("tauri://")
-    }));
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            let Ok(origin) = origin.to_str() else {
+                return false;
+            };
+            // Parse the origin to extract the host portion and verify it is
+            // exactly "localhost" or "127.0.0.1" (with optional port).
+            // Using starts_with would allow bypasses like "http://localhost.evil.com".
+            origin
+                .strip_prefix("http://")
+                .or_else(|| origin.strip_prefix("https://"))
+                .map_or_else(
+                    || origin.starts_with("tauri://"),
+                    |rest| {
+                        // Handle IPv6 bracket notation: [::1]:port → extract [::1]
+                        let host = rest.strip_prefix('[').map_or_else(
+                            || rest.split(['/', ':']).next().unwrap_or(""),
+                            |rest| rest.split(']').next().unwrap_or(""),
+                        );
+                        host == "localhost"
+                            || host == "127.0.0.1"
+                            || host == "::1"
+                    },
+                )
+        }))
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::DELETE,
+            axum::http::Method::OPTIONS,
+        ])
+        .allow_headers([
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::ACCEPT,
+        ]);
+
+    // Compress responses (gzip + brotli) for static UI files and API responses.
+    let compression = CompressionLayer::new()
+        .gzip(true)
+        .br(true)
+        .quality(tower_http::CompressionLevel::Default);
 
     let app = Router::new()
         // REST API routes
         .route("/bootstrap", get(crate::http::routes::bootstrap))
         .route("/status", get(crate::http::routes::status))
+        .route("/health", get(crate::http::routes::health))
         .route("/readme", get(crate::http::routes::readme))
         .route(
             "/wizard/transport",
@@ -214,6 +265,8 @@ pub async fn run_http_server(
         .route("/live-preview", get(crate::http::routes::live_preview_ws))
         // Socket.IO layer
         .layer(layer)
+        // Compression (gzip + brotli) for responses
+        .layer(compression)
         // CORS
         .layer(cors)
         // State must be applied before fallback_service
@@ -242,7 +295,38 @@ pub async fn run_http_server(
     // discover and connect to the admin UI.
     write_dashboard_port_file(actual_port);
 
-    axum::serve(listener, app).await?;
+    // Set up a shutdown signal handler that cleans up the port file.
+    let port_file_path = std::env::temp_dir().join("android-ui-mcp-server.dashboard-port");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            // Wait for Ctrl+C, process termination, OR an external shutdown signal
+            // (e.g. Tauri window close).
+            let ctrl_c = tokio::signal::ctrl_c();
+            tokio::pin!(ctrl_c);
+            if let Some(rx) = shutdown_rx {
+                tokio::select! {
+                    _ = ctrl_c => {
+                        log::info!("Ctrl+C received, cleaning up…");
+                    }
+                    _ = rx => {
+                        log::info!("Shutdown signal received from Tauri, cleaning up…");
+                    }
+                }
+            } else {
+                let _ = ctrl_c.await;
+                log::info!("Shutdown signal received, cleaning up…");
+            }
+            // Remove the dashboard port file
+            if port_file_path.exists() {
+                if let Err(e) = std::fs::remove_file(&port_file_path) {
+                    log::warn!("Could not remove dashboard port file: {e}");
+                } else {
+                    log::debug!("Removed dashboard port file.");
+                }
+            }
+        })
+        .await?;
 
     Ok(())
 }

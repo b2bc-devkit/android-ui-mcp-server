@@ -141,6 +141,11 @@ export function LivePreviewSection({
     (event: React.PointerEvent<HTMLElement>) => {
       if (!pointerActiveRef.current) return;
       pointerActiveRef.current = false;
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch {
+        // pointer capture may already be released
+      }
       const { x, y } = normalizedPointer(event);
       sendTouch('up', x, y);
     },
@@ -208,6 +213,7 @@ export function LivePreviewSection({
     ws.onerror = () => {
       setConnectionState('error');
       setErrorMessage(t('livePreviewError'));
+      teardown();
     };
 
     ws.onclose = () => {

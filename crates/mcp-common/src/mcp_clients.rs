@@ -6,11 +6,13 @@ pub struct McpClient {
     pub id: String,
     pub display_name: String,
     pub installed: bool,
+    pub kind: String,
 }
 
 struct McpClientDef {
     id: &'static str,
     display_name: &'static str,
+    kind: &'static str,
     detect_paths: Vec<PathBuf>,
 }
 
@@ -33,60 +35,84 @@ fn get_client_defs() -> Vec<McpClientDef> {
         McpClientDef {
             id: "claude-desktop",
             display_name: "Claude Desktop",
+            kind: "agent",
             detect_paths: vec![appdata.join("Claude")],
         },
         McpClientDef {
             id: "claude-code",
             display_name: "Claude Code",
+            kind: "agent",
             detect_paths: vec![profile.join(".claude")],
         },
         McpClientDef {
             id: "cursor",
             display_name: "Cursor",
+            kind: "ide",
             detect_paths: vec![profile.join(".cursor")],
         },
         McpClientDef {
             id: "windsurf",
             display_name: "Windsurf / Devin",
+            kind: "ide",
             detect_paths: vec![profile.join(".codeium").join("windsurf")],
         },
         McpClientDef {
             id: "vscode",
             display_name: "VS Code",
+            kind: "ide",
             detect_paths: vec![appdata.join("Code")],
         },
         McpClientDef {
             id: "vscode-insiders",
             display_name: "VS Code Insiders",
+            kind: "ide",
             detect_paths: vec![appdata.join("Code - Insiders")],
         },
         McpClientDef {
             id: "antigravity",
             display_name: "Antigravity",
+            kind: "ide",
             detect_paths: vec![profile.join(".gemini").join("antigravity")],
         },
         McpClientDef {
             id: "codex",
             display_name: "OpenAI Codex",
+            kind: "agent",
             detect_paths: vec![profile.join(".codex")],
         },
         McpClientDef {
             id: "cline",
             display_name: "Cline",
-            detect_paths: vec![appdata
-                .join("Code")
-                .join("User")
-                .join("globalStorage")
-                .join("saoudrizwan.claude-dev")],
+            kind: "agent",
+            detect_paths: vec![
+                appdata
+                    .join("Code")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("saoudrizwan.claude-dev"),
+                appdata
+                    .join("Code - Insiders")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("saoudrizwan.claude-dev"),
+            ],
         },
         McpClientDef {
             id: "roo-code",
             display_name: "Roo Code",
-            detect_paths: vec![appdata
-                .join("Code")
-                .join("User")
-                .join("globalStorage")
-                .join("rooveterinaryinc.roo-cline")],
+            kind: "agent",
+            detect_paths: vec![
+                appdata
+                    .join("Code")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("rooveterinaryinc.roo-cline"),
+                appdata
+                    .join("Code - Insiders")
+                    .join("User")
+                    .join("globalStorage")
+                    .join("rooveterinaryinc.roo-cline"),
+            ],
         },
     ]
 }
@@ -98,6 +124,7 @@ pub fn detect_clients() -> Vec<McpClient> {
             id: def.id.to_string(),
             display_name: def.display_name.to_string(),
             installed: def.detect_paths.iter().any(|p| p.exists()),
+            kind: def.kind.to_string(),
         })
         .collect()
 }

@@ -27,12 +27,12 @@ export interface ToolsListProps {
 }
 
 /** Expand icon for the history Collapse (fontSize 11). */
-function renderHistoryExpandIcon({ isActive }: { isActive: boolean }) {
+function renderHistoryExpandIcon({ isActive }: { isActive?: boolean }) {
   return <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 11 }} />;
 }
 
 /** Expand icon for the main tools Collapse (fontSize 12). */
-function renderMainExpandIcon({ isActive }: { isActive: boolean }) {
+function renderMainExpandIcon({ isActive }: { isActive?: boolean }) {
   return <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 12 }} />;
 }
 

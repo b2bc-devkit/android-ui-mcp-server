@@ -61,7 +61,7 @@ impl McpTool for FillTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("Filled '{selector}' with value")));
+                data.insert("message".into(), json!(format!("Filled '{selector}' with '{value}'")));
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

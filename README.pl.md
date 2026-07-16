@@ -99,9 +99,8 @@ Etapy builda (`vite`, `biome:check`, `trivy:scan`) są połączone przez Wireit 
 
 ## Konfiguracja WiFi przy uruchomieniu
 
-- Domyślnie interaktywny kreator uruchomienia WiFi **zawsze działa** przy starcie MCP i otwiera interfejs Web UI w przeglądarce.
-- Można go wyłączyć jawnie za pomocą `ADB_WIFI_STARTUP_PROMPT=0` (lub `false` / `no` / `off`).
-- Gdy kreator jest wyłączony (`ADB_WIFI_STARTUP_PROMPT=0`), serwer może używać zmiennych środowiskowych (`ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`) bez otwierania interfejsu UI.
+- Interaktywny kreator konfiguracji WiFi jest dostępny w panelu administracyjnym (aplikacja Tauri lub przeglądarka pod adresem `http://127.0.0.1:<port>`).
+- Parowanie i połączenie są wykonywane przez kreator w interfejsie UI — nie są wymagane zmienne środowiskowe.
 
 Zobacz [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) po szczegóły.
 
@@ -158,7 +157,6 @@ Narzędzia Playwright/React dla WebView działają na aktywnym połączeniu CDP.
 ### Równoległe wywołania `pw_*`
 
 - żądania `pw_*` są serializowane w ramach sesji kontrolera, aby uniknąć wyścigów RPC przy równoległych wywołaniach (np. `pw_eval` + `pw_getReactTree`).
-- Czas oczekiwania na miejsce w kolejce można zmienić przez `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS` (domyślnie `20000`).
 
 ### Scenariusz dymny (WebView + `pw_*`)
 

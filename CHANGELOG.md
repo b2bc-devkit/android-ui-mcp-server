@@ -1,0 +1,98 @@
+# Changelog
+
+All notable changes to the Android UI MCP Server are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [3.0.0] — 2025-01
+
+### Added
+- **100% Rust backend** — complete migration from Node.js/TypeScript to Rust.
+  The MCP server is now a single native binary (`android-mcp-server`) with no
+  Node.js runtime dependency.
+- **Tauri desktop app** — the admin dashboard now runs in a Tauri app (replaces
+  the former Electron app). Uses `tauri-plugin-single-instance` for single-window
+  enforcement across multiple MCP server instances.
+- **Custom Rust Windows installer** — standalone `.exe` installer/uninstaller
+  with 5-step wizard (welcome → MCP clients → scope/path → progress → finish).
+  Supports both offline (embedded zip, ~177 MB) and online (download at runtime,
+  ~5 MB) variants.
+- **82 MCP tools** across three categories:
+  - 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, etc.)
+  - 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, etc.)
+  - 28 Playwright/WebView tools (click, eval, React tree, scroll, etc.)
+- **HTTP admin UI server** (axum + socketioxide):
+  - 33 REST API endpoints (`/bootstrap`, `/status`, `/health`, `/wizard/*`,
+    `/control/*`, `/setup/*`, `/emulators/*`, `/tools/*/docs`, `/readme`)
+  - Socket.IO real-time events (`diagnostic-snapshot`, `diagnostic-log`,
+    `adb-download-progress`)
+  - CORS restricted to localhost/127.0.0.1/tauri origins
+  - Gzip + brotli compression for static files and API responses
+  - Graceful shutdown with port file cleanup
+- **Diagnostics module** — centralized snapshot/log broadcasting with
+  `diagnostic-snapshot` (every 2s) and `diagnostic-log` events.
+- **Scrcpy live preview** — H.264 video streaming + touch input via ADB reverse
+  tunnel. Binary control message encoders for touch, back, scroll, keycode.
+- **Emulator manager** — AVD creation, start/stop/rename/delete, system image
+  listing with API level/label/installed status, device profile listing.
+- **MCP client setup** — detects 10 AI clients (Claude Desktop, Claude Code,
+  Cursor, Windsurf, VS Code, VS Code Insiders, Antigravity, Codex, Cline, Roo
+  Code) with `kind` (ide/agent) and `already_configured` status.
+- **WiFi wizard** — interactive pairing via QR code or manual entry, with
+  real-time diagnostics. All endpoints call AdbManager (no stubs).
+- **ADB download** — automatic platform-tools download with Socket.IO progress
+  events. Extracts to user profile and starts ADB server.
+- **12-language README** — English + 11 translations (Arabic, German, Spanish,
+  French, Hindi, Japanese, Korean, Polish, Portuguese, Russian, Chinese).
+- **VS 2026 Build Tools support** — CI uses `windows-2025-vs2026` runners.
+- **Wireit build system** — incremental caching with content hashing.
+- **Biome linter** — replaces ESLint + Prettier.
+- **Trivy security scanning** — integrated into CI pipeline.
+
+### Changed
+- Architecture: TypeScript backend → Rust (`crates/mcp-server/` + `crates/mcp-common/`)
+- Desktop shell: Electron → Tauri
+- Build: npm scripts → Wireit + Cargo
+- Linter: ESLint + Prettier → Biome
+- Test runner: Vitest → (Rust tests pending — see TODO.md)
+- Dead code scanner: Knip → cargo clippy + `#[allow(dead_code)]`
+
+### Removed
+- Node.js/TypeScript backend (`src/` directory — 6,036-line `index.ts` monolith)
+- Electron desktop shell
+- Knip configuration (`knip.json`)
+- Vitest test runner and all TS test files
+- npm publishing guide (`public/npm/`)
+- OCR trained data file (`eng.traineddata` — OCR now uses built-in engine)
+- Stale environment variables: `ADB_WIFI_STARTUP_PROMPT`, `ADB_WIFI_FORCE_PROMPT`,
+  `ADB_WIFI_PAIRING_*`, `ADB_WIFI_CONNECT_*`, `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS`
+  (WiFi is now configured through the wizard UI)
+
+### Security
+- CORS restricted to localhost/127.0.0.1/tauri origins (was wide open)
+- HTTP server binds to `127.0.0.1` only (no external access)
+- CSP tightened: removed `unsafe-eval` from script-src
+- ADB shell tool: command injection is by design (AI agent tool), documented
+- Note: No authentication or rate limiting on the HTTP server (localhost-only
+  by design — see TODO.md for future hardening options)
+
+## [2.0.0] — 2024
+
+### Added
+- TypeScript backend with 82 MCP tools
+- Electron desktop shell
+- WiFi pairing wizard
+- Scrcpy live preview
+- Playwright/WebView tools (28)
+- OCR support
+- 12-language README
+
+## [1.0.0] — 2024
+
+### Added
+- Initial release
+- ADB tools (22)
+- UI tools (32)
+- MCP stdio transport
+- HTTP admin UI

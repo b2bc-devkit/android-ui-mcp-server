@@ -42,14 +42,20 @@ impl McpTool for ScrollToTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
-        let x = match args.get("x").and_then(serde_json::Value::as_f64) {
-            Some(v) => v as i32,
-            None => return ToolResult::err("x is required"),
+        let Some(x_f) = args.get("x").and_then(serde_json::Value::as_f64) else {
+            return ToolResult::err("x is required");
         };
-        let y = match args.get("y").and_then(serde_json::Value::as_f64) {
-            Some(v) => v as i32,
-            None => return ToolResult::err("y is required"),
+        let Some(y_f) = args.get("y").and_then(serde_json::Value::as_f64) else {
+            return ToolResult::err("y is required");
         };
+        if !x_f.is_finite() || !y_f.is_finite() {
+            return ToolResult::err("x and y must be finite numbers");
+        }
+        if x_f > i32::MAX as f64 || x_f < i32::MIN as f64 || y_f > i32::MAX as f64 || y_f < i32::MIN as f64 {
+            return ToolResult::err("x and y must be within i32 range");
+        }
+        let x = x_f as i32;
+        let y = y_f as i32;
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");

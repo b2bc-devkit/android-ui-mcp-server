@@ -13,6 +13,7 @@
 
 use crate::adb::downloader;
 use crate::adb::AdbManager;
+use crate::diagnostics;
 use crate::emulator;
 use crate::http::server::AppState;
 use crate::setup;
@@ -40,6 +41,7 @@ fn parse_endpoint(id: &str) -> Result<(String, u16), String> {
     let (host, port) = id.rsplit_once(':').ok_or_else(|| {
         format!("Endpoint must be in the form IP:PORT, got: {id}")
     })?;
+    validate_host(host)?;
     let port = port.parse().map_err(|_| format!("Invalid port: {port}"))?;
     Ok((host.to_string(), port))
 }
@@ -52,6 +54,17 @@ pub async fn bootstrap(State(state): State<AppState>) -> impl IntoResponse {
 /// GET /status — lightweight snapshot for the polling fallback.
 pub async fn status(State(state): State<AppState>) -> impl IntoResponse {
     Json(state.diagnostics.build_snapshot().await)
+}
+
+/// GET /health — minimal liveness probe.
+pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
+    let version = env!("CARGO_PKG_VERSION");
+    let uptime_ms = state.start_time.elapsed().as_millis();
+    Json(json!({
+        "status": "ok",
+        "version": version,
+        "uptimeMs": uptime_ms,
+    }))
 }
 
 /// GET /readme — localized README markdown.
@@ -337,16 +350,86 @@ pub async fn wizard_connect(
 }
 
 pub async fn wizard_usb_connect(State(state): State<AppState>) -> impl IntoResponse {
-    state.diagnostics.set_phase("finished").await;
+    state.diagnostics.set_phase("connecting").await;
     state
         .diagnostics
-        .set_status("info", "USB connect requested from wizard.")
+        .set_status("info", "Connecting to USB device…")
         .await;
     state.diagnostics.log("USB connect requested from wizard.");
-    Json(json!({ "success": true, "message": "USB connect requested" }))
+
+    // For USB devices, call `adb reconnect offline` to bring back any
+    // offline USB devices, then refresh the session list.
+    let result = tokio::task::spawn_blocking(|| match AdbManager::new() {
+        Ok(mgr) => mgr.reconnect_offline(),
+        Err(e) => crate::adb::AdbResult {
+            success: false,
+            output: None,
+            error: Some(e),
+        },
+    })
+    .await;
+
+    match result {
+        Ok(r) if r.success => {
+            state.diagnostics.set_phase("finished").await;
+            state
+                .diagnostics
+                .set_status("info", "USB device connected.")
+                .await;
+            state.diagnostics.log("USB reconnect_offline succeeded.");
+            let diag = state.diagnostics.clone();
+            tokio::spawn(async move {
+                diagnostics::refresh_active_sessions(&diag).await;
+            });
+            Json(json!({ "success": true, "message": "USB device connected" }))
+        }
+        Ok(r) => {
+            let msg = r.error.unwrap_or_else(|| "Unknown error".to_string());
+            state.diagnostics.set_phase("init").await;
+            state
+                .diagnostics
+                .set_status("error", &format!("USB connect failed: {msg}"))
+                .await;
+            Json(json!({ "success": false, "error": msg }))
+        }
+        Err(e) => {
+            state.diagnostics.set_phase("init").await;
+            Json(json!({ "success": false, "error": format!("Task join error: {e}") }))
+        }
+    }
 }
 
 pub async fn wizard_reset(State(state): State<AppState>) -> impl IntoResponse {
+    // Disconnect all active WiFi sessions before resetting wizard state.
+    let sessions = state.diagnostics.build_snapshot().await.active_sessions;
+    let wifi_sessions: Vec<_> = sessions
+        .iter()
+        .filter(|s| s.transport == "wifi")
+        .filter_map(|s| {
+            s.endpoint
+                .as_ref()
+                .and_then(|ep| ep.split_once(':'))
+                .map(|(host, port)| {
+                    (host.to_string(), port.parse::<u16>().unwrap_or(0))
+                })
+        })
+        .collect();
+
+    if !wifi_sessions.is_empty() {
+        let count = wifi_sessions.len();
+        tokio::task::spawn_blocking(move || {
+            if let Ok(mgr) = AdbManager::new() {
+                for (host, port) in &wifi_sessions {
+                    let _ = mgr.remote_disconnect(host, *port);
+                }
+            }
+            log::info!("Wizard reset: disconnected {count} WiFi session(s)");
+        });
+        state
+            .diagnostics
+            .log(format!("Wizard reset: disconnecting {count} WiFi session(s)."));
+    }
+
     state.diagnostics.set_phase("init").await;
     state.diagnostics.set_transport(None).await;
     state.diagnostics.set_pairing_method(None).await;
@@ -356,6 +439,13 @@ pub async fn wizard_reset(State(state): State<AppState>) -> impl IntoResponse {
         .set_status("info", "Waiting for transport choice (USB/WiFi).")
         .await;
     state.diagnostics.log("Wizard reset.");
+
+    // Refresh sessions in background
+    let diag = state.diagnostics.clone();
+    tokio::spawn(async move {
+        diagnostics::refresh_active_sessions(&diag).await;
+    });
+
     Json(json!({ "success": true, "message": "Wizard reset" }))
 }
 
@@ -414,7 +504,7 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
     let diagnostics = state.diagnostics.clone();
 
     tokio::spawn(async move {
-        let started = json!({ "phase": "started", "message": "ADB download started", "percent": 0 });
+        let started = json!({ "stage": "downloading", "message": "ADB download started", "progress": 0 });
         let _ = socket_io.emit("adb-download-progress", &started).await;
 
         diagnostics
@@ -430,9 +520,9 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
         let result = downloader::download_and_extract(move |downloaded, total| {
             let percent = total.map_or(0, |t| (downloaded * 100) / t.max(1));
             let payload = json!({
-                "phase": "downloading",
+                "stage": "downloading",
                 "message": format!("Downloaded {downloaded} / {total:?}"),
-                "percent": percent,
+                "progress": percent,
             });
             let socket_io = progress_io.clone();
             let _handle = tokio::spawn(async move {
@@ -491,10 +581,15 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
                     )
                     .await;
 
+                // Emit adb-runtime-update so the frontend refreshes the ADB
+                // widget (version/path/pid/host/port) without a page reload.
+                let adb_runtime = diagnostics.build_adb_runtime().await;
+                let _ = socket_io.emit("adb-runtime-update", &adb_runtime).await;
+
                 let final_payload = if installed {
-                    json!({ "phase": "finished", "message": message.unwrap_or_default(), "percent": 100 })
+                    json!({ "stage": "done", "message": message.unwrap_or_default(), "progress": 100 })
                 } else {
-                    json!({ "phase": "error", "message": message.unwrap_or_else(|| "Failed to start ADB server".to_string()), "percent": 0 })
+                    json!({ "stage": "error", "message": message.unwrap_or_else(|| "Failed to start ADB server".to_string()), "progress": 0 })
                 };
                 let _ = socket_io.emit("adb-download-progress", &final_payload).await;
             }
@@ -502,7 +597,7 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
                 diagnostics
                     .set_adb_info(false, None, Some(e.clone()), None)
                     .await;
-                let err = json!({ "phase": "error", "message": e, "percent": 0 });
+                let err = json!({ "stage": "error", "message": e, "progress": 0 });
                 let _ = socket_io.emit("adb-download-progress", &err).await;
             }
         }
@@ -516,6 +611,11 @@ pub async fn control_shutdown(State(_state): State<AppState>) -> impl IntoRespon
     tokio::spawn(async {
         if let Ok(mgr) = AdbManager::new() {
             let _ = mgr.kill_server();
+        }
+        // Remove the dashboard port file (same as graceful shutdown handler).
+        let port_file = std::env::temp_dir().join("android-ui-mcp-server.dashboard-port");
+        if port_file.exists() {
+            let _ = std::fs::remove_file(&port_file);
         }
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         log::info!("Shutting down server process");
@@ -670,6 +770,10 @@ pub async fn control_agent_disconnect(
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let id = body.get("id").and_then(Value::as_str).unwrap_or("");
+    if id.is_empty() {
+        return Json(json!({ "success": false, "error": "Agent id is required" }));
+    }
+    state.diagnostics.remove_ai_agent(id).await;
     state.diagnostics.log(format!("Agent disconnected: {id}"));
     Json(json!({ "success": true, "message": "Agent disconnected" }))
 }
@@ -678,7 +782,7 @@ pub async fn control_agent_disconnect(
 
 pub async fn setup_detect(State(_state): State<AppState>) -> impl IntoResponse {
     let clients = setup::detect_clients();
-    Json(json!({ "clients": clients }))
+    Json(clients)
 }
 
 pub async fn setup_apply(
@@ -686,7 +790,7 @@ pub async fn setup_apply(
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let client_ids: Vec<String> = body
-        .get("clients")
+        .get("ids")
         .and_then(|c| c.as_array())
         .map(|arr| {
             arr.iter()
@@ -713,9 +817,9 @@ pub async fn setup_apply(
     .await;
 
     match result {
-        Ok(Ok(messages)) => Json(json!({ "success": true, "messages": messages })),
-        Ok(Err(e)) => Json(json!({ "success": false, "error": e })),
-        Err(e) => Json(json!({ "success": false, "error": format!("Task join error: {e}") })),
+        Ok(Ok(results)) => Json(json!(results)),
+        Ok(Err(e)) => Json(json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": e }])),
+        Err(e) => Json(json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": format!("Task join error: {e}") }])),
     }
 }
 
@@ -786,9 +890,21 @@ pub async fn start_emulator(
 
 pub async fn stop_emulator(
     State(_state): State<AppState>,
-    Path(name): Path<String>,
+    Path(_name): Path<String>,
+    Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    match emulator::stop_avd(&name).await {
+    // The frontend sends the emulator serial in the request body, since
+    // stop_avd requires a serial (e.g. "emulator-5554"), not an AVD name.
+    let serial = body.get("serial").and_then(Value::as_str).unwrap_or("");
+    if serial.is_empty() {
+        return Json(json!({ "success": false, "error": "serial is required in the request body" }));
+    }
+    // Validate serial format — only alphanumeric, hyphens, and dots to prevent
+    // command injection via the emulator serial parameter.
+    if !serial.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') {
+        return Json(json!({ "success": false, "error": "Invalid serial format" }));
+    }
+    match emulator::stop_avd(serial).await {
         Ok(()) => Json(json!({ "success": true })),
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
@@ -828,7 +944,11 @@ pub async fn list_images(State(_state): State<AppState>) -> impl IntoResponse {
 
 pub async fn list_devices(State(_state): State<AppState>) -> impl IntoResponse {
     match emulator::list_device_profiles().await {
-        Ok(devices) => Json(json!({ "success": true, "devices": devices })),
+        Ok(profiles) => {
+            // Frontend expects string[] (device IDs), not DeviceProfile objects.
+            let ids: Vec<String> = profiles.into_iter().map(|p| p.id).collect();
+            Json(json!({ "success": true, "devices": ids }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
@@ -874,10 +994,12 @@ async fn handle_live_preview(
     if scrcpy.get(&serial).await.is_none() {
         if let Err(e) = scrcpy.start(&serial).await {
             log::warn!("Failed to start scrcpy for {serial}: {e}");
+            let err_payload = json!({
+                "type": "error",
+                "message": format!("Failed to start scrcpy: {e}"),
+            });
             let _ = socket
-                .send(Message::Text(format!(
-                    r#"{{"type":"error","message":"Failed to start scrcpy: {e}"}}"#
-                ).into()))
+                .send(Message::Text(err_payload.to_string().into()))
                 .await;
             return;
         }
@@ -957,4 +1079,8 @@ async fn handle_live_preview(
     }
 
     log::info!("Live preview WebSocket disconnected for {serial}");
+    // Stop the scrcpy session to clean up the ADB reverse tunnel and the
+    // scrcpy-server process on the device. Without this, disconnecting the
+    // WebSocket would leave the session running indefinitely.
+    let _ = scrcpy.stop(&serial).await;
 }

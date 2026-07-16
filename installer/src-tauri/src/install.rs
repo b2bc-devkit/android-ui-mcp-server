@@ -75,6 +75,13 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
     if install_dir.as_os_str().is_empty() {
         return Err("Select a valid installation directory.".to_string());
     }
+    // Validate install path — must be absolute and not contain path traversal.
+    if !install_dir.is_absolute() {
+        return Err("Installation path must be an absolute path.".to_string());
+    }
+    if install_dir.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("Installation path must not contain '..' components.".to_string());
+    }
 
     emit_progress(window, "preparing", 0, "Preparing installation...", false);
     for message in detect::remove_existing_installations()? {
@@ -121,11 +128,21 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         "Extracting application files...",
         false,
     );
-    extract::extract_zip(&zip_path, &install_dir, window)?;
+    let extract_result = extract::extract_zip(&zip_path, &install_dir, window);
 
-    // Clean up the temp zip file after extraction (offline installer writes
-    // the embedded zip to a temp file; online installer downloads it there).
+    // Always clean up the temp zip file, even if extraction failed.
     let _ = std::fs::remove_file(&zip_path);
+
+    extract_result?;
+
+    emit_progress(window, "finalizing", 100, "Creating shortcuts...", false);
+    shortcuts::create_shortcuts(&install_dir, request.scope)?;
+
+    // Install the uninstaller and write the registry entry BEFORE configuring
+    // MCP clients. If the registry write fails, we return early without
+    // writing MCP configs, so users don't end up with clients pointing to a
+    // non-uninstallable application.
+    install_uninstaller_and_registry(window, &install_dir, request.scope)?;
 
     emit_progress(
         window,
@@ -138,11 +155,6 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         setup_runner::run_setup(&install_dir, &request.mcp_client_ids)?;
     }
     emit_progress(window, "configuring", 100, "MCP clients configured.", false);
-
-    emit_progress(window, "finalizing", 100, "Creating shortcuts...", false);
-    shortcuts::create_shortcuts(&install_dir, request.scope)?;
-
-    install_uninstaller_and_registry(window, &install_dir, request.scope)?;
 
     if request.launch_after {
         emit_progress(window, "finalizing", 100, "Launching application...", false);

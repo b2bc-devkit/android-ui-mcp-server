@@ -66,6 +66,10 @@ pub fn run() {
             // Create a channel to receive the HTTP server's bound port.
             let (port_tx, port_rx) = tokio::sync::oneshot::channel::<u16>();
 
+            // Create a shutdown channel so we can stop the HTTP server when
+            // the Tauri window is closed (prevents orphaned processes).
+            let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+
             // Resolve the UI dist directory from Tauri's resource path.
             // In production, ui/dist is bundled as a Tauri resource.
             // In dev, it's at ../ui/dist relative to the CWD.
@@ -77,12 +81,32 @@ pub fn run() {
 
             // Start HTTP server in background — serves the admin UI + REST API.
             tauri::async_runtime::spawn(async move {
-                if let Err(e) =
-                    mcp_server::http::run_http_server(None, Some(port_tx), ui_dist, None).await
+                if let Err(e) = mcp_server::http::run_http_server_with_shutdown(
+                    None,
+                    Some(port_tx),
+                    ui_dist,
+                    None,
+                    Some(shutdown_rx),
+                )
+                .await
                 {
                     log::error!("HTTP server error: {e}");
                 }
             });
+
+            // When the main window is closed, signal the HTTP server to shut down.
+            let shutdown_tx = std::sync::Mutex::new(Some(shutdown_tx));
+            if let Some(window) = app.get_webview_window("main") {
+                window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        if let Ok(mut tx) = shutdown_tx.lock() {
+                            if let Some(tx) = tx.take() {
+                                let _ = tx.send(());
+                            }
+                        }
+                    }
+                });
+            }
 
             // Wait for the HTTP server to bind, then navigate the window to it.
             // Timeout: 120s — the first launch after installation can be slow

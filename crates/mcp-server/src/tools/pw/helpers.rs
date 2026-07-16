@@ -29,8 +29,13 @@ pub fn opt_str<'a>(args: &'a serde_json::Value, key: &str) -> Option<&'a str> {
 }
 
 /// Extract a numeric argument with a default.
+/// Rejects negative values and values exceeding u64 range to prevent
+/// negative-to-huge-u64 cast issues (e.g. -100 → 18446744073709455016).
+/// Caps at 300_000 (5 minutes) to prevent resource exhaustion from
+/// unreasonably large timeout/interval values.
 pub fn opt_number(args: &serde_json::Value, key: &str, default: u64) -> u64 {
     args.get(key)
         .and_then(serde_json::Value::as_f64)
-        .map_or(default, |f| f as u64)
+        .filter(|f| *f >= 0.0 && *f <= u64::MAX as f64)
+        .map_or(default, |f| (f as u64).min(300_000))
 }

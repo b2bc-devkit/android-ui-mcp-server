@@ -75,8 +75,8 @@ pub struct AiAgent {
     pub id: String,
     pub label: String,
     pub active_invocations: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub active_tools: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub active_tools: Vec<String>,
     pub in_use: bool,
     pub last_seen_at: u64,
 }
@@ -183,7 +183,11 @@ impl Clone for Diagnostics {
         Self {
             inner: Arc::clone(&self.inner),
             log_tx: self.log_tx.clone(),
-            log_rx: Mutex::new(self.log_rx.lock().unwrap().take()),
+            log_rx: Mutex::new(
+                self.log_rx
+                    .lock()
+                    .map_or(None, |mut guard| guard.take()),
+            ),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
         }
@@ -298,7 +302,10 @@ impl Diagnostics {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
-        let log_rx = self.log_rx.lock().unwrap().take();
+        let log_rx = self
+            .log_rx
+            .lock()
+            .map_or(None, |mut guard| guard.take());
         let diag = self.clone();
         tokio::spawn(snapshot_broadcaster(io.clone(), diag));
         if let Some(log_rx) = log_rx {
@@ -371,6 +378,12 @@ impl Diagnostics {
     pub async fn set_ai_agents(&self, agents: Vec<AiAgent>) {
         let mut inner = self.inner.write().await;
         inner.ai_agents = agents;
+    }
+
+    /// Remove a single AI agent from the list by id.
+    pub async fn remove_ai_agent(&self, agent_id: &str) {
+        let mut inner = self.inner.write().await;
+        inner.ai_agents.retain(|a| a.id != agent_id);
     }
 
     /// Update cached ADB runtime information.
@@ -540,7 +553,9 @@ fn is_emulator(serial: &str, product: Option<&str>, model: Option<&str>, device:
 }
 
 fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
-    if serial.contains(':') || emulator {
+    if emulator {
+        "emulator"
+    } else if serial.contains(':') {
         "wifi"
     } else {
         "usb"
@@ -576,7 +591,11 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                     ActiveSession {
                         id: d.serial.clone(),
                         transport,
-                        state: d.state.clone(),
+                        state: if d.state == "device" {
+                            "connected".to_string()
+                        } else {
+                            "pending".to_string()
+                        },
                         source: Some(String::from("detected")),
                         label: d
                             .model

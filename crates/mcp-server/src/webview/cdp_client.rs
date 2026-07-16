@@ -33,7 +33,17 @@ enum CdpCommand {
 
 impl CdpClient {
     /// Connect to a CDP debugging endpoint (e.g. ws://127.0.0.1:9222/devtools/page/...).
+    /// Validates that the URL points to localhost only to prevent SSRF —
+    /// a compromised device could return a malicious external WebSocket URL.
     pub async fn connect(ws_url: &str) -> Result<Self, String> {
+        if !ws_url.starts_with("ws://127.0.0.1:")
+            && !ws_url.starts_with("ws://[::1]:")
+            && !ws_url.starts_with("ws://localhost:")
+        {
+            return Err(format!(
+                "CDP WebSocket URL must be localhost-only, got: {ws_url}"
+            ));
+        }
         let (ws_stream, _) = tokio_tungstenite::connect_async(ws_url)
             .await
             .map_err(|e| format!("WebSocket connect error: {e}"))?;

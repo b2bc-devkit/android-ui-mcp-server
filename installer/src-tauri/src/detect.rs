@@ -15,9 +15,15 @@ pub struct ExistingInstall {
 }
 
 pub fn kill_running_instances() {
-    let _ = std::process::Command::new("taskkill")
-        .args(["/F", "/IM", "Android UI MCP Server.exe"])
-        .output();
+    // Kill the main app and any uninstaller instances that might be holding file handles.
+    for exe in [
+        "Android UI MCP Server.exe",
+        "Uninstall Android UI MCP Server.exe",
+    ] {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", exe])
+            .output();
+    }
 }
 
 pub fn find_existing_installations() -> Vec<ExistingInstall> {
@@ -69,6 +75,8 @@ pub fn has_per_machine_installation() -> bool {
 pub fn remove_existing_installations() -> Result<Vec<String>, String> {
     let mut messages = vec!["Checking for existing installations...".to_string()];
     kill_running_instances();
+    // Give the OS time to release file handles after taskkill.
+    std::thread::sleep(std::time::Duration::from_secs(2));
     messages.push("  Stopped running application processes.".to_string());
 
     let existing = find_existing_installations();
@@ -145,10 +153,36 @@ fn remove_install_dir(install_dir: &Path) -> Result<(), String> {
         ));
     }
 
-    std::fs::remove_dir_all(install_dir).map_err(|e| {
-        format!(
+    // Try std::fs::remove_dir_all first (fast, no shell).
+    if std::fs::remove_dir_all(install_dir).is_ok() {
+        return Ok(());
+    }
+
+    // Retry with delays — file handles may still be releasing after taskkill.
+    for _ in 0..3 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        if std::fs::remove_dir_all(install_dir).is_ok() {
+            return Ok(());
+        }
+    }
+
+    // Fallback: `rd /s /q` handles read-only files and nested dirs better on Windows.
+    let output = std::process::Command::new("cmd")
+        .args(["/C", "rd", "/S", "/Q"])
+        .arg(install_dir)
+        .output();
+    match output {
+        Ok(result) if result.status.success() => Ok(()),
+        Ok(result) => {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            Err(format!(
+                "Failed to remove existing installation at {}: {stderr}",
+                install_dir.display()
+            ))
+        }
+        Err(e) => Err(format!(
             "Failed to remove existing installation at {}: {e}",
             install_dir.display()
-        )
-    })
+        )),
+    }
 }

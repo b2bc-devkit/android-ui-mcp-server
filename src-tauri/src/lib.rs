@@ -28,7 +28,8 @@
     clippy::doc_markdown,
     clippy::similar_names,
     clippy::needless_pass_by_value,
-    clippy::future_not_send
+    clippy::future_not_send,
+    linker_messages
 )]
 
 // mcp_server::run_server is NOT used here — the Tauri app is the GUI dashboard,

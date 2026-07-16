@@ -54,16 +54,17 @@ impl McpTool for PollEvalTool {
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let interval_ms = opt_number(args, "intervalMs", 500);
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session
+                    .controller
+                    .poll_eval(expression, timeout_ms, interval_ms)
+                    .await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session
-            .controller
-            .poll_eval(expression, timeout_ms, interval_ms)
-            .await
-        {
+        match result {
             Ok(value) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

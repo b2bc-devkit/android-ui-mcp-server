@@ -1,5 +1,6 @@
 //! MCP server entry point — coordinates stdio transport, HTTP server, and tool registry.
 
+use crate::diagnostics::Diagnostics;
 use crate::tools::registry::ToolRegistry;
 use serde_json::Value;
 
@@ -11,6 +12,7 @@ use serde_json::Value;
 ///
 /// If `ANDROID_MCP_DISABLE_HTTP` is set, the HTTP server is skipped (headless mode).
 pub async fn run_server() -> anyhow::Result<()> {
+    let diagnostics = Diagnostics::init_logger("android-ui-mcp-server");
     let registry = ToolRegistry::new();
     log::info!("Registered {} tools", registry.tool_count());
 
@@ -18,14 +20,18 @@ pub async fn run_server() -> anyhow::Result<()> {
     // The HTTP server blocks forever (axum::serve), so it must run in a spawned
     // task to avoid blocking the stdio loop.
     let http_disabled = std::env::var_os("ANDROID_MCP_DISABLE_HTTP").is_some();
-    if !http_disabled {
+    if http_disabled {
+        log::info!("HTTP admin UI server disabled (ANDROID_MCP_DISABLE_HTTP set)");
+    } else {
         let http_port: Option<u16> = std::env::var("ANDROID_MCP_HTTP_PORT")
             .ok()
             .and_then(|p| p.parse().ok());
 
         log::info!("Starting HTTP admin UI server in background...");
         tokio::spawn(async move {
-            if let Err(e) = crate::http::server::run_http_server(http_port, None, None).await {
+            if let Err(e) =
+                crate::http::server::run_http_server(http_port, None, None, Some(diagnostics)).await
+            {
                 log::error!("HTTP server error: {e:#}");
                 // Don't abort — the stdio MCP transport can still work without the admin UI.
             }
@@ -33,8 +39,6 @@ pub async fn run_server() -> anyhow::Result<()> {
 
         // Give the HTTP server a moment to bind and write the port file.
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    } else {
-        log::info!("HTTP admin UI server disabled (ANDROID_MCP_DISABLE_HTTP set)");
     }
 
     // Run the MCP stdio loop on the main task.

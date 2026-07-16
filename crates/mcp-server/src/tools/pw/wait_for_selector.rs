@@ -48,13 +48,15 @@ impl McpTool for WaitForSelectorTool {
             Err(e) => return e,
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.wait_for_selector(selector, timeout_ms).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.wait_for_selector(selector, timeout_ms).await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Element '{selector}' appeared within {timeout_ms}ms")));

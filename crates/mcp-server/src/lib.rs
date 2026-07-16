@@ -41,6 +41,7 @@
 )]
 
 pub mod adb;
+pub mod diagnostics;
 pub mod emulator;
 pub mod http;
 pub mod playwright;

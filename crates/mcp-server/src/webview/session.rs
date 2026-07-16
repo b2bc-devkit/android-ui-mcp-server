@@ -49,7 +49,7 @@ impl WebViewSession {
     /// fallback for newer Android) and parses the socket names. Resolves the
     /// real package name from `/proc/<pid>/cmdline` when the socket name has no
     /// dots (e.g. "webview_devtools_remote").
-    pub async fn list_webviews(serial: Option<&str>) -> Result<Vec<WebViewInfo>, String> {
+    pub fn list_webviews(serial: Option<&str>) -> Result<Vec<WebViewInfo>, String> {
         let manager = AdbManager::new()?;
         let result = manager.shell(serial, "cat /proc/net/unix | grep webview");
         let mut output = result.output.unwrap_or_default();
@@ -85,7 +85,6 @@ impl WebViewSession {
                     if cmd.success {
                         if let Some(out) = &cmd.output {
                             let resolved = out
-                                .trim()
                                 .split_whitespace()
                                 .next()
                                 .unwrap_or("")
@@ -119,7 +118,7 @@ impl WebViewSession {
     /// Connect to a WebView. If `package_name` is `None`, connects to the first
     /// available WebView. Replaces any existing connection.
     pub async fn connect(serial: Option<&str>, package_name: Option<&str>) -> Result<String, String> {
-        let webviews = Self::list_webviews(serial).await?;
+        let webviews = Self::list_webviews(serial)?;
 
         if webviews.is_empty() {
             return Err(
@@ -207,7 +206,7 @@ impl WebViewSession {
         let controller = PlaywrightController::new(cdp);
         let serial_str = serial.unwrap_or("default").to_string();
 
-        let session = WebViewSession {
+        let session = Self {
             controller,
             connected_package: target.package_name.clone(),
             connected_socket: target.socket_name.clone(),
@@ -221,6 +220,7 @@ impl WebViewSession {
             cleanup_session(&old);
         }
         *guard = Some(session);
+        drop(guard);
 
         Ok(target.package_name)
     }
@@ -231,13 +231,14 @@ impl WebViewSession {
         if let Some(session) = guard.take() {
             cleanup_session(&session);
         }
+        drop(guard);
         Ok(())
     }
 
     /// Lock the global session, returning a guard. Returns an error if no
     /// WebView is connected.
     pub async fn lock(
-    ) -> Result<tokio::sync::MutexGuard<'static, Option<WebViewSession>>, String> {
+    ) -> Result<tokio::sync::MutexGuard<'static, Option<Self>>, String> {
         let guard = session_lock().lock().await;
         if guard.is_none() {
             return Err(
@@ -319,11 +320,7 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
     }
 
     // If Content-Length is present, trust it; otherwise parse the whole body.
-    let body = if let Some(cl) = extract_content_length(headers) {
-        &body[..cl.min(body.len())]
-    } else {
-        body
-    };
+    let body = extract_content_length(headers).map_or(body, |cl| &body[..cl.min(body.len())]);
 
     serde_json::from_str(body).map_err(|e| format!("JSON parse error: {e}"))
 }

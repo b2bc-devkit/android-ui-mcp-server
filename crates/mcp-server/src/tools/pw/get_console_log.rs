@@ -34,14 +34,16 @@ impl McpTool for GetConsoleLogTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.get_console_log().await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.get_console_log().await {
+        match result {
             Ok(logs) => {
-                let count = logs.as_array().map_or(0, |a| a.len());
+                let count = logs.as_array().map_or(0, std::vec::Vec::len);
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("logs".into(), logs);

@@ -34,12 +34,14 @@ impl McpTool for FindInteractiveTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.find_interactive().await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.find_interactive().await {
+        match result {
             Ok(elements) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

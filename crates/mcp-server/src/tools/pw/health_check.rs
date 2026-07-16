@@ -34,17 +34,23 @@ impl McpTool for HealthCheckTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                let connected_package = session.connected_package.clone();
+                match session.controller.health_check().await {
+                    Ok(healthy) => Ok((healthy, connected_package)),
+                    Err(e) => Err(e),
+                }
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.health_check().await {
-            Ok(healthy) => {
+        match result {
+            Ok((healthy, connected_package)) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("healthy".into(), json!(healthy));
-                data.insert("connectedPackage".into(), json!(session.connected_package));
+                data.insert("connectedPackage".into(), json!(connected_package));
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

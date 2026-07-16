@@ -39,12 +39,14 @@ impl McpTool for DumpReactTreeTool {
 
     async fn execute(&self, args: &Value) -> ToolResult {
         let selector = opt_str(args, "selector");
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.dump_react_tree(selector).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.dump_react_tree(selector).await {
+        match result {
             Ok(tree) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

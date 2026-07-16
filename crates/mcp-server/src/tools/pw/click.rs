@@ -42,13 +42,15 @@ impl McpTool for ClickTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.click(selector).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.click(selector).await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Clicked element: {selector}")));

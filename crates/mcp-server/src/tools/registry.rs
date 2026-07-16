@@ -97,6 +97,10 @@ impl ToolRegistry {
         self.tools.values().map(|t| t.definition()).collect()
     }
 
+    pub fn definition(&self, name: &str) -> Option<ToolDefinition> {
+        self.tools.get(name).map(|t| t.definition())
+    }
+
     pub async fn execute_tool(&self, name: &str, args: &Value) -> Result<ToolResult> {
         match self.tools.get(name) {
             Some(tool) => Ok(tool.execute(args).await),

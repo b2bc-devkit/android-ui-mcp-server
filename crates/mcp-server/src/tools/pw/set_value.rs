@@ -50,13 +50,15 @@ impl McpTool for SetValueTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.set_value(selector, value).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.set_value(selector, value).await {
-            Ok(_) => {
+        match result {
+            Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Set value on '{selector}'")));

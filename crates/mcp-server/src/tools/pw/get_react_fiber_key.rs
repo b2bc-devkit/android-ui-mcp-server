@@ -42,12 +42,14 @@ impl McpTool for GetReactFiberKeyTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.get_react_fiber_key(selector).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.get_react_fiber_key(selector).await {
+        match result {
             Ok(key) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

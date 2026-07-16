@@ -98,7 +98,7 @@ impl McpTool for WebviewTool {
 
         match command {
             // --- Connection lifecycle ---
-            "list" => cmd_list(serial).await,
+            "list" => cmd_list(serial),
             "connect" => {
                 let package = opt_str(args, "packageName");
                 cmd_connect(serial, package).await
@@ -111,12 +111,14 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.query_selector(selector).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.query_selector(selector).await {
+                match result {
                     Ok(value) => ok_result(value),
                     Err(e) => ToolResult::err(e),
                 }
@@ -128,12 +130,14 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.click(selector).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.click(selector).await {
+                match result {
                     Ok(_) => ok_result(json!({ "clicked": selector })),
                     Err(e) => ToolResult::err(e),
                 }
@@ -147,12 +151,14 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.fill(selector, text).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.fill(selector, text).await {
+                match result {
                     Ok(_) => ok_result(json!({ "typed": text, "selector": selector })),
                     Err(e) => ToolResult::err(e),
                 }
@@ -164,12 +170,14 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.eval(script).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.eval(script).await {
+                match result {
                     Ok(value) => ok_result(value),
                     Err(e) => ToolResult::err(e),
                 }
@@ -181,12 +189,14 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.get_text(selector).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.get_text(selector).await {
+                match result {
                     Ok(text) => ok_result(json!(text)),
                     Err(e) => ToolResult::err(e),
                 }
@@ -196,15 +206,17 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
-                    Err(e) => return e,
-                };
-                let session = guard.as_mut().expect("session guard checked");
                 let expr = format!(
                     "(function() {{ const r = document.evaluate(\"//*[contains(normalize-space(.), {text:?})]\", document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const out = []; for (let i = 0; i < r.snapshotLength; i++) {{ const el = r.snapshotItem(i); out.push({{ tag: el.tagName.toLowerCase(), text: (el.textContent || '').trim().slice(0, 200) }}); }} return JSON.stringify(out); }})()"
                 );
-                match session.controller.eval(&expr).await {
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.eval(&expr).await
+                    }
+                    Err(e) => return e,
+                };
+                match result {
                     Ok(result) => {
                         let value = result
                             .get("value")
@@ -220,33 +232,35 @@ impl McpTool for WebviewTool {
 
             // --- Page inspection ---
             "screenshot" => {
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session
+                            .controller
+                            .eval(
+                                "(function() { return 'screenshot requested — use pw_screenshot for base64 capture'; })()",
+                            )
+                            .await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session
-                    .controller
-                    .eval(
-                        "(function() { return 'screenshot requested — use pw_screenshot for base64 capture'; })()",
-                    )
-                    .await
-                {
+                match result {
                     Ok(value) => ok_result(value),
                     Err(e) => ToolResult::err(e),
                 }
             }
             "getSource" => {
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session
+                            .controller
+                            .eval("document.documentElement.outerHTML")
+                            .await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session
-                    .controller
-                    .eval("document.documentElement.outerHTML")
-                    .await
-                {
+                match result {
                     Ok(val) => {
                         let value = val.get("value").cloned().unwrap_or(Value::Null);
                         ok_result(value)
@@ -259,16 +273,15 @@ impl McpTool for WebviewTool {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let expr = format!("window.location.href = {url:?}");
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.eval(&expr).await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session
-                    .controller
-                    .eval(&format!("window.location.href = {url:?}"))
-                    .await
-                {
+                match result {
                     Ok(_) => ok_result(json!({ "navigated": url })),
                     Err(e) => ToolResult::err(e),
                 }
@@ -276,23 +289,27 @@ impl McpTool for WebviewTool {
 
             // --- Console logs ---
             "getConsoleLog" => {
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.get_console_log().await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.get_console_log().await {
+                match result {
                     Ok(value) => ok_result(value),
                     Err(e) => ToolResult::err(e),
                 }
             }
             "clearConsoleLog" => {
-                let mut guard = match lock_session().await {
-                    Ok(g) => g,
+                let result = match lock_session().await {
+                    Ok(mut guard) => {
+                        let session = guard.as_mut().expect("session guard checked");
+                        session.controller.clear_console_log().await
+                    }
                     Err(e) => return e,
                 };
-                let session = guard.as_mut().expect("session guard checked");
-                match session.controller.clear_console_log().await {
+                match result {
                     Ok(_) => ok_result(json!({ "cleared": true })),
                     Err(e) => ToolResult::err(e),
                 }
@@ -312,8 +329,8 @@ fn ok_result(result: Value) -> ToolResult {
 }
 
 /// `list` command — enumerate debuggable WebViews on the device.
-async fn cmd_list(serial: Option<&str>) -> ToolResult {
-    match WebViewSession::list_webviews(serial).await {
+fn cmd_list(serial: Option<&str>) -> ToolResult {
+    match WebViewSession::list_webviews(serial) {
         Ok(webviews) => {
             let arr: Vec<Value> = webviews
                 .iter()

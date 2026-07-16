@@ -42,12 +42,14 @@ impl McpTool for SelectReactComponentTool {
             Ok(v) => v,
             Err(e) => return e,
         };
-        let mut guard = match lock_session().await {
-            Ok(g) => g,
+        let result = match lock_session().await {
+            Ok(mut guard) => {
+                let session = guard.as_mut().expect("session guard checked");
+                session.controller.select_react_component(selector).await
+            }
             Err(e) => return e,
         };
-        let session = guard.as_mut().expect("session guard checked");
-        match session.controller.select_react_component(selector).await {
+        match result {
             Ok(fiber) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));

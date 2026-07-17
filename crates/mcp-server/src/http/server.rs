@@ -318,16 +318,22 @@ pub async fn run_http_server_with_shutdown(
         .route("/tools", get(crate::http::routes::list_tools))
         .route("/tools/{name}/docs", get(crate::http::routes::tool_docs))
         .route("/live-preview", get(crate::http::routes::live_preview_ws))
-        // Socket.IO layer
+        // State must be applied before fallback_service so that route handlers
+        // receive their AppState and the fallback (ServeDir) is stateless.
+        .with_state(state)
+        // Static UI files — search common locations since CWD varies.
+        // IMPORTANT: fallback_service MUST be added BEFORE .layer() calls.
+        // If it is added after, the Socket.IO layer will not wrap the fallback,
+        // and requests to /socket.io/ will bypass the Socket.IO handler and
+        // fall through to ServeDir (returning 404).
+        .fallback_service(ServeDir::new(find_ui_dist(ui_dist.as_deref())).append_index_html_on_directories(true))
+        // Socket.IO layer — must wrap the entire router (routes + fallback)
+        // so it can intercept /socket.io/ requests before ServeDir handles them.
         .layer(layer)
         // Compression (gzip + brotli) for responses
         .layer(compression)
         // CORS
-        .layer(cors)
-        // State must be applied before fallback_service
-        .with_state(state)
-        // Static UI files — search common locations since CWD varies.
-        .fallback_service(ServeDir::new(find_ui_dist(ui_dist.as_deref())).append_index_html_on_directories(true));
+        .layer(cors);
 
     // Bind the TCP listener first, then extract the actual port.
     // This avoids a race condition where another process could grab the port

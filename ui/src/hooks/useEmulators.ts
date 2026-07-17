@@ -68,6 +68,12 @@ export function useEmulators(socketRef: React.RefObject<Socket | null>): {
   }, []);
 
   useEffect(() => {
+    // Always fetch on mount via HTTP — don't wait for the socket to connect.
+    // The socket may be in "connecting" state (or may never connect if the
+    // Socket.IO layer is misconfigured), and without this unconditional fetch
+    // the loading spinner would spin forever.
+    void fetchEmulators();
+
     const socket = socketRef.current;
     if (!socket) return;
 

@@ -127,6 +127,13 @@ export function App() {
   const [serverShuttingDown, setServerShuttingDown] = useState(false);
   const [autoCloseOnShutdown, setAutoCloseOnShutdown] = useState(true);
 
+  // ── Frontend console log buffer ────────────────────────────────────────
+  // Frontend log lines (captured by useConsoleCapture) are stored separately
+  // so they can be re-merged into the snapshot whenever the server pushes a
+  // new diagnostic-snapshot (which only contains server-side logs and would
+  // otherwise overwrite/erase the frontend logs).
+  const frontendLogsRef = useRef<string[]>([]);
+
   // Auto-close the window when the server shuts down (if the user opted in).
   // In Electron, `window.close()` closes the BrowserWindow. In a browser,
   // `window.close()` works for tabs/windows opened via script; otherwise it's
@@ -251,7 +258,11 @@ export function App() {
 
   // ── Socket ─────────────────────────────────────────────────────────────
   const { socketState, socketRef, transportRef } = useSocket(
-    (next) => setSnapshot(next),
+    (next) =>
+      setSnapshot({
+        ...next,
+        logs: [...(next.logs || []), ...frontendLogsRef.current].slice(-1000),
+      }),
     (line) =>
       setSnapshot((prev) => ({
         ...prev,
@@ -268,12 +279,16 @@ export function App() {
   // ── Browser console capture ───────────────────────────────────────────
   // Intercept console.log/error/warn/info/debug and forward each call to the
   // Diagnostics panel so frontend errors are visible alongside backend logs.
+  // Lines are also stored in frontendLogsRef so they survive snapshot
+  // replacements from the server (which only contains server-side logs).
   useConsoleCapture({
-    onLog: (line) =>
+    onLog: (line) => {
+      frontendLogsRef.current = [...frontendLogsRef.current, line].slice(-500);
       setSnapshot((prev) => ({
         ...prev,
         logs: [...prev.logs, line].slice(-1000),
-      })),
+      }));
+    },
   });
 
   // ── ADB runtime updates via socket ─────────────────────────────────────
@@ -311,7 +326,11 @@ export function App() {
     setQrImage(bootstrapData.qrImageDataUrl);
     setServiceName(bootstrapData.serviceName);
     setAdbRuntime(bootstrapData.adb || null);
-    setSnapshot(normalizeSnapshot(bootstrapData.diagnostics));
+    const bootSnap = normalizeSnapshot(bootstrapData.diagnostics);
+    setSnapshot({
+      ...bootSnap,
+      logs: [...(bootSnap.logs || []), ...frontendLogsRef.current].slice(-1000),
+    });
   }, [bootstrapData]);
 
   // Re-fetch bootstrap when entering QR discovery phase (new QR code)
@@ -374,7 +393,10 @@ export function App() {
   useEffect(() => {
     if (!pingSnapshot) return;
     setSnapshot((prev) => {
-      const mergedLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
+      const serverLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
+      // Merge server logs with frontend-only logs so console captures survive
+      // snapshot replacements from the server.
+      const mergedLogs = [...serverLogs, ...frontendLogsRef.current].slice(-1000);
       // When socket is connected, trust socket.io for live tool activity state.
       const preserveRealtimeState = socketState === 'connected';
       return normalizeSnapshot({
@@ -387,7 +409,7 @@ export function App() {
               toolProgress: prev.toolProgress,
             }
           : {}),
-        logs: mergedLogs.slice(-1000),
+        logs: mergedLogs,
       });
     });
   }, [pingSnapshot, socketState]);
@@ -469,6 +491,7 @@ export function App() {
     } catch {
       // best-effort
     }
+    frontendLogsRef.current = [];
     setSnapshot((prev) => ({ ...prev, logs: [] }));
   }, []);
 

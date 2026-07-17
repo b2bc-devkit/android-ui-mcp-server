@@ -246,7 +246,7 @@ export const pl = {
   livePreviewTitle: 'Podgląd na żywo',
   livePreviewDescription:
     'Podgląd ekranu na żywo przez ADB (protokół scrcpy). Wybierz podłączone urządzenie, aby zacząć strumieniowanie; kliknij/przeciągnij na podglądzie, aby nim sterować.',
-  livePreviewSelectDevice: 'Urządzenie',
+  livePreviewSelectDevice: 'Wybierz urządzenie',
   livePreviewNoDevices:
     'Brak podłączonych urządzeń. Podłącz urządzenie lub uruchom emulator, aby zobaczyć tutaj podgląd.',
   livePreviewStart: 'Uruchom podgląd',
@@ -320,4 +320,17 @@ export const pl = {
   emulatorsCreateBack: 'Wstecz',
   emulatorsCreateCancel: 'Anuluj',
   emulatorsCreateFinish: 'Utwórz',
+  toolsLoading: 'Wczytywanie narzędzi…',
+  connectToDevice: 'Połącz się z urządzeniem',
+  connectToDeviceStep: 'Krok 1: połącz z',
+  connectTargetEmulator: 'Emulator',
+  connectTargetPhysical: 'Urządzenie fizyczne',
+  selectEmulator: 'Wybierz emulator, z którym chcesz się połączyć',
+  connectEmulator: 'Uruchom i połącz',
+  noEmulatorsAvailable: 'Brak dostępnych emulatorów. Utwórz jeden w sekcji Emulatory.',
+  emulatorStartingConnect: 'Uruchamianie emulatora i łączenie…',
+  wifiQuickConnectSection: 'Szybkie połączenie WiFi (IP:PORT)',
+  wifiQuickConnectSectionHint:
+    'Połącz ponownie, gdy telefon zmienił port ADB po WiFi (bez przechodzenia przez kreatora).',
+  livePreviewDevicesAvailable: 'dostępne',
 };

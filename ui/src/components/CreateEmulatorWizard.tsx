@@ -26,6 +26,7 @@ import {
   Modal,
   Radio,
   Select,
+  Skeleton,
   Space,
   Spin,
   Steps,
@@ -34,6 +35,7 @@ import {
 } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import SimpleBar from 'simplebar-react';
 import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -41,6 +43,7 @@ const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
 interface SystemImage {
   path: string;
   apiLevel: number;
+  apiDisplay: string;
   label: string;
   installed: boolean;
 }
@@ -58,6 +61,8 @@ export interface CreateEmulatorWizardProps {
   showSuccess: (title: string) => void;
   showInfo: (title: string) => void;
   existingNames: string[];
+  /** Socket.IO client ref — used to subscribe to install progress events. */
+  socketRef: React.RefObject<import('socket.io-client').Socket | null>;
 }
 
 export function CreateEmulatorWizard({
@@ -69,6 +74,7 @@ export function CreateEmulatorWizard({
   showSuccess,
   showInfo,
   existingNames,
+  socketRef,
 }: CreateEmulatorWizardProps): React.ReactElement {
   const [step, setStep] = useState(0);
   const [images, setImages] = useState<SystemImage[]>([]);
@@ -84,6 +90,30 @@ export function CreateEmulatorWizard({
       mountedRef.current = false;
     };
   }, []);
+
+  // Subscribe to real-time install progress events from the backend.
+  // The backend streams sdkmanager stdout/stderr line-by-line via Socket.IO
+  // so the user sees download progress (%, speed, ETA) instead of a static
+  // "Installing..." message.
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    const onProgress = (payload: { type: string; line?: string; error?: string }) => {
+      if (!payload || !mountedRef.current) return;
+      if (payload.type === 'progress' && payload.line) {
+        setInstallProgress(payload.line);
+      } else if (payload.type === 'error') {
+        setInstallProgress(payload.error || t('emulatorsCreateImageInstallFail'));
+      }
+      // 'done' is handled by the fetch response in handleInstallImage
+    };
+
+    socket.on('image-install-progress', onProgress);
+    return () => {
+      socket.off('image-install-progress', onProgress);
+    };
+  }, [socketRef, t]);
 
   const [devices, setDevices] = useState<string[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -159,7 +189,15 @@ export function CreateEmulatorWizard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imagePath: selectedImage }),
       });
-      const data = (await res.json()) as { success: boolean; error?: string };
+      // Guard against empty/malformed responses (e.g. server panic, proxy error)
+      const text = await res.text();
+      if (!text) throw new Error(`HTTP ${res.status}: empty response`);
+      let data: { success: boolean; error?: string };
+      try {
+        data = JSON.parse(text) as { success: boolean; error?: string };
+      } catch {
+        throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
+      }
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsCreateImageInstallOk'));
@@ -240,50 +278,68 @@ export function CreateEmulatorWizard({
       <Typography.Title level={5}>{t('emulatorsCreateStep1Title')}</Typography.Title>
       <Typography.Paragraph type="secondary">{t('emulatorsCreateStep1Desc')}</Typography.Paragraph>
 
-      {Boolean(imagesLoading) && <Spin tip={t('emulatorsCreateImageLoading')} />}
+      {Boolean(imagesLoading) && (
+        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton
+              key={i}
+              active
+              avatar={{ size: 'small', shape: 'circle' }}
+              paragraph={false}
+              title={{ width: ['60%', '30%'] }}
+            />
+          ))}
+        </Space>
+      )}
       {Boolean(imagesError) && <Alert type="error" message={imagesError ?? ''} showIcon />}
       {!imagesLoading && !imagesError && images.length === 0 && (
         <Typography.Text type="secondary">{t('emulatorsCreateImageNone')}</Typography.Text>
       )}
 
-      <Radio.Group
-        value={selectedImage}
-        // biome-ignore lint/performance/noJsxPropsBind: simple state setter
-        onChange={(e) => setSelectedImage(e.target.value)}
-        className="create-wizard-image-list"
-      >
-        <Space direction="vertical" style={{ width: '100%' }}>
-          {images.map((img) => (
-            <Radio key={img.path} value={img.path} className="create-wizard-image-radio">
-              <Space>
-                <Typography.Text strong>
-                  {t('emulatorsCreateImageApiLevel')} {img.apiLevel}
-                </Typography.Text>
-                <Typography.Text type="secondary">{img.label}</Typography.Text>
-                <Tag color={img.installed ? 'success' : 'warning'}>
-                  {img.installed ? (
-                    <>
-                      <CheckCircleOutlined /> {t('emulatorsCreateImageInstalled')}
-                    </>
-                  ) : (
-                    <>
-                      <DownloadOutlined /> {t('emulatorsCreateImageDownload')}
-                    </>
-                  )}
-                </Tag>
-              </Space>
-            </Radio>
-          ))}
-        </Space>
-      </Radio.Group>
+      <SimpleBar style={{ maxHeight: '50vh' }} autoHide={false}>
+        <Radio.Group
+          value={selectedImage}
+          // biome-ignore lint/performance/noJsxPropsBind: simple state setter
+          onChange={(e) => setSelectedImage(e.target.value)}
+          className="create-wizard-image-list"
+        >
+          <Space direction="vertical" style={{ width: '100%' }}>
+            {images.map((img) => (
+              <Radio key={img.path} value={img.path} className="create-wizard-image-radio">
+                <Space>
+                  <Typography.Text strong>
+                    {t('emulatorsCreateImageApiLevel')} {img.apiDisplay}
+                  </Typography.Text>
+                  <Typography.Text type="secondary">{img.label}</Typography.Text>
+                  <Tag color={img.installed ? 'success' : 'warning'}>
+                    {img.installed ? (
+                      <>
+                        <CheckCircleOutlined /> {t('emulatorsCreateImageInstalled')}
+                      </>
+                    ) : (
+                      <>
+                        <DownloadOutlined /> {t('emulatorsCreateImageDownload')}
+                      </>
+                    )}
+                  </Tag>
+                </Space>
+              </Radio>
+            ))}
+          </Space>
+        </Radio.Group>
+      </SimpleBar>
 
       {Boolean(installing) && (
         <Alert
           type="info"
-          message={installProgress}
           icon={<Spin size="small" />}
           showIcon
           style={{ marginTop: 12 }}
+          message={
+            <div style={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap' }}>
+              {installProgress || t('emulatorsCreateImageInstalling')}
+            </div>
+          }
         />
       )}
     </div>
@@ -294,7 +350,9 @@ export function CreateEmulatorWizard({
       <Typography.Title level={5}>{t('emulatorsCreateStep2Title')}</Typography.Title>
       <Typography.Paragraph type="secondary">{t('emulatorsCreateStep2Desc')}</Typography.Paragraph>
 
-      {Boolean(devicesLoading) && <Spin tip={t('emulatorsCreateDeviceLoading')} />}
+      {Boolean(devicesLoading) && (
+        <Skeleton.Input active size="default" style={{ width: '100%' }} />
+      )}
       {!devicesLoading && devices.length === 0 && (
         <Typography.Text type="secondary">{t('emulatorsCreateDeviceNone')}</Typography.Text>
       )}
@@ -347,7 +405,7 @@ export function CreateEmulatorWizard({
           <div>
             <Typography.Text type="secondary">{t('emulatorsCreateSummaryImage')}:</Typography.Text>{' '}
             <Typography.Text strong>
-              {t('emulatorsCreateImageApiLevel')} {selectedImageObj?.apiLevel} —{' '}
+              {t('emulatorsCreateImageApiLevel')} {selectedImageObj?.apiDisplay} —{' '}
               {selectedImageObj?.label}
             </Typography.Text>
           </div>

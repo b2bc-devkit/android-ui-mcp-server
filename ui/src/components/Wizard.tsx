@@ -1,4 +1,10 @@
-import { KeyOutlined, LinkOutlined, UsbOutlined, WifiOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  KeyOutlined,
+  LinkOutlined,
+  PlayCircleOutlined,
+  UsbOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
   Card,
@@ -7,6 +13,7 @@ import {
   Input,
   Radio,
   Row,
+  Select,
   Space,
   Spin,
   Steps,
@@ -14,11 +21,18 @@ import {
   Typography,
 } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import SimpleBar from 'simplebar-react';
 import type { Snapshot } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
+
+/** A single AVD entry for the emulator connection step. */
+interface WizardAvd {
+  name: string;
+  running: boolean;
+  serial: string | null;
+}
 
 /**
  * Props for the {@link Wizard} component.
@@ -81,6 +95,12 @@ export interface WizardProps {
   usbRetryBadgeText: string;
   /** Current USB connect attempt number (0 = no attempts yet). */
   usbAttemptNumber: number;
+  /** Available emulators (AVDs) for the emulator connection step. */
+  avds: WizardAvd[];
+  /** Called when the user picks an emulator and wants to start+connect to it. */
+  onConnectEmulator: (avdName: string) => void;
+  /** Whether an emulator start+connect action is in flight. */
+  emulatorConnectInFlight: boolean;
   /** Whether the section body is currently collapsed. */
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
@@ -128,9 +148,28 @@ export function Wizard({
   showConnectDiscoveryWarning,
   usbRetryBadgeText,
   usbAttemptNumber,
+  avds,
+  onConnectEmulator,
+  emulatorConnectInFlight,
   collapsed,
   onToggleCollapse,
 }: WizardProps): React.ReactElement {
+  // Local UI state for the initial "connect to" choice (emulator vs physical).
+  // This is purely a frontend routing decision — it doesn't affect the backend
+  // setup phase until the user takes an action (start emulator or pick transport).
+  const [connectTarget, setConnectTarget] = useState<'emulator' | 'physical' | null>(null);
+  const [selectedEmulator, setSelectedEmulator] = useState<string | null>(null);
+
+  const onConnectEmulatorClick = useCallback(() => {
+    if (selectedEmulator) onConnectEmulator(selectedEmulator);
+  }, [selectedEmulator, onConnectEmulator]);
+
+  const onConnectTargetChange = useCallback(
+    (e: { target: { value?: string } }) =>
+      setConnectTarget((e.target.value ?? '') as 'emulator' | 'physical'),
+    [],
+  );
+
   const onTransportChange = useCallback(
     (event: { target: { value?: string } }) =>
       onSelectTransport((event.target.value ?? '') as 'usb' | 'wifi'),
@@ -173,8 +212,8 @@ export function Wizard({
       className="stacked-section"
       title={
         <Space>
-          <WifiOutlined className="section-title-icon section-title-icon-wizard" />
-          {t('wizard')}
+          <ApiOutlined className="section-title-icon section-title-icon-wizard" />
+          {t('connectToDevice')}
         </Space>
       }
       collapsed={collapsed}
@@ -190,23 +229,84 @@ export function Wizard({
               items={[{ title: '' }, { title: '' }, { title: '' }, { title: '' }]}
             />
 
+            {/* Step 0: choose connection target — Emulator or Physical device */}
             <Card className="step-card" size="small">
-              <Typography.Title level={5}>{t('chooseTransport')}</Typography.Title>
+              <Typography.Title level={5}>{t('connectToDeviceStep')}</Typography.Title>
               <Radio.Group
                 className="choice-group"
                 optionType="button"
                 buttonStyle="solid"
                 disabled={wizardLocked}
-                value={snapshot.transport}
-                onChange={onTransportChange}
+                value={connectTarget}
+                onChange={onConnectTargetChange}
                 options={[
-                  { label: t('usb'), value: 'usb' },
-                  { label: t('wifi'), value: 'wifi' },
+                  { label: t('connectTargetEmulator'), value: 'emulator' },
+                  { label: t('connectTargetPhysical'), value: 'physical' },
                 ]}
               />
             </Card>
 
-            {!wizardLocked && snapshot.transport === 'usb' && (
+            {/* Emulator path: list AVDs and connect */}
+            {connectTarget === 'emulator' && !wizardLocked && (
+              <Card className="step-card" size="small">
+                <Typography.Title level={5}>{t('selectEmulator')}</Typography.Title>
+                {avds.length === 0 ? (
+                  <Typography.Text type="secondary">{t('noEmulatorsAvailable')}</Typography.Text>
+                ) : (
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Select
+                      style={{ width: '100%' }}
+                      placeholder={t('selectEmulator')}
+                      value={selectedEmulator || undefined}
+                      onChange={setSelectedEmulator}
+                      options={avds.map((avd) => ({
+                        value: avd.name,
+                        label: (
+                          <Space size={6}>
+                            <Typography.Text>{avd.name}</Typography.Text>
+                            <Tag color={avd.running ? 'green' : 'default'}>
+                              {avd.running
+                                ? t('emulatorsStatusRunning')
+                                : t('emulatorsStatusStopped')}
+                            </Tag>
+                          </Space>
+                        ),
+                      }))}
+                    />
+                    <AppButton
+                      type="primary"
+                      icon={<PlayCircleOutlined />}
+                      onClick={onConnectEmulatorClick}
+                      disabled={!selectedEmulator || emulatorConnectInFlight}
+                      loading={emulatorConnectInFlight}
+                    >
+                      {t('connectEmulator')}
+                    </AppButton>
+                  </Space>
+                )}
+              </Card>
+            )}
+
+            {/* Physical device path: existing transport + pairing flow */}
+            {connectTarget === 'physical' && !wizardLocked && (
+              <Card className="step-card" size="small">
+                <Typography.Title level={5}>{t('chooseTransport')}</Typography.Title>
+                <Radio.Group
+                  className="choice-group"
+                  optionType="button"
+                  buttonStyle="solid"
+                  disabled={wizardLocked}
+                  value={snapshot.transport}
+                  onChange={onTransportChange}
+                  options={[
+                    { label: t('usb'), value: 'usb' },
+                    { label: t('wifi'), value: 'wifi' },
+                  ]}
+                />
+              </Card>
+            )}
+
+            {connectTarget === 'physical' && !wizardLocked && snapshot.transport === 'usb' && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('usbConnectStep')}</Typography.Title>
                 <Typography.Paragraph type="secondary">{t('usbConnectHint')}</Typography.Paragraph>
@@ -225,7 +325,7 @@ export function Wizard({
               </Card>
             )}
 
-            {!wizardLocked && snapshot.transport === 'wifi' && (
+            {connectTarget === 'physical' && !wizardLocked && snapshot.transport === 'wifi' && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('choosePairing')}</Typography.Title>
                 <Radio.Group
@@ -243,22 +343,26 @@ export function Wizard({
               </Card>
             )}
 
-            {!wizardLocked && snapshot.transport === 'wifi' && snapshot.pairingMethod === 'qr' && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
-                {qrImage ? (
-                  <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
-                ) : (
-                  <Alert type="info" showIcon message={t('loadingQr')} />
-                )}
-                <Typography.Paragraph style={{ marginTop: 12 }}>
-                  {t('serviceName')}:{' '}
-                  <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
-                </Typography.Paragraph>
-              </Card>
-            )}
+            {connectTarget === 'physical' &&
+              !wizardLocked &&
+              snapshot.transport === 'wifi' &&
+              snapshot.pairingMethod === 'qr' && (
+                <Card className="step-card" size="small">
+                  <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
+                  {qrImage ? (
+                    <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
+                  ) : (
+                    <Alert type="info" showIcon message={t('loadingQr')} />
+                  )}
+                  <Typography.Paragraph style={{ marginTop: 12 }}>
+                    {t('serviceName')}:{' '}
+                    <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
+                  </Typography.Paragraph>
+                </Card>
+              )}
 
-            {!wizardLocked &&
+            {connectTarget === 'physical' &&
+              !wizardLocked &&
               snapshot.transport === 'wifi' &&
               snapshot.pairingMethod === 'manual' && (
                 <Card className="step-card" size="small">
@@ -301,7 +405,7 @@ export function Wizard({
                 </Card>
               )}
 
-            {!wizardLocked && showConnectStep && (
+            {connectTarget === 'physical' && !wizardLocked && showConnectStep && (
               <Card className="step-card" size="small">
                 <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
                 {connectLookupInfoVisible ? (

@@ -7,6 +7,7 @@
 //! - WebSocket endpoint for live preview (/live-preview?serial=...)
 
 use crate::diagnostics::Diagnostics;
+use crate::emulator::EmulatorCache;
 use crate::scrcpy::ScrcpySessionManager;
 use crate::tools::registry::ToolRegistry;
 use axum::{
@@ -26,6 +27,7 @@ pub struct AppState {
     pub scrcpy: Arc<ScrcpySessionManager>,
     pub diagnostics: Arc<Diagnostics>,
     pub tool_registry: Arc<ToolRegistry>,
+    pub emulators: EmulatorCache,
     pub start_time: std::time::Instant,
 }
 
@@ -38,7 +40,11 @@ fn find_ui_dist(explicit_path: Option<&std::path::Path>) -> std::path::PathBuf {
         if p.exists() {
             return p.to_path_buf();
         }
-        log::warn!("Explicit UI dist path does not exist: {}", p.display());
+        // In dev mode the Tauri resource_dir() resolves to the debug/release
+        // target directory, where `ui/dist` does not exist. The fallback
+        // candidates below handle the dev case, so this is expected — log at
+        // debug level instead of spamming the console with a warning.
+        log::debug!("Explicit UI dist path does not exist, falling back: {}", p.display());
     }
     let candidates = [
         // Dev: run from src-tauri/ or project root
@@ -64,6 +70,11 @@ fn find_ui_dist(explicit_path: Option<&std::path::Path>) -> std::path::PathBuf {
             return c.clone();
         }
     }
+    // No UI dist found anywhere — this is the real problem worth warning about.
+    log::warn!(
+        "UI dist directory not found in any candidate location. \
+         The admin UI will return 404s. Build it with `npm run build:ui`."
+    );
     // Fallback — let ServeDir handle the 404s.
     std::path::PathBuf::from("../ui/dist")
 }
@@ -107,12 +118,26 @@ pub async fn run_http_server_with_shutdown(
     log::info!("Socket.IO server configured: ping_interval=25s, ping_timeout=60s");
 
     // Set up socket.io event handlers with detailed logging
-    io.ns("/", async |socket: SocketRef| {
+    let emulator_cache = EmulatorCache::new();
+    let emulator_cache_for_socket = emulator_cache.clone();
+    io.ns("/", async move |socket: SocketRef| {
         let socket_id = socket.id;
         let transport = socket.transport_type();
         log::info!(
             "[SOCKET] Client connected: id={socket_id:?} transport={transport:?}"
         );
+
+        // On connect, immediately push the current cached emulator list so the
+        // client doesn't need to poll or wait for the next refresh tick.
+        {
+            let (avds, error) = emulator_cache_for_socket.snapshot().await;
+            let payload = serde_json::json!({
+                "success": error.is_none(),
+                "avds": avds,
+                "error": error,
+            });
+            let _ = socket.emit("emulators-update", &payload);
+        }
 
         socket.on_disconnect(async |s: SocketRef| {
             log::warn!(
@@ -125,11 +150,15 @@ pub async fn run_http_server_with_shutdown(
     // Start broadcasting diagnostic snapshots and consuming captured logs.
     diagnostics.start(io.clone());
 
+    // Start the emulator list broadcaster (pub/sub push instead of polling).
+    crate::emulator::spawn_emulator_broadcaster(io.clone(), emulator_cache.clone());
+
     let state = AppState {
         socket_io: io,
         scrcpy: Arc::new(ScrcpySessionManager::new()),
         diagnostics,
         tool_registry: Arc::new(ToolRegistry::new()),
+        emulators: emulator_cache,
         start_time: std::time::Instant::now(),
     };
 
@@ -254,6 +283,10 @@ pub async fn run_http_server_with_shutdown(
             get(crate::http::routes::list_emulators).post(crate::http::routes::create_emulator),
         )
         .route(
+            "/emulators/refresh",
+            post(crate::http::routes::refresh_emulators),
+        )
+        .route(
             "/emulators/{name}/start",
             post(crate::http::routes::start_emulator),
         )
@@ -274,6 +307,7 @@ pub async fn run_http_server_with_shutdown(
             get(crate::http::routes::list_images).post(crate::http::routes::install_image),
         )
         .route("/emulators/devices", get(crate::http::routes::list_devices))
+        .route("/tools", get(crate::http::routes::list_tools))
         .route("/tools/{name}/docs", get(crate::http::routes::tool_docs))
         .route("/live-preview", get(crate::http::routes::live_preview_ws))
         // Socket.IO layer

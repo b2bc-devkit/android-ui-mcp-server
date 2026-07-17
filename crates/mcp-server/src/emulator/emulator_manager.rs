@@ -27,7 +27,7 @@ fn silent_command(program: &std::path::Path) -> Command {
 }
 
 /// A single Android Virtual Device.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAvd {
     pub name: String,
@@ -47,6 +47,9 @@ pub struct EmulatorAvd {
 pub struct SystemImage {
     pub path: String,
     pub api_level: u32,
+    /// Display name for the API level — a number for stable releases (e.g. "34")
+    /// or a codename for preview/beta versions (e.g. "Baklava").
+    pub api_display: String,
     pub label: String,
     pub installed: bool,
 }
@@ -464,12 +467,23 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
         }
 
         // Extract API level from path: "system-images;android-34;google_apis;x86_64" → 34
-        let api_level = path
+        // Preview/beta versions use codenames instead of numbers (e.g. "android-Baklava").
+        // We store the numeric level for sorting (preview = 999 so they appear first)
+        // and the display name for the label.
+        let android_part = path
             .split(';')
             .find(|part| part.starts_with("android-"))
             .and_then(|part| part.strip_prefix("android-"))
-            .and_then(|num| num.parse::<u32>().ok())
-            .unwrap_or(0);
+            .unwrap_or("");
+        let (api_level, api_display) = if let Ok(num) = android_part.parse::<u32>() {
+            (num, num.to_string())
+        } else if !android_part.is_empty() {
+            // Preview version with codename (e.g. "Baklava", "VanillaIceCream").
+            // Use a high sort key so previews appear at the top of the list.
+            (999, android_part.to_string())
+        } else {
+            (0, "0".to_string())
+        };
 
         // Build a human-readable label from the path components
         // e.g. "system-images;android-34;google_apis;x86_64" → "Android 34 (google_apis x86_64)"
@@ -477,20 +491,29 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
         let tag = parts.get(2).copied().unwrap_or("");
         let abi = parts.get(3).copied().unwrap_or("");
         let label = if !tag.is_empty() && !abi.is_empty() {
-            format!("Android {api_level} ({tag} {abi})")
+            format!("Android {api_display} ({tag} {abi})")
         } else if !tag.is_empty() {
-            format!("Android {api_level} ({tag})")
+            format!("Android {api_display} ({tag})")
         } else {
-            format!("Android {api_level}")
+            format!("Android {api_display}")
         };
 
         images.push(SystemImage {
             path,
             api_level,
+            api_display,
             label,
             installed: in_installed_section,
         });
     }
+
+    // Sort by API level descending (newest/previews first), then by label for
+    // stable ordering within the same API level.
+    images.sort_by(|a, b| {
+        b.api_level
+            .cmp(&a.api_level)
+            .then_with(|| a.label.cmp(&b.label))
+    });
 
     Ok(images)
 }
@@ -519,6 +542,98 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&output.stderr).to_string())
+    }
+}
+
+/// Install a system image with streaming progress.
+///
+/// Runs `sdkmanager <package>` and reads stdout/stderr line by line, calling
+/// `on_progress` for each line. This lets the HTTP handler forward progress
+/// to the frontend via Socket.IO in real time, instead of waiting for the
+/// entire (potentially multi-minute) download to finish.
+pub async fn install_system_image_streaming<F>(package: &str, on_progress: F) -> Result<(), String>
+where
+    F: Fn(&str) + Send + 'static,
+{
+    log::info!("[EMULATOR] install_system_image_streaming(package={package:?})");
+    validate_package_path(package)?;
+    let sdkmanager = {
+        let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
+        sdk.join("cmdline-tools")
+            .join("latest")
+            .join("bin")
+            .join(bin_name)
+    };
+
+    let mut cmd = silent_command(&sdkmanager);
+    cmd.args([package]).envs(build_command_env());
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn sdkmanager: {e}"))?;
+
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    // Merge stdout and stderr, forwarding each line to on_progress.
+    // sdkmanager prints download progress (%, speed, ETA) to stderr and
+    // informational messages to stdout.
+    let mut stdout_reader = stdout.map(|s| BufReader::new(s).lines());
+    let mut stderr_reader = stderr.map(|s| BufReader::new(s).lines());
+
+    loop {
+        tokio::select! {
+            // Read a line from stdout
+            line = async {
+                if let Some(ref mut reader) = stdout_reader {
+                    reader.next_line().await
+                } else {
+                    // No stdout — return None to signal EOF
+                    Ok(None)
+                }
+            } => {
+                match line {
+                    Ok(Some(text)) => on_progress(&text),
+                    Ok(None) => { stdout_reader = None; }
+                    Err(e) => log::warn!("[EMULATOR] stdout read error: {e}"),
+                }
+            }
+            // Read a line from stderr
+            line = async {
+                if let Some(ref mut reader) = stderr_reader {
+                    reader.next_line().await
+                } else {
+                    Ok(None)
+                }
+            } => {
+                match line {
+                    Ok(Some(text)) => on_progress(&text),
+                    Ok(None) => { stderr_reader = None; }
+                    Err(e) => log::warn!("[EMULATOR] stderr read error: {e}"),
+                }
+            }
+        }
+
+        // Both streams exhausted — stop reading.
+        if stdout_reader.is_none() && stderr_reader.is_none() {
+            break;
+        }
+    }
+
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("Failed to wait for sdkmanager: {e}"))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err("sdkmanager exited with non-zero status".to_string())
     }
 }
 

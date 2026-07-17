@@ -7,7 +7,7 @@
  */
 
 import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
-import { Card, Checkbox, Space, Spin, Tag, Typography } from 'antd';
+import { Card, Checkbox, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppButton } from './AppButton.js';
@@ -232,9 +232,18 @@ export function SetupSection({
       </Typography.Paragraph>
 
       {loading && clients.length === 0 && (
-        <div className="setup-loading">
-          <Spin tip={t('setupDetecting') || 'Detecting clients…'} />
-        </div>
+        <Space direction="vertical" size={12} style={{ width: '100%' }} className="setup-loading">
+          {[0, 1, 2, 3].map((i) => (
+            <Card key={i} size="small" className="setup-client-card">
+              <Skeleton
+                active
+                avatar={{ size: 'small', shape: 'square' }}
+                paragraph={{ rows: 1, width: '60%' }}
+                title={{ width: '40%' }}
+              />
+            </Card>
+          ))}
+        </Space>
       )}
 
       {!loading && clients.length === 0 && !message && (

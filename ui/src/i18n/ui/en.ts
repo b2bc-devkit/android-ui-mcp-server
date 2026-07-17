@@ -246,7 +246,7 @@ export const en = {
   livePreviewTitle: 'Live Preview',
   livePreviewDescription:
     'Live screen mirroring over ADB (scrcpy protocol). Select a connected device to start streaming; click/drag on the preview to control it.',
-  livePreviewSelectDevice: 'Device',
+  livePreviewSelectDevice: 'Select device',
   livePreviewNoDevices:
     'No connected devices. Connect a device or start an emulator to preview it here.',
   livePreviewStart: 'Start preview',
@@ -320,4 +320,17 @@ export const en = {
   emulatorsCreateBack: 'Back',
   emulatorsCreateCancel: 'Cancel',
   emulatorsCreateFinish: 'Create',
+  toolsLoading: 'Loading tools…',
+  connectToDevice: 'Connect to device',
+  connectToDeviceStep: 'Step 1: connect to',
+  connectTargetEmulator: 'Emulator',
+  connectTargetPhysical: 'Physical device',
+  selectEmulator: 'Select an emulator to connect to',
+  connectEmulator: 'Start & connect',
+  noEmulatorsAvailable: 'No emulators available. Create one in the Emulators section.',
+  emulatorStartingConnect: 'Starting emulator and connecting…',
+  wifiQuickConnectSection: 'Quick WiFi reconnect (IP:PORT)',
+  wifiQuickConnectSectionHint:
+    'Reconnect when the phone changed its ADB WiFi port (without going through the wizard again).',
+  livePreviewDevicesAvailable: 'available',
 };

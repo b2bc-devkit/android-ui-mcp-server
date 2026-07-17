@@ -119,6 +119,26 @@ pub async fn readme(
         .into_response()
 }
 
+/// GET /tools — list all registered MCP tools (name + description).
+///
+/// Returns the full catalogue of tools (82 total) so the admin UI can display
+/// every tool with its documentation, not just the ones that have been invoked.
+pub async fn list_tools(State(state): State<AppState>) -> impl IntoResponse {
+    let mut defs = state.tool_registry.list_definitions();
+    // Stable, human-friendly ordering: by name.
+    defs.sort_by(|a, b| a.name.cmp(&b.name));
+    let tools: Vec<serde_json::Value> = defs
+        .into_iter()
+        .map(|d| {
+            json!({
+                "name": d.name,
+                "description": d.description,
+            })
+        })
+        .collect();
+    Json(json!({ "success": true, "tools": tools }))
+}
+
 /// GET /tools/{name}/docs — tool documentation.
 pub async fn tool_docs(
     Path(name): Path<String>,
@@ -458,6 +478,7 @@ pub async fn control_stop(State(state): State<AppState>) -> impl IntoResponse {
             let result = mgr.kill_server();
             if result.success {
                 state.diagnostics.set_adb_info(false, None, None, None).await;
+                state.diagnostics.set_adb_pid(None).await;
                 Json(json!({ "success": true, "message": "ADB server stopped" }))
             } else {
                 Json(json!({
@@ -580,6 +601,21 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
                         Some(adb_path_str),
                     )
                     .await;
+
+                // Detect and store the ADB server PID so the UI can display it.
+                // The periodic refresh_active_sessions also does this, but we
+                // set it here so the PID is available immediately after start.
+                let pid = if installed {
+                    tokio::task::spawn_blocking(|| {
+                        crate::diagnostics::detect_adb_pid_public()
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                } else {
+                    None
+                };
+                diagnostics.set_adb_pid(pid).await;
 
                 // Emit adb-runtime-update so the frontend refreshes the ADB
                 // widget (version/path/pid/host/port) without a page reload.
@@ -826,7 +862,7 @@ pub async fn setup_apply(
 // Emulator endpoints
 
 pub async fn create_emulator(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -848,13 +884,16 @@ pub async fn create_emulator(
     }
 
     match emulator::create_avd(name, package, device).await {
-        Ok(()) => Json(json!({ "success": true })),
+        Ok(()) => {
+            refresh_and_broadcast_emulators(&state).await;
+            Json(json!({ "success": true }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
 
 pub async fn install_image(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let package = body
@@ -865,38 +904,139 @@ pub async fn install_image(
     if package.is_empty() {
         return Json(json!({ "success": false, "error": "package is required" }));
     }
-    match emulator::install_system_image(package).await {
-        Ok(()) => Json(json!({ "success": true })),
-        Err(e) => Json(json!({ "success": false, "error": e })),
-    }
-}
 
-pub async fn list_emulators(State(_state): State<AppState>) -> impl IntoResponse {
-    log::info!("[HTTP] GET /emulators — listing AVDs");
-    match emulator::list_avds().await {
-        Ok(avds) => {
-            log::info!("[HTTP] GET /emulators — found {} AVDs", avds.len());
-            Json(json!({ "success": true, "avds": avds }))
+    // Stream sdkmanager output to the frontend via Socket.IO so the user sees
+    // real-time download progress instead of a static "Installing..." message.
+    // install_system_image_streaming is async (uses tokio I/O), so we await it
+    // directly — no spawn_blocking needed.
+    let socket_io = state.socket_io.clone();
+    let package_owned = package.to_string();
+    let package_for_closure = package_owned.clone();
+    let result = emulator::install_system_image_streaming(&package_owned, move |line| {
+        let payload = json!({
+            "type": "progress",
+            "package": package_for_closure,
+            "line": line,
+        });
+        let _ = socket_io.emit("image-install-progress", &payload);
+    })
+    .await;
+
+    match result {
+        Ok(()) => {
+            let _ = state.socket_io.emit(
+                "image-install-progress",
+                &json!({ "type": "done", "package": package }),
+            );
+            Json(json!({ "success": true }))
         }
         Err(e) => {
-            log::warn!("[HTTP] GET /emulators — error: {e}");
+            let _ = state.socket_io.emit(
+                "image-install-progress",
+                &json!({ "type": "error", "package": package, "error": &e }),
+            );
             Json(json!({ "success": false, "error": e }))
         }
     }
 }
 
+pub async fn list_emulators(State(state): State<AppState>) -> impl IntoResponse {
+    log::debug!("[HTTP] GET /emulators — serving from cache");
+    // Trigger a refresh if the cache has never been populated (e.g. the
+    // broadcaster hasn't completed its first tick yet). This keeps the REST
+    // endpoint useful for non-socket clients while avoiding a subprocess
+    // spawn on every request once the cache is warm.
+    let (avds, error) = state.emulators.snapshot().await;
+    if avds.is_empty() && error.is_none() {
+        // Best-effort one-shot refresh; ignore the change-detection result.
+        let _ = state.emulators.refresh().await;
+        let (avds2, error2) = state.emulators.snapshot().await;
+        return if let Some(e) = error2 {
+            log::warn!("[HTTP] GET /emulators — error: {e}");
+            Json(json!({ "success": false, "error": e }))
+        } else {
+            log::debug!("[HTTP] GET /emulators — found {} AVDs (after refresh)", avds2.len());
+            Json(json!({ "success": true, "avds": avds2 }))
+        };
+    }
+    if let Some(e) = error {
+        log::warn!("[HTTP] GET /emulators — cached error: {e}");
+        Json(json!({ "success": false, "error": e }))
+    } else {
+        log::debug!("[HTTP] GET /emulators — found {} AVDs (cached)", avds.len());
+        Json(json!({ "success": true, "avds": avds }))
+    }
+}
+
+/// Refresh the emulator cache and broadcast the updated list via Socket.IO.
+/// Called after mutating actions (start/stop/rename/delete/create) so clients
+/// see the new state immediately without polling.
+async fn refresh_and_broadcast_emulators(state: &AppState) {
+    let _ = state.emulators.refresh().await;
+    let (avds, error) = state.emulators.snapshot().await;
+    let payload = json!({
+        "success": error.is_none(),
+        "avds": avds,
+        "error": error,
+    });
+    let _ = state.socket_io.emit("emulators-update", &payload).await;
+}
+
+/// POST /emulators/refresh — force an immediate AVD list refresh and broadcast
+/// the result via Socket.IO (`emulators-update`). Used by the frontend's manual
+/// "Refresh" button instead of re-fetching `/emulators`.
+pub async fn refresh_emulators(State(state): State<AppState>) -> impl IntoResponse {
+    log::info!("[HTTP] POST /emulators/refresh — forcing refresh");
+    refresh_and_broadcast_emulators(&state).await;
+    let (avds, error) = state.emulators.snapshot().await;
+    if let Some(e) = error {
+        Json(json!({ "success": false, "error": e }))
+    } else {
+        Json(json!({ "success": true, "avds": avds }))
+    }
+}
+
 pub async fn start_emulator(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Path(name): Path<String>,
 ) -> impl IntoResponse {
     match emulator::start_avd(&name).await {
-        Ok(()) => Json(json!({ "success": true, "message": format!("Emulator {name} starting") })),
+        Ok(()) => {
+            // The emulator takes 10-30s to boot and appear in `adb devices`.
+            // Refresh once now (will likely show "stopped" since the emulator
+            // hasn't registered with ADB yet), then spawn a polling task that
+            // refreshes every 3s for up to 90s. Each refresh broadcasts the
+            // updated list via Socket.IO, so the frontend label flips to
+            // "running" as soon as ADB detects the emulator.
+            refresh_and_broadcast_emulators(&state).await;
+
+            let state_clone = state.clone();
+            let avd_name = name.clone();
+            tokio::spawn(async move {
+                let mut elapsed = 0u64;
+                while elapsed < 90 {
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    elapsed += 3;
+                    refresh_and_broadcast_emulators(&state_clone).await;
+                    // Check if the emulator is now running — if so, stop polling.
+                    let (avds, _) = state_clone.emulators.snapshot().await;
+                    if avds.iter().any(|a| a.name == avd_name && a.running) {
+                        log::info!(
+                            "[EMULATOR] {avd_name} detected as running after {elapsed}s — stopping poll"
+                        );
+                        break;
+                    }
+                }
+            });
+
+            Json(json!({ "success": true, "message": format!("Emulator {name} starting") }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
 
 pub async fn stop_emulator(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Path(_name): Path<String>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
@@ -912,13 +1052,16 @@ pub async fn stop_emulator(
         return Json(json!({ "success": false, "error": "Invalid serial format" }));
     }
     match emulator::stop_avd(serial).await {
-        Ok(()) => Json(json!({ "success": true })),
+        Ok(()) => {
+            refresh_and_broadcast_emulators(&state).await;
+            Json(json!({ "success": true }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
 
 pub async fn rename_emulator(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Path(name): Path<String>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
@@ -927,17 +1070,23 @@ pub async fn rename_emulator(
         return Json(json!({ "success": false, "error": "newName is required" }));
     }
     match emulator::rename_avd(&name, new_name).await {
-        Ok(()) => Json(json!({ "success": true })),
+        Ok(()) => {
+            refresh_and_broadcast_emulators(&state).await;
+            Json(json!({ "success": true }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
 
 pub async fn delete_emulator(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Path(name): Path<String>,
 ) -> impl IntoResponse {
     match emulator::delete_avd(&name).await {
-        Ok(()) => Json(json!({ "success": true })),
+        Ok(()) => {
+            refresh_and_broadcast_emulators(&state).await;
+            Json(json!({ "success": true }))
+        }
         Err(e) => Json(json!({ "success": false, "error": e })),
     }
 }
@@ -1006,6 +1155,13 @@ async fn handle_live_preview(
 
     // Start scrcpy session if not already running.
     if scrcpy.get(&serial).await.is_none() {
+        // Notify the client that we're starting the scrcpy server — this can
+        // take 10-15 seconds (push jar, reverse tunnel, wait for video socket).
+        let _ = socket
+            .send(Message::Text(
+                r#"{"type":"status","message":"Starting scrcpy server..."}"#.into(),
+            ))
+            .await;
         if let Err(e) = scrcpy.start(&serial).await {
             log::warn!("Failed to start scrcpy for {serial}: {e}");
             let err_payload = json!({

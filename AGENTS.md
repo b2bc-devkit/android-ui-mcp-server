@@ -566,3 +566,58 @@ cargo build -p android-ui-mcp-server-app  # build the Tauri app
 - **CDP tools**: All 28 Playwright tools currently return a placeholder
   "WebView CDP connection not yet established" — they need a runtime device context
   to discover the WebView debugging port via ADB.
+
+## Mandatory Build Verification Before Finishing
+
+**Before declaring work done, you MUST run a full build verification covering
+both the application and the installer.** A Devin `Stop` hook
+(`.devin/hooks.v1.json` → `.devin/scripts/verify-build.mjs`) enforces this
+automatically — if any build step fails, the hook blocks the stop and forces
+you to fix the issue.
+
+### Required build steps
+
+Run these in order. All must pass:
+
+```bash
+# 1. UI + lint + security scan (vite build, biome:check, trivy:scan)
+npm run build
+
+# 2. Rust MCP server backend (release)
+npm run build:rust
+
+# 3. Tauri desktop app (release)
+npm run build:tauri
+
+# 4. Tauri installer (release — standalone workspace in installer/src-tauri)
+cd installer/src-tauri && cargo build --release
+```
+
+### What each step covers
+
+| Step | Command | Verifies |
+|------|---------|----------|
+| UI + lint | `npm run build` | React frontend compiles, Biome lint/format passes, Trivy security scan clean |
+| Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, HTTP server, scrcpy, emulator) |
+| Tauri app | `npm run build:tauri` | `src-tauri` (desktop dashboard shell) compiles in release mode |
+| Tauri installer | `cd installer/src-tauri && cargo build --release` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
+
+### If a build fails
+
+1. Read the error output from the failing step.
+2. Fix the root cause (not just the symptom).
+3. Re-run the failing step to confirm the fix.
+4. The Stop hook will re-run all steps — do not try to bypass it.
+
+### Quick iteration during development
+
+For faster feedback during development (before the final verification):
+
+```bash
+npm run biome:check     # lint + format check only (~1s)
+npm run build:ui        # UI build only (~2s)
+cargo check -p mcp-server  # Rust type check (~4s, no codegen)
+```
+
+These are not a substitute for the full build verification — always run the
+full set before finishing.

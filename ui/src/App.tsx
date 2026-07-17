@@ -27,10 +27,12 @@ import { SessionsList } from './components/SessionsList.js';
 import { SetupSection } from './components/SetupSection.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
+import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
 import { Wizard } from './components/Wizard.js';
 import { useBootstrap } from './hooks/useBootstrap.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useConsole } from './hooks/useConsole.js';
+import { useEmulators } from './hooks/useEmulators.js';
 import { useErrorToast } from './hooks/useErrorToast.js';
 import { useReadme } from './hooks/useReadme.js';
 import { useSessions } from './hooks/useSessions.js';
@@ -162,6 +164,10 @@ export function App() {
   const onToggleDiagnostics = useCallback(() => toggleSection('diagnostics'), [toggleSection]);
   const onToggleLivePreview = useCallback(() => toggleSection('livePreview'), [toggleSection]);
   const onToggleEmulators = useCallback(() => toggleSection('emulators'), [toggleSection]);
+  const onToggleWifiQuickConnect = useCallback(
+    () => toggleSection('wifiQuickConnect'),
+    [toggleSection],
+  );
 
   // Auto-collapse the agents section when empty and auto-expand when agents appear.
   const prevAgentCountRef = useRef<number | null>(null);
@@ -222,6 +228,12 @@ export function App() {
     () => snapshot.activeSessions.length > 0,
     [snapshot.activeSessions],
   );
+  // Whether at least one active WiFi session exists — the quick WiFi reconnect
+  // section is only shown when a device has been paired via WiFi before.
+  const hasWifiSession = useMemo(
+    () => snapshot.activeSessions.some((s) => s.transport === 'wifi'),
+    [snapshot.activeSessions],
+  );
   const livePreviewDevices = useMemo(
     () => buildLivePreviewDevices(snapshot.activeSessions),
     [snapshot.activeSessions],
@@ -248,6 +260,9 @@ export function App() {
       showError(`${t('socketError')}: ${msg}`, msg, { t });
     },
   );
+
+  // ── Emulators (Socket.IO pub/sub) ─────────────────────────────────────
+  const emulators = useEmulators(socketRef);
 
   // ── ADB runtime updates via socket ─────────────────────────────────────
   useEffect(() => {
@@ -325,6 +340,11 @@ export function App() {
   }, [bootstrapError, showError, t]);
 
   // ── Polling (HTTP fallback for snapshot) ───────────────────────────────
+  // The backend broadcasts `diagnostic-snapshot` via Socket.IO every 2s
+  // (snapshot_broadcaster in diagnostics.rs). When the socket is connected,
+  // HTTP polling is redundant — both hit build_snapshot() at the same cadence.
+  // Polling is only enabled as a fallback when the socket is not connected
+  // (connecting / error / inactive), so the UI still updates during reconnects.
   const { data: pingSnapshot } = useQuery({
     queryKey: ['startup-status-ping'],
     queryFn: async () => {
@@ -334,7 +354,7 @@ export function App() {
       }
       return (await response.json()) as Snapshot;
     },
-    refetchInterval: 2000,
+    refetchInterval: socketState === 'connected' ? false : 2000,
     refetchIntervalInBackground: true,
     retry: 1,
   });
@@ -381,6 +401,30 @@ export function App() {
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
+
+  // Merge the full tool catalogue (all 82 tools) with realtime activity from
+  // the snapshot. Catalogue tools that have never been invoked appear as idle;
+  // active tools overlay their in-use status, last result, and call history.
+  const mergedTools = useMemo(() => {
+    const activeByName = new Map(snapshot.activeTools.map((tool) => [tool.name, tool]));
+    const merged = tools.catalogTools.map((catalog) => {
+      const active = activeByName.get(catalog.name);
+      if (active) return active;
+      return {
+        name: catalog.name,
+        description: catalog.description,
+        activeInvocations: 0,
+        inUse: false,
+      };
+    });
+    // If the catalogue hasn't loaded yet, fall back to active tools only.
+    const base = merged.length > 0 ? merged : snapshot.activeTools;
+    // Sort: tools in use first, then by name for stable ordering.
+    return [...base].sort((a, b) => {
+      if (a.inUse !== b.inUse) return a.inUse ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [tools.catalogTools, snapshot.activeTools]);
 
   // ── README hook (project documentation for the About section) ─────────
   const readme = useReadme(activeLocale as Locale);
@@ -636,6 +680,28 @@ export function App() {
     setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
   }, []);
 
+  // ── Emulator connect from wizard ───────────────────────────────────────
+  const [emulatorConnectInFlight, setEmulatorConnectInFlight] = useState(false);
+  const onConnectEmulator = useCallback(
+    async (avdName: string) => {
+      setEmulatorConnectInFlight(true);
+      try {
+        const res = await fetch(`/emulators/${encodeURIComponent(avdName)}/start`, {
+          method: 'POST',
+        });
+        const data = (await res.json()) as { success: boolean; error?: string };
+        if (!data.success) throw new Error(data.error || 'Failed');
+        showInfo(t('emulatorStartingConnect'));
+        await emulators.refresh();
+      } catch (error) {
+        showError(t('emulatorsActionError'), error, { t });
+      } finally {
+        setEmulatorConnectInFlight(false);
+      }
+    },
+    [emulators, showInfo, showError, t],
+  );
+
   const onAutoCloseChange = useCallback((e: { target: { checked: boolean } }) => {
     setAutoCloseOnShutdown(e.target.checked);
   }, []);
@@ -691,14 +757,23 @@ export function App() {
                   onReconnectSession={sessions.onReconnectSession}
                   onKillSession={sessions.onKillSession}
                   onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
-                  quickConnectIp={sessions.quickConnectIp}
-                  setQuickConnectIp={sessions.setQuickConnectIp}
-                  quickConnectPort={sessions.quickConnectPort}
-                  setQuickConnectPort={sessions.setQuickConnectPort}
-                  onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
                   collapsed={!!collapsedSections.sessions}
                   onToggleCollapse={onToggleSessions}
                 />
+
+                {hasWifiSession && (
+                  <WifiQuickConnectSection
+                    t={t}
+                    quickConnectIp={sessions.quickConnectIp}
+                    setQuickConnectIp={sessions.setQuickConnectIp}
+                    quickConnectPort={sessions.quickConnectPort}
+                    setQuickConnectPort={sessions.setQuickConnectPort}
+                    onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
+                    sessionActionInFlight={sessions.sessionActionInFlight}
+                    collapsed={!!collapsedSections.wifiQuickConnect}
+                    onToggleCollapse={onToggleWifiQuickConnect}
+                  />
+                )}
 
                 <EmulatorsSection
                   t={t}
@@ -708,6 +783,11 @@ export function App() {
                   showInfo={showInfo}
                   showError={showError}
                   onPreviewDevice={onPreviewDevice}
+                  avds={emulators.avds}
+                  listError={emulators.error}
+                  loading={emulators.loading}
+                  onRefresh={emulators.refresh}
+                  socketRef={socketRef}
                 />
 
                 <Wizard
@@ -742,6 +822,13 @@ export function App() {
                   connectLookupInfoFadingOut={connectLookupInfoFadingOut}
                   usbRetryBadgeText={usbRetryBadgeText}
                   usbAttemptNumber={usbAttemptNumber}
+                  avds={emulators.avds.map((a) => ({
+                    name: a.name,
+                    running: a.running,
+                    serial: a.serial,
+                  }))}
+                  onConnectEmulator={onConnectEmulator}
+                  emulatorConnectInFlight={emulatorConnectInFlight}
                   collapsed={!!collapsedSections.wizard}
                   onToggleCollapse={onToggleWizard}
                 />
@@ -772,7 +859,7 @@ export function App() {
 
                 <ToolsList
                   t={t}
-                  activeTools={snapshot.activeTools}
+                  activeTools={mergedTools}
                   expandedToolKeys={tools.expandedToolKeys}
                   setExpandedToolKeys={tools.setExpandedToolKeys}
                   toolMdCache={tools.toolMdCache}

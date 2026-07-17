@@ -316,7 +316,7 @@ async fn read_video_stream(
     serial: String,
 ) {
     use tokio::io::AsyncReadExt;
-    let mut buf = vec![0u8; 65536];
+    let mut read_buf = vec![0u8; 65536];
 
     // Consume the scrcpy 3.x video stream header: 1 dummy byte + 64 bytes
     // device metadata. Without this, the first 65 bytes would be treated as
@@ -331,22 +331,28 @@ async fn read_video_stream(
         .to_string();
     log::info!("Scrcpy video stream started for {serial} (device: {device_name})");
 
+    // Accumulate raw H.264 Annex B bytes and extract complete NAL units.
+    // The frontend's WebCodecs decoder expects each WebSocket binary message
+    // to have a 2-byte header: [kind, keyframe] followed by the NAL unit data.
+    //   kind=0 → configuration (SPS/PPS), kind=1 → data (frame)
+    //   keyframe=1 → IDR frame, keyframe=0 → delta frame
+    let mut accum: Vec<u8> = Vec::with_capacity(65536);
+
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,
-            result = stream.read(&mut buf) => {
+            result = stream.read(&mut read_buf) => {
                 match result {
                     Ok(0) => {
                         log::info!("Scrcpy video stream ended for {serial}");
                         break;
                     }
                     Ok(n) => {
-                        let packet = ScrcpyVideoPacket {
-                            data: buf[..n].to_vec(),
-                        };
-                        // broadcast::send fails if there are no subscribers —
-                        // that's fine, we just drop the packet.
-                        let _ = video_tx.send(packet);
+                        accum.extend_from_slice(&read_buf[..n]);
+                        // Extract and broadcast all complete NAL units from the
+                        // accumulator. Incomplete trailing bytes are kept for
+                        // the next read.
+                        extract_and_broadcast_nals(&mut accum, &video_tx, &serial);
                     }
                     Err(e) => {
                         log::warn!("Scrcpy video read error for {serial}: {e}");
@@ -355,6 +361,101 @@ async fn read_video_stream(
                 }
             }
         }
+    }
+}
+
+/// H.264 NAL unit types.
+const NAL_TYPE_SPS: u8 = 7;
+const NAL_TYPE_PPS: u8 = 8;
+const NAL_TYPE_IDR: u8 = 5;
+
+/// Find the position of the next H.264 Annex B start code in `buf` starting
+/// from `from`. Returns the index of the first byte of the start code
+/// (either `00 00 00 01` or `00 00 01`).
+fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
+    if from + 2 >= buf.len() {
+        return None;
+    }
+    let mut i = from;
+    while i + 2 < buf.len() {
+        // 3-byte start code: 00 00 01
+        if buf[i] == 0 && buf[i + 1] == 0 && buf[i + 2] == 1 {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Return the length of the start code at position `pos` (4 for `00 00 00 01`,
+/// 3 for `00 00 01`).
+fn start_code_len(buf: &[u8], pos: usize) -> usize {
+    if pos + 3 < buf.len() && buf[pos] == 0 && buf[pos + 1] == 0 && buf[pos + 2] == 0 && buf[pos + 3] == 1 {
+        4
+    } else {
+        3
+    }
+}
+
+/// Extract complete NAL units from the accumulator buffer and broadcast each
+/// one (wrapped with the 2-byte kind/keyframe header) to subscribers.
+///
+/// NAL units are delimited by Annex B start codes (`00 00 00 01` or
+/// `00 00 01`). A complete NAL unit runs from one start code to the next
+/// (exclusive). Trailing bytes after the last start code are incomplete and
+/// are kept in `accum` for the next read.
+fn extract_and_broadcast_nals(
+    accum: &mut Vec<u8>,
+    video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
+    _serial: &str,
+) {
+    loop {
+        // Find the first start code.
+        let first_sc = match find_start_code(accum, 0) {
+            Some(pos) => pos,
+            None => return, // no start code yet — need more data
+        };
+        let first_sc_len = start_code_len(accum, first_sc);
+
+        // Find the next start code after the first one — that's the boundary
+        // of the first NAL unit.
+        let next_sc = find_start_code(accum, first_sc + first_sc_len);
+
+        let (nal_start, nal_end) = match next_sc {
+            Some(pos) => (first_sc + first_sc_len, pos),
+            None => {
+                // No next start code — the NAL unit might be complete if the
+                // accumulator is large enough (heuristic: wait for more data
+                // unless we have a lot). For scrcpy, NAL units are typically
+                // small enough to fit in one TCP read, so we return and wait.
+                return;
+            }
+        };
+
+        // Extract the NAL unit data (without start code).
+        let nal_data = &accum[nal_start..nal_end];
+
+        // Determine NAL type from the first byte of the NAL unit.
+        let nal_type = nal_data.first().map(|b| b & 0x1F).unwrap_or(0);
+
+        // Build the wrapped packet: [kind, keyframe, nal_data...]
+        let kind: u8 = if nal_type == NAL_TYPE_SPS || nal_type == NAL_TYPE_PPS {
+            0 // configuration
+        } else {
+            1 // data
+        };
+        let keyframe: u8 = if nal_type == NAL_TYPE_IDR { 1 } else { 0 };
+
+        let mut packet = Vec::with_capacity(2 + nal_data.len());
+        packet.push(kind);
+        packet.push(keyframe);
+        packet.extend_from_slice(nal_data);
+
+        let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
+
+        // Remove consumed bytes (up to and including the NAL unit) from the
+        // accumulator. The next start code becomes the new beginning.
+        accum.drain(0..nal_end);
     }
 }
 

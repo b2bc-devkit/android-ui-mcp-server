@@ -4,6 +4,7 @@
 //! connected Socket.IO clients. Also captures `log` crate records and exposes a
 //! global logger so the diagnostics console in the UI reflects backend activity.
 
+use crate::adb::downloader;
 use crate::adb::AdbManager;
 use base64::Engine;
 use chrono::Utc;
@@ -159,6 +160,7 @@ struct DiagnosticsInner {
     adb_version: Option<String>,
     adb_message: Option<String>,
     adb_path: Option<String>,
+    adb_pid: Option<i64>,
     adb_host: String,
     adb_port: u16,
     start: Instant,
@@ -246,6 +248,7 @@ impl Diagnostics {
             adb_version: None,
             adb_message: None,
             adb_path: None,
+            adb_pid: None,
             adb_host: String::from("127.0.0.1"),
             adb_port: 5037,
             start: Instant::now(),
@@ -401,6 +404,12 @@ impl Diagnostics {
         inner.adb_path = path;
     }
 
+    /// Update cached ADB PID (detected separately from path/version).
+    pub async fn set_adb_pid(&self, pid: Option<i64>) {
+        let mut inner = self.inner.write().await;
+        inner.adb_pid = pid;
+    }
+
     /// Mark a session (by serial/endpoint) as manually disconnected so it is not
     /// re-added by the periodic ADB scan.
     pub async fn mark_manual_disconnect(&self, serial: &str) {
@@ -452,6 +461,7 @@ impl Diagnostics {
             installed: inner.adb_installed,
             host: Some(inner.adb_host.clone()),
             port: Some(inner.adb_port),
+            pid: inner.adb_pid,
             ..Default::default()
         };
         if inner.adb_installed {
@@ -615,7 +625,19 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                 })
                 .collect();
             diagnostics.set_active_sessions(sessions).await;
-            diagnostics.set_adb_info(installed, version, None, None).await;
+
+            // Detect the actual adb binary path so the UI can display it.
+            // The pure-Rust adb_client crate talks to the server over TCP and
+            // doesn't know the binary path, so we look it up ourselves.
+            let adb_path = if installed { detect_adb_path() } else { None };
+            diagnostics
+                .set_adb_info(installed, version, None, adb_path)
+                .await;
+
+            // Detect the ADB server process PID by finding the process listening
+            // on the ADB port (default 5037).
+            let adb_pid = if installed { detect_adb_pid() } else { None };
+            diagnostics.set_adb_pid(adb_pid).await;
         }
         Ok(Err(e)) => {
             let msg = e.clone();
@@ -639,4 +661,64 @@ async fn snapshot_broadcaster(io: SocketIo, diagnostics: Diagnostics) {
         let snapshot = diagnostics.build_snapshot().await;
         let _ = io.emit("diagnostic-snapshot", &snapshot).await;
     }
+}
+
+/// Detect the path to the `adb` binary.
+///
+/// Checks in order:
+/// 1. `which::which("adb")` — finds `adb` in the system PATH (Android SDK,
+///    platform-tools, etc.)
+/// 2. `downloader::expected_adb_path()` — the bundled ADB downloaded by the
+///    admin UI's "Download ADB" button.
+///
+/// Returns the first match as a string, or `None` if neither is found.
+fn detect_adb_path() -> Option<String> {
+    // 1. Check PATH
+    if let Ok(path) = which::which("adb") {
+        return Some(path.to_string_lossy().into_owned());
+    }
+    // 2. Check the bundled download location
+    if let Some(path) = downloader::expected_adb_path() {
+        if path.exists() {
+            return Some(path.to_string_lossy().into_owned());
+        }
+    }
+    None
+}
+
+/// Detect the PID of the ADB server process.
+///
+/// The ADB server listens on a TCP port (default 5037). We use `sysinfo` to
+/// find a process whose executable name is `adb` or `adb.exe`. This is more
+/// reliable than parsing `netstat` output and works cross-platform.
+///
+/// Returns the PID as `i64`, or `None` if no matching process is found.
+/// Detect the PID of the ADB server process.
+///
+/// The ADB server listens on a TCP port (default 5037). We use `sysinfo` to
+/// find a process whose executable name is `adb` or `adb.exe`. This is more
+/// reliable than parsing `netstat` output and works cross-platform.
+///
+/// Returns the PID as `i64`, or `None` if no matching process is found.
+pub fn detect_adb_pid_public() -> Option<i64> {
+    detect_adb_pid()
+}
+
+fn detect_adb_pid() -> Option<i64> {
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+
+    let sys = System::new_with_specifics(
+        RefreshKind::everything().with_processes(ProcessRefreshKind::everything()),
+    );
+
+    // Look for a process named "adb" or "adb.exe"
+    for (_pid, process) in sys.processes() {
+        let name = process.name().to_string_lossy();
+        let name_lower = name.to_lowercase();
+        if name_lower == "adb" || name_lower == "adb.exe" {
+            return Some(process.pid().as_u32() as i64);
+        }
+    }
+
+    None
 }

@@ -152,6 +152,44 @@ export function LivePreviewSection({
     [normalizedPointer, sendTouch],
   );
 
+  const handleTextMessage = useCallback(
+    (data: string) => {
+      try {
+        const message = JSON.parse(data) as { type: string; message?: string };
+        if (message.type === 'error') {
+          setConnectionState('error');
+          setErrorMessage(message.message || t('livePreviewError'));
+        } else if (message.type === 'status') {
+          setConnectionState('connecting');
+          setErrorMessage(message.message || null);
+        } else if (message.type === 'closed') {
+          teardown();
+        }
+      } catch {
+        // ignore malformed control messages
+      }
+    },
+    [t, teardown],
+  );
+
+  const handleBinaryMessage = useCallback((data: ArrayBuffer) => {
+    const buffer = new Uint8Array(data);
+    const kind = buffer[0];
+    const keyframe = buffer[1] === 1;
+    const frameData = buffer.subarray(2);
+    const writer = writerRef.current;
+    if (!writer) return;
+    void writer
+      .write(
+        kind === 0
+          ? { type: 'configuration', data: frameData }
+          : { type: 'data', keyframe, data: frameData },
+      )
+      .catch(() => {
+        /* decoder may have been disposed mid-flight */
+      });
+  }, []);
+
   const startPreview = useCallback(() => {
     if (!selectedSerial || !canvasMountRef.current) return;
     teardown();
@@ -183,31 +221,10 @@ export function LivePreviewSection({
 
     ws.onmessage = (event) => {
       if (typeof event.data === 'string') {
-        try {
-          const message = JSON.parse(event.data) as { type: string; message?: string };
-          if (message.type === 'error') {
-            setConnectionState('error');
-            setErrorMessage(message.message || t('livePreviewError'));
-          } else if (message.type === 'closed') {
-            teardown();
-          }
-        } catch {
-          // ignore malformed control messages
-        }
+        handleTextMessage(event.data);
         return;
       }
-
-      const buffer = new Uint8Array(event.data as ArrayBuffer);
-      const kind = buffer[0];
-      const keyframe = buffer[1] === 1;
-      const data = buffer.subarray(2);
-      const writer = writerRef.current;
-      if (!writer) return;
-      void writer
-        .write(kind === 0 ? { type: 'configuration', data } : { type: 'data', keyframe, data })
-        .catch(() => {
-          /* decoder may have been disposed mid-flight */
-        });
+      handleBinaryMessage(event.data as ArrayBuffer);
     };
 
     ws.onerror = () => {
@@ -219,7 +236,7 @@ export function LivePreviewSection({
     ws.onclose = () => {
       if (wsRef.current === ws) setConnectionState('idle');
     };
-  }, [selectedSerial, t, teardown]);
+  }, [selectedSerial, t, teardown, handleTextMessage, handleBinaryMessage]);
 
   const stopPreview = useCallback(() => {
     teardown();
@@ -257,31 +274,37 @@ export function LivePreviewSection({
       ) : (
         <>
           <div className="live-preview-toolbar">
-            <Select
-              className="live-preview-device-select"
-              style={{ minWidth: 240 }}
-              placeholder={t('livePreviewSelectDevice')}
-              value={selectedSerial || undefined}
-              onChange={onDeviceChange}
-              options={devices.map((device) => ({ value: device.serial, label: device.label }))}
-              notFoundContent={t('livePreviewNoDevices')}
-            />
-            {connectionState === 'connected' || connectionState === 'connecting' ? (
-              <AppButton danger icon={<StopOutlined />} onClick={stopPreview}>
-                {t('livePreviewStop')}
-              </AppButton>
-            ) : (
-              <AppButton
-                type="primary"
-                icon={<PlayCircleOutlined />}
-                onClick={startPreview}
-                disabled={!selectedSerial}
-              >
-                {t('livePreviewStart')}
-              </AppButton>
-            )}
+            <Space.Compact style={{ flex: 1, minWidth: 240 }}>
+              <Select
+                className="live-preview-device-select"
+                style={{ flex: 1 }}
+                placeholder={
+                  devices.length > 0
+                    ? `${t('livePreviewSelectDevice')} (${devices.length} ${t('livePreviewDevicesAvailable')})`
+                    : t('livePreviewSelectDevice')
+                }
+                value={selectedSerial || undefined}
+                onChange={onDeviceChange}
+                options={devices.map((device) => ({ value: device.serial, label: device.label }))}
+                notFoundContent={t('livePreviewNoDevices')}
+              />
+              {connectionState === 'connected' || connectionState === 'connecting' ? (
+                <AppButton danger icon={<StopOutlined />} onClick={stopPreview}>
+                  {t('livePreviewStop')}
+                </AppButton>
+              ) : (
+                <AppButton
+                  type="primary"
+                  icon={<PlayCircleOutlined />}
+                  onClick={startPreview}
+                  disabled={!selectedSerial}
+                >
+                  {t('livePreviewStart')}
+                </AppButton>
+              )}
+            </Space.Compact>
             <Typography.Text type="secondary">
-              {connectionState === 'connecting' && t('livePreviewConnecting')}
+              {connectionState === 'connecting' && (errorMessage || t('livePreviewConnecting'))}
               {connectionState === 'connected' && t('livePreviewConnected')}
               {connectionState === 'idle' && t('livePreviewDisconnected')}
               {connectionState === 'error' && (errorMessage || t('livePreviewError'))}

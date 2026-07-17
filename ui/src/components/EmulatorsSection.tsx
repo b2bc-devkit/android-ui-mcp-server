@@ -17,9 +17,10 @@ import {
   ReloadOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Card, Input, Modal, Space, Spin, Tag, Typography } from 'antd';
+import { Card, Input, Modal, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Socket } from 'socket.io-client';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -60,6 +61,16 @@ export interface EmulatorsSectionProps {
   ) => void;
   /** Invoked when the user wants to preview a given emulator's running serial. */
   onPreviewDevice?: (serial: string) => void;
+  /** Current AVD list (pushed via Socket.IO by the server). */
+  avds: EmulatorAvd[];
+  /** Last error from listing AVDs, if any (e.g. SDK missing). */
+  listError: string | null;
+  /** Whether the AVD list is currently loading/refreshing. */
+  loading: boolean;
+  /** Force an immediate refresh of the AVD list. */
+  onRefresh: () => void;
+  /** Socket.IO client ref — used to subscribe to install progress events. */
+  socketRef: React.RefObject<Socket | null>;
 }
 
 /**
@@ -77,11 +88,12 @@ export function EmulatorsSection({
   showInfo,
   showError,
   onPreviewDevice,
+  avds,
+  listError,
+  loading,
+  onRefresh,
+  socketRef,
 }: EmulatorsSectionProps): React.ReactElement {
-  const [avds, setAvds] = useState<EmulatorAvd[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [sdkMissing, setSdkMissing] = useState(false);
-  const [listError, setListError] = useState<string | null>(null);
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -94,40 +106,14 @@ export function EmulatorsSection({
     };
   }, []);
 
-  const fetchAvds = useCallback(async () => {
-    setLoading(true);
-    setSdkMissing(false);
-    setListError(null);
-    try {
-      const res = await fetch('/emulators', { cache: 'no-store' });
-      const data = (await res.json()) as { success: boolean; avds?: EmulatorAvd[]; error?: string };
-      if (!data.success) {
-        // Distinguish "SDK not found" from other errors (avdmanager failure, Java version, etc.)
-        const msg = data.error || '';
-        if (SDK_MISSING_RE.test(msg)) {
-          setSdkMissing(true);
-        }
-        setListError(msg);
-        setAvds([]);
-        return;
-      }
-      setAvds(data.avds || []);
-    } catch (error: unknown) {
-      setSdkMissing(true);
-      setAvds([]);
-      void error;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  void mountedRef;
+  const sdkMissing = !!listError && SDK_MISSING_RE.test(listError);
 
   const onRefreshClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      void fetchAvds();
+      onRefresh();
     },
-    [fetchAvds],
+    [onRefresh],
   );
 
   const onRenameCancel = useCallback(() => {
@@ -137,22 +123,6 @@ export function EmulatorsSection({
   const onRenameValueChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setRenameValue(e.target.value);
   }, []);
-
-  useEffect(() => {
-    if (!collapsed) {
-      void fetchAvds();
-    }
-  }, [collapsed, fetchAvds]);
-
-  // Poll for running-state changes while the section is expanded (e.g. an
-  // emulator finishing its boot after being started). 30s interval — calling
-  // avdmanager.bat every 5s was too aggressive and caused cmd.exe window flashes
-  // on Windows + excessive CPU usage.
-  useEffect(() => {
-    if (collapsed) return;
-    const interval = setInterval(() => void fetchAvds(), 30000);
-    return () => clearInterval(interval);
-  }, [collapsed, fetchAvds]);
 
   const handleStart = async (avd: EmulatorAvd) => {
     const key = `start:${avd.name}`;
@@ -165,7 +135,7 @@ export function EmulatorsSection({
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showInfo(t('emulatorsActionStarted'));
-        void fetchAvds();
+        onRefresh();
       }
     } catch (error) {
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
@@ -188,7 +158,7 @@ export function EmulatorsSection({
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionStopped'));
-        void fetchAvds();
+        onRefresh();
       }
     } catch (error) {
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
@@ -215,7 +185,7 @@ export function EmulatorsSection({
           if (!data.success) throw new Error(data.error || 'Failed');
           if (mountedRef.current) {
             showSuccess(t('emulatorsActionDeleted'));
-            void fetchAvds();
+            onRefresh();
           }
         } catch (error) {
           if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
@@ -251,14 +221,14 @@ export function EmulatorsSection({
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionRenamed'));
         setRenameTarget(null);
-        void fetchAvds();
+        onRefresh();
       }
     } catch (error) {
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
       if (mountedRef.current) setActionInFlight(null);
     }
-  }, [renameTarget, renameValue, showSuccess, t, fetchAvds, showError]);
+  }, [renameTarget, renameValue, showSuccess, t, onRefresh, showError]);
 
   return (
     <CollapsibleSection
@@ -303,9 +273,23 @@ export function EmulatorsSection({
       </Typography.Paragraph>
 
       {loading && avds.length === 0 && (
-        <div className="emulators-loading">
-          <Spin tip={t('emulatorsLoading')} />
-        </div>
+        <Space
+          direction="vertical"
+          size={12}
+          style={{ width: '100%' }}
+          className="emulators-loading"
+        >
+          {[0, 1, 2].map((i) => (
+            <Card key={i} size="small" className="emulator-card">
+              <Skeleton
+                active
+                avatar={false}
+                paragraph={{ rows: 2, width: ['40%', '70%'] }}
+                title={{ width: '30%' }}
+              />
+            </Card>
+          ))}
+        </Space>
       )}
 
       {!loading && sdkMissing && !listError && (
@@ -434,11 +418,12 @@ export function EmulatorsSection({
         // biome-ignore lint/performance/noJsxPropsBind: simple state setter
         onClose={() => setCreateWizardOpen(false)}
         // biome-ignore lint/performance/noJsxPropsBind: triggers refresh after create
-        onSuccess={() => void fetchAvds()}
+        onSuccess={() => onRefresh()}
         showError={showError}
         showSuccess={showSuccess}
         showInfo={showInfo}
         existingNames={avds.map((a) => a.name)}
+        socketRef={socketRef}
       />
     </CollapsibleSection>
   );

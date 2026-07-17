@@ -13,20 +13,8 @@ import {
   InfoCircleOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import {
-  Alert,
-  Col,
-  Collapse,
-  Descriptions,
-  Divider,
-  Input,
-  Row,
-  Space,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Collapse, Descriptions, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
 import type { ActiveSession } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -49,16 +37,6 @@ export interface SessionsListProps {
   onKillSession: (id: string) => void;
   /** Callback invoked when the user clicks "kill and don't reconnect" for a session. */
   onKillAndNoReconnectSession: (id: string) => void;
-  /** Quick reconnect IP input value. */
-  quickConnectIp: string;
-  /** Setter for the quick reconnect IP input. */
-  setQuickConnectIp: React.Dispatch<React.SetStateAction<string>>;
-  /** Quick reconnect port input value. */
-  quickConnectPort: string;
-  /** Setter for the quick reconnect port input. */
-  setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
-  /** Callback invoked when the user submits the quick reconnect form. */
-  onQuickReconnectEndpoint: () => void;
   /** Whether the section body is currently collapsed. */
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
@@ -79,11 +57,6 @@ export function SessionsList({
   onReconnectSession,
   onKillSession,
   onKillAndNoReconnectSession,
-  quickConnectIp,
-  setQuickConnectIp,
-  quickConnectPort,
-  setQuickConnectPort,
-  onQuickReconnectEndpoint,
   collapsed,
   onToggleCollapse,
 }: SessionsListProps): React.ReactElement {
@@ -106,16 +79,6 @@ export function SessionsList({
 
     return [...parts, ...details].join(' • ');
   };
-
-  const onQuickConnectIpChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => setQuickConnectIp(event.target.value),
-    [setQuickConnectIp],
-  );
-
-  const onQuickConnectPortChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => setQuickConnectPort(event.target.value),
-    [setQuickConnectPort],
-  );
 
   return (
     <CollapsibleSection
@@ -292,38 +255,7 @@ export function SessionsList({
           );
         })}
 
-        {activeSessions.length === 0 && (
-          <>
-            <Divider style={{ margin: '6px 0' }} />
-            <Typography.Text strong>{t('quickReconnectTitle')}</Typography.Text>
-            <Typography.Text type="secondary">{t('quickReconnectHint')}</Typography.Text>
-            <Row gutter={[10, 10]}>
-              <Col xs={24} md={12}>
-                <Input
-                  value={quickConnectIp}
-                  onChange={onQuickConnectIpChange}
-                  placeholder={t('connectIpPlaceholder')}
-                />
-              </Col>
-              <Col xs={24} md={12}>
-                <Input
-                  value={quickConnectPort}
-                  onChange={onQuickConnectPortChange}
-                  placeholder={t('connectPortPlaceholder')}
-                />
-              </Col>
-            </Row>
-            <AppButton
-              type="primary"
-              icon={<LinkOutlined />}
-              onClick={onQuickReconnectEndpoint}
-              loading={sessionActionInFlight === 'quick-reconnect-endpoint'}
-              disabled={sessionActionInFlight !== null}
-            >
-              {t('quickReconnectButton')}
-            </AppButton>
-          </>
-        )}
+        {activeSessions.length === 0 && null}
       </Space>
     </CollapsibleSection>
   );

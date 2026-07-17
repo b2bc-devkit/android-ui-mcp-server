@@ -339,7 +339,17 @@ export function ToolsList({
     >
       <Space direction="vertical" size={10} style={{ width: '100%' }}>
         {activeTools.length === 0 ? (
-          <Typography.Text type="secondary">{t('noTools')}</Typography.Text>
+          <Space direction="vertical" size={12} style={{ width: '100%', padding: '12px 0' }}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton
+                key={i}
+                active
+                avatar={{ size: 'small', shape: 'square' }}
+                paragraph={false}
+                title={{ width: ['50%', '20%'] }}
+              />
+            ))}
+          </Space>
         ) : (
           <Collapse
             size="small"

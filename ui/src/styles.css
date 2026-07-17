@@ -1434,3 +1434,34 @@ body,
   margin-top: 8px !important;
   font-size: 12px;
 }
+
+/* ─── Flat design: remove all borders ──────────────────────────────────── */
+
+html body
+  *:not(.fd-keep-border-1):not(.fd-keep-border-2):not(.fd-keep-border-3):not(.fd-keep-border-4):not(
+    .fd-keep-border-5
+  ),
+html
+  body
+  *:not(.fd-keep-border-1):not(.fd-keep-border-2):not(.fd-keep-border-3):not(.fd-keep-border-4):not(
+    .fd-keep-border-5
+  )::before,
+html
+  body
+  *:not(.fd-keep-border-1):not(.fd-keep-border-2):not(.fd-keep-border-3):not(.fd-keep-border-4):not(
+    .fd-keep-border-5
+  )::after {
+  border: none !important;
+  border-inline-start: none !important;
+  border-inline-end: none !important;
+  border-block-start: none !important;
+  border-block-end: none !important;
+}
+
+/* Remove button drop-shadows that read as bottom borders */
+html body
+  .ant-btn:not(.fd-keep-border-1):not(.fd-keep-border-2):not(.fd-keep-border-3):not(
+    .fd-keep-border-4
+  ):not(.fd-keep-border-5) {
+  box-shadow: none !important;
+}

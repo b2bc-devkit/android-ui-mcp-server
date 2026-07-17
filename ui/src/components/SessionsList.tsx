@@ -118,7 +118,6 @@ export function SessionsList({
             <Descriptions
               size="small"
               column={1}
-              bordered
               className="session-details-descriptions"
               items={[
                 { key: 'id', label: t('sessionDetailId'), children: session.id },

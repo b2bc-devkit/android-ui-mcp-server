@@ -31,7 +31,7 @@ import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 export function useSocket(
   onSnapshot: (snapshot: Snapshot) => void,
   onLogLine: (line: string) => void,
-  onError: (message: string) => void,
+  _onError: (message: string) => void,
 ): {
   socketState: SocketState;
   setSocketState: (state: SocketState) => void;

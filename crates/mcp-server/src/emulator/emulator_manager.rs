@@ -27,7 +27,7 @@ fn silent_command(program: &std::path::Path) -> Command {
 }
 
 /// A single Android Virtual Device.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAvd {
     pub name: String,
@@ -475,15 +475,18 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             .find(|part| part.starts_with("android-"))
             .and_then(|part| part.strip_prefix("android-"))
             .unwrap_or("");
-        let (api_level, api_display) = if let Ok(num) = android_part.parse::<u32>() {
-            (num, num.to_string())
-        } else if !android_part.is_empty() {
-            // Preview version with codename (e.g. "Baklava", "VanillaIceCream").
-            // Use a high sort key so previews appear at the top of the list.
-            (999, android_part.to_string())
-        } else {
-            (0, "0".to_string())
-        };
+        let (api_level, api_display) = android_part.parse::<u32>().map_or_else(
+            |_| {
+                if android_part.is_empty() {
+                    (0, "0".to_string())
+                } else {
+                    // Preview version with codename (e.g. "Baklava", "VanillaIceCream").
+                    // Use a high sort key so previews appear at the top of the list.
+                    (999, android_part.to_string())
+                }
+            },
+            |num| (num, num.to_string()),
+        );
 
         // Build a human-readable label from the path components
         // e.g. "system-images;android-34;google_apis;x86_64" → "Android 34 (google_apis x86_64)"
@@ -555,6 +558,8 @@ pub async fn install_system_image_streaming<F>(package: &str, on_progress: F) ->
 where
     F: Fn(&str) + Send + 'static,
 {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
     log::info!("[EMULATOR] install_system_image_streaming(package={package:?})");
     validate_package_path(package)?;
     let sdkmanager = {
@@ -577,8 +582,6 @@ where
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-
-    use tokio::io::{AsyncBufReadExt, BufReader};
 
     // Merge stdout and stderr, forwarding each line to on_progress.
     // sdkmanager prints download progress (%, speed, ETA) to stderr and

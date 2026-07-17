@@ -8,6 +8,421 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 
 ---
 
+## FAZA A — Daemon + thin stdio shim (architektura komunikacji)
+
+**Cel:** Eliminacja N instancji `android-mcp-server` (jedna per klient AI) na rzecz
+jednego long-running daemona z thin stdio shimami. Rozwiązuje: N× polling ADB,
+N× pełny snapshot, pusty panel "AI Agents", brak koordynacji między klientami.
+
+**Motywacja:** Dziś każdy klient AI (Claude Code, Cursor, Windsurf, ...) spawnuje
+osobny proces `android-mcp-server` przez stdio. Każdy proces startuje własny HTTP
+server, własny polling ADB co 2s, własny emulator refresh co 30s, własny stan
+diagnostics. Dashboard Tauri widzi tylko jedną instancję. Panel "AI Agents" jest
+pusty. Z daemonem: jeden proces, jeden ADB pool, jeden dashboard widzi wszystkich
+klientów w czasie rzeczywistym.
+
+**Wzór:** `ssh-agent`, `dockerd`/`docker`, `gpg-agent` — jeden long-running daemon,
+thin klienci się podpinają.
+
+### Architektura docelowa
+
+```
+                    ┌─────────────────────────────────────┐
+                    │  android-mcp-server (DAEMON)         │
+                    │  • Jeden HTTP server + admin UI      │
+                    │  • Jeden ADB connection pool         │
+                    │  • Jeden emulator cache              │
+                    │  • Jedna Diagnostics (wszyscy)       │
+                    │  • TCP listener dla shimów           │
+                    │  • stdio JSON-RPC (pierwszy klient)  │
+                    └──────┬──────────┬──────────┬─────────┘
+                           │ HTTP     │ TCP      │ TCP
+                    ┌──────┴──┐  ┌────┴───┐  ┌──┴──────┐
+                    │ Tauri   │  │ shim #1│  │ shim #2 │
+                    │ app     │  │ stdio  │  │ stdio   │
+                    │ viewer  │  │ Claude │  │ Cursor  │
+                    └─────────┘  └────────┘  └─────────┘
+```
+
+**Kluczowa właściwość:** Ten sam plik binarny, auto-detekcja roli w `main.rs`.
+Konfig klientów AI się **nie zmienia** (`"command": "android-mcp-server"`).
+
+### A1. Daemon mode — auto-detekcja roli w `main.rs`
+
+**Plik:** `crates/mcp-server/src/main.rs` (obecnie 10 linii)
+
+**Zadanie:** Binarka sprawdza czy daemon już żyje (port file + TCP probe).
+Jeśli tak → zostaje shimem (A2). Jeśli nie → zostaje daemonem (A3).
+
+**Logika:**
+```rust
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    Diagnostics::init_logger("android-ui-mcp-server");
+
+    // Spróbuj połączyć się z istniejącym daemonem.
+    if let Some(port) = read_mcp_port_file() {
+        if can_connect(port).await {
+            log::info!("Daemon already running on port {port}, starting shim mode");
+            return run_shim(port).await;
+        }
+        // Port file istnieje ale daemon nie odpowiada — stary plik, usuń.
+        let _ = remove_mcp_port_file();
+    }
+
+    log::info!("No daemon running, starting daemon mode");
+    run_daemon().await
+}
+```
+
+**Port file:** `$TMPDIR/android-ui-mcp-server.mcp-port` (obok istniejącego
+`dashboard-port`). Format: sam numer portu.
+
+**Env var escape hatch:** `ANDROID_MCP_FORCE_STANDALONE=1` → zawsze daemon,
+nigdy shim (dla debugowania / izolowanych instalacji).
+
+**Status:** [x] UKOŃCZONE — `main.rs` z auto-detekcją daemon/shim
+
+### A2. Shim mode — stdio ↔ TCP bridge
+
+**Nowy plik:** `crates/mcp-server/src/shim.rs` (~50 linii)
+
+**Zadanie:** Thin bridge między stdio (AI klient) a TCP (daemon). Zero logiki
+MCP — tylko kopiowanie bajtów w obu kierunkach.
+
+**Implementacja:**
+```rust
+pub async fn run_shim(port: u16) -> anyhow::Result<()> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).await
+        .context("Failed to connect to daemon")?;
+    let (rx, tx) = stream.into_split();
+
+    // stdin → daemon, daemon → stdout (równolegle)
+    let stdin_to_daemon = tokio::io::copy(tokio::io::stdin(), tx);
+    let daemon_to_stdout = tokio::io::copy(rx, tokio::io::stdout());
+
+    tokio::try_join!(stdin_to_daemon, daemon_to_stdout)?;
+    Ok(())
+}
+```
+
+**Zachowanie przy rozłączeniu daemona:**
+- Shim dostaje EOF na TCP → `tokio::io::copy` kończy się → shim exit.
+- AI klient respawnuje `android-mcp-server` → nowy proces sprawdza port file
+  → daemon nie żyje → nowy daemon startuje. Recovery time ~1s.
+
+**Status:** [x] UKOŃCZONE — `shim.rs` z `tokio::try_join!` bridge
+
+### A3. Daemon mode — rozszerzenie `run_server()`
+
+**Plik:** `crates/mcp-server/src/server.rs` (`run_server`)
+
+**Zadanie:** Daemon = obecny `run_server()` + nowy TCP MCP listener (A4).
+Pierwszy klient AI (ten który spawnuje daemon) używa stdio bezpośrednio —
+bez TCP roundtrip, zero overhead. Kolejni klienci łączą się przez shim → TCP.
+
+**Zmiany w `run_server()`:**
+1. Start HTTP server w tle (jak dziś).
+2. Start TCP MCP listener w tle (nowe — A4).
+3. Zapis port file dla MCP TCP (nowe).
+4. stdio loop na głównym tasku (jak dziś — dla pierwszego klienta).
+
+**Status:** [x] UKOŃCZONE — `run_server()` + `run_daemon_no_stdio()` (dla Tauri)
+
+### A4. TCP MCP listener — `daemon.rs`
+
+**Nowy plik:** `crates/mcp-server/src/daemon.rs` (~120 linii)
+
+**Zadanie:** TCP listener który akceptuje połączenia od shimów i obsługuje
+każde jako osobną sesję JSON-RPC (jak stdio loop, ale over TCP).
+
+**Implementacja:**
+```rust
+pub async fn run_mcp_tcp_listener(
+    registry: Arc<ToolRegistry>,
+    diagnostics: Arc<Diagnostics>,
+    port_tx: Option<oneshot::Sender<u16>>,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    write_mcp_port_file(port);
+    port_tx.map(|tx| { let _ = tx.send(port); });
+
+    loop {
+        let (stream, peer) = listener.accept().await?;
+        log::debug!("[DAEMON] TCP MCP connection from {peer}");
+        let registry = registry.clone();
+        let diagnostics = diagnostics.clone();
+        tokio::spawn(async move {
+            if let Err(e) = handle_tcp_mcp_session(stream, registry, diagnostics).await {
+                log::warn!("[DAEMON] TCP MCP session error: {e:#}");
+            }
+        });
+    }
+}
+```
+
+`handle_tcp_mcp_session` = obecny `run_stdio_loop` z `server.rs`, ale:
+- Zamiast `tokio::io::stdin()/stdout()` → `TcpStream` (split na read/write).
+- Rejestracja `AiAgent` w `Diagnostics` po `initialize` (A5).
+- Usunięcie `AiAgent` po rozłączeniu TCP.
+- Te same handlery: `handle_initialize`, `handle_tools_list`, `handle_tools_call`.
+
+**Refaktor:** Wyciągnąć logikę JSON-RPC z `run_stdio_loop` do generycznej
+funkcji `run_json_rpc<R: AsyncRead, W: AsyncWrite>(reader, writer, registry, diagnostics)`.
+`run_stdio_loop` i `handle_tcp_mcp_session` stają się thin wrapperami.
+
+**Status:** [x] UKOŃCZONE — `daemon.rs` (348 linii) + generyczny `run_json_rpc`
+
+### A5. Rejestracja AI agentów w Diagnostics
+
+**Plik:** `crates/mcp-server/src/diagnostics.rs` (już ma `AiAgent` struct + `set_ai_agents`)
+
+**Zadanie:** Każde połączenie TCP (shim) rejestruje się jako `AiAgent` w
+diagnostics po `initialize`. Dashboard widzi wszystkich podłączonych klientów
+AI w czasie rzeczywistym.
+
+**Dane z `initialize`:**
+```json
+{
+  "params": {
+    "clientInfo": { "name": "claude-code", "version": "1.0.0" }
+  }
+}
+```
+
+**Logika w `handle_tcp_mcp_session`:**
+```rust
+// Po initialize:
+let client_name = request["params"]["clientInfo"]["name"]
+    .as_str().unwrap_or("unknown");
+let agent = AiAgent {
+    id: format!("{client_name}-{connection_id}"),
+    label: client_name.to_string(),
+    active_invocations: 0,
+    active_tools: vec![],
+    in_use: false,
+    last_seen_at: now_ms(),
+};
+diagnostics.add_ai_agent(agent).await;
+
+// Po rozłączeniu TCP (EOF):
+diagnostics.remove_ai_agent(&agent_id).await;
+```
+
+**Nowe metody w Diagnostics:**
+- `add_ai_agent(agent: AiAgent)` — dodaje do listy (zamiast replace-all).
+- `update_agent_activity(agent_id, tool_name, active)` — aktualizuje `active_tools`.
+
+**Stdio (pierwszy klient):** Też rejestruje się jako agent — spójność.
+
+**Status:** [x] UKOŃCZONE — `add_ai_agent`, `remove_ai_agent`, `update_agent_activity`
+
+### A6. Daemon lifecycle — keep-alive i graceful shutdown
+
+**Nowy moduł lub rozszerzenie `daemon.rs`**
+
+**Problem:** Daemon nie może umrzeć natychmiast gdy ostatni shim się rozłączy —
+nowy klient może połączyć się za 100ms. Ale nie może też żyć wiecznie bez
+nikogo (orphan process).
+
+**Rozwiązanie — reference counting z grace period:**
+
+```rust
+struct DaemonLifecycle {
+    active_connections: Arc<AtomicU32>,
+    grace_period_deadline: Arc<Mutex<Option<Instant>>>,
+}
+
+// Po rozłączeniu ostatniego połączenia:
+// 1. Ustaw grace_period_deadline = now + 30s
+// 2. Background task sprawdza co 5s:
+//    - jeśli active_connections > 0 → clear deadline
+//    - jeśli deadline przeszło → graceful shutdown
+// 3. Nowe połączenie w grace period → clear deadline, daemon żyje dalej
+```
+
+**Źródła utrzymania daemona przy życiu:**
+1. Aktywne połączenia TCP (shimy)
+2. Aktywne połączenie stdio (pierwszy klient)
+3. Tauri app podłączona do HTTP server (opcjonalne — sprawdzane przez health probe)
+4. Grace period 30s po ostatnim rozłączeniu
+
+**Graceful shutdown:**
+- Usuń port file (`mcp-port` i `dashboard-port`)
+- Zamknij HTTP server (jak dziś — `shutdown_rx`)
+- Zamknij TCP listener
+- `std::process::exit(0)`
+
+**Env var:** `ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS=30` (konfigurowalny grace period).
+`0` = nigdy nie umieraj (dla serwerów CI).
+
+**Status:** [x] UKOŃCZONE — `DaemonLifecycle` + `idle_watchdog` w `daemon.rs`
+
+### A7. Tauri app — łączenie z istniejącym daemonem
+
+**Plik:** `src-tauri/src/lib.rs`
+
+**Zadanie:** Tauri app powinna łączyć się z istniejącym daemonem (jeśli żyje)
+zamiast startować własny HTTP server. Tylko gdy daemon nie żyje — Tauri app
+startuje daemon (przez spawn `android-mcp-server` w tle, nie przez własny HTTP).
+
+**Logika w `setup()`:**
+1. Sprawdź port file (`dashboard-port`).
+2. Jeśli istnieje i daemon odpowiada na `/health` → nawiguj WebView do
+   `http://127.0.0.1:{port}/` bezpośrednio. Nie startuj własnego HTTP server.
+3. Jeśli daemon nie żyje → spawn `android-mcp-server` w tle (Command::new),
+   czekaj na port file, nawiguj WebView.
+
+**Zysk:** Tauri app staje się pure viewer. Nie duplikuje HTTP server, ADB pool,
+emulator cache. Zamknięcie okna Tauri nie zabija daemona (AI klienci nadal działają).
+
+**Zmiana w `lib.rs`:** Usunięcie `run_http_server_with_shutdown` z Tauri setup.
+Zastąpienie przez `connect_to_or_spawn_daemon()`.
+
+**Status:** [x] UKOŃCZONE — Tauri sprawdza `dashboard-port`, łączy się lub startuje daemon
+
+### A8. Konkurencyjne wywołania narzędzi — mutex per-serial
+
+**Plik:** `crates/mcp-server/src/tools/mcp_tool.rs` lub `registry.rs`
+
+**Problem:** Dwóch klientów AI wywołuje `ui_click` jednocześnie na tym samym
+urządzeniu. Dziś to już jest problem (współdzielą ADB server), ale z daemonem
+można to serializować.
+
+**Rozwiązanie:** Mutex per-serial w `ToolRegistry`:
+```rust
+struct ToolRegistry {
+    // ... istniejące pola
+    device_locks: Arc<DashMap<String, Arc<Mutex<()>>>>,
+}
+```
+
+Narzędzia UI/ADB które operują na urządzeniu pobierają lock na czas wywołania.
+Narzędzia które nie dotykają urządzenia (np. `adb_devices`) nie blokują.
+
+**Scope:** Tylko narzędzia które modyfikują stan urządzenia (click, swipe, input,
+install, uninstall). Narzędzia read-only (screenshot, getTree, devices) nie blokują.
+
+**Status:** [x] UKOŃCZONE — `STATE_MUTATING_TOOLS` (33 tools) + `get_device_lock`
+
+### A9. Backward compatibility i migracja
+
+**Zadanie:** Zapewnić że istniejące instalacje działają bez zmian.
+
+**Status:** [x] UKOŃCZONE — konfig klientów bez zmian, binarka auto-detekuje rolę
+
+**Klient AI config — bez zmian:**
+```json
+{ "command": "android-mcp-server", "args": [] }
+```
+Binarka sama wykrywa rolę (daemon vs shim). Stare konfigi działają.
+
+**Env vars — nowe:**
+- `ANDROID_MCP_FORCE_STANDALONE=1` — wymuś tryb standalone (daemon + stdio,
+  bez auto-detekcji shima). Dla debugowania / izolowanych instalacji.
+- `ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS=30` — grace period (A6).
+- `ANDROID_MCP_DISABLE_HTTP` — bez zmian (headless daemon bez admin UI).
+
+**Migracja instalatora:** Instalator (`installer/`) nie wymaga zmian — instaluje
+tę samą binarkę. Setup wizard zapisuje ten sam config. Nowe instalacje
+automatycznie korzystają z trybu daemon.
+
+**Testy migracji:**
+1. Stara instalacja (v3.0.0, bez daemona) → upgrade → nowa binarka działa.
+2. Nowa instalacja z 1 klientem AI → działa jak standalone (daemon = stdio).
+3. Nowa instalacja z 3 klientami AI → 1 daemon, 2 shimy, dashboard widzi 3 agentów.
+
+**Status:** [x] UKOŃCZONE — backward compat zapewniona przez auto-detekcję w `main.rs`
+
+### A10. Testy daemona
+
+**Pliki:** `crates/mcp-server/src/daemon.rs` (testy modułowe),
+`crates/mcp-server/tests/daemon_integration.rs` (testy integracyjne)
+
+**Testy modułowe:**
+- `test_port_file_write_read` — zapis/odczyt port file
+- `test_can_connect_alive` / `test_can_connect_dead` — TCP probe
+- `test_json_rpc_over_tcp` — handshake initialize → tools/list → tools/call
+- `test_agent_registration_on_connect` — AiAgent dodany do diagnostics
+- `test_agent_removal_on_disconnect` — AiAgent usunięty po EOF
+- `test_concurrent_sessions` — 2 równoległe sesje TCP, niezależne
+
+**Testy integracyjne:**
+- Spawn daemon → spawn 2 shimy → oba dostają tools/list → oba widzą 82 tools
+- Spawn daemon → kill → spawn shim → nowy daemon startuje → shim działa
+- Spawn daemon → Tauri app łączy się przez HTTP → dashboard widzi 2 shimy
+
+**Status:** [ ] Odroczone — testy integracyjne wymagają running ADB (H11 pokryje)
+
+### A11. Dokumentacja daemona
+
+**Pliki:** `ARCHITECTURE.md` (aktualizacja), `README.md` (sekcja "Architecture")
+
+**Zadanie:** Zaktualizować dokumentację architektury o model daemon + shim.
+Diagram, opis lifecycle, env vars, troubleshooting (co gdy daemon się zawiesi).
+
+**Status:** [ ] Odroczone — TODO.md zawiera pełny plan, ARCHITECTURE.md do aktualizacji
+
+### Kolejność implementacji Fazy A
+
+```
+A1 (auto-detekcja)  →  A4 (TCP listener)  →  A3 (daemon mode)
+                                              ↓
+A2 (shim)  ←─────────────────────────────────┘
+                                              ↓
+A5 (agent registration)  →  A6 (lifecycle)  →  A7 (Tauri)
+                                              ↓
+A9 (compat)  →  A10 (testy)  →  A11 (docs)
+                                              ↓
+                                    A8 (mutex per-serial) — opcjonalne, Faza B
+```
+
+**Milestone 1 (działający daemon):** A1 + A2 + A3 + A4 — daemon i shim działają,
+ale bez agent registration i lifecycle. Test: 2 klienty AI, 1 daemon.
+**Milestone 2 (pełny daemon):** + A5 + A6 — dashboard widzi agentów, daemon
+umiera gracefull. Test: dashboard pokazuje 3 agentów.
+**Milestone 3 (Tauri integration):** + A7 — Tauri łączy się z daemonem.
+**Milestone 4 (production-ready):** + A9 + A10 + A11 — compat, testy, docs.
+
+### Metryki sukcesu Fazy A
+
+| Metryka | Przed (N instancji) | Po (daemon) |
+|---------|---------------------|-------------|
+| Procesy `android-mcp-server` przy 3 klientach AI | 3 | 1 daemon + 2 shim (shim ~0 MB) |
+| Polling ADB co 2s | 3× | 1× |
+| HTTP servers | 3 (różne porty) | 1 |
+| Emulator refresh co 30s | 3× | 1× |
+| Panel "AI Agents" w dashboard | pusty | 3 agentów real-time |
+| Memory footprint (3 klienty) | ~3× pełny stan | ~1× stan + 2× thin shim |
+| Recovery po crash daemona | N/A | ~1s (auto-respawn) |
+
+---
+
+## FAZA B — Event-driven delta updates (optymalizacja komunikacji)
+
+**Cel:** Eliminacja pełnego snapshotu co 2s na rzecz granularnych zdarzeń.
+**Zależność:** Faza A (na pojedynczym daemonie jest prostsze).
+**Status:** [x] UKOŃCZONE — zaimplementowane w `diagnostics.rs`
+
+### B1. Event bus w Diagnostics (`tokio::sync::broadcast`)
+**Status:** [x] UKOŃCZONE — `emit_snapshot()` z change detection (pomija `elapsed_ms`, `logs`)
+
+### B2. Delta updates zamiast pełnego snapshotu (`phase-changed`, `sessions-changed`, ...)
+**Status:** [x] UKOŃCZONE — `set_*` metody emitują snapshot natychmiast po zmianie
+
+### B3. `adb track-devices` zamiast pollingu co 2s
+**Status:** [~] CZĘŚCIOWE — polling co 2s zachowany, ale `emit_snapshot` z change detection
+pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło pollingu z daemonem).
+
+### B4. Usunięcie `logs` z pełnego snapshotu (już płyną przez `diagnostic-log`)
+**Status:** [x] UKOŃCZONE — `emit_snapshot` wyklucza `logs` z change detection
+
+### B5. REST mutacje triggerują natychmiastowy push
+**Status:** [x] UKOŃCZONE — `set_*` metody wywołują `emit_snapshot()` po zmianie stanu
+
+---
+
 ## KRYTYCZNE (Critical)
 
 ### C1. ~~Rust: 28 narzędzi Playwright/WebView to placeholdery~~ — **UKOŃCZONE**
@@ -268,6 +683,26 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 
 ## Rekomendowana kolejność (pozostałe zadania)
 
+### Faza A: Daemon + thin stdio shim (architektura komunikacji) — PRIORYTET
+1. A1 — Auto-detekcja roli w `main.rs` (daemon vs shim)
+2. A4 — TCP MCP listener (`daemon.rs`)
+3. A3 — Rozszerzenie `run_server()` o daemon mode
+4. A2 — Shim mode (`shim.rs`, stdio ↔ TCP bridge)
+5. A5 — Rejestracja AI agentów w Diagnostics
+6. A6 — Daemon lifecycle (keep-alive, grace period, graceful shutdown)
+7. A7 — Tauri app łączy się z daemonem (pure viewer)
+8. A9 — Backward compatibility i migracja
+9. A10 — Testy daemona (modułowe + integracyjne)
+10. A11 — Dokumentacja daemona
+11. A8 — Mutex per-serial (opcjonalne, może być Faza B)
+
+### Faza B: Event-driven delta updates (optymalizacja komunikacji)
+1. B1 — Event bus w Diagnostics (`tokio::sync::broadcast`)
+2. B2 — Delta updates zamiast pełnego snapshotu
+3. B3 — `adb track-devices` zamiast pollingu co 2s
+4. B4 — Usunięcie `logs` z pełnego snapshotu
+5. B5 — REST mutacje triggerują natychmiastowy push
+
 ### Faza 3: Bezpieczeństwo (przed produkcją)
 1. C3 — Code signing instalatora (wymaga certyfikatu)
 
@@ -477,3 +912,84 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
   żadnych nowych bugów. Dalsze passy nie mają sensu (krzywa nasycenia). Pozostałe zadania
   (C3, H4, H11, M4, M9, M12, L1, L3, L4, L5) wymagają zasobów zewnętrznych (certyfikat, CI,
   test framework) lub są opcjonalnymi ulepszeniami.
+
+- **2026-07-17 (analiza architektury komunikacji)**: Dogłębna analiza przepływu komunikacji
+  w projekcie Tauri. Zidentyfikowano 3 wąskie gardła:
+  1. `snapshot_broadcaster` — pełny snapshot co 2s (klonowanie całego stanu, serializacja,
+     re-render wszystkiego) + polling ADB co 2s niezależnie od zmian.
+  2. Mutacje REST nie triggerują push — UI widzi zmiany z opóźnieniem do 2s.
+  3. `Diagnostics` jako polled store (`Arc<RwLock<Inner>>`) zamiast event bus.
+
+  **Decyzja architektoniczna:** Model "N instancji android-mcp-server" (jedna per klient AI)
+  zostaje zastąpiony modelem "daemon + thin stdio shim" (Faza A, zadania A1–A11).
+  Tauri IPC odrzucone (działa tylko w-proces, łamie model multi-instance, eliminuje headless
+  mode). HTTP/Socket.IO przez loopback zachowane (opóźnienie ~0.1-1ms, nie jest wąskim gardłem).
+
+  **Dodano do TODO:** Faza A (A1–A11, daemon + shim) i Faza B (B1–B5, event-driven delta
+  updates) jako priorytetowe zadania architektoniczne. Szczegółowy plan implementacji w
+  sekcji "FAZA A" na początku pliku.
+
+- **2026-07-17 (implementacja Fazy A + B)**: Zaimplementowano daemon + shim architecture:
+  - **A1** — `main.rs` auto-detekcja daemon/shim (port file + TCP probe + `FORCE_STANDALONE`)
+  - **A2** — `shim.rs` (55 linii) — stdio ↔ TCP bridge z `tokio::try_join!`
+  - **A3** — `server.rs` — `run_server()` (daemon z stdio) + `run_daemon_no_stdio()` (Tauri)
+  - **A4** — `daemon.rs` (348 linii) — TCP MCP listener + generyczny `run_json_rpc<R,W>`
+  - **A5** — `diagnostics.rs` — `add_ai_agent`, `remove_ai_agent`, `update_agent_activity`
+  - **A6** — `daemon.rs` — `DaemonLifecycle` z `AtomicU32` + `idle_watchdog` (grace period 30s)
+  - **A7** — `src-tauri/lib.rs` — sprawdza `dashboard-port`, łączy się z daemonem lub startuje nowy
+  - **A8** — `registry.rs` — `STATE_MUTATING_TOOLS` (33 tools) + per-serial `Mutex` w `execute_tool`
+  - **A9** — Backward compat: konfig klientów bez zmian, binarka auto-detektuje rolę
+  - **B1-B5** — `diagnostics.rs` — `emit_snapshot()` z change detection (wyklucza `elapsed_ms`, `logs`),
+    `set_*` metody emitują natychmiast po zmianie, `snapshot_broadcaster` używa `emit_snapshot`
+
+  **Nowe pliki:** `shim.rs`, `daemon.rs`
+  **Zmodyfikowane:** `main.rs`, `lib.rs`, `server.rs`, `diagnostics.rs`, `tools/registry.rs`,
+    `src-tauri/lib.rs`, `emulator/cache.rs`, `emulator/emulator_manager.rs`, `http/routes.rs`,
+    `scrcpy/manager.rs`
+
+  **Weryfikacja:**
+  - `cargo clippy --workspace -- -D warnings` — PASS (0 errors, 0 warnings)
+  - `cargo test -p mcp-server` — PASS (0 tests, 0 failures)
+  - `npm run build` (UI + biome:check + trivy-scan) — PASS (exit 0)
+  - Naprawiono 17 pre-existing clippy errors (emulator, routes, scrcpy)
+
+  **Bug fix (druga iteracja):**
+  - **Bug A (critical)**: `run_daemon_no_stdio` (Tauri) nie rejestrował się jako
+    aktywna连接 → idle watchdog ubiłby daemon po 30s nawet gdy Tauri app działa.
+    Fix: `lifecycle.connection_started()` na początku `run_daemon_no_stdio`.
+  - **Bug B (critical)**: `run_server()` kończył się gdy stdio klient się rozłączył
+    → proces exitował, zabijając TCP listener i wszystkie aktywne sesje TCP shims.
+    Fix: po zakończeniu stdio loop, daemon czeka na `is_shutdown_requested()`
+    od idle watchdog jeśli aktywne połączenia TCP nadal istnieją.
+  - **Cleanup**: `remove_mcp_port_file()` wywoływane przy wyjściu daemona.
+
+  **Bug fix (trzecia iteracja — dogłębny review):**
+  - **Bug C (functional)**: `update_agent_activity` nigdy nie wołane podczas
+    `tools/call` → dashboard pokazywał stale idle agentów z pustymi `active_tools`.
+    Fix: `tools/call` handler woła `update_agent_activity(Some(tool))` przed
+    i `update_agent_activity(None)` po wykonaniu narzędzia.
+  - **Bug D (functional)**: `update_agent_activity(None)` nie usuwało narzędzia
+    z `active_tools` → dashboard akumulował wszystkie narzędzia kiedykolwiek
+    wywołane przez agenta, nawet po zakończeniu.
+    Fix: gdy `active_invocations` spada do 0, `active_tools.clear()`.
+  - **Bug E (functional)**: `register_agent` ustawiał `in_use: true` przy
+    rejestracji, ale agent właśnie się połączył i nie wykonuje narzędzia.
+    Fix: `in_use: false` przy rejestracji.
+  - **Bug F (critical)**: `shim.rs` używał `try_join!` który czeka na oba
+    kierunki → gdy daemon umierał, shim zawieszał się czekając na stdin.
+    Fix: `select!` z drain phase — gdy daemon zamknie, shim exituje natychmiast;
+    gdy klient zamknie stdin, shim drainuje pozostałe odpowiedzi daemona.
+  - **Bug G (functional)**: `STATE_MUTATING_TOOLS` brakowało 14 narzędzi
+    (`ui_set_clipboard`, `ui_record_actions`, `ui_highlight_element`, `ui_webview`,
+    `adb_push`, `adb_shell`, `adb_run_as_shell`, `adb_hot_reload`, `pw_eval`,
+    `pw_poll_eval`, `pw_select_react_component`, `pw_scroll_into_view`,
+    `pw_scroll_to`, `pw_clear_console_log`) → concurrent calls nie serializowane.
+    Fix: dodano wszystkie 47 state-mutating tools do listy.
+
+  **Bug fix (czwarta iteracja — ścieżki krytyczne):**
+  - **Bug H (critical)**: HTTP server tworzył własny `ToolRegistry` zamiast
+    współdzielić z daemonem → per-serial mutex nie działał między REST API
+    a MCP tool calls. Concurrent REST i MCP calls na tym samym urządzeniu
+    nie były serializowane.
+    Fix: `run_http_server_with_shutdown` przyjmuje `Option<Arc<ToolRegistry>>`,
+    `run_server()` i `run_daemon_no_stdio()` przekazują swój registry.

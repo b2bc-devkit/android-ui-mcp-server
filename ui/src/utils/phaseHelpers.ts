@@ -97,8 +97,11 @@ export function getStatusLevelDisplay(level: string, t: (key: string) => string)
 const LOG_LEVEL_I18N_KEYS: Record<string, string> = {
   INFO: 'levelInfo',
   WARN: 'levelWarn',
+  WARNING: 'levelWarn',
   ERROR: 'levelError',
   FATAL: 'levelFatal',
+  DEBUG: 'levelDebug',
+  TERMINAL: 'levelTerminal',
 };
 
 /**

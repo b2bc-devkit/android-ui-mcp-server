@@ -918,23 +918,32 @@ pub async fn install_image(
             "package": package_for_closure,
             "line": line,
         });
-        let _ = socket_io.emit("image-install-progress", &payload);
+        let io = socket_io.clone();
+        tokio::spawn(async move {
+            let _ = io.emit("image-install-progress", &payload).await;
+        });
     })
     .await;
 
     match result {
         Ok(()) => {
-            let _ = state.socket_io.emit(
-                "image-install-progress",
-                &json!({ "type": "done", "package": package }),
-            );
+            let _ = state
+                .socket_io
+                .emit(
+                    "image-install-progress",
+                    &json!({ "type": "done", "package": package }),
+                )
+                .await;
             Json(json!({ "success": true }))
         }
         Err(e) => {
-            let _ = state.socket_io.emit(
-                "image-install-progress",
-                &json!({ "type": "error", "package": package, "error": &e }),
-            );
+            let _ = state
+                .socket_io
+                .emit(
+                    "image-install-progress",
+                    &json!({ "type": "error", "package": package, "error": &e }),
+                )
+                .await;
             Json(json!({ "success": false, "error": e }))
         }
     }
@@ -951,21 +960,27 @@ pub async fn list_emulators(State(state): State<AppState>) -> impl IntoResponse 
         // Best-effort one-shot refresh; ignore the change-detection result.
         let _ = state.emulators.refresh().await;
         let (avds2, error2) = state.emulators.snapshot().await;
-        return if let Some(e) = error2 {
-            log::warn!("[HTTP] GET /emulators — error: {e}");
+        return error2.map_or_else(
+            || {
+                log::debug!("[HTTP] GET /emulators — found {} AVDs (after refresh)", avds2.len());
+                Json(json!({ "success": true, "avds": avds2 }))
+            },
+            |e| {
+                log::warn!("[HTTP] GET /emulators — error: {e}");
+                Json(json!({ "success": false, "error": e }))
+            },
+        );
+    }
+    error.map_or_else(
+        || {
+            log::debug!("[HTTP] GET /emulators — found {} AVDs (cached)", avds.len());
+            Json(json!({ "success": true, "avds": avds }))
+        },
+        |e| {
+            log::warn!("[HTTP] GET /emulators — cached error: {e}");
             Json(json!({ "success": false, "error": e }))
-        } else {
-            log::debug!("[HTTP] GET /emulators — found {} AVDs (after refresh)", avds2.len());
-            Json(json!({ "success": true, "avds": avds2 }))
-        };
-    }
-    if let Some(e) = error {
-        log::warn!("[HTTP] GET /emulators — cached error: {e}");
-        Json(json!({ "success": false, "error": e }))
-    } else {
-        log::debug!("[HTTP] GET /emulators — found {} AVDs (cached)", avds.len());
-        Json(json!({ "success": true, "avds": avds }))
-    }
+        },
+    )
 }
 
 /// Refresh the emulator cache and broadcast the updated list via Socket.IO.
@@ -982,18 +997,15 @@ async fn refresh_and_broadcast_emulators(state: &AppState) {
     let _ = state.socket_io.emit("emulators-update", &payload).await;
 }
 
-/// POST /emulators/refresh — force an immediate AVD list refresh and broadcast
-/// the result via Socket.IO (`emulators-update`). Used by the frontend's manual
-/// "Refresh" button instead of re-fetching `/emulators`.
+/// POST /emulators/refresh — force an AVD list refresh and broadcast.
 pub async fn refresh_emulators(State(state): State<AppState>) -> impl IntoResponse {
     log::info!("[HTTP] POST /emulators/refresh — forcing refresh");
     refresh_and_broadcast_emulators(&state).await;
     let (avds, error) = state.emulators.snapshot().await;
-    if let Some(e) = error {
-        Json(json!({ "success": false, "error": e }))
-    } else {
-        Json(json!({ "success": true, "avds": avds }))
-    }
+    error.map_or_else(
+        || Json(json!({ "success": true, "avds": avds })),
+        |e| Json(json!({ "success": false, "error": e })),
+    )
 }
 
 pub async fn start_emulator(

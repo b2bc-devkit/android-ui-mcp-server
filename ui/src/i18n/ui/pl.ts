@@ -21,6 +21,8 @@ export const pl = {
   levelWarn: 'OSTRZEŻENIE',
   levelError: 'BŁĄD',
   levelFatal: 'FATAL',
+  levelDebug: 'DEBUG',
+  levelTerminal: 'TERM',
   phaseInit: 'inicjalizacja',
   phaseWaitingChoice: 'oczekiwanie na wybór',
   phaseWaitingPairingMethod: 'oczekiwanie na metodę parowania',

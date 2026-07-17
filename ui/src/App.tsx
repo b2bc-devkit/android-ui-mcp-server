@@ -32,6 +32,7 @@ import { Wizard } from './components/Wizard.js';
 import { useBootstrap } from './hooks/useBootstrap.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useConsole } from './hooks/useConsole.js';
+import { useConsoleCapture } from './hooks/useConsoleCapture.js';
 import { useEmulators } from './hooks/useEmulators.js';
 import { useErrorToast } from './hooks/useErrorToast.js';
 import { useReadme } from './hooks/useReadme.js';
@@ -263,6 +264,17 @@ export function App() {
 
   // ── Emulators (Socket.IO pub/sub) ─────────────────────────────────────
   const emulators = useEmulators(socketRef);
+
+  // ── Browser console capture ───────────────────────────────────────────
+  // Intercept console.log/error/warn/info/debug and forward each call to the
+  // Diagnostics panel so frontend errors are visible alongside backend logs.
+  useConsoleCapture({
+    onLog: (line) =>
+      setSnapshot((prev) => ({
+        ...prev,
+        logs: [...prev.logs, line].slice(-1000),
+      })),
+  });
 
   // ── ADB runtime updates via socket ─────────────────────────────────────
   useEffect(() => {

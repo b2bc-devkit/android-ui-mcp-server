@@ -21,6 +21,8 @@ export const en = {
   levelWarn: 'WARN',
   levelError: 'ERROR',
   levelFatal: 'FATAL',
+  levelDebug: 'DEBUG',
+  levelTerminal: 'TERM',
   phaseInit: 'initialization',
   phaseWaitingChoice: 'waiting for choice',
   phaseWaitingPairingMethod: 'waiting for pairing method',

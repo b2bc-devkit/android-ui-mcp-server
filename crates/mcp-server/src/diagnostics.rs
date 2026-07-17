@@ -14,10 +14,10 @@ use socketioxide::SocketIo;
 use std::collections::HashSet;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex, OnceLock,
+    Arc, Mutex as StdMutex, OnceLock,
 };
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::{mpsc, Mutex, RwLock};
 
 /// A single active ADB session as seen by the admin UI.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -172,12 +172,22 @@ static GLOBAL: OnceLock<Arc<Diagnostics>> = OnceLock::new();
 ///
 /// Cheaply cloneable (`Arc` inside) and safe to share between HTTP handlers,
 /// tool implementations, and the Socket.IO broadcaster.
+///
+/// In daemon mode, the `io` handle (set by `start()`) is used to push
+/// snapshots to connected admin UI clients immediately when state changes,
+/// eliminating the 2-second polling delay.
 pub struct Diagnostics {
     inner: Arc<RwLock<DiagnosticsInner>>,
     log_tx: mpsc::UnboundedSender<String>,
-    log_rx: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    log_rx: StdMutex<Option<mpsc::UnboundedReceiver<String>>>,
     started: AtomicBool,
     manual_disconnects: Arc<RwLock<HashSet<String>>>,
+    /// Socket.IO handle for immediate snapshot pushes (set by `start()`).
+    /// `None` until `start()` is called or in headless mode.
+    io: Arc<Mutex<Option<SocketIo>>>,
+    /// Last serialized snapshot — used by the broadcaster to skip redundant
+    /// emits when nothing changed.
+    last_snapshot_json: Arc<Mutex<Option<String>>>,
 }
 
 impl Clone for Diagnostics {
@@ -185,13 +195,15 @@ impl Clone for Diagnostics {
         Self {
             inner: Arc::clone(&self.inner),
             log_tx: self.log_tx.clone(),
-            log_rx: Mutex::new(
+            log_rx: StdMutex::new(
                 self.log_rx
                     .lock()
                     .map_or(None, |mut guard| guard.take()),
             ),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
+            io: Arc::clone(&self.io),
+            last_snapshot_json: Arc::clone(&self.last_snapshot_json),
         }
     }
 }
@@ -256,9 +268,11 @@ impl Diagnostics {
         Self {
             inner: Arc::new(RwLock::new(inner)),
             log_tx,
-            log_rx: Mutex::new(Some(log_rx)),
+            log_rx: StdMutex::new(Some(log_rx)),
             started: AtomicBool::new(false),
             manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
+            io: Arc::new(Mutex::new(None)),
+            last_snapshot_json: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -300,10 +314,17 @@ impl Diagnostics {
     /// Start the background snapshot broadcaster and log consumer.
     ///
     /// This should be called once the `SocketIo` handle is available, typically
-    /// from `run_http_server`.
+    /// from `run_http_server`. The `SocketIo` handle is also stored internally
+    /// so that `set_*` methods can push snapshots immediately (Phase B —
+    /// eliminates the 2-second polling delay).
     pub fn start(&self, io: SocketIo) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
+        }
+        // Store the SocketIo handle for immediate pushes from set_* methods.
+        // Use blocking lock since this is called before async broadcasting starts.
+        if let Ok(mut guard) = self.io.try_lock() {
+            *guard = Some(io.clone());
         }
         let log_rx = self
             .log_rx
@@ -317,6 +338,45 @@ impl Diagnostics {
         }
     }
 
+    /// Build a snapshot and emit it via Socket.IO, but only if the serialized
+    /// content differs from the last emit (change detection). This is called
+    /// by `set_*` methods for immediate pushes and by the background
+    /// broadcaster after ADB refresh.
+    ///
+    /// **Change detection** excludes volatile fields (`elapsed_ms`, `logs`)
+    /// that change on every tick or log line. Without this, the snapshot would
+    /// be emitted every 2 s just because the timer advanced, even when nothing
+    /// else changed. Logs are streamed separately via `diagnostic-log` events.
+    pub async fn emit_snapshot(&self) {
+        let io = {
+            let guard = self.io.lock().await;
+            match guard.as_ref() {
+                Some(io) => io.clone(),
+                None => return, // headless or not started yet
+            }
+        };
+        let snapshot = self.build_snapshot().await;
+
+        // Build a comparison key that excludes volatile fields.
+        let comparison_key = {
+            let mut s = snapshot.clone();
+            s.elapsed_ms = 0;
+            s.logs = Vec::new();
+            serde_json::to_string(&s).unwrap_or_default()
+        };
+
+        // Skip if nothing meaningful changed since the last emit.
+        {
+            let mut last = self.last_snapshot_json.lock().await;
+            if last.as_deref() == Some(comparison_key.as_str()) {
+                return;
+            }
+            *last = Some(comparison_key);
+        }
+
+        let _ = io.emit("diagnostic-snapshot", &snapshot).await;
+    }
+
     /// Push a raw log line and emit a `diagnostic-log` event to clients.
     pub fn log(&self, message: impl Into<String>) {
         let _ = self.log_tx.send(message.into());
@@ -324,33 +384,48 @@ impl Diagnostics {
 
     /// Set the current wizard phase.
     pub async fn set_phase(&self, phase: impl Into<String>) {
-        let mut inner = self.inner.write().await;
-        inner.phase = phase.into();
+        {
+            let mut inner = self.inner.write().await;
+            inner.phase = phase.into();
+        }
+        self.emit_snapshot().await;
     }
 
     /// Set the human-readable status message and level.
     pub async fn set_status(&self, level: impl Into<String>, message: impl Into<String>) {
-        let mut inner = self.inner.write().await;
-        inner.status_level = level.into();
-        inner.status_message = message.into();
+        {
+            let mut inner = self.inner.write().await;
+            inner.status_level = level.into();
+            inner.status_message = message.into();
+        }
+        self.emit_snapshot().await;
     }
 
     /// Set the selected transport (usb/wifi).
     pub async fn set_transport(&self, transport: Option<String>) {
-        let mut inner = self.inner.write().await;
-        inner.transport = transport;
+        {
+            let mut inner = self.inner.write().await;
+            inner.transport = transport;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Set the selected pairing method (qr/manual).
     pub async fn set_pairing_method(&self, method: Option<String>) {
-        let mut inner = self.inner.write().await;
-        inner.pairing_method = method;
+        {
+            let mut inner = self.inner.write().await;
+            inner.pairing_method = method;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Set the connect address suggested by mDNS discovery.
     pub async fn set_suggested_connect_address(&self, address: Option<String>) {
-        let mut inner = self.inner.write().await;
-        inner.suggested_connect_address = address;
+        {
+            let mut inner = self.inner.write().await;
+            inner.suggested_connect_address = address;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Replace the captured log buffer.
@@ -367,26 +442,87 @@ impl Diagnostics {
 
     /// Replace the list of active sessions.
     pub async fn set_active_sessions(&self, sessions: Vec<ActiveSession>) {
-        let mut inner = self.inner.write().await;
-        inner.active_sessions = sessions;
+        {
+            let mut inner = self.inner.write().await;
+            inner.active_sessions = sessions;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Replace the list of active tools.
     pub async fn set_active_tools(&self, tools: Vec<ActiveTool>) {
-        let mut inner = self.inner.write().await;
-        inner.active_tools = tools;
+        {
+            let mut inner = self.inner.write().await;
+            inner.active_tools = tools;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Replace the list of AI agents.
     pub async fn set_ai_agents(&self, agents: Vec<AiAgent>) {
-        let mut inner = self.inner.write().await;
-        inner.ai_agents = agents;
+        {
+            let mut inner = self.inner.write().await;
+            inner.ai_agents = agents;
+        }
+        self.emit_snapshot().await;
     }
 
-    /// Remove a single AI agent from the list by id.
+    /// Add a single AI agent to the list (daemon mode — each TCP/stdio client
+    /// registers on connect). No-op if an agent with the same id already exists.
+    pub async fn add_ai_agent(&self, agent: AiAgent) {
+        {
+            let mut inner = self.inner.write().await;
+            if inner.ai_agents.iter().any(|a| a.id == agent.id) {
+                return;
+            }
+            inner.ai_agents.push(agent);
+        }
+        self.emit_snapshot().await;
+    }
+
+    /// Remove a single AI agent from the list by id (daemon mode — called when
+    /// a TCP/stdio client disconnects).
     pub async fn remove_ai_agent(&self, agent_id: &str) {
-        let mut inner = self.inner.write().await;
-        inner.ai_agents.retain(|a| a.id != agent_id);
+        {
+            let mut inner = self.inner.write().await;
+            let before = inner.ai_agents.len();
+            inner.ai_agents.retain(|a| a.id != agent_id);
+            if inner.ai_agents.len() == before {
+                return; // nothing changed
+            }
+        }
+        self.emit_snapshot().await;
+    }
+
+    /// Mark an agent as actively using a tool (or clear active status).
+    ///
+    /// When `tool_name` is `Some`, increments `active_invocations` and adds the
+    /// tool to `active_tools`. When `None`, decrements `active_invocations` and,
+    /// if it reaches zero, clears `active_tools` entirely (the agent is idle).
+    pub async fn update_agent_activity(&self, agent_id: &str, tool_name: Option<&str>) {
+        {
+            let mut inner = self.inner.write().await;
+            let Some(agent) = inner.ai_agents.iter_mut().find(|a| a.id == agent_id) else {
+                drop(inner);
+                return;
+            };
+            agent.last_seen_at = Utc::now().timestamp_millis() as u64;
+            if let Some(tool) = tool_name {
+                agent.active_invocations = agent.active_invocations.saturating_add(1);
+                if !agent.active_tools.contains(&tool.to_string()) {
+                    agent.active_tools.push(tool.to_string());
+                }
+                agent.in_use = true;
+            } else {
+                agent.active_invocations = agent.active_invocations.saturating_sub(1);
+                agent.in_use = agent.active_invocations > 0;
+                // Clear active_tools when the agent is no longer busy.
+                if !agent.in_use {
+                    agent.active_tools.clear();
+                }
+            }
+        }
+        self.emit_snapshot().await;
     }
 
     /// Update cached ADB runtime information.
@@ -397,17 +533,23 @@ impl Diagnostics {
         message: Option<String>,
         path: Option<String>,
     ) {
-        let mut inner = self.inner.write().await;
-        inner.adb_installed = installed;
-        inner.adb_version = version;
-        inner.adb_message = message;
-        inner.adb_path = path;
+        {
+            let mut inner = self.inner.write().await;
+            inner.adb_installed = installed;
+            inner.adb_version = version;
+            inner.adb_message = message;
+            inner.adb_path = path;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Update cached ADB PID (detected separately from path/version).
     pub async fn set_adb_pid(&self, pid: Option<i64>) {
-        let mut inner = self.inner.write().await;
-        inner.adb_pid = pid;
+        {
+            let mut inner = self.inner.write().await;
+            inner.adb_pid = pid;
+        }
+        self.emit_snapshot().await;
     }
 
     /// Mark a session (by serial/endpoint) as manually disconnected so it is not
@@ -652,14 +794,17 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     }
 }
 
-async fn snapshot_broadcaster(io: SocketIo, diagnostics: Diagnostics) {
+async fn snapshot_broadcaster(_io: SocketIo, diagnostics: Diagnostics) {
     let mut interval = tokio::time::interval(Duration::from_secs(2));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         interval.tick().await;
+        // Refresh ADB sessions (polling — B3 would replace with track-devices).
         refresh_active_sessions(&diagnostics).await;
-        let snapshot = diagnostics.build_snapshot().await;
-        let _ = io.emit("diagnostic-snapshot", &snapshot).await;
+        // emit_snapshot has change detection — only emits if the snapshot
+        // actually changed (excluding volatile elapsed_ms and logs fields).
+        // This eliminates redundant broadcasts every 2 s when nothing changed.
+        diagnostics.emit_snapshot().await;
     }
 }
 
@@ -712,7 +857,7 @@ fn detect_adb_pid() -> Option<i64> {
     );
 
     // Look for a process named "adb" or "adb.exe"
-    for (_pid, process) in sys.processes() {
+    for process in sys.processes().values() {
         let name = process.name().to_string_lossy();
         let name_lower = name.to_lowercase();
         if name_lower == "adb" || name_lower == "adb.exe" {

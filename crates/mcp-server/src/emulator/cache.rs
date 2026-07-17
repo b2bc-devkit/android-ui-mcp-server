@@ -37,7 +37,7 @@ impl Default for EmulatorCacheState {
             avds: Vec::new(),
             error: None,
             initialized: false,
-            last_refresh: Instant::now() - REFRESH_INTERVAL,
+            last_refresh: Instant::now().checked_sub(REFRESH_INTERVAL).unwrap_or_else(Instant::now),
         }
     }
 }
@@ -91,19 +91,18 @@ impl EmulatorCache {
     /// Build the broadcast payload from the current cache.
     async fn payload(&self) -> EmulatorsUpdatePayload {
         let state = self.inner.read().await;
-        if let Some(error) = &state.error {
-            EmulatorsUpdatePayload {
-                success: false,
-                avds: state.avds.clone(),
-                error: Some(error.clone()),
-            }
-        } else {
-            EmulatorsUpdatePayload {
+        state.error.as_ref().map_or_else(
+            || EmulatorsUpdatePayload {
                 success: true,
                 avds: state.avds.clone(),
                 error: None,
-            }
-        }
+            },
+            |error| EmulatorsUpdatePayload {
+                success: false,
+                avds: state.avds.clone(),
+                error: Some(error.clone()),
+            },
+        )
     }
 }
 

@@ -1,10 +1,13 @@
 //! Android UI MCP Server — Tauri application library.
 //!
-//! Replaces `electron/launcher.cjs`. The Tauri app:
-//! 1. Acquires a single-instance lock (replaces Electron's `requestSingleInstanceLock`)
-//! 2. Starts the MCP server (stdio transport) in a background task
-//! 3. Starts the HTTP server (axum + socketioxide) in a background task
-//! 4. Opens a WebView window pointing at the HTTP server
+//! The Tauri app is a **GUI dashboard viewer**. On startup it:
+//!
+//! 1. Acquires a single-instance lock (only one dashboard window).
+//! 2. Checks if a daemon is already running (dashboard port file + TCP probe).
+//! 3. If a daemon is running → navigates the WebView to the existing HTTP
+//!    server (pure viewer mode, zero overhead).
+//! 4. If no daemon is running → starts the daemon (HTTP server + TCP MCP
+//!    listener) in-process via `run_daemon_no_stdio`, then navigates to it.
 //!
 //! The React UI is served by the embedded HTTP server (axum's ServeDir),
 //! NOT by Tauri's built-in frontend dist — this allows the UI to communicate
@@ -32,9 +35,22 @@
     linker_messages
 )]
 
-// mcp_server::run_server is NOT used here — the Tauri app is the GUI dashboard,
-// not an MCP stdio server. AI clients spawn the `android-mcp-server` binary directly.
 use tauri::Manager;
+
+/// Read the dashboard port from the port file in the system temp dir.
+fn read_dashboard_port() -> Option<u16> {
+    let path = std::env::temp_dir().join("android-ui-mcp-server.dashboard-port");
+    let content = std::fs::read_to_string(&path).ok()?;
+    content.trim().parse::<u16>().ok()
+}
+
+/// Probe whether a daemon HTTP server is listening on the given port.
+async fn daemon_alive(port: u16) -> bool {
+    let connect = tokio::net::TcpStream::connect(("127.0.0.1", port));
+    tokio::time::timeout(std::time::Duration::from_millis(500), connect)
+        .await
+        .is_ok_and(|r| r.is_ok())
+}
 
 pub fn run() {
     mcp_server::diagnostics::Diagnostics::init_logger("android-ui-mcp-server");
@@ -50,52 +66,23 @@ pub fn run() {
         .setup(|app| {
             log::info!("Android UI MCP Server (Tauri) starting...");
 
-            // The Tauri app is the GUI dashboard, NOT an MCP stdio server.
-            // AI clients spawn the `android-mcp-server` binary directly (from
-            // the mcp-server crate) for stdio transport — the Tauri app is
-            // never spawned by AI clients and has no stdio connection to them.
-
-            // Show a loading page immediately. The window initially loads from
-            // frontendDist (tauri.conf.json), but we replace it with a simple
-            // loading screen so the user sees "Starting the MCP server…"
-            // instead of the React app trying to fetch /bootstrap from the
-            // wrong origin (Tauri embedded server vs axum HTTP server).
+            // Show a loading page immediately.
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.eval(loading_page_js());
             }
 
-            // Create a channel to receive the HTTP server's bound port.
-            let (port_tx, port_rx) = tokio::sync::oneshot::channel::<u16>();
-
-            // Create a shutdown channel so we can stop the HTTP server when
+            // Create a shutdown channel so we can stop the daemon when
             // the Tauri window is closed (prevents orphaned processes).
             let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
 
             // Resolve the UI dist directory from Tauri's resource path.
-            // In production, ui/dist is bundled as a Tauri resource.
-            // In dev, it's at ../ui/dist relative to the CWD.
             let ui_dist = app
                 .path()
                 .resource_dir()
                 .ok()
                 .map(|d| d.join("ui/dist"));
 
-            // Start HTTP server in background — serves the admin UI + REST API.
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = mcp_server::http::run_http_server_with_shutdown(
-                    None,
-                    Some(port_tx),
-                    ui_dist,
-                    None,
-                    Some(shutdown_rx),
-                )
-                .await
-                {
-                    log::error!("HTTP server error: {e}");
-                }
-            });
-
-            // When the main window is closed, signal the HTTP server to shut down.
+            // When the main window is closed, signal the daemon to shut down.
             let shutdown_tx = std::sync::Mutex::new(Some(shutdown_tx));
             if let Some(window) = app.get_webview_window("main") {
                 window.on_window_event(move |event| {
@@ -109,11 +96,40 @@ pub fn run() {
                 });
             }
 
-            // Wait for the HTTP server to bind, then navigate the window to it.
-            // Timeout: 120s — the first launch after installation can be slow
-            // because Windows Defender scans every file on first read.
+            // Check for an existing daemon and navigate to it, or start a new one.
             if let Some(window) = app.get_webview_window("main") {
                 tauri::async_runtime::spawn(async move {
+                    // Step 1: Check if a daemon is already running.
+                    if let Some(existing_port) = read_dashboard_port() {
+                        if daemon_alive(existing_port).await {
+                            // Daemon is alive — navigate to it (pure viewer mode).
+                            let url = format!("http://127.0.0.1:{existing_port}/");
+                            log::info!("Existing daemon found on port {existing_port}, navigating (viewer mode)");
+                            let _ = window.eval(format!(
+                                "window.location.replace({url:?});"
+                            ));
+                            return;
+                        }
+                        log::warn!("Stale dashboard port file (port {existing_port}), starting new daemon");
+                    }
+
+                    // Step 2: No daemon running — start one (HTTP + TCP listener).
+                    let (port_tx, port_rx) = tokio::sync::oneshot::channel::<u16>();
+
+                    log::info!("No daemon running, starting daemon (HTTP + TCP MCP listener)...");
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = mcp_server::run_daemon_no_stdio(
+                            Some(port_tx),
+                            ui_dist,
+                            Some(shutdown_rx),
+                        )
+                        .await
+                        {
+                            log::error!("Daemon error: {e}");
+                        }
+                    });
+
+                    // Wait for the HTTP server to bind, then navigate.
                     match tokio::time::timeout(
                         std::time::Duration::from_secs(120),
                         port_rx,
@@ -122,7 +138,7 @@ pub fn run() {
                     {
                         Ok(Ok(port)) => {
                             let url = format!("http://127.0.0.1:{port}/");
-                            log::info!("HTTP server ready, navigating window to {url}");
+                            log::info!("Daemon ready, navigating window to {url}");
                             if let Err(e) = window.eval(format!(
                                 "window.location.replace({url:?});"
                             )) {
@@ -130,14 +146,14 @@ pub fn run() {
                             }
                         }
                         Ok(Err(_)) => {
-                            log::error!("HTTP server port sender dropped before port was sent");
+                            log::error!("Daemon port sender dropped before port was sent");
                             let _ = window.eval(error_page_js(
                                 "The MCP server did not start",
                                 "The HTTP server failed to bind. Close this window and try launching Android UI MCP Server again.",
                             ));
                         }
                         Err(_) => {
-                            log::error!("Timeout waiting for HTTP server to bind (120s)");
+                            log::error!("Timeout waiting for daemon to bind (120s)");
                             let _ = window.eval(error_page_js(
                                 "The MCP server did not start",
                                 "Timed out waiting for the server to report its dashboard port. Close this window and try launching Android UI MCP Server again.",
@@ -163,8 +179,6 @@ fn loading_page_js() -> String {
 /// JavaScript that replaces the current page with a dark-themed error screen.
 fn error_page_js(title: &str, message: &str) -> String {
     format!(
-        r#"document.open();document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Android UI MCP Server</title><style>*{{margin:0;padding:0;box-sizing:border-box}}body{{background:#0b1220;color:#e0e6ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:20px}}.logo{{font-size:24px;font-weight:600;color:#ef4444}}.title{{font-size:18px;font-weight:600}}.message{{font-size:14px;color:#94a3b8;max-width:450px;text-align:center;line-height:1.5}}</style></head><body><div class="logo">Android UI MCP Server</div><div class="title">{title}</div><div class="message">{message}</div></body></html>`);document.close();"#,
-        title = title.replace('`', "\\`"),
-        message = message.replace('`', "\\`"),
+        r#"document.open();document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Android UI MCP Server</title><style>*{{margin:0;padding:0;box-sizing:border-box}}body{{background:#0b1220;color:#e0e6ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:20px}}.logo{{font-size:24px;font-weight:600;color:#ef4444}}.title{{font-size:18px;font-weight:600}}.message{{font-size:14px;color:#94a3b8;max-width:450px;text-align:center;line-height:1.5}}</style></head><body><div class="logo">Android UI MCP Server</div><div class="title">{title}</div><div class="message">{message}</div></body></html>`);document.close();"#
     )
 }

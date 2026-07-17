@@ -90,20 +90,27 @@ pub async fn run_http_server(
     ui_dist: Option<std::path::PathBuf>,
     diagnostics: Option<Arc<Diagnostics>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    run_http_server_with_shutdown(port, port_tx, ui_dist, diagnostics, None).await
+    run_http_server_with_shutdown(port, port_tx, ui_dist, diagnostics, None, None).await
 }
 
-/// Like `run_http_server` but accepts an optional shutdown signal.
+/// Like `run_http_server` but accepts an optional shutdown signal and
+/// an optional shared `ToolRegistry`.
 ///
 /// When the `shutdown_rx` future completes, the server gracefully shuts down
 /// (in addition to the Ctrl+C handler). This is used by the Tauri app to
 /// stop the HTTP server when the window is closed.
+///
+/// If `tool_registry` is provided, the HTTP server shares the same registry
+/// as the daemon's TCP/stdio sessions — this is critical for the per-serial
+/// mutex to work across REST API and MCP tool calls. If not provided, a new
+/// registry is created (backward compatibility for standalone HTTP mode).
 pub async fn run_http_server_with_shutdown(
     port: Option<u16>,
     port_tx: Option<tokio::sync::oneshot::Sender<u16>>,
     ui_dist: Option<std::path::PathBuf>,
     diagnostics: Option<Arc<Diagnostics>>,
     shutdown_rx: Option<tokio::sync::oneshot::Receiver<()>>,
+    tool_registry: Option<Arc<ToolRegistry>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let diagnostics = diagnostics.unwrap_or_else(|| {
         Diagnostics::try_global()
@@ -129,6 +136,7 @@ pub async fn run_http_server_with_shutdown(
 
         // On connect, immediately push the current cached emulator list so the
         // client doesn't need to poll or wait for the next refresh tick.
+        // socket.emit() is synchronous in socketioxide 0.18 — no .await needed.
         {
             let (avds, error) = emulator_cache_for_socket.snapshot().await;
             let payload = serde_json::json!({
@@ -157,7 +165,7 @@ pub async fn run_http_server_with_shutdown(
         socket_io: io,
         scrcpy: Arc::new(ScrcpySessionManager::new()),
         diagnostics,
-        tool_registry: Arc::new(ToolRegistry::new()),
+        tool_registry: tool_registry.unwrap_or_else(|| Arc::new(ToolRegistry::new())),
         emulators: emulator_cache,
         start_time: std::time::Instant::now(),
     };

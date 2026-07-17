@@ -16,7 +16,6 @@
  * macOS .dmg installer as an asset (produced by `cargo tauri build` on macOS).
  */
 
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   createWriteStream,

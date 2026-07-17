@@ -90,16 +90,34 @@ export function useTools(
       prevLocaleRef.current = activeLocale;
       setToolMdCache({});
       pendingRequestsRef.current = {};
+      inFlightRef.current.clear();
     }
   }, [activeLocale]);
 
   // Fetch MD documentation for expanded tools that are not yet cached.
   // Keys with `undefined` are pending; keys with `null` are loading or failed.
+  //
+  // IMPORTANT: This effect must NOT depend on `toolMdCache`. Including it
+  // causes an infinite loop: the effect sets `toolMdCache[key] = null` →
+  // `toolMdCache` changes → effect re-runs → cleanup aborts the fetch →
+  // catch handler deletes the cache entry → `toolMdCache` changes → effect
+  // re-runs → new fetch starts → repeat forever (visible as UI flickering).
+  // Instead, we use a ref to track which keys are already in-flight.
+  const inFlightRef = useRef<Set<string>>(new Set());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: toolMdCache is intentionally excluded — including it causes an infinite loop (effect updates toolMdCache → retrigger → abort → delete entry → retrigger)
   useEffect(() => {
-    const toolsToFetch = expandedToolKeys.filter((key) => toolMdCache[key] === undefined);
+    if (expandedToolKeys.length === 0) return;
+
+    // Find tools that need fetching: expanded, not in cache, and not in-flight.
+    const toolsToFetch = expandedToolKeys.filter(
+      (key) => toolMdCache[key] === undefined && !inFlightRef.current.has(key),
+    );
     if (toolsToFetch.length === 0) return;
 
     // Mark as in-flight immediately to avoid duplicate requests
+    for (const key of toolsToFetch) {
+      inFlightRef.current.add(key);
+    }
     setToolMdCache((prev) => {
       const patch: Record<string, string | null> = {};
       for (const key of toolsToFetch) {
@@ -108,33 +126,25 @@ export function useTools(
       return { ...prev, ...patch };
     });
 
-    const abortControllers = new Map<string, AbortController>();
-
     for (const toolName of toolsToFetch) {
       if (pendingRequestsRef.current[toolName] !== undefined) {
         continue;
       }
 
-      const abortController = new AbortController();
-      abortControllers.set(toolName, abortController);
-
       const promise = fetch(
         `/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`,
-        { signal: abortController.signal },
       )
         .then((r) => {
           if (r.status === 404) return null;
           if (!r.ok) throw new Error('Transient error');
           return r.text();
         })
-        .catch((error) => {
-          if (error instanceof DOMException && error.name === 'AbortError') return undefined;
-          return undefined;
-        });
+        .catch(() => undefined);
 
       pendingRequestsRef.current[toolName] = promise;
 
       void promise.then((content) => {
+        inFlightRef.current.delete(toolName);
         if (content !== undefined) {
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
         } else {
@@ -147,14 +157,7 @@ export function useTools(
         delete pendingRequestsRef.current[toolName];
       });
     }
-
-    return () => {
-      for (const [, controller] of abortControllers) {
-        controller.abort();
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedToolKeys, toolMdCache, activeLocale]);
+  }, [expandedToolKeys, activeLocale]);
 
   return {
     expandedToolKeys,

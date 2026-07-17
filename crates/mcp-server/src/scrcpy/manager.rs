@@ -436,7 +436,7 @@ fn extract_and_broadcast_nals(
         let nal_data = &accum[nal_start..nal_end];
 
         // Determine NAL type from the first byte of the NAL unit.
-        let nal_type = nal_data.first().map(|b| b & 0x1F).unwrap_or(0);
+        let nal_type = nal_data.first().map_or(0, |b| b & 0x1F);
 
         // Build the wrapped packet: [kind, keyframe, nal_data...]
         let kind: u8 = if nal_type == NAL_TYPE_SPS || nal_type == NAL_TYPE_PPS {

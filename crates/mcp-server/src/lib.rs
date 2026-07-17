@@ -41,6 +41,7 @@
 )]
 
 pub mod adb;
+pub mod daemon;
 pub mod diagnostics;
 pub mod emulator;
 pub mod http;
@@ -48,8 +49,11 @@ pub mod playwright;
 pub mod scrcpy;
 pub mod server;
 pub mod setup;
+pub mod shim;
 pub mod tools;
 pub mod ui;
 pub mod webview;
 
-pub use server::run_server;
+pub use daemon::{can_connect, read_mcp_port_file, remove_mcp_port_file, DaemonLifecycle};
+pub use server::{run_daemon_no_stdio, run_server};
+pub use shim::run_shim;

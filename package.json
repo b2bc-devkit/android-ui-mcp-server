@@ -9,7 +9,8 @@
     "build:wireit": "wireit",
     "build:ui": "wireit",
     "build:rust": "cargo build --release -p mcp-server",
-    "build:tauri": "cargo build --release -p android-ui-mcp-installer",
+    "build:tauri": "cargo build --release -p android-ui-mcp-server-app",
+    "build:installer": "cargo build --release -p android-ui-mcp-installer",
     "icons:generate": "node scripts/generateIcons.mjs",
     "dist:tauri:offline": "node scripts/packageApp.mjs --build && node scripts/buildTauri.mjs offline && node scripts/finalizeTauri.mjs",
     "dist:tauri:online": "node scripts/buildTauri.mjs online && node scripts/finalizeTauri.mjs",
@@ -28,7 +29,8 @@
     "trivy:scan": "wireit",
     "publish:scoop": "node scripts/publishScoop.mjs",
     "publish:winget": "node scripts/publishWinget.mjs",
-    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs"
+    "publish:brew": "node scripts/publishBrew.mjs",
+    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs && node scripts/publishBrew.mjs"
   },
   "wireit": {
     "build:wireit": {

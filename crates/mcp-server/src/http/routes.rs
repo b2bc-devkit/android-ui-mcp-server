@@ -872,9 +872,16 @@ pub async fn install_image(
 }
 
 pub async fn list_emulators(State(_state): State<AppState>) -> impl IntoResponse {
+    log::info!("[HTTP] GET /emulators — listing AVDs");
     match emulator::list_avds().await {
-        Ok(avds) => Json(json!({ "success": true, "avds": avds })),
-        Err(e) => Json(json!({ "success": false, "error": e })),
+        Ok(avds) => {
+            log::info!("[HTTP] GET /emulators — found {} AVDs", avds.len());
+            Json(json!({ "success": true, "avds": avds }))
+        }
+        Err(e) => {
+            log::warn!("[HTTP] GET /emulators — error: {e}");
+            Json(json!({ "success": false, "error": e }))
+        }
     }
 }
 
@@ -936,9 +943,16 @@ pub async fn delete_emulator(
 }
 
 pub async fn list_images(State(_state): State<AppState>) -> impl IntoResponse {
+    log::info!("[HTTP] GET /emulators/images — listing system images");
     match emulator::list_system_images().await {
-        Ok(images) => Json(json!({ "success": true, "images": images })),
-        Err(e) => Json(json!({ "success": false, "error": e })),
+        Ok(images) => {
+            log::info!("[HTTP] GET /emulators/images — found {} images", images.len());
+            Json(json!({ "success": true, "images": images }))
+        }
+        Err(e) => {
+            log::warn!("[HTTP] GET /emulators/images — error: {e}");
+            Json(json!({ "success": false, "error": e }))
+        }
     }
 }
 

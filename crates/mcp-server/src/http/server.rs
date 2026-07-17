@@ -99,13 +99,26 @@ pub async fn run_http_server_with_shutdown(
             .unwrap_or_else(|| Diagnostics::init_logger("android-ui-mcp-server"))
     });
 
-    let (layer, io) = SocketIo::new_layer();
+    let (layer, io) = socketioxide::SocketIo::builder()
+        .ping_interval(std::time::Duration::from_secs(25))
+        .ping_timeout(std::time::Duration::from_secs(60))
+        .build_layer();
 
-    // Set up socket.io event handlers
+    log::info!("Socket.IO server configured: ping_interval=25s, ping_timeout=60s");
+
+    // Set up socket.io event handlers with detailed logging
     io.ns("/", async |socket: SocketRef| {
-        log::info!("Socket.IO client connected: {:?}", socket.id);
+        let socket_id = socket.id;
+        let transport = socket.transport_type();
+        log::info!(
+            "[SOCKET] Client connected: id={socket_id:?} transport={transport:?}"
+        );
+
         socket.on_disconnect(async |s: SocketRef| {
-            log::info!("Socket.IO client disconnected: {:?}", s.id);
+            log::warn!(
+                "[SOCKET] Client disconnected: id={:?} reason=client-closed",
+                s.id
+            );
         });
     });
 

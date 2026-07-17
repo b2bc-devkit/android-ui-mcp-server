@@ -245,9 +245,20 @@ export default function App() {
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                void invoke('close_app').catch((error) => {
-                  console.error('Failed to close app:', error);
-                });
+                const finish = () => {
+                  void invoke('close_app').catch((error) => {
+                    console.error('Failed to close app:', error);
+                  });
+                };
+                if (launchOnFinish) {
+                  void invoke('launch_app', { installPath })
+                    .catch((error) => {
+                      console.error('Failed to launch app:', error);
+                    })
+                    .finally(finish);
+                } else {
+                  finish();
+                }
               }}
             >
               Finish

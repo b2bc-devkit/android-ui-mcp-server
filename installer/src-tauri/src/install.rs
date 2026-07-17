@@ -8,6 +8,8 @@ use crate::scope::InstallScope;
 use crate::setup_runner;
 use crate::shortcuts;
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{Emitter, Window};
@@ -156,10 +158,10 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
     }
     emit_progress(window, "configuring", 100, "MCP clients configured.", false);
 
-    if request.launch_after {
-        emit_progress(window, "finalizing", 100, "Launching application...", false);
-        launch_application(&install_dir);
-    }
+    // Note: The application is NOT launched here. The frontend launches it
+    // via the `launch_app` Tauri command when the user clicks "Finish" and
+    // only if the "Launch now" checkbox is checked. This gives the user
+    // control over whether the app starts.
 
     emit_progress(
         window,
@@ -225,14 +227,15 @@ fn verify_install_dir_writable(install_dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed to remove installation write probe: {e}"))
 }
 
-fn launch_application(install_dir: &Path) {
+pub fn launch_application(install_dir: &Path) {
     // After the Tauri migration, the installed app is a single Tauri binary
     // (no Electron launcher.cjs). Just spawn the exe directly.
     let exe_path = install_dir.join("Android UI MCP Server.exe");
-    match std::process::Command::new(&exe_path)
-        .current_dir(install_dir)
-        .spawn()
-    {
+    let mut cmd = std::process::Command::new(&exe_path);
+    cmd.current_dir(install_dir);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW — prevent console flash
+    match cmd.spawn() {
         Ok(_) => log::info!("Launched application: {}", exe_path.display()),
         Err(e) => log::error!("Failed to launch application {}: {}", exe_path.display(), e),
     }

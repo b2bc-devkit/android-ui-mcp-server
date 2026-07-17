@@ -1,5 +1,9 @@
 use crate::scope::InstallScope;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+
+/// Windows process creation flag that prevents a console window from appearing.
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 fn desktop_dir(scope: InstallScope) -> PathBuf {
     match scope {
@@ -74,6 +78,7 @@ fn create_lnk(
     );
     let output = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to run PowerShell for shortcut creation: {e}"))?;
 

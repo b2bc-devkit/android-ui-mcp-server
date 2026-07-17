@@ -145,10 +145,12 @@ export function EmulatorsSection({
   }, [collapsed, fetchAvds]);
 
   // Poll for running-state changes while the section is expanded (e.g. an
-  // emulator finishing its boot after being started).
+  // emulator finishing its boot after being started). 30s interval — calling
+  // avdmanager.bat every 5s was too aggressive and caused cmd.exe window flashes
+  // on Windows + excessive CPU usage.
   useEffect(() => {
     if (collapsed) return;
-    const interval = setInterval(() => void fetchAvds(), 5000);
+    const interval = setInterval(() => void fetchAvds(), 30000);
     return () => clearInterval(interval);
   }, [collapsed, fetchAvds]);
 

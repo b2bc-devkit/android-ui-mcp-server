@@ -9,7 +9,22 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+#[cfg(windows)]
 use tokio::process::Command;
+
+/// Windows process creation flag that prevents a console window from appearing.
+/// On Windows, `.bat` files (avdmanager.bat, sdkmanager.bat) spawn cmd.exe which
+/// would flash a black window on every call. This flag suppresses it.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Wrap a Command with platform-specific flags to hide console windows on Windows.
+fn silent_command(program: &std::path::Path) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
 
 /// A single Android Virtual Device.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -45,11 +60,61 @@ pub struct DeviceProfile {
     pub manufacturer: String,
 }
 
-/// Find the Android SDK root by checking ANDROID_HOME / ANDROID_SDK_ROOT env vars.
+/// Find the Android SDK root by checking:
+/// 1. ANDROID_HOME / ANDROID_SDK_ROOT env vars
+/// 2. Standard install locations (Windows: %LOCALAPPDATA%\Android\Sdk, etc.)
+/// 3. Path derived from `adb` location if adb is in PATH (sdk root is parent of platform-tools)
 fn sdk_root() -> Option<PathBuf> {
-    std::env::var_os("ANDROID_HOME")
+    // 1. Env vars
+    if let Some(path) = std::env::var_os("ANDROID_HOME")
         .or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
-        .map(PathBuf::from)
+    {
+        let path = PathBuf::from(path);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+
+    // 2. Standard install locations
+    let candidates: Vec<PathBuf> = if cfg!(windows) {
+        let local_appdata = std::env::var_os("LOCALAPPDATA")
+            .map_or_else(|| PathBuf::from(""), PathBuf::from);
+        vec![
+            local_appdata.join("Android").join("Sdk"),
+            PathBuf::from(r"C:\Android\Sdk"),
+            PathBuf::from(r"C:\Users\Public\Android\Sdk"),
+        ]
+    } else {
+        let home = std::env::var_os("HOME")
+            .map_or_else(|| PathBuf::from(""), PathBuf::from);
+        vec![
+            home.join("Library").join("Android").join("sdk"),
+            home.join("Android").join("Sdk"),
+            PathBuf::from("/opt/android-sdk"),
+        ]
+    };
+
+    for candidate in &candidates {
+        if candidate.is_dir() {
+            return Some(candidate.clone());
+        }
+    }
+
+    // 3. Derive from adb location — if adb is in PATH, the SDK root is its
+    //    grandparent (platform-tools is a direct child of the SDK root).
+    if let Ok(adb_path) = which::which("adb") {
+        if let Some(platform_tools) = adb_path.parent() {
+            if platform_tools.file_name().and_then(|n| n.to_str()) == Some("platform-tools") {
+                if let Some(sdk) = platform_tools.parent() {
+                    if sdk.is_dir() {
+                        return Some(sdk.to_path_buf());
+                    }
+                }
+            }
+        }
+    }
+
+    None
 }
 
 /// Validate an AVD name — only alphanumeric, underscores, hyphens, and dots.
@@ -115,10 +180,25 @@ fn emulator_path() -> Option<PathBuf> {
 
 /// List all configured AVDs, cross-referenced with running emulator instances.
 pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
-    let avdmanager =
-        avdmanager_path().ok_or_else(|| "avdmanager not found. Set ANDROID_HOME.".to_string())?;
+    log::info!("[EMULATOR] list_avds() called");
+    let sdk = sdk_root();
+    log::info!("[EMULATOR] sdk_root() = {sdk:?}");
 
-    let output = Command::new(&avdmanager)
+    let avdmanager = if let Some(p) = avdmanager_path() {
+        log::info!("[EMULATOR] avdmanager found at: {}", p.display());
+        p
+    } else {
+        log::warn!("[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH.");
+        if let Some(sdk) = &sdk {
+            log::warn!(
+                "[EMULATOR] SDK root exists but cmdline-tools/latest/bin/avdmanager.bat not found at: {}",
+                sdk.join("cmdline-tools").join("latest").join("bin").display()
+            );
+        }
+        return Err("avdmanager not found. Set ANDROID_HOME.".to_string());
+    };
+
+    let output = silent_command(&avdmanager)
         .args(["list", "avd"])
         .envs(build_command_env())
         .output()
@@ -223,12 +303,18 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
 
 /// Start an emulator by AVD name.
 pub async fn start_avd(name: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] start_avd(name={name:?})");
     validate_avd_name(name)?;
-    let emulator =
-        emulator_path().ok_or_else(|| "emulator not found. Set ANDROID_HOME.".to_string())?;
+    let emulator = if let Some(p) = emulator_path() {
+        log::info!("[EMULATOR] emulator binary found at: {}", p.display());
+        p
+    } else {
+        log::warn!("[EMULATOR] emulator binary NOT found");
+        return Err("emulator not found. Set ANDROID_HOME.".to_string());
+    };
 
     // Start emulator in detached mode
-    Command::new(&emulator)
+    silent_command(&emulator)
         .args(["-avd", name, "-no-snapshot-load"])
         .envs(build_command_env())
         .spawn()
@@ -239,6 +325,7 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
 
 /// Stop a running emulator by its serial (e.g. "emulator-5554").
 pub async fn stop_avd(serial: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] stop_avd(serial={serial:?})");
     let manager = AdbManager::new()?;
     let result = manager.shell(Some(serial), "emu kill");
     if result.success {
@@ -252,11 +339,12 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
 
 /// Rename an AVD.
 pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] rename_avd(name={name:?}, new_name={new_name:?})");
     validate_avd_name(name)?;
     validate_avd_name(new_name)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
-    let output = Command::new(&avdmanager)
+    let output = silent_command(&avdmanager)
         .args(["move", "avd", "-n", name, "-r", new_name])
         .envs(build_command_env())
         .output()
@@ -272,10 +360,11 @@ pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
 
 /// Delete an AVD.
 pub async fn delete_avd(name: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] delete_avd(name={name:?})");
     validate_avd_name(name)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
-    let output = Command::new(&avdmanager)
+    let output = silent_command(&avdmanager)
         .args(["delete", "avd", "-n", name])
         .envs(build_command_env())
         .output()
@@ -291,12 +380,13 @@ pub async fn delete_avd(name: &str) -> Result<(), String> {
 
 /// Create a new AVD.
 pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] create_avd(name={name:?}, package={package:?}, device={device:?})");
     validate_avd_name(name)?;
     validate_package_path(package)?;
     validate_avd_name(device)?;
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
-    let output = Command::new(&avdmanager)
+    let output = silent_command(&avdmanager)
         .args([
             "create", "avd", "-n", name, "-k", package, "-d", device, "--force",
         ])
@@ -314,16 +404,29 @@ pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), S
 
 /// List available system images.
 pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
+    log::info!("[EMULATOR] list_system_images() called");
     let sdkmanager = {
-        let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let sdk = if let Some(s) = sdk_root() {
+            s
+        } else {
+            log::warn!("[EMULATOR] sdk_root() returned None for list_system_images");
+            return Err("ANDROID_HOME not set".to_string());
+        };
         let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
-        sdk.join("cmdline-tools")
+        let path = sdk
+            .join("cmdline-tools")
             .join("latest")
             .join("bin")
-            .join(bin_name)
+            .join(bin_name);
+        if path.exists() {
+            log::info!("[EMULATOR] sdkmanager found at: {}", path.display());
+        } else {
+            log::warn!("[EMULATOR] sdkmanager not found at: {}", path.display());
+        }
+        path
     };
 
-    let output = Command::new(&sdkmanager)
+    let output = silent_command(&sdkmanager)
         .args(["--list"])
         .envs(build_command_env())
         .output()
@@ -394,6 +497,7 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
 
 /// Install a system image.
 pub async fn install_system_image(package: &str) -> Result<(), String> {
+    log::info!("[EMULATOR] install_system_image(package={package:?})");
     validate_package_path(package)?;
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
@@ -404,7 +508,7 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
             .join(bin_name)
     };
 
-    let output = Command::new(&sdkmanager)
+    let output = silent_command(&sdkmanager)
         .args([package])
         .envs(build_command_env())
         .output()
@@ -420,9 +524,10 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
 
 /// List device profiles.
 pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
+    log::info!("[EMULATOR] list_device_profiles() called");
     let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
 
-    let output = Command::new(&avdmanager)
+    let output = silent_command(&avdmanager)
         .args(["list", "device"])
         .envs(build_command_env())
         .output()
@@ -520,7 +625,14 @@ fn check_java_version(java_home: Option<&str>) -> bool {
         PathBuf::from("java")
     };
 
-    let output = match std::process::Command::new(&java_exe).arg("-version").output() {
+    let mut cmd = std::process::Command::new(&java_exe);
+    cmd.arg("-version");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let output = match cmd.output() {
         Ok(o) => o,
         Err(_) => return false,
     };

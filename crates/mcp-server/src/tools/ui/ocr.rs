@@ -11,6 +11,8 @@
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
 use std::process::Command;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 pub struct OcrTool;
 
@@ -119,13 +121,15 @@ fn parse_tsv(tsv: &str) -> Vec<TsvRow> {
 
 /// Run `tesseract <image> stdout tsv` and return the parsed TSV rows.
 fn run_tesseract(image_path: &str, language: &str) -> Result<Vec<TsvRow>, String> {
-    let output = Command::new("tesseract")
-        .arg(image_path)
+    let mut cmd = Command::new("tesseract");
+    cmd.arg(image_path)
         .arg("stdout")
         .arg("-l")
         .arg(language)
-        .arg("tsv")
-        .output()
+        .arg("tsv");
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let output = cmd.output()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 "tesseract binary not found. Install Tesseract OCR: \

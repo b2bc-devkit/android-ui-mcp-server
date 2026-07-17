@@ -2,11 +2,15 @@ use crate::registry;
 use crate::scope::InstallScope;
 use crate::shortcuts;
 use std::collections::HashSet;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use winreg::enums::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
 };
 use winreg::{RegKey, HKEY};
+
+/// Windows process creation flag that prevents a console window from appearing.
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Clone, Debug)]
 pub struct ExistingInstall {
@@ -22,6 +26,7 @@ pub fn kill_running_instances() {
     ] {
         let _ = std::process::Command::new("taskkill")
             .args(["/F", "/IM", exe])
+            .creation_flags(CREATE_NO_WINDOW)
             .output();
     }
 }
@@ -170,6 +175,7 @@ fn remove_install_dir(install_dir: &Path) -> Result<(), String> {
     let output = std::process::Command::new("cmd")
         .args(["/C", "rd", "/S", "/Q"])
         .arg(install_dir)
+        .creation_flags(CREATE_NO_WINDOW)
         .output();
     match output {
         Ok(result) if result.status.success() => Ok(()),

@@ -100,6 +100,13 @@ fn close_app(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+#[allow(clippy::unnecessary_wraps)]
+fn launch_app(install_path: String) -> Result<(), String> {
+    install::launch_application(&std::path::PathBuf::from(install_path));
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     env_logger::init();
@@ -113,6 +120,7 @@ pub fn run() {
             relaunch_elevated,
             start_install,
             close_app,
+            launch_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

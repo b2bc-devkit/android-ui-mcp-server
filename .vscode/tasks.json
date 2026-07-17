@@ -2,200 +2,70 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "MCP: Install dependencies",
-      "detail": "Runs 'npm install' to install frontend dev dependencies from package.json.",
-      "type": "shell",
-      "command": "npm install",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Build (UI + lint gates)",
-      "detail": "Full build: vite (UI) + biome:check (lint) + trivy:scan (CVE scan). All blocking gates. Uses wireit incremental caching with WIREIT_LOGGER=metrics.",
-      "type": "shell",
-      "command": "npm run build",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Install + Rebuild",
-      "detail": "Runs 'npm install', which triggers the 'prepare' script (npm run build) automatically. Default build task.",
-      "dependsOn": ["MCP: Install dependencies"],
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Clean build artifacts",
-      "detail": "Removes .wireit/ cache directory. Cross-platform (uses Node.js fs.rmSync). Run this before a fully clean rebuild.",
-      "type": "shell",
-      "command": "npm run clean",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Build UI only",
-      "detail": "Builds only the admin dashboard UI bundle (vite). Use when iterating on UI without touching the Rust backend. Output goes to ui/dist/.",
-      "type": "shell",
-      "command": "npm run build:ui",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Build Rust server",
-      "detail": "Compiles the Rust MCP server in release mode (cargo build --release -p mcp-server). Produces the android-mcp-server binary.",
-      "type": "shell",
-      "command": "npm run build:rust",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Build Tauri desktop app",
-      "detail": "Compiles the Tauri desktop app in release mode (cargo build --release -p android-ui-mcp-installer). Produces the GUI dashboard binary.",
-      "type": "shell",
-      "command": "npm run build:tauri",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Dev mode (Rust server)",
-      "detail": "Starts the MCP server in development mode (cargo run -p mcp-server). Starts HTTP admin UI + stdio transport concurrently.",
-      "type": "shell",
-      "command": "npm run dev",
-      "group": "none",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Dev UI",
-      "detail": "Starts the Vite dev server for the admin dashboard UI with hot module replacement. Use while developing UI components.",
-      "type": "shell",
-      "command": "npm run dev:ui",
-      "group": "none",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Start server",
-      "detail": "Starts the MCP server (cargo run -p mcp-server). The server binds an HTTP port for the admin UI and serves the React frontend.",
-      "type": "shell",
-      "command": "npm start",
-      "group": "none",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Stop server",
-      "detail": "Kills any running MCP server processes. Cross-platform (taskkill on Windows, pkill on Unix). Safe to run even if no server is active.",
-      "type": "shell",
-      "command": "node -e \"const{spawn}=require('child_process');const cmd=process.platform==='win32'?'taskkill /F /IM android-mcp-server.exe':'pkill -f 'android-mcp-server' || true';spawn(cmd,{shell:true,stdio:'inherit'})\"",
-      "group": "none",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Rust check",
-      "detail": "Runs cargo check -p mcp-server to verify the Rust backend compiles without errors.",
-      "type": "shell",
-      "command": "cargo check -p mcp-server",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Rust clippy",
-      "detail": "Runs cargo clippy -p mcp-server to check for lint issues. The crate denies pedantic/nursery lints.",
-      "type": "shell",
-      "command": "cargo clippy -p mcp-server",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Rust test",
-      "detail": "Runs cargo test -p mcp-server to execute Rust unit tests (when implemented).",
-      "type": "shell",
-      "command": "cargo test -p mcp-server",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Lint (biome:check, errors only)",
-      "detail": "Runs biome check with --diagnostic-level=error. Only errors block the build; warnings and infos are visible but non-blocking. This is the blocking gate used in 'npm run build'.",
-      "type": "shell",
-      "command": "npm run biome:check",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Lint (all severities)",
-      "detail": "Runs biome lint showing all severities (errors + warnings + infos). Non-blocking — use to see the full lint picture.",
-      "type": "shell",
-      "command": "npm run biome:lint",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Auto-fix lint + format",
-      "detail": "Runs biome check --write — auto-fixes all safe lint issues, formats code, and organizes imports. Modifies files in place.",
-      "type": "shell",
-      "command": "npm run biome:fix",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Format code",
-      "detail": "Runs biome format --write — formats all source files in place. Does not fix lint issues, only formatting.",
-      "type": "shell",
-      "command": "npm run biome:format",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: README language nav injector",
-      "detail": "Runs scripts/injectReadmeLangNav.mjs to inject cross-language navigation links into all README.*.md files. Part of the build pipeline.",
-      "type": "shell",
-      "command": "npm run readme-nav",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: CVE scan (trivy)",
-      "detail": "Runs trivy vulnerability scanner focusing on HIGH and CRITICAL CVEs with known fixes (--ignore-unfixed). Scans package-lock.json. This is the blocking gate used in 'npm run build'.",
-      "type": "shell",
-      "command": "npm run trivy:scan",
-      "group": "build",
-      "problemMatcher": []
-    },
-    {
-      "label": "MCP: Windows installer (offline)",
-      "detail": "Builds the full offline Tauri installer (~177 MB with embedded zip). Requires Rust toolchain + MSVC build tools.",
+      "label": "Build: Windows installer",
+      "detail": "Builds the offline Windows installer (.exe, ~177 MB with embedded zip). Runs UI build + Rust build + Tauri bundle.",
       "type": "shell",
       "command": "npm run dist:tauri:offline",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Windows installer (online)",
-      "detail": "Builds the online Tauri installer (~5 MB, downloads zip from GitHub Releases at runtime). Requires Rust toolchain + MSVC build tools.",
+      "label": "Build: macOS installer",
+      "detail": "Builds the macOS installer (.dmg). Must be run on macOS. Builds UI + Rust + Tauri .dmg bundle.",
       "type": "shell",
-      "command": "npm run dist:tauri:online",
+      "command": "npm run build:ui && cargo tauri build --target universal-apple-darwin",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Windows installer (fast/debug)",
-      "detail": "Fast dev build of the Tauri installer using debug profile (no optimization). Use for quick iteration.",
+      "label": "Build: Linux installer",
+      "detail": "Builds the Linux installer (.AppImage + .deb). Must be run on Linux. Builds UI + Rust + Tauri bundles.",
       "type": "shell",
-      "command": "npm run dist:tauri:fast",
+      "command": "npm run build:ui && cargo tauri build",
       "group": "build",
       "problemMatcher": []
     },
     {
-      "label": "MCP: Generate icons",
-      "detail": "Regenerates shortcut and Tauri icons from the master SVG asset.",
+      "label": "Publish: Scoop",
+      "detail": "Publishes the Windows installer manifest to Scoop. Reads version from package.json, updates manifest, creates PR to Scoop bucket.",
       "type": "shell",
-      "command": "npm run icons:generate",
+      "command": "npm run publish:scoop",
       "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Publish: Winget",
+      "detail": "Publishes the Windows installer manifest to Winget. Reads version from package.json, updates YAML manifests, creates PR to winget-pkgs.",
+      "type": "shell",
+      "command": "npm run publish:winget",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Publish: Homebrew (macOS)",
+      "detail": "Publishes the macOS installer formula to Homebrew. Must be run after macOS installer is uploaded to GitHub Releases.",
+      "type": "shell",
+      "command": "npm run publish:brew",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run: Tauri app (build + launch)",
+      "detail": "Builds the Tauri desktop app (dashboard) in release mode and launches it. Builds UI + Rust backend + Tauri shell, then opens the window.",
+      "type": "shell",
+      "command": "npm run build:ui && cargo run -p android-ui-mcp-server-app",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Deep clean + build + run (with tests)",
+      "detail": "Nuclear option: removes ALL build artifacts (cargo target + wireit cache + dist dirs), then runs full build (lint + CVE scan + UI + Rust), runs cargo test across all crates, and launches the app. Use when something feels stale or after dependency changes.",
+      "type": "shell",
+      "command": "npm run clean && cargo clean && npm run build && cargo test --workspace && cargo run -p mcp-server",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
       "problemMatcher": []
     }
   ]

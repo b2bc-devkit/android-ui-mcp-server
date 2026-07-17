@@ -68,6 +68,7 @@ impl AdbManager {
     /// over TCP; there is no external `adb` binary path).
     pub fn get_adb_info(&self) -> (bool, Option<String>, Option<String>) {
         let Ok(mut server) = self.server.lock() else {
+            log::warn!("[ADB] get_adb_info: server lock unavailable");
             return (false, None, None);
         };
         server
@@ -292,27 +293,38 @@ impl AdbManager {
 
     /// Ask the local ADB server to quit.
     pub fn kill_server(&self) -> AdbResult {
+        log::info!("[ADB] kill_server() called");
         let mut server = match self.server.lock() {
             Ok(s) => s,
             Err(e) => return AdbResult::err(format!("Lock error: {e}")),
         };
         match server.kill() {
-            Ok(()) => AdbResult::ok("ADB server killed"),
-            Err(e) => AdbResult::err(format!("kill: {e}")),
+            Ok(()) => {
+                log::info!("[ADB] ADB server killed successfully");
+                AdbResult::ok("ADB server killed")
+            }
+            Err(e) => {
+                log::warn!("[ADB] kill_server failed: {e}");
+                AdbResult::err(format!("kill: {e}"))
+            }
         }
     }
 
     /// Start a local ADB server (launches the adb binary if an external one exists).
     /// After starting, verifies the server is reachable by querying its version.
     pub fn start_server(&self, adb_path: Option<&std::path::Path>) -> AdbResult {
+        log::info!("[ADB] start_server(adb_path={adb_path:?})");
         let envs = std::collections::HashMap::<String, String>::new();
         let path: Option<String> = adb_path.map(|p| p.to_string_lossy().into_owned());
         ADBServer::start(&envs, &path);
         // Verify the server actually started — ADBServer::start is fire-and-forget
         // and logs errors internally without returning a result.
-        match self.get_adb_info() {
-            (true, Some(version), _) => AdbResult::ok(format!("ADB server started ({version})")),
-            _ => AdbResult::err("ADB server failed to start — check ANDROID_HOME and adb binary"),
+        if let (true, Some(version), _) = self.get_adb_info() {
+            log::info!("[ADB] ADB server started successfully ({version})");
+            AdbResult::ok(format!("ADB server started ({version})"))
+        } else {
+            log::warn!("[ADB] ADB server failed to start — check ANDROID_HOME and adb binary");
+            AdbResult::err("ADB server failed to start — check ANDROID_HOME and adb binary")
         }
     }
 

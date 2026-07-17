@@ -47,7 +47,13 @@ export function useSocket(
     const socket: Socket = io({
       path: '/socket.io',
       transports: ['websocket'],
-      reconnection: false,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+      timeout: 30000,
+      pingInterval: 25000,
+      pingTimeout: 60000,
     });
     socketRef.current = socket;
 
@@ -60,13 +66,30 @@ export function useSocket(
         setSocketState('inactive');
         return;
       }
-      setSocketState('error');
-      onError(error.message);
+      // Don't show error toast on connect_error — socket.io will retry
+      // indefinitely. Just update the state indicator.
+      setSocketState('connecting');
+      void error;
     });
 
-    socket.on('disconnect', () => {
+    socket.io.on('reconnect_failed', () => {
+      // With Infinite reconnectionAttempts, this should never fire.
+      // Keep it as a safety net.
       if (transportRef.current === 'usb') {
         setSocketState('inactive');
+        return;
+      }
+      setSocketState('connecting');
+    });
+
+    socket.on('disconnect', (reason: string) => {
+      if (transportRef.current === 'usb') {
+        setSocketState('inactive');
+      } else {
+        // Auto-reconnect: socket.io handles this automatically for most
+        // disconnect reasons. Just update the UI state.
+        setSocketState('connecting');
+        void reason;
       }
     });
 

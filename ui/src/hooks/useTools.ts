@@ -139,7 +139,7 @@ export function useTools(
           if (!r.ok) throw new Error('Transient error');
           return r.text();
         })
-        .catch(() => undefined);
+        .catch(() => null);
 
       pendingRequestsRef.current[toolName] = promise;
 

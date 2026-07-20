@@ -212,6 +212,7 @@ export const ja = {
   noAgents: 'アクティブな AI エージェントはありません。',
   noTools: '表示するツールがありません。',
   noDescription: '説明はありません。',
+  readmeUnavailable: 'READMEを読み込めませんでした。',
   socketConnecting: '接続する',
   socketConnected: '接続された',
   socketErrorState: 'エラー',

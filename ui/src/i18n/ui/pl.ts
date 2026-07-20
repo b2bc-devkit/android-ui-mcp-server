@@ -242,6 +242,7 @@ export const pl = {
   noAgents: 'Brak aktywnych agentów AI.',
   noTools: 'Brak narzędzi do wyświetlenia.',
   noDescription: 'Brak opisu.',
+  readmeUnavailable: 'Nie udało się wczytać pliku README.',
   screenshotAlt: 'zrzut ekranu',
   expand: 'Rozwiń',
   collapse: 'Zwiń',

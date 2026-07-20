@@ -530,18 +530,6 @@ export function App() {
     [snapshot.statusMessage, t],
   );
 
-  const currentStepIndex = useMemo(() => {
-    if (snapshot.transport === 'usb') {
-      return snapshot.phase === 'completed' || snapshot.phase === 'finished' ? 4 : 2;
-    }
-    if (snapshot.transport !== 'wifi') return 1;
-    if (!snapshot.pairingMethod) return 2;
-    if (snapshot.phase === 'waiting-connect-endpoint') return 3;
-    if (snapshot.phase === 'completed' || snapshot.phase === 'finished') return 4;
-    if (snapshot.phase === 'pairing' || snapshot.phase === 'discovering-connect-endpoint') return 3;
-    return 2;
-  }, [snapshot.transport, snapshot.pairingMethod, snapshot.phase]);
-
   const adbVersionShort = useMemo(() => {
     const full = adbRuntime?.version || '';
     const versionMatch = full.match(ADB_VERSION_RE);
@@ -828,7 +816,6 @@ export function App() {
                 <Wizard
                   t={t}
                   snapshot={snapshot}
-                  currentStepIndex={currentStepIndex}
                   qrImage={qrImage}
                   serviceName={serviceName}
                   pairingIp={wizard.pairingIp}

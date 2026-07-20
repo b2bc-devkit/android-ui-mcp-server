@@ -213,6 +213,7 @@ export const ru = {
   noAgents: 'Нет активных AI-агентов.',
   noTools: 'Нет инструментов для отображения.',
   noDescription: 'Описание отсутствует.',
+  readmeUnavailable: 'Не удалось загрузить README.',
   socketConnecting: 'подключение',
   socketConnected: 'подключен',
   socketErrorState: 'ошибка',

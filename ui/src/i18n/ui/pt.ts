@@ -213,6 +213,7 @@ export const pt = {
   noAgents: 'Nenhum agente de IA ativo.',
   noTools: 'Nenhuma ferramenta para exibir.',
   noDescription: 'Sem descrição disponível.',
+  readmeUnavailable: 'Não foi possível carregar o README.',
   socketConnecting: 'conectando',
   socketConnected: 'conectado',
   socketErrorState: 'erro',

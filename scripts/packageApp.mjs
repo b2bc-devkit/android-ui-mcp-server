@@ -13,7 +13,7 @@
  * With `--build`, the script first builds the main Tauri app in release mode.
  */
 import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,7 @@ const APP_EXE = path.join(ROOT, 'target', 'release', 'android-ui-mcp-server.exe'
 const UI_DIST = path.join(ROOT, 'ui', 'dist');
 const RESOURCES_DIR = path.join(ROOT, 'installer', 'src-tauri', 'resources');
 const ZIP_PATH = path.join(RESOURCES_DIR, 'app-package.zip');
+const README_FILENAME_RE = /^README(?:\.[a-z]+)?\.md$/;
 
 const args = process.argv.slice(2);
 const shouldBuild = args.includes('--build');
@@ -97,6 +98,10 @@ async function main() {
   archive.pipe(output);
   archive.file(APP_EXE, { name: 'Android UI MCP Server.exe' });
   archive.directory(UI_DIST, 'ui/dist');
+  archive.directory(path.join(ROOT, 'docs'), 'docs');
+  for (const file of readdirSync(ROOT).filter((name) => README_FILENAME_RE.test(name))) {
+    archive.file(path.join(ROOT, file), { name: file });
+  }
 
   await archive.finalize();
   await archiveDone;

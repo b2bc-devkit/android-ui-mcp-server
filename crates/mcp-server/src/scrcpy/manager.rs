@@ -93,7 +93,9 @@ impl ScrcpySession {
     /// 5. Connect to the video socket (first connection) and control socket.
     /// 6. Spawn a task to read video packets and broadcast them.
     pub async fn start(manager: &AdbManager, serial: &str) -> Result<Self, String> {
+        log::info!("[SCRCPY] [{serial}] starting session");
         // 1. Push scrcpy server jar.
+        log::info!("[SCRCPY] [{serial}] loading embedded scrcpy-server v{SCRCPY_SERVER_VERSION}");
         let jar_bytes = read_server_binary()?;
         let local_jar = std::env::temp_dir().join(format!(
             "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
@@ -114,14 +116,17 @@ impl ScrcpySession {
                 push.error.unwrap_or_else(|| "Unknown adb error".to_string())
             ));
         }
+        log::info!("[SCRCPY] [{serial}] server JAR pushed to {SCRCPY_SERVER_REMOTE_PATH}");
 
         // 2. Query screen size.
+        log::info!("[SCRCPY] [{serial}] querying device screen size");
         let result = manager.shell(Some(serial), "wm size");
         let (width, height) = result.output.as_ref().map_or((1080, 1920), |output| {
             parse_screen_size(output).unwrap_or((1080, 1920))
         });
 
         // 3. Allocate a free local port by binding a listener (kept open for accept).
+        log::info!("[SCRCPY] [{serial}] allocating local video/control listener");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| format!("Failed to bind listener: {e}"))?;
@@ -133,6 +138,7 @@ impl ScrcpySession {
         // 4. Set up ADB reverse tunnel: device `localabstract:scrcpy` → host `tcp:{port}`.
         // When the scrcpy server on the device connects to `localabstract:scrcpy`,
         // ADB forwards the connection to our listener on the host.
+        log::info!("[SCRCPY] [{serial}] configuring ADB reverse tunnel on tcp:{local_port}");
         let reverse = manager.reverse_port(
             Some(serial),
             "localabstract:scrcpy",
@@ -146,6 +152,7 @@ impl ScrcpySession {
         }
 
         // 5. Launch the scrcpy server on the device.
+        log::info!("[SCRCPY] [{serial}] launching scrcpy server process");
         // Command: app_process / com.genymobile.scrcpy.Server <version> log_level=info \
         //   video=true audio=false control=true video_codec=h264 max_size=1024 \
         //   send_dummy_byte=true clipboard_autosync=false
@@ -178,6 +185,7 @@ impl ScrcpySession {
             }
         };
 
+        log::info!("[SCRCPY] [{serial}] video socket connected");
         // 7. Accept the control socket (second connection).
         let control_stream: Option<TcpStream> = match tokio::time::timeout(
             std::time::Duration::from_secs(5),

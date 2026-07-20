@@ -40,8 +40,8 @@ function renderMainExpandIcon({ isActive }: { isActive?: boolean }) {
  * Tools section of the admin UI.
  *
  * Renders a collapsible list of all active MCP tools. Each tool panel
- * shows its Markdown documentation (with a skeleton loading state while
- * fetching, and the server-provided description as a last-resort fallback),
+ * shows its Markdown documentation with a skeleton loading state while
+ * fetching. Markdown files are the sole source of truth for tool documentation.
  * the last call's request/response
  * payload (rendering screenshots inline when detected), and the full
  * invocation history with per-call success/failure status, timing, and
@@ -309,11 +309,7 @@ export function ToolsList({
                 <div className="tool-md-description">
                   <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
                 </div>
-              ) : (
-                <Typography.Paragraph style={{ marginBottom: 0 }}>
-                  {tool.description || t('noDescription')}
-                </Typography.Paragraph>
-              )}
+              ) : null}
               {lastResultNode}
               {historyNode}
             </div>

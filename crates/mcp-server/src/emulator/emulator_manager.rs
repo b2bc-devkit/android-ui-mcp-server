@@ -293,8 +293,14 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
         let r = manager.shell(Some(&device.serial), "emu avd name");
         if r.success {
             if let Some(output) = r.output {
-                // The output is the AVD name, possibly with trailing whitespace/newline.
-                let name = output.trim().to_string();
+                // The emulator console may append an `OK` response line. Use
+                // the first non-empty, non-protocol line as the AVD name.
+                let name = output
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))
+                    .unwrap_or_default()
+                    .to_string();
                 if !name.is_empty() {
                     result.push((device.serial, name));
                 }

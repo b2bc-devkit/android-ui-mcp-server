@@ -859,8 +859,16 @@ fn detect_adb_pid() -> Option<i64> {
     // Look for a process named "adb" or "adb.exe"
     for process in sys.processes().values() {
         let name = process.name().to_string_lossy();
+        let executable_name = process
+            .exe()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().to_lowercase());
         let name_lower = name.to_lowercase();
-        if name_lower == "adb" || name_lower == "adb.exe" {
+        if name_lower == "adb"
+            || name_lower == "adb.exe"
+            || executable_name.as_deref() == Some("adb")
+            || executable_name.as_deref() == Some("adb.exe")
+        {
             return Some(process.pid().as_u32() as i64);
         }
     }

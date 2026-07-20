@@ -172,23 +172,27 @@ export function LivePreviewSection({
     [t, teardown],
   );
 
-  const handleBinaryMessage = useCallback((data: ArrayBuffer) => {
-    const buffer = new Uint8Array(data);
-    const kind = buffer[0];
-    const keyframe = buffer[1] === 1;
-    const frameData = buffer.subarray(2);
-    const writer = writerRef.current;
-    if (!writer) return;
-    void writer
-      .write(
-        kind === 0
-          ? { type: 'configuration', data: frameData }
-          : { type: 'data', keyframe, data: frameData },
-      )
-      .catch(() => {
-        /* decoder may have been disposed mid-flight */
-      });
-  }, []);
+  const handleBinaryMessage = useCallback(
+    (data: ArrayBuffer) => {
+      if (connectionState !== 'connected') setConnectionState('connected');
+      const buffer = new Uint8Array(data);
+      const kind = buffer[0];
+      const keyframe = buffer[1] === 1;
+      const frameData = buffer.subarray(2);
+      const writer = writerRef.current;
+      if (!writer) return;
+      void writer
+        .write(
+          kind === 0
+            ? { type: 'configuration', data: frameData }
+            : { type: 'data', keyframe, data: frameData },
+        )
+        .catch(() => {
+          /* decoder may have been disposed mid-flight */
+        });
+    },
+    [connectionState],
+  );
 
   const startPreview = useCallback(() => {
     if (!selectedSerial || !canvasMountRef.current) return;
@@ -217,7 +221,10 @@ export function LivePreviewSection({
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
 
-    ws.onopen = () => setConnectionState('connected');
+    ws.onopen = () => {
+      setConnectionState('connecting');
+      setErrorMessage(t('livePreviewConnecting'));
+    };
 
     ws.onmessage = (event) => {
       if (typeof event.data === 'string') {

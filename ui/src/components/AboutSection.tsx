@@ -6,7 +6,7 @@
  */
 
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { Skeleton, Space } from 'antd';
+import { Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import SimpleBar from 'simplebar-react';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -59,7 +59,9 @@ export function AboutSection({
             <MarkdownRenderer>{readme}</MarkdownRenderer>
           </div>
         </SimpleBar>
-      ) : null}
+      ) : (
+        <Typography.Text type="danger">{t('readmeUnavailable')}</Typography.Text>
+      )}
     </CollapsibleSection>
   );
 }

@@ -216,6 +216,7 @@ export const de = {
   noAgents: 'Keine aktiven KI-Agenten.',
   noTools: 'Keine Werkzeuge zum Anzeigen.',
   noDescription: 'Keine Beschreibung verfügbar.',
+  readmeUnavailable: 'README konnte nicht geladen werden.',
   screenshotAlt: 'Screenshot',
   expand: 'Erweitern',
   collapse: 'Einklappen',

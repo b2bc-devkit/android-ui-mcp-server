@@ -207,6 +207,7 @@ export const ko = {
   noAgents: '활성 AI 에이전트가 없습니다.',
   noTools: '표시할 도구가 없습니다.',
   noDescription: '설명이 없습니다.',
+  readmeUnavailable: 'README를 불러오지 못했습니다.',
   socketConnecting: '연결',
   socketConnected: '연결됨',
   socketErrorState: '오류',

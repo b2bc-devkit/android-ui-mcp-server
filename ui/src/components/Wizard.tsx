@@ -16,7 +16,6 @@ import {
   Select,
   Space,
   Spin,
-  Steps,
   Tag,
   Typography,
 } from 'antd';
@@ -42,8 +41,6 @@ export interface WizardProps {
   t: (key: string) => string;
   /** Current diagnostic snapshot from the server. */
   snapshot: Snapshot;
-  /** Index of the currently active wizard step (1-based). */
-  currentStepIndex: number;
   /** Base64 data URL of the QR pairing image, if available. */
   qrImage: string;
   /** mDNS service name displayed alongside the QR code. */
@@ -122,7 +119,6 @@ export interface WizardProps {
 export function Wizard({
   t,
   snapshot,
-  currentStepIndex,
   qrImage,
   serviceName,
   pairingIp,
@@ -223,12 +219,6 @@ export function Wizard({
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
         <SimpleBar style={{ maxHeight: '64vh' }} autoHide={false}>
           <Space direction="vertical" size={20} style={{ width: '100%' }}>
-            <Steps
-              size="small"
-              current={Math.max(0, currentStepIndex - 1)}
-              items={[{ title: '' }, { title: '' }, { title: '' }, { title: '' }]}
-            />
-
             {/* Step 0: choose connection target — Emulator or Physical device */}
             <Card className="step-card" size="small">
               <Typography.Title level={5}>{t('connectToDeviceStep')}</Typography.Title>

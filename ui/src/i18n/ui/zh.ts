@@ -201,6 +201,7 @@ export const zh = {
   noAgents: '没有活动的 AI 代理。',
   noTools: '没有可显示的工具。',
   noDescription: '暂无描述。',
+  readmeUnavailable: '无法加载 README。',
   socketConnecting: '连接',
   socketConnected: '已连接',
   socketErrorState: '错误',

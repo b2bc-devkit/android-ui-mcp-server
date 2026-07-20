@@ -219,6 +219,7 @@ export const fr = {
   noAgents: 'Aucun agent IA actif.',
   noTools: 'Aucun outil à afficher.',
   noDescription: 'Aucune description disponible.',
+  readmeUnavailable: 'Impossible de charger le README.',
   socketConnecting: 'de liaison',
   socketConnected: 'connecté',
   socketErrorState: 'erreur',

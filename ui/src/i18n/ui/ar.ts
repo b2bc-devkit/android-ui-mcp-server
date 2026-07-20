@@ -208,6 +208,7 @@ export const ar = {
   noAgents: 'لا توجد وكلاء ذكاء اصطناعي نشطون.',
   noTools: 'لا توجد أدوات للعرض.',
   noDescription: 'لا يوجد وصف.',
+  readmeUnavailable: 'تعذر تحميل README.',
   socketConnecting: 'ربط',
   socketConnected: 'متصل',
   socketErrorState: 'خطأ',

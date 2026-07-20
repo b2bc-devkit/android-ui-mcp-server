@@ -208,6 +208,7 @@ export const hi = {
   noAgents: 'कोई सक्रिय AI एजेंट नहीं है।',
   noTools: 'दिखाने के लिए कोई उपकरण नहीं।',
   noDescription: 'विवरण उपलब्ध नहीं है।',
+  readmeUnavailable: 'README लोड नहीं हो सका।',
   socketConnecting: 'कनेक्ट',
   socketConnected: 'जुड़े हुए',
   socketErrorState: 'गलती',

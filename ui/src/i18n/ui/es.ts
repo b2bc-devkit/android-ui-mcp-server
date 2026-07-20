@@ -216,6 +216,7 @@ export const es = {
   noAgents: 'No hay agentes de IA activos.',
   noTools: 'No hay herramientas para mostrar.',
   noDescription: 'No hay descripción disponible.',
+  readmeUnavailable: 'No se pudo cargar el README.',
   socketConnecting: 'conectando',
   socketConnected: 'conectado',
   socketErrorState: 'error',

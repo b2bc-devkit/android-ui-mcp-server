@@ -142,18 +142,49 @@ pub async fn list_tools(State(state): State<AppState>) -> impl IntoResponse {
 /// GET /tools/{name}/docs — tool documentation.
 pub async fn tool_docs(
     Path(name): Path<String>,
-    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+    State(_state): State<AppState>,
 ) -> impl IntoResponse {
-    let Some(def) = state.tool_registry.definition(&name) else {
-        return (StatusCode::NOT_FOUND, format!("Tool not found: {name}")).into_response();
+    let locale = params.get("locale").map_or("en", String::as_str);
+    let supported = [
+        "en", "pl", "de", "fr", "es", "pt", "ru", "zh", "ja", "ko", "ar", "hi",
+    ];
+    if !supported.contains(&locale) {
+        return (StatusCode::BAD_REQUEST, format!("Unsupported locale: {locale}")).into_response();
+    }
+
+    let roots = [
+        std::path::PathBuf::from("docs/tools"),
+        std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(|dir| dir.join("docs/tools")))
+            .unwrap_or_default(),
+    ];
+    let Some(path) = roots
+        .iter()
+        .map(|root| root.join(locale).join(format!("{name}.md")))
+        .find(|path| path.is_file())
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            format!("Documentation not found for tool {name} in locale {locale}"),
+        )
+            .into_response();
     };
 
-    let schema = serde_json::to_string_pretty(&def.input_schema).unwrap_or_default();
-    let docs = format!(
-        "# {name}\n\n{description}\n\n## Input schema\n\n```json\n{schema}\n```",
-        description = def.description
-    );
-    (StatusCode::OK, docs).into_response()
+    match std::fs::read_to_string(&path) {
+        Ok(content) => (
+            StatusCode::OK,
+            [("content-type", "text/markdown; charset=utf-8")],
+            content,
+        )
+            .into_response(),
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Failed to read tool documentation: {error}"),
+        )
+            .into_response(),
+    }
 }
 
 // Wizard endpoints

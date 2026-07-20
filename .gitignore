@@ -10,6 +10,12 @@
 /trivy-report.json
 /trivy-report.html
 /.wireit/
+/test-results/
+/playwright-report/
+/tmp/
+/e2e/.base-url
+/e2e/.mcp-port
+/e2e/.server-pid
 
 # Rust build artifacts
 /target/

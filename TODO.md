@@ -353,7 +353,9 @@ automatycznie korzystają z trybu daemon.
 - Spawn daemon → kill → spawn shim → nowy daemon startuje → shim działa
 - Spawn daemon → Tauri app łączy się przez HTTP → dashboard widzi 2 shimy
 
-**Status:** [ ] Odroczone — testy integracyjne wymagają running ADB (H11 pokryje)
+**Status:** [~] Częściowo — dodano e2e MCP over TCP (handshake, tools/list,
+tools/call, agent registration), dashboard weryfikuje Socket.IO + HTTP. Modułowe
+i integracyjne testy Rust wciąż odroczone (H11).
 
 ### A11. Dokumentacja daemona
 
@@ -497,6 +499,10 @@ pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło poll
 ### H11. 88 plików Rust bez testów (0% coverage)
 - **Problem:** Zero testów jednostkowych w `crates/`. 88 plików .rs, 0 z `#[cfg(test)]`.
   CI uruchamia teraz `cargo test` (M14 — DONE), ale testów jeszcze nie ma.
+- **Status częściowy:** Krytyczne ścieżki backendu (HTTP REST, MCP over TCP,
+  dashboard Socket.IO, rejestracja agentów) są pokryte e2e Playwright testami.
+  Jednostkowe testy Rust (`#[cfg(test)]`) wciąż nie istnieją — zadanie pozostaje
+  otwarte do uzupełnienia w przyszłości.
 - **Rozwiązanie:** Dodać testy dla priorytetowych modułów:
   1. `adb/adb_manager.rs` — komunikacja ADB
   2. `ui/xml_parser.rs` — parsowanie XML
@@ -593,6 +599,9 @@ pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło poll
 - **Rozwiązanie:** Testy walidacyjne dla `buildTauri.mjs`, `finalizeTauri.mjs`, `packageApp.mjs`.
 
 ### L5. Brak testów dla UI komponentów React (34 pliki)
+- **Status częściowy:** Dashboard renderowanie, sekcje, socket state oraz brak
+  console errors są weryfikowane przez e2e Playwright testy. Testy jednostkowe
+  React (React Testing Library) pozostają opcjonalne do uzupełnienia.
 - **Rozwiązanie:** React Testing Library testy dla kluczowych komponentów.
 
 ### L6. ~~Brak testów dla Electron launcher~~ — **NIEAKTUALNE**
@@ -713,9 +722,10 @@ pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło poll
 1. M4 — Aktualizacja Scoop/Winget do 3.0.0 (po release)
 
 ### Faza 8: Testy
-1. H11 — Rust unit testy (priorytet: adb_manager, xml_parser, scrcpy/protocol, emulator_manager)
-2. L5 — React component testy
-3. L4 — Build scripts testy
+1. ~~e2e Playwright~~ — **UKOŃCZONE** (API + dashboard + MCP over TCP)
+2. H11 — Rust unit testy (priorytet: adb_manager, xml_parser, scrcpy/protocol, emulator_manager)
+3. L5 — React component testy
+4. L4 — Build scripts testy
 
 ### Faza 9: Ulepszenia (opcjonalne)
 1. M9 — In-app auto-update
@@ -993,3 +1003,43 @@ pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło poll
     nie były serializowane.
     Fix: `run_http_server_with_shutdown` przyjmuje `Option<Arc<ToolRegistry>>`,
     `run_server()` i `run_daemon_no_stdio()` przekazują swój registry.
+
+- **2026-07-17 (audyt Playwright e2e)**: Dodano i uruchomiono pełną suite
+  testów end-to-end opartą na Playwright, pokrywającą kluczowe ścieżki backendu,
+  dashboardu oraz protokołu MCP over TCP.
+
+  **Nowe pliki testowe:**
+  - `e2e/api.spec.ts` — 10 testów REST API (`/health`, `/status`, `/bootstrap`,
+    `/tools`, `/tools/{name}/docs`, `/setup/detect`, `/readme`, `/emulators`,
+    `/wizard/transport`, `/control/log/clear`)
+  - `e2e/dashboard.spec.ts` — 3 testy UI (brak console errors, widoczne sekcje,
+    stan socket `connected`)
+  - `e2e/mcp-tcp.spec.ts` — test MCP over TCP (`initialize`, `tools/list`,
+    `tools/call` dla `adb_devices`)
+  - `e2e/helpers.ts` — współdzielone helpery (port files, start/stop serwera)
+  - `e2e/global-setup.ts` / `e2e/global-teardown.ts` — uruchamianie i zatrzymywanie
+    release binary przed/po suite
+  - `playwright.config.ts` — konfiguracja ESM z `fileURLToPath` dla
+    `globalSetup` / `globalTeardown`
+
+  **Zmiany w konfiguracji:**
+  - `package.json`: nowe skrypty `test:e2e`, `test:e2e:ui`, `test:e2e:install`
+  - `package.json` (wireit): `biome:check` obejmuje teraz `e2e/**/*.ts` i
+    `playwright.config.ts`
+  - `.gitignore`: dodano `test-results/`, `playwright-report/`, `tmp/`,
+    `e2e/.base-url`, `e2e/.mcp-port`, `e2e/.server-pid`
+
+  **Weryfikacja:**
+  - `cargo clippy --workspace -- -D warnings` — PASS
+  - `cargo test --workspace` — PASS
+  - `npm run build` (UI + biome:check + trivy-scan) — PASS
+  - `npm run test:e2e` — **14/14 testów PASS** (Chrome headless)
+
+  **Aktualizacja statusu zadań:**
+  - **A10** `[~]` Częściowo — e2e MCP over TCP + dashboard działają; testy
+    modułowe Rust wciąż odroczone
+  - **H11** pozostaje aktywne (brak jednostkowych testów Rust), ale krytyczne
+    ścieżki są pokryte e2e
+  - **L5** pozostaje aktywne (brak unit testów React), ale dashboard renderuje
+    się poprawnie w e2e
+  - **Faza 8** oznaczona jako zawierająca ukończoną pozycję e2e Playwright

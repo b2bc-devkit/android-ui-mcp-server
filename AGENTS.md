@@ -137,6 +137,7 @@ npm run biome:check   # lint + format check (errors only, blocking gate)
 npm run biome:fix     # auto-fix all safe lint + format issues
 npm run biome:lint    # lint only (all severities)
 npm run biome:format  # format all files in-place
+npm run test:e2e      # build Rust release + run Playwright e2e tests (API + dashboard + MCP TCP)
 npm run dev           # dev mode (cargo run -p mcp-server)
 npm start             # run MCP server (cargo run -p mcp-server)
 ```
@@ -601,6 +602,7 @@ cd installer/src-tauri && cargo build --release
 | Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, HTTP server, scrcpy, emulator) |
 | Tauri app | `npm run build:tauri` | `src-tauri` (desktop dashboard shell) compiles in release mode |
 | Tauri installer | `cd installer/src-tauri && cargo build --release` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
+| E2E tests | `npm run test:e2e` | Playwright verifies REST API, dashboard rendering/Socket.IO, and MCP over TCP |
 
 ### If a build fails
 

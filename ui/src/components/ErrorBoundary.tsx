@@ -76,7 +76,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             style={{
               marginTop: '1.5rem',
               padding: '0.6rem 1.5rem',
-              border: 'none',
               borderRadius: '6px',
               background: '#4361ee',
               color: '#fff',

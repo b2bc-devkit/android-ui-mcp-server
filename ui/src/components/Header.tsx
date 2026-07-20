@@ -142,7 +142,6 @@ export function Header({
                         <Descriptions
                           size="small"
                           column={1}
-                          bordered
                           className="adb-details-descriptions"
                           items={[
                             {

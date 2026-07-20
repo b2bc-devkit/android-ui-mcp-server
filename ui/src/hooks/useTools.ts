@@ -44,7 +44,7 @@ export function useTools(
   const [expandedCollapsedToolKeys, setExpandedCollapsedToolKeys] = useState<string[]>([]);
 
   const prevLocaleRef = useRef(activeLocale);
-  const pendingRequestsRef = useRef<Record<string, Promise<string | null | undefined>>>({});
+  const requestGenerationRef = useRef(0);
 
   // Fetch the full tool catalogue once on mount. The catalogue is static (it
   // only changes when the server binary is updated), so a single fetch is enough.
@@ -89,35 +89,26 @@ export function useTools(
     if (prevLocaleRef.current !== activeLocale) {
       prevLocaleRef.current = activeLocale;
       setToolMdCache({});
-      pendingRequestsRef.current = {};
+      requestGenerationRef.current += 1;
       inFlightRef.current.clear();
     }
   }, [activeLocale]);
 
   // Fetch MD documentation for expanded tools that are not yet cached.
-  // Keys with `undefined` are pending; keys with `null` are loading or failed.
-  //
-  // IMPORTANT: This effect must NOT depend on `toolMdCache`. Including it
-  // causes an infinite loop: the effect sets `toolMdCache[key] = null` →
-  // `toolMdCache` changes → effect re-runs → cleanup aborts the fetch →
-  // catch handler deletes the cache entry → `toolMdCache` changes → effect
-  // re-runs → new fetch starts → repeat forever (visible as UI flickering).
-  // Instead, we use a ref to track which keys are already in-flight.
+  // `undefined` means loading; `null` means that the MD file is unavailable.
+  // The cache is intentionally a dependency: once a request resolves, the
+  // effect re-runs, but `inFlightRef` prevents duplicate requests.
   const inFlightRef = useRef<Set<string>>(new Set());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: toolMdCache is intentionally excluded — including it causes an infinite loop (effect updates toolMdCache → retrigger → abort → delete entry → retrigger)
   useEffect(() => {
     if (expandedToolKeys.length === 0) return;
 
-    // Find tools that need fetching: expanded, not in cache, and not in-flight.
     const toolsToFetch = expandedToolKeys.filter(
       (key) => toolMdCache[key] === undefined && !inFlightRef.current.has(key),
     );
     if (toolsToFetch.length === 0) return;
 
-    // Mark as in-flight immediately to avoid duplicate requests
-    for (const key of toolsToFetch) {
-      inFlightRef.current.add(key);
-    }
+    const generation = requestGenerationRef.current;
+    for (const key of toolsToFetch) inFlightRef.current.add(key);
     setToolMdCache((prev) => {
       const patch: Record<string, string | null> = {};
       for (const key of toolsToFetch) {
@@ -127,37 +118,25 @@ export function useTools(
     });
 
     for (const toolName of toolsToFetch) {
-      if (pendingRequestsRef.current[toolName] !== undefined) {
-        continue;
-      }
-
-      const promise = fetch(
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
+      void fetch(
         `/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`,
+        { signal: controller.signal, cache: 'no-store' },
       )
-        .then((r) => {
-          if (r.status === 404) return null;
-          if (!r.ok) throw new Error('Transient error');
-          return r.text();
+        .then((response) => {
+          if (!response.ok) return null;
+          return response.text();
         })
-        .catch(() => null);
-
-      pendingRequestsRef.current[toolName] = promise;
-
-      void promise.then((content) => {
-        inFlightRef.current.delete(toolName);
-        if (content !== undefined) {
+        .catch(() => null)
+        .then((content) => {
+          window.clearTimeout(timeout);
+          inFlightRef.current.delete(toolName);
+          if (generation !== requestGenerationRef.current) return;
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
-        } else {
-          setToolMdCache((prev) => {
-            const copy = { ...prev };
-            delete copy[toolName];
-            return copy;
-          });
-        }
-        delete pendingRequestsRef.current[toolName];
-      });
+        });
     }
-  }, [expandedToolKeys, activeLocale]);
+  }, [expandedToolKeys, activeLocale, toolMdCache]);
 
   return {
     expandedToolKeys,

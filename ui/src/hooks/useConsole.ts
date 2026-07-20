@@ -13,6 +13,8 @@ import { useState } from 'react';
  *   - `setAutoScrollEnabled` — setter for auto-scroll.
  */
 export function useConsole() {
+  // Keep the newest diagnostic entries visible by default; users can disable
+  // auto-scroll when they want to inspect earlier entries.
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
 
   return {

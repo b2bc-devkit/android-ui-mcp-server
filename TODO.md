@@ -719,7 +719,9 @@ i integracyjne testy Rust wciąż odroczone (H11).
 **Zadanie:** Zaktualizować dokumentację architektury o model daemon + shim.
 Diagram, opis lifecycle, env vars, troubleshooting (co gdy daemon się zawiesi).
 
-**Status:** [ ] Odroczone — TODO.md zawiera pełny plan, ARCHITECTURE.md do aktualizacji
+**Status:** [x] Zastąpione — ARCHITECTURE.md i README.md zostały przepisane
+dla natywnej architektury Tauri (single process + proxy). Sekcja FAZA A
+pozostaje jako audit trail historyczny.
 
 ### Kolejność implementacji Fazy A
 
@@ -851,20 +853,22 @@ pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło poll
 
 ### H10. ~~78 z 82 narzędzi MCP nie ma testów~~ — **NIEAKTUALNE**
 
-### H11. 88 plików Rust bez testów (0% coverage)
+### H11. ~~88 plików Rust bez testów (0% coverage)~~ — **CZĘŚCIOWO UKOŃCZONE**
 - **Problem:** Zero testów jednostkowych w `crates/`. 88 plików .rs, 0 z `#[cfg(test)]`.
   CI uruchamia teraz `cargo test` (M14 — DONE), ale testów jeszcze nie ma.
-- **Status częściowy:** Krytyczne ścieżki backendu (HTTP REST, MCP over TCP,
-  dashboard Socket.IO, rejestracja agentów) są pokryte e2e Playwright testami.
-  Jednostkowe testy Rust (`#[cfg(test)]`) wciąż nie istnieją — zadanie pozostaje
-  otwarte do uzupełnienia w przyszłości.
-- **Rozwiązanie:** Dodać testy dla priorytetowych modułów:
-  1. `adb/adb_manager.rs` — komunikacja ADB
-  2. `ui/xml_parser.rs` — parsowanie XML
-  3. `scrcpy/protocol.rs` — kodowanie protokołu binarnego
-  4. `emulator/emulator_manager.rs` — zarządzanie AVD
-  5. `diagnostics.rs` — snapshot/log broadcasting
-  6. `http/routes.rs` — endpointy HTTP
+- **Status:** W migracji native Tauri dodano **52 testów jednostkowych** w 7 plikach:
+  - `crates/mcp-server/src/diagnostics.rs` (6 testów — event broadcasting, revision monotonicity)
+  - `crates/mcp-server/src/json_rpc.rs` (8 testów — initialize, parse error, method not found, notifications)
+  - `crates/mcp-server/src/app_event.rs` (9 testów — AppEvent variants, serialization)
+  - `crates/mcp-server/src/daemon.rs` (12 testów — constant_time_eq, generate_host_auth, DaemonLifecycle, authenticate_proxy)
+  - `crates/mcp-server/src/emulator/cache.rs` (2 testy)
+  - `crates/android-mcp-proxy/src/main.rs` (10 testów — read_discovery, authenticate)
+  - `src-tauri/src/commands.rs` (5 testów kontraktowych — UiEvent serialization, from_app_event, base64, camelCase)
+  - Plus 15 testów frontendowych (vitest) w `ui/src/nativeClient.test.ts` + `ui/src/hooks/useSocket.test.ts`
+  - Plus 7 testów e2e (Playwright) w `e2e/mcp-tcp.spec.ts` + `e2e/proxy-stdio.spec.ts`
+- **Pozostaje:** Testy dla `adb/adb_manager.rs`, `ui/xml_parser.rs`, `scrcpy/protocol.rs`,
+  `emulator/emulator_manager.rs` — modułów domenowych które nie były częścią migracji Tauri.
+  Odkładane do osobnego PR (test coverage domeny, nie architektury).
 
 ### H12. ~~Nieużywane zależności Rust~~ — **UKOŃCZONE**
 - **Status:** Wszystkie 6 zależności jest używanych w kodzie (zweryfikowane).

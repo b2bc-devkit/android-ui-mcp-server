@@ -320,10 +320,10 @@ pub async fn can_connect(port: u16) -> bool {
 }
 
 /// Start the TCP MCP listener. Binds to `127.0.0.1:0` (ephemeral port),
-/// writes the port to the port file, and spawns a task per accepted connection.
+/// writes the discovery metadata file, and spawns a task per accepted connection.
 ///
 /// The `port_tx` channel receives the bound port before the accept loop starts,
-/// so the caller (the daemon's `run_server`) can proceed.
+/// so the caller (the Tauri app's `start_mcp_host`) can proceed.
 ///
 /// When `host_auth` is `Some`, the listener writes an authenticated discovery
 /// metadata file for `android-mcp-proxy` and requires each incoming TCP

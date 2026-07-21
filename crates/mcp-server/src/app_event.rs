@@ -4,7 +4,7 @@
 //! `AppCore` owns a `tokio::sync::broadcast::Sender<AppEvent>`. Thin transport
 //! adapters (Tauri IPC, HTTP/Socket.IO during migration) subscribe to the
 //! channel and forward events to their clients. The domain code never imports
-//! `socketioxide`, `axum` or `tauri` — it only knows this enum.
+//! `tauri` or any HTTP/WebSocket framework — it only knows this enum.
 
 use crate::diagnostics::{AdbRuntime, Snapshot};
 use crate::emulator::EmulatorAvd;

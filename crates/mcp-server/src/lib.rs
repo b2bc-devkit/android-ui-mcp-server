@@ -6,7 +6,7 @@
 //! - 28 Playwright/WebView tools (click, eval, React tree, scroll, …)
 //!
 //! This crate is a **transport-neutral domain library**. It does not depend on
-//! `axum`, `socketioxide` or `tauri`. Two thin adapters consume it:
+//! `tauri` or any HTTP/WebSocket framework. Two thin adapters consume it:
 //! - `android-ui-mcp-server-app` (Tauri) — the singleton desktop host that owns
 //!   `AppCore`, the MCP TCP listener, tray and lifecycle.
 //! - `android-mcp-proxy` — a tiny stdio ↔ localhost TCP bridge spawned per AI
@@ -41,8 +41,8 @@
     clippy::too_many_lines, // tool implementations are naturally long
     clippy::struct_excessive_bools, // tool args mirror JSON schema
     clippy::redundant_pub_crate, // not always redundant
-    clippy::needless_pass_by_value, // axum handlers need owned types
-    clippy::future_not_send, // tokio + axum don't require Send futures everywhere
+    clippy::needless_pass_by_value, // Tauri command handlers need owned types
+    clippy::future_not_send, // tokio + Tauri don't require Send futures everywhere
     clippy::used_underscore_binding, // convention for unused params
 )]
 

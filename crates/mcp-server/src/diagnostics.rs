@@ -5,7 +5,7 @@
 //! crate records and exposes a global logger so the diagnostics console in the
 //! UI reflects backend activity.
 //!
-//! This module does **not** depend on `socketioxide`, `axum` or `tauri`. The
+//! This module does **not** depend on `tauri` or any HTTP/WebSocket framework. The
 //! Tauri adapter subscribes to the broadcast channel and forwards events to a
 //! single frontend `Channel<UiEvent>`.
 

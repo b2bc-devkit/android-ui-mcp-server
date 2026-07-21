@@ -18,17 +18,16 @@
     clippy::useless_format,
     clippy::too_many_arguments,
     clippy::bool_to_int_with_if,
-    clippy::ignored_unit_patterns,
+    clippy::ignored_unit_patterns
 )]
 
 use crate::adb::AdbManager;
 use crate::scrcpy::protocol::{
-    self, encode_back_or_screen_on, encode_inject_touch_event,
-    ACTION_DOWN, ACTION_MOVE, ACTION_UP, POINTER_ID_GENERIC_FINGER,
+    self, encode_back_or_screen_on, encode_inject_touch_event, ACTION_DOWN, ACTION_MOVE, ACTION_UP,
+    POINTER_ID_GENERIC_FINGER,
 };
 use crate::scrcpy::server_binary::{
-    read_server_binary, SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH,
-    SCRCPY_SERVER_VERSION,
+    read_server_binary, SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -113,7 +112,8 @@ impl ScrcpySession {
         if !push.success {
             return Err(format!(
                 "Failed to push scrcpy server: {}",
-                push.error.unwrap_or_else(|| "Unknown adb error".to_string())
+                push.error
+                    .unwrap_or_else(|| "Unknown adb error".to_string())
             ));
         }
         log::info!("[SCRCPY] [{serial}] server JAR pushed to {SCRCPY_SERVER_REMOTE_PATH}");
@@ -130,10 +130,7 @@ impl ScrcpySession {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| format!("Failed to bind listener: {e}"))?;
-        let local_port = listener
-            .local_addr()
-            .map_err(|e| e.to_string())?
-            .port();
+        let local_port = listener.local_addr().map_err(|e| e.to_string())?.port();
 
         // 4. Set up ADB reverse tunnel: device `localabstract:scrcpy` → host `tcp:{port}`.
         // When the scrcpy server on the device connects to `localabstract:scrcpy`,
@@ -147,7 +144,9 @@ impl ScrcpySession {
         if !reverse.success {
             return Err(format!(
                 "ADB reverse tunnel failed: {}",
-                reverse.error.unwrap_or_else(|| "Unknown adb error".to_string())
+                reverse
+                    .error
+                    .unwrap_or_else(|| "Unknown adb error".to_string())
             ));
         }
 
@@ -168,22 +167,19 @@ impl ScrcpySession {
         // 6. Accept the video socket (first connection from the scrcpy server).
         // Give the server a moment to start and connect.
         log::info!("Waiting for scrcpy video socket on port {local_port}...");
-        let video_stream = match tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            listener.accept(),
-        )
-        .await
-        {
-            Ok(Ok((stream, _))) => stream,
-            Ok(Err(e)) => return Err(format!("Failed to accept video socket: {e}")),
-            Err(_) => {
-                let _ = manager.shell(
-                    Some(serial),
-                    &format!("reverse --remove localabstract:scrcpy"),
-                );
-                return Err("Timeout waiting for scrcpy video socket (10s)".to_string());
-            }
-        };
+        let video_stream =
+            match tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept()).await
+            {
+                Ok(Ok((stream, _))) => stream,
+                Ok(Err(e)) => return Err(format!("Failed to accept video socket: {e}")),
+                Err(_) => {
+                    let _ = manager.shell(
+                        Some(serial),
+                        &format!("reverse --remove localabstract:scrcpy"),
+                    );
+                    return Err("Timeout waiting for scrcpy video socket (10s)".to_string());
+                }
+            };
 
         log::info!("[SCRCPY] [{serial}] video socket connected");
         // 7. Accept the control socket (second connection).
@@ -199,7 +195,9 @@ impl ScrcpySession {
                 None
             }
             Err(_) => {
-                log::warn!("Timeout waiting for scrcpy control socket — continuing without control");
+                log::warn!(
+                    "Timeout waiting for scrcpy control socket — continuing without control"
+                );
                 None
             }
         };
@@ -251,7 +249,7 @@ impl ScrcpySession {
             self.video_width,
             self.video_height,
             pressure,
-            1, // actionButton = primary
+            1,                                // actionButton = primary
             if pressure > 0 { 1 } else { 0 }, // buttons = primary if pressed
         );
         self.send_control(&msg).await
@@ -269,12 +267,14 @@ impl ScrcpySession {
     async fn send_control(&self, msg: &[u8]) -> Result<(), String> {
         let mut guard = self.control.lock().await;
         if let Some(stream) = guard.as_mut() {
-            stream.write_all(msg).await.map_err(|e| {
-                format!("Control socket write error: {e}")
-            })?;
-            stream.flush().await.map_err(|e| {
-                format!("Control socket flush error: {e}")
-            })?;
+            stream
+                .write_all(msg)
+                .await
+                .map_err(|e| format!("Control socket write error: {e}"))?;
+            stream
+                .flush()
+                .await
+                .map_err(|e| format!("Control socket flush error: {e}"))?;
             Ok(())
         } else {
             Err("Control socket is closed".to_string())
@@ -298,10 +298,7 @@ impl ScrcpySession {
                 Some(&self.serial),
                 "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
             );
-            let _ = m.shell(
-                Some(&self.serial),
-                "reverse --remove localabstract:scrcpy",
-            );
+            let _ = m.shell(Some(&self.serial), "reverse --remove localabstract:scrcpy");
         }
         log::info!("Scrcpy session stopped for {}", self.serial);
         Ok(())
@@ -398,7 +395,12 @@ fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
 /// Return the length of the start code at position `pos` (4 for `00 00 00 01`,
 /// 3 for `00 00 01`).
 fn start_code_len(buf: &[u8], pos: usize) -> usize {
-    if pos + 3 < buf.len() && buf[pos] == 0 && buf[pos + 1] == 0 && buf[pos + 2] == 0 && buf[pos + 3] == 1 {
+    if pos + 3 < buf.len()
+        && buf[pos] == 0
+        && buf[pos + 1] == 0
+        && buf[pos + 2] == 0
+        && buf[pos + 3] == 1
+    {
         4
     } else {
         3

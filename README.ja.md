@@ -52,21 +52,56 @@ ui/src/
 
 ## ビルド
 
+すべてのビルドおよび品質ゲートは[Wireit](https://github.com/google/wireit)（Googleのインクリメンタルビルドオーケストレーター）を通じて接続されており、コンテンツハッシュキャッシュを備えています — `npm run build`を再実行すると、入力が変更されていないステップはスキップされます。
+
 ```
-npm run build         # vite build（UI）+ biome:check（lint）+ trivy:scan（ブロッキングゲート）
-npm run build:ui      # 管理UIバンドルのみビルド
-npm run build:rust    # cargo build --release -p mcp-server（Rustバックエンド）
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app（Tauriアプリ）
-npm run dev           # 開発モードでサーバーを実行（cargo run -p mcp-server）
-npm start             # devと同じ（cargo run -p mcp-server）
+npm run verify             # FULL verification (Wireit-cached):
+                            #   quality gates (build) + release builds (rust, tauri, installer)
+npm run build              # quality gates only:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # only build the admin UI bundle (vite)
+npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
+npm run dev                # run the server in dev mode (cargo run -p mcp-server)
+npm start                  # same as dev (cargo run -p mcp-server)
+```
+
+### Rust品質・プロファイリング・分析ゲート
+
+```
+npm run setup:rust-tools   # cross-platform bootstrap — installs all tools below
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, nightly toolchains for dylint/miri)
+
+# Blocking gates (run by `npm run build` via Wireit):
+npm run cargo:fmt          # cargo fmt --check (formatting)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (unused dependencies)
+
+# Nightly-only gates (separate rust-analysis.yml CI workflow):
+npm run cargo:dylint       # company custom lints (nightly-2026-04-16)
+npm run cargo:miri         # memory-safety / UB detection (nightly)
+npm run cargo:nightly      # both: cargo:dylint + cargo:miri (Wireit-cached)
+
+# Benchmarks (on demand):
+npm run bench              # criterion CPU benchmarks
+npm run bench:callgrind    # iai-callgrind instruction-count benchmarks
+
+# Profiling (on demand):
+npm run profile:flamegraph # CPU flamegraph
+npm run profile:samply     # CPU sampling profiler
+npm run profile:dhat       # heap profiling (feature dhat-heap)
 ```
 
 ## テスト
 
 ```
-cargo test -p mcp-server    # Rustユニットテスト
-cargo test -p mcp-common    # 共有クレートのテスト
-cargo clippy -p mcp-server  # lint（pedantic/nurseryゲート）
+cargo test -p mcp-server    # Rust unit tests
+cargo test -p mcp-common    # shared crate tests
+npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
 ```
 
 詳細は[AGENTS.md](AGENTS.md)を参照してください。
@@ -76,26 +111,35 @@ cargo clippy -p mcp-server  # lint（pedantic/nurseryゲート）
 このプロジェクトは [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) を使用して、Aqua Security の [Trivy](https://aquasecurity.github.io/trivy/) 脆弱性スキャナーを実行します。`trivy-scan` は初回使用時に、お使いの OS/CPU 用の公式 Trivy バイナリーをダウンロードし、SHA-256 チェックサムを検証して、ユーザーキャッシュディレクトリにキャッシュします。手動でのインストールは必要ありません。
 
 ```
-npm run trivy:scan  # HIGH/CRITICALスキャン（テーブル出力）; trivy.yaml で設定
+npm run trivy:scan  # HIGH/CRITICAL scan (table output); configured via trivy.yaml
 ```
 
-CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` をブロッキングゲートとして含む完全な Wireit ビルドに加え、`cargo check` と `cargo clippy` を実行します。別の `security-reports` ジョブが JSON + HTML レポートをアーティファクトとして生成します。
+CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` をブロッキングゲートとして含む完全な Wireit ビルドに加え、`cargo fmt --check`、`cargo Clippy`、`cargo deny check`、`cargo machete`、`cargo test` を実行します。別の `security-reports` ジョブが JSON + HTML レポートをアーティファクトとして生成します。
 
 ## ライブラリとツール
 
-このプロジェクトは、モダンなツールチェーンで構築されています。主なライブラリとツール：
+このプロジェクトは、モダンでCPU効率を意識したツールチェーンで構築されています。主なライブラリとツール：
 
 | ツール | バージョン | 役割 |
-|--------|-----------|------|
+|------|---------|------|
 | [Rust](https://www.rust-lang.org/) | stable | バックエンドサーバー（82のMCPツール、HTTP、stdio、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + フォーマット（ESLint/Prettier代替、`all`ルール + nursery） |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（`npm run build`ステップを連結） |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（全`npm run build` / `verify`ステップを連結） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVEスキャン（`@b2bc-devkit/trivy-scan`ラッパー） |
 | [Tauri](https://tauri.app/) | 2.x | 管理ダッシュボードのデスクトップシェル（Electronの代替） |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | 依存関係 / ライセンス / セキュリティ監査（Wireitゲート） |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | 未使用依存関係の検出（Wireitゲート） |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | カスタム企業リント（`tools/dylint/company_lints`、nightly） |
+| [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe`コードのメモリ安全性 / UB検出（nightly） |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPUベンチマーク + 回帰検出 |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 命令数ベンチマーク（決定論的、ノイズなし） |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPUプロファイリング（フレームグラフ可視化） |
+| [samply](https://github.com/mstange/samply) | 0.13.x | CPUサンプリングプロファイラー |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | ヒーププロファイリング + 割り当てサイト分析 |
 
-ビルドステップ（`vite`、`biome:check`、`trivy:scan`）はWireit経由で接続され、キャッシュ付きの単一の`npm run build`として実行されます。Rustは`cargo check`と`cargo clippy`で検証されます。
+すべてのビルドステップ（`vite`、`biome:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）およびリリースビルド（`build:rust`、`build:tauri`、`build:installer`）はWireit経由で接続され、コンテンツハッシュキャッシュ付きの単一の`npm run build` / `npm run verify`として実行されます。Nightly限定の分析（dylint、miri）は別の`rust-analysis.yml` CIワークフローで実行されます。
 
 ## 起動時WiFiセットアップ
 

@@ -89,9 +89,21 @@ impl AdbManager {
             .map(|d| AdbDevice {
                 serial: d.identifier,
                 state: format!("{:?}", d.state).to_lowercase(),
-                product: if d.product.is_empty() { None } else { Some(d.product) },
-                model: if d.model.is_empty() { None } else { Some(d.model) },
-                device: if d.device.is_empty() { None } else { Some(d.device) },
+                product: if d.product.is_empty() {
+                    None
+                } else {
+                    Some(d.product)
+                },
+                model: if d.model.is_empty() {
+                    None
+                } else {
+                    Some(d.model)
+                },
+                device: if d.device.is_empty() {
+                    None
+                } else {
+                    Some(d.device)
+                },
             })
             .collect())
     }

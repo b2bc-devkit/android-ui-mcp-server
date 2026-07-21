@@ -52,13 +52,48 @@ ui/src/
 
 ## البناء
 
+جميع بوابات البناء والجودة متصلة عبر [Wireit](https://github.com/google/wireit) (منسّق البناء التزايدي من Google) مع تخزين مؤقت قائم على تجزئة المحتوى — إعادة تشغيل `npm run build` تتخطى أي خطوة لم تتغير مدخلاتها.
+
 ```
-npm run build         # بناء vite (واجهة المستخدم) + biome:check (lint) + trivy:scan (بوابات مُحجِبة)
-npm run build:ui      # بناء حزمة واجهة الإدارة فقط
-npm run build:rust    # cargo build --release -p mcp-server (خلفية Rust)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
-npm run dev           # تشغيل الخادم في وضع التطوير (cargo run -p mcp-server)
-npm start             # نفس dev (cargo run -p mcp-server)
+npm run verify             # تحقق كامل (Wireit-cached):
+                            #   بوابات الجودة (build) + بناءات الإصدار (rust, tauri, installer)
+npm run build              # بوابات الجودة فقط:
+                            #   vite build (واجهة المستخدم) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # بناء حزمة واجهة الإدارة فقط (vite)
+npm run build:rust         # cargo build --release -p mcp-server (خلفية Rust)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (المُثبِّت)
+npm run dev                # تشغيل الخادم في وضع التطوير (cargo run -p mcp-server)
+npm start                  # نفس dev (cargo run -p mcp-server)
+```
+
+### بوابات الجودة والتنميط والتحليل لـ Rust
+
+```
+npm run setup:rust-tools   # تمهيد متعدد المنصات — يثبّت جميع الأدوات أدناه
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, سلاسل أدوات nightly لـ dylint/miri)
+
+# بوابات مُحجِبة (يُشغّلها `npm run build` عبر Wireit):
+npm run cargo:fmt          # cargo fmt --check (التنسيق)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (التبعيات غير المستخدمة)
+
+# بوابات nightly فقط (سير عمل CI منفصل rust-analysis.yml):
+npm run cargo:dylint       # lints مخصصة للشركة (nightly-2026-04-16)
+npm run cargo:miri         # كشف سلامة الذاكرة / UB (nightly)
+npm run cargo:nightly      # كلاهما: cargo:dylint + cargo:miri (Wireit-cached)
+
+# المعايير (عند الطلب):
+npm run bench              # معايير CPU عبر criterion
+npm run bench:callgrind    # معايير عدّ التعليمات عبر iai-callgrind
+
+# التنميط (عند الطلب):
+npm run profile:flamegraph # مخطط اللهب CPU
+npm run profile:samply     # مُنمِّط أخذ عينات CPU
+npm run profile:dhat       # تنميط الكومة (feature dhat-heap)
 ```
 
 ## الاختبارات
@@ -66,24 +101,29 @@ npm start             # نفس dev (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # اختبارات وحدة Rust
 cargo test -p mcp-common    # اختبارات crate المشتركة
-cargo clippy -p mcp-server  # lint (بوابات pedantic/nursery)
+npm run test:e2e            # build:rust (Wireit) + اختبارات e2e عبر Playwright
 ```
 
 انظر [AGENTS.md](AGENTS.md) للاطلاع على التفاصيل.
 
 ## الأمان (فحص Trivy CVE)
 
-يستخدم المشروع [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) لتشغيل ماسح ثغرات [Trivy](https://aquasecurity.github.io/trivy/) الخاص بـ Aqua Security. يقوم `trivy-scan` بتنزيل الثنائي الرسمي لـ Trivy المناسب لنظام التشغيل/المعالج عند الاستخدام الأول، والتحقق من checksum SHA-256 الخاص به، وتخزينه مؤقتًا في دليل ذاكرة التخزين المؤقت للمستخدم. لا يلزم التثبيت اليدوي.
+يستخدم المشروع [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) لتشغيل
+ماسح الثغرات [Trivy](https://aquasecurity.github.io/trivy/) الخاص بـ Aqua Security.
+يقوم `trivy-scan` بتنزيل الثنائي الرسمي لـ Trivy المناسب لنظام التشغيل/المعالج عند الاستخدام الأول، والتحقق من
+checksum SHA-256 الخاص به، وتخزينه مؤقتًا في دليل ذاكرة التخزين المؤقت للمستخدم. لا يلزم التثبيت اليدوي.
 
 ```
-npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي); مُكوّن عبر trivy.yaml
+npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّن عبر trivy.yaml
 ```
 
-في CI (`.github/workflows/ci.yml`)، تُشغّل مهمة `test` البناء الكامل لـ Wireit بما في ذلك `trivy:scan` كبوابة مُحجِبة، بالإضافة إلى `cargo check` و `cargo clippy`. وتُنشئ مهمة `security-reports` منفصلة تقارير JSON + HTML كمخرجات (artefacts).
+في CI (`.github/workflows/ci.yml`)، تُشغّل مهمة `test` البناء الكامل لـ Wireit بما في ذلك `trivy:scan` كـ
+بوابة مُحجِبة، بالإضافة إلى `cargo fmt --check` و `cargo clippy` و `cargo deny check` و `cargo machete` و `cargo test`.
+وتُنشئ مهمة `security-reports` منفصلة تقارير JSON + HTML كمخرجات (artefacts).
 
 ## المكتبات والأدوات
 
-يبنى المشروع على سلسلة أدوات حديثة. المكتبات والأدوات الرئيسية:
+يبنى المشروع على سلسلة أدوات حديثة ومراعية للمعالج. المكتبات والأدوات الرئيسية:
 
 | الأداة | الإصدار | الدور |
 |-------|---------|------|
@@ -91,11 +131,20 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي); مُكوّن
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + تنسيق (يحل محل ESLint/Prettier، قواعد `all` + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط خطوات `npm run build`) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط جميع خطوات `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | تدقيق التبعيات / الترخيص / الأمان (بوابة Wireit) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | كشف التبعيات غير المستخدمة (بوابة Wireit) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | lints مخصصة للشركة (`tools/dylint/company_lints`، nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | كشف سلامة الذاكرة / UB للكود `unsafe` (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | معايير CPU + كشف الانحدار |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | معايير عدّ التعليمات (حتمية، بدون ضجيج) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | تنميط CPU (تصور مخطط اللهب) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | مُنمِّط أخذ عينات CPU |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | تنميط الكومة + تحليل مواقع التخصيص |
 
-خطوات البناء (`vite`، `biome:check`، `trivy:scan`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` واحد مع التخزين المؤقت. يتم التحقق من Rust عبر `cargo check` و `cargo clippy`.
+جميع خطوات البناء (`vite`، `biome:check`، `trivy:scan`، `cargo:fmt`، `cargo:clippy`، `cargo:deny`، `cargo:machete`) وبناءات الإصدار (`build:rust`، `build:tauri`، `build:installer`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` / `npm run verify` واحد مع تخزين مؤقت قائم على تجزئة المحتوى. تحليلات nightly فقط (dylint، miri) تُنفّذ في سير عمل CI منفصل `rust-analysis.yml`.
 
 ## إعداد WiFi عند بدء التشغيل
 

@@ -52,13 +52,48 @@ ui/src/
 
 ## 构建
 
+所有构建和质量门禁均通过 [Wireit](https://github.com/google/wireit)（Google 的增量构建编排器）连接，采用内容哈希缓存 — 重新运行 `npm run build` 时会跳过任何输入未发生变化的步骤。
+
 ```
-npm run build         # vite build（UI）+ biome:check（lint）+ trivy:scan（阻断性关卡）
-npm run build:ui      # 仅构建管理 UI 包
-npm run build:rust    # cargo build --release -p mcp-server（Rust 后端）
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
-npm run dev           # 以开发模式运行服务器（cargo run -p mcp-server）
-npm start             # 同 dev（cargo run -p mcp-server）
+npm run verify             # 完整验证（Wireit 缓存）：
+                            #   质量门禁（build）+ 发布构建（rust、tauri、installer）
+npm run build              # 仅质量门禁：
+                            #   vite build（UI）+ biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # 仅构建管理 UI 包（vite）
+npm run build:rust         # cargo build --release -p mcp-server（Rust 后端）
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri（安装程序）
+npm run dev                # 以开发模式运行服务器（cargo run -p mcp-server）
+npm start                  # 同 dev（cargo run -p mcp-server）
+```
+
+### Rust 质量、性能分析和分析门禁
+
+```
+npm run setup:rust-tools   # 跨平台引导 — 安装以下所有工具
+                            #（cargo-deny、cargo-machete、cargo-dylint、dylint-link、
+                            #  cargo-flamegraph、samply、dylint/miri 的 nightly 工具链）
+
+# 阻断性门禁（由 `npm run build` 通过 Wireit 运行）：
+npm run cargo:fmt          # cargo fmt --check（格式化）
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check（安全公告、禁用、许可证、来源）
+npm run cargo:machete      # cargo machete（未使用的依赖）
+
+# 仅 nightly 门禁（独立的 rust-analysis.yml CI 工作流）：
+npm run cargo:dylint       # 公司自定义 lint（nightly-2026-04-16）
+npm run cargo:miri         # 内存安全 / UB 检测（nightly）
+npm run cargo:nightly      # 两者：cargo:dylint + cargo:miri（Wireit 缓存）
+
+# 基准测试（按需）：
+npm run bench              # criterion CPU 基准测试
+npm run bench:callgrind    # iai-callgrind 指令计数基准测试
+
+# 性能分析（按需）：
+npm run profile:flamegraph # CPU 火焰图
+npm run profile:samply     # CPU 采样分析器
+npm run profile:dhat       # 堆性能分析（feature dhat-heap）
 ```
 
 ## 测试
@@ -66,24 +101,29 @@ npm start             # 同 dev（cargo run -p mcp-server）
 ```
 cargo test -p mcp-server    # Rust 单元测试
 cargo test -p mcp-common    # 共享 crate 测试
-cargo clippy -p mcp-server  # lint（pedantic/nursery 关卡）
+npm run test:e2e            # build:rust（Wireit）+ Playwright e2e 测试
 ```
 
 详情见 [AGENTS.md](AGENTS.md)。
 
 ## 安全（Trivy CVE 扫描）
 
-项目使用 [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) 来运行 [Aqua Security 的 Trivy](https://aquasecurity.github.io/trivy/) 漏洞扫描器。`trivy-scan` 会在首次使用时为你的操作系统/CPU 下载官方 Trivy 二进制文件，校验其 SHA-256 校验和，并将其缓存在你的用户缓存目录中。无需手动安装。
+项目使用 [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) 来运行
+[Aqua Security 的 Trivy](https://aquasecurity.github.io/trivy/) 漏洞扫描器。
+`trivy-scan` 会在首次使用时为你的操作系统/CPU 下载官方 Trivy 二进制文件，校验其 SHA-256
+校验和，并将其缓存在你的用户缓存目录中。无需手动安装。
 
 ```
-npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）; 通过 trivy.yaml 配置
+npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml 配置
 ```
 
-在 CI（`.github/workflows/ci.yml`）中，`test` 作业会运行完整的 Wireit 构建，包括 `trivy:scan` 作为阻断性关卡，外加 `cargo check` 和 `cargo clippy`。独立的 `security-reports` 作业会生成 JSON + HTML 报告作为产物。
+在 CI（`.github/workflows/ci.yml`）中，`test` 作业会运行完整的 Wireit 构建，包括 `trivy:scan` 作为
+阻断性门禁，外加 `cargo fmt --check`、`cargo Clippy`、`cargo deny check`、`cargo machete` 和 `cargo test`。
+独立的 `security-reports` 作业会生成 JSON + HTML 报告作为产物。
 
 ## 库和工具
 
-该项目基于现代工具链构建。关键库和工具：
+该项目基于现代的、关注 CPU 的工具链构建。关键库和工具：
 
 | 工具 | 版本 | 作用 |
 |------|------|------|
@@ -91,11 +131,20 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）; 通过 trivy.yaml 
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + 格式化（替代 ESLint/Prettier，`all` 规则 + nursery） |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接 `npm run build` 步骤） |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接所有 `npm run build` / `verify` 步骤） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
 | [Tauri](https://tauri.app/) | 2.x | 管理仪表板的桌面外壳（替代 Electron） |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | 依赖 / 许可证 / 安全审计（Wireit 门禁） |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | 未使用依赖检测（Wireit 门禁） |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | 公司自定义 lint（`tools/dylint/company_lints`，nightly） |
+| [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe` 代码的内存安全 / UB 检测（nightly） |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU 基准测试 + 回归检测 |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 指令计数基准测试（确定性，无噪声） |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU 性能分析（火焰图可视化） |
+| [samply](https://github.com/mstange/samply) | 0.13.x | CPU 采样分析器 |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 堆性能分析 + 分配点分析 |
 
-构建步骤（`vite`、`biome:check`、`trivy:scan`）均通过 Wireit 连接，并以带缓存的单个 `npm run build` 运行。Rust 通过 `cargo check` 和 `cargo clippy` 验证。
+所有构建步骤（`vite`、`biome:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）和发布构建（`build:rust`、`build:tauri`、`build:installer`）均通过 Wireit 连接，并以带内容哈希缓存的单个 `npm run build` / `npm run verify` 运行。仅 nightly 的分析（dylint、miri）在独立的 `rust-analysis.yml` CI 工作流中运行。
 
 ## 启动 WiFi 设置
 

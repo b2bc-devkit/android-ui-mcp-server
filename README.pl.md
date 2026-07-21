@@ -52,13 +52,48 @@ Panel administracyjny działa w aplikacji desktopowej **Tauri** (zastępuje dawn
 
 ## Build
 
+Wszystkie etapy builda i bramy jakości są połączone przez [Wireit](https://github.com/google/wireit) (inkrementalny orkiestrator builda Google) z buforowaniem opartym na hashu treści — ponowne uruchomienie `npm run build` pomija każdy krok, którego wejścia się nie zmieniły.
+
 ```
-npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (bramy blokujące)
-npm run build:ui      # tylko zbuduj paczkę panelu administracyjnego
-npm run build:rust    # cargo build --release -p mcp-server (backend Rust)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (aplikacja Tauri)
-npm run dev           # uruchom serwer w trybie dev (cargo run -p mcp-server)
-npm start             # to samo co dev (cargo run -p mcp-server)
+npm run verify             # PEŁNA weryfikacja (buforowana Wireit):
+                            #   bramy jakości (build) + buildy release (rust, tauri, installer)
+npm run build              # tylko bramy jakości:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # tylko zbuduj paczkę panelu administracyjnego (vite)
+npm run build:rust         # cargo build --release -p mcp-server (backend Rust)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (aplikacja Tauri)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (instalator)
+npm run dev                # uruchom serwer w trybie dev (cargo run -p mcp-server)
+npm start                  # to samo co dev (cargo run -p mcp-server)
+```
+
+### Bramy jakości, profilowania i analizy Rust
+
+```
+npm run setup:rust-tools   # wieloplatformowy bootstrap — instaluje wszystkie poniższe narzędzia
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, nightly toolchains dla dylint/miri)
+
+# Bramy blokujące (uruchamiane przez `npm run build` via Wireit):
+npm run cargo:fmt          # cargo fmt --check (formatowanie)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (nieużywane zależności)
+
+# Bramy tylko nightly (osobny workflow CI rust-analysis.yml):
+npm run cargo:dylint       # własne linty firmy (nightly-2026-04-16)
+npm run cargo:miri         # detekcja bezpieczeństwa pamięci / UB (nightly)
+npm run cargo:nightly      # oba: cargo:dylint + cargo:miri (buforowane Wireit)
+
+# Benchmarki (na żądanie):
+npm run bench              # benchmarki CPU criterion
+npm run bench:callgrind    # benchmarki liczenia instrukcji iai-callgrind
+
+# Profilowanie (na żądanie):
+npm run profile:flamegraph # flamegraph CPU
+npm run profile:samply     # profiler próbkujący CPU
+npm run profile:dhat       # profilowanie sterty (feature dhat-heap)
 ```
 
 ## Testy
@@ -66,7 +101,7 @@ npm start             # to samo co dev (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # testy jednostkowe Rust
 cargo test -p mcp-common    # testy współdzielonego crate'a
-cargo clippy -p mcp-server  # lint (bramy pedantic/nursery)
+npm run test:e2e            # build:rust (Wireit) + testy e2e Playwright
 ```
 
 Zobacz [AGENTS.md](AGENTS.md) po szczegóły.
@@ -79,11 +114,11 @@ Projekt używa [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-
 npm run trivy:scan  # skan HIGH/CRITICAL (wyjście w formie tabeli); konfiguracja przez trivy.yaml
 ```
 
-W CI (`.github/workflows/ci.yml`) zadanie `test` uruchamia pełny build Wireit, w tym `trivy:scan` jako bramę blokującą, plus `cargo check` i `cargo clippy`. Osobne zadanie `security-reports` generuje raporty JSON + HTML jako artefakty.
+W CI (`.github/workflows/ci.yml`) zadanie `test` uruchamia pełny build Wireit, w tym `trivy:scan` jako bramę blokującą, plus `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete` oraz `cargo test`. Osobne zadanie `security-reports` generuje raporty JSON + HTML jako artefakty.
 
 ## Biblioteki i narzędzia
 
-Projekt jest budowany na nowoczesnym łańcuchu narzędzi. Kluczowe biblioteki i narzędzia:
+Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Kluczowe biblioteki i narzędzia:
 
 | Narzędzie | Wersja | Rola |
 |-----------|--------|------|
@@ -91,11 +126,20 @@ Projekt jest budowany na nowoczesnym łańcuchu narzędzi. Kluczowe biblioteki i
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Tylko frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler panelu administracyjnego |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + formatowanie (zastępuje ESLint/Prettier, reguły `all` + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy kroki `npm run build`) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy wszystkie kroki `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Skan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Powłoka desktopowa panelu administracyjnego (zastępuje Electron) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | Audyt zależności / licencji / bezpieczeństwa (brama Wireit) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | Wykrywanie nieużywanych zależności (brama Wireit) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Własne linty firmy (`tools/dylint/company_lints`, nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | Detekcja bezpieczeństwa pamięci / UB dla kodu `unsafe` (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | Benchmarki CPU + detekcja regresji |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Benchmarki liczenia instrukcji (deterministyczne, bez szumu) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | Profilowanie CPU (wizualizacja flamegraph) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | Profiler próbkujący CPU |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Profilowanie sterty + analiza miejsc alokacji |
 
-Etapy builda (`vite`, `biome:check`, `trivy:scan`) są połączone przez Wireit i uruchamiane jako jeden `npm run build` z buforowaniem. Rust jest weryfikowany przez `cargo check` i `cargo clippy`.
+Wszystkie etapy builda (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) oraz buildy release (`build:rust`, `build:tauri`, `build:installer`) są połączone przez Wireit i uruchamiane jako jeden `npm run build` / `npm run verify` z buforowaniem opartym na hashu treści. Analiza tylko nightly (dylint, miri) uruchamiana jest w osobnym workflow CI `rust-analysis.yml`.
 
 ## Konfiguracja WiFi przy uruchomieniu
 

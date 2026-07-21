@@ -53,7 +53,10 @@ impl McpTool for ReactClickTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("React-clicked element: {selector}")));
+                data.insert(
+                    "message".into(),
+                    json!(format!("React-clicked element: {selector}")),
+                );
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

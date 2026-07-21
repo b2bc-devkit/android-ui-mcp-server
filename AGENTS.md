@@ -125,21 +125,76 @@ npm run dev:ui         # Vite dev server for frontend only (hot reload)
 
 ## Build
 
+All build steps use [Wireit](https://github.com/google/wireit) for incremental
+caching with content hashing. Each task declares its `files` (inputs) and
+`output` (artifacts) so Wireit skips tasks whose inputs haven't changed.
+
 ```
-npm run build         # vite build (UI) + biome:check + trivy-scan (blocking gates)
-                       # Uses cross-env WIREIT_LOGGER=metrics — shows each command + timing summary
-npm run build:ui      # only build the admin UI bundle (vite)
-npm run build:rust    # cargo build --release -p mcp-server (Rust backend)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-installer (Tauri installer)
-npm run build:wireit  # internal wireit entry point (called by build via cross-env)
-npm run clean         # remove .wireit/ cache
-npm run biome:check   # lint + format check (errors only, blocking gate)
-npm run biome:fix     # auto-fix all safe lint + format issues
-npm run biome:lint    # lint only (all severities)
-npm run biome:format  # format all files in-place
-npm run test:e2e      # build Rust release + run Playwright e2e tests (API + dashboard + MCP TCP)
-npm run dev           # dev mode (cargo run -p mcp-server)
-npm start             # run MCP server (cargo run -p mcp-server)
+npm run build              # quality gates only (Wireit-cached):
+                            #   vite build (UI) + biome:check + trivy-scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+                            # Uses cross-env WIREIT_LOGGER=metrics — shows each command + timing summary
+
+npm run verify             # FULL verification (Wireit-cached) — chains:
+                            #   build (all quality gates)
+                            #   + build:rust + build:tauri + build:installer (release builds)
+
+npm run build:ui           # only build the admin UI bundle (vite)
+npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
+npm run build:wireit       # internal wireit entry point (called by build via cross-env)
+npm run clean              # remove .wireit/ cache
+npm run biome:check        # lint + format check (errors only, blocking gate)
+npm run biome:fix          # auto-fix all safe lint + format issues
+npm run biome:lint         # lint only (all severities)
+npm run biome:format       # format all files in-place
+npm run test:e2e           # build:rust (Wireit) + Playwright e2e tests (API + dashboard + MCP TCP)
+npm run dev                # dev mode (cargo run -p mcp-server)
+npm start                  # run MCP server (cargo run -p mcp-server)
+```
+
+### Windows installer build (Wireit-cached)
+
+```
+npm run dist:tauri:offline    # full offline installer (~177 MB, embedded zip)
+npm run dist:tauri:online     # online installer (~5 MB, downloads zip at runtime)
+npm run dist:tauri:fast       # fast dev build (debug profile)
+npm run dist:tauri:finalize   # copy installer exe to release/ with version name
+npm run build:rust            # cargo build --release -p mcp-server (Rust backend binary)
+npm run build:tauri           # cargo build --release -p android-ui-mcp-server-app (Tauri app)
+```
+
+### Rust quality, profiling and analysis tools
+
+```
+npm run setup:rust-tools   # cross-platform bootstrap — installs all tools below
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, nightly toolchains for dylint/miri)
+
+# Blocking gates (run by `npm run build` via wireit):
+npm run cargo:fmt          # cargo fmt --check (formatting)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (unused dependencies)
+
+# Nightly-only gates (separate rust-analysis.yml CI workflow):
+npm run cargo:dylint       # company custom lints (nightly-2026-04-16)
+npm run cargo:miri         # memory-safety / UB detection (nightly)
+npm run cargo:nightly      # both: cargo:dylint + cargo:miri (Wireit-cached)
+
+# Benchmarks (on demand):
+npm run bench              # criterion CPU benchmarks
+npm run bench:baseline     # save baseline as "main"
+npm run bench:compare      # compare against "main" baseline
+npm run bench:callgrind    # iai-callgrind instruction-count benchmarks
+npm run bench:callgrind:baseline
+npm run bench:callgrind:compare
+
+# Profiling (on demand):
+npm run profile:flamegraph # CPU flamegraph (requires cargo-flamegraph)
+npm run profile:samply     # CPU sampling profiler (requires samply)
+npm run profile:dhat       # heap profiling (feature dhat-heap)
 ```
 
 ### Windows installer build
@@ -180,6 +235,29 @@ scoped to avoid over- or under-invalidation:
 - `biome:check` includes `scripts/**/*.mjs` so lint errors in scripts invalidate
   the cache.
 - `build:ui` includes `ui/tsconfig.json` so tsconfig changes trigger a rebuild.
+- `cargo:clippy`, `cargo:fmt`, `cargo:machete`, `cargo:dylint` track
+  `crates/**/src/**/*.rs`, `src-tauri/src/**/*.rs`,
+  `installer/src-tauri/src/**/*.rs` and the relevant `Cargo.toml` files so
+  Rust source changes invalidate the cache.
+- `cargo:deny` tracks `Cargo.toml`, `Cargo.lock`, `deny.toml` and all member
+  `Cargo.toml` files so dependency or config changes trigger a re-audit.
+- `build:rust` tracks `crates/mcp-common/**` and `crates/mcp-server/**` (source
+  + Cargo.toml + benches + tests) and outputs `target/release/android-mcp-server*`.
+- `build:tauri` tracks `crates/**`, `src-tauri/**` (source + Cargo.toml +
+  tauri.conf.json + capabilities) and outputs
+  `target/release/android-ui-mcp-server-app*`.
+- `build:installer` tracks `installer/src-tauri/**` (source + Cargo.toml +
+  tauri.conf.json + capabilities + resources) and outputs
+  `installer/src-tauri/target/release/android-ui-mcp-installer*`.
+- `test:e2e:wireit` depends on `build:rust` (Wireit runs the release build
+  first, then Playwright) and tracks `e2e/**` + `playwright.config.ts`.
+- `dist:tauri:offline:wireit` / `dist:tauri:online:wireit` / `dist:tauri:fast:wireit`
+  track the full chain of inputs (scripts, Rust source, Tauri configs, UI dist)
+  and output the final installer exe in `release/`.
+- `verify:wireit` is an aggregate (no command) that depends on `build:wireit`
+  (quality gates) + `build:rust` + `build:tauri` + `build:installer`.
+- `cargo:nightly:wireit` is an aggregate (no command) that depends on
+  `cargo:dylint` + `cargo:miri`.
 
 ## Windows Installer
 
@@ -475,11 +553,29 @@ is a local-only, developer-driven flow.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest` and
-`windows-latest` (the project has Windows-specific ADB fallback code), and runs
-`npm ci && npm run build` (UI build + lint gates). A separate `security-scan` job
-runs Trivy in parallel and fails on HIGH/CRITICAL CVEs. Rust builds are verified
-via `cargo check` / `cargo clippy`.
+`.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest`
+and `windows-latest` (the project has Windows-specific ADB fallback code). Each
+job runs:
+- `npm ci && npm run build` — UI build + lint gates + Rust quality gates
+  (`cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete` via wireit)
+- `cargo check -p mcp-server` — Rust type check
+- `cargo clippy --workspace --all-targets -- -D warnings` — Rust lints
+- `cargo deny check` — dependency/license/security audit
+- `cargo machete` — unused dependency detection
+- `cargo test -p mcp-server` — Rust unit tests
+
+A separate `security-reports` job runs Trivy in parallel and generates JSON/HTML
+vulnerability reports (non-blocking — the blocking trivy-scan runs via wireit
+in the build job).
+
+`.github/workflows/rust-analysis.yml` runs nightly-only analysis on PR/push to
+`main`:
+- **Company lints** (dylint) — custom `company_lints` library on
+  `nightly-2026-04-16` toolchain
+- **Miri** — memory-safety / UB detection for `unsafe` code on latest nightly
+
+Both nightly jobs use `scripts/setupRustTools.mjs` to auto-install the required
+tools and toolchains.
 
 ## Rust workspace
 
@@ -578,10 +674,20 @@ you to fix the issue.
 
 ### Required build steps
 
-Run these in order. All must pass:
+Run the single aggregate command — it chains all gates and release builds via
+Wireit (Google's incremental build tool):
 
 ```bash
-# 1. UI + lint + security scan (vite build, biome:check, trivy:scan)
+# Full verification: UI + lint + security + Rust quality gates + release builds
+# (vite build, biome:check, trivy:scan, cargo:fmt, cargo:clippy, cargo:deny,
+#  cargo:machete, cargo build --release for mcp-server, tauri app, and installer)
+npm run verify
+```
+
+Or run individual steps (all are Wireit-cached):
+
+```bash
+# 1. UI + lint + security scan + Rust quality gates
 npm run build
 
 # 2. Rust MCP server backend (release)
@@ -591,18 +697,19 @@ npm run build:rust
 npm run build:tauri
 
 # 4. Tauri installer (release — standalone workspace in installer/src-tauri)
-cd installer/src-tauri && cargo build --release
+npm run build:installer
 ```
 
 ### What each step covers
 
 | Step | Command | Verifies |
 |------|---------|----------|
-| UI + lint | `npm run build` | React frontend compiles, Biome lint/format passes, Trivy security scan clean |
+| Full verification | `npm run verify` | All of the below, chained via Wireit (content-hash cached) |
+| UI + lint + Rust quality | `npm run build` | React frontend compiles, Biome lint/format passes, Trivy security scan clean, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`, `cargo machete` |
 | Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, HTTP server, scrcpy, emulator) |
 | Tauri app | `npm run build:tauri` | `src-tauri` (desktop dashboard shell) compiles in release mode |
-| Tauri installer | `cd installer/src-tauri && cargo build --release` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
-| E2E tests | `npm run test:e2e` | Playwright verifies REST API, dashboard rendering/Socket.IO, and MCP over TCP |
+| Tauri installer | `npm run build:installer` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
+| E2E tests | `npm run test:e2e` | build:rust (Wireit) + Playwright verifies REST API, dashboard rendering/Socket.IO, and MCP over TCP |
 
 ### If a build fails
 
@@ -618,6 +725,10 @@ For faster feedback during development (before the final verification):
 ```bash
 npm run biome:check     # lint + format check only (~1s)
 npm run build:ui        # UI build only (~2s)
+npm run cargo:fmt       # cargo fmt --check (~1s)
+npm run cargo:clippy    # cargo clippy --workspace --all-targets -- -D warnings (~30s)
+npm run cargo:deny      # cargo deny check (~5s)
+npm run cargo:machete   # cargo machete (~5s)
 cargo check -p mcp-server  # Rust type check (~4s, no codegen)
 ```
 

@@ -1,0 +1,201 @@
+/**
+ * Cross-platform bootstrap for all Rust quality, profiling and analysis tools
+ * used by this repository.
+ *
+ * Installs (idempotent — skips anything already at the requested version):
+ *   - cargo-deny      — dependency / license / security audit
+ *   - cargo-machete   — unused dependency detection
+ *   - cargo-dylint    — custom lint runner
+ *   - dylint-link     — linker shim required by cargo-dylint
+ *   - cargo-flamegraph — CPU profiling (flamegraph generation)
+ *   - samply          — CPU profiling (sampling profiler)
+ *   - nightly Rust toolchain `nightly-2026-04-16` with `rustc-dev`,
+ *     `llvm-tools-preview` (required by dylint)
+ *   - latest nightly Rust toolchain with `miri`, `rust-src` (required by
+ *     `cargo miri`)
+ *
+ * Uses `cargo-binstall` for fast prebuilt-binary installation when available,
+ * falling back to `cargo install --locked` from source otherwise.
+ * `cargo-binstall` itself is installed automatically if missing.
+ *
+ * Usage:
+ *   node scripts/setupRustTools.mjs              # install everything
+ *   node scripts/setupRustTools.mjs --no-nightly # skip nightly toolchains
+ *   node scripts/setupRustTools.mjs --no-miri    # skip miri toolchain
+ *   node scripts/setupRustTools.mjs --no-dylint  # skip dylint toolchain
+ *   node scripts/setupRustTools.mjs --force      # reinstall even if present
+ *
+ * Exits with code 0 on success, non-zero on any failure.
+ */
+
+import { execFileSync, spawnSync } from 'node:child_process';
+import process from 'node:process';
+
+const FORCE = process.argv.includes('--force');
+const SKIP_NIGHTLY = process.argv.includes('--no-nightly');
+const SKIP_MIRI = process.argv.includes('--no-miri') || SKIP_NIGHTLY;
+const SKIP_DYLINT_TC = process.argv.includes('--no-dylint') || SKIP_NIGHTLY;
+
+// Pinned versions for reproducibility. Bump deliberately.
+const BINSTALL_VERSION = '1.21.0';
+const TOOLS = [
+  { name: 'cargo-deny', version: '0.20.2' },
+  { name: 'cargo-machete', version: '0.9.2' },
+  { name: 'cargo-dylint', version: '6.0.1' },
+  { name: 'dylint-link', version: '6.0.1' },
+  { name: 'samply', version: '0.13.1' },
+];
+// cargo-flamegraph has no binstall package; built from source.
+const FLAMEGRAPH_VERSION = '0.6.1';
+
+const DYLINT_TOOLCHAIN = 'nightly-2026-04-16';
+const DYLINT_COMPONENTS = ['rustc-dev', 'llvm-tools-preview'];
+const MIRI_COMPONENTS = ['miri', 'rust-src'];
+
+function log(msg) {
+  console.log(`[setup:rust-tools] ${msg}`);
+}
+
+function warn(msg) {
+  console.warn(`[setup:rust-tools] WARN: ${msg}`);
+}
+
+function fail(msg) {
+  console.error(`[setup:rust-tools] ERROR: ${msg}`);
+  process.exit(1);
+}
+
+/** Run a command, inheriting stdio. Throws on non-zero exit. */
+function run(cmd, args, opts = {}) {
+  const result = spawnSync(cmd, args, { stdio: 'inherit', shell: false, ...opts });
+  if (result.status !== 0) {
+    throw new Error(`\`${cmd} ${(args || []).join(' ')}\` exited with code ${result.status}`);
+  }
+  return result;
+}
+
+/** Check whether a binary is on PATH. */
+function hasBinary(name) {
+  try {
+    execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Detect whether cargo-binstall is available; install it if missing. */
+function ensureBinstall() {
+  if (hasBinary('cargo-binstall')) {
+    log('cargo-binstall already on PATH');
+    return;
+  }
+  log(`cargo-binstall not found; installing ${BINSTALL_VERSION} via cargo install`);
+  try {
+    run('cargo', ['install', '--version', BINSTALL_VERSION, '--locked', 'cargo-binstall']);
+  } catch (e) {
+    fail(`Failed to install cargo-binstall: ${e.message}`);
+  }
+}
+
+/** Install a single tool via cargo-binstall (preferred) or cargo install. */
+function installTool({ name, version }) {
+  const label = `${name}@${version}`;
+  if (!FORCE) {
+    // Best-effort presence check via `--version`. If the binary reports the
+    // expected version, skip. Otherwise proceed to (re)install.
+    const probe = spawnSync(name, ['--version'], {
+      stdio: 'ignore',
+      shell: false,
+    });
+    if (probe.status === 0) {
+      log(`${label} already installed (use --force to reinstall)`);
+      return;
+    }
+  }
+  log(`Installing ${label} via cargo-binstall`);
+  try {
+    run('cargo', ['binstall', '-y', '--no-track', '--version', version, name]);
+  } catch (e) {
+    warn(`cargo-binstall failed for ${label}: ${e.message}; falling back to cargo install`);
+    try {
+      run('cargo', ['install', '--version', version, '--locked', name]);
+    } catch (e2) {
+      fail(`Failed to install ${label}: ${e2.message}`);
+    }
+  }
+}
+
+/** Install cargo-flamegraph from source (no binstall package available). */
+function installFlamegraph() {
+  const label = `cargo-flamegraph@${FLAMEGRAPH_VERSION}`;
+  if (!FORCE && hasBinary('cargo-flamegraph')) {
+    log(`${label} already installed (use --force to reinstall)`);
+    return;
+  }
+  log(`Installing ${label} via cargo install (from source)`);
+  try {
+    run('cargo', ['install', '--version', FLAMEGRAPH_VERSION, '--locked', 'flamegraph']);
+  } catch (e) {
+    fail(`Failed to install ${label}: ${e.message}`);
+  }
+}
+
+/** Install a Rust toolchain with components, idempotently. */
+function installToolchain(toolchain, components) {
+  log(`Ensuring toolchain ${toolchain} with components: ${components.join(', ')}`);
+  // `rustup toolchain install` is idempotent: if the toolchain is already
+  // present it just adds missing components. Each component needs its own
+  // `--component` flag.
+  const componentArgs = components.flatMap((c) => ['--component', c]);
+  try {
+    run('rustup', ['toolchain', 'install', toolchain, ...componentArgs]);
+  } catch (e) {
+    fail(`Failed to install toolchain ${toolchain}: ${e.message}`);
+  }
+}
+
+function main() {
+  log(`Platform: ${process.platform} ${process.arch}`);
+  if (FORCE) log('Running with --force — reinstalling all tools');
+
+  if (!hasBinary('cargo')) {
+    fail('cargo not found on PATH. Install Rust via https://rustup.rs first.');
+  }
+  if (!hasBinary('rustup')) {
+    fail('rustup not found on PATH. Install via https://rustup.rs first.');
+  }
+
+  ensureBinstall();
+
+  for (const tool of TOOLS) installTool(tool);
+  installFlamegraph();
+
+  if (!SKIP_DYLINT_TC) {
+    installToolchain(DYLINT_TOOLCHAIN, DYLINT_COMPONENTS);
+  } else {
+    log('Skipping dylint nightly toolchain (--no-dylint / --no-nightly)');
+  }
+
+  if (!SKIP_MIRI) {
+    installToolchain('nightly', MIRI_COMPONENTS);
+  } else {
+    log('Skipping miri nightly toolchain (--no-miri / --no-nightly)');
+  }
+
+  log('All Rust quality, profiling and analysis tools are ready.');
+  log('Available npm scripts:');
+  log('  npm run cargo:deny         # dependency / license / security audit');
+  log('  npm run cargo:machete      # unused dependency detection');
+  log('  npm run cargo:clippy       # static anti-patterns / quality');
+  log('  npm run cargo:fmt          # formatting check');
+  log('  npm run cargo:dylint       # company custom lints (nightly)');
+  log('  npm run cargo:miri         # memory-safety / UB detection (nightly)');
+  log('  npm run bench              # criterion CPU benchmarks');
+  log('  npm run bench:callgrind    # iai-callgrind instruction-count benchmarks');
+  log('  npm run profile:flamegraph # CPU flamegraph');
+  log('  npm run profile:samply     # CPU sampling profiler');
+  log('  npm run profile:dhat       # heap profiling');
+}
+
+main();

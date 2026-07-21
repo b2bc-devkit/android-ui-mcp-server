@@ -9,7 +9,6 @@ description = "Shared utilities for Android UI MCP Server (installer + app)"
 
 [dependencies]
 serde = { workspace = true }
-serde_json = { workspace = true }
 log = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
@@ -25,4 +24,3 @@ windows = { version = "0.62", features = [
     "Win32_System_Threading",
     "Win32_Security",
 ] }
-winapi = { version = "0.3", features = ["shellapi", "winuser", "shlobj", "knownfolders", "combaseapi"] }

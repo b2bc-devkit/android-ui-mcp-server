@@ -12,7 +12,7 @@
     dependency_on_unit_never_type_fallback,
     clippy::significant_drop_tightening,
     clippy::match_overlapping_arm,
-    clippy::ignored_unit_patterns,
+    clippy::ignored_unit_patterns
 )]
 
 use crate::tools::pw::helpers::{lock_session, opt_str, require_str};
@@ -218,10 +218,7 @@ impl McpTool for WebviewTool {
                 };
                 match result {
                     Ok(result) => {
-                        let value = result
-                            .get("value")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("[]");
+                        let value = result.get("value").and_then(|v| v.as_str()).unwrap_or("[]");
                         let parsed: Value =
                             serde_json::from_str(value).unwrap_or(Value::Array(vec![]));
                         ok_result(parsed)

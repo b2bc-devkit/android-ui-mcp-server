@@ -53,7 +53,10 @@ impl McpTool for ScrollIntoViewTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("Scrolled '{selector}' into view")));
+                data.insert(
+                    "message".into(),
+                    json!(format!("Scrolled '{selector}' into view")),
+                );
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

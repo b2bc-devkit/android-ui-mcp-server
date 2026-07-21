@@ -69,8 +69,8 @@ pub struct DeviceProfile {
 /// 3. Path derived from `adb` location if adb is in PATH (sdk root is parent of platform-tools)
 fn sdk_root() -> Option<PathBuf> {
     // 1. Env vars
-    if let Some(path) = std::env::var_os("ANDROID_HOME")
-        .or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
+    if let Some(path) =
+        std::env::var_os("ANDROID_HOME").or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
     {
         let path = PathBuf::from(path);
         if path.is_dir() {
@@ -80,16 +80,15 @@ fn sdk_root() -> Option<PathBuf> {
 
     // 2. Standard install locations
     let candidates: Vec<PathBuf> = if cfg!(windows) {
-        let local_appdata = std::env::var_os("LOCALAPPDATA")
-            .map_or_else(|| PathBuf::from(""), PathBuf::from);
+        let local_appdata =
+            std::env::var_os("LOCALAPPDATA").map_or_else(|| PathBuf::from(""), PathBuf::from);
         vec![
             local_appdata.join("Android").join("Sdk"),
             PathBuf::from(r"C:\Android\Sdk"),
             PathBuf::from(r"C:\Users\Public\Android\Sdk"),
         ]
     } else {
-        let home = std::env::var_os("HOME")
-            .map_or_else(|| PathBuf::from(""), PathBuf::from);
+        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from(""), PathBuf::from);
         vec![
             home.join("Library").join("Android").join("sdk"),
             home.join("Android").join("Sdk"),
@@ -155,7 +154,11 @@ fn validate_package_path(package: &str) -> Result<(), String> {
 /// Find the `avdmanager` binary.
 fn avdmanager_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
-    let bin_name = if cfg!(windows) { "avdmanager.bat" } else { "avdmanager" };
+    let bin_name = if cfg!(windows) {
+        "avdmanager.bat"
+    } else {
+        "avdmanager"
+    };
     let path = sdk
         .join("cmdline-tools")
         .join("latest")
@@ -172,7 +175,11 @@ fn avdmanager_path() -> Option<PathBuf> {
 /// Find the `emulator` binary.
 fn emulator_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
-    let bin_name = if cfg!(windows) { "emulator.exe" } else { "emulator" };
+    let bin_name = if cfg!(windows) {
+        "emulator.exe"
+    } else {
+        "emulator"
+    };
     let path = sdk.join("emulator").join(bin_name);
     if path.exists() {
         Some(path)
@@ -421,7 +428,11 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             log::warn!("[EMULATOR] sdk_root() returned None for list_system_images");
             return Err("ANDROID_HOME not set".to_string());
         };
-        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
+        let bin_name = if cfg!(windows) {
+            "sdkmanager.bat"
+        } else {
+            "sdkmanager"
+        };
         let path = sdk
             .join("cmdline-tools")
             .join("latest")
@@ -533,7 +544,11 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
     validate_package_path(package)?;
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
-        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
+        let bin_name = if cfg!(windows) {
+            "sdkmanager.bat"
+        } else {
+            "sdkmanager"
+        };
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
@@ -570,7 +585,11 @@ where
     validate_package_path(package)?;
     let sdkmanager = {
         let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
-        let bin_name = if cfg!(windows) { "sdkmanager.bat" } else { "sdkmanager" };
+        let bin_name = if cfg!(windows) {
+            "sdkmanager.bat"
+        } else {
+            "sdkmanager"
+        };
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
@@ -777,9 +796,7 @@ fn check_java_version(java_home: Option<&str>) -> bool {
 /// Pre-Java-9 used "1.8.0" where the real major is the minor (8).
 fn parse_java_major_version(version_output: &str) -> Option<u32> {
     // Look for `version "X.Y.Z"` or `version "X"`.
-    let version_line = version_output
-        .lines()
-        .find(|l| l.contains("version"))?;
+    let version_line = version_output.lines().find(|l| l.contains("version"))?;
     let quoted = version_line.split('"').nth(1)?;
     let parts: Vec<&str> = quoted.split('.').collect();
     let major: u32 = parts.first()?.parse().ok()?;
@@ -823,16 +840,33 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_default();
         vec![
-            program_files.join("Android").join("Android Studio").join("jbr"),
-            program_files_x86.join("Android").join("Android Studio").join("jbr"),
-            localappdata.join("Programs").join("Android Studio").join("jbr"),
+            program_files
+                .join("Android")
+                .join("Android Studio")
+                .join("jbr"),
+            program_files_x86
+                .join("Android")
+                .join("Android Studio")
+                .join("jbr"),
+            localappdata
+                .join("Programs")
+                .join("Android Studio")
+                .join("jbr"),
         ]
     } else if cfg!(target_os = "macos") {
-        vec![PathBuf::from("/Applications/Android Studio.app/Contents/jbr/Contents/Home")]
+        vec![PathBuf::from(
+            "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+        )]
     } else {
         // Linux
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        vec![home.join(".local").join("share").join("android-studio").join("jbr")]
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![home
+            .join(".local")
+            .join("share")
+            .join("android-studio")
+            .join("jbr")]
     };
     for jbr in &jbr_candidates {
         if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {
@@ -860,14 +894,20 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
             localappdata.join("Programs").join("Eclipse Adoptium"),
         ]
     } else if cfg!(target_os = "macos") {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         vec![
             PathBuf::from("/Library/Java/JavaVirtualMachines"),
-            home.join("Library").join("Java").join("JavaVirtualMachines"),
+            home.join("Library")
+                .join("Java")
+                .join("JavaVirtualMachines"),
         ]
     } else {
         // Linux
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         vec![
             PathBuf::from("/usr/lib/jvm"),
             home.join(".sdkman").join("candidates").join("java"),
@@ -890,8 +930,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
                 // macOS .jdk dirs: actual home is Contents/Home.
                 let mac_home = jdk_home.join("Contents").join("Home");
                 for candidate in [mac_home, jdk_home] {
-                    if candidate.exists()
-                        && check_java_version(Some(&candidate.to_string_lossy()))
+                    if candidate.exists() && check_java_version(Some(&candidate.to_string_lossy()))
                     {
                         return Some(candidate);
                     }
@@ -926,10 +965,12 @@ fn resolve_java_home_from_path() -> Option<PathBuf> {
 /// Build the environment for running avdmanager/sdkmanager/emulator commands.
 /// Sets `JAVA_HOME` to a Java 17+ installation if one is found.
 fn build_command_env() -> std::collections::HashMap<String, String> {
-    let mut env: std::collections::HashMap<String, String> =
-        std::env::vars().collect();
+    let mut env: std::collections::HashMap<String, String> = std::env::vars().collect();
     if let Some(java_home) = find_java_17_plus() {
-        env.insert("JAVA_HOME".to_string(), java_home.to_string_lossy().to_string());
+        env.insert(
+            "JAVA_HOME".to_string(),
+            java_home.to_string_lossy().to_string(),
+        );
     }
     env
 }

@@ -1,0 +1,21 @@
+[package]
+name = "company_lints"
+version = "0.1.0"
+authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
+description = "Company-specific Rust lint rules for Android UI MCP Server"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dylint_linting = "6.0.1"
+
+[dev-dependencies]
+dylint_testing = "6.0.1"
+
+[package.metadata.rust-analyzer]
+rustc_private = true

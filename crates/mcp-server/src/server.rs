@@ -19,7 +19,7 @@
 //! `AiAgent` in `Diagnostics`, so the admin dashboard sees all connected AI
 //! clients in real time.
 
-use crate::daemon::{DaemonLifecycle, run_mcp_tcp_listener};
+use crate::daemon::{run_mcp_tcp_listener, DaemonLifecycle};
 use crate::diagnostics::Diagnostics;
 use crate::tools::registry::ToolRegistry;
 use serde_json::Value;
@@ -348,8 +348,7 @@ where
                     let guard = agent_id_holder.lock().await;
                     guard.clone()
                 };
-                let track_activity =
-                    !tool_name.is_empty() && agent_id_opt.is_some();
+                let track_activity = !tool_name.is_empty() && agent_id_opt.is_some();
 
                 if track_activity {
                     if let Some(ref agent_id) = agent_id_opt {

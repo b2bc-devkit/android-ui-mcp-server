@@ -52,13 +52,48 @@ El panel de administración se ejecuta en una aplicación de escritorio **Tauri*
 
 ## Build
 
+Todas las puertas de build y calidad están conectadas a través de [Wireit](https://github.com/google/wireit) (el orquestador de build incremental de Google) con caché por hash de contenido — volver a ejecutar `npm run build` omite cualquier paso cuyas entradas no hayan cambiado.
+
 ```
-npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (puertas bloqueantes)
-npm run build:ui      # solo construye el bundle de la UI de administración
-npm run build:rust    # cargo build --release -p mcp-server (backend en Rust)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (app Tauri)
-npm run dev           # ejecuta el servidor en modo dev (cargo run -p mcp-server)
-npm start             # igual que dev (cargo run -p mcp-server)
+npm run verify             # VERIFICACIÓN completa (caché de Wireit):
+                            #   puertas de calidad (build) + builds de release (rust, tauri, installer)
+npm run build              # solo puertas de calidad:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # solo construye el bundle de la UI de administración (vite)
+npm run build:rust         # cargo build --release -p mcp-server (backend en Rust)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (app Tauri)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
+npm run dev                # ejecuta el servidor en modo dev (cargo run -p mcp-server)
+npm start                  # igual que dev (cargo run -p mcp-server)
+```
+
+### Gates de calidad, perfilado y análisis de Rust
+
+```
+npm run setup:rust-tools   # bootstrap multiplataforma — instala todas las herramientas siguientes
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, toolchains nightly para dylint/miri)
+
+# Gates bloqueantes (ejecutados por `npm run build` vía Wireit):
+npm run cargo:fmt          # cargo fmt --check (formato)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (dependencias no usadas)
+
+# Gates solo para nightly (workflow de CI rust-analysis.yml separado):
+npm run cargo:dylint       # lints personalizados de la empresa (nightly-2026-04-16)
+npm run cargo:miri         # detección de seguridad de memoria / UB (nightly)
+npm run cargo:nightly      # ambos: cargo:dylint + cargo:miri (caché de Wireit)
+
+# Benchmarks (bajo demanda):
+npm run bench              # benchmarks de CPU con criterion
+npm run bench:callgrind    # benchmarks de conteo de instrucciones con iai-callgrind
+
+# Perfilado (bajo demanda):
+npm run profile:flamegraph # flamegraph de CPU
+npm run profile:samply     # muestreador de CPU (profiler)
+npm run profile:dhat       # perfilado de heap (feature dhat-heap)
 ```
 
 ## Tests
@@ -66,7 +101,7 @@ npm start             # igual que dev (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # pruebas unitarias de Rust
 cargo test -p mcp-common    # pruebas del crate compartido
-cargo clippy -p mcp-server  # lint (puertas pedantic/nursery)
+npm run test:e2e            # build:rust (Wireit) + pruebas e2e de Playwright
 ```
 
 Ver [AGENTS.md](AGENTS.md) para más detalles.
@@ -79,23 +114,32 @@ El proyecto usa [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy
 npm run trivy:scan  # análisis HIGH/CRITICAL (salida en tabla); configurado via trivy.yaml
 ```
 
-En CI (`.github/workflows/ci.yml`), el job `test` ejecuta la build completa de Wireit incluyendo `trivy:scan` como puerta bloqueante, más `cargo check` y `cargo clippy`. Un job `security-reports` separado genera informes JSON + HTML como artefactos.
+En CI (`.github/workflows/ci.yml`), el job `test` ejecuta la build completa de Wireit incluyendo `trivy:scan` como puerta bloqueante, más `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete` y `cargo test`. Un job `security-reports` separado genera informes JSON + HTML como artefactos.
 
 ## Bibliotecas y herramientas
 
-El proyecto está construido sobre una cadena de herramientas moderna. Bibliotecas y herramientas clave:
+El proyecto está construido sobre una cadena de herramientas moderna y consciente de la CPU. Bibliotecas y herramientas clave:
 
 | Herramienta | Versión | Rol |
 |-------------|---------|-----|
 | [Rust](https://www.rust-lang.org/) | stable | Servidor backend (82 herramientas MCP, HTTP, stdio, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Solo UI frontend (React 19 + Ant Design 6) |
-| [Vite](https://vitejs.dev/) | 8.x | Bundler del panel de administración |
+| [Vite](https://vitejs.dev/) | 8.x | Bundler de la UI de administración |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + formato (reemplaza ESLint/Prettier, reglas `all` + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | Orquestador de build con caché (conecta los pasos de `npm run build`) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Orquestador de build con caché (conecta todos los pasos de `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Escaneo de CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Shell de escritorio para el panel de administración (reemplaza Electron) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | Auditoría de dependencias / licencias / seguridad (gate de Wireit) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | Detección de dependencias no usadas (gate de Wireit) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Lints personalizados de la empresa (`tools/dylint/company_lints`, nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | Detección de seguridad de memoria / UB para código `unsafe` (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | Benchmarks de CPU + detección de regresiones |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Benchmarks de conteo de instrucciones (deterministas, sin ruido) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | Perfilado de CPU (visualización flamegraph) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | Muestreador de CPU (profiler) |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Perfilado de heap + análisis de sitios de asignación |
 
-Los pasos del build (`vite`, `biome:check`, `trivy:scan`) están conectados a través de Wireit y se ejecutan como un único `npm run build` con caché. Rust se verifica mediante `cargo check` y `cargo clippy`.
+Todos los pasos del build (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) y las builds de release (`build:rust`, `build:tauri`, `build:installer`) están conectados a través de Wireit y se ejecutan como un único `npm run build` / `npm run verify` con caché por hash de contenido. El análisis solo para nightly (dylint, miri) se ejecuta en un workflow de CI `rust-analysis.yml` separado.
 
 ## Configuración de WiFi en el inicio
 

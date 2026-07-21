@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+publish = false
 description = "Android UI MCP Server — Rust backend (ADB, UIAutomator2, CDP, scrcpy, OCR)"
 
 [lib]
@@ -17,7 +18,6 @@ path = "src/main.rs"
 
 [dependencies]
 # MCP protocol — only server + stdio (no SSE/HTTP/auth to avoid aws-lc-sys/NASM dependency)
-rust-mcp-sdk = { version = "0.10", default-features = false, features = ["server", "macros", "stdio"] }
 
 # Async runtime
 tokio = { workspace = true }
@@ -50,7 +50,6 @@ qrcode = "0.14"
 
 # Misc utilities
 log = { workspace = true }
-thiserror = { workspace = true }
 anyhow = { workspace = true }
 regex = { workspace = true }
 base64 = "0.22"
@@ -72,6 +71,19 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # Shared crate
 mcp-common = { path = "../mcp-common" }
 toml = "1.1"
+dhat = { version = "=0.3.3", optional = true }
 
 [dev-dependencies]
-tokio-test = "0.4"
+criterion = "=0.5.1"
+iai-callgrind = "=0.16.1"
+
+[features]
+dhat-heap = ["dep:dhat"]
+
+[[bench]]
+name = "xml_parser"
+harness = false
+
+[[bench]]
+name = "xml_parser_callgrind"
+harness = false

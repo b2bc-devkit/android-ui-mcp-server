@@ -3,7 +3,6 @@
 use crate::tools::registry::ToolRegistry;
 use std::sync::Arc;
 
-pub(crate) mod helpers;
 mod clear_console_log;
 mod click;
 mod dump_react_tree;
@@ -16,6 +15,7 @@ mod get_react_fiber_key;
 mod get_react_tree;
 mod get_text;
 mod health_check;
+pub(crate) mod helpers;
 mod inject_script;
 mod poll_eval;
 mod press;

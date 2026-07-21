@@ -27,10 +27,17 @@ use mcp_server::diagnostics::Diagnostics;
 use mcp_server::run_server;
 use mcp_server::shim::run_shim;
 
+#[cfg(feature = "dhat-heap")]
+#[global_allocator]
+static ALLOC: dhat::Alloc = dhat::Alloc;
+
 // `timeout` is used by `can_connect` internally; no direct use needed in main.
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    #[cfg(feature = "dhat-heap")]
+    let _profiler = dhat::Profiler::new_heap();
+
     Diagnostics::init_logger("android-ui-mcp-server");
 
     log::info!("Android UI MCP Server (Rust) starting...");

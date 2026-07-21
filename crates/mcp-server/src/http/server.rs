@@ -44,7 +44,10 @@ fn find_ui_dist(explicit_path: Option<&std::path::Path>) -> std::path::PathBuf {
         // target directory, where `ui/dist` does not exist. The fallback
         // candidates below handle the dev case, so this is expected — log at
         // debug level instead of spamming the console with a warning.
-        log::debug!("Explicit UI dist path does not exist, falling back: {}", p.display());
+        log::debug!(
+            "Explicit UI dist path does not exist, falling back: {}",
+            p.display()
+        );
     }
     let candidates = [
         // Dev: run from src-tauri/ or project root
@@ -130,9 +133,7 @@ pub async fn run_http_server_with_shutdown(
     io.ns("/", async move |socket: SocketRef| {
         let socket_id = socket.id;
         let transport = socket.transport_type();
-        log::info!(
-            "[SOCKET] Client connected: id={socket_id:?} transport={transport:?}"
-        );
+        log::info!("[SOCKET] Client connected: id={socket_id:?} transport={transport:?}");
 
         // On connect, immediately push the current cached emulator list so the
         // client doesn't need to poll or wait for the next refresh tick.
@@ -191,9 +192,7 @@ pub async fn run_http_server_with_shutdown(
                             || rest.split(['/', ':']).next().unwrap_or(""),
                             |rest| rest.split(']').next().unwrap_or(""),
                         );
-                        host == "localhost"
-                            || host == "127.0.0.1"
-                            || host == "::1"
+                        host == "localhost" || host == "127.0.0.1" || host == "::1"
                     },
                 )
         }))
@@ -326,7 +325,9 @@ pub async fn run_http_server_with_shutdown(
         // If it is added after, the Socket.IO layer will not wrap the fallback,
         // and requests to /socket.io/ will bypass the Socket.IO handler and
         // fall through to ServeDir (returning 404).
-        .fallback_service(ServeDir::new(find_ui_dist(ui_dist.as_deref())).append_index_html_on_directories(true))
+        .fallback_service(
+            ServeDir::new(find_ui_dist(ui_dist.as_deref())).append_index_html_on_directories(true),
+        )
         // Socket.IO layer — must wrap the entire router (routes + fallback)
         // so it can intercept /socket.io/ requests before ServeDir handles them.
         .layer(layer)
@@ -404,6 +405,9 @@ fn write_dashboard_port_file(port: u16) {
             port_file.display()
         );
     } else {
-        log::debug!("Dashboard port file written: {} → {port}", port_file.display());
+        log::debug!(
+            "Dashboard port file written: {} → {port}",
+            port_file.display()
+        );
     }
 }

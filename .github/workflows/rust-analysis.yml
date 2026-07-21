@@ -1,0 +1,64 @@
+name: Rust analysis
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'src-tauri/**'
+      - 'installer/src-tauri/**'
+      - 'tools/dylint/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/setupRustTools.mjs'
+      - '.github/workflows/rust-analysis.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'src-tauri/**'
+      - 'installer/src-tauri/**'
+      - 'tools/dylint/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/setupRustTools.mjs'
+      - '.github/workflows/rust-analysis.yml'
+  workflow_dispatch:
+
+jobs:
+  dylint:
+    name: Company lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-04-16
+          components: rustc-dev,llvm-tools-preview
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+      - name: Install Dylint (via setup script)
+        run: node scripts/setupRustTools.mjs --no-miri
+      - name: Run company lints
+        run: cargo +nightly-2026-04-16 dylint --workspace --all
+
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri,rust-src
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+      - name: Install analysis tools (via setup script)
+        run: node scripts/setupRustTools.mjs --no-dylint
+      - name: Set up Miri
+        run: cargo +nightly miri setup
+      - name: Run memory-safety tests
+        run: cargo +nightly miri test -p mcp-server --lib

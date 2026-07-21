@@ -10,9 +10,9 @@
 
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{json, Value};
-use std::process::Command;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+use std::process::Command;
 
 pub struct OcrTool;
 
@@ -129,18 +129,17 @@ fn run_tesseract(image_path: &str, language: &str) -> Result<Vec<TsvRow>, String
         .arg("tsv");
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let output = cmd.output()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "tesseract binary not found. Install Tesseract OCR: \
+    let output = cmd.output().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "tesseract binary not found. Install Tesseract OCR: \
                  Windows: https://github.com/UB-Mannheim/tesseract/wiki \
                  macOS: brew install tesseract \
                  Linux: apt install tesseract-ocr"
-                    .to_string()
-            } else {
-                format!("Failed to spawn tesseract: {e}")
-            }
-        })?;
+                .to_string()
+        } else {
+            format!("Failed to spawn tesseract: {e}")
+        }
+    })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!("tesseract failed: {}", stderr.trim()));

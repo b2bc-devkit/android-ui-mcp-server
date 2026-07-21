@@ -49,7 +49,6 @@ version = "3.0.0"
 dependencies = [
  "env_logger",
  "futures-util",
- "glob",
  "hex",
  "log",
  "reqwest",
@@ -62,7 +61,6 @@ dependencies = [
  "tauri-plugin-shell",
  "tokio",
  "toml 1.1.2+spec-1.1.0",
- "winapi",
  "windows 0.62.2",
  "winreg 0.56.0",
  "zip",

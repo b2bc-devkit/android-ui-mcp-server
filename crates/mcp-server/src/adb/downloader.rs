@@ -9,10 +9,8 @@ use std::path::{Path, PathBuf};
 
 const WINDOWS_URL: &str =
     "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
-const MACOS_URL: &str =
-    "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip";
-const LINUX_URL: &str =
-    "https://dl.google.com/android/repository/platform-tools-latest-linux.zip";
+const MACOS_URL: &str = "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip";
+const LINUX_URL: &str = "https://dl.google.com/android/repository/platform-tools-latest-linux.zip";
 
 const fn platform_url() -> &'static str {
     if cfg!(target_os = "windows") {
@@ -73,14 +71,17 @@ where
         .map_err(|e| format!("Failed to download platform-tools: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("Download failed with status: {}", response.status()));
+        return Err(format!(
+            "Download failed with status: {}",
+            response.status()
+        ));
     }
 
     let total = response.content_length();
     let mut stream = response.bytes_stream();
     let mut downloaded: u64 = 0;
-    let mut zip_file = std::fs::File::create(&zip_path)
-        .map_err(|e| format!("Failed to create zip file: {e}"))?;
+    let mut zip_file =
+        std::fs::File::create(&zip_path).map_err(|e| format!("Failed to create zip file: {e}"))?;
 
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| format!("Download stream error: {e}"))?;
@@ -101,7 +102,10 @@ where
 
     let adb_path = install_dir.join("platform-tools").join(adb_binary_name());
     if !adb_path.exists() {
-        return Err(format!("ADB binary not found after extraction: {}", adb_path.display()));
+        return Err(format!(
+            "ADB binary not found after extraction: {}",
+            adb_path.display()
+        ));
     }
 
     Ok(adb_path)
@@ -131,10 +135,12 @@ fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
                 .map_err(|e| format!("Failed to create directory {}: {e}", outpath.display()))?;
         } else {
             if let Some(parent) = outpath.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| format!(
-                    "Failed to create parent directory {}: {e}",
-                    parent.display()
-                ))?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    format!(
+                        "Failed to create parent directory {}: {e}",
+                        parent.display()
+                    )
+                })?;
             }
             let mut outfile = std::fs::File::create(&outpath)
                 .map_err(|e| format!("Failed to create file {}: {e}", outpath.display()))?;

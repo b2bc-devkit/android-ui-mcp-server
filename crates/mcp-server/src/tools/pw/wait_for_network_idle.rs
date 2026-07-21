@@ -51,7 +51,10 @@ impl McpTool for WaitForNetworkIdleTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("Network idle within {timeout_ms}ms")));
+                data.insert(
+                    "message".into(),
+                    json!(format!("Network idle within {timeout_ms}ms")),
+                );
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

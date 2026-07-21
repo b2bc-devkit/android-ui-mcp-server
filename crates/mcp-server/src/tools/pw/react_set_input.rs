@@ -61,7 +61,10 @@ impl McpTool for ReactSetInputTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("React-set value '{value}' on '{selector}'")));
+                data.insert(
+                    "message".into(),
+                    json!(format!("React-set value '{value}' on '{selector}'")),
+                );
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

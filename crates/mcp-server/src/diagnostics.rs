@@ -195,11 +195,7 @@ impl Clone for Diagnostics {
         Self {
             inner: Arc::clone(&self.inner),
             log_tx: self.log_tx.clone(),
-            log_rx: StdMutex::new(
-                self.log_rx
-                    .lock()
-                    .map_or(None, |mut guard| guard.take()),
-            ),
+            log_rx: StdMutex::new(self.log_rx.lock().map_or(None, |mut guard| guard.take())),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
             io: Arc::clone(&self.io),
@@ -326,10 +322,7 @@ impl Diagnostics {
         if let Ok(mut guard) = self.io.try_lock() {
             *guard = Some(io.clone());
         }
-        let log_rx = self
-            .log_rx
-            .lock()
-            .map_or(None, |mut guard| guard.take());
+        let log_rx = self.log_rx.lock().map_or(None, |mut guard| guard.take());
         let diag = self.clone();
         tokio::spawn(snapshot_broadcaster(io.clone(), diag));
         if let Some(log_rx) = log_rx {
@@ -683,7 +676,12 @@ async fn log_consumer(
     }
 }
 
-fn is_emulator(serial: &str, product: Option<&str>, model: Option<&str>, device: Option<&str>) -> bool {
+fn is_emulator(
+    serial: &str,
+    product: Option<&str>,
+    model: Option<&str>,
+    device: Option<&str>,
+) -> bool {
     let s = serial.to_lowercase();
     if s.starts_with("emulator-") {
         return true;

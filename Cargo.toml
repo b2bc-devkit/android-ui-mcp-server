@@ -13,6 +13,11 @@ rust-version = "1.77"
 authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
 license = "MIT"
 
+[workspace.metadata.dylint]
+libraries = [
+    { path = "tools/dylint/company_lints" },
+]
+
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -33,3 +38,11 @@ strip = true
 
 [profile.dev]
 opt-level = 1
+
+[profile.bench]
+debug = true
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = false

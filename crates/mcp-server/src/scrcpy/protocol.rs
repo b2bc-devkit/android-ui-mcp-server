@@ -121,12 +121,7 @@ pub fn encode_back_or_screen_on(action: u8) -> Vec<u8> {
 /// ```text
 /// type:1 | action:1 | keycode:4 | repeat:4 | metastate:4
 /// ```
-pub fn encode_inject_keycode(
-    action: u8,
-    keycode: u32,
-    repeat: u32,
-    metastate: u32,
-) -> Vec<u8> {
+pub fn encode_inject_keycode(action: u8, keycode: u32, repeat: u32, metastate: u32) -> Vec<u8> {
     let mut buf = Vec::with_capacity(14);
     buf.push(TYPE_INJECT_KEYCODE);
     buf.push(action);

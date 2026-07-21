@@ -52,13 +52,48 @@ ui/src/
 
 ## 빌드
 
+모든 빌드 및 품질 게이트는 [Wireit](https://github.com/google/wireit)(Google의 증분 빌드 오케스트레이터)을 통해 연결되며 콘텐츠 해시 캐싱을 사용합니다 — `npm run build`를 다시 실행하면 입력이 변경되지 않은 단계는 건너뜁니다.
+
 ```
-npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (차단 게이트)
-npm run build:ui      # 관리 UI 번들만 빌드
-npm run build:rust    # cargo build --release -p mcp-server (Rust 백엔드)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (Tauri 앱)
-npm run dev           # 개발 모드에서 서버 실행 (cargo run -p mcp-server)
-npm start             # dev와 동일 (cargo run -p mcp-server)
+npm run verify             # 전체 검증 (Wireit 캐싱):
+                            #   품질 게이트 (build) + 릴리스 빌드 (rust, tauri, installer)
+npm run build              # 품질 게이트만:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # 관리 UI 번들만 빌드 (vite)
+npm run build:rust         # cargo build --release -p mcp-server (Rust 백엔드)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri 앱)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
+npm run dev                # 개발 모드에서 서버 실행 (cargo run -p mcp-server)
+npm start                  # dev와 동일 (cargo run -p mcp-server)
+```
+
+### Rust 품질, 프로파일링 및 분석 게이트
+
+```
+npm run setup:rust-tools   # 크로스 플랫폼 부트스트랩 — 아래 모든 도구 설치
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, dylint/miri용 nightly 툴체인)
+
+# 차단 게이트 (`npm run build`가 Wireit을 통해 실행):
+npm run cargo:fmt          # cargo fmt --check (포맷팅)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (미사용 의존성)
+
+# Nightly 전용 게이트 (별도의 rust-analysis.yml CI 워크플로):
+npm run cargo:dylint       # 회사 커스텀 린트 (nightly-2026-04-16)
+npm run cargo:miri         # 메모리 안전성 / UB 감지 (nightly)
+npm run cargo:nightly      # 모두: cargo:dylint + cargo:miri (Wireit 캐싱)
+
+# 벤치마크 (온디맨드):
+npm run bench              # criterion CPU 벤치마크
+npm run bench:callgrind    # iai-callgrind 명령어 카운트 벤치마크
+
+# 프로파일링 (온디맨드):
+npm run profile:flamegraph # CPU 플레임그래프
+npm run profile:samply     # CPU 샘플링 프로파일러
+npm run profile:dhat       # 힙 프로파일링 (feature dhat-heap)
 ```
 
 ## 테스트
@@ -66,7 +101,7 @@ npm start             # dev와 동일 (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # Rust 유닛 테스트
 cargo test -p mcp-common    # 공유 크레이트 테스트
-cargo clippy -p mcp-server  # lint (pedantic/nursery 게이트)
+npm run test:e2e            # build:rust (Wireit) + Playwright e2e 테스트
 ```
 
 자세한 내용은 [AGENTS.md](AGENTS.md)를 참조하세요.
@@ -79,23 +114,32 @@ cargo clippy -p mcp-server  # lint (pedantic/nursery 게이트)
 npm run trivy:scan  # HIGH/CRITICAL 스캔 (테이블 출력); trivy.yaml로 구성
 ```
 
-CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게이트로 포함한 전체 Wireit 빌드와 함께 `cargo check` 및 `cargo clippy`를 실행하고, 별도의 `security-reports` 작업이 JSON + HTML 보고서를 아티팩트로 생성합니다.
+CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게이트로 포함한 전체 Wireit 빌드와 함께 `cargo fmt --check`, `cargo Clippy`, `cargo deny check`, `cargo machete`, `cargo test`를 실행합니다. 별도의 `security-reports` 작업이 JSON + HTML 보고서를 아티팩트로 생성합니다.
 
 ## 라이브러리 및 도구
 
-이 프로젝트는 최신 툴체인으로 구축되었습니다. 주요 라이브러리 및 도구:
+이 프로젝트는 최신의 CPU 친화적 툴체인으로 구축되었습니다. 주요 라이브러리 및 도구:
 
 | 도구 | 버전 | 역할 |
-|------|------|------|
+|------|---------|------|
 | [Rust](https://www.rust-lang.org/) | stable | 백엔드 서버 (82개 MCP 도구, HTTP, stdio, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + 포맷 (ESLint/Prettier 대체, `all` 규칙 + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (`npm run build` 단계 연결) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (모든 `npm run build` / `verify` 단계 연결) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
 | [Tauri](https://tauri.app/) | 2.x | 관리 대시보드용 데스크톱 셸 (Electron 대체) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | 의존성 / 라이선스 / 보안 감사 (Wireit 게이트) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | 미사용 의존성 감지 (Wireit 게이트) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | 회사 커스텀 린트 (`tools/dylint/company_lints`, nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe` 코드 메모리 안전성 / UB 감지 (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU 벤치마크 + 회귀 감지 |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 명령어 카운트 벤치마크 (결정론적, 노이즈 없음) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU 프로파일링 (플레임그래프 시각화) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | CPU 샘플링 프로파일러 |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 힙 프로파일링 + 할당 사이트 분석 |
 
-빌드 단계(`vite`, `biome:check`, `trivy:scan`)는 Wireit을 통해 연결되며 캐싱과 함께 단일 `npm run build`로 실행됩니다. Rust는 `cargo check`와 `cargo clippy`로 검증됩니다.
+모든 빌드 단계(`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`)와 릴리스 빌드(`build:rust`, `build:tauri`, `build:installer`)는 Wireit을 통해 연결되며 콘텐츠 해시 캐싱과 함께 단일 `npm run build` / `npm run verify`로 실행됩니다. Nightly 전용 분석(dylint, miri)은 별도의 `rust-analysis.yml` CI 워크플로에서 실행됩니다.
 
 ## 시작 시 WiFi 설정
 

@@ -85,11 +85,10 @@ pub fn ensure_server_binary() -> Result<PathBuf, String> {
             .map_err(|e| format!("Failed to read response body: {e}"))?;
         std::fs::write(&tmp, &bytes)
             .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, &dest)
-            .map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("Failed to rename temp file: {e}")
-            })?;
+        std::fs::rename(&tmp, &dest).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("Failed to rename temp file: {e}")
+        })?;
         Ok(())
     })();
 
@@ -101,7 +100,10 @@ pub fn ensure_server_binary() -> Result<PathBuf, String> {
         Err(e) => {
             // If the dest now exists (another process won the race), use it.
             if dest.exists() {
-                log::info!("Scrcpy server jar cached by concurrent process at {}", dest.display());
+                log::info!(
+                    "Scrcpy server jar cached by concurrent process at {}",
+                    dest.display()
+                );
                 return Ok(dest);
             }
             Err(e)

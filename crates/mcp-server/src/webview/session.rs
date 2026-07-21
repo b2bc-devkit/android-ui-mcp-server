@@ -84,11 +84,7 @@ impl WebViewSession {
                     );
                     if cmd.success {
                         if let Some(out) = &cmd.output {
-                            let resolved = out
-                                .split_whitespace()
-                                .next()
-                                .unwrap_or("")
-                                .to_string();
+                            let resolved = out.split_whitespace().next().unwrap_or("").to_string();
                             if resolved.contains('.') {
                                 package_name = resolved;
                             }
@@ -117,7 +113,10 @@ impl WebViewSession {
 
     /// Connect to a WebView. If `package_name` is `None`, connects to the first
     /// available WebView. Replaces any existing connection.
-    pub async fn connect(serial: Option<&str>, package_name: Option<&str>) -> Result<String, String> {
+    pub async fn connect(
+        serial: Option<&str>,
+        package_name: Option<&str>,
+    ) -> Result<String, String> {
         let webviews = Self::list_webviews(serial)?;
 
         if webviews.is_empty() {
@@ -162,7 +161,9 @@ impl WebViewSession {
         if !forward.success {
             return Err(format!(
                 "ADB port-forward failed: {}",
-                forward.error.unwrap_or_else(|| "Unknown adb error".to_string())
+                forward
+                    .error
+                    .unwrap_or_else(|| "Unknown adb error".to_string())
             ));
         }
 
@@ -172,7 +173,9 @@ impl WebViewSession {
             Ok(p) => p,
             Err(e) => {
                 let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
-                return Err(format!("Failed to query DevTools endpoint at {json_url}: {e}"));
+                return Err(format!(
+                    "Failed to query DevTools endpoint at {json_url}: {e}"
+                ));
             }
         };
 
@@ -193,12 +196,10 @@ impl WebViewSession {
             .ok_or_else(|| "No webSocketDebuggerUrl in DevTools response".to_string())?;
 
         // Connect to the CDP WebSocket.
-        let cdp = CdpClient::connect(ws_url)
-            .await
-            .map_err(|e| {
-                let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
-                format!("WebSocket connect error: {e}")
-            })?;
+        let cdp = CdpClient::connect(ws_url).await.map_err(|e| {
+            let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
+            format!("WebSocket connect error: {e}")
+        })?;
 
         // Enable the Runtime domain so we receive console events.
         let _ = cdp.send("Runtime.enable", serde_json::json!({})).await;
@@ -237,14 +238,10 @@ impl WebViewSession {
 
     /// Lock the global session, returning a guard. Returns an error if no
     /// WebView is connected.
-    pub async fn lock(
-    ) -> Result<tokio::sync::MutexGuard<'static, Option<Self>>, String> {
+    pub async fn lock() -> Result<tokio::sync::MutexGuard<'static, Option<Self>>, String> {
         let guard = session_lock().lock().await;
         if guard.is_none() {
-            return Err(
-                "Not connected to any WebView. Use ui_webview connect first."
-                    .to_string(),
-            );
+            return Err("Not connected to any WebView. Use ui_webview connect first.".to_string());
         }
         Ok(guard)
     }
@@ -256,11 +253,13 @@ impl WebViewSession {
 
     /// Get info about the currently connected session (package name, socket, port).
     pub async fn connection_info() -> Option<(String, String, u16)> {
-        session_lock()
-            .lock()
-            .await
-            .as_ref()
-            .map(|s| (s.connected_package.clone(), s.connected_socket.clone(), s.local_port))
+        session_lock().lock().await.as_ref().map(|s| {
+            (
+                s.connected_package.clone(),
+                s.connected_socket.clone(),
+                s.local_port,
+            )
+        })
     }
 }
 
@@ -292,9 +291,8 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         .await
         .map_err(|e| format!("TCP connect error: {e}"))?;
 
-    let request = format!(
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-    );
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
         .await
@@ -326,10 +324,12 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
 
     // Check for chunked encoding — DevTools typically uses Content-Length, but
     // handle chunked as a fallback.
-    if headers.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+    if headers
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
         let dechunked = dechunk(body)?;
-        return serde_json::from_str(&dechunked)
-            .map_err(|e| format!("JSON parse error: {e}"));
+        return serde_json::from_str(&dechunked).map_err(|e| format!("JSON parse error: {e}"));
     }
 
     // If Content-Length is present, trust it; otherwise parse the whole body.
@@ -390,7 +390,7 @@ fn dechunk(body: &str) -> Result<String, String> {
         }
         out.push_str(&body[pos..pos + size]);
         pos += size; // skip chunk data
-        // Verify and skip trailing CRLF
+                     // Verify and skip trailing CRLF
         if pos + 2 > bytes.len() || &bytes[pos..pos + 2] != b"\r\n" {
             return Err("Chunked body: missing CRLF after chunk data".to_string());
         }

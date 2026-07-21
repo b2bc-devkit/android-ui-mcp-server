@@ -37,7 +37,9 @@ impl Default for EmulatorCacheState {
             avds: Vec::new(),
             error: None,
             initialized: false,
-            last_refresh: Instant::now().checked_sub(REFRESH_INTERVAL).unwrap_or_else(Instant::now),
+            last_refresh: Instant::now()
+                .checked_sub(REFRESH_INTERVAL)
+                .unwrap_or_else(Instant::now),
         }
     }
 }

@@ -38,9 +38,9 @@ fn validate_host(host: &str) -> Result<Ipv4Addr, String> {
 }
 
 fn parse_endpoint(id: &str) -> Result<(String, u16), String> {
-    let (host, port) = id.rsplit_once(':').ok_or_else(|| {
-        format!("Endpoint must be in the form IP:PORT, got: {id}")
-    })?;
+    let (host, port) = id
+        .rsplit_once(':')
+        .ok_or_else(|| format!("Endpoint must be in the form IP:PORT, got: {id}"))?;
     validate_host(host)?;
     let port = port.parse().map_err(|_| format!("Invalid port: {port}"))?;
     Ok((host.to_string(), port))
@@ -79,7 +79,11 @@ pub async fn readme(
     let supported = [
         "en", "pl", "de", "fr", "es", "pt", "ru", "zh", "ja", "ko", "ar", "hi",
     ];
-    let lang = if supported.contains(&lang) { lang } else { "en" };
+    let lang = if supported.contains(&lang) {
+        lang
+    } else {
+        "en"
+    };
 
     let candidates: Vec<std::path::PathBuf> = {
         let mut v = Vec::new();
@@ -150,7 +154,11 @@ pub async fn tool_docs(
         "en", "pl", "de", "fr", "es", "pt", "ru", "zh", "ja", "ko", "ar", "hi",
     ];
     if !supported.contains(&locale) {
-        return (StatusCode::BAD_REQUEST, format!("Unsupported locale: {locale}")).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("Unsupported locale: {locale}"),
+        )
+            .into_response();
     }
 
     let roots = [
@@ -197,18 +205,27 @@ pub async fn wizard_transport(
         .get("transport")
         .and_then(Value::as_str)
         .unwrap_or("wifi");
-    state.diagnostics.set_transport(Some(transport.to_string())).await;
+    state
+        .diagnostics
+        .set_transport(Some(transport.to_string()))
+        .await;
     if transport == "usb" {
         state.diagnostics.set_phase("waiting-manual-fallback").await;
         state
             .diagnostics
-            .set_status("info", "USB selected. Connect your phone via cable and click Connect.")
+            .set_status(
+                "info",
+                "USB selected. Connect your phone via cable and click Connect.",
+            )
             .await;
     } else {
         state.diagnostics.set_phase("waiting-pairing-method").await;
         state
             .diagnostics
-            .set_status("info", "WiFi selected. Waiting for pairing method (QR / manual).")
+            .set_status(
+                "info",
+                "WiFi selected. Waiting for pairing method (QR / manual).",
+            )
             .await;
     }
     state
@@ -221,13 +238,19 @@ pub async fn wizard_pairing_method(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    let method = body.get("method").and_then(Value::as_str).unwrap_or("manual");
+    let method = body
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("manual");
     state
         .diagnostics
         .set_pairing_method(Some(method.to_string()))
         .await;
     if method == "qr" {
-        state.diagnostics.set_phase("discovering-pairing-endpoint").await;
+        state
+            .diagnostics
+            .set_phase("discovering-pairing-endpoint")
+            .await;
         state
             .diagnostics
             .set_status("info", "Scanning mDNS for QR pairing service.")
@@ -279,20 +302,30 @@ pub async fn wizard_pair_manual(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    let pairing_ip = body.get("pairingIp").and_then(Value::as_str).unwrap_or("").to_string();
+    let pairing_ip = body
+        .get("pairingIp")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let pairing_port = body
         .get("pairingPort")
         .and_then(serde_json::Value::as_u64)
         .and_then(|v| u16::try_from(v).ok())
         .unwrap_or(0);
-    let pairing_code = body.get("pairingCode").and_then(Value::as_str).unwrap_or("").to_string();
+    let pairing_code = body
+        .get("pairingCode")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
 
     if pairing_ip.is_empty() || pairing_port == 0 || pairing_code.is_empty() {
         state
             .diagnostics
             .set_status("error", "Incomplete manual pairing data.")
             .await;
-        return Json(json!({ "success": false, "error": "pairingIp, pairingPort and pairingCode are required" }));
+        return Json(
+            json!({ "success": false, "error": "pairingIp, pairingPort and pairingCode are required" }),
+        );
     }
 
     if let Err(e) = validate_host(&pairing_ip) {
@@ -305,13 +338,20 @@ pub async fn wizard_pair_manual(
     let result = tokio::task::spawn_blocking(move || {
         let mgr = AdbManager::new()?;
         let r = mgr.pair(&pairing_ip_task, pairing_port, &pairing_code_task);
-        if r.success { Ok(()) } else { Err(r.error.unwrap_or_else(|| "pair failed".to_string())) }
+        if r.success {
+            Ok(())
+        } else {
+            Err(r.error.unwrap_or_else(|| "pair failed".to_string()))
+        }
     })
     .await;
 
     match result {
         Ok(Ok(())) => {
-            state.diagnostics.set_phase("waiting-connect-endpoint").await;
+            state
+                .diagnostics
+                .set_phase("waiting-connect-endpoint")
+                .await;
             state
                 .diagnostics
                 .set_status(
@@ -344,7 +384,11 @@ pub async fn wizard_connect(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    let connect_ip = body.get("connectIp").and_then(Value::as_str).unwrap_or("").to_string();
+    let connect_ip = body
+        .get("connectIp")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let connect_port = body
         .get("connectPort")
         .and_then(serde_json::Value::as_u64)
@@ -356,7 +400,9 @@ pub async fn wizard_connect(
             .diagnostics
             .set_status("error", "Final Connect IP/PORT was not provided.")
             .await;
-        return Json(json!({ "success": false, "error": "connectIp and connectPort are required" }));
+        return Json(
+            json!({ "success": false, "error": "connectIp and connectPort are required" }),
+        );
     }
 
     if let Err(e) = validate_host(&connect_ip) {
@@ -368,7 +414,11 @@ pub async fn wizard_connect(
     let result = tokio::task::spawn_blocking(move || {
         let mgr = AdbManager::new()?;
         let r = mgr.remote_connect(&connect_ip_task, connect_port);
-        if r.success { Ok(()) } else { Err(r.error.unwrap_or_else(|| "connect failed".to_string())) }
+        if r.success {
+            Ok(())
+        } else {
+            Err(r.error.unwrap_or_else(|| "connect failed".to_string()))
+        }
     })
     .await;
 
@@ -460,9 +510,7 @@ pub async fn wizard_reset(State(state): State<AppState>) -> impl IntoResponse {
             s.endpoint
                 .as_ref()
                 .and_then(|ep| ep.split_once(':'))
-                .map(|(host, port)| {
-                    (host.to_string(), port.parse::<u16>().unwrap_or(0))
-                })
+                .map(|(host, port)| (host.to_string(), port.parse::<u16>().unwrap_or(0)))
         })
         .collect();
 
@@ -476,9 +524,9 @@ pub async fn wizard_reset(State(state): State<AppState>) -> impl IntoResponse {
             }
             log::info!("Wizard reset: disconnected {count} WiFi session(s)");
         });
-        state
-            .diagnostics
-            .log(format!("Wizard reset: disconnecting {count} WiFi session(s)."));
+        state.diagnostics.log(format!(
+            "Wizard reset: disconnecting {count} WiFi session(s)."
+        ));
     }
 
     state.diagnostics.set_phase("init").await;
@@ -503,12 +551,17 @@ pub async fn wizard_reset(State(state): State<AppState>) -> impl IntoResponse {
 // Control endpoints
 
 pub async fn control_stop(State(state): State<AppState>) -> impl IntoResponse {
-    state.diagnostics.log("ADB server stopped from Web UI panel.");
+    state
+        .diagnostics
+        .log("ADB server stopped from Web UI panel.");
     match AdbManager::new() {
         Ok(mgr) => {
             let result = mgr.kill_server();
             if result.success {
-                state.diagnostics.set_adb_info(false, None, None, None).await;
+                state
+                    .diagnostics
+                    .set_adb_info(false, None, None, None)
+                    .await;
                 state.diagnostics.set_adb_pid(None).await;
                 Json(json!({ "success": true, "message": "ADB server stopped" }))
             } else {
@@ -523,7 +576,9 @@ pub async fn control_stop(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 pub async fn control_restart(State(state): State<AppState>) -> impl IntoResponse {
-    state.diagnostics.log("ADB server restarted from Web UI panel.");
+    state
+        .diagnostics
+        .log("ADB server restarted from Web UI panel.");
     match AdbManager::new() {
         Ok(mgr) => {
             let _ = mgr.kill_server();
@@ -551,12 +606,15 @@ pub async fn control_log_clear(State(state): State<AppState>) -> impl IntoRespon
 }
 
 pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoResponse {
-    state.diagnostics.log("ADB download requested from admin UI.");
+    state
+        .diagnostics
+        .log("ADB download requested from admin UI.");
     let socket_io = state.socket_io.clone();
     let diagnostics = state.diagnostics.clone();
 
     tokio::spawn(async move {
-        let started = json!({ "stage": "downloading", "message": "ADB download started", "progress": 0 });
+        let started =
+            json!({ "stage": "downloading", "message": "ADB download started", "progress": 0 });
         let _ = socket_io.emit("adb-download-progress", &started).await;
 
         diagnostics
@@ -637,12 +695,10 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
                 // The periodic refresh_active_sessions also does this, but we
                 // set it here so the PID is available immediately after start.
                 let pid = if installed {
-                    tokio::task::spawn_blocking(|| {
-                        crate::diagnostics::detect_adb_pid_public()
-                    })
-                    .await
-                    .ok()
-                    .flatten()
+                    tokio::task::spawn_blocking(|| crate::diagnostics::detect_adb_pid_public())
+                        .await
+                        .ok()
+                        .flatten()
                 } else {
                     None
                 };
@@ -658,7 +714,9 @@ pub async fn control_download_adb(State(state): State<AppState>) -> impl IntoRes
                 } else {
                     json!({ "stage": "error", "message": message.unwrap_or_else(|| "Failed to start ADB server".to_string()), "progress": 0 })
                 };
-                let _ = socket_io.emit("adb-download-progress", &final_payload).await;
+                let _ = socket_io
+                    .emit("adb-download-progress", &final_payload)
+                    .await;
             }
             Err(e) => {
                 diagnostics
@@ -777,9 +835,7 @@ pub async fn control_session_kill_no_reconnect(
     Json(json!({ "success": true, "message": "Session killed" }))
 }
 
-pub async fn control_session_quick_reconnect(
-    State(_state): State<AppState>,
-) -> impl IntoResponse {
+pub async fn control_session_quick_reconnect(State(_state): State<AppState>) -> impl IntoResponse {
     match AdbManager::new() {
         Ok(mgr) => {
             let _ = mgr.reconnect_offline();
@@ -793,7 +849,11 @@ pub async fn control_session_reconnect_endpoint(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
-    let connect_ip = body.get("connectIp").and_then(Value::as_str).unwrap_or("").to_string();
+    let connect_ip = body
+        .get("connectIp")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let connect_port = body
         .get("connectPort")
         .and_then(serde_json::Value::as_u64)
@@ -801,7 +861,9 @@ pub async fn control_session_reconnect_endpoint(
         .unwrap_or(0);
 
     if connect_ip.is_empty() || connect_port == 0 {
-        return Json(json!({ "success": false, "error": "connectIp and connectPort are required" }));
+        return Json(
+            json!({ "success": false, "error": "connectIp and connectPort are required" }),
+        );
     }
 
     if let Err(e) = validate_host(&connect_ip) {
@@ -812,13 +874,19 @@ pub async fn control_session_reconnect_endpoint(
     let result = tokio::task::spawn_blocking(move || {
         let mgr = AdbManager::new()?;
         let r = mgr.remote_connect(&connect_ip_task, connect_port);
-        if r.success { Ok(()) } else { Err(r.error.unwrap_or_else(|| "connect failed".to_string())) }
+        if r.success {
+            Ok(())
+        } else {
+            Err(r.error.unwrap_or_else(|| "connect failed".to_string()))
+        }
     })
     .await;
 
     match result {
         Ok(Ok(())) => {
-            state.diagnostics.log(format!("Connected to {connect_ip}:{connect_port}"));
+            state
+                .diagnostics
+                .log(format!("Connected to {connect_ip}:{connect_port}"));
             Json(json!({ "success": true, "message": "Connected" }))
         }
         Ok(Err(e)) => {
@@ -885,8 +953,12 @@ pub async fn setup_apply(
 
     match result {
         Ok(Ok(results)) => Json(json!(results)),
-        Ok(Err(e)) => Json(json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": e }])),
-        Err(e) => Json(json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": format!("Task join error: {e}") }])),
+        Ok(Err(e)) => Json(
+            json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": e }]),
+        ),
+        Err(e) => Json(
+            json!([{ "id": "", "ok": false, "created": false, "configPath": null, "error": format!("Task join error: {e}") }]),
+        ),
     }
 }
 
@@ -993,7 +1065,10 @@ pub async fn list_emulators(State(state): State<AppState>) -> impl IntoResponse 
         let (avds2, error2) = state.emulators.snapshot().await;
         return error2.map_or_else(
             || {
-                log::debug!("[HTTP] GET /emulators — found {} AVDs (after refresh)", avds2.len());
+                log::debug!(
+                    "[HTTP] GET /emulators — found {} AVDs (after refresh)",
+                    avds2.len()
+                );
                 Json(json!({ "success": true, "avds": avds2 }))
             },
             |e| {
@@ -1087,11 +1162,16 @@ pub async fn stop_emulator(
     // stop_avd requires a serial (e.g. "emulator-5554"), not an AVD name.
     let serial = body.get("serial").and_then(Value::as_str).unwrap_or("");
     if serial.is_empty() {
-        return Json(json!({ "success": false, "error": "serial is required in the request body" }));
+        return Json(
+            json!({ "success": false, "error": "serial is required in the request body" }),
+        );
     }
     // Validate serial format — only alphanumeric, hyphens, and dots to prevent
     // command injection via the emulator serial parameter.
-    if !serial.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+    {
         return Json(json!({ "success": false, "error": "Invalid serial format" }));
     }
     match emulator::stop_avd(serial).await {
@@ -1138,7 +1218,10 @@ pub async fn list_images(State(_state): State<AppState>) -> impl IntoResponse {
     log::info!("[HTTP] GET /emulators/images — listing system images");
     match emulator::list_system_images().await {
         Ok(images) => {
-            log::info!("[HTTP] GET /emulators/images — found {} images", images.len());
+            log::info!(
+                "[HTTP] GET /emulators/images — found {} images",
+                images.len()
+            );
             Json(json!({ "success": true, "images": images }))
         }
         Err(e) => {
@@ -1178,9 +1261,7 @@ pub async fn live_preview_ws(
     // Start a scrcpy session if one doesn't exist for this serial.
     let scrcpy = state.scrcpy.clone();
     let serial_clone = serial.clone();
-    ws.on_upgrade(move |socket| {
-        handle_live_preview(socket, scrcpy, serial_clone)
-    })
+    ws.on_upgrade(move |socket| handle_live_preview(socket, scrcpy, serial_clone))
 }
 
 /// Handle a live-preview WebSocket connection.

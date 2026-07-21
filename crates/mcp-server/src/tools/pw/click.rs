@@ -53,7 +53,10 @@ impl McpTool for ClickTool {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
-                data.insert("message".into(), json!(format!("Clicked element: {selector}")));
+                data.insert(
+                    "message".into(),
+                    json!(format!("Clicked element: {selector}")),
+                );
                 ToolResult::ok(data)
             }
             Err(e) => ToolResult::err(e),

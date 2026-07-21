@@ -10,6 +10,7 @@
 /trivy-report.json
 /trivy-report.html
 /.wireit/
+/graphify-out/
 /test-results/
 /playwright-report/
 /tmp/
@@ -29,5 +30,7 @@
 
 # OS files
 *.log
+dhat-heap.json
+callgrind.*
 .DS_Store
 Thumbs.db

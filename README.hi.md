@@ -52,13 +52,48 @@ Admin panel एक **Tauri** desktop app में चलता है (पू�
 
 ## Build
 
+सभी build और quality gates [Wireit](https://github.com/google/wireit) (Google का incremental build orchestrator) के माध्यम से जुड़े हैं, content-hash caching के साथ — `npm run build` को पुनः चलाने पर वे चरण स्किप हो जाते हैं जिनके inputs नहीं बदले हैं।
+
 ```
-npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (blocking gates)
-npm run build:ui      # केवल admin UI bundle बनाएँ
-npm run build:rust    # cargo build --release -p mcp-server (Rust backend)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (Tauri app)
-npm run dev           # server को dev mode में चलाएँ (cargo run -p mcp-server)
-npm start             # dev के समान (cargo run -p mcp-server)
+npm run verify             # FULL verification (Wireit-cached):
+                            #   quality gates (build) + release builds (rust, tauri, installer)
+npm run build              # quality gates only:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # केवल admin UI bundle बनाएँ (vite)
+npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
+npm run dev                # server को dev mode में चलाएँ (cargo run -p mcp-server)
+npm start                  # dev के समान (cargo run -p mcp-server)
+```
+
+### Rust गुणवत्ता, प्रोफाइलिंग और विश्लेषण गेट्स
+
+```
+npm run setup:rust-tools   # cross-platform bootstrap — नीचे दिए गए सभी tools इंस्टॉल करता है
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, dylint/miri के लिए nightly toolchains)
+
+# Blocking gates (`npm run build` द्वारा Wireit के माध्यम से चलाए जाते हैं):
+npm run cargo:fmt          # cargo fmt --check (formatting)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (unused dependencies)
+
+# Nightly-only gates (अलग rust-analysis.yml CI workflow):
+npm run cargo:dylint       # company custom lints (nightly-2026-04-16)
+npm run cargo:miri         # memory-safety / UB detection (nightly)
+npm run cargo:nightly      # दोनों: cargo:dylint + cargo:miri (Wireit-cached)
+
+# Benchmarks (on demand):
+npm run bench              # criterion CPU benchmarks
+npm run bench:callgrind    # iai-callgrind instruction-count benchmarks
+
+# Profiling (on demand):
+npm run profile:flamegraph # CPU flamegraph
+npm run profile:samply     # CPU sampling profiler
+npm run profile:dhat       # heap profiling (feature dhat-heap)
 ```
 
 ## Tests
@@ -66,36 +101,45 @@ npm start             # dev के समान (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # Rust unit tests
 cargo test -p mcp-common    # shared crate tests
-cargo clippy -p mcp-server  # lint (pedantic/nursery gates)
+npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
 ```
 
 विवरण के लिए [AGENTS.md](AGENTS.md) देखें।
 
 ## Security (Trivy CVE scan)
 
-The project uses [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) to run [Aqua Security's Trivy](https://aquasecurity.github.io/trivy/) vulnerability scanner. `trivy-scan` downloads the official Trivy binary for your OS/CPU on first use, verifies its SHA-256 checksum, and caches it in your user cache directory. No manual installation is required.
+प्रोजेक्ट [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) का उपयोग करता है ताकि [Aqua Security के Trivy](https://aquasecurity.github.io/trivy/) vulnerability scanner को चलाया जा सके। `trivy-scan` पहले उपयोग पर आपके OS/CPU के लिए official Trivy binary डाउनलोड करता है, इसके SHA-256 checksum को सत्यापित करता है, और इसे आपके user cache directory में cache करता है। किसी manual installation की आवश्यकता नहीं है।
 
 ```
-npm run trivy:scan  # HIGH/CRITICAL scan (table output); configured via trivy.yaml
+npm run trivy:scan  # HIGH/CRITICAL scan (table output); trivy.yaml द्वारा configured
 ```
 
-In CI (`.github/workflows/ci.yml`), the `test` job runs the full Wireit build including `trivy:scan` as a blocking gate, plus `cargo check` and `cargo clippy`. A separate `security-reports` job generates JSON + HTML reports as artifacts.
+CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build चलाता है जिसमें `trivy:scan` एक blocking gate के रूप में शामिल है, साथ ही `cargo fmt --check`, `cargo Clippy`, `cargo deny check`, `cargo machete`, और `cargo test`। एक अलग `security-reports` job JSON + HTML reports को artifacts के रूप में generate करता है।
 
-## लाइब्रेरी और टूल्स
+## लाइब्रेरी और टूलिंग
 
-प्रोजेक्ट एक आधुनिक टूलचेन पर बना है। प्रमुख लाइब्रेरी और टूल्स:
+प्रोजेक्ट एक आधुनिक, CPU-conscious toolchain पर बना है। प्रमुख लाइब्रेरी और tools:
 
 | टूल | संस्करण | भूमिका |
-|-----|--------|-------|
+|------|---------|------|
 | [Rust](https://www.rust-lang.org/) | stable | Backend server (82 MCP tools, HTTP, stdio, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + फॉर्मेट (ESLint/Prettier का विकल्प, `all` नियम + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (`npm run build` चरण जोड़ता है) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (सभी `npm run build` / `verify` चरण जोड़ता है) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
 | [Tauri](https://tauri.app/) | 2.x | एडमिन डैशबर्ड के लिए डेस्कटॉप शेल (Electron का विकल्प) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | Dependency / license / security audit (Wireit gate) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | Unused dependency detection (Wireit gate) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Custom company lints (`tools/dylint/company_lints`, nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe` code के लिए memory-safety / UB detection (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU benchmarks + regression detection |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Instruction-count benchmarks (deterministic, no noise) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU profiling (flamegraph visualization) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | CPU sampling profiler |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Heap profiling + allocation site analysis |
 
-Build चरण (`vite`, `biome:check`, `trivy:scan`) Wireit के माध्यम से जुड़े हैं और कैशिंग के साथ एकल `npm run build` के रूप में चलते हैं। Rust को `cargo check` और `cargo clippy` द्वारा सत्यापित किया जाता है।
+सभी build चरण (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) और release builds (`build:rust`, `build:tauri`, `build:installer`) Wireit के माध्यम से जुड़े हैं और content-hash caching के साथ एकल `npm run build` / `npm run verify` के रूप में चलते हैं। Nightly-only analysis (dylint, miri) एक अलग `rust-analysis.yml` CI workflow में चलता है।
 
 ## Startup WiFi setup
 

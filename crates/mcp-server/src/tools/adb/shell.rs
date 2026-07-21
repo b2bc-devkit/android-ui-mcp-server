@@ -89,9 +89,7 @@ impl McpTool for ShellTool {
             {
                 Ok(Ok(r)) => r,
                 Ok(Err(e)) => AdbResult::err(format!("Task join error: {e}")),
-                Err(_) => AdbResult::err(format!(
-                    "Command timed out after {timeout_ms}ms"
-                )),
+                Err(_) => AdbResult::err(format!("Command timed out after {timeout_ms}ms")),
             }
         } else {
             manager.shell(serial, &command_to_run)

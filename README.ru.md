@@ -52,13 +52,48 @@ ui/src/
 
 ## Сборка
 
+Все этапы сборки и шлюзы качества связаны через [Wireit](https://github.com/google/wireit) (оркестратор инкрементальной сборки от Google) с кэшированием по хешу содержимого — повторный запуск `npm run build` пропускает любые шаги, входные данные которых не изменились.
+
 ```
-npm run build         # vite build (UI) + biome:check (lint) + trivy:scan (блокирующие ворота)
-npm run build:ui      # только сборка бандла админ-панели UI
-npm run build:rust    # cargo build --release -p mcp-server (Rust-бэкенд)
-npm run build:tauri   # cargo build --release -p android-ui-mcp-server-app (приложение Tauri)
-npm run dev           # запуск сервера в режиме разработки (cargo run -p mcp-server)
-npm start             # то же, что dev (cargo run -p mcp-server)
+npm run verify             # ПОЛНАЯ проверка (кэшируется Wireit):
+                            #   шлюзы качества (build) + release-сборки (rust, tauri, installer)
+npm run build              # только шлюзы качества:
+                            #   vite build (UI) + biome:check + trivy:scan
+                            #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
+npm run build:ui           # только сборка бандла админ-панели UI (vite)
+npm run build:rust         # cargo build --release -p mcp-server (Rust-бэкенд)
+npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (приложение Tauri)
+npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (установщик)
+npm run dev                # запуск сервера в режиме разработки (cargo run -p mcp-server)
+npm start                  # то же, что dev (cargo run -p mcp-server)
+```
+
+### Шлюзы качества, профилирования и анализа Rust
+
+```
+npm run setup:rust-tools   # кроссплатформенный бутстрап — устанавливает все инструменты ниже
+                            # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
+                            #  cargo-flamegraph, samply, nightly-тулчейны для dylint/miri)
+
+# Блокирующие шлюзы (запускаются через `npm run build` через Wireit):
+npm run cargo:fmt          # cargo fmt --check (форматирование)
+npm run cargo:clippy       # cargo clippy --workspace --all-targets -- -D warnings
+npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sources)
+npm run cargo:machete      # cargo machete (неиспользуемые зависимости)
+
+# Шлюзы только для nightly (отдельный CI-воркфлоу rust-analysis.yml):
+npm run cargo:dylint       # кастомные линты компании (nightly-2026-04-16)
+npm run cargo:miri         # обнаружение проблем безопасности памяти / UB (nightly)
+npm run cargo:nightly      # оба: cargo:dylint + cargo:miri (кэшируется Wireit)
+
+# Бенчмарки (по требованию):
+npm run bench              # CPU-бенчмарки criterion
+npm run bench:callgrind    # бенчмарки по подсчёту инструкций iai-callgrind
+
+# Профилирование (по требованию):
+npm run profile:flamegraph # CPU flamegraph
+npm run profile:samply     # CPU сэмплирующий профайлер
+npm run profile:dhat       # профилирование кучи (фича dhat-heap)
 ```
 
 ## Тесты
@@ -66,12 +101,12 @@ npm start             # то же, что dev (cargo run -p mcp-server)
 ```
 cargo test -p mcp-server    # unit-тесты Rust
 cargo test -p mcp-common    # тесты общего крейта
-cargo clippy -p mcp-server  # lint (блокирующие ворота pedantic/nursery)
+npm run test:e2e            # build:rust (Wireit) + Playwright e2e-тесты
 ```
 
 Подробнее см. [AGENTS.md](AGENTS.md).
 
-## Безопасность (сканирование Trivy CVE)
+## Безопасность (сканирование CVE Trivy)
 
 Проект использует [`@b2bc-devkit/trivy-scan`](https://github.com/b2bc-devkit/trivy-scan) для запуска сканера уязвимостей [Trivy](https://aquasecurity.github.io/trivy/) от Aqua Security. `trivy-scan` загружает официальный бинарный файл Trivy для вашей ОС/процессора при первом использовании, проверяет его контрольную сумму SHA-256 и кеширует в каталоге пользовательского кеша. Ручная установка не требуется.
 
@@ -79,11 +114,11 @@ cargo clippy -p mcp-server  # lint (блокирующие ворота pedantic
 npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный вывод); настраивается через trivy.yaml
 ```
 
-В CI (`.github/workflows/ci.yml`) задача `test` запускает полную сборку Wireit, включая `trivy:scan` в качестве блокирующего ворота, плюс `cargo check` и `cargo clippy`. Отдельная задача `security-reports` генерирует отчёты JSON + HTML в виде артефактов.
+В CI (`.github/workflows/ci.yml`) задача `test` запускает полную сборку Wireit, включая `trivy:scan` в качестве блокирующего шлюза, плюс `cargo fmt --check`, `cargo Clippy`, `cargo deny check`, `cargo machete` и `cargo test`. Отдельная задача `security-reports` генерирует отчёты JSON + HTML в виде артефактов.
 
 ## Библиотеки и инструменты
 
-Проект построен на современном инструментарии. Ключевые библиотеки и инструменты:
+Проект построен на современном, ориентированном на CPU инструментарии. Ключевые библиотеки и инструменты:
 
 | Инструмент | Версия | Роль |
 |------|---------|------|
@@ -91,11 +126,20 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + форматирование (заменяет ESLint/Prettier, правила `all` + nursery) |
-| [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает шаги `npm run build`) |
+| [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает все шаги `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Сканирование CVE HIGH/CRITICAL (обёртка `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Десктоп-оболочка для админ-панели (заменяет Electron) |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | 0.20.x | Аудит зависимостей / лицензий / безопасности (шлюз Wireit) |
+| [cargo-machete](https://github.com/bnjbvr/cargo-machete) | 0.9.x | Обнаружение неиспользуемых зависимостей (шлюз Wireit) |
+| [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Кастомные линты компании (`tools/dylint/company_lints`, nightly) |
+| [cargo miri](https://github.com/rust-lang/miri) | — | Обнаружение проблем безопасности памяти / UB для `unsafe`-кода (nightly) |
+| [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU-бенчмарки + обнаружение регрессий |
+| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Бенчмарки по подсчёту инструкций (детерминированные, без шума) |
+| [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU-профилирование (визуализация flamegraph) |
+| [samply](https://github.com/mstange/samply) | 0.13.x | CPU сэмплирующий профайлер |
+| [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Профилирование кучи + анализ мест выделения памяти |
 
-Этапы сборки (`vite`, `biome:check`, `trivy:scan`) связаны через Wireit и выполняются как единый `npm run build` с кэшированием. Rust проверяется через `cargo check` и `cargo clippy`.
+Все этапы сборки (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) и release-сборки (`build:rust`, `build:tauri`, `build:installer`) связаны через Wireit и выполняются как единый `npm run build` / `npm run verify` с кэшированием по хешу содержимого. Анализ только для nightly (dylint, miri) выполняется в отдельном CI-воркфлоу `rust-analysis.yml`.
 
 ## Настройка WiFi при запуске
 

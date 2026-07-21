@@ -66,7 +66,12 @@ fn check_already_configured(client_id: &str, config_path: &str, server_name: &st
     } else {
         "mcpServers"
     };
-    Some(config.get(servers_key).and_then(|s| s.get(server_name)).is_some())
+    Some(
+        config
+            .get(servers_key)
+            .and_then(|s| s.get(server_name))
+            .is_some(),
+    )
 }
 
 /// Get the MCP config file path for a given client.
@@ -247,7 +252,9 @@ pub fn apply_setup(
             if is_toml {
                 // Parse TOML and convert to serde_json::Value for uniform manipulation.
                 match toml::from_str::<toml::Value>(&content) {
-                    Ok(toml_val) => serde_json::to_value(&toml_val).unwrap_or_else(|_| serde_json::json!({})),
+                    Ok(toml_val) => {
+                        serde_json::to_value(&toml_val).unwrap_or_else(|_| serde_json::json!({}))
+                    }
                     Err(e) => {
                         log::warn!(
                             "Config for {client_id} is invalid TOML ({e}); creating backup and starting fresh."

@@ -106,8 +106,10 @@ impl PlaywrightController {
     /// Query a single selector — returns element info JSON.
     pub async fn query_selector(&mut self, selector: &str) -> Result<Value, String> {
         self.ensure_payload().await?;
-        self.eval_value(&format!("JSON.stringify(window.__mcpPW.querySelector({selector:?}))"))
-            .await
+        self.eval_value(&format!(
+            "JSON.stringify(window.__mcpPW.querySelector({selector:?}))"
+        ))
+        .await
     }
 
     /// Query all matching elements — returns array of element info JSON.
@@ -191,9 +193,7 @@ impl PlaywrightController {
     pub async fn get_react_fiber_key(&mut self, selector: &str) -> Result<String, String> {
         self.ensure_payload().await?;
         let val = self
-            .eval_value(&format!(
-                "window.__mcpPW.getReactFiberKey({selector:?})"
-            ))
+            .eval_value(&format!("window.__mcpPW.getReactFiberKey({selector:?})"))
             .await?;
         Ok(val.as_str().unwrap_or("").to_string())
     }
@@ -259,9 +259,7 @@ impl PlaywrightController {
         self.ensure_payload().await?;
         let result = self
             .cdp
-            .evaluate(&format!(
-                "window.__mcpPW.setValue({selector:?}, {value:?})"
-            ))
+            .evaluate(&format!("window.__mcpPW.setValue({selector:?}, {value:?})"))
             .await?;
         if result.get("value").and_then(serde_json::Value::as_bool) != Some(true) {
             return Err(format!("Element not found: {selector}"));
@@ -341,7 +339,10 @@ impl PlaywrightController {
                 .cdp
                 .evaluate("window.__mcpPW.getPendingNetworkRequests()")
                 .await?;
-            let pending = result.get("value").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            let pending = result
+                .get("value")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0);
             if pending == 0 {
                 return Ok(());
             }

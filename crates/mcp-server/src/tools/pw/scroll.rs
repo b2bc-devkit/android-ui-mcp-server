@@ -50,7 +50,11 @@ impl McpTool for ScrollTool {
         if !x_f.is_finite() || !y_f.is_finite() {
             return ToolResult::err("x and y must be finite numbers");
         }
-        if x_f > i32::MAX as f64 || x_f < i32::MIN as f64 || y_f > i32::MAX as f64 || y_f < i32::MIN as f64 {
+        if x_f > i32::MAX as f64
+            || x_f < i32::MIN as f64
+            || y_f > i32::MAX as f64
+            || y_f < i32::MIN as f64
+        {
             return ToolResult::err("x and y must be within i32 range");
         }
         let x = x_f as i32;

@@ -209,15 +209,9 @@ pub async fn run_mcp_tcp_listener(
         tokio::spawn(async move {
             lifecycle.connection_started();
             let (reader, writer) = stream.into_split();
-            if let Err(e) = handle_tcp_mcp_session(
-                reader,
-                writer,
-                registry,
-                diagnostics,
-                socket_io,
-                conn_id,
-            )
-            .await
+            if let Err(e) =
+                handle_tcp_mcp_session(reader, writer, registry, diagnostics, socket_io, conn_id)
+                    .await
             {
                 log::warn!("[DAEMON] TCP MCP session #{conn_id} error: {e:#}");
             }
@@ -255,7 +249,15 @@ where
     let agent_id_for_cleanup = agent_id.clone();
     let diagnostics_for_cleanup = diagnostics.clone();
 
-    let result = run_json_rpc(reader, writer, registry, diagnostics, Some(connection_id), agent_id).await;
+    let result = run_json_rpc(
+        reader,
+        writer,
+        registry,
+        diagnostics,
+        Some(connection_id),
+        agent_id,
+    )
+    .await;
 
     // Clean up: remove the AiAgent from diagnostics.
     {

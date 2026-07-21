@@ -36,6 +36,7 @@ import {
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SimpleBar from 'simplebar-react';
+import { nativeClient } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -62,7 +63,7 @@ export interface CreateEmulatorWizardProps {
   showInfo: (title: string) => void;
   existingNames: string[];
   /** Socket.IO client ref — used to subscribe to install progress events. */
-  socketRef: React.RefObject<import('socket.io-client').Socket | null>;
+  socketRef: React.RefObject<import('../hooks/useSocket.js').NativeSocket | null>;
 }
 
 export function CreateEmulatorWizard({
@@ -126,12 +127,11 @@ export function CreateEmulatorWizard({
     setImagesLoading(true);
     setImagesError(null);
     try {
-      const res = await fetch('/emulators/images', { cache: 'no-store' });
-      const data = (await res.json()) as {
+      const data = await nativeClient.command<{
         success: boolean;
         images?: SystemImage[];
         error?: string;
-      };
+      }>('emulators.images');
       if (!data.success) throw new Error(data.error || 'Failed');
       setImages(data.images || []);
     } catch (error: unknown) {
@@ -146,8 +146,11 @@ export function CreateEmulatorWizard({
   const fetchDevices = useCallback(async () => {
     setDevicesLoading(true);
     try {
-      const res = await fetch('/emulators/devices', { cache: 'no-store' });
-      const data = (await res.json()) as { success: boolean; devices?: string[]; error?: string };
+      const data = await nativeClient.command<{
+        success: boolean;
+        devices?: string[];
+        error?: string;
+      }>('emulators.devices');
       if (!data.success) throw new Error(data.error || 'Failed');
       setDevices(data.devices || ['pixel_6']);
     } catch {
@@ -184,20 +187,10 @@ export function CreateEmulatorWizard({
     setInstalling(true);
     setInstallProgress(t('emulatorsCreateImageInstalling'));
     try {
-      const res = await fetch('/emulators/images/install', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imagePath: selectedImage }),
-      });
-      // Guard against empty/malformed responses (e.g. server panic, proxy error)
-      const text = await res.text();
-      if (!text) throw new Error(`HTTP ${res.status}: empty response`);
-      let data: { success: boolean; error?: string };
-      try {
-        data = JSON.parse(text) as { success: boolean; error?: string };
-      } catch {
-        throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`);
-      }
+      const data = await nativeClient.command<{ success: boolean; error?: string }>(
+        'emulators.images.install',
+        { imagePath: selectedImage },
+      );
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsCreateImageInstallOk'));
@@ -232,16 +225,14 @@ export function CreateEmulatorWizard({
     setCreating(true);
     showInfo(t('emulatorsCreateCreating'));
     try {
-      const res = await fetch('/emulators', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await nativeClient.command<{ success: boolean; error?: string }>(
+        'emulators.create',
+        {
           name: name.trim(),
           imagePath: selectedImage,
           device: selectedDevice,
-        }),
-      });
-      const data = (await res.json()) as { success: boolean; error?: string };
+        },
+      );
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsCreateCreated'));

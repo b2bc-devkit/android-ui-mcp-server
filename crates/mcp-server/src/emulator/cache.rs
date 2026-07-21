@@ -1,13 +1,12 @@
-//! Emulator list cache with Socket.IO push updates.
+//! Emulator list cache with transport-neutral push updates.
 //!
 //! Replaces the frontend's 30-second HTTP polling of `/emulators` with a
 //! publish/subscribe model: a background task refreshes the AVD list on a
-//! fixed interval and broadcasts `emulators-update` events via Socket.IO
-//! whenever the list actually changes. Clients can also request an immediate
-//! refresh by emitting the `request-emulators-refresh` event.
+//! fixed interval and publishes `AppEvent::EmulatorsUpdate` via the
+//! `Diagnostics` event bus whenever the list actually changes.
 
 use super::EmulatorAvd;
-use socketioxide::SocketIo;
+use crate::diagnostics::Diagnostics;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
@@ -15,7 +14,7 @@ use tokio::sync::RwLock;
 /// How often the background task refreshes the AVD list.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 
-/// Cached emulator state shared between the HTTP handler and the broadcaster.
+/// Cached emulator state shared between the Tauri adapter and the broadcaster.
 #[derive(Clone, Default)]
 pub struct EmulatorCache {
     inner: Arc<RwLock<EmulatorCacheState>>,
@@ -42,16 +41,6 @@ impl Default for EmulatorCacheState {
                 .unwrap_or_else(Instant::now),
         }
     }
-}
-
-/// Payload broadcast to clients on `emulators-update`.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct EmulatorsUpdatePayload {
-    success: bool,
-    avds: Vec<EmulatorAvd>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
 }
 
 impl EmulatorCache {
@@ -90,40 +79,28 @@ impl EmulatorCache {
         changed
     }
 
-    /// Build the broadcast payload from the current cache.
-    async fn payload(&self) -> EmulatorsUpdatePayload {
+    /// Build and publish an `EmulatorsUpdate` event from the current cache.
+    pub async fn broadcast(&self, diagnostics: &Diagnostics) {
         let state = self.inner.read().await;
-        state.error.as_ref().map_or_else(
-            || EmulatorsUpdatePayload {
-                success: true,
-                avds: state.avds.clone(),
-                error: None,
-            },
-            |error| EmulatorsUpdatePayload {
-                success: false,
-                avds: state.avds.clone(),
-                error: Some(error.clone()),
-            },
-        )
+        let success = state.error.is_none();
+        diagnostics.emit_emulators_update(success, state.avds.clone(), state.error.clone());
     }
 }
 
 /// Spawn the background broadcaster that refreshes the AVD list on a fixed
-/// interval and emits `emulators-update` via Socket.IO when it changes.
-pub fn spawn_emulator_broadcaster(io: SocketIo, cache: EmulatorCache) {
+/// interval and publishes `AppEvent::EmulatorsUpdate` when it changes.
+pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache) {
     tokio::spawn(async move {
         // Initial refresh so clients get data immediately on connect.
         if cache.refresh().await {
-            let payload = cache.payload().await;
-            let _ = io.emit("emulators-update", &payload).await;
+            cache.broadcast(&diagnostics).await;
         }
         let mut interval = tokio::time::interval(REFRESH_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
             if cache.refresh().await {
-                let payload = cache.payload().await;
-                let _ = io.emit("emulators-update", &payload).await;
+                cache.broadcast(&diagnostics).await;
             }
         }
     });

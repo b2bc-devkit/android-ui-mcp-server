@@ -1,17 +1,4 @@
-//! Android UI MCP Server — Tauri application library.
-//!
-//! The Tauri app is a **GUI dashboard viewer**. On startup it:
-//!
-//! 1. Acquires a single-instance lock (only one dashboard window).
-//! 2. Checks if a daemon is already running (dashboard port file + TCP probe).
-//! 3. If a daemon is running → navigates the WebView to the existing HTTP
-//!    server (pure viewer mode, zero overhead).
-//! 4. If no daemon is running → starts the daemon (HTTP server + TCP MCP
-//!    listener) in-process via `run_daemon_no_stdio`, then navigates to it.
-//!
-//! The React UI is served by the embedded HTTP server (axum's ServeDir),
-//! NOT by Tauri's built-in frontend dist — this allows the UI to communicate
-//! with the backend via fetch() and socket.io exactly as before.
+//! Native Tauri host for the Android UI MCP Server.
 
 #![deny(
     clippy::pedantic,
@@ -35,154 +22,168 @@
     linker_messages
 )]
 
-use tauri::Manager;
+mod commands;
 
-fn navigate_to_dashboard(window: &tauri::WebviewWindow, url: &str) {
-    let url = match url.parse::<tauri::Url>() {
-        Ok(url) => url,
-        Err(e) => {
-            log::error!("Invalid dashboard URL: {e}");
-            return;
-        }
-    };
-    let window = window.clone();
+use commands::{
+    get_adb_runtime, get_bootstrap, get_snapshot, list_tools, request_app_shutdown,
+    subscribe_ui_events, ui_command, AppRuntime,
+};
+use tauri::{
+    menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
+    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+    Manager, WindowEvent,
+};
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn start_mcp_host(runtime: AppRuntime) {
+    let registry = runtime.registry.clone();
+    let diagnostics = runtime.diagnostics.clone();
+    let lifecycle = runtime.lifecycle;
+    // Generate authenticated discovery metadata so `android-mcp-proxy` can
+    // securely bridge stdio ↔ TCP. The port is filled in by the listener
+    // after it binds.
+    let auth = mcp_server::daemon::generate_host_auth();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let navigation_window = window.clone();
-        if let Err(e) = window.run_on_main_thread(move || {
-            if let Err(e) = navigation_window.navigate(url) {
-                log::error!("Failed to navigate window: {e}");
-            }
-        }) {
-            log::error!("Failed to schedule dashboard navigation: {e}");
+        if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
+            registry,
+            diagnostics,
+            lifecycle,
+            None,
+            Some(auth),
+        )
+        .await
+        {
+            log::error!("MCP listener stopped: {error:#}");
         }
     });
 }
 
-/// Read the dashboard port from the port file in the system temp dir.
-fn read_dashboard_port() -> Option<u16> {
-    let path = std::env::temp_dir().join("android-ui-mcp-server.dashboard-port");
-    let content = std::fs::read_to_string(&path).ok()?;
-    content.trim().parse::<u16>().ok()
+/// Restart the MCP TCP listener. Called from the tray menu's "Restart MCP".
+/// Active proxy connections are dropped when the old listener task returns;
+/// proxies will reconnect via the discovery file (which is rewritten with the
+/// new port + token by the new listener).
+fn restart_mcp_host(app: &tauri::AppHandle) {
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    log::info!("Restarting MCP host (requested from tray menu)");
+    // Request the old listener to stop accepting; it will remove the port +
+    // discovery files on return.
+    runtime.lifecycle.request_shutdown();
+    // Spawn a new listener with a fresh auth token. A short delay lets the
+    // old listener clean up before the new one binds.
+    let runtime_for_spawn = runtime;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        start_mcp_host(runtime_for_spawn);
+    });
 }
 
-/// Probe whether a daemon HTTP server is listening on the given port.
-async fn daemon_alive(port: u16) -> bool {
-    let connect = tokio::net::TcpStream::connect(("127.0.0.1", port));
-    tokio::time::timeout(std::time::Duration::from_millis(500), connect)
-        .await
-        .is_ok_and(|r| r.is_ok())
+fn request_quit(app: &tauri::AppHandle) {
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    if !runtime.request_shutdown() {
+        return;
+    }
+    runtime.lifecycle.request_shutdown();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        runtime.stop_event_tasks().await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        mcp_server::daemon::remove_mcp_port_file();
+        mcp_server::daemon::remove_discovery_file();
+        app_handle.exit(0);
+    });
 }
 
 pub fn run() {
-    mcp_server::diagnostics::Diagnostics::init_logger("android-ui-mcp-server");
-
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // Focus existing window when a second instance tries to launch
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_focus();
-            }
+            show_main_window(app);
         }))
-        .plugin(tauri_plugin_shell::init())
-        .setup(|app| {
-            log::info!("Android UI MCP Server (Tauri) starting...");
+        .invoke_handler(tauri::generate_handler![
+            get_bootstrap,
+            get_snapshot,
+            get_adb_runtime,
+            list_tools,
+            subscribe_ui_events,
+            request_app_shutdown,
+            ui_command,
+        ])
+        .setup(move |app| {
+            log::info!("Android UI MCP Server (native Tauri host) starting...");
 
-            // Create a shutdown channel so we can stop the daemon when
-            // the Tauri window is closed (prevents orphaned processes).
-            let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+            // Build the runtime with the app handle so commands can resolve
+            // resource paths (docs, README) via the Tauri resource directory.
+            let runtime = AppRuntime::new(app.handle().clone());
+            app.manage(runtime.clone());
 
-            // Resolve the UI dist directory from Tauri's resource path.
-            let ui_dist = app
-                .path()
-                .resource_dir()
-                .ok()
-                .map(|d| d.join("ui/dist"));
+            let show = MenuItemBuilder::with_id("show", "Show").build(app)?;
+            let hide = MenuItemBuilder::with_id("hide", "Hide").build(app)?;
+            let mcp_status = MenuItemBuilder::with_id("mcp_status", "MCP: running").build(app)?;
+            mcp_status.set_enabled(false).ok();
+            let restart_mcp = MenuItemBuilder::with_id("restart_mcp", "Restart MCP").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let menu = MenuBuilder::new(app)
+                .item(&show)
+                .item(&hide)
+                .item(&separator)
+                .item(&mcp_status)
+                .item(&restart_mcp)
+                .item(&separator.clone())
+                .item(&quit)
+                .build()?;
 
-            // When the main window is closed, signal the daemon to shut down.
-            let shutdown_tx = std::sync::Mutex::new(Some(shutdown_tx));
+            TrayIconBuilder::new()
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => show_main_window(app),
+                    "hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                    }
+                    "restart_mcp" => restart_mcp_host(app),
+                    "quit" => request_quit(app),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    // Left-click shows/focuses the main window (right-click
+                    // opens the context menu, which is the default).
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
             if let Some(window) = app.get_webview_window("main") {
+                let app_handle = app.handle().clone();
                 window.on_window_event(move |event| {
-                    if matches!(event, tauri::WindowEvent::Destroyed) {
-                        if let Ok(mut tx) = shutdown_tx.lock() {
-                            if let Some(tx) = tx.take() {
-                                let _ = tx.send(());
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        if !app_handle.state::<AppRuntime>().is_shutting_down() {
+                            api.prevent_close();
+                            if let Some(window) = app_handle.get_webview_window("main") {
+                                let _ = window.hide();
                             }
                         }
                     }
                 });
             }
 
-            // Check for an existing daemon and navigate to it, or start a new one.
-            if let Some(window) = app.get_webview_window("main") {
-                tauri::async_runtime::spawn(async move {
-                    // Step 1: Check if a daemon is already running.
-                    if let Some(existing_port) = read_dashboard_port() {
-                        if daemon_alive(existing_port).await {
-                            // Daemon is alive — navigate to it (pure viewer mode).
-                            let url = format!("http://127.0.0.1:{existing_port}/");
-                            log::info!("Existing daemon found on port {existing_port}, navigating (viewer mode)");
-                            navigate_to_dashboard(&window, &url);
-                            return;
-                        }
-                        log::warn!("Stale dashboard port file (port {existing_port}), starting new daemon");
-                    }
-
-                    // Step 2: No daemon running — start one (HTTP + TCP listener).
-                    let (port_tx, port_rx) = tokio::sync::oneshot::channel::<u16>();
-
-                    log::info!("No daemon running, starting daemon (HTTP + TCP MCP listener)...");
-                    tauri::async_runtime::spawn(async move {
-                        if let Err(e) = mcp_server::run_daemon_no_stdio(
-                            Some(port_tx),
-                            ui_dist,
-                            Some(shutdown_rx),
-                        )
-                        .await
-                        {
-                            log::error!("Daemon error: {e}");
-                        }
-                    });
-
-                    // Wait for the HTTP server to bind, then navigate.
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(120),
-                        port_rx,
-                    )
-                    .await
-                    {
-                        Ok(Ok(port)) => {
-                            let url = format!("http://127.0.0.1:{port}/");
-                            log::info!("Daemon ready, navigating window to {url}");
-                            navigate_to_dashboard(&window, &url);
-                        }
-                        Ok(Err(_)) => {
-                            log::error!("Daemon port sender dropped before port was sent");
-                            let _ = window.eval(error_page_js(
-                                "The MCP server did not start",
-                                "The HTTP server failed to bind. Close this window and try launching Android UI MCP Server again.",
-                            ));
-                        }
-                        Err(_) => {
-                            log::error!("Timeout waiting for daemon to bind (120s)");
-                            let _ = window.eval(error_page_js(
-                                "The MCP server did not start",
-                                "Timed out waiting for the server to report its dashboard port. Close this window and try launching Android UI MCP Server again.",
-                            ));
-                        }
-                    }
-                });
-            }
-
+            start_mcp_host(runtime);
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
-}
-
-/// JavaScript that replaces the current page with a dark-themed error screen.
-fn error_page_js(title: &str, message: &str) -> String {
-    format!(
-        r#"document.documentElement.innerHTML=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Android UI MCP Server</title><style>*{{margin:0;padding:0;box-sizing:border-box}}body{{background:#0b1220;color:#e0e6ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:20px}}.logo{{font-size:24px;font-weight:600;color:#ef4444}}.title{{font-size:18px;font-weight:600}}.message{{font-size:14px;color:#94a3b8;max-width:450px;text-align:center;line-height:1.5}}</style></head><body><div class="logo">Android UI MCP Server</div><div class="title">{title}</div><div class="message">{message}</div></body></html>`;"#
-    )
 }

@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { Snapshot } from '../types.js';
 
 /** A catalogue entry for a tool (name + description), from `GET /tools`. */
@@ -52,12 +53,8 @@ export function useTools(
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch('/tools', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = (await res.json()) as { success?: boolean; tools?: CatalogTool[] };
-        if (!cancelled && Array.isArray(data.tools)) {
-          setCatalogTools(data.tools);
-        }
+        const tools = await nativeClient.listTools();
+        if (!cancelled) setCatalogTools(tools);
       } catch {
         // best-effort — the tools section will fall back to active tools only
       }
@@ -118,19 +115,10 @@ export function useTools(
     });
 
     for (const toolName of toolsToFetch) {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 15000);
-      void fetch(
-        `/tools/${encodeURIComponent(toolName)}/docs?locale=${encodeURIComponent(activeLocale)}`,
-        { signal: controller.signal, cache: 'no-store' },
-      )
-        .then((response) => {
-          if (!response.ok) return null;
-          return response.text();
-        })
+      void nativeClient
+        .commandText('tools.docs', { name: toolName, locale: activeLocale })
         .catch(() => null)
         .then((content) => {
-          window.clearTimeout(timeout);
           inFlightRef.current.delete(toolName);
           if (generation !== requestGenerationRef.current) return;
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));

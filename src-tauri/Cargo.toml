@@ -17,17 +17,19 @@ name = "android-ui-mcp-server"
 path = "src/main.rs"
 
 [package.metadata.cargo-machete]
-ignored = ["tauri-build"]
+ignored = ["tauri-build", "tokio-util"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-shell = "2"
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 log = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["rt"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 # The MCP server crate (linked as library)
 mcp-server = { path = "../crates/mcp-server" }

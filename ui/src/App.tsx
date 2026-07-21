@@ -48,6 +48,7 @@ import {
   type LocaleOption,
   UI_STRINGS,
 } from './i18n/index.js';
+import { nativeClient } from './nativeClient.js';
 import type { AdbDownloadProgress, AdbRuntime, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { formatTemplate } from './utils/formatHelpers.js';
@@ -345,22 +346,20 @@ export function App() {
     if (prevQrPhaseRef.current) return;
     prevQrPhaseRef.current = true;
 
-    const abortController = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch('/bootstrap', {
-          cache: 'no-store',
-          signal: abortController.signal,
-        });
-        if (!response.ok) return;
-        const data = (await response.json()) as { qrImageDataUrl?: string; serviceName?: string };
+    let active = true;
+    void nativeClient
+      .getBootstrap()
+      .then((data) => {
+        if (!active) return;
         if (data.qrImageDataUrl) setQrImage(data.qrImageDataUrl);
         if (data.serviceName) setServiceName(data.serviceName);
-      } catch {
-        // best-effort refresh — ignore errors (including AbortError)
-      }
-    })();
-    return () => abortController.abort();
+      })
+      .catch(() => {
+        // Best-effort refresh; the next native event will update the snapshot.
+      });
+    return () => {
+      active = false;
+    };
   }, [snapshot.phase, snapshot.pairingMethod]);
 
   useEffect(() => {
@@ -378,13 +377,7 @@ export function App() {
   // (connecting / error / inactive), so the UI still updates during reconnects.
   const { data: pingSnapshot } = useQuery({
     queryKey: ['startup-status-ping'],
-    queryFn: async () => {
-      const response = await fetch('/status', { cache: 'no-store' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      return (await response.json()) as Snapshot;
-    },
+    queryFn: () => nativeClient.getSnapshot(),
     refetchInterval: socketState === 'connected' ? false : 2000,
     refetchIntervalInBackground: true,
     retry: 1,
@@ -483,11 +476,7 @@ export function App() {
   // ── Clear log handler ──────────────────────────────────────────────────
   const onClearLog = useCallback(async () => {
     try {
-      await fetch('/control/log/clear', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
+      await nativeClient.command('control.log.clear', {});
     } catch {
       // best-effort
     }
@@ -709,10 +698,10 @@ export function App() {
     async (avdName: string) => {
       setEmulatorConnectInFlight(true);
       try {
-        const res = await fetch(`/emulators/${encodeURIComponent(avdName)}/start`, {
-          method: 'POST',
-        });
-        const data = (await res.json()) as { success: boolean; error?: string };
+        const data = await nativeClient.command<{ success: boolean; error?: string }>(
+          'emulators.start',
+          { name: avdName },
+        );
         if (!data.success) throw new Error(data.error || 'Failed');
         showInfo(t('emulatorStartingConnect'));
         await emulators.refresh();

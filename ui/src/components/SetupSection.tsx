@@ -10,6 +10,7 @@ import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design
 import { Card, Checkbox, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
@@ -71,9 +72,7 @@ export function SetupSection({
     setLoading(true);
     setMessage('');
     try {
-      const res = await fetch('/setup/detect');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as SetupClient[];
+      const data = await nativeClient.command<SetupClient[]>('setup.detect', {});
       if (mountedRef.current) {
         setClients(data);
         setSelectedIds(
@@ -116,13 +115,9 @@ export function SetupSection({
     setApplying(true);
     setMessage('');
     try {
-      const res = await fetch('/setup/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      const results = await nativeClient.command<SetupResult[]>('setup.apply', {
+        ids: Array.from(selectedIds),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const results = (await res.json()) as SetupResult[];
       const failed = results.filter((r) => !r.ok);
       const added = results.filter((r) => r.ok && r.created);
       const updated = results.filter((r) => r.ok && !r.created);

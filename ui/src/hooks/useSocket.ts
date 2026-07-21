@@ -1,32 +1,44 @@
-/**
- * React hook that manages the Socket.io connection for the admin UI.
- *
- * On mount it opens a websocket connection to the server and keeps a
- * {@link SocketState} value in sync with the connection lifecycle.
- * Two server-pushed events are handled:
- *
- * - `'diagnostic-snapshot'` — a full snapshot; normalized and forwarded
- *   to the `onSnapshot` callback.
- * - `'diagnostic-log'` — a single log line; forwarded to `onLogLine`.
- *
- * The current transport choice (`'usb' | 'wifi' | null`) is tracked in a ref
- * so the `connect_error` / `disconnect` handlers can decide whether a dropped
- * connection should transition to `'inactive'` (USB — expected) or
- * `'error'` / `'connecting'` (WiFi — keep retrying).
- *
- * @param onSnapshot - Called with a normalized {@link Snapshot} on every
- *   `'diagnostic-snapshot'` event.
- * @param onLogLine - Called with a log string on every `'diagnostic-log'` event.
- * @param onError - Called with an error message string on `connect_error`
- *   (only when transport is not USB).
- * @returns An object containing the reactive `socketState`, its setter, a ref
- *   to the underlying `Socket`, and a ref to the current transport choice.
- */
-
 import { useEffect, useRef, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
+import { nativeClient, type UiEvent } from '../nativeClient.js';
 import type { Snapshot, SocketState, TransportChoice } from '../types.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
+
+type Listener = (...args: any[]) => void;
+
+/** Small compatibility event facade backed by one native Tauri Channel. */
+export class NativeSocket {
+  connected = false;
+  private readonly listeners = new Map<string, Set<Listener>>();
+
+  on(event: string, listener: Listener): this {
+    const listeners = this.listeners.get(event) ?? new Set<Listener>();
+    listeners.add(listener);
+    this.listeners.set(event, listeners);
+    return this;
+  }
+
+  off(event: string, listener: Listener): this {
+    this.listeners.get(event)?.delete(listener);
+    return this;
+  }
+
+  disconnect(): void {
+    this.connected = false;
+    this.dispatch('disconnect', 'native-channel-closed');
+  }
+
+  setConnected(connected: boolean): void {
+    this.connected = connected;
+    this.dispatch(
+      connected ? 'connect' : 'disconnect',
+      connected ? undefined : 'native-channel-closed',
+    );
+  }
+
+  dispatch(event: string, ...args: unknown[]): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(...args);
+  }
+}
 
 export function useSocket(
   onSnapshot: (snapshot: Snapshot) => void,
@@ -35,78 +47,71 @@ export function useSocket(
 ): {
   socketState: SocketState;
   setSocketState: (state: SocketState) => void;
-  socketRef: React.RefObject<Socket | null>;
+  socketRef: React.RefObject<NativeSocket | null>;
   transportRef: React.RefObject<TransportChoice>;
 } {
   const [socketState, setSocketState] = useState<SocketState>('connecting');
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<NativeSocket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: socket is created once on mount; callbacks are captured intentionally
   useEffect(() => {
-    const socket: Socket = io({
-      path: '/socket.io',
-      transports: ['websocket'],
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 10000,
-      timeout: 30000,
-      pingInterval: 25000,
-      pingTimeout: 60000,
-    });
+    const socket = new NativeSocket();
     socketRef.current = socket;
+    let active = true;
 
-    socket.on('connect', () => {
-      setSocketState('connected');
-    });
-
-    socket.on('connect_error', (error: Error) => {
-      if (transportRef.current === 'usb') {
-        setSocketState('inactive');
-        return;
+    const handleEvent = (event: UiEvent) => {
+      if (!active) return;
+      switch (event.type) {
+        case 'snapshot': {
+          const snapshot = normalizeSnapshot(event.data.snapshot);
+          socket.dispatch('diagnostic-snapshot', snapshot);
+          onSnapshot(snapshot);
+          break;
+        }
+        case 'adbRuntime':
+          socket.dispatch('adb-runtime-update', event.data.runtime);
+          break;
+        case 'log':
+          socket.dispatch('diagnostic-log', { line: event.data.line });
+          onLogLine(event.data.line);
+          break;
+        case 'adbDownloadProgress':
+          socket.dispatch('adb-download-progress', event.data);
+          break;
+        case 'emulatorsUpdate':
+          socket.dispatch('emulators-update', event.data);
+          break;
+        case 'imageInstallProgress':
+          socket.dispatch('image-install-progress', event.data);
+          break;
+        case 'serverState':
+          if (event.data.state === 'stopping') {
+            socket.dispatch('disconnect', 'server-stopping');
+            setSocketState('inactive');
+          }
+          break;
       }
-      // Don't show error toast on connect_error — socket.io will retry
-      // indefinitely. Just update the state indicator.
-      setSocketState('connecting');
-      void error;
-    });
+    };
 
-    socket.io.on('reconnect_failed', () => {
-      // With Infinite reconnectionAttempts, this should never fire.
-      // Keep it as a safety net.
-      if (transportRef.current === 'usb') {
-        setSocketState('inactive');
-        return;
-      }
-      setSocketState('connecting');
-    });
-
-    socket.on('disconnect', (reason: string) => {
-      if (transportRef.current === 'usb') {
-        setSocketState('inactive');
-      } else {
-        // Auto-reconnect: socket.io handles this automatically for most
-        // disconnect reasons. Just update the UI state.
-        setSocketState('connecting');
-        void reason;
-      }
-    });
-
-    socket.on('diagnostic-snapshot', (next: Snapshot) => {
-      onSnapshot(normalizeSnapshot(next));
-    });
-
-    socket.on('diagnostic-log', (payload: { line?: string }) => {
-      if (payload?.line) {
-        onLogLine(payload.line);
-      }
-    });
+    void nativeClient
+      .subscribeUiEvents(handleEvent)
+      .then(() => {
+        if (!active) return;
+        socket.setConnected(true);
+        setSocketState('connected');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSocketState('error');
+        _onError(error instanceof Error ? error.message : String(error));
+      });
 
     return () => {
+      active = false;
       socket.disconnect();
+      socketRef.current = null;
     };
-  }, []);
+  }, [onSnapshot, onLogLine, _onError]);
 
   return { socketState, setSocketState, socketRef, transportRef };
 }

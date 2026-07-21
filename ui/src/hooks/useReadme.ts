@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Locale } from '../i18n/types.js';
+import { nativeClient } from '../nativeClient.js';
 
 /**
  * Fetch the README content from the server, localized to the given locale.
@@ -24,8 +25,8 @@ export function useReadme(locale: Locale): string | null | undefined {
   useEffect(() => {
     let cancelled = false;
     setReadme(null);
-    fetch(`/readme?lang=${locale}`)
-      .then((r) => (r.ok ? r.text() : null))
+    nativeClient
+      .commandText('readme', { lang: locale })
       .then((content) => {
         if (cancelled) return;
         setReadme(content && content.length > 0 ? content : undefined);

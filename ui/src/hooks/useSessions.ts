@@ -9,8 +9,11 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { Snapshot } from '../types.js';
 import { getSessionDedupKey } from '../utils/sessionHelpers.js';
+
+const LEADING_SLASH_RE = /^\//;
 
 /**
  * @param snapshot - The current diagnostic snapshot from the server.
@@ -73,16 +76,14 @@ export function useSessions(
     url: string,
     payload: unknown,
   ): Promise<T> => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = (await response.json()) as { success?: boolean; error?: string };
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || `Request failed: ${response.status}`);
+    const operation = url.replace(LEADING_SLASH_RE, '').replaceAll('/', '.').replaceAll('-', '_');
+    const data = await nativeClient.command<T>(operation, payload as Record<string, unknown>);
+    if (typeof data === 'object' && data !== null && 'success' in data && !data.success) {
+      throw new Error(
+        ('error' in data && typeof data.error === 'string' && data.error) || 'Request failed',
+      );
     }
-    return data as T;
+    return data;
   };
 
   // Auto-fill quick reconnect fields from the first WiFi session endpoint.
@@ -158,16 +159,10 @@ export function useSessions(
     try {
       setSessionActionInFlight('shutdown');
       if (mountedRef.current) showInfo(t('shutdownRequested'));
-      // Use fetch directly — the server will exit and won't send a proper
-      // JSON response, so we tolerate any network error.
       try {
-        await fetch('/control/shutdown', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}',
-        });
+        await nativeClient.requestShutdown();
       } catch {
-        // Expected — the server process exits before responding
+        // The host may close while the command is completing.
       }
     } finally {
       if (mountedRef.current) setSessionActionInFlight(null);

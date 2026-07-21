@@ -18,6 +18,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 
+import { nativeClient } from '../nativeClient.js';
 import type { BootstrapPayload } from '../types.js';
 
 export function useBootstrap(): {
@@ -28,11 +29,7 @@ export function useBootstrap(): {
   const query = useQuery({
     queryKey: ['startup-bootstrap'],
     queryFn: async () => {
-      const response = await fetch('/bootstrap', { cache: 'no-store' });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      return (await response.json()) as BootstrapPayload;
+      return await nativeClient.getBootstrap();
     },
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: Number.POSITIVE_INFINITY,

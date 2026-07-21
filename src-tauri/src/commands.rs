@@ -1,0 +1,865 @@
+use mcp_server::adb::AdbManager;
+use mcp_server::app_event::{AppEvent, ImageInstallKind};
+use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
+use mcp_server::emulator::{self, EmulatorCache};
+use mcp_server::scrcpy::ScrcpySessionManager;
+use mcp_server::setup;
+use mcp_server::tools::registry::ToolRegistry;
+use serde::Deserialize;
+use serde::Serialize;
+use std::sync::Arc;
+use tauri::{ipc::Channel, path::BaseDirectory, Manager, State};
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Clone)]
+pub struct AppRuntime {
+    pub diagnostics: Arc<Diagnostics>,
+    pub registry: Arc<ToolRegistry>,
+    pub lifecycle: mcp_server::DaemonLifecycle,
+    pub emulators: EmulatorCache,
+    #[allow(dead_code)]
+    pub scrcpy: Arc<ScrcpySessionManager>,
+    pub app_handle: tauri::AppHandle,
+    shutting_down: Arc<std::sync::atomic::AtomicBool>,
+    /// Cancellation token shared by all long-running background tasks
+    /// (snapshot broadcaster, log consumer, emulator broadcaster, MCP
+    /// listener, UI event forwarders). `request_shutdown()` cancels it.
+    cancel: CancellationToken,
+    event_tasks: Arc<Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>>,
+}
+
+impl AppRuntime {
+    pub fn new(app_handle: tauri::AppHandle) -> Self {
+        let diagnostics = Diagnostics::init_logger("android-ui-mcp-server");
+        let registry = Arc::new(ToolRegistry::new());
+        let lifecycle = mcp_server::DaemonLifecycle::new();
+        lifecycle.connection_started();
+        let emulators = EmulatorCache::new();
+        let cancel = CancellationToken::new();
+
+        // Start the transport-neutral broadcasters. They publish on the
+        // `Diagnostics` event bus (`broadcast::Sender<AppEvent>`); the Tauri
+        // adapter subscribes in `subscribe_ui_events`.
+        diagnostics.start_broadcaster();
+        emulator::spawn_emulator_broadcaster((*diagnostics).clone(), emulators.clone());
+
+        Self {
+            diagnostics,
+            registry,
+            lifecycle,
+            emulators,
+            scrcpy: Arc::new(ScrcpySessionManager::new()),
+            app_handle,
+            shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            cancel,
+            event_tasks: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        self.shutting_down
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Mark the runtime as shutting down and cancel all background tasks.
+    /// Returns `true` if this is the first caller to request shutdown.
+    pub fn request_shutdown(&self) -> bool {
+        let first = !self
+            .shutting_down
+            .swap(true, std::sync::atomic::Ordering::AcqRel);
+        if first {
+            self.cancel.cancel();
+        }
+        first
+    }
+
+    /// Clone the cancellation token for use in spawned tasks.
+    pub fn cancellation_token(&self) -> CancellationToken {
+        self.cancel.clone()
+    }
+
+    pub async fn stop_event_tasks(&self) {
+        let mut tasks = self.event_tasks.lock().await;
+        for task in tasks.drain(..) {
+            task.abort();
+        }
+    }
+}
+
+// Note: `AppRuntime` does not implement `Default` because it requires an
+// `AppHandle`, which is only available inside `setup()`. Use `AppRuntime::new`
+// from the Tauri `setup` hook.
+
+/// Frontend-facing event envelope, serialized over a single Tauri
+/// `Channel<UiEvent>`. The Tauri adapter maps `AppEvent` (transport-neutral)
+/// to this enum 1:1.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase", tag = "type", content = "data")]
+pub enum UiEvent {
+    Snapshot {
+        revision: u64,
+        snapshot: Snapshot,
+    },
+    AdbRuntime {
+        revision: u64,
+        runtime: AdbRuntime,
+    },
+    ServerState {
+        revision: u64,
+        state: String,
+    },
+    /// Single log line (replaces the previous `diagnostic-log` Socket.IO event).
+    Log {
+        line: String,
+    },
+    /// ADB download progress (replaces `adb-download-progress`).
+    AdbDownloadProgress {
+        stage: String,
+        message: String,
+        progress: u64,
+    },
+    /// Emulator list changed (replaces `emulators-update`).
+    EmulatorsUpdate {
+        success: bool,
+        avds: Vec<mcp_server::emulator::EmulatorAvd>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// System image install progress (replaces `image-install-progress`).
+    ImageInstallProgress {
+        #[serde(rename = "type")]
+        kind: ImageInstallKind,
+        package: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        line: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+}
+
+impl UiEvent {
+    /// Map a transport-neutral `AppEvent` to the frontend `UiEvent` envelope.
+    fn from_app_event(event: AppEvent) -> Self {
+        match event {
+            AppEvent::Snapshot { revision, snapshot } => Self::Snapshot { revision, snapshot },
+            AppEvent::AdbRuntimeUpdate { revision, runtime } => {
+                Self::AdbRuntime { revision, runtime }
+            }
+            AppEvent::ServerState { revision, state } => Self::ServerState { revision, state },
+            AppEvent::Log { line } => Self::Log { line },
+            AppEvent::AdbDownloadProgress {
+                stage,
+                message,
+                progress,
+            } => Self::AdbDownloadProgress {
+                stage,
+                message,
+                progress,
+            },
+            AppEvent::EmulatorsUpdate {
+                success,
+                avds,
+                error,
+            } => Self::EmulatorsUpdate {
+                success,
+                avds,
+                error,
+            },
+            AppEvent::ImageInstallProgress {
+                kind,
+                package,
+                line,
+                error,
+            } => Self::ImageInstallProgress {
+                kind,
+                package,
+                line,
+                error,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolSummary {
+    pub name: String,
+    pub description: String,
+}
+
+#[tauri::command]
+pub async fn get_bootstrap(state: State<'_, AppRuntime>) -> Result<serde_json::Value, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    Ok(state.diagnostics.build_bootstrap_payload().await)
+}
+
+#[tauri::command]
+pub async fn get_snapshot(state: State<'_, AppRuntime>) -> Result<Snapshot, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    Ok(state.diagnostics.build_snapshot().await)
+}
+
+#[tauri::command]
+pub async fn get_adb_runtime(state: State<'_, AppRuntime>) -> Result<AdbRuntime, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    Ok(state.diagnostics.build_adb_runtime().await)
+}
+
+#[tauri::command]
+pub async fn list_tools(state: State<'_, AppRuntime>) -> Result<Vec<ToolSummary>, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    let mut definitions = state.registry.list_definitions();
+    definitions.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(definitions
+        .into_iter()
+        .map(|definition| ToolSummary {
+            name: definition.name,
+            description: definition.description,
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn subscribe_ui_events(
+    state: State<'_, AppRuntime>,
+    channel: Channel<UiEvent>,
+) -> Result<(), String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    // Subscribe to the transport-neutral event bus before sending the initial
+    // snapshot so we don't miss any changes between the bootstrap fetch and
+    // the subscription.
+    let mut rx = state.diagnostics.subscribe();
+    let diagnostics = state.diagnostics.clone();
+    let cancel = state.cancellation_token();
+
+    // Send an initial snapshot + adb runtime so the frontend has data
+    // immediately (before any AppEvent fires).
+    let snap = diagnostics.build_snapshot().await;
+    let _ = channel.send(UiEvent::Snapshot {
+        revision: 0,
+        snapshot: snap,
+    });
+    let adb = diagnostics.build_adb_runtime().await;
+    let _ = channel.send(UiEvent::AdbRuntime {
+        revision: 0,
+        runtime: adb,
+    });
+
+    let task = tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {
+                    let _ = channel.send(UiEvent::ServerState {
+                        revision: 0,
+                        state: "stopping".to_string(),
+                    });
+                    break;
+                }
+                recv = rx.recv() => match recv {
+                    Ok(event) => {
+                        let ui_event = UiEvent::from_app_event(event);
+                        if channel.send(ui_event).is_err() {
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        // The subscriber lagged behind (slow consumer / hidden
+                        // window). Re-fetch a fresh bootstrap snapshot so the
+                        // frontend can resync. The revision counter is
+                        // monotonic, so the frontend can detect gaps and
+                        // trigger a reload.
+                        let snap = diagnostics.build_snapshot().await;
+                        let _ = channel.send(UiEvent::Snapshot {
+                            revision: 0,
+                            snapshot: snap,
+                        });
+                        let adb = diagnostics.build_adb_runtime().await;
+                        let _ = channel.send(UiEvent::AdbRuntime {
+                            revision: 0,
+                            runtime: adb,
+                        });
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        }
+    });
+    state.event_tasks.lock().await.push(task);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn request_app_shutdown(state: State<'_, AppRuntime>) -> Result<(), String> {
+    if state.request_shutdown() {
+        state.lifecycle.request_shutdown();
+        state.stop_event_tasks().await;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiRequest {
+    pub operation: String,
+    #[serde(default)]
+    pub payload: serde_json::Value,
+}
+
+fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
+    payload
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| format!("{key} is required"))
+}
+
+#[tauri::command]
+#[allow(
+    clippy::too_many_lines,
+    clippy::implicit_clone,
+    clippy::redundant_clone
+)]
+pub async fn ui_command(
+    state: State<'_, AppRuntime>,
+    request: UiRequest,
+) -> Result<serde_json::Value, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    let payload = request.payload;
+    match request.operation.as_str() {
+        "emulators.list" => {
+            let (avds, error) = state.emulators.snapshot().await;
+            if avds.is_empty() && error.is_none() {
+                let _ = state.emulators.refresh().await;
+            }
+            let (avds, error) = state.emulators.snapshot().await;
+            Ok(serde_json::json!({ "success": error.is_none(), "avds": avds, "error": error }))
+        }
+        "emulators.refresh" => {
+            let _ = state.emulators.refresh().await;
+            let (avds, error) = state.emulators.snapshot().await;
+            Ok(serde_json::json!({ "success": error.is_none(), "avds": avds, "error": error }))
+        }
+        "emulators.start" => {
+            let name = text(&payload, "name")?;
+            emulator::start_avd(&name)
+                .await
+                .map_err(|error| error.to_string())?;
+            let _ = state.emulators.refresh().await;
+            Ok(
+                serde_json::json!({ "success": true, "message": format!("Emulator {name} starting") }),
+            )
+        }
+        "emulators.stop" => {
+            let serial = text(&payload, "serial")?;
+            if !serial
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+            {
+                return Err("Invalid serial format".to_string());
+            }
+            emulator::stop_avd(&serial)
+                .await
+                .map_err(|error| error.to_string())?;
+            let _ = state.emulators.refresh().await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "emulators.rename" => {
+            let name = text(&payload, "name")?;
+            let new_name = text(&payload, "newName")?;
+            emulator::rename_avd(&name, &new_name)
+                .await
+                .map_err(|error| error.to_string())?;
+            let _ = state.emulators.refresh().await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "emulators.delete" => {
+            let name = text(&payload, "name")?;
+            emulator::delete_avd(&name)
+                .await
+                .map_err(|error| error.to_string())?;
+            let _ = state.emulators.refresh().await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "emulators.images" => Ok(serde_json::json!({
+            "success": true,
+            "images": emulator::list_system_images().await.map_err(|error| error.to_string())?,
+        })),
+        "emulators.images.install" => {
+            let package = payload
+                .get("imagePath")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| payload.get("package").and_then(serde_json::Value::as_str))
+                .filter(|value| !value.is_empty())
+                .ok_or("imagePath is required")?
+                .to_string();
+            let diagnostics = state.diagnostics.clone();
+            let package_for_closure = package.clone();
+            let result = emulator::install_system_image_streaming(&package, move |line| {
+                diagnostics.emit_image_install_progress(
+                    ImageInstallKind::Progress,
+                    &package_for_closure,
+                    Some(line.to_string()),
+                    None,
+                );
+            })
+            .await;
+            match result {
+                Ok(()) => {
+                    state.diagnostics.emit_image_install_progress(
+                        ImageInstallKind::Done,
+                        &package,
+                        None,
+                        None,
+                    );
+                    Ok(serde_json::json!({ "success": true }))
+                }
+                Err(error) => {
+                    state.diagnostics.emit_image_install_progress(
+                        ImageInstallKind::Error,
+                        &package,
+                        None,
+                        Some(error.clone()),
+                    );
+                    Err(error)
+                }
+            }
+        }
+        "emulators.devices" => {
+            let profiles = emulator::list_device_profiles()
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(
+                serde_json::json!({ "success": true, "devices": profiles.into_iter().map(|profile| profile.id).collect::<Vec<_>>() }),
+            )
+        }
+        "emulators.create" => {
+            let name = text(&payload, "name")?;
+            let package = payload
+                .get("package")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| payload.get("imagePath").and_then(serde_json::Value::as_str))
+                .filter(|value| !value.is_empty())
+                .ok_or("package is required")?;
+            let device = payload
+                .get("device")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("pixel_5");
+            emulator::create_avd(&name, package, device)
+                .await
+                .map_err(|error| error.to_string())?;
+            let _ = state.emulators.refresh().await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "setup.detect" => {
+            Ok(serde_json::to_value(setup::detect_clients()).map_err(|error| error.to_string())?)
+        }
+        "setup.apply" => {
+            let ids: Vec<String> = payload
+                .get("ids")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let server_command = payload
+                .get("command")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("android-mcp-server")
+                .to_owned();
+            let server_name = payload
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("android-ui-mcp-server")
+                .to_owned();
+            let result = tokio::task::spawn_blocking(move || {
+                setup::apply_setup(&ids, &server_command, &server_name)
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+            serde_json::to_value(result).map_err(|error| error.to_string())
+        }
+        "tools.docs" => {
+            let name = text(&payload, "name")?;
+            let locale = payload
+                .get("locale")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("en");
+            // Validate locale and tool name to prevent path traversal.
+            if !locale
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Err("Invalid locale".to_string());
+            }
+            if !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return Err("Invalid tool name".to_string());
+            }
+            let app = &state.app_handle;
+            let resource_path = app
+                .path()
+                .resolve(
+                    format!("docs/tools/{locale}/{name}.md"),
+                    BaseDirectory::Resource,
+                )
+                .map_err(|error| error.to_string())?;
+            let fallback_path = app
+                .path()
+                .resolve(format!("docs/tools/en/{name}.md"), BaseDirectory::Resource)
+                .map_err(|error| error.to_string())?;
+            let path = if resource_path.is_file() {
+                resource_path
+            } else {
+                fallback_path
+            };
+            std::fs::read_to_string(path)
+                .map_err(|error| error.to_string())
+                .and_then(|content| {
+                    serde_json::to_value(content).map_err(|error| error.to_string())
+                })
+        }
+        "readme" => {
+            let locale = payload
+                .get("lang")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("en");
+            if !locale
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            {
+                return Err("Invalid locale".to_string());
+            }
+            let app = &state.app_handle;
+            let primary = if locale == "en" {
+                app.path()
+                    .resolve("README.md", BaseDirectory::Resource)
+                    .map_err(|error| error.to_string())?
+            } else {
+                app.path()
+                    .resolve(format!("README.{locale}.md"), BaseDirectory::Resource)
+                    .map_err(|error| error.to_string())?
+            };
+            let path = if primary.is_file() {
+                primary
+            } else {
+                app.path()
+                    .resolve("README.md", BaseDirectory::Resource)
+                    .map_err(|error| error.to_string())?
+            };
+            serde_json::to_value(std::fs::read_to_string(path).map_err(|error| error.to_string())?)
+                .map_err(|error| error.to_string())
+        }
+        "wizard.transport" => {
+            let transport = payload
+                .get("transport")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("wifi");
+            state
+                .diagnostics
+                .set_transport(Some(transport.to_string()))
+                .await;
+            if transport == "usb" {
+                state.diagnostics.set_phase("waiting-manual-fallback").await;
+            } else {
+                state.diagnostics.set_phase("waiting-pairing-method").await;
+            }
+            Ok(serde_json::json!({ "success": true, "transport": transport }))
+        }
+        "wizard.pairing_method" => {
+            let method = payload
+                .get("method")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("manual");
+            state
+                .diagnostics
+                .set_pairing_method(Some(method.to_string()))
+                .await;
+            state
+                .diagnostics
+                .set_phase(if method == "qr" {
+                    "discovering-pairing-endpoint"
+                } else {
+                    "pairing"
+                })
+                .await;
+            Ok(serde_json::json!({ "success": true, "method": method }))
+        }
+        "wizard.usb_connect" => {
+            state.diagnostics.set_phase("connecting").await;
+            let result = tokio::task::spawn_blocking(|| {
+                AdbManager::new().map(|manager| manager.reconnect_offline())
+            })
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+            if !result.success {
+                return Err(result
+                    .error
+                    .unwrap_or_else(|| "USB connect failed".to_string()));
+            }
+            state.diagnostics.set_phase("finished").await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "wizard.connect" => {
+            let host = text(&payload, "connectIp")?;
+            let port = payload
+                .get("connectPort")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|value| u16::try_from(value).ok())
+                .ok_or("connectPort is required")?;
+            let result = tokio::task::spawn_blocking(move || {
+                AdbManager::new().map(|manager| manager.remote_connect(&host, port))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+            if !result.success {
+                return Err(result.error.unwrap_or_else(|| "connect failed".to_string()));
+            }
+            state.diagnostics.set_phase("finished").await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "wizard.pair_manual" => {
+            let host = text(&payload, "pairingIp")?;
+            let port = payload
+                .get("pairingPort")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|value| u16::try_from(value).ok())
+                .ok_or("pairingPort is required")?;
+            let code = text(&payload, "pairingCode")?;
+            let result = tokio::task::spawn_blocking(move || {
+                AdbManager::new().map(|manager| manager.pair(&host, port, &code))
+            })
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+            if !result.success {
+                return Err(result.error.unwrap_or_else(|| "pair failed".to_string()));
+            }
+            state
+                .diagnostics
+                .set_phase("waiting-connect-endpoint")
+                .await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "wizard.reset" => {
+            state.diagnostics.set_phase("init").await;
+            state.diagnostics.set_pairing_method(None).await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "control.download_adb" => {
+            let diagnostics = state.diagnostics.clone();
+            state
+                .diagnostics
+                .log("ADB download requested from admin UI.");
+            state
+                .diagnostics
+                .emit_adb_download_progress("downloading", "ADB download started", 0);
+            state
+                .diagnostics
+                .set_adb_info(
+                    false,
+                    None,
+                    Some("Downloading platform-tools...".to_string()),
+                    None,
+                )
+                .await;
+            let diag_for_progress = diagnostics.clone();
+            let result =
+                mcp_server::adb::downloader::download_and_extract(move |downloaded, total| {
+                    let percent = total.map_or(0, |t| (downloaded * 100) / t.max(1));
+                    diag_for_progress.emit_adb_download_progress(
+                        "downloading",
+                        format!("Downloaded {downloaded} / {total:?}"),
+                        percent,
+                    );
+                })
+                .await;
+            match result {
+                Ok(adb_path) => {
+                    diagnostics.log(format!(
+                        "ADB platform-tools downloaded to {}",
+                        adb_path.display()
+                    ));
+                    let adb_path_str = adb_path.to_string_lossy().into_owned();
+                    state
+                        .diagnostics
+                        .set_adb_info(
+                            true,
+                            None,
+                            Some("Download complete. Starting ADB server...".to_string()),
+                            Some(adb_path_str.clone()),
+                        )
+                        .await;
+                    let start_result = tokio::task::spawn_blocking({
+                        let adb_path = adb_path.clone();
+                        move || match AdbManager::new() {
+                            Ok(mgr) => mgr.start_server(Some(&adb_path)),
+                            Err(e) => mcp_server::adb::AdbResult::err(e),
+                        }
+                    })
+                    .await;
+                    let (installed, version, message) = match start_result {
+                        Ok(adb_result) if adb_result.success => {
+                            let version = tokio::task::spawn_blocking(|| {
+                                let mgr = AdbManager::new()?;
+                                let (_, v, _) = mgr.get_adb_info();
+                                Ok::<_, String>(v)
+                            })
+                            .await
+                            .ok()
+                            .and_then(std::result::Result::ok)
+                            .flatten();
+                            (true, version, Some("ADB server started".to_string()))
+                        }
+                        Ok(adb_result) => (false, None, adb_result.error),
+                        Err(e) => (false, None, Some(e.to_string())),
+                    };
+                    state
+                        .diagnostics
+                        .set_adb_info(
+                            installed,
+                            version.clone(),
+                            message.clone(),
+                            Some(adb_path_str),
+                        )
+                        .await;
+                    let pid = if installed {
+                        tokio::task::spawn_blocking(mcp_server::diagnostics::detect_adb_pid_public)
+                            .await
+                            .ok()
+                            .flatten()
+                    } else {
+                        None
+                    };
+                    state.diagnostics.set_adb_pid(pid).await;
+                    state.diagnostics.emit_adb_runtime_update().await;
+                    if installed {
+                        state.diagnostics.emit_adb_download_progress(
+                            "done",
+                            message.unwrap_or_default(),
+                            100,
+                        );
+                    } else {
+                        state.diagnostics.emit_adb_download_progress(
+                            "error",
+                            message.unwrap_or_else(|| "Failed to start ADB server".to_string()),
+                            0,
+                        );
+                    }
+                    Ok(serde_json::json!({ "success": true, "message": "ADB download complete" }))
+                }
+                Err(e) => {
+                    state
+                        .diagnostics
+                        .set_adb_info(false, None, Some(e.clone()), None)
+                        .await;
+                    state.diagnostics.emit_adb_download_progress("error", e, 0);
+                    Err("ADB download failed".to_string())
+                }
+            }
+        }
+        "control.stop" => {
+            let manager = AdbManager::new()?;
+            let result = manager.kill_server();
+            if !result.success {
+                return Err(result
+                    .error
+                    .unwrap_or_else(|| "Failed to stop ADB server".to_string()));
+            }
+            state
+                .diagnostics
+                .set_adb_info(false, None, None, None)
+                .await;
+            state.diagnostics.set_adb_pid(None).await;
+            Ok(serde_json::json!({ "success": true, "message": "ADB server stopped" }))
+        }
+        "control.restart" => {
+            let manager = AdbManager::new()?;
+            let _ = manager.kill_server();
+            let result = manager.start_server(None);
+            if !result.success {
+                return Err(result
+                    .error
+                    .unwrap_or_else(|| "Failed to restart ADB server".to_string()));
+            }
+            Ok(
+                serde_json::json!({ "success": true, "message": "ADB server restarted", "details": result.output.unwrap_or_default() }),
+            )
+        }
+        "control.log.clear" => {
+            state.diagnostics.clear_logs().await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "agent.disconnect" | "control.agent.disconnect" => {
+            let id = text(&payload, "id")?;
+            state.diagnostics.remove_ai_agent(&id).await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "control.session.disconnect" | "control.session.kill" => {
+            let id = text(&payload, "id")?;
+            if let Some((host, port)) = id.rsplit_once(':') {
+                let port = port.parse::<u16>().map_err(|_| "Invalid endpoint port")?;
+                let _ = AdbManager::new()?.remote_disconnect(host, port);
+            }
+            state.diagnostics.log(format!("Session disconnected: {id}"));
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "control.session.reconnect" => {
+            let id = text(&payload, "id")?;
+            if let Some((host, port)) = id.rsplit_once(':') {
+                let port = port.parse::<u16>().map_err(|_| "Invalid endpoint port")?;
+                let _ = AdbManager::new()?.remote_connect(host, port);
+            } else {
+                let _ = AdbManager::new()?.reconnect_offline();
+            }
+            state.diagnostics.clear_manual_disconnect(&id).await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "control.session.kill_no_reconnect" => {
+            let id = text(&payload, "id")?;
+            state.diagnostics.mark_manual_disconnect(&id).await;
+            if let Some((host, port)) = id.rsplit_once(':') {
+                let port = port.parse::<u16>().map_err(|_| "Invalid endpoint port")?;
+                let _ = AdbManager::new()?.remote_disconnect(host, port);
+            }
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "control.session.reconnect_endpoint" => {
+            let host = text(&payload, "connectIp")?;
+            let port = payload
+                .get("connectPort")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|value| u16::try_from(value).ok())
+                .ok_or("connectPort is required")?;
+            let result = AdbManager::new()?.remote_connect(&host, port);
+            if !result.success {
+                return Err(result.error.unwrap_or_else(|| "connect failed".to_string()));
+            }
+            Ok(serde_json::json!({ "success": true, "message": "Connected" }))
+        }
+        _ => Err(format!(
+            "Unsupported native UI operation: {}",
+            request.operation
+        )),
+    }
+}

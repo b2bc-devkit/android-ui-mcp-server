@@ -12,13 +12,7 @@ description = "Android UI MCP Server — Rust backend (ADB, UIAutomator2, CDP, s
 name = "mcp_server"
 crate-type = ["lib"]
 
-[[bin]]
-name = "android-mcp-server"
-path = "src/main.rs"
-
 [dependencies]
-# MCP protocol — only server + stdio (no SSE/HTTP/auth to avoid aws-lc-sys/NASM dependency)
-
 # Async runtime
 tokio = { workspace = true }
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -27,15 +21,10 @@ tokio-util = { version = "0.7", features = ["rt"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
-# HTTP server (axum + socketioxide)
-axum = { version = "0.8", features = ["ws"] }
-tower-http = { version = "0.7", features = ["cors", "fs", "compression-gzip", "compression-br"] }
-socketioxide = "0.18"
-
 # ADB
 adb_client = { version = "3.2", features = ["mdns", "framebuffer"] }
 
-# WebSocket (CDP client + live preview)
+# WebSocket (CDP client — used by webview module, not for browser preview)
 tokio-tungstenite = "0.30"
 
 # Image processing (template matching)
@@ -79,6 +68,10 @@ iai-callgrind = "=0.16.1"
 
 [features]
 dhat-heap = ["dep:dhat"]
+
+[package.metadata.cargo-machete]
+# dhat is an optional profiling dependency activated by the `dhat-heap` feature.
+ignored = ["dhat"]
 
 [[bench]]
 name = "xml_parser"

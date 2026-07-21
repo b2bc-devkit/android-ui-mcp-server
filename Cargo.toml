@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/mcp-common",
     "crates/mcp-server",
+    "crates/android-mcp-proxy",
     "src-tauri",
 ]
 

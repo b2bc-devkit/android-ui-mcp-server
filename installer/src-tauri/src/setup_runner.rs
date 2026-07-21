@@ -118,8 +118,11 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
         return Ok(());
     }
 
-    // The server binary name that AI clients will spawn for stdio transport.
-    let exe_name = "android-mcp-server";
+    // The proxy binary name that AI clients will spawn for stdio transport.
+    // `android-mcp-proxy` is a thin stdio↔TCP bridge that authenticates with
+    // the running Tauri host (which owns the MCP tool registry). This keeps
+    // AI clients lightweight and ensures a single shared backend.
+    let exe_name = "android-mcp-proxy";
     let server_name = "android-ui-mcp-server";
     let ids_str = client_ids.join(",");
     log::info!("Running MCP client setup for: {ids_str}");
@@ -128,12 +131,12 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
     // a full path (e.g. Claude Desktop). For clients that search PATH
     // (e.g. Claude Code, Cursor), the bare binary name suffices, but using
     // the full path is always safe.
-    let exe_path = install_dir.join("Android UI MCP Server.exe");
+    let exe_path = install_dir.join("android-mcp-proxy.exe");
     let server_command = if exe_path.exists() {
         exe_path.to_string_lossy().to_string()
     } else {
         log::warn!(
-            "Server exe not found at {}; using bare name '{exe_name}'",
+            "Proxy exe not found at {}; using bare name '{exe_name}'",
             exe_path.display()
         );
         exe_name.to_string()

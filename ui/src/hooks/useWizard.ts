@@ -28,8 +28,17 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { Snapshot } from '../types.js';
 import { getSessionDedupKey } from '../utils/sessionHelpers.js';
+
+const LEADING_SLASH_RE = /^\//;
+
+/** POST a JSON body to the given wizard endpoint and return the parsed response. */
+const postJson = async (url: string, body: Record<string, unknown>) => {
+  const operation = url.replace(LEADING_SLASH_RE, '').replaceAll('/', '.').replaceAll('-', '_');
+  return nativeClient.command(operation, body);
+};
 
 export function useWizard(
   snapshot: Snapshot,
@@ -80,28 +89,6 @@ export function useWizard(
   // It is intentionally not invoked here; the wizard handlers update server
   // state via REST calls and rely on the socket/polling snapshot stream.
   void setSnapshot;
-
-  /**
-   * POST a JSON body to the given wizard endpoint and return the parsed
-   * response. Throws when the HTTP status is not ok or the server reports
-   * `success: false`.
-   *
-   * @param url - The wizard REST endpoint (e.g. `/wizard/transport`).
-   * @param body - The JSON-serializable request payload.
-   * @returns The parsed response data on success.
-   */
-  const postJson = async (url: string, body: Record<string, unknown>) => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = (await response.json()) as { success?: boolean; error?: string };
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || `Request failed: ${response.status}`);
-    }
-    return data;
-  };
 
   /**
    * Submit the transport choice (USB or WiFi) to the wizard.
@@ -208,30 +195,20 @@ export function useWizard(
     setConnectIp((prev) => prev || ip);
     setConnectPort((prev) => prev || port);
 
-    const abortController = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch('/wizard/connect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ connectIp: ip, connectPort: Number(port) }),
-          signal: abortController.signal,
-        });
-
-        const data = (await response.json()) as { success?: boolean; error?: string };
-        if (!response.ok || !data.success) {
-          throw new Error(data.error || `Request failed: ${response.status}`);
-        }
-
-        showSuccess(t('statusConnectAccepted'));
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
+    let active = true;
+    void postJson('/wizard/connect', { connectIp: ip, connectPort: Number(port) })
+      .then(() => {
+        if (active) showSuccess(t('statusConnectAccepted'));
+      })
+      .catch((error) => {
+        if (!active) return;
         autoSubmittedConnectEndpointRef.current = null;
         showError(String(error), error, { t });
-      }
-    })();
+      });
 
-    return () => abortController.abort();
+    return () => {
+      active = false;
+    };
   }, [
     snapshot.transport,
     snapshot.phase,
@@ -286,28 +263,16 @@ export function useWizard(
     setConnectPort('');
     autoSubmittedConnectEndpointRef.current = null;
 
-    const abortController = new AbortController();
-    void (async () => {
-      try {
-        const response = await fetch('/wizard/reset', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-          signal: abortController.signal,
-        });
+    let active = true;
+    void postJson('/wizard/reset', {}).catch((error) => {
+      if (!active) return;
+      wizardAutoResetSessionRef.current = null;
+      showError(String(error), error, { t });
+    });
 
-        const data = (await response.json()) as { success?: boolean; error?: string };
-        if (!response.ok || !data.success) {
-          throw new Error(data.error || `Request failed: ${response.status}`);
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-        wizardAutoResetSessionRef.current = null;
-        showError(String(error), error, { t });
-      }
-    })();
-
-    return () => abortController.abort();
+    return () => {
+      active = false;
+    };
   }, [connectedWizardSessionKey, snapshot.phase, showError, t]);
 
   return {

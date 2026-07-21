@@ -1,23 +1,42 @@
 //! Real-time diagnostics state for the admin UI.
 //!
-//! Maintains a live snapshot (sessions, tools, agents, logs) and pushes it to
-//! connected Socket.IO clients. Also captures `log` crate records and exposes a
-//! global logger so the diagnostics console in the UI reflects backend activity.
+//! Maintains a live snapshot (sessions, tools, agents, logs) and publishes it
+//! on a transport-neutral `broadcast::Sender<AppEvent>`. Also captures `log`
+//! crate records and exposes a global logger so the diagnostics console in the
+//! UI reflects backend activity.
+//!
+//! This module does **not** depend on `socketioxide`, `axum` or `tauri`. The
+//! Tauri adapter subscribes to the broadcast channel and forwards events to a
+//! single frontend `Channel<UiEvent>`.
 
 use crate::adb::downloader;
 use crate::adb::AdbManager;
+use crate::app_event::AppEvent;
 use base64::Engine;
 use chrono::Utc;
 use log::Log;
 use serde::Serialize;
-use socketioxide::SocketIo;
 use std::collections::HashSet;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex as StdMutex, OnceLock,
 };
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, Mutex, RwLock};
+use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
+
+/// Capacity of the bounded log ring buffer (in-memory + broadcast backlog).
+const LOG_RING_CAPACITY: usize = 1000;
+/// Capacity of the broadcast channel for AppEvent subscribers.
+///
+/// A lagging subscriber (e.g. a hidden Tauri window) will miss events when the
+/// channel fills up; the adapter is expected to detect the lag (via `revision`
+/// gaps) and re-fetch a fresh `get_bootstrap` snapshot. Snapshots are coalesced
+/// by change detection so the channel rarely fills in practice.
+const APP_EVENT_CAPACITY: usize = 256;
+/// Capacity of the bounded log producer channel. The `CompositeLogger` is
+/// synchronous, so it must never block; if the buffer fills (slow consumer),
+/// the oldest entries are dropped via `try_send`.
+const LOG_CHANNEL_CAPACITY: usize = 512;
 
 /// A single active ADB session as seen by the admin UI.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -170,23 +189,27 @@ static GLOBAL: OnceLock<Arc<Diagnostics>> = OnceLock::new();
 
 /// Shared diagnostics state for the MCP server.
 ///
-/// Cheaply cloneable (`Arc` inside) and safe to share between HTTP handlers,
-/// tool implementations, and the Socket.IO broadcaster.
+/// Cheaply cloneable (`Arc` inside) and safe to share between tool
+/// implementations, the MCP listener and the Tauri event adapter.
 ///
-/// In daemon mode, the `io` handle (set by `start()`) is used to push
-/// snapshots to connected admin UI clients immediately when state changes,
+/// State changes are published on a `broadcast::Sender<AppEvent>` (set up by
+/// `start_broadcaster()`). `set_*` methods push snapshots immediately,
 /// eliminating the 2-second polling delay.
 pub struct Diagnostics {
     inner: Arc<RwLock<DiagnosticsInner>>,
-    log_tx: mpsc::UnboundedSender<String>,
-    log_rx: StdMutex<Option<mpsc::UnboundedReceiver<String>>>,
+    /// Bounded log producer channel (sync sender — never blocks).
+    log_tx: mpsc::Sender<String>,
+    /// Taken once by `start_broadcaster()` to drain the log channel.
+    log_rx: StdMutex<Option<mpsc::Receiver<String>>>,
     started: AtomicBool,
     manual_disconnects: Arc<RwLock<HashSet<String>>>,
-    /// Socket.IO handle for immediate snapshot pushes (set by `start()`).
-    /// `None` until `start()` is called or in headless mode.
-    io: Arc<Mutex<Option<SocketIo>>>,
+    /// Transport-neutral event bus. Subscribers (Tauri adapter, tests) call
+    /// `subscribe()` to get a `broadcast::Receiver<AppEvent>`.
+    event_tx: broadcast::Sender<AppEvent>,
+    /// Monotonic revision counter — increments on every published event.
+    revision: AtomicU64,
     /// Last serialized snapshot — used by the broadcaster to skip redundant
-    /// emits when nothing changed.
+    /// publishes when nothing changed.
     last_snapshot_json: Arc<Mutex<Option<String>>>,
 }
 
@@ -198,7 +221,8 @@ impl Clone for Diagnostics {
             log_rx: StdMutex::new(self.log_rx.lock().map_or(None, |mut guard| guard.take())),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
-            io: Arc::clone(&self.io),
+            event_tx: self.event_tx.clone(),
+            revision: AtomicU64::new(self.revision.load(Ordering::SeqCst)),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
         }
     }
@@ -236,7 +260,8 @@ fn generate_qr_data_url(payload: &str) -> String {
 impl Diagnostics {
     /// Create a new diagnostics state and the associated log capture channel.
     pub fn new(service_name: &str) -> Self {
-        let (log_tx, log_rx) = mpsc::unbounded_channel();
+        let (log_tx, log_rx) = mpsc::channel(LOG_CHANNEL_CAPACITY);
+        let (event_tx, _) = broadcast::channel(APP_EVENT_CAPACITY);
         let payload = generate_qr_payload(service_name);
         let qr = generate_qr_data_url(&payload);
         let inner = DiagnosticsInner {
@@ -267,9 +292,92 @@ impl Diagnostics {
             log_rx: StdMutex::new(Some(log_rx)),
             started: AtomicBool::new(false),
             manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
-            io: Arc::new(Mutex::new(None)),
+            event_tx,
+            revision: AtomicU64::new(0),
             last_snapshot_json: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Subscribe to the application event bus. Each subscriber gets its own
+    /// `broadcast::Receiver<AppEvent>`. The Tauri adapter subscribes once per
+    /// frontend `Channel<UiEvent>` and forwards events.
+    pub fn subscribe(&self) -> broadcast::Receiver<AppEvent> {
+        self.event_tx.subscribe()
+    }
+
+    /// Publish an event on the bus, incrementing the monotonic revision.
+    /// Errors (no subscribers / channel full) are silently ignored — a lagging
+    /// subscriber will detect the revision gap and re-fetch bootstrap.
+    fn publish(&self, mut event: AppEvent) {
+        let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
+        match &mut event {
+            AppEvent::Snapshot { revision: r, .. }
+            | AppEvent::AdbRuntimeUpdate { revision: r, .. }
+            | AppEvent::ServerState { revision: r, .. } => *r = revision,
+            _ => {}
+        }
+        let _ = self.event_tx.send(event);
+    }
+
+    /// Publish an `AdbDownloadProgress` event (replaces `adb-download-progress`).
+    pub fn emit_adb_download_progress(
+        &self,
+        stage: impl Into<String>,
+        message: impl Into<String>,
+        progress: u64,
+    ) {
+        self.publish(AppEvent::AdbDownloadProgress {
+            stage: stage.into(),
+            message: message.into(),
+            progress,
+        });
+    }
+
+    /// Publish an `AdbRuntimeUpdate` event (replaces `adb-runtime-update`).
+    pub async fn emit_adb_runtime_update(&self) {
+        let runtime = self.build_adb_runtime().await;
+        self.publish(AppEvent::AdbRuntimeUpdate {
+            revision: 0,
+            runtime,
+        });
+    }
+
+    /// Publish an `EmulatorsUpdate` event (replaces `emulators-update`).
+    pub fn emit_emulators_update(
+        &self,
+        success: bool,
+        avds: Vec<crate::emulator::EmulatorAvd>,
+        error: Option<String>,
+    ) {
+        self.publish(AppEvent::EmulatorsUpdate {
+            success,
+            avds,
+            error,
+        });
+    }
+
+    /// Publish an `ImageInstallProgress` event (replaces `image-install-progress`).
+    pub fn emit_image_install_progress(
+        &self,
+        kind: crate::app_event::ImageInstallKind,
+        package: impl Into<String>,
+        line: Option<String>,
+        error: Option<String>,
+    ) {
+        self.publish(AppEvent::ImageInstallProgress {
+            kind,
+            package: package.into(),
+            line,
+            error,
+        });
+    }
+
+    /// Publish a `ServerState` event (e.g. `stopping`).
+    pub fn emit_server_state(&self, state: impl Into<String>) {
+        self.publish(AppEvent::ServerState {
+            revision: 0,
+            state: state.into(),
+        });
     }
 
     /// Initialize the global logger that forwards to both stderr and this diagnostics state.
@@ -309,45 +417,36 @@ impl Diagnostics {
 
     /// Start the background snapshot broadcaster and log consumer.
     ///
-    /// This should be called once the `SocketIo` handle is available, typically
-    /// from `run_http_server`. The `SocketIo` handle is also stored internally
-    /// so that `set_*` methods can push snapshots immediately (Phase B —
-    /// eliminates the 2-second polling delay).
-    pub fn start(&self, io: SocketIo) {
+    /// Spawns two tasks:
+    /// 1. `snapshot_broadcaster` — periodically refreshes ADB sessions and
+    ///    publishes `AppEvent::Snapshot` (with change detection).
+    /// 2. `log_consumer` — drains the bounded log channel, appends to the
+    ///    in-memory ring buffer and publishes `AppEvent::Log`.
+    ///
+    /// Idempotent: subsequent calls are no-ops.
+    pub fn start_broadcaster(&self) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
-        // Store the SocketIo handle for immediate pushes from set_* methods.
-        // Use blocking lock since this is called before async broadcasting starts.
-        if let Ok(mut guard) = self.io.try_lock() {
-            *guard = Some(io.clone());
-        }
         let log_rx = self.log_rx.lock().map_or(None, |mut guard| guard.take());
         let diag = self.clone();
-        tokio::spawn(snapshot_broadcaster(io.clone(), diag));
+        tokio::spawn(snapshot_broadcaster(diag));
         if let Some(log_rx) = log_rx {
             let diag2 = self.clone();
-            tokio::spawn(log_consumer(io, diag2, log_rx));
+            tokio::spawn(log_consumer(diag2, log_rx));
         }
     }
 
-    /// Build a snapshot and emit it via Socket.IO, but only if the serialized
-    /// content differs from the last emit (change detection). This is called
-    /// by `set_*` methods for immediate pushes and by the background
+    /// Build a snapshot and publish it on the event bus, but only if the
+    /// serialized content differs from the last publish (change detection).
+    /// Called by `set_*` methods for immediate pushes and by the background
     /// broadcaster after ADB refresh.
     ///
     /// **Change detection** excludes volatile fields (`elapsed_ms`, `logs`)
     /// that change on every tick or log line. Without this, the snapshot would
-    /// be emitted every 2 s just because the timer advanced, even when nothing
-    /// else changed. Logs are streamed separately via `diagnostic-log` events.
+    /// be published every 2 s just because the timer advanced, even when
+    /// nothing else changed. Logs are streamed separately via `AppEvent::Log`.
     pub async fn emit_snapshot(&self) {
-        let io = {
-            let guard = self.io.lock().await;
-            match guard.as_ref() {
-                Some(io) => io.clone(),
-                None => return, // headless or not started yet
-            }
-        };
         let snapshot = self.build_snapshot().await;
 
         // Build a comparison key that excludes volatile fields.
@@ -358,7 +457,7 @@ impl Diagnostics {
             serde_json::to_string(&s).unwrap_or_default()
         };
 
-        // Skip if nothing meaningful changed since the last emit.
+        // Skip if nothing meaningful changed since the last publish.
         {
             let mut last = self.last_snapshot_json.lock().await;
             if last.as_deref() == Some(comparison_key.as_str()) {
@@ -367,12 +466,21 @@ impl Diagnostics {
             *last = Some(comparison_key);
         }
 
-        let _ = io.emit("diagnostic-snapshot", &snapshot).await;
+        self.publish(AppEvent::Snapshot {
+            revision: 0,
+            snapshot,
+        });
     }
 
-    /// Push a raw log line and emit a `diagnostic-log` event to clients.
+    /// Push a raw log line into the bounded log channel. The `log_consumer`
+    /// task appends it to the in-memory ring buffer and publishes
+    /// `AppEvent::Log`. If the channel is full (slow consumer), the line is
+    /// dropped silently — it is still captured by the `env_logger` fallback on
+    /// stderr, so no log data is truly lost.
     pub fn log(&self, message: impl Into<String>) {
-        let _ = self.log_tx.send(message.into());
+        // `try_send` never blocks. Errors (Full / Closed) are intentionally
+        // ignored — the line is still captured by `env_logger` on stderr.
+        let _ = self.log_tx.try_send(message.into());
     }
 
     /// Set the current wizard phase.
@@ -649,7 +757,9 @@ impl Log for CompositeLogger {
         self.env_logger.log(record);
         let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let line = format!("[{timestamp}] [{}] {}", record.level(), record.args());
-        let _ = self.diagnostics.log_tx.send(line);
+        // `Log::log` is synchronous, so we must use `try_send` (never blocks).
+        // On capacity error the line is still captured by `env_logger` on stderr.
+        let _ = self.diagnostics.log_tx.try_send(line);
     }
 
     fn flush(&self) {
@@ -657,22 +767,17 @@ impl Log for CompositeLogger {
     }
 }
 
-async fn log_consumer(
-    io: SocketIo,
-    diagnostics: Diagnostics,
-    mut rx: mpsc::UnboundedReceiver<String>,
-) {
+async fn log_consumer(diagnostics: Diagnostics, mut rx: mpsc::Receiver<String>) {
     while let Some(line) = rx.recv().await {
         {
             let mut inner = diagnostics.inner.write().await;
             inner.logs.push(line.clone());
             let log_count = inner.logs.len();
-            if log_count > 1000 {
-                inner.logs.drain(0..log_count - 1000);
+            if log_count > LOG_RING_CAPACITY {
+                inner.logs.drain(0..log_count - LOG_RING_CAPACITY);
             }
         }
-        let payload = serde_json::json!({ "line": line });
-        let _ = io.emit("diagnostic-log", &payload).await;
+        diagnostics.publish(AppEvent::Log { line });
     }
 }
 
@@ -792,7 +897,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     }
 }
 
-async fn snapshot_broadcaster(_io: SocketIo, diagnostics: Diagnostics) {
+async fn snapshot_broadcaster(diagnostics: Diagnostics) {
     let mut interval = tokio::time::interval(Duration::from_secs(2));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {

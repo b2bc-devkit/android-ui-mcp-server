@@ -23,8 +23,8 @@
     "dist:tauri:finalize": "wireit",
     "biome:check": "wireit",
     "readme-nav": "wireit",
-    "start": "cargo run -p mcp-server",
-    "dev": "cargo run -p mcp-server",
+    "start": "cargo tauri dev",
+    "dev": "cargo tauri dev",
     "dev:ui": "vite --config ui/vite.config.ts",
     "clean": "node -e \"const fs=require('fs');['.wireit','ui/dist','installer/dist'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
     "prepare": "npm run build",
@@ -180,19 +180,22 @@
       "output": []
     },
     "build:rust": {
-      "command": "cargo build --release -p mcp-server",
+      "command": "cargo build --release -p mcp-server -p android-mcp-proxy",
       "files": [
         "Cargo.toml",
         "Cargo.lock",
         "crates/mcp-common/Cargo.toml",
         "crates/mcp-common/src/**/*.rs",
+        "crates/android-mcp-proxy/Cargo.toml",
+        "crates/android-mcp-proxy/src/**/*.rs",
         "crates/mcp-server/Cargo.toml",
         "crates/mcp-server/src/**/*.rs",
         "crates/mcp-server/benches/**/*.rs",
         "crates/mcp-server/tests/**/*.rs"
       ],
       "output": [
-        "target/release/android-mcp-server*"
+        "target/release/android-mcp-server*",
+        "target/release/android-mcp-proxy*"
       ]
     },
     "build:tauri": {
@@ -410,6 +413,7 @@
     "@biomejs/biome": "2.5.3",
     "@playwright/test": "1.60.0",
     "@tanstack/react-query": "^5.101.2",
+    "@tauri-apps/api": "^2.11.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
@@ -426,7 +430,6 @@
     "simplebar": "^6.3.3",
     "simplebar-core": "^1.3.2",
     "simplebar-react": "^3.3.2",
-    "socket.io-client": "^4.8.3",
     "typescript": "^7.0.2",
     "vite": "^8.1.3",
     "vite-plugin-circular-dependency": "^0.6.0",

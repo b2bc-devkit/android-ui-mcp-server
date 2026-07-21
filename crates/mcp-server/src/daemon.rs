@@ -1,55 +1,63 @@
-//! Daemon mode — TCP MCP listener for thin stdio shims.
+//! MCP TCP listener for the authenticated `android-mcp-proxy` ↔ Tauri host
+//! bridge.
 //!
-//! When `android-mcp-server` starts and no daemon is running, it becomes the
-//! daemon: it starts the HTTP admin UI server (as before) **and** a TCP MCP
-//! listener that accepts connections from shim processes spawned by other AI
-//! clients. Each TCP connection is a full JSON-RPC 2.0 session, identical to
-//! the stdio session the first client uses.
+//! The Tauri desktop app (`android-ui-mcp-server-app`) is the **single host**
+//! of the MCP backend. It binds a TCP listener on `127.0.0.1` (ephemeral port)
+//! and writes an authenticated discovery metadata file that the per-client
+//! `android-mcp-proxy` process consumes. Each accepted TCP connection is a
+//! full JSON-RPC 2.0 session, identical to a stdio session.
 //!
-//! ## Daemon lifecycle
+//! ## Host lifecycle
 //!
-//! The daemon stays alive as long as at least one client (stdio or TCP) is
-//! connected. When the last client disconnects, a configurable grace period
-//! (default 30 s) starts. If no new client connects within the grace period,
-//! the daemon shuts down gracefully. This prevents orphan processes while
-//! tolerating brief gaps between client connections.
+//! The listener runs for the lifetime of the Tauri app. When the app quits
+//! (explicit `Quit` from the tray), the listener is cancelled and the
+//! discovery file is removed. There is no idle watchdog — the host stays
+//! alive as long as the Tauri window (or tray) exists.
 //!
 //! ## Port discovery
 //!
-//! The daemon writes its TCP MCP port to `$TMPDIR/android-ui-mcp-server.mcp-port`.
-//! Shim processes read this file and connect. The file is removed on graceful
+//! The host writes its TCP port and authentication metadata to a per-user
+//! app-data file (`android-mcp-host.json`). Proxy processes read this file
+//! and connect. The file is removed on graceful shutdown.
+//!
+//! ## Legacy port file
+//!
+//! `$TMPDIR/android-ui-mcp-server.mcp-port` is still written for backward
+//! compatibility with the previous daemon+shim architecture. It is removed on
 //! shutdown.
 
 use crate::diagnostics::{AiAgent, Diagnostics};
-use crate::server::run_json_rpc;
+use crate::json_rpc::run_json_rpc;
 use crate::tools::registry::ToolRegistry;
-use socketioxide::SocketIo;
+use rand::RngExt;
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{oneshot, Mutex, RwLock};
+use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
 
-/// Default grace period (seconds) after the last client disconnects before
-/// the daemon shuts down. Overridable via `ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS`.
-const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 30;
-
-/// Filename in the system temp dir where the daemon's TCP MCP port is written.
+/// Filename in the system temp dir where the host's TCP MCP port is written
+/// (legacy, kept for backward compatibility with the previous daemon+shim
+/// architecture).
 const MCP_PORT_FILE_NAME: &str = "android-ui-mcp-server.mcp-port";
 
-/// Shared daemon lifecycle state — tracks active connections and manages
-/// graceful shutdown after an idle grace period.
+/// Shared host lifecycle state — tracks active MCP client connections and
+/// the shutdown signal.
+///
+/// In the Tauri host architecture there is no idle watchdog: the host lives
+/// for the lifetime of the Tauri app (window + tray). `DaemonLifecycle` is
+/// retained as a lightweight connection counter and shutdown flag that the
+/// TCP listener checks between accepts.
 #[derive(Clone)]
 pub struct DaemonLifecycle {
-    /// Number of active client connections (stdio + TCP).
+    /// Number of active client connections (TCP).
     active_connections: Arc<AtomicU32>,
-    /// When the last connection disconnected, if any. Used by the idle
-    /// watchdog to determine if the grace period has elapsed.
-    last_disconnect: Arc<RwLock<Option<Instant>>>,
-    /// Set to `true` to signal the daemon to shut down.
+    /// Set to `true` to signal the listener to stop accepting and return.
     shutdown_requested: Arc<AtomicBool>,
 }
 
@@ -57,37 +65,24 @@ impl DaemonLifecycle {
     pub fn new() -> Self {
         Self {
             active_connections: Arc::new(AtomicU32::new(0)),
-            last_disconnect: Arc::new(RwLock::new(None)),
             shutdown_requested: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// Increment the active connection count. Clears any pending idle timer.
+    /// Increment the active connection count.
     pub fn connection_started(&self) {
         let count = self.active_connections.fetch_add(1, Ordering::SeqCst) + 1;
-        log::debug!("[DAEMON] Connection started (active={count})");
-        if count == 1 {
-            // First connection — clear the idle timer.
-            if let Ok(mut guard) = self.last_disconnect.try_write() {
-                *guard = None;
-            }
-        }
+        log::debug!("[HOST] Connection started (active={count})");
     }
 
-    /// Decrement the active connection count. Records the disconnect time
-    /// if this was the last connection.
+    /// Decrement the active connection count.
     pub fn connection_ended(&self) {
         let prev = self.active_connections.fetch_sub(1, Ordering::SeqCst);
         let count = prev.saturating_sub(1);
-        log::debug!("[DAEMON] Connection ended (active={count})");
-        if count == 0 {
-            if let Ok(mut guard) = self.last_disconnect.try_write() {
-                *guard = Some(Instant::now());
-            }
-        }
+        log::debug!("[HOST] Connection ended (active={count})");
     }
 
-    /// Request the daemon to shut down.
+    /// Request the listener to shut down.
     pub fn request_shutdown(&self) {
         self.shutdown_requested.store(true, Ordering::SeqCst);
     }
@@ -139,6 +134,214 @@ pub fn remove_mcp_port_file() {
     }
 }
 
+/// Protocol version for the authenticated proxy ↔ host handshake.
+const HOST_PROTOCOL_VERSION: u32 = 1;
+
+/// Filename (in the per-user app directory) where the Tauri host publishes
+/// its discovery metadata for `android-mcp-proxy` to consume.
+const DISCOVERY_FILE_NAME: &str = "android-mcp-host.json";
+
+/// Authenticated host discovery metadata consumed by `android-mcp-proxy`.
+/// The host writes this atomically when the MCP TCP listener starts and
+/// removes it on shutdown.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostAuth {
+    pub protocol_version: u32,
+    pub pid: u32,
+    pub port: u16,
+    pub instance_id: String,
+    pub token: String,
+}
+
+/// Per-user app directory used for the discovery metadata file. Matches the
+/// path used by `android-mcp-proxy`.
+fn discovery_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|home| {
+            PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+        })
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    }
+}
+
+/// Path to the discovery metadata file, or `None` if the per-user directory
+/// cannot be determined.
+pub fn discovery_file_path() -> Option<PathBuf> {
+    let dir = discovery_dir()?;
+    let dir = if cfg!(windows) || cfg!(target_os = "macos") {
+        dir.join("AndroidMCPServer")
+    } else {
+        dir.join("android-mcp-server")
+    };
+    Some(dir.join(DISCOVERY_FILE_NAME))
+}
+
+/// Write the discovery metadata file atomically. Creates the parent directory
+/// if needed. Returns the path written to, or `None` on failure.
+fn write_discovery_file(auth: &HostAuth) -> Option<PathBuf> {
+    let path = discovery_file_path()?;
+    if let Some(parent) = path.parent() {
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            log::warn!(
+                "Could not create discovery dir \"{}\": {error}",
+                parent.display()
+            );
+            return None;
+        }
+    }
+    let mut json = match serde_json::to_vec(auth) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            log::warn!("Could not serialize discovery metadata: {error}");
+            return None;
+        }
+    };
+    json.push(b'\n');
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, &json).is_err() {
+        // Fallback: non-atomic write.
+        if let Err(error) = std::fs::write(&path, &json) {
+            log::warn!(
+                "Could not write discovery file \"{}\": {error}",
+                path.display()
+            );
+            return None;
+        }
+        return Some(path);
+    }
+    if let Err(error) = std::fs::rename(&tmp, &path) {
+        log::warn!(
+            "Could not rename discovery file \"{}\": {error}",
+            path.display()
+        );
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    log::debug!("Discovery file written: {}", path.display());
+    Some(path)
+}
+
+/// Remove the discovery metadata file (called on graceful shutdown).
+pub fn remove_discovery_file() {
+    if let Some(path) = discovery_file_path() {
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// Generate a new `HostAuth` with a fresh random token and instance id.
+/// The `port` is filled in by the TCP listener after it binds.
+pub fn generate_host_auth() -> HostAuth {
+    let mut rng = rand::rng();
+    let token_bytes: [u8; 32] = rng.random();
+    let token = hex_encode(&token_bytes);
+    let instance_id = uuid::Uuid::new_v4().to_string();
+    HostAuth {
+        protocol_version: HOST_PROTOCOL_VERSION,
+        pid: std::process::id(),
+        port: 0,
+        instance_id,
+        token,
+    }
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// Authenticate a single incoming TCP connection by reading the proxy
+/// handshake line, verifying the token/instanceId, and sending a reply.
+/// On success, returns the stream ready for MCP JSON-RPC traffic.
+/// On failure, the stream is dropped and an error is returned.
+async fn authenticate_proxy(mut stream: TcpStream, auth: &HostAuth) -> Result<TcpStream, String> {
+    // Read the handshake line byte-by-byte to avoid buffering MCP bytes
+    // that the proxy may send immediately after the newline (it won't, but
+    // this keeps the stream clean regardless).
+    let mut line = Vec::new();
+    let read_handshake = async {
+        loop {
+            let mut byte = [0u8; 1];
+            let n = stream.read(&mut byte).await.map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Err("proxy closed before sending handshake".to_string());
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            line.push(byte[0]);
+            if line.len() > 64 * 1024 {
+                return Err("proxy handshake line is too large".to_string());
+            }
+        }
+        Ok(())
+    };
+    tokio::time::timeout(Duration::from_secs(5), read_handshake)
+        .await
+        .map_err(|_| "proxy handshake timed out".to_string())??;
+
+    let hello: serde_json::Value =
+        serde_json::from_slice(&line).map_err(|e| format!("proxy handshake is malformed: {e}"))?;
+
+    if hello.get("type").and_then(|v| v.as_str()) != Some("android-mcp-proxy") {
+        return Err("proxy handshake has wrong type".to_string());
+    }
+    let token = hello
+        .get("token")
+        .and_then(|v| v.as_str())
+        .ok_or("proxy handshake missing token")?;
+    let instance_id = hello
+        .get("instanceId")
+        .and_then(|v| v.as_str())
+        .ok_or("proxy handshake missing instanceId")?;
+
+    // Constant-time-ish comparison to avoid trivial timing leaks.
+    if !constant_time_eq(token.as_bytes(), auth.token.as_bytes()) {
+        return Err("proxy handshake token mismatch".to_string());
+    }
+    if instance_id != auth.instance_id {
+        return Err("proxy handshake instanceId mismatch".to_string());
+    }
+
+    let reply = serde_json::json!({
+        "ok": true,
+        "protocolVersion": HOST_PROTOCOL_VERSION,
+        "instanceId": auth.instance_id,
+    });
+    let mut reply_bytes = serde_json::to_vec(&reply).map_err(|e| e.to_string())?;
+    reply_bytes.push(b'\n');
+    stream
+        .write_all(&reply_bytes)
+        .await
+        .map_err(|e| format!("sending handshake reply: {e}"))?;
+
+    Ok(stream)
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (l, r) in left.iter().zip(right.iter()) {
+        diff |= l ^ r;
+    }
+    diff == 0
+}
+
 /// Probe whether a daemon is listening on the given port (non-destructive
 /// TCP connect with a short timeout). Returns `true` if the connection
 /// succeeds.
@@ -154,26 +357,36 @@ pub async fn can_connect(port: u16) -> bool {
 ///
 /// The `port_tx` channel receives the bound port before the accept loop starts,
 /// so the caller (the daemon's `run_server`) can proceed.
+///
+/// When `host_auth` is `Some`, the listener writes an authenticated discovery
+/// metadata file for `android-mcp-proxy` and requires each incoming TCP
+/// connection to complete the proxy handshake before MCP JSON-RPC traffic is
+/// accepted. When `None`, connections are accepted unauthenticated (legacy
+/// daemon mode).
 pub async fn run_mcp_tcp_listener(
     registry: Arc<ToolRegistry>,
     diagnostics: Arc<Diagnostics>,
     lifecycle: DaemonLifecycle,
-    socket_io: Option<SocketIo>,
     port_tx: Option<oneshot::Sender<u16>>,
+    host_auth: Option<HostAuth>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
     write_mcp_port_file(port);
     log::info!("[DAEMON] TCP MCP listener bound on 127.0.0.1:{port}");
 
+    // When authenticated, publish discovery metadata for the proxy.
+    let auth = if let Some(mut auth) = host_auth {
+        auth.port = port;
+        write_discovery_file(&auth);
+        Some(auth)
+    } else {
+        None
+    };
+
     if let Some(tx) = port_tx {
         let _ = tx.send(port);
     }
-
-    // Spawn the idle watchdog.
-    let lifecycle_for_watchdog = lifecycle.clone();
-    let idle_timeout = idle_timeout_secs();
-    tokio::spawn(idle_watchdog(lifecycle_for_watchdog, idle_timeout));
 
     let mut connection_id: u64 = 0;
 
@@ -204,14 +417,28 @@ pub async fn run_mcp_tcp_listener(
         let registry = registry.clone();
         let diagnostics = diagnostics.clone();
         let lifecycle = lifecycle.clone();
-        let socket_io = socket_io.clone();
+        let auth = auth.clone();
 
         tokio::spawn(async move {
             lifecycle.connection_started();
+
+            // When authenticated, perform the proxy handshake before
+            // handing off to the MCP session handler.
+            let stream = match auth {
+                Some(ref auth) => match authenticate_proxy(stream, auth).await {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        log::warn!("[DAEMON] TCP MCP connection #{conn_id} rejected: {error}");
+                        lifecycle.connection_ended();
+                        return;
+                    }
+                },
+                None => stream,
+            };
+
             let (reader, writer) = stream.into_split();
             if let Err(e) =
-                handle_tcp_mcp_session(reader, writer, registry, diagnostics, socket_io, conn_id)
-                    .await
+                handle_tcp_mcp_session(reader, writer, registry, diagnostics, conn_id).await
             {
                 log::warn!("[DAEMON] TCP MCP session #{conn_id} error: {e:#}");
             }
@@ -221,6 +448,9 @@ pub async fn run_mcp_tcp_listener(
     }
 
     remove_mcp_port_file();
+    if auth.is_some() {
+        remove_discovery_file();
+    }
     log::info!("[DAEMON] TCP MCP listener stopped");
     Ok(())
 }
@@ -236,7 +466,6 @@ async fn handle_tcp_mcp_session<R, W>(
     writer: W,
     registry: Arc<ToolRegistry>,
     diagnostics: Arc<Diagnostics>,
-    _socket_io: Option<SocketIo>,
     connection_id: u64,
 ) -> anyhow::Result<()>
 where
@@ -269,53 +498,6 @@ where
     }
 
     result
-}
-
-/// Background task that monitors the daemon's idle state. If no connections
-/// are active for longer than the grace period, requests shutdown.
-async fn idle_watchdog(lifecycle: DaemonLifecycle, idle_timeout_secs: u64) {
-    if idle_timeout_secs == 0 {
-        log::info!("[DAEMON] Idle watchdog disabled (timeout=0)");
-        return;
-    }
-
-    let check_interval = Duration::from_secs(5);
-    let idle_timeout = Duration::from_secs(idle_timeout_secs);
-    log::info!("[DAEMON] Idle watchdog started (grace period={idle_timeout_secs}s)");
-
-    loop {
-        tokio::time::sleep(check_interval).await;
-
-        if lifecycle.is_shutdown_requested() {
-            break;
-        }
-
-        if lifecycle.active_count() > 0 {
-            continue;
-        }
-
-        // No active connections — check if the grace period has elapsed.
-        let should_shutdown = {
-            let guard = lifecycle.last_disconnect.read().await;
-            guard.is_some_and(|disconnect_time| disconnect_time.elapsed() >= idle_timeout)
-        };
-
-        if should_shutdown {
-            log::info!(
-                "[DAEMON] Idle for {idle_timeout_secs}s with no connections, requesting shutdown"
-            );
-            lifecycle.request_shutdown();
-            break;
-        }
-    }
-}
-
-/// Read the idle timeout from the environment, falling back to the default.
-fn idle_timeout_secs() -> u64 {
-    std::env::var("ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(DEFAULT_IDLE_TIMEOUT_SECS)
 }
 
 /// Register an AiAgent in diagnostics after `initialize` is received.

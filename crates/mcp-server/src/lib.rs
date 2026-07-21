@@ -1,14 +1,20 @@
-//! Android UI MCP Server — Rust backend.
+//! Android UI MCP Server — Rust backend (domain library).
 //!
 //! Provides 82 MCP tools for Android device automation:
 //! - 22 ADB tools (shell, install, screenshot, logcat, WiFi, port forwarding, …)
 //! - 32 UI tools (click, swipe, getTree, OCR, image matching, clipboard, …)
 //! - 28 Playwright/WebView tools (click, eval, React tree, scroll, …)
 //!
-//! Transports:
-//! - MCP stdio (primary — for AI agents)
-//! - HTTP server (admin UI — axum + socketioxide)
-//! - WebSocket (live preview — scrcpy H.264 streaming)
+//! This crate is a **transport-neutral domain library**. It does not depend on
+//! `axum`, `socketioxide` or `tauri`. Two thin adapters consume it:
+//! - `android-ui-mcp-server-app` (Tauri) — the singleton desktop host that owns
+//!   `AppCore`, the MCP TCP listener, tray and lifecycle.
+//! - `android-mcp-proxy` — a tiny stdio ↔ localhost TCP bridge spawned per AI
+//!   client.
+//!
+//! The Tauri adapter subscribes to `Diagnostics::subscribe()` (a
+//! `broadcast::Receiver<AppEvent>`) and forwards events to a single frontend
+//! `Channel<UiEvent>`.
 
 #![deny(
     clippy::pedantic,
@@ -41,19 +47,17 @@
 )]
 
 pub mod adb;
+pub mod app_event;
 pub mod daemon;
 pub mod diagnostics;
 pub mod emulator;
-pub mod http;
+pub mod json_rpc;
 pub mod playwright;
 pub mod scrcpy;
-pub mod server;
 pub mod setup;
-pub mod shim;
 pub mod tools;
 pub mod ui;
 pub mod webview;
 
 pub use daemon::{can_connect, read_mcp_port_file, remove_mcp_port_file, DaemonLifecycle};
-pub use server::{run_daemon_no_stdio, run_server};
-pub use shim::run_shim;
+pub use json_rpc::run_json_rpc;

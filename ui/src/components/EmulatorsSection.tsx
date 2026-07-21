@@ -20,7 +20,8 @@ import {
 import { Card, Input, Modal, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Socket } from 'socket.io-client';
+import type { NativeSocket } from '../hooks/useSocket.js';
+import { nativeClient } from '../nativeClient.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -70,7 +71,7 @@ export interface EmulatorsSectionProps {
   /** Force an immediate refresh of the AVD list. */
   onRefresh: () => void;
   /** Socket.IO client ref — used to subscribe to install progress events. */
-  socketRef: React.RefObject<Socket | null>;
+  socketRef: React.RefObject<NativeSocket | null>;
 }
 
 /**
@@ -128,10 +129,12 @@ export function EmulatorsSection({
     const key = `start:${avd.name}`;
     setActionInFlight(key);
     try {
-      const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}/start`, {
-        method: 'POST',
-      });
-      const data = (await res.json()) as { success: boolean; error?: string };
+      const data = await nativeClient.command<{ success: boolean; error?: string }>(
+        'emulators.start',
+        {
+          name: avd.name,
+        },
+      );
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showInfo(t('emulatorsActionStarted'));
@@ -149,12 +152,13 @@ export function EmulatorsSection({
     const key = `stop:${avd.name}`;
     setActionInFlight(key);
     try {
-      const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}/stop`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serial: avd.serial }),
-      });
-      const data = (await res.json()) as { success: boolean; error?: string };
+      const data = await nativeClient.command<{ success: boolean; error?: string }>(
+        'emulators.stop',
+        {
+          name: avd.name,
+          serial: avd.serial,
+        },
+      );
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionStopped'));
@@ -178,10 +182,12 @@ export function EmulatorsSection({
         const key = `delete:${avd.name}`;
         setActionInFlight(key);
         try {
-          const res = await fetch(`/emulators/${encodeURIComponent(avd.name)}`, {
-            method: 'DELETE',
-          });
-          const data = (await res.json()) as { success: boolean; error?: string };
+          const data = await nativeClient.command<{ success: boolean; error?: string }>(
+            'emulators.delete',
+            {
+              name: avd.name,
+            },
+          );
           if (!data.success) throw new Error(data.error || 'Failed');
           if (mountedRef.current) {
             showSuccess(t('emulatorsActionDeleted'));
@@ -211,12 +217,13 @@ export function EmulatorsSection({
     const key = `rename:${renameTarget.name}`;
     setActionInFlight(key);
     try {
-      const res = await fetch(`/emulators/${encodeURIComponent(renameTarget.name)}/rename`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newName }),
-      });
-      const data = (await res.json()) as { success: boolean; error?: string };
+      const data = await nativeClient.command<{ success: boolean; error?: string }>(
+        'emulators.rename',
+        {
+          name: renameTarget.name,
+          newName,
+        },
+      );
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionRenamed'));

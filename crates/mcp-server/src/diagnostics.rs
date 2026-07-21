@@ -428,6 +428,20 @@ impl Diagnostics {
     ///
     /// Idempotent: subsequent calls are no-ops.
     pub fn start_broadcaster(&self) {
+        self.start_broadcaster_inner(true);
+    }
+
+    /// Start the broadcaster without the ADB `track-devices` watcher.
+    ///
+    /// Used by tests where the `device_watcher`'s blocking `track_devices`
+    /// call would prevent the test runtime from shutting down cleanly.
+    /// In production, `start_broadcaster()` is used instead.
+    #[cfg(test)]
+    pub fn start_broadcaster_no_device_watcher(&self) {
+        self.start_broadcaster_inner(false);
+    }
+
+    fn start_broadcaster_inner(&self, with_device_watcher: bool) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -435,7 +449,9 @@ impl Diagnostics {
         let diag = self.clone();
         // Channel for device-change notifications from the track-devices watcher.
         let (device_tx, device_rx) = mpsc::channel::<()>(16);
-        tokio::spawn(device_watcher(diag.clone(), device_tx));
+        if with_device_watcher {
+            tokio::spawn(device_watcher(diag.clone(), device_tx));
+        }
         tokio::spawn(snapshot_broadcaster(diag, device_rx));
         if let Some(log_rx) = log_rx {
             let diag2 = self.clone();
@@ -1072,7 +1088,10 @@ mod tests {
     /// log→event broadcaster so `log()` calls appear on the event bus.
     fn test_diagnostics() -> Diagnostics {
         let diag = Diagnostics::new("test-diagnostics");
-        diag.start_broadcaster();
+        // Use the no-device-watcher variant: the `device_watcher` task calls
+        // `track_devices` which is a blocking infinite loop that would prevent
+        // the test runtime from shutting down cleanly.
+        diag.start_broadcaster_no_device_watcher();
         diag
     }
 

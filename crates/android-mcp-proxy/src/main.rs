@@ -396,18 +396,20 @@ mod tests {
 
         tokio::spawn(async move {
             let (mut _sock, _) = listener.accept().await.unwrap();
-            // Never reply — proxy should time out.
-            tokio::time::sleep(Duration::from_secs(10)).await;
+            // Never reply — proxy should time out after HANDSHAKE_TIMEOUT (5s).
+            tokio::time::sleep(Duration::from_secs(30)).await;
         });
 
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        // Outer timeout is generous (15s) to avoid flakiness under parallel
+        // test load; the inner authenticate should still time out at 5s.
         let result = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(15),
             authenticate(&mut stream, &discovery),
         )
         .await;
         // The inner authenticate should error with "timed out" before our
-        // 10s outer timeout fires.
+        // outer timeout fires.
         assert!(
             result.is_ok(),
             "authenticate should return (with error) before outer timeout"

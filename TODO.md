@@ -944,11 +944,27 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 
 ### M11. ~~TypeScript: duże pliki do podziału~~ — **NIEAKTUALNE**
 
-### M12. Brak instalatora dla macOS/Linux
-- **Problem:** Tauri config targetuje tylko Windows. Moduły `shortcuts`, `registry`,
-  `privilege` w `mcp-common` są Windows-only.
-- **Rozwiązanie:** Dodać targety macOS/Linux, zaimplementować skróty i detekcję instalacji.
-- **Uwaga:** ADB download i Java detection są już cross-platform.
+### M12. ~~Brak instalatora dla macOS/Linux~~ — **UKOŃCZONE**
+- **Pliki:** `installer/src-tauri/Cargo.toml`, `installer/src-tauri/src/{detect,privilege,registry,shortcuts,scope,install,uninstall,mcp_clients,setup_runner}.rs`
+- **Status:** Installer kompiluje się cross-platform (macOS/Linux/Windows):
+  - `Cargo.toml`: `winreg` przeniesiony do `target.'cfg(windows)'.dependencies`.
+  - `detect.rs`: refaktor na `windows_impl` + `unix_impl` moduły (kill_running_instances,
+    find_existing_installations, remove_existing_installations — pkill/rm -rf na Unix).
+  - `privilege.rs`: `windows_impl` (IsUserAnAdmin, ShellExecuteW "runas") +
+    `unix_impl` (no-op stubs — elevation nie jest wymagane na Unix).
+  - `registry.rs`: `windows_impl` (HKLM/HKCU uninstall entries) +
+    `unix_impl` (no-op — macOS/Linux nie używają registry).
+  - `shortcuts.rs`: `windows_impl` (.lnk via PowerShell COM) +
+    `unix_impl` (macOS: symlink do .app w /Applications; Linux: .desktop file).
+  - `scope.rs`: cross-platform `default_install_dir` (Windows: LOCALAPPDATA/ProgramFiles;
+    macOS: ~/Applications//Applications; Linux: ~/.local/share//opt).
+  - `install.rs`: `launch_application` używa platform-specific exe name;
+    `install_uninstaller_and_registry` — uninstaller copy tylko na Windows.
+  - `uninstall.rs`: `schedule_install_dir_removal` — .cmd (Windows) vs .sh (Unix).
+  - `mcp_clients.rs`: `appdata()`/`userprofile()` cross-platform (APPDATA/USERPROFILE
+    na Windows, XDG_CONFIG_HOME/HOME na Linux, ~/Library/Application Support na macOS).
+  - `setup_runner.rs`: `appdata_dir()`/`home_dir()` cross-platform + exe_filename
+    (.exe na Windows, bez rozszerzenia na Unix).
 
 ### M13. ~~Stale env var dokumentacja w README~~ — **UKOŃCONE**
 - **Status:** Usunięto `ADB_WIFI_STARTUP_PROMPT` i `MCP_PLAYWRIGHT_QUEUE_TIMEOUT_MS`
@@ -1024,10 +1040,11 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 ### L11. ~~Brak cache headers i compression dla static files~~ — **UKOŃCONE**
 - **Status:** `CompressionLayer` (gzip + brotli) dodane do router.
 
-### L12. `scrcpy/protocol.rs` — `#![allow(dead_code, ...)]`
+### L12. ~~`scrcpy/protocol.rs` — `#![allow(dead_code, ...)]`~~ — **UKOŃCZONE**
 - **Plik:** `crates/mcp-server/src/scrcpy/protocol.rs` (linia 8)
-- **Status:** **AKCEPTOWALNE** — komentarz wyjaśnia: "Protocol helpers — not all are used
-  yet by the manager." Intencjonalne dla przyszłych funkcji (clipboard, scroll, keycode).
+- **Status:** Usunięto `#![allow(dead_code)]` — wszystkie funkcje są używane lub
+  re-eksportowane przez `scrcpy/mod.rs`. Pozostawiono tylko `#![allow(clippy::doc_lazy_continuation,
+  clippy::too_many_arguments)]` (uzasadnione dla protokołu binarnego).
 
 ### L13. ~~`ui_record_actions` placeholder, `ui_highlight_element` partial~~ — **UKOŃCONE**
 - **Status:**

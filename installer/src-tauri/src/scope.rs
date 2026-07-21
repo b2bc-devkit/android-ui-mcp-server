@@ -12,27 +12,12 @@ pub enum InstallScope {
 impl InstallScope {
     pub fn default_install_dir(self) -> PathBuf {
         match self {
-            Self::CurrentUser => std::env::var_os("LOCALAPPDATA")
-                .map_or_else(
-                    || {
-                        // Fallback: derive from USERPROFILE if LOCALAPPDATA is missing.
-                        std::env::var_os("USERPROFILE")
-                            .map(PathBuf::from)
-                            .map_or_else(
-                                || PathBuf::from("C:\\Users\\Default"),
-                                |p| p.join("AppData").join("Local"),
-                            )
-                    },
-                    PathBuf::from,
-                )
-                .join("Programs")
-                .join("Android UI MCP Server"),
-            Self::AllUsers => std::env::var_os("ProgramFiles")
-                .map_or_else(|| PathBuf::from("C:\\Program Files"), PathBuf::from)
-                .join("Android UI MCP Server"),
+            Self::CurrentUser => current_user_install_dir(),
+            Self::AllUsers => all_users_install_dir(),
         }
     }
 
+    #[allow(dead_code)]
     pub const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
@@ -50,4 +35,57 @@ impl InstallScope {
             })
             .unwrap_or_default()
     }
+}
+
+#[cfg(windows)]
+fn current_user_install_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map_or_else(
+            || {
+                // Fallback: derive from USERPROFILE if LOCALAPPDATA is missing.
+                std::env::var_os("USERPROFILE")
+                    .map(PathBuf::from)
+                    .map_or_else(
+                        || PathBuf::from("C:\\Users\\Default"),
+                        |p| p.join("AppData").join("Local"),
+                    )
+            },
+            PathBuf::from,
+        )
+        .join("Programs")
+        .join("Android UI MCP Server")
+}
+
+#[cfg(windows)]
+fn all_users_install_dir() -> PathBuf {
+    std::env::var_os("ProgramFiles")
+        .map_or_else(|| PathBuf::from("C:\\Program Files"), PathBuf::from)
+        .join("Android UI MCP Server")
+}
+
+#[cfg(target_os = "macos")]
+fn current_user_install_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map_or_else(|| PathBuf::from("/Applications"), PathBuf::from)
+        .join("Applications")
+        .join("Android UI MCP Server")
+}
+
+#[cfg(target_os = "macos")]
+fn all_users_install_dir() -> PathBuf {
+    PathBuf::from("/Applications").join("Android UI MCP Server")
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn current_user_install_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map_or_else(|| PathBuf::from("/opt"), PathBuf::from)
+        .join(".local")
+        .join("share")
+        .join("android-ui-mcp-server")
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn all_users_install_dir() -> PathBuf {
+    PathBuf::from("/opt").join("android-ui-mcp-server")
 }

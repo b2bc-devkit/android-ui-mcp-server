@@ -4,7 +4,6 @@ use crate::registry;
 use crate::scope::InstallScope;
 use crate::setup_runner;
 use crate::shortcuts;
-use std::os::windows::process::CommandExt;
 use std::path::Path;
 
 pub fn run_uninstall(args: &[String]) {
@@ -49,7 +48,9 @@ fn uninstall(scope: InstallScope) -> Result<(), String> {
     schedule_install_dir_removal(install_dir)
 }
 
+#[cfg(windows)]
 fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
     let script_path = std::env::temp_dir().join(format!(
         "android-ui-mcp-uninstall-{}.cmd",
         std::process::id()
@@ -70,6 +71,38 @@ fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
         .args(["/D", "/C"])
         .arg(&script_path)
         .creation_flags(0x0800_0000)
+        .spawn()
+        .map_err(|e| format!("Failed to schedule application removal: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
+    // On macOS/Linux, spawn a background shell that waits 2 seconds then
+    // removes the install directory and the uninstaller itself.
+    let script_path = std::env::temp_dir().join(format!(
+        "android-ui-mcp-uninstall-{}.sh",
+        std::process::id()
+    ));
+    let script = format!(
+        "#!/bin/sh\n\
+         sleep 2\n\
+         rm -rf \"{}\"\n\
+         rm -f -- \"$0\"\n",
+        install_dir.display()
+    );
+    std::fs::write(&script_path, script)
+        .map_err(|e| format!("Failed to create self-removal script: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(
+            &script_path,
+            std::fs::Permissions::from_mode(0o755),
+        );
+    }
+    std::process::Command::new("sh")
+        .arg(&script_path)
         .spawn()
         .map_err(|e| format!("Failed to schedule application removal: {e}"))?;
     Ok(())

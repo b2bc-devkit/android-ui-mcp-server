@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// Get the MCP config file path for a given client ID.
 fn get_config_path(client_id: &str) -> Option<PathBuf> {
-    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
-    let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let appdata = appdata_dir();
+    let profile = home_dir();
 
     match client_id {
         "claude-desktop" => Some(appdata?.join("Claude").join("claude_desktop_config.json")),
@@ -131,7 +131,11 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
     // a full path (e.g. Claude Desktop). For clients that search PATH
     // (e.g. Claude Code, Cursor), the bare binary name suffices, but using
     // the full path is always safe.
-    let exe_path = install_dir.join("android-mcp-proxy.exe");
+    #[cfg(windows)]
+    let exe_filename = "android-mcp-proxy.exe";
+    #[cfg(not(windows))]
+    let exe_filename = "android-mcp-proxy";
+    let exe_path = install_dir.join(exe_filename);
     let server_command = if exe_path.exists() {
         exe_path.to_string_lossy().to_string()
     } else {
@@ -287,5 +291,36 @@ pub fn remove_mcp_configs() {
                 log::info!("Removed {SERVER_NAME} from {client_id} config ({})", config_path.display());
             }
         }
+    }
+}
+
+/// Get the APPDATA directory (Windows) or equivalent config directory
+/// (macOS: ~/Library/Application Support, Linux: $XDG_CONFIG_HOME or ~/.config).
+fn appdata_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| {
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))
+        })
+    }
+}
+
+/// Get the user home directory (USERPROFILE on Windows, HOME on Unix).
+fn home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("USERPROFILE").map(PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(PathBuf::from)
     }
 }

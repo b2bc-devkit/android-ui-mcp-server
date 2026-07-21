@@ -186,12 +186,15 @@ fn install_uninstaller_and_registry(
         "Installing Rust uninstaller...",
         false,
     );
-    let uninstaller_dest = install_dir.join("Uninstall Android UI MCP Server.exe");
-    std::fs::copy(
-        std::env::current_exe().map_err(|e| e.to_string())?,
-        &uninstaller_dest,
-    )
-    .map_err(|e| format!("Failed to install the Rust uninstaller: {e}"))?;
+    #[cfg(windows)]
+    {
+        let uninstaller_dest = install_dir.join("Uninstall Android UI MCP Server.exe");
+        std::fs::copy(
+            std::env::current_exe().map_err(|e| e.to_string())?,
+            &uninstaller_dest,
+        )
+        .map_err(|e| format!("Failed to install the Rust uninstaller: {e}"))?;
+    }
 
     emit_progress(
         window,
@@ -230,7 +233,14 @@ fn verify_install_dir_writable(install_dir: &Path) -> Result<(), String> {
 pub fn launch_application(install_dir: &Path) {
     // After the Tauri migration, the installed app is a single Tauri binary
     // (no Electron launcher.cjs). Just spawn the exe directly.
-    let exe_path = install_dir.join("Android UI MCP Server.exe");
+    #[cfg(windows)]
+    let exe_name = "Android UI MCP Server.exe";
+    #[cfg(target_os = "macos")]
+    let exe_name = "Android UI MCP Server.app/Contents/MacOS/Android UI MCP Server";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let exe_name = "android-ui-mcp-server";
+
+    let exe_path = install_dir.join(exe_name);
     let mut cmd = std::process::Command::new(&exe_path);
     cmd.current_dir(install_dir);
     #[cfg(windows)]

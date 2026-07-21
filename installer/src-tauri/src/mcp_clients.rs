@@ -19,17 +19,55 @@ struct McpClientDef {
     detect_paths: Vec<PathBuf>,
 }
 
-/// Get the APPDATA environment variable as a PathBuf.
+/// Get the APPDATA environment variable as a PathBuf (Windows) or the
+/// equivalent config directory on macOS/Linux.
 fn appdata() -> PathBuf {
-    std::env::var_os("APPDATA").map_or_else(
-        || PathBuf::from("C:\\Users\\user\\AppData\\Roaming"),
-        PathBuf::from,
-    )
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map_or_else(
+            || PathBuf::from("C:\\Users\\user\\AppData\\Roaming"),
+            PathBuf::from,
+        )
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map_or_else(|| PathBuf::from("/Users/user"), PathBuf::from)
+            .join("Library")
+            .join("Application Support")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map_or_else(
+                || {
+                    std::env::var_os("HOME")
+                        .map_or_else(|| PathBuf::from("/home/user"), PathBuf::from)
+                        .join(".config")
+                },
+                PathBuf::from,
+            )
+    }
 }
 
-/// Get the USERPROFILE environment variable as a PathBuf.
+/// Get the USERPROFILE environment variable as a PathBuf (Windows) or the
+/// home directory on macOS/Linux.
 fn userprofile() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
+    #[cfg(windows)]
+    {
+        std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map_or_else(
+            || PathBuf::from(if cfg!(target_os = "macos") {
+                "/Users/user"
+            } else {
+                "/home/user"
+            }),
+            PathBuf::from,
+        )
+    }
 }
 
 /// All supported MCP clients and their installation detection paths.

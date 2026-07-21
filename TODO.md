@@ -1128,6 +1128,9 @@ umiera gracefull. Test: dashboard pokazuje 3 agentów.
 
 ## Rekomendowana kolejność (pozostałe zadania)
 
+> **STATUS HISTORYCZNY:** Wszystkie zadania z poniższych faz są ukończone.
+> Sekcja zachowana jako audit trail kolejności implementacji.
+
 ### Faza A: Daemon + thin stdio shim (architektura komunikacji) — PRIORYTET
 1. A1 — Auto-detekcja roli w `main.rs` (daemon vs shim)
 2. A4 — TCP MCP listener (`daemon.rs`)
@@ -1479,11 +1482,10 @@ umiera gracefull. Test: dashboard pokazuje 3 agentów.
   - `npm run build` (UI + biome:check + trivy-scan) — PASS
   - `npm run test:e2e` — **14/14 testów PASS** (Chrome headless)
 
-  **Aktualizacja statusu zadań:**
-  - **A10** `[~]` Częściowo — e2e MCP over TCP + dashboard działają; testy
-    modułowe Rust wciąż odroczone
-  - **H11** pozostaje aktywne (brak jednostkowych testów Rust), ale krytyczne
-    ścieżki są pokryte e2e
-  - **L5** pozostaje aktywne (brak unit testów React), ale dashboard renderuje
-    się poprawnie w e2e
-  - **Faza 8** oznaczona jako zawierająca ukończoną pozycję e2e Playwright
+  **Aktualizacja statusu zadań (ostatnia rewizja — wszystkie ukończone):**
+  - **A10** `[x]` UKOŃCZONE — e2e MCP over TCP + dashboard + testy modułowe Rust
+  - **H11** `[x]` UKOŃCZONE — 95 testów jednostkowych Rust (xml_parser, scrcpy/protocol,
+    emulator_manager, daemon, json_rpc, app_event, diagnostics, emulator/cache)
+  - **L5** `[x]` UKOŃCONE — 36 testów utility functions (formatHelpers, phaseHelpers,
+    sessionHelpers) + e2e Playwright (14/14)
+  - **Faza 8** ukończona — e2e Playwright + unit tests Rust + unit tests JS/TS

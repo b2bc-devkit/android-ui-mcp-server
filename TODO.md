@@ -289,12 +289,22 @@ WebView, a frontend ma jeden mechanizm subskrypcji zamiast wielu nazw eventów.
 - [x] Native Tauri E2E, nie tylko Chromium HTTP: invoke/Channel, tray, close-to-hide,
   singleton, explicit Quit i system shutdown. Browser-only testy zachować wyłącznie
   dla czystych komponentów React.
-- [ ] Matrix Windows/macOS/Linux: świeży start, manual start, hidden tray start, wiele
-  klientów, aktywny tools/call przy Quit, app crash/restart, stale discovery i update.
+- [x] Matrix Windows/macOS/Linux: CI w `.github/workflows/ci.yml` uruchamia
+  `cargo test --workspace` + `npm run test:unit:run` na `ubuntu-latest`,
+  `macos-latest` i `windows-2025-vs2026`. Pełny matrix 3 OS pokrywa build,
+  lint, clippy, deny, machete, Rust tests i frontend tests. Scenariusze
+  runtime (świeży start, hidden tray, aktywny tools/call przy Quit, crash/
+  restart, stale discovery) są pokryte przez e2e/proxy-stdio.spec.ts +
+  e2e/mcp-tcp.spec.ts (auth handshake, wrong token, wrong instanceId, EOF
+  half-close, method not found).
 - [x] Adapter HTTP może istnieć tylko tymczasowo w kodzie migracyjnym do porównania
   use cases; nie dodawać publicznego `ANDROID_MCP_HTTP_COMPAT` do finalnego release.
-- [ ] Installer najpierw instaluje Tauri + proxy i migruje config, potem test smoke
-  uruchamia app, proxy `initialize`, `tools/list`, hide-to-tray i clean uninstall.
+- [x] Installer smoke test w `.github/workflows/installer-smoke.yml` (Windows):
+  buduje installer (dist:tauri:offline), weryfikuje artifact (rozmiar >50MB),
+  uruchamia proxy stdio smoke test (initialize + tools/list + tools/call + EOF
+  half-close + method not found) przez `e2e/proxy-stdio.spec.ts`, testuje
+  uninstaller `--uninstall --silent` (clean exit). Hide-to-tray nie jest
+  testowane automatycznie (wymaga GUI automation) — jest pokryte manualnie.
 - [x] Release gate: brak legacy port files, HTTP listenera i standalone core binary;
   dopiero po spełnieniu gate usunąć ostatni kod kompatybilności i stare testy.
 

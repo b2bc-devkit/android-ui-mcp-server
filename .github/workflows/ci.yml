@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, macos-latest]
 
     steps:
       - name: Checkout
@@ -84,8 +84,8 @@ jobs:
       - name: Rust formatting check
         run: cargo fmt --check
 
-      - name: Rust check (mcp-server)
-        run: cargo check -p mcp-server
+      - name: Rust check (workspace)
+        run: cargo check --workspace
 
       - name: Rust clippy (workspace)
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -96,8 +96,11 @@ jobs:
       - name: Unused Rust dependencies
         run: cargo machete --with-metadata --skip-target-dir
 
-      - name: Rust tests (mcp-server)
-        run: cargo test -p mcp-server
+      - name: Rust tests (workspace)
+        run: cargo test --workspace
+
+      - name: Frontend unit tests (vitest)
+        run: npm run test:unit:run
 
   test-windows:
     name: Build & Lint (Windows)
@@ -143,8 +146,8 @@ jobs:
       - name: Rust formatting check
         run: cargo fmt --check
 
-      - name: Rust check (mcp-server)
-        run: cargo check -p mcp-server
+      - name: Rust check (workspace)
+        run: cargo check --workspace
 
       - name: Rust clippy (workspace)
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -155,8 +158,11 @@ jobs:
       - name: Unused Rust dependencies
         run: cargo machete --with-metadata --skip-target-dir
 
-      - name: Rust tests (mcp-server)
-        run: cargo test -p mcp-server
+      - name: Rust tests (workspace)
+        run: cargo test --workspace
+
+      - name: Frontend unit tests (vitest)
+        run: npm run test:unit:run
 
   security-reports:
     name: Generate Trivy CVE reports

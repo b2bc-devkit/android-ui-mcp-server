@@ -556,4 +556,17 @@ impl ScrcpySessionManager {
             Err(format!("No active scrcpy session for {serial}"))
         }
     }
+
+    /// Stop every active session. Called during application shutdown to close
+    /// all ADB reverse tunnels and on-device scrcpy server processes. Returns
+    /// once all sessions have been stopped (or errored, which is logged).
+    pub async fn stop_all(&self) {
+        let sessions: Vec<(String, Arc<ScrcpySession>)> =
+            self.sessions.lock().await.drain().collect();
+        for (serial, session) in sessions {
+            if let Err(error) = session.stop().await {
+                log::warn!("[SCRCPY] [{serial}] error during stop_all: {error}");
+            }
+        }
+    }
 }

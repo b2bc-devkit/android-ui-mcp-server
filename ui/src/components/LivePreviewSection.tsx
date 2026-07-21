@@ -2,11 +2,13 @@
  * Live Preview section component for the admin UI.
  *
  * Streams a live screen mirror of a connected Android device using the
- * scrcpy protocol: the server pushes/starts the scrcpy server on-device and
- * relays raw H.264 packets over a dedicated WebSocket (`/live-preview`); this
- * component decodes them in the browser via the WebCodecs API
+ * scrcpy protocol: the Tauri backend pushes/starts the scrcpy server
+ * on-device and relays raw H.264 packets over a native binary
+ * `Channel<Vec<u8>>` (`start_live_preview`); this component decodes them
+ * in the WebView via the WebCodecs API
  * (`@yume-chan/scrcpy-decoder-webcodecs`) and renders them to a canvas.
- * Click/drag on the canvas sends touch input back to the device.
+ * Click/drag on the canvas sends touch input back to the device via
+ * short `inject_touch` / `inject_back` invoke commands.
  */
 
 import { MobileOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
@@ -19,6 +21,7 @@ import {
 import { Select, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { ActiveSession } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
@@ -72,7 +75,8 @@ export function LivePreviewSection({
 }: LivePreviewSectionProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
+  /// Serial of the currently active preview session — `null` when idle.
+  const activeSerialRef = useRef<string | null>(null);
   const decoderRef = useRef<WebCodecsVideoDecoder | null>(null);
   const writerRef = useRef<ReturnType<WebCodecsVideoDecoder['writable']['getWriter']> | null>(null);
   const pointerActiveRef = useRef(false);
@@ -84,8 +88,13 @@ export function LivePreviewSection({
   const isSupported = typeof globalThis.VideoDecoder !== 'undefined';
 
   const teardown = useCallback(() => {
-    wsRef.current?.close();
-    wsRef.current = null;
+    const serial = activeSerialRef.current;
+    activeSerialRef.current = null;
+    if (serial) {
+      void nativeClient.stopLivePreview(serial).catch(() => {
+        /* session may already be gone */
+      });
+    }
     void writerRef.current?.close().catch(() => {});
     writerRef.current = null;
     decoderRef.current?.dispose();
@@ -111,9 +120,11 @@ export function LivePreviewSection({
 
   const sendTouch = useCallback(
     (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
-      const ws = wsRef.current;
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ type: 'touch', action, x, y }));
+      const serial = activeSerialRef.current;
+      if (!serial) return;
+      void nativeClient.injectTouch(serial, { action, x, y }).catch(() => {
+        /* session may have stopped */
+      });
     },
     [],
   );
@@ -152,30 +163,18 @@ export function LivePreviewSection({
     [normalizedPointer, sendTouch],
   );
 
-  const handleTextMessage = useCallback(
-    (data: string) => {
-      try {
-        const message = JSON.parse(data) as { type: string; message?: string };
-        if (message.type === 'error') {
-          setConnectionState('error');
-          setErrorMessage(message.message || t('livePreviewError'));
-        } else if (message.type === 'status') {
-          setConnectionState('connecting');
-          setErrorMessage(message.message || null);
-        } else if (message.type === 'closed') {
-          teardown();
-        }
-      } catch {
-        // ignore malformed control messages
-      }
-    },
-    [t, teardown],
-  );
+  /// Decode a base64 string into a `Uint8Array`.
+  const decodeBase64 = useCallback((b64: string): Uint8Array => {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }, []);
 
-  const handleBinaryMessage = useCallback(
-    (data: ArrayBuffer) => {
+  const handleFrame = useCallback(
+    (frame: { data: string }) => {
       if (connectionState !== 'connected') setConnectionState('connected');
-      const buffer = new Uint8Array(data);
+      const buffer = decodeBase64(frame.data);
       const kind = buffer[0];
       const keyframe = buffer[1] === 1;
       const frameData = buffer.subarray(2);
@@ -191,7 +190,7 @@ export function LivePreviewSection({
           /* decoder may have been disposed mid-flight */
         });
     },
-    [connectionState],
+    [connectionState, decodeBase64],
   );
 
   const startPreview = useCallback(() => {
@@ -214,36 +213,19 @@ export function LivePreviewSection({
     decoderRef.current = decoder;
     writerRef.current = decoder.writable.getWriter();
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(
-      `${protocol}//${window.location.host}/live-preview?serial=${encodeURIComponent(selectedSerial)}`,
-    );
-    ws.binaryType = 'arraybuffer';
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setConnectionState('connecting');
-      setErrorMessage(t('livePreviewConnecting'));
-    };
-
-    ws.onmessage = (event) => {
-      if (typeof event.data === 'string') {
-        handleTextMessage(event.data);
-        return;
-      }
-      handleBinaryMessage(event.data as ArrayBuffer);
-    };
-
-    ws.onerror = () => {
-      setConnectionState('error');
-      setErrorMessage(t('livePreviewError'));
-      teardown();
-    };
-
-    ws.onclose = () => {
-      if (wsRef.current === ws) setConnectionState('idle');
-    };
-  }, [selectedSerial, t, teardown, handleTextMessage, handleBinaryMessage]);
+    activeSerialRef.current = selectedSerial;
+    void nativeClient
+      .startLivePreview(selectedSerial, handleFrame)
+      .then(() => {
+        setConnectionState('connecting');
+        setErrorMessage(t('livePreviewConnecting'));
+      })
+      .catch((error: unknown) => {
+        setConnectionState('error');
+        setErrorMessage(error instanceof Error ? error.message : String(error));
+        teardown();
+      });
+  }, [selectedSerial, t, teardown, handleFrame]);
 
   const stopPreview = useCallback(() => {
     teardown();

@@ -25,8 +25,9 @@
 mod commands;
 
 use commands::{
-    get_adb_runtime, get_bootstrap, get_snapshot, list_tools, request_app_shutdown,
-    subscribe_ui_events, ui_command, AppRuntime,
+    get_adb_runtime, get_bootstrap, get_snapshot, inject_back, inject_touch, list_tools,
+    request_app_shutdown, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
+    AppRuntime,
 };
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
@@ -92,7 +93,15 @@ fn request_quit(app: &tauri::AppHandle) {
     runtime.lifecycle.request_shutdown();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        // Stop UI event forwarders and live preview readers.
         runtime.stop_event_tasks().await;
+        // Stop all active scrcpy sessions (closes ADB reverse tunnels and
+        // the on-device scrcpy server process). We do NOT kill the global
+        // ADB server — only resources this app started.
+        runtime.stop_scrcpy_sessions().await;
+        // Give the MCP listener a moment to drain active calls before we
+        // remove the discovery file. The listener observes
+        // `lifecycle.request_shutdown()` and stops accepting new connections.
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         mcp_server::daemon::remove_mcp_port_file();
         mcp_server::daemon::remove_discovery_file();
@@ -113,6 +122,10 @@ pub fn run() {
             subscribe_ui_events,
             request_app_shutdown,
             ui_command,
+            start_live_preview,
+            stop_live_preview,
+            inject_touch,
+            inject_back,
         ])
         .setup(move |app| {
             log::info!("Android UI MCP Server (native Tauri host) starting...");

@@ -4,11 +4,39 @@ Notes for AI agents (and humans) working in this repository.
 
 ## Architecture
 
-**100% Rust backend. TypeScript is used only for the frontend (React UI).**
+**Native Tauri application with pure Rust backend. No HTTP server, no
+Socket.IO, no daemon. The Tauri app IS the backend.**
 
-The backend is implemented in Rust across two crates:
-- `crates/mcp-server/` — the MCP server (stdio transport + HTTP admin UI + all 82 tools)
-- `crates/mcp-common/` — shared types and utilities
+The application uses a **single-process Tauri architecture** with native IPC:
+
+- `android-ui-mcp-server` — a Tauri desktop app that owns all shared state
+  (MCP listener, ADB, emulator cache, diagnostics, scrcpy, tool registry).
+  The React frontend communicates with the backend exclusively via Tauri's
+  native IPC (`invoke` + `Channel<UiEvent>`).
+- `android-mcp-proxy` — a tiny standalone binary that AI clients spawn per
+  session. It bridges stdio ↔ authenticated localhost TCP to the Tauri app.
+  It contains NO domain logic, NO ADB, NO tool registry — just byte forwarding.
+
+```text
+AI clients (Claude, Cursor, Windsurf, …)
+  └─ android-mcp-proxy (stdio, one lightweight process per client)
+       └─ authenticated localhost TCP
+            └─ android-ui-mcp-server (singleton Tauri app)
+                 ├─ AppRuntime: ToolRegistry + Diagnostics + EmulatorCache + Scrcpy
+                 ├─ MCP TCP listener (JSON-RPC over 127.0.0.1)
+                 ├─ invoke: short request/response FE → BE
+                 ├─ Channel<UiEvent>: one event stream BE → FE
+                 ├─ Channel<Vec<u8>>: binary live preview stream
+                 └─ tray + lifecycle + graceful shutdown
+```
+
+### Crates
+
+- `crates/mcp-server/` — the domain library (MCP protocol, tools, ADB,
+  emulator, scrcpy, diagnostics, app events). No Tauri/Axum/Socket.IO deps.
+- `crates/mcp-common/` — shared types and utilities.
+- `crates/android-mcp-proxy/` — thin stdio ↔ TCP proxy binary.
+- `src-tauri/` — the Tauri desktop app (adapter layer: commands, tray, lifecycle).
 
 All MCP tools follow a **struct-based** convention:
 - Each tool is a struct implementing the `McpTool` trait (`crates/mcp-server/src/tools/mcp_tool.rs`).
@@ -26,48 +54,51 @@ crates/
 │       ├── lib.rs             # Re-exports
 │       ├── detect.rs          # MCP client detection (Claude, Cursor, Windsurf, etc.)
 │       └── registry.rs        # Tool definition types
-└── mcp-server/                # Main MCP server crate
-    ├── Cargo.toml             # Dependencies (tokio, axum, adb_client, reqwest, image, etc.)
-    └── src/
-        ├── main.rs            # Binary entry point — `android-mcp-server` (stdio + HTTP)
-        ├── lib.rs             # Library root — module declarations + lint config
-        ├── server.rs          # run_server() — starts HTTP + stdio concurrently
-        ├── adb/               # ADB manager (adb_client crate wrapper)
-        ├── emulator/          # AVD manager (avdmanager/sdkmanager wrapper + Java 17+ detection)
-        ├── http/              # HTTP admin UI server (axum + socketioxide)
-        │   ├── server.rs      # run_http_server() — axum router + port file
-        │   └── routes.rs      # REST API handlers + WebSocket live preview
-        ├── playwright/        # Playwright controller (CDP-based, custom protocol)
-        ├── scrcpy/            # Scrcpy Live Preview (H.264 streaming + touch input)
-        │   ├── manager.rs     # Session manager (ADB reverse tunnel + video/control sockets)
-        │   ├── protocol.rs    # Binary control message encoders
-        │   └── server_binary.rs # scrcpy-server.jar download + caching
-        ├── setup/             # MCP client setup (config file writing)
-        ├── tools/             # All 82 MCP tool implementations
-        │   ├── mcp_tool.rs    # McpTool trait
-        │   ├── registry.rs    # Central registration
-        │   ├── adb/           # 22 ADB tool structs
-        │   ├── ui/            # 32 UI tool structs
-        │   └── pw/            # 28 Playwright/WebView tool structs
-        └── webview/           # WebView session manager (CDP bridge via ADB)
+├── mcp-server/                # Domain library (no Tauri/HTTP/Socket.IO)
+│   ├── Cargo.toml             # Dependencies (tokio, adb_client, reqwest, image, etc.)
+│   └── src/
+│       ├── lib.rs             # Library root — module declarations + lint config
+│       ├── app_event.rs       # AppEvent enum + broadcast bus (transport-neutral)
+│       ├── json_rpc.rs        # Generic JSON-RPC 2.0 handler (stdio + TCP)
+│       ├── daemon.rs          # MCP TCP listener + discovery file + auth handshake
+│       ├── diagnostics.rs     # Diagnostics + Snapshot + event bus publisher
+│       ├── adb/               # ADB manager (adb_client crate wrapper)
+│       ├── emulator/          # AVD manager + EmulatorCache (broadcast-based)
+│       ├── playwright/        # Playwright controller (CDP-based, custom protocol)
+│       ├── scrcpy/            # Scrcpy Live Preview (H.264 streaming + touch input)
+│       ├── setup/             # MCP client setup (config file writing)
+│       ├── tools/             # All 82 MCP tool implementations
+│       │   ├── mcp_tool.rs    # McpTool trait
+│       │   ├── registry.rs    # Central registration
+│       │   ├── adb/           # 22 ADB tool structs
+│       │   ├── ui/            # 32 UI tool structs
+│       │   └── pw/            # 28 Playwright/WebView tool structs
+│       └── webview/           # WebView session manager (CDP bridge via ADB)
+└── android-mcp-proxy/         # Thin stdio ↔ TCP proxy (no domain logic)
+    └── src/main.rs            # Reads discovery file, connects to Tauri app, bridges bytes
 ```
 
 ```
-src-tauri/                     # Tauri desktop app (replaces Electron)
-├── Cargo.toml                 # Rust deps (tauri, tauri-plugin-single-instance)
-├── tauri.conf.json            # Tauri config (window, CSP, frontendDist)
+src-tauri/                     # Tauri desktop app (the backend host)
+├── Cargo.toml                 # Rust deps (tauri, tauri-plugin-single-instance, base64)
+├── tauri.conf.json            # Tauri config (window, CSP, frontendDist, resources)
+├── capabilities/default.json  # Tauri v2 permissions (core:default + window show/hide/focus)
 └── src/
     ├── main.rs                # Entry point — windows_subsystem attribute + run()
-    └── lib.rs                 # Tauri app builder + HTTP server spawn + WebView window
+    ├── lib.rs                 # Tauri app builder + tray menu + MCP host start + lifecycle
+    └── commands.rs            # AppRuntime + all #[tauri::command] handlers + UiEvent mapping
 ```
 
 ```
-ui/src/                        # React frontend (TypeScript — served by Rust HTTP server)
+ui/src/                        # React frontend (TypeScript — loaded by Tauri WebView)
 ├── App.tsx                   # Root component — wires hooks + components
+├── nativeClient.ts           # Single source of @tauri-apps/api imports (invoke + Channel)
 ├── types.ts                  # Shared types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                     # Internationalization (12 languages)
 ├── hooks/                    # React hooks (one file per concern)
+│   └── useSocket.ts          # Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/               # UI components (one component per file)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                    # Pure helpers (no React dependency)
 ```
 
@@ -97,29 +128,45 @@ installer/                    # Custom Tauri/Rust Windows installer
 
 ## Tauri Desktop App
 
-The admin dashboard runs in a **Tauri** desktop app (replaces the former
-Electron app). The MCP server (`crates/mcp-server/src/main.rs`) is the main
-process — when it starts, it binds an HTTP port for the admin UI, writes that
-port to a temp file (`$TMPDIR/android-ui-mcp-server.dashboard-port`), and
-serves the React frontend via axum's `ServeDir`.
+The application is a **Tauri v2 desktop app** that IS the backend. There is no
+separate HTTP server, daemon, or standalone binary. The Tauri app
+(`src-tauri/src/lib.rs`) starts the MCP TCP listener, owns all shared state
+(`AppRuntime`), and serves the React frontend via Tauri's native WebView.
 
-The Tauri app (`src-tauri/src/lib.rs`) is the GUI dashboard — it starts the
-HTTP server in a background task and opens a WebView window. AI clients
-spawn the `android-mcp-server` binary directly for stdio transport; the Tauri
-app is never spawned by AI clients.
+AI clients spawn `android-mcp-proxy` (a tiny stdio ↔ TCP bridge), which connects
+to the Tauri app's MCP TCP listener via authenticated localhost TCP. The proxy
+contains no domain logic — it just forwards bytes.
+
+### Native IPC contract
+
+The frontend communicates with the backend exclusively via:
+- **`invoke`** — short request/response commands (e.g. `get_bootstrap`,
+  `ui_command`, `inject_touch`, `start_live_preview`).
+- **`Channel<UiEvent>`** — one typed event stream for all push updates
+  (snapshots, logs, ADB progress, emulator updates, install progress, server
+  state). The frontend subscribes once via `subscribe_ui_events` and handles
+  all events through a single reducer with gap detection.
+- **`Channel<Vec<u8>>`** — a separate binary channel for live preview H.264
+  frames (base64-encoded through Tauri's JSON IPC layer).
+
+No `fetch`, `WebSocket`, `socket.io-client`, or global Tauri event bus.
 
 ### Single-instance lock
 
-The MCP server is typically configured in multiple AI clients simultaneously
-(Claude Code, Windsurf, Cursor, Devin, etc.). Each client spawns its own MCP
-server instance. The Tauri app uses `tauri-plugin-single-instance` to ensure
-only **one** dashboard window exists regardless of how many MCP server
-instances are running. The first Tauri process acquires the lock and opens
-the window. Subsequent launches focus the existing window and quit immediately.
+The Tauri app uses `tauri-plugin-single-instance` to ensure only **one**
+instance runs. Subsequent launches focus the existing window and quit.
+
+### Tray + lifecycle
+
+The app has a system tray with `Show`, `Hide`, `MCP: running` (status),
+`Restart MCP`, and `Quit`. Closing the window hides it (close-to-tray); only
+explicit `Quit` triggers a coordinated shutdown: cancel all tasks, stop
+scrcpy sessions, remove discovery files, then `app.exit(0)`. The global ADB
+server is NOT killed — only resources started by this app.
 
 ```
-npm start              # start MCP server (Rust binary: cargo run -p mcp-server)
-npm run dev            # dev mode (same as start — cargo run -p mcp-server)
+npm start              # start Tauri app (cargo tauri dev)
+npm run dev            # dev mode (same as start — cargo tauri dev)
 npm run dev:ui         # Vite dev server for frontend only (hot reload)
 ```
 
@@ -140,7 +187,7 @@ npm run verify             # FULL verification (Wireit-cached) — chains:
                             #   + build:rust + build:tauri + build:installer (release builds)
 
 npm run build:ui           # only build the admin UI bundle (vite)
-npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (domain lib + proxy)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm run build:wireit       # internal wireit entry point (called by build via cross-env)
@@ -150,8 +197,8 @@ npm run biome:fix          # auto-fix all safe lint + format issues
 npm run biome:lint         # lint only (all severities)
 npm run biome:format       # format all files in-place
 npm run test:e2e           # build:rust (Wireit) + Playwright e2e tests (API + dashboard + MCP TCP)
-npm run dev                # dev mode (cargo run -p mcp-server)
-npm start                  # run MCP server (cargo run -p mcp-server)
+npm run dev                # dev mode (cargo tauri dev — starts Tauri app with hot reload)
+npm start                  # start Tauri app (cargo tauri dev)
 ```
 
 ### Windows installer build (Wireit-cached)

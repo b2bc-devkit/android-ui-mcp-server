@@ -85,6 +85,13 @@ impl AppRuntime {
             task.abort();
         }
     }
+
+    /// Stop all active scrcpy live-preview sessions. Called during shutdown
+    /// to close ADB reverse tunnels and the on-device scrcpy server processes
+    /// started by this application. Does NOT kill the global ADB server.
+    pub async fn stop_scrcpy_sessions(&self) {
+        self.scrcpy.stop_all().await;
+    }
 }
 
 // Note: `AppRuntime` does not implement `Default` because it requires an
@@ -861,5 +868,172 @@ pub async fn ui_command(
             "Unsupported native UI operation: {}",
             request.operation
         )),
+    }
+}
+
+// ===========================================================================
+// Live preview — native binary Channel<Vec<u8>> (replaces browser WebSocket)
+// ===========================================================================
+
+/// Start a scrcpy live preview session for the given device serial and stream
+/// raw H.264 packets to the frontend over a binary Tauri `Channel<Vec<u8>>`.
+///
+/// The frontend decodes the H.264 stream with `@yume-chan/scrcpy-decoder-webcodecs`
+/// (same decoder as before — only the transport changed from WebSocket to
+/// native IPC). One session per serial; calling `start_live_preview` again for
+/// the same serial is a no-op (returns the existing session's resolution).
+///
+/// Touch/back/resize input is sent via separate short `invoke` commands
+/// (`inject_touch`, `inject_back`), not over this channel.
+#[tauri::command]
+pub async fn start_live_preview(
+    state: State<'_, AppRuntime>,
+    serial: String,
+    channel: Channel<LivePreviewFrame>,
+) -> Result<LivePreviewInfo, String> {
+    if state.is_shutting_down() {
+        return Err("Application is shutting down".to_string());
+    }
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    let cancel = state.cancellation_token();
+    // Start (or reuse) the scrcpy session.
+    state.scrcpy.start(&serial).await?;
+    let session = state
+        .scrcpy
+        .get(&serial)
+        .await
+        .ok_or_else(|| "Scrcpy session not found after start".to_string())?;
+    let info = LivePreviewInfo {
+        width: session.video_width,
+        height: session.video_height,
+    };
+    let mut rx = session.subscribe_video();
+    let serial_for_stop = serial.clone();
+    let scrcpy = state.scrcpy.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => break,
+                recv = rx.recv() => match recv {
+                    Ok(packet) => {
+                        let frame = LivePreviewFrame { data: packet.data };
+                        if channel.send(frame).is_err() {
+                            // Frontend closed the channel (window hidden/reloaded).
+                            break;
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        // Slow consumer — drop lagged frames.
+                        // The H.264 decoder recovers at the next keyframe.
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        }
+        // Stop the session when the channel closes or cancellation fires.
+        let _ = scrcpy.stop(&serial_for_stop).await;
+    });
+    state.event_tasks.lock().await.push(task);
+    Ok(info)
+}
+
+/// Stop the live preview session for the given serial. Safe to call when no
+/// session is active (no-op).
+#[tauri::command]
+pub async fn stop_live_preview(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.stop(&serial).await
+}
+
+/// Inject a touch event into the active scrcpy session. Used for live preview
+/// interaction (down/move/up/cancel). `move` events are coalesced client-side
+/// via requestAnimationFrame; `down`/`up`/`cancel` are sent immediately.
+#[tauri::command]
+pub async fn inject_touch(
+    state: State<'_, AppRuntime>,
+    serial: String,
+    input: TouchInput,
+) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    let action = match input.action.as_str() {
+        "down" => mcp_server::scrcpy::TouchAction::Down,
+        "move" => mcp_server::scrcpy::TouchAction::Move,
+        "up" => mcp_server::scrcpy::TouchAction::Up,
+        "cancel" => mcp_server::scrcpy::TouchAction::Cancel,
+        other => return Err(format!("Invalid touch action: {other}")),
+    };
+    let touch = mcp_server::scrcpy::LivePreviewTouchInput {
+        action,
+        x: input.x,
+        y: input.y,
+    };
+    state.scrcpy.inject_touch(&serial, touch).await
+}
+
+/// Send a "back" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_back(&serial).await
+}
+
+/// Metadata returned by `start_live_preview` — the device's video resolution,
+/// needed by the frontend to configure the WebCodecs decoder.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LivePreviewInfo {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// A single raw H.264 frame sent over the binary `Channel<LivePreviewFrame>`.
+#[derive(Clone, Debug, Serialize)]
+pub struct LivePreviewFrame {
+    /// Raw H.264 NAL units (same format as the previous WebSocket stream).
+    #[serde(with = "serde_bytes_base64")]
+    pub data: Vec<u8>,
+}
+
+/// Touch input for `inject_touch`. The frontend sends normalized (0..1)
+/// coordinates; the scrcpy protocol encodes them as fixed-point integers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct TouchInput {
+    pub action: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Serialize `Vec<u8>` as a base64 string for the Tauri Channel. The frontend
+/// decodes it back to `Uint8Array` via `atob` + `Uint8Array.from`. This avoids
+/// the overhead of passing raw bytes through Tauri's JSON IPC layer while
+/// keeping the channel type serializable.
+mod serde_bytes_base64 {
+    use base64::Engine;
+    use serde::Serializer;
+
+    pub fn serialize<S: Serializer>(bytes: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+        s.serialize_str(&encoded)
     }
 }

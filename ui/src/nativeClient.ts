@@ -1,6 +1,22 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { AdbRuntime, BootstrapPayload, Snapshot } from './types.js';
 
+export interface LivePreviewInfo {
+  width: number;
+  height: number;
+}
+
+export interface LivePreviewFrame {
+  /// Base64-encoded raw H.264 NAL units.
+  data: string;
+}
+
+export interface TouchInput {
+  action: 'down' | 'move' | 'up' | 'cancel';
+  x: number;
+  y: number;
+}
+
 export interface EmulatorAvd {
   id: string;
   name: string;
@@ -75,5 +91,26 @@ export const nativeClient = {
 
   requestShutdown(): Promise<void> {
     return invoke('request_app_shutdown');
+  },
+
+  startLivePreview(
+    serial: string,
+    onFrame: (frame: LivePreviewFrame) => void,
+  ): Promise<LivePreviewInfo> {
+    const channel = new Channel<LivePreviewFrame>();
+    channel.onmessage = onFrame;
+    return invoke<LivePreviewInfo>('start_live_preview', { serial, channel });
+  },
+
+  stopLivePreview(serial: string): Promise<void> {
+    return invoke('stop_live_preview', { serial });
+  },
+
+  injectTouch(serial: string, input: TouchInput): Promise<void> {
+    return invoke('inject_touch', { serial, input });
+  },
+
+  injectBack(serial: string): Promise<void> {
+    return invoke('inject_back', { serial });
   },
 };

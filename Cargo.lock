@@ -115,6 +115,7 @@ dependencies = [
 name = "android-ui-mcp-server-app"
 version = "3.0.0"
 dependencies = [
+ "base64 0.22.1",
  "log",
  "mcp-server",
  "serde",

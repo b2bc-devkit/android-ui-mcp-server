@@ -83,3 +83,124 @@ impl AppEvent {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::Snapshot;
+
+    fn empty_snapshot() -> Snapshot {
+        Snapshot::default()
+    }
+
+    #[test]
+    fn revision_returns_zero_for_non_revision_events() {
+        let log = AppEvent::Log {
+            line: "hello".to_string(),
+        };
+        assert_eq!(log.revision(), 0);
+
+        let progress = AppEvent::AdbDownloadProgress {
+            stage: "downloading".to_string(),
+            message: "50%".to_string(),
+            progress: 50,
+        };
+        assert_eq!(progress.revision(), 0);
+    }
+
+    #[test]
+    fn revision_returns_embedded_value_for_revision_events() {
+        let snap = AppEvent::Snapshot {
+            revision: 42,
+            snapshot: empty_snapshot(),
+        };
+        assert_eq!(snap.revision(), 42);
+
+        let state = AppEvent::ServerState {
+            revision: 7,
+            state: "stopping".to_string(),
+        };
+        assert_eq!(state.revision(), 7);
+    }
+
+    #[test]
+    fn revision_is_const_fn() {
+        // `revision()` is declared `const fn` — the compiler verifies this
+        // at the definition site. Here we just confirm it behaves correctly
+        // for a non-revision variant.
+        let log = AppEvent::Log {
+            line: "x".to_string(),
+        };
+        assert_eq!(log.revision(), 0);
+    }
+
+    #[test]
+    fn log_event_serializes_with_camel_case_tag() {
+        let event = AppEvent::Log {
+            line: "test line".to_string(),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        // `tag = "kind"` → `{"kind":"log","line":"test line"}`
+        assert!(json.contains("\"kind\":\"log\""));
+        assert!(json.contains("\"line\":\"test line\""));
+    }
+
+    #[test]
+    fn snapshot_revision_is_skipped_during_serialization() {
+        let event = AppEvent::Snapshot {
+            revision: 123,
+            snapshot: empty_snapshot(),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        // `#[serde(skip)]` on the `revision` field → must not appear in JSON.
+        assert!(!json.contains("\"revision\""));
+    }
+
+    #[test]
+    fn adb_download_progress_serializes_all_fields() {
+        let event = AppEvent::AdbDownloadProgress {
+            stage: "extracting".to_string(),
+            message: "done".to_string(),
+            progress: 100,
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(json.contains("\"stage\":\"extracting\""));
+        assert!(json.contains("\"progress\":100"));
+    }
+
+    #[test]
+    fn emulators_update_omits_error_when_none() {
+        let event = AppEvent::EmulatorsUpdate {
+            success: true,
+            avds: vec![],
+            error: None,
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(!json.contains("\"error\""));
+    }
+
+    #[test]
+    fn emulators_update_includes_error_when_some() {
+        let event = AppEvent::EmulatorsUpdate {
+            success: false,
+            avds: vec![],
+            error: Some("boom".to_string()),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(json.contains("\"error\":\"boom\""));
+    }
+
+    #[test]
+    fn image_install_progress_uses_type_field_for_kind() {
+        let event = AppEvent::ImageInstallProgress {
+            kind: ImageInstallKind::Done,
+            package: "system-images;android-34".to_string(),
+            line: None,
+            error: None,
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        // `#[serde(rename = "type")]` + `rename_all = "lowercase"` → `"type":"done"`.
+        assert!(json.contains("\"type\":\"done\""));
+        assert!(json.contains("\"package\":\"system-images;android-34\""));
+    }
+}

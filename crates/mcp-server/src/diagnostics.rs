@@ -120,7 +120,7 @@ pub struct ToolProgressEntry {
 }
 
 /// The complete diagnostic snapshot consumed by the React dashboard.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub phase: String,
@@ -977,4 +977,142 @@ fn detect_adb_pid() -> Option<i64> {
     }
 
     None
+}
+
+#[cfg(test)]
+impl Diagnostics {
+    /// Test helper: publish a snapshot event without building a full snapshot.
+    fn emit_snapshot_for_test(&self) {
+        self.publish(AppEvent::Snapshot {
+            revision: 0,
+            snapshot: Snapshot::default(),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app_event::AppEvent;
+
+    /// Create a fresh, isolated `Diagnostics` instance for testing.
+    /// We use `new()` instead of `init_logger()` because the latter uses a
+    /// global `OnceLock` — all tests would share the same instance and
+    /// compete for events on the same broadcast channel. We also start the
+    /// log→event broadcaster so `log()` calls appear on the event bus.
+    fn test_diagnostics() -> Diagnostics {
+        let diag = Diagnostics::new("test-diagnostics");
+        diag.start_broadcaster();
+        diag
+    }
+
+    #[tokio::test]
+    async fn subscribe_receves_emitted_log_event() {
+        let diag = test_diagnostics();
+        let mut rx = diag.subscribe();
+        diag.log("hello from test");
+        let event = rx.recv().await.expect("event received");
+        match event {
+            AppEvent::Log { line } => assert_eq!(line, "hello from test"),
+            other => panic!("expected Log, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn emit_adb_download_progress_is_received() {
+        let diag = test_diagnostics();
+        let mut rx = diag.subscribe();
+        diag.emit_adb_download_progress("downloading", "50%", 50);
+        let event = rx.recv().await.expect("event received");
+        match event {
+            AppEvent::AdbDownloadProgress {
+                stage,
+                message,
+                progress,
+            } => {
+                assert_eq!(stage, "downloading");
+                assert_eq!(message, "50%");
+                assert_eq!(progress, 50);
+            }
+            other => panic!("expected AdbDownloadProgress, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn emit_emulators_update_is_received() {
+        let diag = test_diagnostics();
+        let mut rx = diag.subscribe();
+        diag.emit_emulators_update(true, vec![], None);
+        let event = rx.recv().await.expect("event received");
+        assert!(matches!(
+            event,
+            AppEvent::EmulatorsUpdate { success: true, .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn revision_is_monotonic_across_publishes() {
+        let diag = test_diagnostics();
+        let mut rx = diag.subscribe();
+        // Emit three events that go through `publish()` synchronously (not
+        // through the async log broadcaster).
+        diag.emit_adb_download_progress("stage", "msg", 1);
+        diag.emit_adb_download_progress("stage", "msg", 2);
+        diag.emit_adb_download_progress("stage", "msg", 3);
+        // Consume the three events.
+        for _ in 0..3 {
+            let _ = rx.recv().await.expect("progress event");
+        }
+        // Now emit a snapshot — its revision should be ≥ 3 (the counter
+        // increments on every `publish`, even for non-revision events).
+        diag.emit_snapshot_for_test();
+        let event = rx.recv().await.expect("snapshot event");
+        match event {
+            AppEvent::Snapshot { revision, .. } => assert!(revision >= 3),
+            other => panic!("expected Snapshot, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn multiple_subscribers_each_receive_events() {
+        let diag = test_diagnostics();
+        let mut rx1 = diag.subscribe();
+        let mut rx2 = diag.subscribe();
+        diag.log("broadcast");
+        let e1 = rx1.recv().await.expect("rx1 event");
+        let e2 = rx2.recv().await.expect("rx2 event");
+        assert!(matches!(e1, AppEvent::Log { ref line } if line == "broadcast"));
+        assert!(matches!(e2, AppEvent::Log { ref line } if line == "broadcast"));
+    }
+
+    #[tokio::test]
+    async fn lagged_subscriber_receives_subsequent_events() {
+        // broadcast channel capacity is small — fill it, then lag, then
+        // verify the receiver still works (with a Lagged error followed
+        // by the next event).
+        let diag = test_diagnostics();
+        let mut rx = diag.subscribe();
+        // Publish many events synchronously via `publish()` (not through
+        // the async log broadcaster) to overflow the broadcast channel.
+        for i in 0..1000 {
+            diag.emit_adb_download_progress("stage", format!("msg-{i}"), i);
+        }
+        // The receiver will either get a Lagged error or skip to a recent
+        // event — either way, it should not hang or panic.
+        let mut got_lagged = false;
+        let mut got_event = false;
+        for _ in 0..10 {
+            match rx.try_recv() {
+                Ok(_) => got_event = true,
+                Err(broadcast::error::TryRecvError::Lagged(_)) => got_lagged = true,
+                Err(
+                    broadcast::error::TryRecvError::Empty | broadcast::error::TryRecvError::Closed,
+                ) => break,
+            }
+        }
+        assert!(
+            got_lagged || got_event,
+            "receiver should observe lag or events"
+        );
+    }
 }

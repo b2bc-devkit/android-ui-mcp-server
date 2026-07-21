@@ -105,3 +105,41 @@ pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app_event::AppEvent;
+
+    #[tokio::test]
+    async fn new_cache_is_empty() {
+        let cache = EmulatorCache::new();
+        let (avds, error) = cache.snapshot().await;
+        assert!(avds.is_empty());
+        assert!(error.is_none());
+    }
+
+    #[tokio::test]
+    async fn broadcast_publishes_emulators_update_event() {
+        let diagnostics = Diagnostics::new("test-emulator-cache");
+        diagnostics.start_broadcaster();
+        let mut rx = diagnostics.subscribe();
+        let cache = EmulatorCache::new();
+        // `broadcast` reads the current cache state and publishes an event.
+        cache.broadcast(&diagnostics).await;
+        let event = rx.recv().await.expect("event received");
+        match event {
+            AppEvent::EmulatorsUpdate {
+                success,
+                avds,
+                error,
+            } => {
+                // Empty cache → success=true (no error), empty avd list.
+                assert!(success);
+                assert!(avds.is_empty());
+                assert!(error.is_none());
+            }
+            other => panic!("expected EmulatorsUpdate, got {other:?}"),
+        }
+    }
+}

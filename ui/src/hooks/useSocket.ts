@@ -58,9 +58,46 @@ export function useSocket(
     const socket = new NativeSocket();
     socketRef.current = socket;
     let active = true;
+    // Last revision seen on the bus — used to detect gaps (missed events).
+    // On a gap, we re-fetch the full bootstrap to resync. Initialized to -1
+    // so the first event (revision 0) is not treated as a gap.
+    let lastRevision = -1;
+    let resyncing = false;
+
+    const triggerResync = (reason: string) => {
+      if (resyncing || !active) return;
+      resyncing = true;
+      console.warn(`[useSocket] event gap detected (${reason}); re-fetching bootstrap`);
+      void nativeClient
+        .getBootstrap()
+        .then((payload) => {
+          if (!active) return;
+          const snapshot = normalizeSnapshot(payload.diagnostics);
+          socket.dispatch('diagnostic-snapshot', snapshot);
+          onSnapshot(snapshot);
+        })
+        .catch((error: unknown) => {
+          console.error(`[useSocket] bootstrap resync failed:`, error);
+        })
+        .finally(() => {
+          resyncing = false;
+        });
+    };
 
     const handleEvent = (event: UiEvent) => {
       if (!active) return;
+      // Gap detection: events with a `revision` field must be monotonic.
+      // A gap means we missed one or more broadcasts (e.g. the channel's
+      // bounded queue dropped a packet) → re-fetch the full bootstrap.
+      if ('revision' in event.data) {
+        const revision = event.data.revision;
+        if (lastRevision >= 0 && revision > lastRevision + 1) {
+          triggerResync(`expected ${lastRevision + 1}, got ${revision}`);
+          // Continue processing this event — the resync will overwrite
+          // any inconsistent state once it arrives.
+        }
+        if (revision > lastRevision) lastRevision = revision;
+      }
       switch (event.type) {
         case 'snapshot': {
           const snapshot = normalizeSnapshot(event.data.snapshot);

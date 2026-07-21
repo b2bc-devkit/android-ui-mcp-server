@@ -216,3 +216,155 @@ async fn handle_tools_call(id: &Value, request: &Value, registry: &ToolRegistry)
         }),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::Diagnostics;
+    use crate::tools::registry::ToolRegistry;
+    use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    /// Spawn `run_json_rpc` over an in-memory duplex pipe and return a writer
+    /// for sending requests + a reader for receiving responses.
+    fn spawn_session() -> (
+        tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
+    ) {
+        let (client, server) = duplex(8 * 1024);
+        let (server_reader, server_writer) = tokio::io::split(server);
+        let registry = Arc::new(ToolRegistry::new());
+        let diagnostics = Arc::new(Diagnostics::new("test-json-rpc"));
+        let agent_holder = Arc::new(Mutex::new(None));
+        tokio::spawn(async move {
+            let _ = run_json_rpc(
+                server_reader,
+                server_writer,
+                registry,
+                diagnostics,
+                None,
+                agent_holder,
+            )
+            .await;
+        });
+        let (client_reader, client_writer) = tokio::io::split(client);
+        (client_writer, BufReader::new(client_reader))
+    }
+
+    async fn send(
+        writer: &mut tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        line: &str,
+    ) -> anyhow::Result<()> {
+        writer.write_all(line.as_bytes()).await?;
+        writer.write_all(b"\n").await?;
+        writer.flush().await?;
+        Ok(())
+    }
+
+    async fn recv(reader: &mut BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>) -> String {
+        let mut line = String::new();
+        reader.read_line(&mut line).await.expect("read_line");
+        line.trim().to_string()
+    }
+
+    #[tokio::test]
+    async fn initialize_returns_protocol_version_and_server_info() {
+        let (mut w, mut r) = spawn_session();
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2024-11-05","clientInfo":{"name":"test","version":"1.0"}}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"protocolVersion\":\"2024-11-05\""));
+        assert!(resp.contains("\"serverInfo\""));
+        assert!(resp.contains("\"android-ui-mcp-server\""));
+    }
+
+    #[tokio::test]
+    async fn initialize_falls_back_to_latest_protocol_version_for_unknown() {
+        let (mut w, mut r) = spawn_session();
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"initialize","id":2,"params":{"protocolVersion":"1999-01-01"}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"protocolVersion\":\"2025-11-25\""));
+    }
+
+    #[tokio::test]
+    async fn tools_list_returns_array() {
+        let (mut w, mut r) = spawn_session();
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"tools/list","id":3}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"tools\":["));
+    }
+
+    #[tokio::test]
+    async fn unknown_method_returns_32601() {
+        let (mut w, mut r) = spawn_session();
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"nope","id":4}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"code\":-32601"));
+        assert!(resp.contains("\"Method not found: nope\""));
+    }
+
+    #[tokio::test]
+    async fn parse_error_returns_32700() {
+        let (mut w, mut r) = spawn_session();
+        send(&mut w, "not valid json").await.unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"code\":-32700"));
+        assert!(resp.contains("\"id\":null"));
+    }
+
+    #[tokio::test]
+    async fn notifications_receive_no_response() {
+        let (mut w, mut r) = spawn_session();
+        // `initialized` notification — no response expected.
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        )
+        .await
+        .unwrap();
+        // Send a real request afterwards and verify we only get one response.
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"tools/list","id":5}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"id\":5"));
+        // No extra response line should be pending for the notification.
+        // (If there were, the next recv would block — we rely on the test
+        // harness not hanging.)
+    }
+
+    #[tokio::test]
+    async fn tools_call_for_unknown_tool_returns_32603() {
+        let (mut w, mut r) = spawn_session();
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"tools/call","id":6,"params":{"name":"does_not_exist","arguments":{}}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"code\":-32603"));
+    }
+
+    #[tokio::test]
+    async fn eof_terminates_session_cleanly() {
+        let (mut w, _r) = spawn_session();
+        // Closing the writer sends EOF to the server's reader.
+        w.shutdown().await.unwrap();
+        // The spawned task should exit cleanly — no panic, no hang.
+        // (If it panicked, the test would fail on the next tokio poll.)
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}

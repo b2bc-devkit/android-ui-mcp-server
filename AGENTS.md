@@ -451,6 +451,40 @@ entire install directory after the uninstaller process exits.
   `app-package.zip` from GitHub Releases at install time using `reqwest` with
   streaming progress reporting.
 
+### Code signing (optional)
+
+The installer exe can be code-signed to avoid Windows SmartScreen warnings.
+Signing is **opt-in** — it only activates when the relevant environment
+variables are set (e.g. via GitHub Actions secrets). Without secrets, the
+build produces an unsigned installer (same as before).
+
+Two signing modes are supported:
+
+1. **PFX certificate** (self-signed or org cert):
+   - `CODE_SIGNING_CERT_BASE64` — base64-encoded PFX certificate
+   - `CODE_SIGNING_CERT_PASSWORD` — PFX password
+   - `CODE_SIGNING_TIMESTAMP_URL` — RFC 3161 timestamp server (default:
+     `http://timestamp.digicert.com`)
+   - Uses `signtool sign` (ships with Windows SDK, available after
+     `vcvars64.bat`).
+
+2. **Azure Key Vault** (preferred for EV certs / HSM-backed certs):
+   - `AZURE_KEY_VAULT_URL` — Key Vault URL
+   - `CODE_SIGNING_CERT_SHA1` — certificate thumbprint in Key Vault
+   - `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` —
+     service principal credentials
+   - Uses `AzureSignTool sign` (must be installed on the build machine).
+
+The signing step runs **after** the Tauri build completes, as an additional
+command in the generated `.bat` script (`scripts/buildTauri.mjs`). The
+installer exe is located at
+`<CARGO_TARGET_DIR>/release/bundle/nsis/Android UI MCP Server Setup_*.exe`.
+
+In CI (`.github/workflows/build-installers.yml`), all signing secrets are
+passed as environment variables to the `npm run dist:tauri:offline` step.
+GitHub Actions silently skips unset secrets (empty string), so the build
+works without any signing configuration.
+
 ### App packaging (Rust binary + UI assets)
 
 The installer embeds the Rust MCP server binary and UI assets. The offline

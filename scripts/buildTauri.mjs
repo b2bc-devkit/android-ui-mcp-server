@@ -85,6 +85,8 @@ if (!vcvars) {
 //   2. Prepends ~/.cargo/bin to PATH (so cargo/rustc are available)
 //   3. Changes to the installer/ directory
 //   4. Runs `npx tauri build --features <variant> [extraArgs]`
+//   5. (Optional) Signs the installer exe with signtool if
+//      CODE_SIGNING_CERT_BASE64 + CODE_SIGNING_CERT_PASSWORD are set.
 //
 // All of this runs in a single cmd.exe process so the environment variables
 // set by vcvars64.bat are visible to the tauri build command.
@@ -97,17 +99,86 @@ const cargoDir = path.dirname(cargoExe);
 const tauriArgs = ['build', '--features', variant, ...extraArgs];
 const tauriCmd = `npx tauri ${tauriArgs.join(' ')}`;
 
+// --- Optional code signing --------------------------------------------------
+// If CODE_SIGNING_CERT_BASE64 and CODE_SIGNING_CERT_PASSWORD are set (e.g.
+// via GitHub Actions secrets), the installer exe is signed with signtool
+// after the Tauri build completes. The certificate is decoded from base64
+// to a .pfx file in the temp directory.
+//
+// On CI, also set CODE_SIGNING_CERT_SHA1 (thumbprint) to use Azure Key Vault
+// signing via AzureSignTool (preferred over signtool for HSM-backed certs).
+//
+// Environment variables:
+//   CODE_SIGNING_CERT_BASE64   — base64-encoded PFX certificate
+//   CODE_SIGNING_CERT_PASSWORD — PFX password
+//   CODE_SIGNING_TIMESTAMP_URL — RFC 3161 timestamp server (default:
+//                                 http://timestamp.digicert.com)
+//   CODE_SIGNING_CERT_SHA1     — (optional) cert thumbprint for Azure Key Vault
+//   AZURE_KEY_VAULT_URL        — (optional) Azure Key Vault URL for AKV signing
+//   AZURE_CLIENT_ID            — (optional) Azure service principal client ID
+//   AZURE_CLIENT_SECRET        — (optional) Azure service principal secret
+//   AZURE_TENANT_ID            — (optional) Azure tenant ID
+const cargoTargetDir =
+  process.env.CARGO_TARGET_DIR || path.join(INSTALLER_DIR, 'src-tauri', 'target');
+const hasPfxCert =
+  !!process.env.CODE_SIGNING_CERT_BASE64 && !!process.env.CODE_SIGNING_CERT_PASSWORD;
+const hasAzureKeyVault = !!process.env.AZURE_KEY_VAULT_URL && !!process.env.CODE_SIGNING_CERT_SHA1;
+const timestampUrl = process.env.CODE_SIGNING_TIMESTAMP_URL || 'http://timestamp.digicert.com';
+
+// Write the temp .bat to a temp directory (avoids polluting the project)
+// — created early so the PFX cert can be written there too.
+const tempDir = mkdtempSync(path.join(os.tmpdir(), 'tauri-build-'));
+
+// Build the signing commands (added to the .bat file after the Tauri build).
+const signingCmds = [];
+if (hasPfxCert || hasAzureKeyVault) {
+  // Decode the PFX cert to a temp file (for PFX signing).
+  let pfxPath = null;
+  if (hasPfxCert) {
+    pfxPath = path.join(tempDir, 'codesign.pfx');
+    writeFileSync(pfxPath, Buffer.from(process.env.CODE_SIGNING_CERT_BASE64, 'base64'));
+  }
+
+  // Find signtool.exe (ships with Windows SDK, available after vcvars64.bat).
+  // AzureSignTool is a .NET tool — if installed, prefer it for AKV signing.
+  if (hasAzureKeyVault) {
+    // Azure Key Vault signing via AzureSignTool (preferred for HSM-backed certs).
+    signingCmds.push(
+      `echo Signing installer with AzureSignTool (Azure Key Vault)...`,
+      `azuresigntool sign --kvu "${process.env.AZURE_KEY_VAULT_URL}" ` +
+        `--kvc "${process.env.CODE_SIGNING_CERT_SHA1}" ` +
+        `--kvi "${process.env.AZURE_CLIENT_ID}" ` +
+        `--kvs "${process.env.AZURE_CLIENT_SECRET}" ` +
+        `--kvt "${process.env.AZURE_TENANT_ID}" ` +
+        `--tr "${timestampUrl}" ` +
+        `--td sha256 ` +
+        `"${path.join(cargoTargetDir, 'release', 'bundle', 'nsis', 'Android UI MCP Server Setup_*.exe')}"`,
+    );
+  } else {
+    // PFX signing via signtool.
+    signingCmds.push(
+      `echo Signing installer with signtool (PFX certificate)...`,
+      `signtool sign /f "${pfxPath}" ` +
+        `/p "${process.env.CODE_SIGNING_CERT_PASSWORD}" ` +
+        `/tr "${timestampUrl}" ` +
+        `/td sha256 ` +
+        `/fd sha256 ` +
+        `"${path.join(cargoTargetDir, 'release', 'bundle', 'nsis', 'Android UI MCP Server Setup_*.exe')}"`,
+    );
+  }
+}
+
 const batContent = [
   '@echo off',
   `call "${vcvars}"`,
   `set "PATH=%PATH%;${cargoDir}"`,
   `cd /d "${INSTALLER_DIR}"`,
   tauriCmd,
+  ...signingCmds,
   '',
 ].join('\r\n');
 
-// Write the temp .bat to a temp directory (avoids polluting the project)
-const tempDir = mkdtempSync(path.join(os.tmpdir(), 'tauri-build-'));
+// Write the temp .bat to the temp directory created above.
 const batPath = path.join(tempDir, 'build-tauri.bat');
 writeFileSync(batPath, batContent, 'utf8');
 
@@ -118,6 +189,13 @@ console.log(`  Dir:   ${INSTALLER_DIR}`);
 console.log(`  Cmd:   ${tauriCmd}`);
 if (process.env.CARGO_TARGET_DIR) {
   console.log(`  CARGO_TARGET_DIR: ${process.env.CARGO_TARGET_DIR}`);
+}
+if (hasAzureKeyVault) {
+  console.log(`  Code signing: Azure Key Vault (${process.env.AZURE_KEY_VAULT_URL})`);
+} else if (hasPfxCert) {
+  console.log(`  Code signing: PFX certificate (signtool)`);
+} else {
+  console.log(`  Code signing: disabled (no cert secrets)`);
 }
 console.log('');
 

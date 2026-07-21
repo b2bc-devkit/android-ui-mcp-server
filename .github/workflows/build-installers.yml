@@ -44,6 +44,17 @@ jobs:
         env:
           # Avoid Windows Defender file-lock issues on CI
           CARGO_TARGET_DIR: ${{ runner.temp }}\tauri-build
+          # Optional code signing — only active when secrets are configured.
+          # PFX signing (self-signed or org cert):
+          CODE_SIGNING_CERT_BASE64: ${{ secrets.CODE_SIGNING_CERT_BASE64 }}
+          CODE_SIGNING_CERT_PASSWORD: ${{ secrets.CODE_SIGNING_CERT_PASSWORD }}
+          CODE_SIGNING_TIMESTAMP_URL: ${{ secrets.CODE_SIGNING_TIMESTAMP_URL }}
+          # Azure Key Vault signing (preferred for EV certs):
+          AZURE_KEY_VAULT_URL: ${{ secrets.AZURE_KEY_VAULT_URL }}
+          CODE_SIGNING_CERT_SHA1: ${{ secrets.CODE_SIGNING_CERT_SHA1 }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
 
       - name: Upload installer
         if: always()

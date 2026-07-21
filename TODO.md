@@ -802,11 +802,26 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 - **Status:** CORS ograniczony do localhost/127.0.0.1/tauri:// (`server.rs:107-116`).
   Dodatkowo skonfigurowane explicit headers/methods (L9 — DONE).
 
-### C3. Brak code signing dla instalatora Windows
-- **Plik:** `installer/src-tauri/tauri.conf.json`
-- **Problem:** Instalator nie jest podpisany → Windows SmartScreen ostrzega użytkowników.
-- **Rozwiązanie:** Skonfigurować certyfikat code signing, dodać `signtool` do build process.
-- **Wpływ:** Użytkownicy widzą "Windows protected your PC" przy instalacji.
+### C3. ~~Brak code signing dla instalatora Windows~~ — **UKOŃCZONE**
+- **Pliki:** `scripts/buildTauri.mjs`, `.github/workflows/build-installers.yml`, `AGENTS.md`
+- **Status:** Code signing jest **opt-in** — aktywuje się tylko gdy odpowiednie
+  env vars/secrets są ustawione. Bez secrets build produkuje niezapisany installer
+  (zachowanie niezmienione).
+- **Dwa tryby podpisywania:**
+  1. **PFX certificate** (self-signed lub org cert):
+     - `CODE_SIGNING_CERT_BASE64` (base64 PFX), `CODE_SIGNING_CERT_PASSWORD`,
+       `CODE_SIGNING_TIMESTAMP_URL` (default: `http://timestamp.digicert.com`).
+     - Używa `signtool sign` (Windows SDK, dostępny po `vcvars64.bat`).
+  2. **Azure Key Vault** (preferred dla EV certs / HSM-backed):
+     - `AZURE_KEY_VAULT_URL`, `CODE_SIGNING_CERT_SHA1` (thumbprint),
+       `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`.
+     - Używa `AzureSignTool sign` (.NET tool).
+- **CI:** Wszystkie secrets przekazywane jako env vars do `npm run dist:tauri:offline`
+  w `build-installers.yml`. GitHub Actions pomija unset secrets (empty string),
+  więc build działa bez żadnej konfiguracji signing.
+- **Dokumentacja:** Sekcja "Code signing (optional)" w AGENTS.md.
+- **Uwaga:** Sam certyfikat nie jest w repo — użytkownik musi go skonfigurować
+  jako GitHub Actions secrets. Implementacja dostarcza infrastrukturę signing.
 
 ### C4. ~~TypeScript: `src/index.ts` monolit (6,036 linii)~~ — **NIEAKTUALNE**
 - **Status:** Backend TS usunięty. Serwer w 100% Rust (`crates/mcp-server/`).

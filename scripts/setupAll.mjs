@@ -44,8 +44,9 @@ function run(command, args, cwd = ROOT) {
 
 function addCargoBinToPath() {
   const cargoBin = path.join(os.homedir(), '.cargo', 'bin');
-  if (existsSync(cargoBin) && !process.env.PATH.split(path.delimiter).includes(cargoBin)) {
-    process.env.PATH = `${cargoBin}${path.delimiter}${process.env.PATH}`;
+  const currentPath = process.env.PATH ?? '';
+  if (existsSync(cargoBin) && !currentPath.split(path.delimiter).includes(cargoBin)) {
+    process.env.PATH = `${cargoBin}${path.delimiter}${currentPath}`;
   }
 }
 
@@ -111,6 +112,7 @@ async function installRust() {
     return;
   }
 
+  addCargoBinToPath();
   if (!hasCommand('rustup')) {
     const tempDir = path.join(os.tmpdir(), 'android-ui-mcp-server-setup');
     const installer = path.join(

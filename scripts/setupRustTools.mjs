@@ -101,25 +101,26 @@ function ensureBinstall() {
 /** Install a single tool via cargo-binstall (preferred) or cargo install. */
 function installTool({ name, version }) {
   const label = `${name}@${version}`;
-  if (!FORCE) {
-    // Best-effort presence check via `--version`. If the binary reports the
-    // expected version, skip. Otherwise proceed to (re)install.
-    const probe = spawnSync(name, ['--version'], {
-      stdio: 'ignore',
-      shell: false,
-    });
-    if (probe.status === 0) {
-      log(`${label} already installed (use --force to reinstall)`);
-      return;
-    }
+  if (!FORCE && hasBinary(name)) {
+    log(`${label} already installed (use --force to reinstall)`);
+    return;
   }
   log(`Installing ${label} via cargo-binstall`);
   try {
-    run('cargo', ['binstall', '-y', '--no-track', '--version', version, name]);
+    const binstallArgs = ['binstall', '-y', '--no-track', '--version', version, name];
+    if (FORCE) binstallArgs.splice(1, 0, '--force');
+    run('cargo', binstallArgs);
   } catch (e) {
     warn(`cargo-binstall failed for ${label}: ${e.message}; falling back to cargo install`);
     try {
-      run('cargo', ['install', '--version', version, '--locked', name]);
+      run('cargo', [
+        'install',
+        ...(FORCE ? ['--force'] : []),
+        '--version',
+        version,
+        '--locked',
+        name,
+      ]);
     } catch (e2) {
       fail(`Failed to install ${label}: ${e2.message}`);
     }

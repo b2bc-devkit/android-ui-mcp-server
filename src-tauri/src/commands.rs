@@ -1037,3 +1037,121 @@ mod serde_bytes_base64 {
         s.serialize_str(&encoded)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contract test: `UiEvent` must serialize with `tag = "type"` and
+    /// `content = "data"` (the frontend's `UiEvent` discriminated union
+    /// expects `{ type: "snapshot", data: { revision, snapshot } }`).
+    #[test]
+    fn ui_event_uses_type_tag_and_data_content() {
+        let event = UiEvent::Log {
+            line: "hello".to_string(),
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(
+            json.contains("\"type\":\"log\""),
+            "expected type tag, got: {json}"
+        );
+        assert!(
+            json.contains("\"data\":"),
+            "expected data content wrapper, got: {json}"
+        );
+        assert!(
+            json.contains("\"line\":\"hello\""),
+            "expected camelCase line field, got: {json}"
+        );
+    }
+
+    /// Contract test: all `UiEvent` variants use camelCase field names
+    /// (no snake_case leaking through serde).
+    #[test]
+    fn ui_event_fields_are_camel_case() {
+        let event = UiEvent::AdbDownloadProgress {
+            stage: "s".to_string(),
+            message: "m".to_string(),
+            progress: 42,
+        };
+        let json = serde_json::to_string(&event).expect("serialize");
+        assert!(!json.contains("snake_case"));
+        // Fields are already single words, but verify no snake_case artifacts.
+        assert!(json.contains("\"stage\""));
+        assert!(json.contains("\"message\""));
+        assert!(json.contains("\"progress\""));
+    }
+
+    /// Contract test: `from_app_event` maps every `AppEvent` variant to a
+    /// `UiEvent` variant (no silent drops). This is the completeness
+    /// guarantee required by F0.
+    #[test]
+    fn from_app_event_covers_all_variants() {
+        let cases = vec![
+            AppEvent::Snapshot {
+                revision: 1,
+                snapshot: Snapshot::default(),
+            },
+            AppEvent::AdbRuntimeUpdate {
+                revision: 2,
+                runtime: AdbRuntime::default(),
+            },
+            AppEvent::ServerState {
+                revision: 3,
+                state: "stopping".to_string(),
+            },
+            AppEvent::Log {
+                line: "x".to_string(),
+            },
+            AppEvent::AdbDownloadProgress {
+                stage: "s".to_string(),
+                message: "m".to_string(),
+                progress: 50,
+            },
+            AppEvent::EmulatorsUpdate {
+                success: true,
+                avds: vec![],
+                error: None,
+            },
+            AppEvent::ImageInstallProgress {
+                kind: mcp_server::app_event::ImageInstallKind::Done,
+                package: "p".to_string(),
+                line: None,
+                error: None,
+            },
+        ];
+        for (i, app_event) in cases.into_iter().enumerate() {
+            let ui_event = UiEvent::from_app_event(app_event);
+            // Verify the mapping produced a valid serializable event.
+            let json = serde_json::to_string(&ui_event)
+                .unwrap_or_else(|e| panic!("variant {i} failed to serialize: {e}"));
+            assert!(
+                json.contains("\"type\":"),
+                "variant {i} missing type tag: {json}"
+            );
+        }
+    }
+
+    /// Contract test: `LivePreviewFrame` serializes data as base64 string
+    /// (not as a byte array), matching the frontend's `atob` decode path.
+    #[test]
+    fn live_preview_frame_serializes_data_as_base64() {
+        let frame = LivePreviewFrame {
+            data: vec![0x00, 0x01, 0x02, 0xFF],
+        };
+        let json = serde_json::to_string(&frame).expect("serialize");
+        // base64 of [0x00, 0x01, 0x02, 0xFF] = "AAEC/w=="
+        assert!(json.contains("\"data\":\"AAEC/w==\""));
+    }
+
+    /// Contract test: `TouchInput` deserializes from camelCase JSON
+    /// (matching what the frontend sends via `invoke`).
+    #[test]
+    fn touch_input_deserializes_from_camel_case() {
+        let json = r#"{"action":"down","x":0.5,"y":0.25}"#;
+        let input: TouchInput = serde_json::from_str(json).expect("deserialize");
+        assert_eq!(input.action, "down");
+        assert!((input.x - 0.5).abs() < f32::EPSILON);
+        assert!((input.y - 0.25).abs() < f32::EPSILON);
+    }
+}

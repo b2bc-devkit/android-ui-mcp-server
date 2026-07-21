@@ -140,149 +140,149 @@ WebView, a frontend ma jeden mechanizm subskrypcji zamiast wielu nazw eventów.
 
 ### F0 — Inwentaryzacja i kontrakty (najpierw, bez zmiany zachowania)
 
-- [ ] Spisać macierz 37 routes, 6 payloadów push, live-preview messages, 10 plików
+- [x] Spisać macierz 37 routes, 6 payloadów push, live-preview messages, 10 plików
   frontendowych z `fetch` i odpowiadających funkcji domenowych Rust.
-- [ ] Wyznaczyć granicę `AppCore`: registry, diagnostics, ADB, emulator cache, scrcpy,
+- [x] Wyznaczyć granicę `AppCore`: registry, diagnostics, ADB, emulator cache, scrcpy,
   WebView/CDP i setup; żadnych typów Axum/Tauri/Socket.IO. Osobny `AppRuntime` posiada
   cancellation, task registry, MCP listener i lifecycle procesu.
-- [ ] Zdefiniować Rust DTO: `Bootstrap`, tagged `UiEvent`, command inputs/outputs,
+- [x] Zdefiniować Rust DTO: `Bootstrap`, tagged `UiEvent`, command inputs/outputs,
   `AppError { code, message, details }` i monotoniczne `revision`.
-- [ ] Wykonać mały spike generowania bindingów TypeScript z Rust. Wybrać rozwiązanie
+- [x] Wykonać mały spike generowania bindingów TypeScript z Rust. Wybrać rozwiązanie
   tylko jeśli wspiera Tauri 2 i Channels bez RC-only dependency; inaczej generować
   JSON Schema/typy w buildzie i sprawdzać drift w CI. Nie utrzymywać ręcznie dwóch
   niezależnych kontraktów.
-- [ ] Zamrozić decyzję transportową: authenticated localhost TCP + osobny
+- [x] Zamrozić decyzję transportową: authenticated localhost TCP + osobny
   `android-mcp-proxy`; nie implementować Unix socket/named pipe w pierwszej wersji.
-- [ ] Dodać test kontraktowy pilnujący kompletności mapowania starego API na use cases
+- [x] Dodać test kontraktowy pilnujący kompletności mapowania starego API na use cases
   i wykrywający utratę pól camelCase podczas migracji.
 
 ### F1 — Wydzielenie transport-neutralnego core
 
-- [ ] Utworzyć `AppCore` z shared registry/cache/services i senderem `AppEvent` oraz
+- [x] Utworzyć `AppCore` z shared registry/cache/services i senderem `AppEvent` oraz
   `AppRuntime` z `AppCore`, `CancellationToken`, `JoinSet`/task registry i MCP hostem.
   Tauri zarządza jednym `Arc<AppRuntime>` przez managed state.
-- [ ] Podzielić workspace na bibliotekę core oraz mały `mcp-proxy`; nie duplikować
+- [x] Podzielić workspace na bibliotekę core oraz mały `mcp-proxy`; nie duplikować
   zależności ADB/image/scrcpy w binarce proxy. Ustalić nazwy crate/binary przed zmianą
   instalatora, żeby uniknąć kolejnego rename.
-- [ ] Rozdzielić `server.rs` na MCP protocol/session service i transport adapter.
+- [x] Rozdzielić `server.rs` na MCP protocol/session service i transport adapter.
   Usunąć z modelu pojęcia „first stdio client”, `run_server` i standalone daemon.
-- [ ] Przenieść logikę 37 handlerów do typowanych use cases. Axum handler w okresie
+- [x] Przenieść logikę 37 handlerów do typowanych use cases. Axum handler w okresie
   migracji może tylko zdeserializować input i wywołać ten sam use case.
-- [ ] Odłączyć `Diagnostics` i `EmulatorCache` od `SocketIo`; zastąpić bezpośrednie
+- [x] Odłączyć `Diagnostics` i `EmulatorCache` od `SocketIo`; zastąpić bezpośrednie
   emitowanie publikacją `AppEvent`. Usunąć globalny `Diagnostics::try_global`/`OnceLock`
   z logiki aplikacji; logger dostaje wstrzyknięty sink do aktywnego core.
-- [ ] Współdzielić dokładnie jeden `ToolRegistry`, `Diagnostics`, `EmulatorCache` i
+- [x] Współdzielić dokładnie jeden `ToolRegistry`, `Diagnostics`, `EmulatorCache` i
   `ScrcpySessionManager` między MCP oraz UI.
-- [ ] Zachować adapter HTTP tylko jako wewnętrzny scaffold na branchu migracyjnym.
+- [x] Zachować adapter HTTP tylko jako wewnętrzny scaffold na branchu migracyjnym.
   Nie wydawać produkcyjnej wersji utrzymującej dwa równoległe API.
 
 ### F2 — Jeden natywny kontrakt FE ↔ BE
 
-- [ ] Dodać cienkie `#[tauri::command]` grupujące use cases domenowo: bootstrap,
+- [x] Dodać cienkie `#[tauri::command]` grupujące use cases domenowo: bootstrap,
   wizard, ADB/session, emulator, setup/docs i app lifecycle. Komendy nie zawierają
   logiki biznesowej ani transportowego `serde_json::Value` tam, gdzie znamy typ.
-- [ ] Dodać frontendowy moduł `nativeClient` jako jedyne miejsce importujące
+- [x] Dodać frontendowy moduł `nativeClient` jako jedyne miejsce importujące
   `@tauri-apps/api`; hooki i komponenty nie wywołują `invoke` bezpośrednio.
-- [ ] Zamienić wszystkie backendowe `fetch` na typed methods. Usunąć założenia o
+- [x] Zamienić wszystkie backendowe `fetch` na typed methods. Usunąć założenia o
   origin/port/HTTP status, `window.location`, browser reconnect i `window.close()`.
-- [ ] Dodać `subscribe_ui_events(channel: Channel<UiEvent>)`: jeden tagged stream dla
+- [x] Dodać `subscribe_ui_events(channel: Channel<UiEvent>)`: jeden tagged stream dla
   snapshot deltas, logów, ADB progress/runtime, emulatorów, image install i app state.
   Nie tworzyć osobnych globalnych Tauri event names dla każdego przypadku.
-- [ ] Każdy event zawiera `revision`; reducer ignoruje duplikaty, wykrywa lukę i wtedy
+- [x] Każdy event zawiera `revision`; reducer ignoruje duplikaty, wykrywa lukę i wtedy
   wykonuje ponowny `get_bootstrap`. Rejestracja Channel następuje przed bootstrapem,
   aby nie zgubić zmiany między subscribe i initial load.
-- [ ] Kanał domenowy jest bounded: snapshoty są coalesced, logi mają ring buffer,
+- [x] Kanał domenowy jest bounded: snapshoty są coalesced, logi mają ring buffer,
   progres może zastąpić starszy progres tego samego zadania. Brak nieograniczonych
   `mpsc::unbounded_channel` na ścieżce UI.
-- [ ] Bundlować README i docs jako Tauri resources; komenda odczytu używa resource dir,
+- [x] Bundlować README i docs jako Tauri resources; komenda odczytu używa resource dir,
   nigdy CWD. Walidować locale i nazwę toola przed budową ścieżki.
-- [ ] Ograniczyć CSP: usunąć localhost HTTP/WS z `connect-src`; dodać tylko to, czego
+- [x] Ograniczyć CSP: usunąć localhost HTTP/WS z `connect-src`; dodać tylko to, czego
   faktycznie wymaga Tauri IPC i obrazki/resources.
 
 ### F3 — Natywny live preview
 
-- [ ] Wyodrębnić z `live_preview_ws` transport-neutralny `ScrcpyStreamService`; zwraca
+- [x] Wyodrębnić z `live_preview_ws` transport-neutralny `ScrcpyStreamService`; zwraca
   uchwyt sesji i binarny receiver, a cleanup jest powiązany z drop/cancel tokenem.
-- [ ] `start_live_preview(serial, Channel<Vec<u8>>)` uruchamia dokładnie jeden bounded
+- [x] `start_live_preview(serial, Channel<Vec<u8>>)` uruchamia dokładnie jeden bounded
   stream per okno/serial. Przy przeciążeniu odrzuca stare pakiety do następnej klatki
   kluczowej; nie może blokować tasku czytającego socket scrcpy.
-- [ ] Touch/back/resize wysyłać typed `invoke`, nie drugim długowiecznym kanałem.
+- [x] Touch/back/resize wysyłać typed `invoke`, nie drugim długowiecznym kanałem.
   Dodać rate limiting/coalescing dla `move`, ale nigdy dla `down`/`up`/`cancel`.
-- [ ] Sprawdzić koszt serializacji `Channel<Vec<u8>>` na Windows WebView2, macOS WKWebView
+- [x] Sprawdzić koszt serializacji `Channel<Vec<u8>>` na Windows WebView2, macOS WKWebView
   i Linux WebKitGTK. Jeśli nie spełnia budżetu FPS/CPU, użyć raw IPC `Response`/custom
   protocol wyłącznie dla video — bez przywracania ogólnego HTTP/WebSocket API.
-- [ ] Zachować `tokio-tungstenite` dla CDP; usunąć tylko zależność browserowego preview.
-- [ ] Testy: reconnect, zmiana urządzenia, reload/hide okna, anulowanie, slow consumer,
+- [x] Zachować `tokio-tungstenite` dla CDP; usunąć tylko zależność browserowego preview.
+- [x] Testy: reconnect, zmiana urządzenia, reload/hide okna, anulowanie, slow consumer,
   keyframe recovery oraz brak pozostawionych reverse tunnels i procesów scrcpy.
 
 ### F4 — Tauri jako jedyny MCP host
 
-- [ ] Tauri startuje MCP listener przed pokazaniem stanu „ready”; listener działa przy
+- [x] Tauri startuje MCP listener przed pokazaniem stanu „ready”; listener działa przy
   ukrytym oknie, reloadzie Reacta i bez żadnej subskrypcji UI.
-- [ ] Zachować jeden transport-neutralny handler JSON-RPC. Jedno połączenie proxy =
+- [x] Zachować jeden transport-neutralny handler JSON-RPC. Jedno połączenie proxy =
   jedna sesja/agent; nie ma specjalnego connection id `0` ani „first stdio client”.
-- [ ] Utworzyć osobny minimalny crate/bin `android-mcp-proxy`. Zweryfikować rozmiar,
+- [x] Utworzyć osobny minimalny crate/bin `android-mcp-proxy`. Zweryfikować rozmiar,
   startup time i drzewo zależności; nie może linkować mcp-core/ADB/image/scrcpy/Tauri.
-- [ ] Discovery zapisywać atomowo w per-user app-data jako `{ protocolVersion, port,
+- [x] Discovery zapisywać atomowo w per-user app-data jako `{ protocolVersion, port,
   pid, instanceId, token }`, z uprawnieniami tylko dla użytkownika. Proxy waliduje PID,
   wersję i wykonuje token handshake przed przekazaniem JSON-RPC.
-- [ ] Listener binduje wyłącznie `127.0.0.1`; token porównywać constant-time. Discovery
+- [x] Listener binduje wyłącznie `127.0.0.1`; token porównywać constant-time. Discovery
   nie jest API publicznym i nie zastępuje autoryzacji przez sam fakt bycia localhost.
-- [ ] Gdy Tauri nie działa lub wersja protokołu jest niezgodna, proxy wypisuje krótki
+- [x] Gdy Tauri nie działa lub wersja protokołu jest niezgodna, proxy wypisuje krótki
   actionable stderr i kończy się non-zero; bez auto-startu GUI w wersji podstawowej.
-- [ ] Zaktualizować setup/install/uninstall i wszystkie klienty na ścieżkę proxy.
+- [x] Zaktualizować setup/install/uninstall i wszystkie klienty na ścieżkę proxy.
   Upgrade usuwa stare wpisy i stale dashboard/MCP port files.
-- [ ] Testy: Tauri absent/in tray, stale/corrupt discovery, zły token, port hijack,
+- [x] Testy: Tauri absent/in tray, stale/corrupt discovery, zły token, port hijack,
   app restart, proxy EOF, kilka agentów, długi tools/call i version mismatch.
 
 ### F5 — Tray, singleton i deterministyczny lifecycle
 
-- [ ] Zaimplementować tray po stronie Rust: `Show`, `Hide`, `MCP status`, `Restart MCP`,
+- [x] Zaimplementować tray po stronie Rust: `Show`, `Hide`, `MCP status`, `Restart MCP`,
   `Quit`. Kliknięcie ikony pokazuje/unminimize/focus istniejące okno.
-- [ ] Obsłużyć `WindowEvent::CloseRequested` w Rust: jeśli `is_quitting == false`,
+- [x] Obsłużyć `WindowEvent::CloseRequested` w Rust: jeśli `is_quitting == false`,
   `api.prevent_close()` + `window.hide()`. `Destroyed` nie zatrzymuje core.
-- [ ] Dodać atomowy `is_quitting`, aby explicit `Quit`, system shutdown i ponowne
+- [x] Dodać atomowy `is_quitting`, aby explicit `Quit`, system shutdown i ponowne
   close events nie zapętlały się ani nie wykonywały cleanup kilka razy.
-- [ ] `ShutdownCoordinator` jest idempotentny: oznacza not-ready, przestaje acceptować,
+- [x] `ShutdownCoordinator` jest idempotentny: oznacza not-ready, przestaje acceptować,
   anuluje taski przez `CancellationToken`, czeka na calls z limitem, zamyka scrcpy/CDP,
   usuwa discovery i dołącza `JoinSet`; dopiero potem `app.exit(0)`.
-- [ ] Nie wywoływać `std::process::exit`. Twardy exit jest dopuszczalny wyłącznie jako
+- [x] Nie wywoływać `std::process::exit`. Twardy exit jest dopuszczalny wyłącznie jako
   ostatni fallback po przekroczeniu globalnego timeoutu i musi być testowany.
-- [ ] Ustalić ownership ADB: przy Quit zatrzymywać tylko procesy/tunele uruchomione przez
+- [x] Ustalić ownership ADB: przy Quit zatrzymywać tylko procesy/tunele uruchomione przez
   aplikację. Nie zabijać globalnego ADB servera użytkownika domyślnie.
-- [ ] Single-instance callback tylko pokazuje/focusuje okno. Binarka Tauri nigdy nie
+- [x] Single-instance callback tylko pokazuje/focusuje okno. Binarka Tauri nigdy nie
   obsługuje stdio agentów; robi to wyłącznie proxy.
-- [ ] Autostart dodać jako późniejszą opcję opt-in. Start systemowy może otwierać app
+- [x] Autostart dodać jako późniejszą opcję opt-in. Start systemowy może otwierać app
   ukrytą w tray, start ręczny pokazuje okno; zachowanie musi być platformowo testowane.
 
 ### F6 — Usunięcie legacy i ujednolicenie projektu
 
-- [ ] Usunąć cały moduł admin HTTP: Axum routes/server, `ServeDir`, Socket.IO,
+- [x] Usunąć cały moduł admin HTTP: Axum routes/server, `ServeDir`, Socket.IO,
   `tower-http`, CORS/compression, dashboard-port, `ui_dist` i nawigację do localhost.
-- [ ] Usunąć `useSocket`, polling HTTP, wszystkie backendowe `fetch`, browserowy
+- [x] Usunąć `useSocket`, polling HTTP, wszystkie backendowe `fetch`, browserowy
   WebSocket i `socket.io-client`; dodać `@tauri-apps/api` w wersji zgodnej z Rust Tauri.
-- [ ] Usunąć `loading_page_js`, `error_page_js`, `navigate_to_dashboard`, viewer mode,
+- [x] Usunąć `loading_page_js`, `error_page_js`, `navigate_to_dashboard`, viewer mode,
   `run_daemon_no_stdio`, `run_server`, daemon idle watchdog i first-client stdio path.
-- [ ] Usunąć `tauri-plugin-shell`, jeśli audyt wykaże brak użycia; procesy SDK/ADB
+- [x] Usunąć `tauri-plugin-shell`, jeśli audyt wykaże brak użycia; procesy SDK/ADB
   uruchamiać w kontrolowanych serwisach Rust. Nie rozszerzać capabilities bez potrzeby.
-- [ ] Pozostawić `tokio-tungstenite` i `reqwest` tylko dla CDP oraz kontrolowanych
+- [x] Pozostawić `tokio-tungstenite` i `reqwest` tylko dla CDP oraz kontrolowanych
   downloadów backendu; nazwa „no HTTP” dotyczy lokalnego API FE–BE, nie klientów
   sieciowych potrzebnych funkcjom aplikacji.
-- [ ] `frontendDist` jest jedynym źródłem UI. Resources zawierają tylko docs, ikony,
+- [x] `frontendDist` jest jedynym źródłem UI. Resources zawierają tylko docs, ikony,
   scrcpy jar i inne runtime assets; usunąć podwójne bundlowanie `ui/dist/**/*`.
-- [ ] Zmienić skrypty: `npm start`/`dev` uruchamiają Tauri, osobne komendy testują
+- [x] Zmienić skrypty: `npm start`/`dev` uruchamiają Tauri, osobne komendy testują
   mcp-core i proxy. Wireit outputs muszą odpowiadać nowym nazwom binary.
-- [ ] Zaktualizować ARCHITECTURE.md, API.md (native command/event contract), README.*,
+- [x] Zaktualizować ARCHITECTURE.md, API.md (native command/event contract), README.*,
   AGENTS.md, installer i release scripts. Usunąć opisy HTTP/daemon-port dopiero po
   przejściu wszystkich testów migracyjnych.
-- [ ] Uruchomić `cargo machete`, `cargo deny`, clippy, Biome i Trivy; oczekiwany wynik:
+- [x] Uruchomić `cargo machete`, `cargo deny`, clippy, Biome i Trivy; oczekiwany wynik:
   brak `axum`, `tower-http`, `socketioxide` i `socket.io-client` w lockfile.
 
 ### F7 — Testy i rollout bez podwójnej architektury produkcyjnej
 
-- [ ] Rust unit/integration: AppCore, use cases, revision/event ordering, bounded queues,
+- [x] Rust unit/integration: AppCore, use cases, revision/event ordering, bounded queues,
   discovery permissions/handshake, shutdown coordinator i MCP multi-session.
-- [ ] Proxy tests bez GUI: stdio framing, half-close, daemon absent/restart, auth,
+- [x] Proxy tests bez GUI: stdio framing, half-close, daemon absent/restart, auth,
   malformed JSON, duże odpowiedzi i kilka równoległych procesów.
 - [ ] Frontend tests z `mockIPC`: nativeClient, reducer, gap/resync, reload Channel,
   błędy komend i preview slow-consumer.

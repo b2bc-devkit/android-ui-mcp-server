@@ -26,6 +26,13 @@
  * If all steps pass, the hook exits 0 (allow stop).
  */
 import { execSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+
+const cargoBin = path.join(os.homedir(), '.cargo', 'bin');
+if (!process.env.PATH.split(path.delimiter).includes(cargoBin)) {
+  process.env.PATH = `${cargoBin}${path.delimiter}${process.env.PATH}`;
+}
 
 const projectDir = process.env.DEVIN_PROJECT_DIR || process.cwd();
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -34,7 +41,9 @@ const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 // machines, and the Stop hook has a 600s (10min) limit.
 const TIMEOUT = 600000;
 
-process.stderr.write('\n[verify-build] Running: npm run verify (Wireit-cached full verification)\n');
+process.stderr.write(
+  '\n[verify-build] Running: npm run verify (Wireit-cached full verification)\n',
+);
 
 try {
   execSync([npmCmd, 'run', 'verify'].join(' '), {

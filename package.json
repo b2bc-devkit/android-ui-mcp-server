@@ -215,8 +215,10 @@
       ]
     },
     "build:installer": {
-      "command": "cargo build --release --manifest-path installer/src-tauri/Cargo.toml",
+      "command": "node scripts/buildInstaller.mjs",
       "files": [
+        "scripts/buildInstaller.mjs",
+        "scripts/packageApp.mjs",
         "installer/src-tauri/Cargo.toml",
         "installer/src-tauri/Cargo.lock",
         "installer/src-tauri/src/**/*.rs",

@@ -9,7 +9,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-#[cfg(windows)]
 use tokio::process::Command;
 
 /// Windows process creation flag that prevents a console window from appearing.
@@ -20,10 +19,16 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Wrap a Command with platform-specific flags to hide console windows on Windows.
 fn silent_command(program: &std::path::Path) -> Command {
-    let mut cmd = Command::new(program);
     #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    cmd
+    {
+        let mut cmd = Command::new(program);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(program)
+    }
 }
 
 /// A single Android Virtual Device.
@@ -622,7 +627,7 @@ where
                     reader.next_line().await
                 } else {
                     // No stdout — return None to signal EOF
-                    Ok(None)
+                    Ok::<Option<String>, std::io::Error>(None)
                 }
             } => {
                 match line {
@@ -636,7 +641,7 @@ where
                 if let Some(ref mut reader) = stderr_reader {
                     reader.next_line().await
                 } else {
-                    Ok(None)
+                    Ok::<Option<String>, std::io::Error>(None)
                 }
             } => {
                 match line {

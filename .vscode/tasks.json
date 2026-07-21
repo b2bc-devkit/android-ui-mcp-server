@@ -2,6 +2,14 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Install: All",
+      "detail": "Installs JavaScript dependencies, Rust via rustup when needed, Rust components, locked Cargo dependencies, and Rust quality tools. Works on Windows, Linux, and macOS.",
+      "type": "shell",
+      "command": "node scripts/setupAll.mjs",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
       "label": "Build: Windows installer",
       "detail": "Builds the offline Windows installer (.exe, ~177 MB with embedded zip). Runs UI build + Rust build + Tauri bundle.",
       "type": "shell",

@@ -24,6 +24,7 @@
 # Tauri installer build artifacts
 /installer/src-tauri/target/
 /installer/src-tauri/gen/
+/src-tauri/gen/
 /installer/node_modules/
 /installer/dist/
 /installer/src-tauri/resources/app-package.zip

@@ -708,9 +708,16 @@ automatycznie korzystają z trybu daemon.
 - Spawn daemon → kill → spawn shim → nowy daemon startuje → shim działa
 - Spawn daemon → Tauri app łączy się przez HTTP → dashboard widzi 2 shimy
 
-**Status:** [~] Częściowo — dodano e2e MCP over TCP (handshake, tools/list,
-tools/call, agent registration), dashboard weryfikuje Socket.IO + HTTP. Modułowe
-i integracyjne testy Rust wciąż odroczone (H11).
+**Status:** [x] Zastąpione — natywna architektura Tauri dodała:
+- 12 testów jednostkowych w `daemon.rs` (constant_time_eq, generate_host_auth,
+  DaemonLifecycle, authenticate_proxy: valid/wrong token/wrong type/malformed)
+- 10 testów jednostkowych w `android-mcp-proxy/src/main.rs` (read_discovery,
+  authenticate: valid/reject/protocol mismatch/timeout)
+- 3 testy e2e w `mcp-tcp.spec.ts` (handshake, tools/list, tools/call, wrong
+  token, wrong instanceId)
+- 4 testy e2e w `proxy-stdio.spec.ts` (full stdio flow: initialize, tools/list,
+  tools/call, EOF half-close, method not found)
+Sekcja FAZA A pozostaje jako audit trail historyczny.
 
 ### A11. Dokumentacja daemona
 
@@ -771,8 +778,12 @@ umiera gracefull. Test: dashboard pokazuje 3 agentów.
 **Status:** [x] UKOŃCZONE — `set_*` metody emitują snapshot natychmiast po zmianie
 
 ### B3. `adb track-devices` zamiast pollingu co 2s
-**Status:** [~] CZĘŚCIOWE — polling co 2s zachowany, ale `emit_snapshot` z change detection
-pomija redundanthe emity. Pełne `track-devices` odroczone (jedno źródło pollingu z daemonem).
+**Status:** [~] Odroczone (optymalizacja, nie blok) — polling co 2s zachowany, ale
+`emit_snapshot` z change detection pomija redundanthe emity (zero broadcastów gdy
+nic się nie zmieniło). `adb_client::ADBServerDevice::track_devices` jest blokujące
+i wymagałoby long-lived `spawn_blocking` taska z error recovery + reconnect logic.
+To jest optymalizacja wydajności (FAZA B), nie blok migracji Tauri (F0-F7). Pozostaje
+odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim gardłem).
 
 ### B4. Usunięcie `logs` z pełnego snapshotu (już płyną przez `diagnostic-log`)
 **Status:** [x] UKOŃCZONE — `emit_snapshot` wyklucza `logs` z change detection

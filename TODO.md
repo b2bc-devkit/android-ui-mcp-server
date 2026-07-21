@@ -8,6 +8,237 @@ Status: **100% Rust backend. TypeScript tylko dla frontendu (ui/, installer/src/
 
 ---
 
+## DECYZJA ARCHITEKTONICZNA — migracja do pełnej aplikacji Tauri
+
+### Wniosek z audytu
+
+Migracja jest wykonalna i rekomendowana, ale nie jako proste „opakowanie istniejącego
+HTTP servera w Tauri”. Obecnie Tauri jest tylko viewerem: uruchamia lub odnajduje
+zewnętrzny daemon, a React komunikuje się z nim przez `fetch`, Socket.IO i WebSocket.
+Pełna migracja powinna uczynić Tauri **jedynym właścicielem procesu core**, stanu ADB,
+MCP, diagnostyki i cyklu życia aplikacji, a UI powinno korzystać wyłącznie z natywnego
+kanału Tauri (`invoke`/`Channel`/events).
+
+Najważniejsze ograniczenie: wielu klientów MCP nie może współdzielić jednego strumienia
+stdio należącego do procesu Tauri. Dlatego nawet po migracji musi pozostać jeden z
+poniższych mechanizmów wejścia dla agentów:
+
+1. Tauri jako long-running host + lokalny TCP/Unix-socket MCP + istniejący thin stdio
+   shim (najmniejsza zmiana i pełna kompatybilność z klientami), albo
+2. Tauri jako long-running host + osobny mały launcher/proxy MCP dla klientów,
+   jeśli klient nie potrafi łączyć się z lokalnym socketem/HTTP.
+
+Nie należy konfigurować bezpośrednio binarki GUI jako `command` MCP bez trybu proxy:
+każdy klient spróbowałby uruchomić własną instancję Tauri, singleton zablokowałby
+start, a stdin/stdout drugiego procesu nie zostałby bezpiecznie przekazany do już
+uruchomionej aplikacji. Tauri może przejąć rolę serwera MCP, ale transport wejściowy
+agentów musi być jawnie zaprojektowany.
+
+### Docelowa architektura
+
+```text
+AI clients
+  └─ stdio shim/launcher (per client; tylko framing + proxy)
+       └─ localhost MCP socket owned by Tauri
+            └─ Tauri process
+                 ├─ MCP host + ToolRegistry + shared AppCore
+                 ├─ ADB/emulator/WebView/scrcpy services
+                 ├─ Tauri commands: FE → BE (typed request/response)
+                 ├─ Tauri events/Channels: BE → FE (snapshots, logs, progress)
+                 └─ tray + lifecycle + single-instance + graceful shutdown
+
+React WebView ── invoke / Channel / listen ──> Tauri commands and events
+Android devices <──────────── AppCore / ADB / CDP / scrcpy
+```
+
+### Zasady migracji
+
+- `mcp-server` pozostaje biblioteką domenową/core, ale przestaje znać szczegóły
+  dashboardu HTTP i ścieżek UI.
+- Tauri przejmuje bootstrap, singleton, tray, keep-alive i shutdown; zamknięcie
+  okna domyślnie tylko je ukrywa, a „Quit” z tray zatrzymuje MCP i usługi.
+- Każdy obecny endpoint REST staje się typowaną komendą Tauri albo funkcją serwisu.
+  Nie przenosić bezpośrednio handlerów Axum do `#[tauri::command]`.
+- Snapshoty, logi, statusy, progres ADB/download i lista emulatorów są emitowane
+  jako typowane eventy/Channels; pełny snapshot zostaje tylko jako bootstrap/fallback,
+  a normalny ruch przechodzi na delta events.
+- Live preview nie powinien używać Socket.IO/WebSocket ani przesyłać H.264 przez
+  zwykłe eventy JSON. Użyć dedykowanego `Channel<Vec<u8>>`/binarnych wiadomości Tauri
+  oraz osobnego kanału sterowania touch/back.
+- Wszystkie komendy muszą mieć allowlistę w capabilities; nie przywracać szerokiego
+  `shell:default` tylko po to, by zastąpić REST.
+
+### Zakres znaleziony w audycie
+
+- `src-tauri/src/lib.rs` nadal wykonuje wykrywanie portu, nawigację do HTTP,
+  `run_daemon_no_stdio` i ręczne shutdown signals; to będzie główny punkt przebudowy.
+- `crates/mcp-server/src/server.rs` łączy JSON-RPC, lifecycle i start HTTP;
+  trzeba rozdzielić `AppCore` od transportów i od UI.
+- `crates/mcp-server/src/http/server.rs` nadal tworzy Axum, ServeDir, Socket.IO,
+  port file, CORS, compression i WebSocket live preview.
+- `crates/mcp-server/src/http/routes.rs` zawiera około 30 funkcjonalnych operacji,
+  które należy przenieść do serwisów/komend, zachowując walidację i wspólne mutexy.
+- `ui/src/hooks/*` i komponenty wykonują `fetch`, Socket.IO oraz `window.close()`;
+  po migracji muszą korzystać z jednego typed clienta Tauri.
+- `src-tauri/capabilities/default.json` zawiera obecnie tylko `core:default`;
+  trzeba dodać minimalne uprawnienia dla eventów, tray/window i ewentualnie kanałów.
+- Nie ma obecnie implementacji tray ani `CloseRequested`/`prevent_close`; obecna
+  obsługa `Destroyed` wysyła shutdown, czyli realizuje odwrotne zachowanie niż tray.
+- `installer/src-tauri/src/setup_runner.rs` i dokumentacja konfigurują klientów do
+  `android-mcp-server`; trzeba ustalić nazwę/proxy/transport i zaktualizować migrację
+  istniejących konfiguracji bez pozostawiania starych wpisów.
+
+### Kryteria akceptacji końcowej
+
+- Po uruchomieniu Tauri jeden proces posiada `AppCore`, MCP listener i wszystkie
+  współdzielone zasoby; zamknięcie okna nie kończy procesu.
+- Kliknięcie „Quit” z tray kończy sesje, zatrzymuje listener, usuwa lock/port/socket
+  metadata i dopiero wtedy zamyka aplikację.
+- Każdy dotychczasowy ekran działa bez `fetch`, Socket.IO, HTTP admin servera i
+  browserowego WebSocketu; pozostaje tylko natywny kanał Tauri.
+- Co najmniej Claude Code, Cursor, Windsurf i pozostałe wspierane klienty potrafią
+  połączyć się z aktywną instancją Tauri, a restart/wyjście daje jednoznaczny błąd
+  i automatyczny recovery.
+- Testy potwierdzają singleton, hide-to-tray, explicit quit, wiele agentów MCP,
+  shutdown podczas aktywnej operacji, reconnect UI oraz binary live preview.
+
+---
+
+## PLAN REFAKTORYZACJI I CZYSZCZENIA
+
+### F0 — Inwentaryzacja i kontrakty (najpierw, bez zmiany zachowania)
+
+- [ ] Spisać kompletną macierz obecnych REST routes, Socket.IO events, WebSocket
+  messages, frontend callers i odpowiadających funkcji Rust.
+- [ ] Wyznaczyć granicę `AppCore`: registry, diagnostics, ADB pool, emulator cache,
+  scrcpy, WebView/CDP, setup i lifecycle; usunąć zależność core od Axum types.
+- [ ] Ustalić wspólne DTO w `mcp-common` z `serde(rename_all = "camelCase")`, wersją
+  protokołu i typowanymi błędami (`code`, `message`, `details`).
+- [ ] Zdecydować i opisać transport agentów: preferowany localhost socket/TCP owned
+  by Tauri + thin shim; nie usuwać shim do czasu potwierdzenia wszystkich klientów.
+- [ ] Dodać test kontraktowy, który pilnuje kompletności mapowania starych operacji na
+  nowe komendy/eventy.
+
+### F1 — Wydzielenie core z HTTP
+
+- [ ] Utworzyć moduł/strukturę `AppCore` inicjalizowaną raz przez Tauri i wstrzykiwaną
+  do MCP transportu oraz komend UI.
+- [ ] Rozdzielić w `server.rs`: lifecycle/bootstrap, JSON-RPC transport, registry
+  execution i UI adapters; `run_daemon_no_stdio` zastąpić jawnie nazwanym hostem Tauri.
+- [ ] Przenieść logikę z `http/routes.rs` do serwisów domenowych/command handlers;
+  zachować walidację hostów, serializację per-device i audit logging.
+- [ ] Współdzielić dokładnie ten sam `ToolRegistry` między MCP i FE; zakazać tworzenia
+  drugiego registry/cache w warstwie prezentacji.
+- [ ] Usunąć z core `ServeDir`, `find_ui_dist`, dashboard-port, CORS i HTTP-specific
+  shutdown; tymczasowo zostawić adapter HTTP za feature/flagiem tylko dla migracji.
+
+### F2 — Natywny kanał FE → BE
+
+- [ ] Dodać `#[tauri::command]` dla bootstrap/status, wizard/setup, ADB, sesji,
+  emulatorów, narzędzi/docs, agentów i kontroli lifecycle.
+- [ ] Wprowadzić jeden frontendowy `tauriClient`/warstwę API zamiast wywołań
+  rozproszonych po hookach; komendy mają typy request/response i wspólny error mapper.
+- [ ] Zamienić wszystkie `fetch(...)` w `ui/src` na `invoke(...)`; usunąć ścieżki,
+  które zakładają origin/port, `window.location`, HTTP status i browser close.
+- [ ] Dodać eventy/Channels: `snapshot-bootstrap`, `snapshot-delta`, `diagnostic-log`,
+  `adb-download-progress`, `adb-runtime-update`, `emulators-update`, `server-state`.
+- [ ] Wprowadzić backpressure/coalescing dla snapshotów i logów, żeby wolny WebView
+  nie blokował ADB/MCP.
+- [ ] Przenieść README/docs do bundled resources lub typed command (`read_resource`),
+  zamiast odczytu względem CWD/current executable.
+
+### F3 — Natywny live preview
+
+- [ ] Wyodrębnić z `live_preview_ws` czysty `ScrcpyStreamService` z lifecycle sesji,
+  kontrolą touch i zamykaniem po disconnect.
+- [ ] Przesyłać klatki H.264 przez binarny `Channel<Vec<u8>>`/stream, nie przez JSON
+  eventy; zdefiniować rozmiar bufora, drop policy i reakcję na backpressure.
+- [ ] Zamienić browserowy URL `ws://.../live-preview` na start/stop stream command
+  oraz typed control channel; zachować WebCodecs w UI, jeśli testy platform pozwolą.
+- [ ] Dodać test dla reconnectu, zmiany urządzenia, zamknięcia okna i zatrzymania
+  streamu bez pozostawionych reverse tunnels.
+
+### F4 — MCP host w Tauri i kompatybilność agentów
+
+- [ ] Przenieść start MCP listenera do lifecycle Tauri; listener ma działać nawet
+  przy ukrytym oknie i nie może zależeć od stanu Reacta.
+- [ ] Zachować `run_json_rpc` jako transport-neutralny handler i podłączyć go do
+  listenera owned by Tauri; jedna sesja TCP/socket = jeden agent w Diagnostics.
+- [ ] Zdefiniować atomowy endpoint discovery (socket path/port + instance token),
+  zamiast samego port file i niezabezpieczonego TCP probe.
+- [ ] Zaktualizować launcher/shim oraz `setup_runner.rs`, README, API.md, e2e helpers
+  i konfiguracje klientów; obsłużyć upgrade z wpisu `android-mcp-server`.
+- [ ] Dodać scenariusze: Tauri nie działa, Tauri jest w tray, drugi start, stale
+  metadata, Tauri restart, agent disconnect i kilka agentów równocześnie.
+- [ ] Nie uruchamiać Tauri UI per agent. Jeśli klient wymaga stdio, proces proxy ma
+  być mały i bez inicjalizacji ADB/GUI; jeśli klient wspiera transport sieciowy,
+  kierować go bezpośrednio do lokalnego listenera.
+
+### F5 — Tray, singleton i cykl życia
+
+- [ ] Dodać tray icon/menu (`Show`, `Hide`, `Restart MCP`, `Quit`) oraz ikony dla
+  aktywnego/błędu/aktualizacji stanu.
+- [ ] Na `CloseRequested` wywołać `prevent_close()` i ukryć okno; nie wysyłać
+  shutdown do core. Dodać opcję „close to tray” w ustawieniach.
+- [ ] `Quit` wykonać jako idempotentny shutdown coordinator: zatrzymanie nowych MCP
+  sesji, drain aktywnych calls z timeoutem, stop scrcpy/ADB helpers, usunięcie
+  discovery metadata, zatrzymanie tasków i dopiero `app.exit(0)`.
+- [ ] Zintegrować `tauri-plugin-single-instance`: druga instancja ma tylko aktywować
+  istniejące okno i przekazać ewentualną akcję, nigdy nie przejmować stdin.
+- [ ] Rozważyć autostart opcjonalnie, ale nie włączać go domyślnie przed ustaleniem
+  UX, uprawnień i zachowania na Windows/macOS/Linux.
+
+### F6 — Usunięcie starego transportu UI i cleanup
+
+- [ ] Po pełnym przełączeniu usunąć Axum admin routes, `ServeDir`, Socket.IO,
+  `tower-http` compression/CORS, dashboard-port, `ui_dist` i browser navigation.
+- [ ] Usunąć `useSocket`, browserowy polling/fallback i wszystkie `fetch` helpers;
+  zachować tylko typed hooks oparte o `tauriClient` i event subscriptions.
+- [ ] Usunąć `loading_page_js`, `error_page_js`, `navigate_to_dashboard` oraz logikę
+  „existing daemon viewer mode” z `src-tauri/src/lib.rs`.
+- [ ] Zrewidować zależności `src-tauri/Cargo.toml`, `crates/mcp-server/Cargo.toml`
+  i `package.json`; po każdym usunięciu uruchomić cargo machete/biome.
+- [ ] Rozdzielić dev workflow (Vite/Tauri) od produkcyjnego bundla; `frontendDist`
+  ma być jedynym źródłem UI, bez kopiowania `ui/dist` do zasobów HTTP.
+- [ ] Zaktualizować ARCHITECTURE.md, API.md, README.* i AGENTS.md; usunąć opisy
+  „HTTP viewer”, port files i starej architektury dopiero po zakończeniu migracji.
+
+### F7 — Testy, rollout i usunięcie kompatybilności
+
+- [ ] Rust unit tests dla `AppCore`, command validation, lifecycle coordinator,
+  discovery lock, shutdown timeout i MCP multi-session.
+- [ ] Tauri integration tests dla invoke/event contracts, tray, singleton i quit.
+- [ ] Frontend tests dla typed clienta, event reducers, reconnectu, delta snapshots
+  i live preview backpressure.
+- [ ] E2E matrix: świeży start, start w tray, kilka klientów MCP, aktywna operacja
+  przy quit, crash/restart, stale discovery i wszystkie platformy release.
+- [ ] Przez jeden etap utrzymać feature/env flag `ANDROID_MCP_HTTP_COMPAT=1` oraz
+  porównać wyniki starego i nowego UI; po stabilizacji usunąć flagę i kod adaptera.
+- [ ] Zaktualizować installer/uninstaller, migrację konfiguracji klientów i release
+  notes; dopiero potem usunąć legacy daemon auto-detection, HTTP i dashboard port.
+
+### Kolejność wdrożenia
+
+1. F0 (kontrakty i decyzja transportowa).
+2. F1 (AppCore bez zmiany zachowania).
+3. F2 (komendy i eventy, UI przełączany ekranami).
+4. F3 (live preview).
+5. F4 + F5 (Tauri host MCP, tray i shutdown).
+6. F6 (cleanup po zielonych testach).
+7. F7 (rollout, migracja instalatora, usunięcie compatibility layer).
+
+### Zadania blokujące / decyzje użytkownika
+
+- [ ] Potwierdzić, że lokalny TCP/Unix socket + thin stdio shim jest akceptowany jako
+  transport agentów; bez tego nie da się bezpiecznie obsłużyć wielu klientów przez
+  jedną aplikację Tauri.
+- [ ] Potwierdzić zachowanie tray: zamknięcie okna = hide, `Quit` z tray = stop MCP
+  i exit, a zamknięcie systemowe/force quit = best-effort cleanup.
+- [ ] Ustalić, czy HTTP compatibility ma być dostępne tylko w dev/diagnostyce, czy
+  przez jedno wydanie produkcyjne.
+
+---
+
 ## FAZA A — Daemon + thin stdio shim (architektura komunikacji)
 
 **Cel:** Eliminacja N instancji `android-mcp-server` (jedna per klient AI) na rzecz

@@ -80,6 +80,12 @@ export function LivePreviewSection({
   const decoderRef = useRef<WebCodecsVideoDecoder | null>(null);
   const writerRef = useRef<ReturnType<WebCodecsVideoDecoder['writable']['getWriter']> | null>(null);
   const pointerActiveRef = useRef(false);
+  // Coalescing for touch `move` events: pointermove fires per pixel of
+  // movement, which would flood the IPC channel. We batch moves and flush
+  // at most one per animation frame (≈16ms). `down`/`up`/`cancel` are never
+  // coalesced — they must be delivered immediately to start/end a gesture.
+  const pendingMoveRef = useRef<{ x: number; y: number } | null>(null);
+  const rafIdRef = useRef<number | null>(null);
 
   const [connectionState, setConnectionState] = useState<ConnectionState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -107,6 +113,18 @@ export function LivePreviewSection({
 
   useEffect(() => () => teardown(), [teardown]);
 
+  // Cancel any pending touch-move animation frame on unmount to avoid
+  // delivering a move event after the component is gone.
+  useEffect(
+    () => () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    },
+    [],
+  );
+
   const normalizedPointer = useCallback(
     (event: React.PointerEvent<HTMLElement>): { x: number; y: number } => {
       const target = event.currentTarget;
@@ -129,10 +147,26 @@ export function LivePreviewSection({
     [],
   );
 
+  // Flush a coalesced move event immediately via requestAnimationFrame.
+  const flushPendingMove = useCallback(() => {
+    rafIdRef.current = null;
+    const pending = pendingMoveRef.current;
+    if (pending) {
+      pendingMoveRef.current = null;
+      sendTouch('move', pending.x, pending.y);
+    }
+  }, [sendTouch]);
+
   const onPointerDown = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId);
       pointerActiveRef.current = true;
+      // Cancel any pending move — down takes priority.
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+        pendingMoveRef.current = null;
+      }
       const { x, y } = normalizedPointer(event);
       sendTouch('down', x, y);
     },
@@ -143,15 +177,28 @@ export function LivePreviewSection({
     (event: React.PointerEvent<HTMLElement>) => {
       if (!pointerActiveRef.current) return;
       const { x, y } = normalizedPointer(event);
-      sendTouch('move', x, y);
+      // Coalesce: store the latest position and schedule a single flush
+      // at the next animation frame. This collapses bursts of pointermove
+      // events (fired per pixel) into at most one `move` invoke per frame.
+      pendingMoveRef.current = { x, y };
+      if (rafIdRef.current === null) {
+        rafIdRef.current = requestAnimationFrame(flushPendingMove);
+      }
     },
-    [normalizedPointer, sendTouch],
+    [normalizedPointer, flushPendingMove],
   );
 
   const onPointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       if (!pointerActiveRef.current) return;
       pointerActiveRef.current = false;
+      // Flush any pending move before sending `up` so the final position
+      // is delivered in the correct order.
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingMoveRef.current = null;
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
       } catch {

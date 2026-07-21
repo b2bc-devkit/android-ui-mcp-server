@@ -2,10 +2,10 @@
 
 This document describes the high-level architecture of the Android UI MCP Server.
 
-> For developer setup and contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
-> For the HTTP API reference, see [API.md](API.md).
 > For AI agents working in this repo, see [AGENTS.md](AGENTS.md).
-> For the daemon + shim implementation plan and audit log, see [TODO.md](TODO.md).
+> For the native IPC command reference, see [API.md](API.md).
+> For developer setup and contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+> For the roadmap and audit log, see [TODO.md](TODO.md).
 
 ## Overview
 
@@ -13,190 +13,285 @@ The Android UI MCP Server is a tool that lets AI agents (Claude, Cursor,
 Windsurf, etc.) control Android devices and emulators. It provides 82 MCP tools
 for ADB commands, UI automation, and WebView/Playwright automation.
 
-Since v3.0 the server uses a **daemon + thin stdio shim** architecture. A single
-daemon instance owns all shared state (ADB pool, emulator cache, diagnostics,
-tool registry). AI clients still spawn `android-mcp-server`, but the binary
-auto-detects whether a daemon is already running:
+The application uses a **single-process Tauri v2 architecture** with native IPC.
+**The Tauri app IS the backend.**
 
-- **No daemon running** → the process becomes the daemon (HTTP server + TCP MCP
-  listener + stdio JSON-RPC loop for the first client).
-- **Daemon already running** → the process enters *shim mode* and bridges
-  stdio ↔ TCP to the daemon. Zero MCP logic, minimal overhead.
+Two binaries:
 
-This eliminates the previous "N instances" problem where each AI client spawned
-its own server with redundant HTTP servers, ADB polling, and emulator caches.
+- **`android-ui-mcp-server-app`** — a Tauri desktop app that owns ALL backend
+  state: `AppRuntime` (`ToolRegistry`, `Diagnostics`, `EmulatorCache`,
+  `ScrcpySessionManager`), the MCP TCP listener, the system tray, and the
+  application lifecycle.
+- **`android-mcp-proxy`** — a tiny standalone binary that AI clients spawn per
+  session. It bridges stdio ↔ authenticated localhost TCP to the Tauri app. It
+  contains NO domain logic, NO ADB, NO tool registry — just byte forwarding.
 
 ```mermaid
 graph TB
-    subgraph "AI Clients (each spawns android-mcp-server)"
+    subgraph "AI Clients (each spawns android-mcp-proxy)"
         AC1["Claude Code"]
         AC2["Cursor"]
         AC3["Windsurf"]
     end
 
-    AC1 -->|"stdio (JSON-RPC)"| DAEMON
-    AC2 -->|"stdio → shim → TCP"| DAEMON
-    AC3 -->|"stdio → shim → TCP"| DAEMON
+    AC1 -->|"stdio (JSON-RPC)"| PX1["android-mcp-proxy #1"]
+    AC2 -->|"stdio (JSON-RPC)"| PX2["android-mcp-proxy #2"]
+    AC3 -->|"stdio (JSON-RPC)"| PX3["android-mcp-proxy #3"]
 
-    subgraph "DAEMON (single process)"
-        DAEMON["android-mcp-server<br/>(daemon mode)"]
-        STDIO["stdio loop<br/>(first client)"]
-        TCP["TCP MCP listener<br/>(shim connections)"]
-        HTTP["HTTP server (axum)<br/>+ Socket.IO"]
+    PX1 -->|"authenticated TCP<br/>(127.0.0.1)"| HOST
+    PX2 -->|"authenticated TCP<br/>(127.0.0.1)"| HOST
+    PX3 -->|"authenticated TCP<br/>(127.0.0.1)"| HOST
+
+    subgraph "android-ui-mcp-server-app (single Tauri process)"
+        HOST["MCP TCP listener<br/>(JSON-RPC 2.0)"]
         REG["ToolRegistry<br/>(82 tools + per-serial mutex)"]
-        DIAG["Diagnostics<br/>(emit_snapshot + change detection)"]
-        ADB["ADB pool"]
-        EMU["Emulator cache"]
+        DIAG["Diagnostics<br/>(broadcast bus)"]
+        EMU["EmulatorCache"]
+        SCRPY["ScrcpySessionManager"]
+        TRAY["Tray + lifecycle"]
+        ADAPTER["Tauri adapter<br/>(commands.rs)"]
+        APPBUS["AppEvent broadcast<br/>(tokio::sync::broadcast)"]
 
-        DAEMON --- STDIO
-        DAEMON --- TCP
-        DAEMON --- HTTP
-        DAEMON --- REG
-        DAEMON --- DIAG
-        DAEMON --- ADB
-        DAEMON --- EMU
+        HOST --> REG
+        HOST --> DIAG
+        ADAPTER --> APPBUS
+        DIAG --> APPBUS
+        EMU --> APPBUS
     end
 
-    TAURI["Tauri app<br/>(dashboard viewer)"]
-    TAURI -->|"HTTP / Socket.IO"| HTTP
-
-    DAEMON -->|"ADB / scrcpy / CDP"| DEVICE["Android Device / Emulator"]
-
-    subgraph "SHIM processes (thin, per AI client)"
-        SHIM1["shim #1<br/>(Cursor)"]
-        SHIM2["shim #2<br/>(Windsurf)"]
+    subgraph "React WebView (Tauri frontend)"
+        FE["React app"]
+        REDUCER["useSocket reducer<br/>(gap detection)"]
+        PREVIEW["LivePreviewSection"]
     end
 
-    SHIM1 -->|"TCP"| TCP
-    SHIM2 -->|"TCP"| TCP
+    FE -->|"invoke (request/response)"| ADAPTER
+    ADAPTER -->|"Channel&lt;UiEvent&gt;<br/>(push events)"| REDUCER
+    ADAPTER -->|"Channel&lt;Vec&lt;u8&gt;&gt;<br/>(H.264 frames)"| PREVIEW
+    ADAPTER -.->|"maps AppEvent → UiEvent 1:1"| APPBUS
+
+    HOST -->|"ADB / scrcpy / CDP"| DEVICE["Android Device / Emulator"]
+    TRAY -->|"coordinated shutdown"| HOST
 ```
 
-## Daemon + Shim Architecture
+## 1. Single Tauri Process
 
-### Role detection (`main.rs`)
+`android-ui-mcp-server-app` is the sole owner of all backend state. The
+`AppRuntime` struct (`src-tauri/src/commands.rs`) bundles every shared resource:
 
-When `android-mcp-server` starts, it checks whether a daemon is already running
-via a **port file** + **TCP probe**:
+| Field | Type | Purpose |
+|-------|------|---------|
+| `registry` | `Arc<ToolRegistry>` | 82 MCP tools + per-serial mutex |
+| `diagnostics` | `Arc<Diagnostics>` | Snapshot, ADB runtime, log/event bus publisher |
+| `emulators` | `EmulatorCache` | AVD list (broadcast-based) |
+| `scrcpy` | `Arc<ScrcpySessionManager>` | Live preview H.264 sessions |
+| `lifecycle` | `DaemonLifecycle` | Connection counter + shutdown flag |
+| `cancel` | `CancellationToken` | Shared cancellation for all background tasks |
 
-```mermaid
-flowchart TD
-    START["main() starts"] --> FORCE{"ANDROID_MCP_<br/>FORCE_STANDALONE=1?"}
-    FORCE -->|"yes"| DAEMON["Start daemon mode<br/>run_server()"]
-    FORCE -->|"no"| READ["Read mcp-port file"]
-    READ --> EXISTS{"Port file<br/>exists?"}
-    EXISTS -->|"no"| DAEMON
-    EXISTS -->|"yes"| PROBE["TCP probe<br/>can_connect(port)"]
-    PROBE --> ALIVE{"Daemon<br/>alive?"}
-    ALIVE -->|"yes"| SHIM["Start shim mode<br/>run_shim(port)"]
-    ALIVE -->|"no"| STALE["Remove stale port file<br/>→ Start daemon mode"]
-    STALE --> DAEMON
+`AppRuntime::new()` is called once from the Tauri `setup` hook
+(`src-tauri/src/lib.rs`). It initializes the diagnostics logger, starts the
+transport-neutral broadcasters (snapshot, emulator), and registers the runtime
+as Tauri-managed state.
+
+The MCP TCP listener is started immediately after setup via
+`start_mcp_host()`, which spawns `run_mcp_tcp_listener()` on the Tauri async
+runtime.
+
+## 2. Thin Proxy
+
+`android-mcp-proxy` (`crates/android-mcp-proxy/src/main.rs`) is a minimal
+stdio ↔ TCP bridge. One process is spawned per AI client session. Its only job:
+
+1. Read the discovery file (`android-mcp-host.json`).
+2. Validate the protocol version, PID, port, instance ID, and token.
+3. Connect to `127.0.0.1:{port}`.
+4. Send a line-delimited JSON handshake with the token.
+5. On `{"ok": true}` reply, pipe bytes bidirectionally via `tokio::io::copy`.
+
+The proxy contains zero MCP logic, zero ADB calls, and zero tool definitions.
+It exits when either direction hits EOF (using `tokio::select!`), with a
+half-close on stdin EOF so the host can finish pending responses.
+
+## 3. Native IPC
+
+The React frontend communicates with the backend exclusively via Tauri's native
+IPC. No `fetch`, no `WebSocket`, no global Tauri event bus.
+
+| Channel | Direction | Usage |
+|---------|-----------|-------|
+| `invoke` | FE → BE | Short request/response commands (`get_bootstrap`, `ui_command`, `inject_touch`, `start_live_preview`, `list_tools`, etc.) |
+| `Channel<UiEvent>` | BE → FE | Single typed event stream — snapshots, logs, ADB progress, emulator updates, install progress, server state. Frontend subscribes once via `subscribe_ui_events`. |
+| `Channel<Vec<u8>>` | BE → FE | Binary live preview — H.264 frames (base64-encoded through Tauri's JSON IPC layer) |
+
+All `#[tauri::command]` handlers are defined in `src-tauri/src/commands.rs` and
+registered in the `invoke_handler` in `src-tauri/src/lib.rs`.
+
+## 4. AppEvent Bus
+
+`AppEvent` (`crates/mcp-server/src/app_event.rs`) is a transport-neutral enum
+published via `tokio::sync::broadcast`. Domain services (`Diagnostics`,
+`EmulatorCache`) publish `AppEvent` values without knowing about Tauri or
+any specific transport.
+
+The Tauri adapter (`src-tauri/src/commands.rs`) subscribes to the broadcast
+receiver inside `subscribe_ui_events` and maps each `AppEvent` 1:1 to a `UiEvent`
+via `UiEvent::from_app_event()`. The `UiEvent` is then sent over the Tauri
+`Channel<UiEvent>` to the frontend.
+
+```
+Diagnostics / EmulatorCache
+  └─ broadcast::Sender<AppEvent>
+       └─ subscribe_ui_events (Tauri adapter)
+            └─ UiEvent::from_app_event(AppEvent)
+                 └─ Channel<UiEvent> → React reducer
 ```
 
-### Daemon mode (`server.rs` + `daemon.rs`)
+`AppEvent` variants: `Snapshot`, `Log`, `AdbRuntimeUpdate`, `AdbDownloadProgress`,
+`EmulatorsUpdate`, `ImageInstallProgress`, `ServerState`. Each maps directly to a
+`UiEvent` variant with the same payload.
 
-The daemon runs three concurrent tasks:
+## 5. Discovery
 
-1. **HTTP admin UI server** (background) — axum + Socket.IO, serves the React
-   dashboard, REST API, and WebSocket live preview.
-2. **TCP MCP listener** (background) — accepts connections from shim processes
-   spawned by other AI clients. Each TCP connection is a full JSON-RPC 2.0
-   session.
-3. **stdio JSON-RPC loop** (main task) — for the first AI client (zero TCP
-   overhead).
+The Tauri host writes an authenticated discovery metadata file so that proxy
+processes can find and connect to it securely.
 
-```mermaid
-flowchart LR
-    subgraph "Daemon process"
-        MAIN["main task<br/>stdio loop<br/>(first AI client)"]
-        HTTP_TASK["background task<br/>HTTP server (axum)"]
-        TCP_TASK["background task<br/>TCP MCP listener"]
-        WATCHDOG["background task<br/>idle watchdog"]
-        REG["ToolRegistry (shared)"]
-        DIAG["Diagnostics (shared)"]
-        LIFE["DaemonLifecycle<br/>(AtomicU32 connections)"]
-    end
+**File:** `android-mcp-host.json` in the per-user app-data directory:
+- **Windows:** `%LOCALAPPDATA%\AndroidMCPServer\`
+- **macOS:** `~/Library/Application Support/AndroidMCPServer/`
+- **Linux:** `$XDG_CONFIG_HOME/android-mcp-server/` (or `~/.config/`)
 
-    MAIN -->|"uses"| REG
-    MAIN -->|"uses"| DIAG
-    MAIN -->|"registers"| LIFE
-    TCP_TASK -->|"uses"| REG
-    TCP_TASK -->|"uses"| DIAG
-    TCP_TASK -->|"tracks"| LIFE
-    HTTP_TASK -->|"uses"| REG
-    HTTP_TASK -->|"uses"| DIAG
-    WATCHDOG -->|"monitors"| LIFE
-    WATCHDOG -->|"requests shutdown"| LIFE
+**Contents:**
+
+```json
+{
+  "protocolVersion": 1,
+  "pid": 12345,
+  "port": 54321,
+  "instanceId": "inst-abc123",
+  "token": "deadbeef..."
+}
 ```
 
-### Shim mode (`shim.rs`)
+The host generates a fresh `HostAuth` (random instance ID + token) on each
+start. The listener binds an ephemeral port on `127.0.0.1`, fills in the port,
+and writes the file atomically (write to `.tmp` + rename). The proxy reads the
+file, validates all fields, and includes the token in its TCP handshake. The
+host validates the token before accepting any MCP traffic.
 
-The shim is a **thin stdio ↔ TCP bridge** — zero MCP logic, ~0 MB beyond the
-tokio runtime. It connects to the daemon's TCP MCP listener and pipes bytes in
-both directions:
+The file is removed on graceful shutdown. A legacy port file
+(`$TMPDIR/android-ui-mcp-server.mcp-port`) is also written and removed for
+backward compatibility.
 
-```mermaid
-flowchart LR
-    subgraph "Shim process"
-        STDIN["stdin<br/>(from AI client)"]
-        STDOUT["stdout<br/>(to AI client)"]
-        COPY1["tokio::io::copy<br/>stdin → TCP"]
-        COPY2["tokio::io::copy<br/>TCP → stdout"]
-    end
+## 6. Tray + Lifecycle
 
-    STDIN --> COPY1 -->|"TCP write"| DAEMON["daemon TCP socket"]
-    DAEMON -->|"TCP read"| COPY2 --> STDOUT
+The Tauri app has a system tray with `Show`, `Hide`, `MCP: running` (status),
+`Restart MCP`, and `Quit`.
 
-    COPY1 -.->|"select! — either<br/>direction closes"| EXIT["shim exits"]
-    COPY2 -.-> EXIT
-```
+**Close-to-tray:** Closing the main window hides it — the app keeps running.
+Only an explicit `Quit` (tray menu) triggers a coordinated shutdown.
 
-The shim uses `tokio::select!` (not `try_join!`) so it exits as soon as either
-direction closes:
-- **Daemon dies** → TCP read returns EOF → shim exits immediately (AI client
-  respawns, new daemon starts, recovery ~1s).
-- **AI client closes stdin** → shim shuts down TCP write half, drains remaining
-  daemon responses to stdout, then exits.
+**Coordinated shutdown** (`request_quit` in `src-tauri/src/lib.rs`):
 
-### Daemon lifecycle (`daemon.rs`)
+1. `AppRuntime::request_shutdown()` — sets the `shutting_down` flag and cancels
+   the shared `CancellationToken` (stops all background tasks).
+2. `stop_event_tasks()` — aborts UI event forwarders and live preview readers.
+3. `stop_scrcpy_sessions()` — closes ADB reverse tunnels and on-device scrcpy
+   server processes.
+4. Brief delay to let the MCP listener drain active calls.
+5. Remove the discovery file + legacy port file.
+6. `app.exit(0)`.
 
-The daemon stays alive as long as at least one client (stdio, TCP, or Tauri) is
-connected. When the last client disconnects, a configurable grace period starts
-(default 30s). If no new client connects within the grace period, the daemon
-shuts down gracefully.
+The **global ADB server is NOT killed** — only resources started by this app.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Starting
-    Starting --> Running: HTTP + TCP + stdio started
-    Running --> Idle: last client disconnects
-    Idle --> Running: new client connects (within grace period)
-    Idle --> Shutdown: grace period elapsed (30s)
-    Running --> Shutdown: all clients gone + grace period
-    Shutdown --> [*]: remove port files, exit
+**Restart MCP** (tray menu): cancels the current listener, then spawns a new one
+with a fresh auth token. Active proxy connections are dropped; proxies
+reconnect via the rewritten discovery file.
 
-    note right of Running
-        Active connections tracked via
-        AtomicU32 (stdio + TCP + Tauri)
-    end note
+**Single-instance lock:** `tauri-plugin-single-instance` ensures only one app
+instance runs. Subsequent launches focus the existing window and quit.
 
-    note right of Idle
-        ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS=30
-        0 = never shutdown (CI servers)
-    end note
-```
+## 7. Gap Detection
 
-### Per-serial mutex (`tools/registry.rs`)
+The frontend reducer (`ui/src/hooks/useSocket.ts`) tracks a monotonic
+`revision` counter embedded in `Snapshot`, `AdbRuntime`, and `ServerState`
+events. When the frontend detects a gap (received revision > expected revision),
+it re-fetches the full bootstrap payload via `invoke('get_bootstrap')` to
+resynchronize state. This handles cases where the broadcast channel lagged or
+dropped events.
 
-When two AI agents call `ui_click` on the same device concurrently, the daemon
-serializes them via a per-serial `tokio::sync::Mutex`. Read-only tools
-(screenshot, getTree, devices) bypass the lock.
+## Components
+
+### `crates/mcp-server/` — Domain Library
+
+The core Rust library. Pure domain logic with no Tauri or transport dependencies.
+
+- **`app_event.rs`** — `AppEvent` enum + broadcast bus (transport-neutral).
+- **`json_rpc.rs`** — Generic JSON-RPC 2.0 handler (used for both stdio and TCP).
+- **`daemon.rs`** — MCP TCP listener, discovery file, auth handshake,
+  `DaemonLifecycle` (connection counter + shutdown flag), `HostAuth` metadata.
+- **`diagnostics.rs`** — `Diagnostics`, `Snapshot`, `AdbRuntime`, event bus
+  publisher.
+- **`adb/`** — ADB manager (`adb_client` crate wrapper).
+- **`emulator/`** — AVD manager + `EmulatorCache` (broadcast-based).
+- **`playwright/`** — Playwright controller (CDP-based).
+- **`scrcpy/`** — Scrcpy live preview (H.264 streaming + touch input).
+- **`tools/`** — 82 MCP tool implementations (struct-based, one per file).
+  - `tools/adb/` — 22 ADB tools
+  - `tools/ui/` — 32 UI tools
+  - `tools/pw/` — 28 Playwright/WebView tools
+- **`webview/`** — WebView session manager (CDP bridge via ADB).
+- **`setup/`** — MCP client config file writing.
+
+### `crates/mcp-common/` — Shared Types
+
+Shared types and utilities: client detection (`detect.rs`), tool definition
+types (`registry.rs`).
+
+### `crates/android-mcp-proxy/` — Thin Proxy Binary
+
+Reads the discovery file, validates it, connects to the Tauri host, performs
+the token handshake, and bridges stdio ↔ TCP bytes. No domain logic.
+
+### `src-tauri/` — Tauri Desktop App
+
+The adapter layer that ties the domain library to the Tauri runtime:
+
+- **`lib.rs`** — Tauri app builder, tray menu, MCP host start, lifecycle
+  (close-to-tray, coordinated quit, restart MCP).
+- **`commands.rs`** — `AppRuntime` struct, all `#[tauri::command]` handlers,
+  `UiEvent` enum + `from_app_event` mapping, live preview channel management.
+- **`main.rs`** — Entry point (`windows_subsystem` attribute + `run()`).
+
+### `ui/src/` — React Frontend
+
+TypeScript React app loaded by Tauri's WebView:
+
+- **`nativeClient.ts`** — Single source of `@tauri-apps/api` imports
+  (`invoke` + `Channel`).
+- **`hooks/useSocket.ts`** — Subscribes to `Channel<UiEvent>`, single reducer
+  with gap detection → resync via `get_bootstrap`.
+- **`components/LivePreviewSection.tsx`** — Native `Channel<Vec<u8>>` live
+  preview (no WebSocket).
+
+### `installer/` — Windows Installer
+
+Custom Tauri/Rust installer (5-step wizard). Detects and uninstalls old
+versions, extracts the app zip, writes MCP client config files, creates
+shortcuts, and registers uninstall entries. Available in offline (embedded zip)
+and online (downloads at runtime) variants.
+
+## Per-Serial Mutex
+
+When two AI agents call `ui_click` on the same device concurrently, the
+`ToolRegistry` serializes them via a per-serial `tokio::sync::Mutex`. Read-only
+tools (screenshot, getTree, devices) bypass the lock.
 
 ```mermaid
 sequenceDiagram
-    participant Agent1 as Claude (stdio)
-    participant Agent2 as Cursor (TCP shim)
+    participant Agent1 as Claude (via proxy)
+    participant Agent2 as Cursor (via proxy)
     participant Reg as ToolRegistry
-    participant Lock as Mutex<()><br/>[serial=emulator-5554]
+    participant Lock as Mutex<()> [serial=emulator-5554]
     participant Tool as ui_click tool
 
     Agent1->>Reg: tools/call ui_click {serial: "emulator-5554"}
@@ -215,253 +310,5 @@ sequenceDiagram
     Reg-->>Agent2: response
 ```
 
-**47 state-mutating tools** are serialized per-device:
-- UI: `ui_click`, `ui_swipe`, `ui_input_text`, `ui_press_key`, `ui_back`,
-  `ui_home`, `ui_launch_app`, `ui_play_actions`, `ui_set_clipboard`, etc.
-- ADB: `adb_install`, `adb_uninstall`, `adb_shell`, `adb_push`,
-  `adb_start_activity`, `adb_forward_port`, etc.
-- Playwright: `pw_click`, `pw_fill`, `pw_press`, `pw_scroll`, `pw_eval`,
-  `pw_inject_script`, `pw_react_click`, etc.
-
-## Components
-
-### 1. MCP Server (`crates/mcp-server/`)
-
-The core Rust binary that provides the MCP stdio transport, TCP MCP listener,
-and HTTP admin UI.
-
-**Entry point:** `src/main.rs` → auto-detects daemon vs shim → `run_server()` or
-`run_shim()`
-
-- **stdio transport** — JSON-RPC over stdin/stdout for the first AI client
-- **TCP MCP listener** — JSON-RPC over TCP for shim connections (other AI clients)
-- **HTTP server** — axum + socketioxide for the admin dashboard
-  - 33 REST endpoints (see [API.md](API.md))
-  - Socket.IO real-time events
-  - Static file serving (React UI from `ui/dist/`)
-  - CORS restricted to localhost
-  - Gzip + brotli compression
-- **82 MCP tools** — struct-based, one file per tool:
-  - `tools/adb/` — 22 ADB tools
-  - `tools/ui/` — 32 UI automation tools
-  - `tools/pw/` — 28 Playwright/WebView tools
-- **ToolRegistry** — shared between HTTP server, TCP listener, and stdio loop.
-  Per-serial mutex for state-mutating tools (47 tools serialized per-device).
-- **Diagnostics** — shared state with `emit_snapshot()` change detection
-  (excludes volatile `elapsed_ms` and `logs` fields). `set_*` methods emit
-  immediately; background broadcaster polls every 2s as a fallback.
-
-### 2. Shared Crate (`crates/mcp-common/`)
-
-Shared types and utilities used by both the MCP server and the installer:
-- MCP client detection (10 clients)
-- Tool definition types
-- Install scope management
-- Shortcut creation
-
-### 3. Tauri Desktop App (`src-tauri/`)
-
-The desktop shell for the admin dashboard. Replaces the former Electron app.
-
-- Uses `tauri-plugin-single-instance` for single-window enforcement
-- On startup, checks if a daemon is already running (via `dashboard-port` file):
-  - **Daemon alive** → navigates WebView to `http://127.0.0.1:{port}/` (pure
-    viewer mode, no duplicate HTTP server)
-  - **No daemon** → starts daemon via `run_daemon_no_stdio()` (HTTP + TCP
-    listener, no stdio loop), waits for port, navigates WebView
-- Registers as a persistent connection in `DaemonLifecycle` so the idle watchdog
-  doesn't shut down the daemon while the Tauri window is open
-- 120-second timeout for HTTP server startup (Windows Defender scan delay)
-- On window close: sends shutdown signal to HTTP server, process exits
-
-### 4. React Frontend (`ui/src/`)
-
-The admin dashboard UI, served by the Rust HTTP server:
-- React 18 + Ant Design
-- 12-language i18n support
-- Socket.IO client for real-time diagnostics
-- Hooks-based architecture (one file per concern)
-- Shows all connected AI agents in real-time (via `ai_agents` in snapshot)
-
-### 5. Windows Installer (`installer/`)
-
-Custom Tauri-based installer/uninstaller:
-- 5-step wizard (welcome → MCP clients → scope/path → progress → finish)
-- Offline variant: embeds `app-package.zip` via `include_bytes!`
-- Online variant: downloads zip from GitHub Releases at runtime
-- Handles UAC elevation for all-users installation
-- Creates Desktop + Start Menu shortcuts
-- Writes uninstall registry entries (HKCU or HKLM)
-
-## Data Flow
-
-### MCP Tool Invocation (stdio — first client)
-
-```mermaid
-sequenceDiagram
-    participant Client as AI Client (stdio)
-    participant Daemon as Daemon (stdio loop)
-    participant Reg as ToolRegistry
-    participant Tool as Tool struct
-    participant ADB as ADB / Device
-
-    Client->>Daemon: initialize {clientInfo: {name: "claude-code"}}
-    Daemon->>Daemon: register_agent() → AiAgent in Diagnostics
-    Daemon-->>Client: initialize response
-
-    Client->>Daemon: tools/call {name: "ui_click", args: {serial, x, y}}
-    Daemon->>Daemon: update_agent_activity(Some("ui_click"))
-    Daemon->>Reg: execute_tool("ui_click", args)
-    Reg->>Reg: acquire per-serial mutex
-    Reg->>Tool: execute(args)
-    Tool->>ADB: adb shell input tap x y
-    ADB-->>Tool: ok
-    Tool-->>Reg: ToolResult
-    Reg-->>Daemon: result
-    Daemon->>Daemon: update_agent_activity(None)
-    Daemon-->>Client: tools/call response
-```
-
-### MCP Tool Invocation (TCP — shim client)
-
-```mermaid
-sequenceDiagram
-    participant Client as AI Client (stdio)
-    participant Shim as Shim process
-    participant Daemon as Daemon (TCP session)
-    participant Reg as ToolRegistry
-    participant Tool as Tool struct
-
-    Client->>Shim: stdin: tools/call {name: "ui_click", ...}
-    Shim->>Daemon: TCP: tools/call {name: "ui_click", ...}
-    Daemon->>Daemon: register_agent() → AiAgent
-    Daemon->>Reg: execute_tool("ui_click", args)
-    Reg->>Tool: execute(args)
-    Tool-->>Reg: ToolResult
-    Reg-->>Daemon: result
-    Daemon->>Shim: TCP: response
-    Shim->>Client: stdout: response
-```
-
-### Admin Dashboard (HTTP + Socket.IO)
-
-```mermaid
-sequenceDiagram
-    participant Browser as Browser / Tauri WebView
-    participant HTTP as HTTP Server (axum)
-    participant Diag as Diagnostics
-    participant ADB as ADB Manager
-
-    Browser->>HTTP: GET /bootstrap
-    HTTP-->>Browser: React app (HTML + JS)
-
-    Browser->>HTTP: Socket.IO connect
-    HTTP-->>Browser: diagnostic-snapshot (initial)
-    HTTP-->>Browser: emulators-update (cached)
-
-    loop Every 2s (background broadcaster)
-        HTTP->>Diag: emit_snapshot() (change detection)
-        Diag-->>Browser: diagnostic-snapshot (if changed)
-    end
-
-    Browser->>HTTP: POST /wizard/connect
-    HTTP->>ADB: adb pair / connect
-    ADB-->>HTTP: success
-    HTTP->>Diag: set_phase("connected") → emit_snapshot()
-    Diag-->>Browser: diagnostic-snapshot (immediate push)
-```
-
-### Live Preview (WebSocket)
-
-```
-Browser → WS /live-preview?serial=xxx → ScrcpySessionManager
-       → ADB reverse tunnel → scrcpy-server.jar on device
-       → H.264 video stream → WebSocket frames → Browser canvas
-       ← Touch/control events ← Browser ← WebSocket ← ScrcpySessionManager
-```
-
-## Port Discovery
-
-The daemon uses two port files in the system temp directory:
-
-```mermaid
-graph LR
-    subgraph "Temp directory"
-        DASH["android-ui-mcp-server.<br/>dashboard-port"]
-        MCP["android-ui-mcp-server.<br/>mcp-port"]
-    end
-
-    DAEMON["Daemon process"] -->|"writes HTTP port"| DASH
-    DAEMON -->|"writes TCP MCP port"| MCP
-
-    TAURI["Tauri app"] -->|"reads"| DASH
-    SHIM["Shim process"] -->|"reads"| MCP
-    NEW["New android-mcp-server<br/>process (main.rs)"] -->|"reads"| MCP
-```
-
-| File | Contents | Written by | Read by |
-|------|----------|------------|---------|
-| `dashboard-port` | HTTP port number | HTTP server on bind | Tauri app (viewer mode detection) |
-| `mcp-port` | TCP MCP port number | TCP listener on bind | `main.rs` (daemon detection), shim processes |
-
-Both files are removed on graceful shutdown. Stale files (daemon crashed) are
-detected via TCP probe and removed by the next `main.rs` invocation.
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ANDROID_MCP_FORCE_STANDALONE` | unset | If set, always run as daemon (never shim). For debugging. |
-| `ANDROID_MCP_DISABLE_HTTP` | unset | If set, skip the HTTP admin UI (headless daemon). |
-| `ANDROID_MCP_HTTP_PORT` | random | Fixed HTTP port (otherwise ephemeral). |
-| `ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS` | `30` | Grace period after last client disconnects. `0` = never shutdown. |
-
-## Build System
-
-- **Wireit** — incremental caching with content hashing for npm scripts
-- **Cargo** — Rust build system for `crates/mcp-server/`, `crates/mcp-common/`, `src-tauri/`, `installer/src-tauri/`
-- **Vite** — React frontend bundler
-- **Biome** — linter + formatter (replaces ESLint + Prettier)
-- **Trivy** — security vulnerability scanner
-
-### Build chain
-
-```
-npm run build
-  → build:ui (Vite → ui/dist/)
-  → biome:check (lint + format)
-  → trivy:scan (security)
-
-npm run dist:tauri:offline
-  → build:rust (cargo build --release -p mcp-server)
-  → packageApp.mjs (zip binary + ui/dist → app-package.zip)
-  → buildTauri.mjs (tauri build with VS 2026 env)
-  → finalizeTauri.mjs (copy installer to release/)
-```
-
-## Process Model
-
-- **`android-mcp-server` (daemon)** — the main Rust binary. The first AI client
-  to spawn it becomes the daemon. Owns the HTTP server, TCP MCP listener, ADB
-  pool, emulator cache, diagnostics, and tool registry. Stays alive until all
-  clients disconnect + grace period elapses.
-- **`android-mcp-server` (shim)** — subsequent AI clients spawn this. Connects
-  to the daemon's TCP MCP listener and bridges stdio ↔ TCP. Zero MCP logic,
-  minimal overhead. Exits when the daemon dies (AI client respawns → new daemon).
-- **Tauri app** — the desktop dashboard. Connects to an existing daemon's HTTP
-  server (viewer mode) or starts a new daemon via `run_daemon_no_stdio()`. Uses
-  single-instance lock so only one dashboard window exists. Keeps the daemon
-  alive while the window is open.
-- **Installer** — standalone `.exe` that extracts the app package, writes MCP
-  client configs, creates shortcuts, and registers uninstall info.
-
-## Security Model
-
-- HTTP server binds to `127.0.0.1` only — no external network access
-- TCP MCP listener binds to `127.0.0.1` only — no external network access
-- CORS restricted to localhost/127.0.0.1/tauri origins
-- No authentication (localhost-only by design)
-- No rate limiting (localhost-only by design)
-- CSP: `unsafe-eval` removed, `unsafe-inline` retained for loading page
-- ADB shell tool: command injection is by design (AI agent tool)
-- See [TODO.md](TODO.md) for future hardening options
+47 state-mutating tools are serialized per-device across UI, ADB, and
+Playwright categories.

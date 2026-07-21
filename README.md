@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 Playwright/WebView tools
 ```
 
-The server binary (`android-mcp-server`) starts both the MCP stdio transport (for AI agents) and an HTTP admin UI server (axum + Socket.io) concurrently.
+The application is a **native Tauri v2 desktop app** — a single process that owns all backend state (MCP listener, ADB, emulator cache, scrcpy, diagnostics, tool registry). AI clients spawn a tiny `android-mcp-proxy` binary that bridges stdio ↔ authenticated localhost TCP to the Tauri host. The React frontend communicates with the backend exclusively via Tauri's native IPC (`invoke` + `Channel<UiEvent>`) — no HTTP server, no Socket.IO, no browser WebSocket.
 
 ### Admin UI and i18n
 
-The web interface (admin panel) lives in `ui/src/`. It is a React 19 frontend served by the Rust HTTP server.
+The web interface (admin panel) lives in `ui/src/`. It is a React 19 frontend loaded by Tauri's WebView and communicating with the Rust backend via native IPC.
 
 ```
 ui/src/
 ├── App.tsx               # Root component — wires hooks and components
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # Shared types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Internationalization (12 languages)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
 │   └── ui/               #   UI strings (~160 keys × 12 languages, en = source of truth)
 ├── hooks/                # React hooks (each state/logic in a separate file)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # UI components (one file = one component)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Pure helper functions (no React dependency)
 ```
 
 ### Tauri Desktop App
 
-The admin panel runs in a **Tauri** desktop app (replaces the former Electron app). The Tauri app starts the HTTP server in a background task and opens a WebView window. AI clients spawn the `android-mcp-server` binary directly for stdio transport.
+The admin panel runs in a **Tauri v2** desktop app. The Tauri app IS the backend — it starts the MCP TCP listener, owns all shared state (`AppRuntime`), and serves the React frontend via Tauri's native WebView. AI clients spawn `android-mcp-proxy` (a tiny stdio ↔ TCP bridge) which connects to the Tauri app's MCP listener via authenticated localhost TCP. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 ## Build
 
@@ -61,11 +64,11 @@ npm run build              # quality gates only:
                             #   vite build (UI) + biome:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # only build the admin UI bundle (vite)
-npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (domain lib + proxy)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
-npm run dev                # run the server in dev mode (cargo run -p mcp-server)
-npm start                  # same as dev (cargo run -p mcp-server)
+npm run dev                # start Tauri app in dev mode (cargo tauri dev — hot reload)
+npm start                  # same as dev (cargo tauri dev)
 ```
 
 ### Rust quality, profiling and analysis gates
@@ -127,7 +130,7 @@ The project is built on a modern, CPU-conscious toolchain. Key libraries and too
 
 | Tool | Version | Role |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend server (82 MCP tools, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Frontend UI only (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Admin UI bundler |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + format (replaces ESLint/Prettier, `all` rules + nursery) |

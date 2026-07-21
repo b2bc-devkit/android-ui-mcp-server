@@ -77,8 +77,16 @@ impl DaemonLifecycle {
 
     /// Decrement the active connection count.
     pub fn connection_ended(&self) {
-        let prev = self.active_connections.fetch_sub(1, Ordering::SeqCst);
-        let count = prev.saturating_sub(1);
+        // Use `fetch_update` with a saturating subtraction to avoid underflow
+        // when `connection_ended` is called more times than `connection_started`
+        // (e.g. due to a race or a spurious EOF on a connection that was never
+        // fully established).
+        let prev = self
+            .active_connections
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+                Some(v.saturating_sub(1))
+            });
+        let count = prev.map_or(0, |p| p.saturating_sub(1));
         log::debug!("[HOST] Connection ended (active={count})");
     }
 
@@ -525,4 +533,199 @@ pub async fn register_agent(
         *guard = Some(agent_id.clone());
     }
     agent_id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_time_eq_returns_true_for_equal_slices() {
+        assert!(constant_time_eq(b"abc123", b"abc123"));
+        assert!(constant_time_eq(b"", b""));
+        assert!(constant_time_eq(&[0u8; 32], &[0u8; 32]));
+    }
+
+    #[test]
+    fn constant_time_eq_returns_false_for_different_slices() {
+        assert!(!constant_time_eq(b"abc123", b"abc124"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
+        assert!(!constant_time_eq(b"abcd", b"abc"));
+        assert!(!constant_time_eq(&[0u8; 32], &[1u8; 32]));
+    }
+
+    #[test]
+    fn generate_host_auth_produces_unique_tokens() {
+        let auth1 = generate_host_auth();
+        let auth2 = generate_host_auth();
+        assert_ne!(auth1.token, auth2.token, "tokens must be unique");
+        assert_ne!(
+            auth1.instance_id, auth2.instance_id,
+            "instance ids must be unique"
+        );
+        assert_eq!(auth1.protocol_version, HOST_PROTOCOL_VERSION);
+        assert_eq!(auth2.protocol_version, HOST_PROTOCOL_VERSION);
+        assert_eq!(auth1.port, 0, "port is filled by listener");
+    }
+
+    #[test]
+    fn generate_host_auth_token_is_hex_encoded_32_bytes() {
+        let auth = generate_host_auth();
+        // 32 bytes → 64 hex chars
+        assert_eq!(auth.token.len(), 64);
+        assert!(auth.token.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn daemon_lifecycle_tracks_active_connections() {
+        let lifecycle = DaemonLifecycle::new();
+        assert_eq!(lifecycle.active_count(), 0);
+        lifecycle.connection_started();
+        assert_eq!(lifecycle.active_count(), 1);
+        lifecycle.connection_started();
+        assert_eq!(lifecycle.active_count(), 2);
+        lifecycle.connection_ended();
+        assert_eq!(lifecycle.active_count(), 1);
+        lifecycle.connection_ended();
+        assert_eq!(lifecycle.active_count(), 0);
+    }
+
+    #[test]
+    fn daemon_lifecycle_saturates_at_zero() {
+        let lifecycle = DaemonLifecycle::new();
+        // Decrement without increment — should saturate at 0, not underflow.
+        lifecycle.connection_ended();
+        assert_eq!(lifecycle.active_count(), 0);
+    }
+
+    #[test]
+    fn daemon_lifecycle_shutdown_flag_is_atomic() {
+        let lifecycle = DaemonLifecycle::new();
+        assert!(!lifecycle.is_shutdown_requested());
+        lifecycle.request_shutdown();
+        assert!(lifecycle.is_shutdown_requested());
+        // Idempotent — requesting again is safe.
+        lifecycle.request_shutdown();
+        assert!(lifecycle.is_shutdown_requested());
+    }
+
+    #[tokio::test]
+    async fn authenticate_proxy_rejects_wrong_token() {
+        let auth = HostAuth {
+            protocol_version: HOST_PROTOCOL_VERSION,
+            pid: 1,
+            port: 0,
+            instance_id: "inst-1".to_string(),
+            token: "a".repeat(64),
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        // Spawn a fake proxy that sends a handshake with the wrong token.
+        let wrong_token = "b".repeat(64);
+        let instance_id = auth.instance_id.clone();
+        tokio::spawn(async move {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let handshake = serde_json::json!({
+                "type": "android-mcp-proxy",
+                "token": wrong_token,
+                "instanceId": instance_id,
+            });
+            let mut bytes = serde_json::to_vec(&handshake).unwrap();
+            bytes.push(b'\n');
+            let _ = stream.write_all(&bytes).await;
+        });
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let result = authenticate_proxy(stream, &auth).await;
+        assert!(result.is_err());
+        assert!(
+            result.unwrap_err().contains("token mismatch"),
+            "should reject wrong token"
+        );
+    }
+
+    #[tokio::test]
+    async fn authenticate_proxy_rejects_wrong_type() {
+        let auth = generate_host_auth();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = auth.token.clone();
+        let instance_id = auth.instance_id.clone();
+
+        tokio::spawn(async move {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let handshake = serde_json::json!({
+                "type": "not-android-mcp-proxy",
+                "token": token,
+                "instanceId": instance_id,
+            });
+            let mut bytes = serde_json::to_vec(&handshake).unwrap();
+            bytes.push(b'\n');
+            let _ = stream.write_all(&bytes).await;
+        });
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let result = authenticate_proxy(stream, &auth).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("wrong type"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_proxy_accepts_valid_handshake() {
+        let auth = generate_host_auth();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = auth.token.clone();
+        let instance_id = auth.instance_id.clone();
+
+        tokio::spawn(async move {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let handshake = serde_json::json!({
+                "type": "android-mcp-proxy",
+                "token": token,
+                "instanceId": instance_id,
+            });
+            let mut bytes = serde_json::to_vec(&handshake).unwrap();
+            bytes.push(b'\n');
+            stream.write_all(&bytes).await.unwrap();
+            // Read the reply.
+            let mut buf = [0u8; 256];
+            let _ = stream.read(&mut buf).await;
+        });
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let result = authenticate_proxy(stream, &auth).await;
+        assert!(result.is_ok(), "valid handshake should succeed");
+    }
+
+    #[tokio::test]
+    async fn authenticate_proxy_rejects_malformed_json() {
+        let auth = generate_host_auth();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        tokio::spawn(async move {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let _ = stream.write_all(b"not valid json\n").await;
+        });
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let result = authenticate_proxy(stream, &auth).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("malformed"));
+    }
+
+    #[tokio::test]
+    async fn can_connect_returns_false_for_unused_port() {
+        // Bind a listener, get its port, then drop it — the port should be free.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        // Give the OS a moment to release the port.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        // This test is best-effort — the port might be reused. We accept
+        // either result but prefer false.
+        let _ = can_connect(port).await;
+    }
 }

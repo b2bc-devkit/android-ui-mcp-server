@@ -191,3 +191,229 @@ async fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use tempfile::NamedTempFile;
+    use tokio::net::TcpListener;
+
+    #[test]
+    fn read_discovery_parses_valid_file() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":{},"port":12345,"instanceId":"inst-abc","token":"deadbeef"}}"#,
+            std::process::id()
+        )
+        .unwrap();
+        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
+        let result = read_discovery();
+        assert!(result.is_ok(), "valid discovery should parse");
+        let d = result.unwrap();
+        assert_eq!(d.port, 12345);
+        assert_eq!(d.instance_id, "inst-abc");
+        assert_eq!(d.token, "deadbeef");
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[test]
+    fn read_discovery_rejects_wrong_protocol_version() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":99,"pid":1,"port":8080,"instanceId":"x","token":"y"}}"#
+        )
+        .unwrap();
+        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
+        let result = read_discovery();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("protocolVersion"));
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[test]
+    fn read_discovery_rejects_missing_file() {
+        std::env::set_var(
+            "ANDROID_MCP_PROXY_DISCOVERY_PATH",
+            "/nonexistent/path/that/does/not/exist.json",
+        );
+        let result = read_discovery();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("absent"));
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[test]
+    fn read_discovery_rejects_malformed_json() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "not valid json").unwrap();
+        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
+        let result = read_discovery();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("malformed"));
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[test]
+    fn read_discovery_rejects_zero_pid() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":0,"port":8080,"instanceId":"x","token":"y"}}"#
+        )
+        .unwrap();
+        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
+        let result = read_discovery();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("pid"));
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[test]
+    fn read_discovery_rejects_zero_port() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":1,"port":0,"instanceId":"x","token":"y"}}"#
+        )
+        .unwrap();
+        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
+        let result = read_discovery();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("port"));
+        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
+    }
+
+    #[tokio::test]
+    async fn authenticate_succeeds_with_valid_reply() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let discovery = Discovery {
+            protocol_version: PROTOCOL_VERSION,
+            pid: 1,
+            port,
+            instance_id: "inst-1".to_string(),
+            token: "tok-1".to_string(),
+        };
+
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            // Read handshake line.
+            let mut buf = [0u8; 1024];
+            let n = sock.read(&mut buf).await.unwrap();
+            let line = std::str::from_utf8(&buf[..n]).unwrap();
+            assert!(line.contains("android-mcp-proxy"));
+            assert!(line.contains("tok-1"));
+            // Send reply.
+            let reply = serde_json::json!({
+                "ok": true,
+                "protocolVersion": PROTOCOL_VERSION,
+                "instanceId": "inst-1",
+            });
+            let mut bytes = serde_json::to_vec(&reply).unwrap();
+            bytes.push(b'\n');
+            sock.write_all(&bytes).await.unwrap();
+        });
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_ok(), "valid handshake should succeed");
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_when_host_rejects() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let discovery = Discovery {
+            protocol_version: PROTOCOL_VERSION,
+            pid: 1,
+            port,
+            instance_id: "inst-1".to_string(),
+            token: "tok-1".to_string(),
+        };
+
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let reply = serde_json::json!({"ok": false});
+            let mut bytes = serde_json::to_vec(&reply).unwrap();
+            bytes.push(b'\n');
+            let _ = sock.write_all(&bytes).await;
+        });
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("rejected"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_on_protocol_version_mismatch() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let discovery = Discovery {
+            protocol_version: PROTOCOL_VERSION,
+            pid: 1,
+            port,
+            instance_id: "inst-1".to_string(),
+            token: "tok-1".to_string(),
+        };
+
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let reply = serde_json::json!({
+                "ok": true,
+                "protocolVersion": 99,
+                "instanceId": "inst-1",
+            });
+            let mut bytes = serde_json::to_vec(&reply).unwrap();
+            bytes.push(b'\n');
+            let _ = sock.write_all(&bytes).await;
+        });
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("protocolVersion"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_times_out_when_host_silent() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let discovery = Discovery {
+            protocol_version: PROTOCOL_VERSION,
+            pid: 1,
+            port,
+            instance_id: "inst-1".to_string(),
+            token: "tok-1".to_string(),
+        };
+
+        tokio::spawn(async move {
+            let (mut _sock, _) = listener.accept().await.unwrap();
+            // Never reply — proxy should time out.
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        });
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = tokio::time::timeout(
+            Duration::from_secs(10),
+            authenticate(&mut stream, &discovery),
+        )
+        .await;
+        // The inner authenticate should error with "timed out" before our
+        // 10s outer timeout fires.
+        assert!(
+            result.is_ok(),
+            "authenticate should return (with error) before outer timeout"
+        );
+        let inner = result.unwrap();
+        assert!(inner.is_err());
+        assert!(inner.unwrap_err().to_string().contains("timed out"));
+    }
+}

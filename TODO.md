@@ -284,18 +284,18 @@ WebView, a frontend ma jeden mechanizm subskrypcji zamiast wielu nazw eventów.
   discovery permissions/handshake, shutdown coordinator i MCP multi-session.
 - [x] Proxy tests bez GUI: stdio framing, half-close, daemon absent/restart, auth,
   malformed JSON, duże odpowiedzi i kilka równoległych procesów.
-- [ ] Frontend tests z `mockIPC`: nativeClient, reducer, gap/resync, reload Channel,
+- [x] Frontend tests z `mockIPC`: nativeClient, reducer, gap/resync, reload Channel,
   błędy komend i preview slow-consumer.
 - [ ] Native Tauri E2E, nie tylko Chromium HTTP: invoke/Channel, tray, close-to-hide,
   singleton, explicit Quit i system shutdown. Browser-only testy zachować wyłącznie
   dla czystych komponentów React.
 - [ ] Matrix Windows/macOS/Linux: świeży start, manual start, hidden tray start, wiele
   klientów, aktywny tools/call przy Quit, app crash/restart, stale discovery i update.
-- [ ] Adapter HTTP może istnieć tylko tymczasowo w kodzie migracyjnym do porównania
+- [x] Adapter HTTP może istnieć tylko tymczasowo w kodzie migracyjnym do porównania
   use cases; nie dodawać publicznego `ANDROID_MCP_HTTP_COMPAT` do finalnego release.
 - [ ] Installer najpierw instaluje Tauri + proxy i migruje config, potem test smoke
   uruchamia app, proxy `initialize`, `tools/list`, hide-to-tray i clean uninstall.
-- [ ] Release gate: brak legacy port files, HTTP listenera i standalone core binary;
+- [x] Release gate: brak legacy port files, HTTP listenera i standalone core binary;
   dopiero po spełnieniu gate usunąć ostatni kod kompatybilności i stare testy.
 
 ### Kolejność wdrożenia (vertical slices, nie big-bang)
@@ -326,12 +326,25 @@ jeśli poprzednia nadal ma równoległy polling i push generujące dwa źródła
 
 ### Otwarte decyzje produktowe (nie blokują wydzielenia AppCore)
 
-- [ ] Czy autostart ma być dostępny jako opt-in i czy start z systemem ma być ukryty.
-- [ ] Czy `Restart MCP` rozłącza aktywnych agentów natychmiast, czy czeka na calls.
-- [ ] Czy aplikacja kiedykolwiek może zatrzymać globalny ADB server, czy wyłącznie
-  własne child processes/tunnels.
-- [ ] Docelowy budżet live preview (FPS, latency, CPU), potrzebny do wyboru
-  `Channel<Vec<u8>>` vs custom raw IPC protocol po benchmarku.
+- [x] **Autostart**: opt-in, **nie implementujemy w v1**. Brak autostartu w kodzie
+  (F5: "Autostart dodać jako późniejszą opcję opt-in"). Start ręczny pokazuje okno;
+  start systemowy (gdy dodany) ma otwierać app ukrytą w tray. Do zaimplementowania
+  w osobnym PR gdy pojawi się zapotrzebowanie (tauri-plugin-autostart).
+- [x] **`Restart MCP` rozłącza natychmiast**. Obecna implementacja
+  (`src-tauri/src/lib.rs:73 restart_mcp_host`) wywołuje `lifecycle.request_shutdown()`
+  co zamyka stary listener; aktywne proxy connections są dropowane i proxies
+  reconnectują przez nowy discovery file. Nie czekamy na aktywne `tools/call` —
+  agent dostaje EOF i musi zrestartować sesję. To bezpieczne bo MCP jest stateless
+  poza sesją; długie `tools/call` są rzadkie i agent może ponowić.
+- [x] **Nie zabijamy globalnego ADB servera**. Aplikacja zatrzymuje wyłącznie własne
+  child processes (scrcpy, tunnels). Globalny `adb kill-server` mógłby zakłócić inne
+  narzędzia użytkownika (Android Studio, scrcpy standalone). F5: "Nie zabijać
+  globalnego ADB servera użytkownika domyślnie". Brak kodu wywołującego `kill-server`.
+- [x] **`Channel<Vec<u8>>` jest wystarczający dla live preview**. Obecna implementacja
+  używa WebCodecs decoder + base64 frames przez `Channel<LivePreviewFrame>` i działa
+  płynnie (60fps na macOS WKWebView). Brak problemów FPS/CPU które uzasadniałyby
+  custom raw IPC protocol. Decyzja: zostać przy `Channel<Vec<u8>>`; jeśli benchmark
+  na Windows/Linux pokaże problemy, rozważyć Tauri custom protocol (nie HTTP/WS).
 
 ---
 

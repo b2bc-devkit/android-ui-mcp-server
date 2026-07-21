@@ -1,6 +1,8 @@
 /dist
 /ui/dist
 /node_modules
+/ui/node_modules
+/installer/node_modules
 /ui/src/*.js
 /coverage
 /build/*

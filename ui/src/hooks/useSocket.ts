@@ -40,6 +40,30 @@ export class NativeSocket {
   }
 }
 
+/**
+ * Pure revision-gap detector — extracted from `useSocket` so it can be
+ * unit-tested without React. Returns `true` when a gap is detected (the
+ * caller should re-fetch the bootstrap) and updates the tracked revision.
+ *
+ * Rules:
+ * - `lastRevision = -1` (initial) → first event is never a gap.
+ * - `revision > lastRevision + 1` → gap (missed one or more events).
+ * - `revision <= lastRevision` → duplicate/out-of-order, no gap.
+ * - Events without a `revision` field are ignored (return `false`).
+ */
+export function detectRevisionGap(
+  event: UiEvent,
+  lastRevision: number,
+): { gap: boolean; nextRevision: number } {
+  if (!('revision' in event.data)) {
+    return { gap: false, nextRevision: lastRevision };
+  }
+  const revision = event.data.revision;
+  const gap = lastRevision >= 0 && revision > lastRevision + 1;
+  const nextRevision = Math.max(revision, lastRevision);
+  return { gap, nextRevision };
+}
+
 export function useSocket(
   onSnapshot: (snapshot: Snapshot) => void,
   onLogLine: (line: string) => void,
@@ -89,15 +113,13 @@ export function useSocket(
       // Gap detection: events with a `revision` field must be monotonic.
       // A gap means we missed one or more broadcasts (e.g. the channel's
       // bounded queue dropped a packet) → re-fetch the full bootstrap.
-      if ('revision' in event.data) {
-        const revision = event.data.revision;
-        if (lastRevision >= 0 && revision > lastRevision + 1) {
-          triggerResync(`expected ${lastRevision + 1}, got ${revision}`);
-          // Continue processing this event — the resync will overwrite
-          // any inconsistent state once it arrives.
-        }
-        if (revision > lastRevision) lastRevision = revision;
+      const { gap, nextRevision } = detectRevisionGap(event, lastRevision);
+      if (gap) {
+        triggerResync(`expected ${lastRevision + 1}, got ${event.data.revision}`);
+        // Continue processing this event — the resync will overwrite
+        // any inconsistent state once it arrives.
       }
+      lastRevision = nextRevision;
       switch (event.type) {
         case 'snapshot': {
           const snapshot = normalizeSnapshot(event.data.snapshot);

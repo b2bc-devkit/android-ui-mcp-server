@@ -59,5 +59,5 @@ pub mod tools;
 pub mod ui;
 pub mod webview;
 
-pub use daemon::{can_connect, read_mcp_port_file, remove_mcp_port_file, DaemonLifecycle};
+pub use daemon::{can_connect, DaemonLifecycle};
 pub use json_rpc::run_json_rpc;

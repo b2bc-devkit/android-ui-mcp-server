@@ -35,6 +35,9 @@
     "test:e2e:wireit": "wireit",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:install": "playwright install --with-deps",
+    "test:unit": "wireit",
+    "test:unit:run": "vitest run --config ui/vite.config.ts",
+    "test:unit:watch": "vitest --config ui/vite.config.ts",
     "trivy:scan": "wireit",
     "cargo:clippy": "wireit",
     "cargo:deny": "wireit",
@@ -69,7 +72,8 @@
         "cargo:deny",
         "cargo:clippy",
         "cargo:machete",
-        "cargo:fmt"
+        "cargo:fmt",
+        "test:unit"
       ]
     },
     "build:ui": {
@@ -239,7 +243,23 @@
         "build:wireit",
         "build:rust",
         "build:tauri",
-        "build:installer"
+        "build:installer",
+        "test:unit"
+      ]
+    },
+    "test:unit": {
+      "command": "vitest run --config ui/vite.config.ts",
+      "files": [
+        "ui/src/**/*.ts",
+        "ui/src/**/*.tsx",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "package.json",
+        "package-lock.json"
+      ],
+      "output": [],
+      "dependencies": [
+        "build:ui"
       ]
     },
     "cargo:dylint": {
@@ -433,6 +453,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.1.3",
     "vite-plugin-circular-dependency": "^0.6.0",
+    "vitest": "^3.2.7",
     "wireit": "^0.14.13"
   },
   "overrides": {

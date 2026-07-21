@@ -19,12 +19,6 @@
 //! The host writes its TCP port and authentication metadata to a per-user
 //! app-data file (`android-mcp-host.json`). Proxy processes read this file
 //! and connect. The file is removed on graceful shutdown.
-//!
-//! ## Legacy port file
-//!
-//! `$TMPDIR/android-ui-mcp-server.mcp-port` is still written for backward
-//! compatibility with the previous daemon+shim architecture. It is removed on
-//! shutdown.
 
 use crate::diagnostics::{AiAgent, Diagnostics};
 use crate::json_rpc::run_json_rpc;
@@ -40,11 +34,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
-
-/// Filename in the system temp dir where the host's TCP MCP port is written
-/// (legacy, kept for backward compatibility with the previous daemon+shim
-/// architecture).
-const MCP_PORT_FILE_NAME: &str = "android-ui-mcp-server.mcp-port";
 
 /// Shared host lifecycle state — tracks active MCP client connections and
 /// the shutdown signal.
@@ -109,36 +98,6 @@ impl DaemonLifecycle {
 impl Default for DaemonLifecycle {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Path to the MCP port file in the system temp dir.
-pub fn mcp_port_file_path() -> PathBuf {
-    std::env::temp_dir().join(MCP_PORT_FILE_NAME)
-}
-
-/// Read the MCP port from the port file, if it exists.
-pub fn read_mcp_port_file() -> Option<u16> {
-    let path = mcp_port_file_path();
-    let content = std::fs::read_to_string(&path).ok()?;
-    content.trim().parse::<u16>().ok()
-}
-
-/// Write the MCP port to the port file.
-fn write_mcp_port_file(port: u16) {
-    let path = mcp_port_file_path();
-    if let Err(e) = std::fs::write(&path, port.to_string()) {
-        log::warn!("Could not write MCP port file \"{}\": {e}", path.display());
-    } else {
-        log::debug!("MCP port file written: {} → {port}", path.display());
-    }
-}
-
-/// Remove the MCP port file (called on graceful shutdown).
-pub fn remove_mcp_port_file() {
-    let path = mcp_port_file_path();
-    if path.exists() {
-        let _ = std::fs::remove_file(&path);
     }
 }
 
@@ -380,7 +339,6 @@ pub async fn run_mcp_tcp_listener(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
-    write_mcp_port_file(port);
     log::info!("[DAEMON] TCP MCP listener bound on 127.0.0.1:{port}");
 
     // When authenticated, publish discovery metadata for the proxy.
@@ -455,7 +413,6 @@ pub async fn run_mcp_tcp_listener(
         });
     }
 
-    remove_mcp_port_file();
     if auth.is_some() {
         remove_discovery_file();
     }

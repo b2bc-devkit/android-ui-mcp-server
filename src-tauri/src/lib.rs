@@ -103,7 +103,6 @@ fn request_quit(app: &tauri::AppHandle) {
         // remove the discovery file. The listener observes
         // `lifecycle.request_shutdown()` and stops accepting new connections.
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        mcp_server::daemon::remove_mcp_port_file();
         mcp_server::daemon::remove_discovery_file();
         app_handle.exit(0);
     });

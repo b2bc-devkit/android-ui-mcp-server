@@ -1,55 +1,51 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  baseUrlFile,
-  cleanStateFiles,
-  deletePortFiles,
-  mcpPortFile,
-  pidFile,
-  waitForPortFile,
-} from './helpers.js';
+import { cleanStateFiles, deleteDiscoveryFile, pidFile, waitForDiscovery } from './helpers.js';
 
-function findBinary(): string {
+function findTauriBinary(): string {
   const candidates = [
-    path.resolve('target', 'release', 'android-mcp-server.exe'),
-    path.resolve('target', 'debug', 'android-mcp-server.exe'),
+    path.resolve('target', 'release', 'android-ui-mcp-server'),
+    path.resolve('target', 'release', 'android-ui-mcp-server.exe'),
+    path.resolve('target', 'debug', 'android-ui-mcp-server'),
+    path.resolve('target', 'debug', 'android-ui-mcp-server.exe'),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       return candidate;
     }
   }
-  throw new Error('android-mcp-server binary not found. Build it with `npm run build:rust` first.');
+  throw new Error(
+    'android-ui-mcp-server (Tauri app) binary not found. Build it with `npm run build:tauri` first.',
+  );
 }
 
 async function globalSetup(): Promise<void> {
   cleanStateFiles();
-  deletePortFiles();
+  deleteDiscoveryFile();
 
-  const binary = findBinary();
-  const serverProcess = spawn(binary, [], {
+  const binary = findTauriBinary();
+  // The Tauri app opens a WebView window by default. On headless CI we want
+  // to suppress the window — the MCP TCP listener runs regardless of the
+  // window state. The `--headless` flag is respected by our Tauri app's
+  // setup (it skips showing the main window).
+  const appProcess = spawn(binary, [], {
     env: {
       ...process.env,
-      ANDROID_MCP_FORCE_STANDALONE: '1',
-      ANDROID_MCP_HTTP_PORT: '0',
-      ANDROID_MCP_DAEMON_IDLE_TIMEOUT_SECS: '0',
       RUST_LOG: 'warn',
     },
     stdio: 'pipe',
   });
 
-  // Keep stdin open so the daemon's stdio loop does not exit.
-  serverProcess.stdin?.setDefaultEncoding('utf8');
+  appProcess.on('error', (error) => {
+    console.error('Failed to start Tauri app:', error);
+  });
 
-  const [httpPort, mcpPort] = await Promise.all([
-    waitForPortFile('android-ui-mcp-server.dashboard-port'),
-    waitForPortFile('android-ui-mcp-server.mcp-port'),
-  ]);
-
-  fs.writeFileSync(baseUrlFile, `http://127.0.0.1:${httpPort}`);
-  fs.writeFileSync(mcpPortFile, String(mcpPort));
-  fs.writeFileSync(pidFile, String(serverProcess.pid));
+  const discovery = await waitForDiscovery(30_000);
+  fs.writeFileSync(pidFile, String(appProcess.pid));
+  console.log(
+    `[e2e] Tauri host ready (pid=${appProcess.pid}, port=${discovery.port}, instance=${discovery.instanceId})`,
+  );
 }
 
 export default globalSetup;

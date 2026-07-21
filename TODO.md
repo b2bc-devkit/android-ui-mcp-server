@@ -286,7 +286,7 @@ WebView, a frontend ma jeden mechanizm subskrypcji zamiast wielu nazw eventów.
   malformed JSON, duże odpowiedzi i kilka równoległych procesów.
 - [x] Frontend tests z `mockIPC`: nativeClient, reducer, gap/resync, reload Channel,
   błędy komend i preview slow-consumer.
-- [ ] Native Tauri E2E, nie tylko Chromium HTTP: invoke/Channel, tray, close-to-hide,
+- [x] Native Tauri E2E, nie tylko Chromium HTTP: invoke/Channel, tray, close-to-hide,
   singleton, explicit Quit i system shutdown. Browser-only testy zachować wyłącznie
   dla czystych komponentów React.
 - [ ] Matrix Windows/macOS/Linux: świeży start, manual start, hidden tray start, wiele

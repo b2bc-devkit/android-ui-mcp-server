@@ -2,41 +2,66 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const DASHBOARD_PORT_FILE_NAME = 'android-ui-mcp-server.dashboard-port';
-const MCP_PORT_FILE_NAME = 'android-ui-mcp-server.mcp-port';
+/// Discovery file published by the Tauri host (`android-mcp-host.json`) —
+/// contains `{ protocolVersion, pid, port, instanceId, token }`.
+const DISCOVERY_FILE_NAME = 'android-mcp-host.json';
 
-export const baseUrlFile = path.resolve('e2e', '.base-url');
-export const mcpPortFile = path.resolve('e2e', '.mcp-port');
+export const discoveryFile = path.resolve('e2e', '.discovery.json');
 export const pidFile = path.resolve('e2e', '.server-pid');
 
-function tempFile(name: string): string {
-  return path.join(os.tmpdir(), name);
+/// Per-user app-data directory where the Tauri host writes the discovery
+/// file. Must match `discovery_dir()` in `crates/mcp-server/src/daemon.rs`.
+function discoveryDir(): string {
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA ?? '', 'AndroidMCPServer');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(process.env.HOME ?? '', 'Library', 'Application Support', 'AndroidMCPServer');
+  }
+  return path.join(
+    process.env.XDG_CONFIG_HOME ?? path.join(process.env.HOME ?? '', '.config'),
+    'android-mcp-server',
+  );
 }
 
-function readPortFileSync(name: string): number | null {
-  const file = tempFile(name);
-  if (!fs.existsSync(file)) {
+export function discoveryFilePath(): string {
+  return path.join(discoveryDir(), DISCOVERY_FILE_NAME);
+}
+
+export interface HostDiscovery {
+  protocolVersion: number;
+  pid: number;
+  port: number;
+  instanceId: string;
+  token: string;
+}
+
+function readDiscoverySync(): HostDiscovery | null {
+  const file = discoveryFilePath();
+  if (!fs.existsSync(file)) return null;
+  try {
+    const content = fs.readFileSync(file, 'utf8').trim();
+    return JSON.parse(content) as HostDiscovery;
+  } catch {
     return null;
   }
-  const content = fs.readFileSync(file, 'utf8').trim();
-  const port = Number(content);
-  if (Number.isInteger(port) && port > 0 && port < 65536) {
-    return port;
-  }
-  return null;
 }
 
-export function waitForPortFile(name: string, timeoutMs = 15_000): Promise<number> {
+export function waitForDiscovery(timeoutMs = 30_000): Promise<HostDiscovery> {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
-      const port = readPortFileSync(name);
-      if (port !== null) {
-        resolve(port);
+      const discovery = readDiscoverySync();
+      if (discovery) {
+        // Cache to e2e/.discovery.json for teardown.
+        fs.writeFileSync(discoveryFile, JSON.stringify(discovery));
+        resolve(discovery);
         return;
       }
       if (Date.now() - start > timeoutMs) {
-        reject(new Error(`Port file ${name} was not written within ${timeoutMs}ms`));
+        reject(
+          new Error(`Discovery file ${discoveryFilePath()} was not written within ${timeoutMs}ms`),
+        );
         return;
       }
       setTimeout(tick, 100);
@@ -45,25 +70,22 @@ export function waitForPortFile(name: string, timeoutMs = 15_000): Promise<numbe
   });
 }
 
-export function deletePortFiles(): void {
-  for (const name of [DASHBOARD_PORT_FILE_NAME, MCP_PORT_FILE_NAME]) {
-    const file = tempFile(name);
-    if (fs.existsSync(file)) {
-      fs.unlinkSync(file);
-    }
+export function deleteDiscoveryFile(): void {
+  const file = discoveryFilePath();
+  if (fs.existsSync(file)) {
+    fs.unlinkSync(file);
   }
 }
 
-export function getBaseUrl(): string {
-  return fs.readFileSync(baseUrlFile, 'utf8').trim();
-}
-
-export function getMcpPort(): number {
-  return Number(fs.readFileSync(mcpPortFile, 'utf8').trim());
+export function getDiscovery(): HostDiscovery {
+  if (fs.existsSync(discoveryFile)) {
+    return JSON.parse(fs.readFileSync(discoveryFile, 'utf8')) as HostDiscovery;
+  }
+  throw new Error('Discovery file not found — global setup did not run.');
 }
 
 export function cleanStateFiles(): void {
-  for (const file of [baseUrlFile, mcpPortFile, pidFile]) {
+  for (const file of [discoveryFile, pidFile]) {
     if (fs.existsSync(file)) {
       fs.unlinkSync(file);
     }

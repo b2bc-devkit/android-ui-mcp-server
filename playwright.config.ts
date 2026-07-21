@@ -12,13 +12,12 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:0',
     trace: 'on-first-retry',
     headless: true,
   },
   projects: [
     {
-      name: 'chromium',
+      name: 'node',
       use: { browserName: 'chromium' },
     },
   ],

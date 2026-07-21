@@ -303,7 +303,7 @@
     },
     "test:e2e:wireit": {
       "dependencies": [
-        "build:rust"
+        "build:tauri"
       ],
       "command": "playwright test",
       "files": [

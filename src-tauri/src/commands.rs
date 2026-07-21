@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{ipc::Channel, path::BaseDirectory, Manager, State};
+use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
@@ -1036,6 +1037,71 @@ mod serde_bytes_base64 {
         let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
         s.serialize_str(&encoded)
     }
+}
+
+// ---------------------------------------------------------------------------
+// Auto-update (tauri-plugin-updater)
+// ---------------------------------------------------------------------------
+
+/// Result of `check_for_updates`. `available=false` means the app is up to
+/// date; otherwise `version` + `published_at` + `body` describe the newest
+/// release found on GitHub Releases.
+#[derive(Clone, Serialize)]
+pub struct UpdateInfo {
+    pub available: bool,
+    pub version: String,
+    pub published_at: String,
+    pub body: String,
+}
+
+/// Check GitHub Releases for a newer version of the app.
+///
+/// Uses `tauri-plugin-updater` which reads the `plugins.updater` section of
+/// `tauri.conf.json` (endpoints + pubkey). Returns `available=false` when the
+/// current version matches the latest release.
+#[tauri::command]
+pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("updater plugin not available: {e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("failed to check for updates: {e}"))?;
+    match update {
+        Some(update) => Ok(UpdateInfo {
+            available: true,
+            version: update.version.clone(),
+            published_at: update.date.map_or_else(String::new, |d| d.to_string()),
+            body: update.body.unwrap_or_default(),
+        }),
+        None => Ok(UpdateInfo {
+            available: false,
+            version: String::new(),
+            published_at: String::new(),
+            body: String::new(),
+        }),
+    }
+}
+
+/// Download and install the latest update (if any). The app exits after the
+/// installer completes — the user is prompted to restart via the UI before
+/// calling this command.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    let updater = app
+        .updater()
+        .map_err(|e| format!("updater plugin not available: {e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("failed to check for updates: {e}"))?
+        .ok_or_else(|| "no update available".to_string())?;
+    update
+        .download_and_install(|_chunk_len, _total| {}, || {})
+        .await
+        .map_err(|e| format!("failed to install update: {e}"))?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -25,9 +25,9 @@
 mod commands;
 
 use commands::{
-    get_adb_runtime, get_bootstrap, get_snapshot, inject_back, inject_touch, list_tools,
-    request_app_shutdown, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
-    AppRuntime,
+    check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_back, inject_touch,
+    install_update, list_tools, request_app_shutdown, start_live_preview, stop_live_preview,
+    subscribe_ui_events, ui_command, AppRuntime,
 };
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
@@ -113,6 +113,13 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .target("aarch64-apple-darwin")
+                .target("x86_64-apple-darwin")
+                .target("x86_64-pc-windows-msvc")
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
             get_snapshot,
@@ -125,6 +132,8 @@ pub fn run() {
             stop_live_preview,
             inject_touch,
             inject_back,
+            check_for_updates,
+            install_update,
         ])
         .setup(move |app| {
             log::info!("Android UI MCP Server (native Tauri host) starting...");

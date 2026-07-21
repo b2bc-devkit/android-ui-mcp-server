@@ -30,13 +30,12 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { GITHUB_OWNER, GITHUB_REPO, SCOOP_MANIFEST } from './projectInfo.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const MANIFEST_PATH = path.join(PROJECT_ROOT, 'public', 'scoop', 'android-mcp-server.json');
+const MANIFEST_PATH = path.join(PROJECT_ROOT, 'public', 'scoop', SCOOP_MANIFEST);
 const RELEASE_DIR = path.join(PROJECT_ROOT, 'release');
-const GITHUB_OWNER = 'marcin-uliasz';
-const GITHUB_REPO = 'android-ui-mcp-server';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 

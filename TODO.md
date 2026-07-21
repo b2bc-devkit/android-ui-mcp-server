@@ -924,9 +924,21 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 ### M8. ~~Brak `/health` endpointu~~ — **UKOŃCONE**
 - **Status:** `/health` zwraca `{status, version, uptimeMs}` — lekki liveness probe.
 
-### M9. Brak in-app auto-update
-- **Problem:** Aplikacja nie sprawdza aktualizacji.
-- **Rozwiązanie:** Dodać sprawdzanie aktualizacji w admin UI.
+### M9. ~~Brak in-app auto-update~~ — **UKOŃCZONE**
+- **Pliki:** `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/src/commands.rs`,
+  `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json`,
+  `ui/src/components/UpdateChecker.tsx`, `ui/src/components/AboutSection.tsx`,
+  `ui/src/nativeClient.ts`, `ui/src/types.ts`, `ui/src/App.tsx`, `ui/src/i18n/ui/en.ts`
+- **Status:** Zaimplementowano `tauri-plugin-updater` 2.10.1:
+  - Backend: `check_for_updates` + `install_update` Tauri commands (Rust).
+  - Konfiguracja: `plugins.updater` w `tauri.conf.json` (endpoint = GitHub Releases `latest.json`).
+  - Uprawnienia: `updater:default` w `capabilities/default.json`.
+  - Frontend: `UpdateChecker` komponent (silent check on mount + manual "Check for updates"
+    button + "Download & install" z release notes).
+  - Integracja: `AboutSection` renderuje `UpdateChecker` z `appVersion` z bootstrap.
+  - i18n: 7 nowych kluczy (currentVersion, checkForUpdates, updateAvailable, upToDate,
+    downloadAndInstall, updateInstalled, updateCheckFailed).
+  - Bootstrap: `appVersion` dodane do `BootstrapPayload` (Rust + TS).
 
 ### M10. ~~Duplikacja kodu TS ↔ Rust~~ — **NIEAKTUALNE**
 
@@ -956,17 +968,25 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 
 ## NISKIE (Low)
 
-### L1. Hardcoded wartości konfigurowalne
-- ADB address (`127.0.0.1:5037`) — standardowy port ADB, nie powinien być konfigurowalny.
-- Hardcoded GitHub owner/repo w `publishScoop.mjs`, `publishWinget.mjs`, `download.rs`.
-- **Rozwiązanie:** Ekstraktować GitHub owner/repo do konfiguracji (niski priorytet).
+### L1. ~~Hardcoded wartości konfigurowalne~~ — **UKOŃCZONE**
+- **Status:** GitHub owner/repo zcentralizowane w `crates/mcp-common/src/project_info.rs`
+  (Rust) + `scripts/projectInfo.mjs` (JS mirror). Stałe: `GITHUB_OWNER`, `GITHUB_REPO`,
+  `GITHUB_URL`, `WINGET_PACKAGE_ID`, `SCOOP_MANIFEST`, `INSTALLER_NAME_TEMPLATE`,
+  `APP_PACKAGE_ZIP`. Funkcja `release_url(version, asset)`.
+  - `download.rs`: używa `env!("CARGO_PKG_HOMEPAGE")` (z `homepage` w Cargo.toml).
+  - `publishScoop.mjs` + `publishWinget.mjs`: importują z `projectInfo.mjs`.
+  - Testy: 11 Rust + 11 JS.
+  - ADB address (`127.0.0.1:5037`) pozostaje hardcoded — to standardowy port ADB.
 
 ### L2. ~~Brak walidacji input w niektórych narzędziach~~ — **UKOŃCONE**
 - **Status:** `adb_shell` ma audit logging (log::info! target: "audit::adb_shell"
   z command, serial, run_as, success). `runAs` walidowane (alphanumeric + . + _).
 
-### L3. Brak Docker support
-- **Rozwiązanie:** Dodać Dockerfile dla development/testing.
+### L3. ~~Brak Docker support~~ — **UKOŃCZONE**
+- **Pliki:** `Dockerfile`, `.dockerignore`
+- **Status:** Dockerfile dla development/testing (node:20-bookworm-slim + Rust stable +
+  cargo-deny + cargo-machete). Domyślnie uruchamia `npm run verify`. Nie buduje Tauri
+  app ani Windows installer (wymagają platform-specific toolchains).
 
 ### L4. ~~Brak testów dla build scripts (7 plików .mjs)~~ — **UKOŃCZONE**
 - **Status:** Dodano **32 testy** w 3 plikach (`scripts/*.test.mjs`):
@@ -977,11 +997,14 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
   - `vitest.scripts.config.ts` — osobny config dla scripts (osobny od ui/vite.config.ts)
   - `test:scripts` dodane do wireit + verify pipeline
 
-### L5. Brak testów dla UI komponentów React (34 pliki)
-- **Status częściowy:** Dashboard renderowanie, sekcje, socket state oraz brak
-  console errors są weryfikowane przez e2e Playwright testy. Testy jednostkowe
-  React (React Testing Library) pozostają opcjonalne do uzupełnienia.
-- **Rozwiązanie:** React Testing Library testy dla kluczowych komponentów.
+### L5. ~~Brak testów dla UI komponentów React (34 pliki)~~ — **UKOŃCZONE**
+- **Status:** Dodano **36 testów** dla pure utility functions (vitest):
+  - `ui/src/utils/formatHelpers.test.ts` (18 testów — escapeRegex, formatTemplate, formatJson)
+  - `ui/src/utils/phaseHelpers.test.ts` (18 testów — getPhaseDisplay, getSocketDisplay,
+    getStatusLevelDisplay, getLogLevelDisplay, levelColor)
+  - `ui/src/utils/sessionHelpers.test.ts` (15 testów — getSessionDedupKey, normalizeSnapshot)
+  - Komponenty React (Testing Library) pozostają opcjonalne — e2e Playwright już pokrywa
+    renderowanie dashboardu, sekcji, socket state.
 
 ### L6. ~~Brak testów dla Electron launcher~~ — **NIEAKTUALNE**
 

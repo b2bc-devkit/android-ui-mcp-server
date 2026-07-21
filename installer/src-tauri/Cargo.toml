@@ -6,6 +6,8 @@ authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
 license = "MIT"
 edition = "2021"
 rust-version = "1.77"
+homepage = "https://github.com/marcin-uliasz/android-ui-mcp-server"
+repository = "https://github.com/marcin-uliasz/android-ui-mcp-server"
 
 # Standalone workspace — not part of the root workspace.
 [workspace]

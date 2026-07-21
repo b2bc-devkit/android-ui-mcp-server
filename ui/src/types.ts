@@ -146,6 +146,7 @@ export interface Snapshot {
 export interface BootstrapPayload {
   qrImageDataUrl: string;
   serviceName: string;
+  appVersion?: string;
   adb?: {
     installed: boolean;
     version?: string;

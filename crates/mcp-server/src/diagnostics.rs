@@ -725,6 +725,7 @@ impl Diagnostics {
         serde_json::json!({
             "qrImageDataUrl": qr_image_data_url,
             "serviceName": "android-ui-mcp-server",
+            "appVersion": env!("CARGO_PKG_VERSION"),
             "adb": adb,
             "diagnostics": snapshot,
         })

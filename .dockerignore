@@ -1,0 +1,11 @@
+node_modules
+ui/node_modules
+installer/node_modules
+target
+installer/src-tauri/target
+.wireit
+.git
+release
+*.log
+playwright-report
+test-results

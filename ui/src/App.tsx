@@ -753,6 +753,7 @@ export function App() {
                   readme={readme}
                   collapsed={!!collapsedSections.about}
                   onToggleCollapse={onToggleAbout}
+                  appVersion={bootstrapData?.appVersion}
                 />
 
                 <SetupSection

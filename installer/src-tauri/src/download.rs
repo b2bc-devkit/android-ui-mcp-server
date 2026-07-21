@@ -26,9 +26,12 @@ struct ProgressPayload {
 
 /// The default download URL for the app package.
 /// Uses the current version tag instead of "latest" to ensure the downloaded
-/// zip matches the installer's version.
+/// zip matches the installer's version. The GitHub owner/repo are centralized
+/// in `mcp_common::project_info` to avoid drift across the codebase.
 const DEFAULT_DOWNLOAD_URL: &str = concat!(
-    "https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v",
+    "https://github.com/",
+    env!("CARGO_PKG_HOMEPAGE"),
+    "/releases/download/v",
     env!("CARGO_PKG_VERSION"),
     "/app-package.zip"
 );

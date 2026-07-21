@@ -58,6 +58,13 @@ export interface ToolSummary {
   description: string;
 }
 
+export interface UpdateInfo {
+  available: boolean;
+  version: string;
+  publishedAt: string;
+  body: string;
+}
+
 export const nativeClient = {
   command<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
     return invoke<T>('ui_command', { request: { operation, payload } });
@@ -112,5 +119,13 @@ export const nativeClient = {
 
   injectBack(serial: string): Promise<void> {
     return invoke('inject_back', { serial });
+  },
+
+  checkForUpdates(): Promise<UpdateInfo> {
+    return invoke<UpdateInfo>('check_for_updates');
+  },
+
+  installUpdate(): Promise<void> {
+    return invoke('install_update');
   },
 };

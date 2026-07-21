@@ -32,6 +32,7 @@ pub mod detect;
 pub mod mcp_clients;
 #[cfg(windows)]
 pub mod privilege;
+pub mod project_info;
 #[cfg(windows)]
 pub mod registry;
 pub mod scope;
@@ -40,4 +41,5 @@ pub mod shortcuts;
 
 pub use detect::{find_existing_installations, kill_running_instances, ExistingInstall};
 pub use mcp_clients::{detect_clients, McpClient};
+pub use project_info::{release_url, GITHUB_OWNER, GITHUB_REPO, GITHUB_URL};
 pub use scope::InstallScope;

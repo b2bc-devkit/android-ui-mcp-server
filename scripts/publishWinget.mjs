@@ -38,6 +38,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { GITHUB_OWNER, GITHUB_REPO, WINGET_PACKAGE_ID } from './projectInfo.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, '..');
@@ -54,14 +55,14 @@ const INSTALLER_URL_RE = /InstallerUrl:\s*.*/;
 const PACKAGE_VERSION_RE = /PackageVersion:\s*(\S+)/;
 
 // Manifest file names (relative to public/winget/).
-const MANIFEST_PACKAGE = 'marcinuliasz.AndroidMCPServer.yaml';
-const MANIFEST_INSTALLER = 'marcinuliasz.AndroidMCPServer.installer.yaml';
-const MANIFEST_LOCALE = 'marcinuliasz.AndroidMCPServer.locale.en-US.yaml';
+const MANIFEST_PACKAGE = `${WINGET_PACKAGE_ID}.yaml`;
+const MANIFEST_INSTALLER = `${WINGET_PACKAGE_ID}.installer.yaml`;
+const MANIFEST_LOCALE = `${WINGET_PACKAGE_ID}.locale.en-US.yaml`;
 
-// GitHub release constants.
-const REPO_OWNER = 'marcin-uliasz';
-const REPO_NAME = 'android-ui-mcp-server';
-const PACKAGE_ID = 'marcinuliasz.AndroidMCPServer';
+// GitHub release constants (from centralized projectInfo.mjs).
+const REPO_OWNER = GITHUB_OWNER;
+const REPO_NAME = GITHUB_REPO;
+const PACKAGE_ID = WINGET_PACKAGE_ID;
 
 /**
  * Logs a status message with the [winget-publish] prefix.

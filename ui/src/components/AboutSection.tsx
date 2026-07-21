@@ -11,6 +11,7 @@ import type React from 'react';
 import SimpleBar from 'simplebar-react';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
+import { UpdateChecker } from './UpdateChecker.js';
 
 /**
  * Props for the {@link AboutSection} component.
@@ -24,6 +25,8 @@ export interface AboutSectionProps {
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
   onToggleCollapse: () => void;
+  /** Current app version (from bootstrap) — used by the update checker. */
+  appVersion?: string;
 }
 
 /**
@@ -37,6 +40,7 @@ export function AboutSection({
   readme,
   collapsed,
   onToggleCollapse,
+  appVersion,
 }: AboutSectionProps): React.ReactElement {
   return (
     <CollapsibleSection
@@ -51,17 +55,20 @@ export function AboutSection({
       onToggle={onToggleCollapse}
       t={t}
     >
-      {readme === null ? (
-        <Skeleton active paragraph={{ rows: 6 }} />
-      ) : readme ? (
-        <SimpleBar style={{ maxHeight: 400 }} autoHide={false}>
-          <div className="info-readme">
-            <MarkdownRenderer>{readme}</MarkdownRenderer>
-          </div>
-        </SimpleBar>
-      ) : (
-        <Typography.Text type="danger">{t('readmeUnavailable')}</Typography.Text>
-      )}
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        {appVersion ? <UpdateChecker currentVersion={appVersion} t={t} /> : null}
+        {readme === null ? (
+          <Skeleton active paragraph={{ rows: 6 }} />
+        ) : readme ? (
+          <SimpleBar style={{ maxHeight: 400 }} autoHide={false}>
+            <div className="info-readme">
+              <MarkdownRenderer>{readme}</MarkdownRenderer>
+            </div>
+          </SimpleBar>
+        ) : (
+          <Typography.Text type="danger">{t('readmeUnavailable')}</Typography.Text>
+        )}
+      </Space>
     </CollapsibleSection>
   );
 }

@@ -246,6 +246,13 @@ export const en = {
   screenshotAlt: 'screenshot',
   expand: 'Expand',
   collapse: 'Collapse',
+  currentVersion: 'Current version',
+  checkForUpdates: 'Check for updates',
+  updateAvailable: 'A new version is available',
+  upToDate: 'You are running the latest version.',
+  downloadAndInstall: 'Download & install',
+  updateInstalled: 'Update installed. The app will restart shortly.',
+  updateCheckFailed: 'Failed to check for updates',
   livePreviewTitle: 'Live Preview',
   livePreviewDescription:
     'Live screen mirroring over ADB (scrcpy protocol). Select a connected device to start streaming; click/drag on the preview to control it.',

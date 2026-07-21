@@ -23,7 +23,7 @@ impl UiNode {
     pub fn text(&self) -> Option<&str> {
         self.get_attr("text")
             .filter(|s| !s.is_empty())
-            .or_else(|| self.get_attr("content-desc"))
+            .or_else(|| self.get_attr("content-desc").filter(|s| !s.is_empty()))
     }
 
     pub fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
@@ -49,24 +49,21 @@ impl UiNode {
     }
 }
 
-/// Parse `[x1,y1][x2,y2]` bounds string.
+/// Parse `[x1,y1][x2,y2]` bounds string. Tolerates whitespace within and
+/// around the brackets (some Android devices emit `[ 10 , 20 ][ 110 , 220 ]`).
 pub fn parse_bounds(s: &str) -> Option<(i32, i32, i32, i32)> {
     let s = s.trim();
-    // Format: [x1,y1][x2,y2]
+    // Format: [x1,y1][x2,y2] (whitespace tolerated inside brackets)
     let inner = s.strip_prefix('[')?.strip_suffix(']')?;
-    // Now we have "x1,y1][x2,y2"
+    // Now we have "x1,y1][x2,y2" (possibly with surrounding whitespace).
+    // Remove all whitespace so the `][` split works regardless of spacing.
+    let inner: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
     let parts: Vec<&str> = inner.split("][").collect();
     if parts.len() != 2 {
         return None;
     }
-    let p1: Vec<i32> = parts[0]
-        .split(',')
-        .filter_map(|s| s.trim().parse().ok())
-        .collect();
-    let p2: Vec<i32> = parts[1]
-        .split(',')
-        .filter_map(|s| s.trim().parse().ok())
-        .collect();
+    let p1: Vec<i32> = parts[0].split(',').filter_map(|s| s.parse().ok()).collect();
+    let p2: Vec<i32> = parts[1].split(',').filter_map(|s| s.parse().ok()).collect();
     if p1.len() == 2 && p2.len() == 2 {
         Some((p1[0], p1[1], p2[0], p2[1]))
     } else {
@@ -261,5 +258,228 @@ fn collect_by_text<'a>(node: &'a UiNode, text: &str, results: &mut Vec<&'a UiNod
     }
     for child in &node.children {
         collect_by_text(child, text, results);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn attr_node(tag: &str, attrs: &[(&str, &str)]) -> UiNode {
+        let mut attributes = serde_json::Map::new();
+        for (k, v) in attrs {
+            attributes.insert((*k).to_string(), json!(v));
+        }
+        UiNode {
+            tag: tag.to_string(),
+            attributes,
+            children: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn parse_bounds_valid() {
+        assert_eq!(parse_bounds("[10,20][110,220]"), Some((10, 20, 110, 220)));
+        assert_eq!(parse_bounds("[0,0][1080,2400]"), Some((0, 0, 1080, 2400)));
+    }
+
+    #[test]
+    fn parse_bounds_with_whitespace() {
+        assert_eq!(
+            parse_bounds(" [ 10 , 20 ] [ 110 , 220 ] "),
+            Some((10, 20, 110, 220))
+        );
+    }
+
+    #[test]
+    fn parse_bounds_negative_coords() {
+        assert_eq!(parse_bounds("[-5,-10][100,200]"), Some((-5, -10, 100, 200)));
+    }
+
+    #[test]
+    fn parse_bounds_invalid_formats() {
+        assert_eq!(parse_bounds("not bounds"), None);
+        assert_eq!(parse_bounds("[10,20]"), None); // missing second pair
+        assert_eq!(parse_bounds("[10,20][110]"), None); // incomplete second pair
+        assert_eq!(parse_bounds("[10,20][110,abc]"), None); // non-numeric
+        assert_eq!(parse_bounds(""), None);
+    }
+
+    #[test]
+    fn node_get_attr_returns_value() {
+        let node = attr_node("button", &[("text", "Save"), ("class", "android.Button")]);
+        assert_eq!(node.get_attr("text"), Some("Save"));
+        assert_eq!(node.get_attr("class"), Some("android.Button"));
+        assert_eq!(node.get_attr("missing"), None);
+    }
+
+    #[test]
+    fn node_text_prefers_text_over_content_desc() {
+        let node = attr_node("btn", &[("text", "Hello"), ("content-desc", "alt")]);
+        assert_eq!(node.text(), Some("Hello"));
+    }
+
+    #[test]
+    fn node_text_falls_back_to_content_desc_when_text_empty() {
+        let node = attr_node("btn", &[("text", ""), ("content-desc", "alt")]);
+        assert_eq!(node.text(), Some("alt"));
+    }
+
+    #[test]
+    fn node_text_returns_none_when_both_empty() {
+        let node = attr_node("btn", &[("text", ""), ("content-desc", "")]);
+        assert_eq!(node.text(), None);
+    }
+
+    #[test]
+    fn node_center_is_midpoint() {
+        let node = attr_node("btn", &[("bounds", "[0,0][100,200]")]);
+        assert_eq!(node.center(), Some((50, 100)));
+    }
+
+    #[test]
+    fn node_center_saturates_on_overflow() {
+        let node = attr_node("btn", &[("bounds", "[2147483640,0][2147483647,100]")]);
+        // saturating_add(2147483640, 2147483647) = 2147483647 (i32::MAX), /2 = 1073741823
+        let (cx, cy) = node.center().unwrap();
+        assert_eq!(cx, 1_073_741_823);
+        assert_eq!(cy, 50);
+    }
+
+    #[test]
+    fn node_is_clickable_true() {
+        let node = attr_node("btn", &[("clickable", "true")]);
+        assert!(node.is_clickable());
+    }
+
+    #[test]
+    fn node_is_clickable_false_for_other_values() {
+        let node_false = attr_node("btn", &[("clickable", "false")]);
+        let node_missing = attr_node("btn", &[]);
+        assert!(!node_false.is_clickable());
+        assert!(!node_missing.is_clickable());
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_simple() {
+        let xml = r#"<?xml version='1.0' encoding='UTF-8'?>
+<hierarchy>
+  <node text="Hello" bounds="[0,0][100,100]">
+    <child text="World" />
+  </node>
+</hierarchy>"#;
+        let root = parse_ui_hierarchy(xml).unwrap();
+        assert_eq!(root.tag, "hierarchy");
+        assert_eq!(root.children.len(), 1);
+        let first = &root.children[0];
+        assert_eq!(first.tag, "node");
+        assert_eq!(first.get_attr("text"), Some("Hello"));
+        assert_eq!(first.children.len(), 1);
+        assert_eq!(first.children[0].get_attr("text"), Some("World"));
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_strips_utf8_bom() {
+        let xml = "\u{FEFF}<?xml version='1.0'?><root><child/></root>";
+        let root = parse_ui_hierarchy(xml).unwrap();
+        assert_eq!(root.tag, "root");
+        assert_eq!(root.children.len(), 1);
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_self_closing_root() {
+        let xml = "<?xml version='1.0'?><root/>";
+        let root = parse_ui_hierarchy(xml).unwrap();
+        assert_eq!(root.tag, "root");
+        assert!(root.children.is_empty());
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_empty_returns_error() {
+        assert!(parse_ui_hierarchy("").is_err());
+        assert!(parse_ui_hierarchy("not xml").is_err());
+    }
+
+    #[test]
+    fn find_clickable_collects_all_levels() {
+        let mut root = attr_node("root", &[]);
+        let mut parent = attr_node("parent", &[("clickable", "false")]);
+        parent
+            .children
+            .push(attr_node("child1", &[("clickable", "true")]));
+        parent
+            .children
+            .push(attr_node("child2", &[("clickable", "false")]));
+        root.children.push(parent);
+        root.children
+            .push(attr_node("top", &[("clickable", "true")]));
+        let clickable = find_clickable(&root);
+        assert_eq!(clickable.len(), 2);
+        assert_eq!(clickable[0].tag, "child1");
+        assert_eq!(clickable[1].tag, "top");
+    }
+
+    #[test]
+    fn find_by_text_matches_text_and_content_desc() {
+        let mut root = attr_node("root", &[]);
+        root.children
+            .push(attr_node("a", &[("text", "Save changes")])); // contains "Save"
+        root.children.push(attr_node(
+            "b",
+            &[("text", ""), ("content-desc", "Save all")],
+        )); // content-desc fallback
+        root.children.push(attr_node("c", &[("text", "Delete")])); // no match
+        let matches = find_by_text(&root, "Save");
+        assert_eq!(matches.len(), 2);
+    }
+
+    #[test]
+    fn find_by_xpath_matches_by_tag_case_insensitive() {
+        let mut root = attr_node("root", &[]);
+        root.children
+            .push(attr_node("node", &[("class", "android.widget.Button")]));
+        root.children
+            .push(attr_node("node", &[("class", "android.widget.TextView")]));
+        let buttons = find_by_xpath(&root, "//Button");
+        assert_eq!(buttons.len(), 1);
+    }
+
+    #[test]
+    fn find_by_xpath_with_attribute_predicate() {
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node(
+            "node",
+            &[("text", "Save"), ("class", "android.Button")],
+        ));
+        root.children.push(attr_node(
+            "node",
+            &[("text", "Delete"), ("class", "android.Button")],
+        ));
+        let matches = find_by_xpath(&root, "//Button[@text='Save']");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].get_attr("text"), Some("Save"));
+    }
+
+    #[test]
+    fn find_by_xpath_with_contains_predicate() {
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node(
+            "node",
+            &[("text", "Save changes"), ("class", "android.Button")],
+        ));
+        root.children.push(attr_node(
+            "node",
+            &[("text", "Delete"), ("class", "android.Button")],
+        ));
+        let matches = find_by_xpath(&root, "//Button[contains(@text,'Save')]");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].get_attr("text"), Some("Save changes"));
+    }
+
+    #[test]
+    fn find_by_xpath_returns_empty_for_no_match() {
+        let root = attr_node("root", &[]);
+        assert!(find_by_xpath(&root, "//Nonexistent").is_empty());
     }
 }

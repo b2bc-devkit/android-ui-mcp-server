@@ -6,6 +6,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows-installer:
     name: Build Windows installer (Tauri)
@@ -50,3 +53,48 @@ jobs:
           path: |
             release/Android-UI-MCP-Server-Setup-*.exe
           retention-days: 7
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF -replace 'refs/tags/', ''
+          $installer = Get-ChildItem -Path release -Filter "Android-UI-MCP-Server-Setup-*.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "Installer exe not found in release/"
+          }
+          Write-Host "Creating GitHub Release for tag $tag with $($installer.Name)"
+
+          # Create the release (or update if it already exists from a previous run).
+          gh release create $tag `
+            --title "$tag" `
+            --notes "Android UI MCP Server $tag — native Tauri desktop app." `
+            --verify-tag `
+            $installer.FullName
+
+      - name: Publish Scoop manifest
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF -replace 'refs/tags/', ''
+          # Upload the Scoop manifest as a release asset so users can
+          # `scoop install` from the release URL.
+          gh release upload $tag public/scoop/android-mcp-server.json --clobber
+
+      - name: Publish Winget manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF -replace 'refs/tags/', ''
+          # Upload the Winget manifests as release assets.
+          gh release upload $tag `
+            public/winget/marcinuliasz.AndroidMCPServer.installer.yaml `
+            public/winget/marcinuliasz.AndroidMCPServer.yaml `
+            public/winget/marcinuliasz.AndroidMCPServer.locale.en-US.yaml `
+            --clobber

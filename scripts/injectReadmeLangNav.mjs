@@ -67,6 +67,8 @@ function getLangCode(filename) {
   return match ? match[1] : null;
 }
 
+export { getLangCode };
+
 /**
  * Detects the line ending used in the content.
  * @param {string} content - The file content.
@@ -75,6 +77,8 @@ function getLangCode(filename) {
 function detectEol(content) {
   return content.includes('\r\n') ? '\r\n' : '\n';
 }
+
+export { detectEol };
 
 /**
  * Finds all README*.md files in the project root.
@@ -115,6 +119,8 @@ function buildNavBar(readmes, currentLang, eol) {
   const bar = links.join(' | ');
   return `${START_MARKER}${eol}${bar}${eol}${END_MARKER}`;
 }
+
+export { buildNavBar };
 
 /**
  * Removes an existing nav bar block from the content.
@@ -159,6 +165,8 @@ function removeNavBar(content) {
   return cleaned;
 }
 
+export { removeNavBar };
+
 /**
  * Injects or updates the nav bar in a single README file's content.
  *
@@ -183,6 +191,8 @@ function injectNavBar(content, navBar, eol) {
 
   return `${navBar}${eol}${eol}${cleaned}`;
 }
+
+export { injectNavBar };
 
 function main() {
   const readmes = findReadmes();
@@ -210,9 +220,13 @@ function main() {
   console.log(`${TAG} Done. ${modified} file(s) updated, ${unchanged} unchanged.`);
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`${TAG} Error:`, err);
-  process.exit(1);
+// Run main only when invoked directly (not when imported by tests).
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`${TAG} Error:`, err);
+    process.exit(1);
+  }
 }

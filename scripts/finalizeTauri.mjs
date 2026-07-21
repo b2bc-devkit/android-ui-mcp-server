@@ -39,16 +39,27 @@ const DEBUG_EXE = path.join(
 );
 const RELEASE_DIR = path.join(ROOT, 'release');
 
+/// Compute the destination installer filename for a given version + debug flag.
+/// Exported for unit testing.
+export function installerFilename(version, debug) {
+  return debug
+    ? `Android-UI-MCP-Server-Setup-${version}-Debug.exe`
+    : `Android-UI-MCP-Server-Setup-${version}.exe`;
+}
+
+/// Parse the `--debug` flag from argv. Exported for unit testing.
+export function parseDebugFlag(argv) {
+  return argv.includes('--debug');
+}
+
 async function main() {
   // Read version from package.json
   const pkg = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version;
 
-  const debug = process.argv.includes('--debug');
+  const debug = parseDebugFlag(process.argv);
   const sourceExe = debug ? DEBUG_EXE : RELEASE_EXE;
-  const destName = debug
-    ? `Android-UI-MCP-Server-Setup-${version}-Debug.exe`
-    : `Android-UI-MCP-Server-Setup-${version}.exe`;
+  const destName = installerFilename(version, debug);
   const destPath = path.join(RELEASE_DIR, destName);
 
   process.stdout.write('=== Finalizing Tauri installer build ===\n');
@@ -83,7 +94,11 @@ async function main() {
   process.stdout.write(`  Upload to GitHub Release v${version} as asset: ${destName}\n`);
 }
 
-main().catch((err) => {
-  console.error('Finalization failed:', err);
-  process.exit(1);
-});
+// Run main only when invoked directly (not when imported by tests).
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error('Finalization failed:', err);
+    process.exit(1);
+  });
+}

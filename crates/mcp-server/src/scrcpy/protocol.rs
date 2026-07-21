@@ -257,3 +257,202 @@ pub fn write_control_message<W: Write>(writer: &mut W, msg: &[u8]) -> io::Result
     writer.flush()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn encode_inject_touch_event_format() {
+        let msg = encode_inject_touch_event(
+            ACTION_DOWN,
+            POINTER_ID_GENERIC_FINGER,
+            100,
+            200,
+            1080,
+            2400,
+            0xFFFF,
+            1,
+            0,
+        );
+        // type(1) + action(1) + pointerId(8) + x(4) + y(4) + w(2) + h(2) + pressure(2) + actionButton(4) + buttons(4) = 32
+        assert_eq!(msg.len(), 32);
+        assert_eq!(msg[0], TYPE_INJECT_TOUCH_EVENT);
+        assert_eq!(msg[1], ACTION_DOWN);
+        assert_eq!(&msg[2..10], &POINTER_ID_GENERIC_FINGER.to_be_bytes());
+        assert_eq!(&msg[10..14], &100u32.to_be_bytes());
+        assert_eq!(&msg[14..18], &200u32.to_be_bytes());
+        assert_eq!(&msg[18..20], &1080u16.to_be_bytes());
+        assert_eq!(&msg[20..22], &2400u16.to_be_bytes());
+        assert_eq!(&msg[22..24], &0xFFFFu16.to_be_bytes());
+        assert_eq!(&msg[24..28], &1u32.to_be_bytes());
+        assert_eq!(&msg[28..32], &0u32.to_be_bytes());
+    }
+
+    #[test]
+    fn encode_inject_touch_event_clamps_oversized_dimensions() {
+        let msg = encode_inject_touch_event(ACTION_UP, 0, 0, 0, 100_000, 200_000, 0, 0, 0);
+        // video_width/video_height clamped to u16::MAX (65535).
+        assert_eq!(&msg[18..20], &65535u16.to_be_bytes());
+        assert_eq!(&msg[20..22], &65535u16.to_be_bytes());
+    }
+
+    #[test]
+    fn encode_back_or_screen_on_format() {
+        let msg = encode_back_or_screen_on(ACTION_DOWN);
+        assert_eq!(msg, vec![TYPE_BACK_OR_SCREEN_ON, ACTION_DOWN]);
+    }
+
+    #[test]
+    fn encode_inject_keycode_format() {
+        let msg = encode_inject_keycode(ACTION_DOWN, KEYCODE_BACK, 0, 0);
+        // type(1) + action(1) + keycode(4) + repeat(4) + metastate(4) = 14
+        assert_eq!(msg.len(), 14);
+        assert_eq!(msg[0], TYPE_INJECT_KEYCODE);
+        assert_eq!(msg[1], ACTION_DOWN);
+        assert_eq!(&msg[2..6], &KEYCODE_BACK.to_be_bytes());
+        assert_eq!(&msg[6..10], &0u32.to_be_bytes());
+        assert_eq!(&msg[10..14], &0u32.to_be_bytes());
+    }
+
+    #[test]
+    fn encode_inject_text_short() {
+        let msg = encode_inject_text("hi");
+        assert_eq!(msg.len(), 5); // type(1) + len(2) + "hi"(2)
+        assert_eq!(msg[0], TYPE_INJECT_TEXT);
+        assert_eq!(&msg[1..3], &2u16.to_be_bytes());
+        assert_eq!(&msg[3..5], b"hi");
+    }
+
+    #[test]
+    fn encode_inject_text_truncates_at_300_bytes() {
+        let long = "x".repeat(400);
+        let msg = encode_inject_text(&long);
+        assert_eq!(msg.len(), 3 + 300);
+        assert_eq!(&msg[1..3], &300u16.to_be_bytes());
+    }
+
+    #[test]
+    fn encode_inject_text_empty() {
+        let msg = encode_inject_text("");
+        assert_eq!(msg, vec![TYPE_INJECT_TEXT, 0, 0]);
+    }
+
+    #[test]
+    fn encode_inject_scroll_event_format() {
+        let msg = encode_inject_scroll_event(100, 200, 1080, 2400, 0, -2, 0);
+        // type(1) + x(4) + y(4) + w(2) + h(2) + hscroll(2) + vscroll(2) + buttons(4) = 21
+        assert_eq!(msg.len(), 21);
+        assert_eq!(msg[0], TYPE_INJECT_SCROLL_EVENT);
+        assert_eq!(&msg[1..5], &100u32.to_be_bytes());
+        assert_eq!(&msg[5..9], &200u32.to_be_bytes());
+        assert_eq!(&msg[9..11], &1080u16.to_be_bytes());
+        assert_eq!(&msg[11..13], &2400u16.to_be_bytes());
+        // hscroll=0 (0/16=0), vscroll=-2 normalized: -2/16 * 32767 ≈ -4096
+        assert_eq!(&msg[13..15], &0i16.to_be_bytes());
+        let vscroll = i16::from_be_bytes([msg[15], msg[16]]);
+        assert!(vscroll < 0, "vscroll should be negative for negative input");
+        // -2/16 = -0.125, * 32767 = -4095.875, round = -4096
+        assert_eq!(vscroll, -4096);
+        assert_eq!(&msg[17..21], &0u32.to_be_bytes());
+    }
+
+    #[test]
+    fn encode_inject_scroll_event_clamps_to_max() {
+        let msg = encode_inject_scroll_event(0, 0, 0, 0, 100, 100, 0);
+        // 100/16 = 6.25, clamped to 1.0, * 32767 = 32767
+        let hscroll = i16::from_be_bytes([msg[13], msg[14]]);
+        let vscroll = i16::from_be_bytes([msg[15], msg[16]]);
+        assert_eq!(hscroll, 32767);
+        assert_eq!(vscroll, 32767);
+    }
+
+    #[test]
+    fn encode_inject_scroll_event_clamps_to_min() {
+        let msg = encode_inject_scroll_event(0, 0, 0, 0, -100, -100, 0);
+        let hscroll = i16::from_be_bytes([msg[13], msg[14]]);
+        let vscroll = i16::from_be_bytes([msg[15], msg[16]]);
+        assert_eq!(hscroll, -32767);
+        assert_eq!(vscroll, -32767);
+    }
+
+    #[test]
+    fn read_device_metadata_parses_name() {
+        // dummy byte + 64-byte name buffer
+        let mut data = vec![0u8]; // dummy
+        let mut name = [0u8; 64];
+        name[..5].copy_from_slice(b"Pixel");
+        data.extend_from_slice(&name);
+        let mut cursor = Cursor::new(data);
+        let (name, _) = read_device_metadata(&mut cursor).unwrap();
+        assert_eq!(name, "Pixel");
+    }
+
+    #[test]
+    fn read_device_metadata_trims_null_padding() {
+        let mut data = vec![0u8];
+        let mut name = [0u8; 64];
+        name[..3].copy_from_slice(b"GPX");
+        data.extend_from_slice(&name);
+        let mut cursor = Cursor::new(data);
+        let (name, _) = read_device_metadata(&mut cursor).unwrap();
+        assert_eq!(name, "GPX");
+        assert!(!name.contains('\0'));
+    }
+
+    #[test]
+    fn read_device_metadata_errors_on_short_input() {
+        let mut cursor = Cursor::new(vec![0u8; 10]); // too short
+        assert!(read_device_metadata(&mut cursor).is_err());
+    }
+
+    #[test]
+    fn extract_resolution_from_sps_returns_none_without_sps() {
+        // No SPS NAL (no start code + type 7).
+        let data = [0x00, 0x01, 0x02, 0x03];
+        assert_eq!(extract_resolution_from_sps(&data), None);
+    }
+
+    #[test]
+    fn extract_resolution_from_sps_returns_none_for_non_sps_nal() {
+        // Start code + NAL type 5 (IDR slice), not SPS (type 7).
+        let data = [0x00, 0x00, 0x00, 0x01, 0x05, 0xFF];
+        assert_eq!(extract_resolution_from_sps(&data), None);
+    }
+
+    #[test]
+    fn write_control_message_writes_all_bytes() {
+        let mut buf = Vec::new();
+        let msg = encode_back_or_screen_on(ACTION_DOWN);
+        write_control_message(&mut buf, &msg).unwrap();
+        assert_eq!(buf, msg);
+    }
+
+    #[test]
+    fn type_codes_are_distinct() {
+        let codes = [
+            TYPE_INJECT_KEYCODE,
+            TYPE_INJECT_TEXT,
+            TYPE_INJECT_TOUCH_EVENT,
+            TYPE_INJECT_SCROLL_EVENT,
+            TYPE_BACK_OR_SCREEN_ON,
+            TYPE_EXPAND_NOTIFICATION_PANEL,
+            TYPE_COLLAPSE_NOTIFICATION_PANEL,
+            TYPE_GET_CLIPBOARD,
+            TYPE_SET_CLIPBOARD,
+            TYPE_SET_SCREEN_POWER_MODE,
+            TYPE_ROTATE_DEVICE,
+        ];
+        let unique: std::collections::HashSet<_> = codes.iter().collect();
+        assert_eq!(unique.len(), codes.len(), "type codes must be unique");
+    }
+
+    #[test]
+    fn action_constants_match_android_values() {
+        assert_eq!(ACTION_DOWN, 0);
+        assert_eq!(ACTION_UP, 1);
+        assert_eq!(ACTION_MOVE, 2);
+        assert_eq!(ACTION_CANCEL, 3);
+    }
+}

@@ -979,3 +979,168 @@ fn build_command_env() -> std::collections::HashMap<String, String> {
     }
     env
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_avd_name_accepts_valid_names() {
+        assert!(validate_avd_name("Pixel_7").is_ok());
+        assert!(validate_avd_name("pixel-7").is_ok());
+        assert!(validate_avd_name("Pixel.7").is_ok());
+        assert!(validate_avd_name("Pixel7").is_ok());
+        assert!(validate_avd_name("A").is_ok());
+    }
+
+    #[test]
+    fn validate_avd_name_rejects_empty() {
+        assert!(validate_avd_name("").is_err());
+    }
+
+    #[test]
+    fn validate_avd_name_rejects_invalid_chars() {
+        assert!(validate_avd_name("Pixel 7").is_err()); // space
+        assert!(validate_avd_name("Pixel/7").is_err()); // slash
+        assert!(validate_avd_name("Pixel:7").is_err()); // colon
+        assert!(validate_avd_name("Pixel@7").is_err()); // at
+        assert!(validate_avd_name("Pixel+7").is_err()); // plus
+        assert!(validate_avd_name("Pixel(7)").is_err()); // parens
+    }
+
+    #[test]
+    fn validate_avd_name_rejects_non_ascii() {
+        assert!(validate_avd_name("Pixél").is_err());
+        assert!(validate_avd_name("Pixel7™").is_err());
+    }
+
+    #[test]
+    fn validate_package_path_accepts_valid() {
+        assert!(validate_package_path("system-images;android-34;google_apis;x86_64").is_ok());
+        assert!(validate_package_path("platform-tools").is_ok());
+        assert!(validate_package_path("platforms;android-34").is_ok());
+    }
+
+    #[test]
+    fn validate_package_path_rejects_empty() {
+        assert!(validate_package_path("").is_err());
+    }
+
+    #[test]
+    fn validate_package_path_rejects_invalid_chars() {
+        assert!(validate_package_path("system images").is_err()); // space
+        assert!(validate_package_path("system-images|android-34").is_err()); // pipe
+        assert!(validate_package_path("system-images&android-34").is_err()); // ampersand
+    }
+
+    #[test]
+    fn parse_avd_list_single_entry() {
+        let output = "Name: Pixel_7\nPath: /home/user/.android/avd/Pixel_7.avd\nTarget: Google APIs (Google Inc.)\nBased on: Android API 34\nTag/ABI: google_apis/x86_64\n";
+        let avds = parse_avd_list(output);
+        assert_eq!(avds.len(), 1);
+        assert_eq!(avds[0].name, "Pixel_7");
+        assert_eq!(
+            avds[0].path.as_deref(),
+            Some("/home/user/.android/avd/Pixel_7.avd")
+        );
+        assert_eq!(avds[0].target.as_deref(), Some("Google APIs (Google Inc.)"));
+        assert_eq!(avds[0].based.as_deref(), Some("Android API 34"));
+        assert_eq!(avds[0].tag_abi.as_deref(), Some("google_apis/x86_64"));
+        assert!(!avds[0].running);
+    }
+
+    #[test]
+    fn parse_avd_list_multiple_entries() {
+        let output = "\
+Name: Pixel_7
+Path: /avd/Pixel_7.avd
+Target: Google APIs
+Name: Pixel_8
+Path: /avd/Pixel_8.avd
+Target: Google APIs
+";
+        let avds = parse_avd_list(output);
+        assert_eq!(avds.len(), 2);
+        assert_eq!(avds[0].name, "Pixel_7");
+        assert_eq!(avds[1].name, "Pixel_8");
+    }
+
+    #[test]
+    fn parse_avd_list_empty_output() {
+        assert!(parse_avd_list("").is_empty());
+        assert!(parse_avd_list("no avds here\njust text").is_empty());
+    }
+
+    #[test]
+    fn parse_avd_list_partial_entry_missing_fields() {
+        let output = "Name: OnlyName\n";
+        let avds = parse_avd_list(output);
+        assert_eq!(avds.len(), 1);
+        assert_eq!(avds[0].name, "OnlyName");
+        assert_eq!(avds[0].path, None);
+        assert_eq!(avds[0].target, None);
+    }
+
+    #[test]
+    fn parse_device_profiles_quoted_id() {
+        let output = "\
+id: 0 or \"tv_1080p\" Name: TV (1080p) [id]
+Manufacturer: Generic
+id: 1 or \"galaxy_nexus\" Name: Galaxy Nexus [id]
+Manufacturer: Samsung
+";
+        let profiles = parse_device_profiles(output);
+        assert_eq!(profiles.len(), 2);
+        assert_eq!(profiles[0].id, "tv_1080p");
+        assert_eq!(profiles[0].name, "TV (1080p)");
+        assert_eq!(profiles[0].manufacturer, "Generic");
+        assert_eq!(profiles[1].id, "galaxy_nexus");
+        assert_eq!(profiles[1].name, "Galaxy Nexus");
+        assert_eq!(profiles[1].manufacturer, "Samsung");
+    }
+
+    #[test]
+    fn parse_device_profiles_numeric_id_fallback() {
+        let output = "id: 5 Name: Some Device [id]\nManufacturer: Generic\n";
+        let profiles = parse_device_profiles(output);
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, "5");
+        assert_eq!(profiles[0].name, "Some Device");
+    }
+
+    #[test]
+    fn parse_device_profiles_empty() {
+        assert!(parse_device_profiles("").is_empty());
+        assert!(parse_device_profiles("no profiles here").is_empty());
+    }
+
+    #[test]
+    fn extract_quoted_or_numeric_prefers_quoted() {
+        assert_eq!(
+            extract_quoted_or_numeric("id: 0 or \"tv_1080p\" Name: ..."),
+            Some("tv_1080p".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_quoted_or_numeric_falls_back_to_numeric() {
+        assert_eq!(
+            extract_quoted_or_numeric("id: 5 Name: ..."),
+            Some("5".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_quoted_or_numeric_returns_none_without_id_prefix() {
+        assert_eq!(extract_quoted_or_numeric("no id prefix"), None);
+    }
+
+    #[test]
+    fn extract_quoted_or_numeric_handles_unclosed_quote() {
+        // Unclosed quote — falls back to numeric id.
+        assert_eq!(
+            extract_quoted_or_numeric("id: 5 or \"unclosed Name: ..."),
+            Some("5".to_string())
+        );
+    }
+}

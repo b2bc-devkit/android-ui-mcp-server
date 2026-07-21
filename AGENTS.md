@@ -458,9 +458,9 @@ variant uses `include_bytes!` to embed the zip at compile time; the online
 variant downloads it from GitHub Releases at install time.
 
 The `app-package.zip` contains:
-1. `android-mcp-server.exe` — the Rust MCP server binary (stdio + HTTP)
-2. `Android UI MCP Server.exe` — the Tauri desktop app (GUI dashboard)
-3. `ui/dist/` — the built React frontend (served by the HTTP server)
+1. `Android UI MCP Server.exe` — the Tauri desktop app (native, owns MCP TCP listener)
+2. `android-mcp-proxy.exe` — the stdio ↔ TCP proxy binary (spawned by AI clients)
+3. `ui/dist/` — the built React frontend (served by Tauri's WebView)
 4. `assets/icons/` — application icons
 
 Output: `release/app-package.zip` (~50 MB with deflate)
@@ -641,11 +641,9 @@ crates/
 │       ├── detect.rs          # Find/remove existing installations
 │       ├── mcp_clients.rs     # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
 │       └── privilege.rs       # UAC elevation (ShellExecuteW "runas")
-└── mcp-server/                # Main MCP server crate (82 tools, 3 transports)
+└── mcp-server/                # Main MCP server crate (82 tools, domain library)
     └── src/
         ├── lib.rs             # Module declarations + re-exports
-        ├── main.rs            # Binary entry point (tokio + env_logger)
-        ├── server.rs          # run_server() — starts HTTP + stdio concurrently
         ├── adb/               # ADB client (adb_client crate, pure Rust TCP protocol)
         ├── ui/                # UIAutomator2 bridge (XML parser, selector engine)
         ├── webview/           # Chrome DevTools Protocol client (tokio-tungstenite)
@@ -653,7 +651,10 @@ crates/
         ├── scrcpy/            # Live Preview (H.264 streaming + touch injection)
         ├── emulator/          # AVD management (avdmanager/emulator CLI wrappers)
         ├── setup/             # MCP client config detection + apply
-        ├── http/              # HTTP server (axum + socketioxide + REST API)
+        ├── daemon.rs          # MCP TCP listener + authenticated discovery file
+        ├── diagnostics.rs     # Event broadcasting (tokio::broadcast, change detection)
+        ├── app_event.rs       # AppEvent enum (domain → adapter event type)
+        ├── json_rpc.rs        # JSON-RPC 2.0 protocol handling
         └── tools/             # All 82 MCP tool implementations
             ├── registry.rs    # ToolRegistry + McpTool trait
             ├── adb/           # 22 ADB tools
@@ -687,7 +688,6 @@ cargo build -p android-ui-mcp-server-app  # build the Tauri app
 |---|---|---|
 | `@modelcontextprotocol/sdk` | `rust-mcp-sdk` 0.10 (server+stdio only) | 100% MCP conformance, stdio transport |
 | `@yume-chan/adb` (6 pkgs) | `adb_client` 3.2 | Pure Rust ADB protocol over TCP |
-| `socket.io` | `socketioxide` 0.18 | Full Socket.IO v4/v5 server, Axum layer |
 | `ws` (CDP) | `tokio-tungstenite` 0.27 | WebSocket client for CDP |
 | `sharp` | `image` + `imageproc` | Template matching via `match_template_parallel` |
 | `fast-xml-parser` + `xpath` | `quick-xml` | UIAutomator XML hierarchy parsing |
@@ -697,16 +697,21 @@ cargo build -p android-ui-mcp-server-app  # build the Tauri app
 
 ### Architecture notes
 
-- **MCP stdio transport**: `server.rs` implements a minimal JSON-RPC 2.0 loop over
-  stdin/stdout (handles `initialize`, `tools/list`, `tools/call`). Will be replaced
-  by `rust-mcp-sdk`'s `StdioTransport` once fully integrated.
+- **MCP TCP listener**: `daemon.rs` implements an authenticated localhost TCP
+  listener. The Tauri app binds an ephemeral port, writes a discovery file
+  (`android-mcp-host.json` with port + token + instanceId), and accepts
+  connections from `android-mcp-proxy` binaries. Each proxy authenticates
+  with a constant-time token comparison before forwarding JSON-RPC.
+- **JSON-RPC**: `json_rpc.rs` implements the JSON-RPC 2.0 protocol
+  (`initialize`, `tools/list`, `tools/call`, notifications, error codes).
 - **Tool registry**: `tools/registry.rs` defines the `McpTool` trait (async `execute`)
   and `ToolRegistry` struct. All 82 tools are registered in `register_all()`.
-- **Tauri shell**: `src-tauri/src/lib.rs` spawns the MCP server in a dedicated
-  `std::thread` (not `tokio::spawn`) because stdio I/O is not `Send`. The HTTP
-  server runs in a `tauri::async_runtime::spawn` task.
-- **HTTP server**: `http/server.rs` uses axum with socketioxide layer. Serves
-  static UI from `../ui/dist` (ServeDir fallback). REST API routes in `http/routes.rs`.
+- **Tauri shell**: `src-tauri/src/lib.rs` owns `AppCore` (the shared state)
+  and spawns the MCP TCP listener via `daemon::start_mcp_host`. The React
+  frontend communicates via `invoke` (commands) + `Channel<UiEvent>` (events).
+- **Diagnostics**: `diagnostics.rs` broadcasts `AppEvent` via
+  `tokio::sync::broadcast` with change detection (skips redundant snapshots).
+  The Tauri adapter subscribes and forwards to the frontend Channel.
 - **CDP tools**: All 28 Playwright tools currently return a placeholder
   "WebView CDP connection not yet established" — they need a runtime device context
   to discover the WebView debugging port via ADB.
@@ -753,7 +758,7 @@ npm run build:installer
 |------|---------|----------|
 | Full verification | `npm run verify` | All of the below, chained via Wireit (content-hash cached) |
 | UI + lint + Rust quality | `npm run build` | React frontend compiles, Biome lint/format passes, Trivy security scan clean, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`, `cargo machete` |
-| Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, HTTP server, scrcpy, emulator) |
+| Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, MCP TCP listener, scrcpy, emulator) |
 | Tauri app | `npm run build:tauri` | `src-tauri` (desktop dashboard shell) compiles in release mode |
 | Tauri installer | `npm run build:installer` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
 | E2E tests | `npm run test:e2e` | build:rust (Wireit) + Playwright verifies REST API, dashboard rendering/Socket.IO, and MCP over TCP |

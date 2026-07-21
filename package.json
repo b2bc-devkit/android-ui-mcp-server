@@ -38,6 +38,9 @@
     "test:unit": "wireit",
     "test:unit:run": "vitest run --config ui/vite.config.ts",
     "test:unit:watch": "vitest --config ui/vite.config.ts",
+    "test:scripts": "wireit",
+    "test:scripts:run": "vitest run --config vitest.scripts.config.ts",
+    "test:scripts:watch": "vitest --config vitest.scripts.config.ts",
     "trivy:scan": "wireit",
     "cargo:clippy": "wireit",
     "cargo:deny": "wireit",
@@ -244,7 +247,8 @@
         "build:rust",
         "build:tauri",
         "build:installer",
-        "test:unit"
+        "test:unit",
+        "test:scripts"
       ]
     },
     "test:unit": {
@@ -261,6 +265,16 @@
       "dependencies": [
         "build:ui"
       ]
+    },
+    "test:scripts": {
+      "command": "vitest run --config vitest.scripts.config.ts",
+      "files": [
+        "scripts/**/*.mjs",
+        "vitest.scripts.config.ts",
+        "package.json",
+        "package-lock.json"
+      ],
+      "output": []
     },
     "cargo:dylint": {
       "command": "cargo +nightly-2026-04-16 dylint --workspace --all",

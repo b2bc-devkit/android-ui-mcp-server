@@ -28,6 +28,8 @@ const RESOURCES_DIR = path.join(ROOT, 'installer', 'src-tauri', 'resources');
 const ZIP_PATH = path.join(RESOURCES_DIR, 'app-package.zip');
 const README_FILENAME_RE = /^README(?:\.[a-z]+)?\.md$/;
 
+export { README_FILENAME_RE };
+
 const args = process.argv.slice(2);
 const shouldBuild = args.includes('--build');
 
@@ -35,12 +37,6 @@ const cargoBin = path.join(os.homedir(), '.cargo', 'bin');
 const cargoExe = process.env.CARGO_HOME
   ? path.join(process.env.CARGO_HOME, 'bin', 'cargo.exe')
   : path.join(cargoBin, 'cargo.exe');
-
-if ((shouldBuild || !existsSync(APP_EXE)) && !existsSync(cargoExe)) {
-  console.error(`cargo.exe not found at: ${cargoExe}`);
-  console.error('Install the Rust toolchain via https://rustup.rs/');
-  process.exit(1);
-}
 
 function run(cmd, args, cwd) {
   return new Promise((resolve, reject) => {
@@ -57,6 +53,12 @@ function run(cmd, args, cwd) {
 }
 
 async function main() {
+  if ((shouldBuild || !existsSync(APP_EXE)) && !existsSync(cargoExe)) {
+    console.error(`cargo.exe not found at: ${cargoExe}`);
+    console.error('Install the Rust toolchain via https://rustup.rs/');
+    process.exit(1);
+  }
+
   if (shouldBuild || !existsSync(APP_EXE)) {
     if (shouldBuild) {
       console.log('=== Building main Tauri app (release) ===');
@@ -110,7 +112,11 @@ async function main() {
   console.log(`\nCreated ${ZIP_PATH} (${(size / 1024 / 1024).toFixed(2)} MB)`);
 }
 
-main().catch((err) => {
-  console.error('Packaging failed:', err);
-  process.exit(1);
-});
+// Run main only when invoked directly (not when imported by tests).
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error('Packaging failed:', err);
+    process.exit(1);
+  });
+}

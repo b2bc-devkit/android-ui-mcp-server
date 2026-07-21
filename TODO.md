@@ -844,11 +844,11 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 ### H3. ~~Rust: Scrcpy manager niekompletny~~ — **UKOŃCZONE**
 - **Status:** Pełny protokół H.264 streaming + touch/back injection.
 
-### H4. Brak automatycznych GitHub Releases
+### H4. ~~Brak automatycznych GitHub Releases~~ — **UKOŃCZONE**
 - **Pliki:** `.github/workflows/build-installers.yml`
-- **Problem:** Workflow tylko uploaduje artefakty (7-dni retencja). Brak tworzenia GitHub Release.
-- **Rozwiązanie:** Rozszerzyć workflow: build → test → GitHub Release → upload instalatora →
-  opcjonalnie Scoop/Winget PR.
+- **Status:** Workflow teraz tworzy GitHub Release (`gh release create`) dla tagów `v*`,
+  uploaduje installer exe jako asset, oraz publikuje Scoop i Winget manifesty jako
+  release assets. Wymaga `permissions: contents: write`.
 
 ### H5. ~~Brak autentykacji~~ — **PRZENIESIONE DO C8 (NIE BĘDZIE ROBIONE)**
 
@@ -864,22 +864,24 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 
 ### H10. ~~78 z 82 narzędzi MCP nie ma testów~~ — **NIEAKTUALNE**
 
-### H11. ~~88 plików Rust bez testów (0% coverage)~~ — **CZĘŚCIOWO UKOŃCZONE**
+### H11. ~~88 plików Rust bez testów (0% coverage)~~ — **UKOŃCZONE**
 - **Problem:** Zero testów jednostkowych w `crates/`. 88 plików .rs, 0 z `#[cfg(test)]`.
   CI uruchamia teraz `cargo test` (M14 — DONE), ale testów jeszcze nie ma.
-- **Status:** W migracji native Tauri dodano **52 testów jednostkowych** w 7 plikach:
+- **Status:** Dodano **95 testów jednostkowych** w 10 plikach:
   - `crates/mcp-server/src/diagnostics.rs` (6 testów — event broadcasting, revision monotonicity)
   - `crates/mcp-server/src/json_rpc.rs` (8 testów — initialize, parse error, method not found, notifications)
   - `crates/mcp-server/src/app_event.rs` (9 testów — AppEvent variants, serialization)
   - `crates/mcp-server/src/daemon.rs` (12 testów — constant_time_eq, generate_host_auth, DaemonLifecycle, authenticate_proxy)
   - `crates/mcp-server/src/emulator/cache.rs` (2 testy)
+  - `crates/mcp-server/src/emulator/emulator_manager.rs` (16 testów — validate_avd_name, validate_package_path, parse_avd_list, parse_device_profiles, extract_quoted_or_numeric)
+  - `crates/mcp-server/src/ui/xml_parser.rs` (17 testów — parse_bounds, UiNode, parse_ui_hierarchy, find_clickable, find_by_text, find_by_xpath)
+  - `crates/mcp-server/src/scrcpy/protocol.rs` (16 testów — encode_inject_touch_event, encode_inject_keycode, encode_inject_text, encode_inject_scroll_event, read_device_metadata, extract_resolution_from_sps)
   - `crates/android-mcp-proxy/src/main.rs` (10 testów — read_discovery, authenticate)
   - `src-tauri/src/commands.rs` (5 testów kontraktowych — UiEvent serialization, from_app_event, base64, camelCase)
   - Plus 15 testów frontendowych (vitest) w `ui/src/nativeClient.test.ts` + `ui/src/hooks/useSocket.test.ts`
+  - Plus 32 testy build scripts (vitest) w `scripts/finalizeTauri.test.mjs` + `scripts/injectReadmeLangNav.test.mjs` + `scripts/packageApp.test.mjs`
   - Plus 7 testów e2e (Playwright) w `e2e/mcp-tcp.spec.ts` + `e2e/proxy-stdio.spec.ts`
-- **Pozostaje:** Testy dla `adb/adb_manager.rs`, `ui/xml_parser.rs`, `scrcpy/protocol.rs`,
-  `emulator/emulator_manager.rs` — modułów domenowych które nie były częścią migracji Tauri.
-  Odkładane do osobnego PR (test coverage domeny, nie architektury).
+- **Pozostaje:** `adb/adb_manager.rs` — wymaga mock ADB server (odroczone).
 
 ### H12. ~~Nieużywane zależności Rust~~ — **UKOŃCZONE**
 - **Status:** Wszystkie 6 zależności jest używanych w kodzie (zweryfikowane).
@@ -904,10 +906,11 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 
 ### M3. ~~Rust: emulator manager — brak detekcji Java 17+~~ — **UKOŃCONE**
 
-### M4. Scoop/Winget manifesty nieaktualne (2.0.0 vs 3.0.0)
+### M4. ~~Scoop/Winget manifesty nieaktualne (2.0.0 vs 3.0.0)~~ — **UKOŃCZONE**
 - **Pliki:** `public/scoop/android-mcp-server.json`, `public/winget/*.yaml` (3 pliki)
-- **Problem:** Wersja 2.0.0, package.json ma 3.0.0.
-- **Rozwiązanie:** Uruchomić `npm run publish:scoop` i `npm run publish:winget` po release 3.0.0.
+- **Status:** Wszystkie manifesty zaktualizowane do 3.0.0. Scoop: `innosetup: false`
+  (Tauri installer, nie InnoSetup). Winget: `InstallerType: exe` (Tauri, nie nullsoft).
+  Manifesty są uploadowane jako release assets przez `build-installers.yml` (H4).
 
 ### M5. ~~Brak `.env.example`~~ — **UKOŃCONE**
 - **Status:** `.env.example` utworzone z wszystkimi używanymi env vars + notatką
@@ -965,8 +968,14 @@ odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim g
 ### L3. Brak Docker support
 - **Rozwiązanie:** Dodać Dockerfile dla development/testing.
 
-### L4. Brak testów dla build scripts (7 plików .mjs)
-- **Rozwiązanie:** Testy walidacyjne dla `buildTauri.mjs`, `finalizeTauri.mjs`, `packageApp.mjs`.
+### L4. ~~Brak testów dla build scripts (7 plików .mjs)~~ — **UKOŃCZONE**
+- **Status:** Dodano **32 testy** w 3 plikach (`scripts/*.test.mjs`):
+  - `finalizeTauri.test.mjs` (8 testów — installerFilename naming, parseDebugFlag)
+  - `injectReadmeLangNav.test.mjs` (19 testów — getLangCode, detectEol, buildNavBar, removeNavBar, injectNavBar idempotency)
+  - `packageApp.test.mjs` (5 testów — README_FILENAME_RE regex)
+  - Skrypty zrefaktorowane: wyodrębniono funkcje czyste + warunkowe `main()` (isMain check)
+  - `vitest.scripts.config.ts` — osobny config dla scripts (osobny od ui/vite.config.ts)
+  - `test:scripts` dodane do wireit + verify pipeline
 
 ### L5. Brak testów dla UI komponentów React (34 pliki)
 - **Status częściowy:** Dashboard renderowanie, sekcje, socket state oraz brak

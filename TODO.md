@@ -777,13 +777,15 @@ umiera gracefull. Test: dashboard pokazuje 3 agentów.
 ### B2. Delta updates zamiast pełnego snapshotu (`phase-changed`, `sessions-changed`, ...)
 **Status:** [x] UKOŃCZONE — `set_*` metody emitują snapshot natychmiast po zmianie
 
-### B3. `adb track-devices` zamiast pollingu co 2s
-**Status:** [~] Odroczone (optymalizacja, nie blok) — polling co 2s zachowany, ale
-`emit_snapshot` z change detection pomija redundanthe emity (zero broadcastów gdy
-nic się nie zmieniło). `adb_client::ADBServerDevice::track_devices` jest blokujące
-i wymagałoby long-lived `spawn_blocking` taska z error recovery + reconnect logic.
-To jest optymalizacja wydajności (FAZA B), nie blok migracji Tauri (F0-F7). Pozostaje
-odroczone do osobnego PR po profilowaniu (jeśli polling co 2s będzie wąskim gardłem).
+### B3. ~~`adb track-devices` zamiast pollingu co 2s~~ — **UKOŃCZONE**
+**Status:** [x] UKOŃCZONE — zaimplementowano `device_watcher` w `diagnostics.rs`:
+- Long-lived `spawn_blocking` task używa `ADBServer::track_devices` z callbackiem.
+- Callback wysyła notyfikację przez `mpsc::channel` do `snapshot_broadcaster`.
+- `snapshot_broadcaster` używa `tokio::select!` — natychmiastowy refresh przy
+  notyfikacji od track-devices, fallback polling co 10s (metadata refresh).
+- Reconnect logic: jeśli `track_devices` zwróci błąd (ADB server restart, brak
+  połączenia), watcher czeka 2s i ponawia. Triggeruje refresh po reconnect.
+- Zmiana z 2s polling → instant connect/disconnect + 10s metadata fallback.
 
 ### B4. Usunięcie `logs` z pełnego snapshotu (już płyną przez `diagnostic-log`)
 **Status:** [x] UKOŃCZONE — `emit_snapshot` wyklucza `logs` z change detection

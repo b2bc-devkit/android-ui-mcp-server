@@ -417,10 +417,13 @@ impl Diagnostics {
 
     /// Start the background snapshot broadcaster and log consumer.
     ///
-    /// Spawns two tasks:
-    /// 1. `snapshot_broadcaster` — periodically refreshes ADB sessions and
-    ///    publishes `AppEvent::Snapshot` (with change detection).
-    /// 2. `log_consumer` — drains the bounded log channel, appends to the
+    /// Spawns three tasks:
+    /// 1. `device_watcher` — uses `adb track-devices` for instant connect/
+    ///    disconnect notifications (replaces 2s polling). Falls back to polling
+    ///    if `track-devices` is unavailable or the ADB server restarts.
+    /// 2. `snapshot_broadcaster` — periodically publishes `AppEvent::Snapshot`
+    ///    (with change detection) and refreshes device metadata.
+    /// 3. `log_consumer` — drains the bounded log channel, appends to the
     ///    in-memory ring buffer and publishes `AppEvent::Log`.
     ///
     /// Idempotent: subsequent calls are no-ops.
@@ -430,7 +433,10 @@ impl Diagnostics {
         }
         let log_rx = self.log_rx.lock().map_or(None, |mut guard| guard.take());
         let diag = self.clone();
-        tokio::spawn(snapshot_broadcaster(diag));
+        // Channel for device-change notifications from the track-devices watcher.
+        let (device_tx, device_rx) = mpsc::channel::<()>(16);
+        tokio::spawn(device_watcher(diag.clone(), device_tx));
+        tokio::spawn(snapshot_broadcaster(diag, device_rx));
         if let Some(log_rx) = log_rx {
             let diag2 = self.clone();
             tokio::spawn(log_consumer(diag2, log_rx));
@@ -898,17 +904,80 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     }
 }
 
-async fn snapshot_broadcaster(diagnostics: Diagnostics) {
-    let mut interval = tokio::time::interval(Duration::from_secs(2));
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+/// Background task that uses `adb track-devices` for instant device
+/// connect/disconnect notifications. On each event, sends a notification
+/// on the channel so `snapshot_broadcaster` can immediately refresh
+/// device metadata (model, product, state) via `list_devices`.
+///
+/// If `track-devices` fails (ADB server not running, restarted, or
+/// connection lost), the watcher retries every 2 s with reconnect logic.
+/// This ensures we never miss device changes even if the ADB server
+/// restarts while the MCP server is running.
+async fn device_watcher(_diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
     loop {
-        interval.tick().await;
-        // Refresh ADB sessions (polling — B3 would replace with track-devices).
-        refresh_active_sessions(&diagnostics).await;
-        // emit_snapshot has change detection — only emits if the snapshot
-        // actually changed (excluding volatile elapsed_ms and logs fields).
-        // This eliminates redundant broadcasts every 2 s when nothing changed.
-        diagnostics.emit_snapshot().await;
+        // Try to start track-devices. If it fails, wait and retry.
+        let result = tokio::task::spawn_blocking({
+            let tx = device_tx.clone();
+            move || {
+                use adb_client::server::ADBServer;
+                let mut server = ADBServer::new(std::net::SocketAddrV4::new(
+                    std::net::Ipv4Addr::LOCALHOST,
+                    5037,
+                ));
+                server.track_devices(|_device| {
+                    // Notify the broadcaster that the device list changed.
+                    // Ignore send errors (broadcaster may have exited).
+                    let _ = tx.try_send(());
+                    Ok(())
+                })
+            }
+        })
+        .await;
+
+        match result {
+            Ok(Ok(())) => {
+                // track-devices returned normally (shouldn't happen — it's
+                // an infinite loop). Log and retry.
+                log::info!("[ADB] track-devices watcher exited normally, restarting");
+            }
+            Ok(Err(e)) => {
+                // ADB server not running or connection lost.
+                log::warn!("[ADB] track-devices error: {e}, retrying in 2s");
+            }
+            Err(e) => {
+                // spawn_blocking task panicked.
+                log::error!("[ADB] track-devices watcher panicked: {e}, retrying in 2s");
+            }
+        }
+        // Trigger a refresh so the UI catches up on changes that happened
+        // while the watcher was down (or if ADB server just started).
+        let _ = device_tx.try_send(());
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Receiver<()>) {
+    // Fallback polling interval — refreshes metadata even if track-devices
+    // is silent (e.g. device state changes without connect/disconnect).
+    // 10s is sufficient since track-devices handles instant connect/disconnect.
+    let mut fallback = tokio::time::interval(Duration::from_secs(10));
+    fallback.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Delay the first fallback tick so track-devices has a chance to fire first.
+    fallback.tick().await;
+
+    loop {
+        tokio::select! {
+            // Instant refresh on device change notification from track-devices.
+            Some(()) = device_rx.recv() => {
+                refresh_active_sessions(&diagnostics).await;
+                diagnostics.emit_snapshot().await;
+            }
+            // Periodic fallback refresh (metadata + ADB info).
+            _ = fallback.tick() => {
+                refresh_active_sessions(&diagnostics).await;
+                diagnostics.emit_snapshot().await;
+            }
+        }
     }
 }
 

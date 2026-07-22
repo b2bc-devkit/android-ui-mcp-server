@@ -1,5 +1,6 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use mcp_server::ui::xml_parser::parse_ui_hierarchy;
+use std::hint::black_box;
 
 const HIERARCHY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <hierarchy rotation="0">

@@ -305,15 +305,24 @@ impl Diagnostics {
         self.event_tx.subscribe()
     }
 
-    /// Publish an event on the bus, incrementing the monotonic revision.
+    /// Publish an event on the bus. For events that carry a `revision`
+    /// field (`Snapshot`, `AdbRuntimeUpdate`, `ServerState`), the revision
+    /// counter is incremented and assigned — this lets subscribers detect
+    /// missed broadcasts of state-bearing events. Events without a
+    /// revision field (`Log`, `EmulatorsUpdate`, `AdbDownloadProgress`,
+    /// `ImageInstallProgress`) do NOT increment the counter, so the
+    /// frontend's gap detection (which expects contiguous revisions among
+    /// revision-carrying events) doesn't fire false positives when an
+    /// intermediate non-revision event is published.
     /// Errors (no subscribers / channel full) are silently ignored — a lagging
     /// subscriber will detect the revision gap and re-fetch bootstrap.
     fn publish(&self, mut event: AppEvent) {
-        let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
         match &mut event {
             AppEvent::Snapshot { revision: r, .. }
             | AppEvent::AdbRuntimeUpdate { revision: r, .. }
-            | AppEvent::ServerState { revision: r, .. } => *r = revision,
+            | AppEvent::ServerState { revision: r, .. } => {
+                *r = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
+            }
             _ => {}
         }
         let _ = self.event_tx.send(event);
@@ -1150,8 +1159,9 @@ mod tests {
     async fn revision_is_monotonic_across_publishes() {
         let diag = test_diagnostics();
         let mut rx = diag.subscribe();
-        // Emit three events that go through `publish()` synchronously (not
-        // through the async log broadcaster).
+        // Emit three non-revision events (AdbDownloadProgress). These should
+        // NOT increment the revision counter — only revision-carrying events
+        // (Snapshot, AdbRuntimeUpdate, ServerState) do.
         diag.emit_adb_download_progress("stage", "msg", 1);
         diag.emit_adb_download_progress("stage", "msg", 2);
         diag.emit_adb_download_progress("stage", "msg", 3);
@@ -1159,12 +1169,16 @@ mod tests {
         for _ in 0..3 {
             let _ = rx.recv().await.expect("progress event");
         }
-        // Now emit a snapshot — its revision should be ≥ 3 (the counter
-        // increments on every `publish`, even for non-revision events).
+        // Now emit a snapshot — its revision should be 1 (the first
+        // revision-carrying event), NOT ≥ 4, because the three
+        // AdbDownloadProgress events didn't consume any revision numbers.
         diag.emit_snapshot_for_test();
         let event = rx.recv().await.expect("snapshot event");
         match event {
-            AppEvent::Snapshot { revision, .. } => assert!(revision >= 3),
+            AppEvent::Snapshot { revision, .. } => assert_eq!(
+                revision, 1,
+                "non-revision events must not increment the revision counter"
+            ),
             other => panic!("expected Snapshot, got {other:?}"),
         }
     }

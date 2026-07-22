@@ -87,7 +87,7 @@ npm run cargo:nightly      # оба: cargo:dylint + cargo:miri (кэширует
 
 # Бенчмарки (по требованию):
 npm run bench              # CPU-бенчмарки criterion
-npm run bench:callgrind    # бенчмарки по подсчёту инструкций iai-callgrind
+npm run bench:callgrind    # бенчмарки по подсчёту инструкций gungraun (Callgrind)
 
 # Профилирование (по требованию):
 npm run profile:flamegraph # CPU flamegraph
@@ -133,7 +133,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Кастомные линты компании (`tools/dylint/company_lints`, nightly) |
 | [cargo miri](https://github.com/rust-lang/miri) | — | Обнаружение проблем безопасности памяти / UB для `unsafe`-кода (nightly) |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU-бенчмарки + обнаружение регрессий |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Бенчмарки по подсчёту инструкций (детерминированные, без шума) |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | Бенчмарки по подсчёту инструкций (детерминированные, без шума) |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU-профилирование (визуализация flamegraph) |
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU сэмплирующий профайлер |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Профилирование кучи + анализ мест выделения памяти |

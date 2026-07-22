@@ -193,7 +193,7 @@ function main() {
   log('  npm run cargo:dylint       # company custom lints (nightly)');
   log('  npm run cargo:miri         # memory-safety / UB detection (nightly)');
   log('  npm run bench              # criterion CPU benchmarks');
-  log('  npm run bench:callgrind    # iai-callgrind instruction-count benchmarks');
+  log('  npm run bench:callgrind    # gungraun (Callgrind) instruction-count benchmarks');
   log('  npm run profile:flamegraph # CPU flamegraph');
   log('  npm run profile:samply     # CPU sampling profiler');
   log('  npm run profile:dhat       # heap profiling');

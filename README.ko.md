@@ -87,7 +87,7 @@ npm run cargo:nightly      # 모두: cargo:dylint + cargo:miri (Wireit 캐싱)
 
 # 벤치마크 (온디맨드):
 npm run bench              # criterion CPU 벤치마크
-npm run bench:callgrind    # iai-callgrind 명령어 카운트 벤치마크
+npm run bench:callgrind    # gungraun (Callgrind) 명령어 카운트 벤치마크
 
 # 프로파일링 (온디맨드):
 npm run profile:flamegraph # CPU 플레임그래프
@@ -133,7 +133,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | 회사 커스텀 린트 (`tools/dylint/company_lints`, nightly) |
 | [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe` 코드 메모리 안전성 / UB 감지 (nightly) |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU 벤치마크 + 회귀 감지 |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 명령어 카운트 벤치마크 (결정론적, 노이즈 없음) |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | 명령어 카운트 벤치마크 (결정론적, 노이즈 없음) |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU 프로파일링 (플레임그래프 시각화) |
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 샘플링 프로파일러 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 힙 프로파일링 + 할당 사이트 분석 |

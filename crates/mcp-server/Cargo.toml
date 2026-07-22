@@ -64,7 +64,7 @@ dhat = { version = "=0.3.3", optional = true }
 
 [dev-dependencies]
 criterion = "=0.5.1"
-iai-callgrind = "=0.16.1"
+gungraun = "0.19"
 
 [features]
 dhat-heap = ["dep:dhat"]

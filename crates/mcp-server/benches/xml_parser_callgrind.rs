@@ -1,4 +1,4 @@
-use iai_callgrind::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main};
 use mcp_server::ui::xml_parser::parse_ui_hierarchy;
 
 const HIERARCHY: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

@@ -87,7 +87,7 @@ npm run cargo:nightly      # كلاهما: cargo:dylint + cargo:miri (Wireit-cac
 
 # المعايير (عند الطلب):
 npm run bench              # معايير CPU عبر criterion
-npm run bench:callgrind    # معايير عدّ التعليمات عبر iai-callgrind
+npm run bench:callgrind    # معايير عدّ التعليمات عبر gungraun (Callgrind)
 
 # التنميط (عند الطلب):
 npm run profile:flamegraph # مخطط اللهب CPU
@@ -138,7 +138,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | lints مخصصة للشركة (`tools/dylint/company_lints`، nightly) |
 | [cargo miri](https://github.com/rust-lang/miri) | — | كشف سلامة الذاكرة / UB للكود `unsafe` (nightly) |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | معايير CPU + كشف الانحدار |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | معايير عدّ التعليمات (حتمية، بدون ضجيج) |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | معايير عدّ التعليمات (حتمية، بدون ضجيج) |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | تنميط CPU (تصور مخطط اللهب) |
 | [samply](https://github.com/mstange/samply) | 0.13.x | مُنمِّط أخذ عينات CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | تنميط الكومة + تحليل مواقع التخصيص |

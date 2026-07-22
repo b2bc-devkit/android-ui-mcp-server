@@ -232,7 +232,7 @@ npm run cargo:nightly      # both: cargo:dylint + cargo:miri (Wireit-cached)
 npm run bench              # criterion CPU benchmarks
 npm run bench:baseline     # save baseline as "main"
 npm run bench:compare      # compare against "main" baseline
-npm run bench:callgrind    # iai-callgrind instruction-count benchmarks
+npm run bench:callgrind    # gungraun (Callgrind) instruction-count benchmarks
 npm run bench:callgrind:baseline
 npm run bench:callgrind:compare
 

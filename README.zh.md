@@ -87,7 +87,7 @@ npm run cargo:nightly      # 两者：cargo:dylint + cargo:miri（Wireit 缓存�
 
 # 基准测试（按需）：
 npm run bench              # criterion CPU 基准测试
-npm run bench:callgrind    # iai-callgrind 指令计数基准测试
+npm run bench:callgrind    # gungraun (Callgrind) 指令计数基准测试
 
 # 性能分析（按需）：
 npm run profile:flamegraph # CPU 火焰图
@@ -138,7 +138,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | 公司自定义 lint（`tools/dylint/company_lints`，nightly） |
 | [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe` 代码的内存安全 / UB 检测（nightly） |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPU 基准测试 + 回归检测 |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 指令计数基准测试（确定性，无噪声） |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | 指令计数基准测试（确定性，无噪声） |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPU 性能分析（火焰图可视化） |
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 采样分析器 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 堆性能分析 + 分配点分析 |

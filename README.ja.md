@@ -87,7 +87,7 @@ npm run cargo:nightly      # both: cargo:dylint + cargo:miri (Wireit-cached)
 
 # Benchmarks (on demand):
 npm run bench              # criterion CPU benchmarks
-npm run bench:callgrind    # iai-callgrind instruction-count benchmarks
+npm run bench:callgrind    # gungraun (Callgrind) instruction-count benchmarks
 
 # Profiling (on demand):
 npm run profile:flamegraph # CPU flamegraph
@@ -133,7 +133,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | カスタム企業リント（`tools/dylint/company_lints`、nightly） |
 | [cargo miri](https://github.com/rust-lang/miri) | — | `unsafe`コードのメモリ安全性 / UB検出（nightly） |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | CPUベンチマーク + 回帰検出 |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | 命令数ベンチマーク（決定論的、ノイズなし） |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | 命令数ベンチマーク（決定論的、ノイズなし） |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | CPUプロファイリング（フレームグラフ可視化） |
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPUサンプリングプロファイラー |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | ヒーププロファイリング + 割り当てサイト分析 |

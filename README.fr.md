@@ -87,7 +87,7 @@ npm run cargo:nightly      # les deux : cargo:dylint + cargo:miri (cache Wireit)
 
 # Benchmarks (à la demande) :
 npm run bench              # benchmarks CPU criterion
-npm run bench:callgrind    # benchmarks de comptage d'instructions iai-callgrind
+npm run bench:callgrind    # benchmarks de comptage d'instructions gungraun (Callgrind)
 
 # Profilage (à la demande) :
 npm run profile:flamegraph # flamegraph CPU
@@ -133,7 +133,7 @@ Le projet est construit sur une chaîne d'outils moderne, consciente du CPU. Bib
 | [cargo-dylint](https://github.com/trailofbits/dylint) | 6.x | Lints personnalisés d'entreprise (`tools/dylint/company_lints`, nightly) |
 | [cargo miri](https://github.com/rust-lang/miri) | — | Détection de sécurité mémoire / UB pour le code `unsafe` (nightly) |
 | [criterion](https://github.com/bheisler/criterion.rs) | 0.5.x | Benchmarks CPU + détection de régressions |
-| [iai-callgrind](https://github.com/iai-callgrind/iai-callgrind) | 0.16.x | Benchmarks de comptage d'instructions (déterministes, sans bruit) |
+| [gungraun](https://github.com/gungraun/gungraun) | 0.19.x | Benchmarks de comptage d'instructions (déterministes, sans bruit) |
 | [cargo-flamegraph](https://github.com/flamegraph-rs/flamegraph) | 0.6.x | Profilage CPU (visualisation flamegraph) |
 | [samply](https://github.com/mstange/samply) | 0.13.x | Profileur d'échantillonnage CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Profilage du tas + analyse des sites d'allocation |

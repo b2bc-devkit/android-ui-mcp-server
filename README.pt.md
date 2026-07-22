@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 ferramentas Playwright/WebView
 ```
 
-O binário do servidor (`android-mcp-server`) inicia tanto o transporte stdio do MCP (para agentes de IA) quanto um servidor HTTP de admin UI (axum + Socket.io) concorrentemente.
+A aplicação é um **aplicativo de desktop nativo Tauri v2** — um único processo que possui todo o estado do backend (listener MCP, ADB, cache do emulador, scrcpy, diagnósticos, registro de ferramentas). Clientes de IA iniciam um pequeno binário `android-mcp-proxy` que faz a ponte stdio ↔ TCP localhost autenticado para o host Tauri. O frontend React se comunica com o backend exclusivamente via IPC nativa do Tauri (`invoke` + `Channel<UiEvent>`) — sem servidor HTTP, sem Socket.IO, sem WebSocket do navegador.
 
 ### Admin UI e i18n
 
-A interface web (painel administrativo) está em `ui/src/`. É um frontend React 19 servido pelo servidor HTTP em Rust.
+A interface web (painel administrativo) está em `ui/src/`. É um frontend React 19 carregado pelo WebView do Tauri e se comunica com o backend Rust via IPC nativa.
 
 ```
 ui/src/
 ├── App.tsx               # Componente raiz — conecta hooks e componentes
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # Tipos compartilhados (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Internacionalização (12 idiomas)
 │   ├── index.ts          #   Agregador de bundles, t(), detectLocale()
 │   ├── types.ts          #   Tipos Locale, LocaleOption
 │   └── ui/               #   Strings de UI (~160 chaves × 12 idiomas, en = fonte da verdade)
 ├── hooks/                # Hooks do React (cada estado/lógica em um arquivo separado)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Componentes de UI (um arquivo = um componente)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Funções auxiliares puras (sem dependência do React)
 ```
 
 ### App desktop Tauri
 
-O painel administrativo roda em um app desktop **Tauri** (substitui o antigo app Electron). O app Tauri inicia o servidor HTTP em uma tarefa em background e abre uma janela WebView. Clientes de IA fazem spawn do binário `android-mcp-server` diretamente para o transporte stdio.
+O painel administrativo roda em um app desktop **Tauri v2**. O app Tauri É o backend — ele inicia o listener TCP do MCP, possui todo o estado compartilhado (`AppRuntime`) e serve o frontend React através do WebView nativo do Tauri. Clientes de IA iniciam `android-mcp-proxy` (uma pequena ponte stdio ↔ TCP) que se conecta ao listener MCP do app Tauri via TCP localhost autenticado. Veja [ARCHITECTURE.md](ARCHITECTURE.md) para detalhes.
 
 ## Build
 
@@ -126,7 +129,7 @@ O projeto é construído sobre uma cadeia de ferramentas moderna e consciente da
 
 | Ferramenta | Versão | Função |
 |------------|---------|--------|
-| [Rust](https://www.rust-lang.org/) | stable | Servidor backend (82 ferramentas MCP, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (82 ferramentas MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Apenas frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler da admin UI |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + formatação (substitui ESLint/Prettier, regras `all` + nursery) |
@@ -147,7 +150,7 @@ Todos os passos de build (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `car
 
 ## Configuração de WiFi na inicialização
 
-- O wizard interativo de configuração WiFi está disponível no painel de administração (app Tauri ou navegador em `http://127.0.0.1:<port>`).
+- O wizard interativo de configuração WiFi está disponível no painel de administração (Tauri app).
 - O pareamento e a conexão são realizados através do wizard na UI — não são necessárias variáveis de ambiente.
 
 Veja [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) para detalhes.
@@ -258,13 +261,26 @@ Em uma falha de `connect`, a resposta agora inclui:
 
 ## Documentação de ferramentas
 
-A documentação detalhada de cada ferramenta (parâmetros, exemplos) está no diretório `docs/tools/`:
+A documentação detalhada de cada ferramenta (parâmetros, exemplos) é incorporada diretamente no binário em tempo de compilação (`include_dir!` / `include_str!` em `src-tauri/src/embedded.rs`). Os arquivos fonte estão em `docs/tools/` e disponíveis em 12 idiomas:
 
-- `docs/tools/ar/` — documentação em árabe
-- `docs/tools/de/` — documentação em alemão
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+Quando a documentação localizada não está disponível, a ferramenta recorre automaticamente ao inglês.
 
 ## CI
 
-`.github/workflows/ci.yml` é executado em push/PR para `main`, tanto em `ubuntu-latest` quanto em `windows-latest`:
-- `npm ci && npm run build && npm run test:coverage`
-- Um job `security-scan` separado executa o scan de CVE do Trivy (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` é executado em push/PR para `main`:
+- **Job `test`** — matriz `ubuntu-latest` + `macos-latest`: `npm ci`, `npm run build` (portões de qualidade Wireit incluindo trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **Job `test-windows`** — `windows-2025-vs2026`: mesmos portões acima
+- **Job `security-reports`** — `ubuntu-latest`: gera relatórios Trivy JSON + HTML como artefatos

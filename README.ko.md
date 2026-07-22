@@ -27,28 +27,35 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28개 Playwright/WebView 도구
 ```
 
-서버 바이너리(`android-mcp-server`)는 MCP stdio 전송(AI 에이전트용)과 HTTP 관리 UI 서버(axum + Socket.io)를 동시에 시작합니다.
+이 애플리케이션은 **네이티브 Tauri v2 데스크톱 앱**입니다 — MCP 리스너, ADB, 에뮬레이터 캐시, scrcpy, 진단, 도구 레지스트리 등 모든 백엔드 상태를 소유하는 단일 프로세스입니다. AI 클라이언트는 `android-mcp-proxy`라는 작은 바이너리를 시작하여 stdio ↔ 인증된 localhost TCP를 Tauri 호스트에 연결합니다. React 프론트엔드는 Tauri의 네이티브 IPC(`invoke` + `Channel<UiEvent>`)를 통해서만 백엔드와 통신합니다 — HTTP 서버 없음, Socket.IO 없음, 브라우저 WebSocket 없음.
 
 ### 관리 UI 및 i18n
 
-웹 인터페이스(관리 패널)는 `ui/src/`에 있습니다. Rust HTTP 서버가 서비스하는 React 19 프론트엔드입니다.
+웹 인터페이스(관리 패널)는 `ui/src/`에 있습니다. Tauri의 WebView에 의해 로드되고 네이티브 IPC를 통해 Rust 백엔드와 통신하는 React 19 프론트엔드입니다.
 
 ```
 ui/src/
 ├── App.tsx               # 루트 컴포넌트 — 훅과 컴포넌트 연결
+├── nativeClient.ts       # @tauri-apps/api의 단일 가져오기 지점 (invoke + Channel)
 ├── types.ts              # 공유 타입 (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # 국제화 (12개 언어)
 │   ├── index.ts          #   번들 집계, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption 타입
 │   └── ui/               #   UI 문자열 (~160개 키 × 12개 언어, en = 원본)
 ├── hooks/                # React 훅 (각 상태/로직이 별도 파일)
+│   └── useSocket.ts      #   Channel<UiEvent> + 갭 감지 → 재동기화
 ├── components/           # UI 컴포넌트 (하나의 파일 = 하나의 컴포넌트)
+│   └── LivePreviewSection.tsx # 네이티브 Channel<Vec<u8>> 라이브 미리보기 (WebSocket 없음)
 └── utils/                # 순수 헬퍼 함수 (React 의존성 없음)
 ```
 
-### Tauri 데스크톱 앱
+### Tauri Desktop App
 
-관리 패널은 **Tauri** 데스크톱 앱에서 실행됩니다 (이전 Electron 앱을 대체). Tauri 앱은 백그라운드 작업에서 HTTP 서버를 시작하고 WebView 창을 엽니다. AI 클라이언트는 stdio 전송을 위해 `android-mcp-server` 바이너리를 직접 생성합니다.
+관리 패널은 **Tauri v2** 데스크톱 앱에서 실행됩니다. Tauri 앱이 백엔드 그 자체입니다 — MCP TCP 리스너를 시작하고, 모든 공유 상태(`AppRuntime`)를 소유하며, Tauri의 네이티브 WebView를 통해 React 프론트엔드를 제공합니다. AI 클라이언트는 `android-mcp-proxy`(작은 stdio ↔ TCP 브리지)를 시작하여 인증된 localhost TCP를 통해 Tauri 앱의 MCP 리스너에 연결합니다. 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)를 참조하세요.
+
+## Tauri Desktop App
+
+관리 패널은 **Tauri v2** 데스크톱 앱에서 실행됩니다. Tauri 앱이 백엔드 그 자체입니다 — MCP TCP 리스너를 시작하고, 모든 공유 상태(`AppRuntime`)를 소유하며, Tauri의 네이티브 WebView를 통해 React 프론트엔드를 제공합니다. AI 클라이언트는 `android-mcp-proxy`(작은 stdio ↔ TCP 브리지)를 시작하여 인증된 localhost TCP를 통해 Tauri 앱의 MCP 리스너에 연결합니다. 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)를 참조하세요.
 
 ## 빌드
 
@@ -121,7 +128,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 | 도구 | 버전 | 역할 |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | 백엔드 서버 (82개 MCP 도구, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + 포맷 (ESLint/Prettier 대체, `all` 규칙 + nursery) |
@@ -142,7 +149,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 ## 시작 시 WiFi 설정
 
-- 대화형 WiFi 설정 마법사는 관리 대시보드 UI에서 사용할 수 있습니다(Tauri 앱 또는 `http://127.0.0.1:<port>`의 브라우저).
+- 대화형 WiFi 설정 마법사는 관리 대시보드 UI에서 사용할 수 있습니다(Tauri app).
 - 페어링 및 연결은 마법사 UI를 통해 수행됩니다 — 환경 변수가 필요하지 않습니다.
 
 자세한 내용은 [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)를 참조하세요.
@@ -255,11 +262,24 @@ WebView용 Playwright/React 도구는 활성 CDP 연결에서 작동합니다.
 
 각 도구의 상세 문서(매개변수, 예시)는 `docs/tools/` 디렉토리에 있습니다:
 
-- `docs/tools/ar/` — 아랍어 문서
-- `docs/tools/de/` — 독일어 문서
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+현지화된 문서를 사용할 수 없는 경우, 도구는 자동으로 영어로 대체됩니다.
 
 ## CI
 
-`.github/workflows/ci.yml`은 `main`에 대한 push/PR 시 `ubuntu-latest`와 `windows-latest` 모두에서 실행됩니다:
-- `npm ci && npm run build && npm run test:coverage`
-- 별도의 `security-scan` 작업이 Trivy CVE 스캔(HIGH/CRITICAL, `--ignore-unfixed`)을 실행합니다
+`.github/workflows/ci.yml`은 `main`에 대한 push/PR 시 실행됩니다:
+- **`test` 작업** — `ubuntu-latest` + `macos-latest` 매트릭스: `npm ci`, `npm run build`(trivy-scan 포함 Wireit 품질 게이트), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **`test-windows` 작업** — `windows-2025-vs2026`: 위와 동일한 게이트
+- **`security-reports` 작업** — `ubuntu-latest`: Trivy JSON + HTML 보고서를 아티팩트로 생성

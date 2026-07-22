@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 أداة Playwright/WebView
 ```
 
-يبدأ الثنائي الخاص بالخادم (`android-mcp-server`) كلًا من نقل MCP stdio (لوكلاء الذكاء الاصطناعي) وخادم واجهة إدارة HTTP (axum + Socket.io) في آنٍ واحد.
+التطبيق عبارة عن **تطبيق سطح مكتب أصلي بـ Tauri v2** — عملية واحدة تمتلك كل حالة الخلفية (مستمع MCP، ADB، ذاكرة التخزين المؤقت للمحاكي، scrcpy، التشخيصات، سجل الأدوات). يقوم عملاء الذكاء الاصطناعي بتشغيل ثنائي `android-mcp-proxy` صغير الذي يربط stdio ↔ TCP محلي مصدّق إلى مضيف Tauri. يتواصل واجهة React الأمامية مع الخلفية حصريًا عبر IPC الأصلي لـ Tauri (`invoke` + `Channel<UiEvent>`) — لا يوجد خادم HTTP، لا Socket.IO، لا WebSocket للمتصفح.
 
 ### واجهة الإدارة و i18n
 
-توجد واجهة الويب (لوحة الإدارة) في `ui/src/`. وهي واجهة أمامية بـ React 19 يقدّمها خادم HTTP المكتوب بـ Rust.
+توجد واجهة الويب (لوحة الإدارة) في `ui/src/`. وهي واجهة أمامية بـ React 19 يتم تحميلها بواسطة WebView الخاص بـ Tauri وتتواصل مع الخلفية Rust عبر IPC الأصلي.
 
 ```
 ui/src/
 ├── App.tsx               # المكوّن الجذري — يربط الخطّافات والمكوّنات
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # الأنواع المشتركة (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # التدويل (12 لغة)
 │   ├── index.ts          #   مجمّع الحزم، t()، detectLocale()
 │   ├── types.ts          #   أنواع Locale, LocaleOption
 │   └── ui/               #   سلاسل واجهة المستخدم (~160 مفتاح × 12 لغة، en = المصدر المرجعي)
 ├── hooks/                # خطّافات React (كل حالة/منطق في ملف منفصل)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # مكوّنات واجهة المستخدم (ملف واحد = مكوّن واحد)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # دوال مساعدة نقية (بدون اعتماد على React)
 ```
 
 ### تطبيق Tauri لسطح المكتب
 
-تعمل لوحة الإدارة في تطبيق **Tauri** لسطح المكتب (يحل محل تطبيق Electron السابق). يبدأ تطبيق Tauri خادم HTTP في مهمة خلفية ويفتح نافذة WebView. يقوم وكلاء الذكاء الاصطناعي بإطلاق الثنائي `android-mcp-server` مباشرة لنقل stdio.
+تعمل لوحة الإدارة في تطبيق **Tauri v2** لسطح المكتب. تطبيق Tauri هو الخلفية — يبدأ مستمع MCP TCP، ويمتلك كل الحالة المشتركة (`AppRuntime`)، ويقدم واجهة React الأمامية عبر WebView الأصلي لـ Tauri. يقوم عملاء الذكاء الاصطناعي بتشغيل `android-mcp-proxy` (جسر صغير بين stdio ↔ TCP) الذي يتصل بمستمع MCP الخاص بتطبيق Tauri عبر TCP محلي مصدّق. راجع [ARCHITECTURE.md](ARCHITECTURE.md) للتفاصيل.
 
 ## البناء
 
@@ -126,7 +129,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 
 | الأداة | الإصدار | الدور |
 |-------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | خادم الخلفية (82 أداة MCP، HTTP، stdio، scrcpy، OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + تنسيق (يحل محل ESLint/Prettier، قواعد `all` + nursery) |
@@ -147,7 +150,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 
 ## إعداد WiFi عند بدء التشغيل
 
-- معالج إعداد WiFi التفاعلي متاح في لوحة الإدارة (تطبيق Tauri أو المتصفح على `http://127.0.0.1:<port>`).
+- معالج إعداد WiFi التفاعلي متاح في لوحة الإدارة (Tauri app).
 - يتم الاقتران والاتصال عبر معالج واجهة المستخدم — لا حاجة لمتغيرات البيئة.
 
 انظر [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) للاطلاع على التفاصيل.
@@ -260,11 +263,24 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 
 يوجد التوثيق التفصيلي لكل أداة (المُعاملات، الأمثلة) في دليل `docs/tools/`:
 
-- `docs/tools/ar/` — التوثيق باللغة العربية
-- `docs/tools/de/` — التوثيق باللغة الألمانية
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+عندما تكون الوثائق المترجمة غير متاحة، تعود الأداة تلقائيًا إلى الإنجليزية.
 
 ## CI
 
-يعمل `.github/workflows/ci.yml` عند push/PR إلى `main`، على كلٍّ من `ubuntu-latest` و `windows-latest`:
-- `npm ci && npm run build && npm run test:coverage`
-- مهمة `security-scan` منفصلة تُشغّل فحص Trivy CVE (HIGH/CRITICAL، `--ignore-unfixed`)
+`.github/workflows/ci.yml` يعمل عند push/PR إلى `main`:
+- **مهمة `test`** — مصفوفة `ubuntu-latest` + `macos-latest`: `npm ci`، `npm run build` (بوابات جودة Wireit بما في ذلك trivy-scan)، `cargo fmt --check`، `cargo clippy`، `cargo deny check`، `cargo machete`، `cargo test --workspace`، `npm run test:unit:run`
+- **مهمة `test-windows`** — `windows-2025-vs2026`: نفس البوابات أعلاه
+- **مهمة `security-reports`** — `ubuntu-latest`: تنشئ تقارير Trivy JSON + HTML كقطع فنية

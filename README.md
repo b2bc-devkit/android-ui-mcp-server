@@ -150,7 +150,7 @@ All build steps (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy
 
 ## Startup WiFi setup
 
-- The interactive WiFi setup wizard is available in the admin dashboard UI (Tauri app or browser at `http://127.0.0.1:<port>`).
+- The interactive WiFi setup wizard is available in the admin dashboard UI (Tauri app).
 - Pairing and connection are performed through the wizard UI — no environment variables required.
 
 See [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) for details.
@@ -261,13 +261,26 @@ On a failed `connect`, the response now includes:
 
 ## Tool documentation
 
-Detailed documentation for each tool (parameters, examples) lives in the `docs/tools/` directory:
+Detailed documentation for each tool (parameters, examples) is embedded directly in the binary at compile time (`include_dir!` / `include_str!` in `src-tauri/src/embedded.rs`). The source files live in `docs/tools/` and are available in 12 languages:
 
-- `docs/tools/ar/` — documentation in Arabic
-- `docs/tools/de/` — documentation in German
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+When a localized doc is unavailable, the tool falls back to English automatically.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on push/PR to `main`, on both `ubuntu-latest` and `windows-latest`:
-- `npm ci && npm run build && npm run test:coverage`
-- A separate `security-scan` job runs the Trivy CVE scan (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` runs on push/PR to `main`:
+- **`test` job** — `ubuntu-latest` + `macos-latest` matrix: `npm ci`, `npm run build` (Wireit quality gates including trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **`test-windows` job** — `windows-2025-vs2026`: same gates as above
+- **`security-reports` job** — `ubuntu-latest`: generates Trivy JSON + HTML reports as artifacts

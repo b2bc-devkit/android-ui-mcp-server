@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 herramientas Playwright/WebView
 ```
 
-El binario del servidor (`android-mcp-server`) inicia tanto el transporte stdio de MCP (para agentes de IA) como un servidor HTTP de UI de administración (axum + Socket.io) de forma concurrente.
+La aplicación es una **aplicación de escritorio nativa Tauri v2** — un único proceso que posee todo el estado del backend (listener MCP, ADB, caché del emulador, scrcpy, diagnósticos, registro de herramientas). Los clientes de IA inician un pequeño binario `android-mcp-proxy` que conecta stdio ↔ TCP localhost autenticado con el host Tauri. El frontend de React se comunica con el backend exclusivamente mediante la IPC nativa de Tauri (`invoke` + `Channel<UiEvent>`) — sin servidor HTTP, sin Socket.IO, sin WebSocket del navegador.
 
 ### UI de administración e i18n
 
-La interfaz web (panel de administración) se encuentra en `ui/src/`. Es un frontend de React 19 servido por el servidor HTTP de Rust.
+La interfaz web (panel de administración) se encuentra en `ui/src/`. Es un frontend de React 19 cargado por el WebView de Tauri que se comunica con el backend de Rust mediante IPC nativo.
 
 ```
 ui/src/
 ├── App.tsx               # Componente raíz — conecta hooks y componentes
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # Tipos compartidos (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Internacionalización (12 idiomas)
 │   ├── index.ts          #   Agregador de bundles, t(), detectLocale()
 │   ├── types.ts          #   Tipos Locale, LocaleOption
 │   └── ui/               #   Cadenas de UI (~160 claves × 12 idiomas, en = fuente de verdad)
 ├── hooks/                # Hooks de React (cada estado/lógica en un archivo separado)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Componentes de UI (un archivo = un componente)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Funciones auxiliares puras (sin dependencia de React)
 ```
 
 ### App de escritorio Tauri
 
-El panel de administración se ejecuta en una aplicación de escritorio **Tauri** (reemplaza la antigua app de Electron). La app de Tauri inicia el servidor HTTP en una tarea en segundo plano y abre una ventana WebView. Los clientes de IA lanzan el binario `android-mcp-server` directamente para el transporte stdio.
+El panel de administración se ejecuta en una aplicación de escritorio **Tauri v2**. La aplicación Tauri ES el backend — inicia el listener TCP de MCP, posee todo el estado compartido (`AppRuntime`) y sirve el frontend de React mediante el WebView nativo de Tauri. Los clientes de IA inician `android-mcp-proxy` (un pequeño puente stdio ↔ TCP) que se conecta al listener MCP de la aplicación Tauri mediante TCP localhost autenticado. Ver [ARCHITECTURE.md](ARCHITECTURE.md) para detalles.
 
 ## Build
 
@@ -121,7 +124,7 @@ El proyecto está construido sobre una cadena de herramientas moderna y conscien
 
 | Herramienta | Versión | Rol |
 |-------------|---------|-----|
-| [Rust](https://www.rust-lang.org/) | stable | Servidor backend (82 herramientas MCP, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (82 herramientas MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Solo UI frontend (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler de la UI de administración |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + formato (reemplaza ESLint/Prettier, reglas `all` + nursery) |
@@ -142,7 +145,7 @@ Todos los pasos del build (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `ca
 
 ## Configuración de WiFi en el inicio
 
-- El asistente interactivo de configuración WiFi está disponible en el panel de administración (app Tauri o navegador en `http://127.0.0.1:<port>`).
+- El asistente interactivo de configuración WiFi está disponible en el panel de administración (Tauri app).
 - El emparejamiento y la conexión se realizan a través del asistente en la UI — no se requieren variables de entorno.
 
 Ver [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) para más detalles.
@@ -253,13 +256,26 @@ En un `connect` fallido, la respuesta ahora incluye:
 
 ## Documentación de herramientas
 
-La documentación detallada de cada herramienta (parámetros, ejemplos) se encuentra en el directorio `docs/tools/`:
+La documentación detallada de cada herramienta (parámetros, ejemplos) se incrusta directamente en el binario en tiempo de compilación (`include_dir!` / `include_str!` en `src-tauri/src/embedded.rs`). Los archivos fuente están en `docs/tools/` y disponibles en 12 idiomas:
 
-- `docs/tools/ar/` — documentación en árabe
-- `docs/tools/de/` — documentación en alemán
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+Cuando la documentación localizada no está disponible, la herramienta recurre automáticamente al inglés.
 
 ## CI
 
-`.github/workflows/ci.yml` se ejecuta en push/PR a `main`, tanto en `ubuntu-latest` como en `windows-latest`:
-- `npm ci && npm run build && npm run test:coverage`
-- Un job `security-scan` separado ejecuta el análisis CVE de Trivy (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` se ejecuta en push/PR a `main`:
+- **Trabajo `test`** — matriz `ubuntu-latest` + `macos-latest`: `npm ci`, `npm run build` (puertas de calidad Wireit incluyendo trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **Trabajo `test-windows`** — `windows-2025-vs2026`: mismas puertas que arriba
+- **Trabajo `security-reports`** — `ubuntu-latest`: genera informes JSON + HTML de Trivy como artefactos

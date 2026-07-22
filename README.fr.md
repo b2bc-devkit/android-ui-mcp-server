@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 outils Playwright/WebView
 ```
 
-Le binaire du serveur (`android-mcp-server`) démarre simultanément le transport stdio MCP (pour les agents IA) et un serveur HTTP d'interface d'administration (axum + Socket.io).
+L'application est une **application de bureau native Tauri v2** — un seul processus qui possède tout l'état du backend (listener MCP, ADB, cache de l'émulateur, scrcpy, diagnostics, registre des outils). Les clients IA lancent un petit binaire `android-mcp-proxy` qui relie stdio ↔ TCP localhost authentifié à l'hôte Tauri. Le frontend React communique avec le backend exclusivement via l'IPC native de Tauri (`invoke` + `Channel<UiEvent>`) — pas de serveur HTTP, pas de Socket.IO, pas de WebSocket navigateur.
 
 ### Interface d'administration et i18n
 
-L'interface web (panneau d'administration) se trouve dans `ui/src/`. Il s'agit d'un frontend React 19 servi par le serveur HTTP Rust.
+L'interface web (panneau d'administration) se trouve dans `ui/src/`. Il s'agit d'un frontend React 19 chargé par le WebView de Tauri et communiquant avec le backend Rust via l'IPC native.
 
 ```
 ui/src/
 ├── App.tsx               # Composant racine — relie les hooks et composants
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # Types partagés (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Internationalisation (12 langues)
 │   ├── index.ts          #   Agrégateur de bundles, t(), detectLocale()
 │   ├── types.ts          #   Types Locale, LocaleOption
 │   └── ui/               #   Chaînes UI (~160 clés × 12 langues, en = source de vérité)
 ├── hooks/                # Hooks React (chaque état/logique dans un fichier séparé)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Composants UI (un fichier = un composant)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Fonctions utilitaires pures (sans dépendance React)
 ```
 
 ### Application desktop Tauri
 
-Le panneau d'administration s'exécute dans une application desktop **Tauri** (remplace l'ancienne application Electron). L'application Tauri démarre le serveur HTTP dans une tâche en arrière-plan et ouvre une fenêtre WebView. Les clients IA lancent directement le binaire `android-mcp-server` pour le transport stdio.
+Le panneau d'administration s'exécute dans une application de bureau **Tauri v2**. L'application Tauri EST le backend — elle démarre le listener TCP MCP, possède tout l'état partagé (`AppRuntime`) et sert le frontend React via le WebView natif de Tauri. Les clients IA lancent `android-mcp-proxy` (un petit pont stdio ↔ TCP) qui se connecte au listener MCP de l'application Tauri via TCP localhost authentifié. Voir [ARCHITECTURE.md](ARCHITECTURE.md) pour les détails.
 
 ## Build
 
@@ -121,7 +124,7 @@ Le projet est construit sur une chaîne d'outils moderne, consciente du CPU. Bib
 
 | Outil | Version | Rôle |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Serveur backend (82 outils MCP, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (82 outils MCP, hôte Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | UI frontend uniquement (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler de l'UI d'administration |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + formatage (remplace ESLint/Prettier, règles `all` + nursery) |
@@ -142,7 +145,7 @@ Toutes les étapes du build (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `
 
 ## Configuration WiFi au démarrage
 
-- L'assistant interactif de configuration WiFi est disponible dans le tableau de bord d'administration (application Tauri ou navigateur à `http://127.0.0.1:<port>`).
+- L'assistant interactif de configuration WiFi est disponible dans le tableau de bord d'administration (Tauri app).
 - L'appairage et la connexion s'effectuent via l'assistant dans l'UI — aucune variable d'environnement requise.
 
 Voir [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) pour plus de détails.
@@ -253,13 +256,26 @@ En cas d'échec de `connect`, la réponse inclut désormais :
 
 ## Documentation des outils
 
-La documentation détaillée de chaque outil (paramètres, exemples) se trouve dans le répertoire `docs/tools/` :
+La documentation détaillée de chaque outil (paramètres, exemples) est intégrée directement dans le binaire au moment de la compilation (`include_dir!` / `include_str!` dans `src-tauri/src/embedded.rs`). Les fichiers source se trouvent dans `docs/tools/` et sont disponibles en 12 langues :
 
-- `docs/tools/ar/` — documentation en arabe
-- `docs/tools/de/` — documentation en allemand
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+Lorsqu'une documentation localisée n'est pas disponible, l'outil revient automatiquement à l'anglais.
 
 ## CI
 
-`.github/workflows/ci.yml` s'exécute à chaque push/PR sur `main`, à la fois sur `ubuntu-latest` et `windows-latest` :
-- `npm ci && npm run build && npm run test:coverage`
-- Une tâche `security-scan` séparée exécute le scan CVE Trivy (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` s'exécute à chaque push/PR sur `main` :
+- **Job `test`** — matrice `ubuntu-latest` + `macos-latest` : `npm ci`, `npm run build` (portes de qualité Wireit dont trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **Job `test-windows`** — `windows-2025-vs2026` : mêmes portes que ci-dessus
+- **Job `security-reports`** — `ubuntu-latest` : génère les rapports Trivy JSON + HTML en tant qu'artefacts

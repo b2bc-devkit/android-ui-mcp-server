@@ -27,28 +27,31 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 инструментов Playwright/WebView
 ```
 
-Бинарный файл сервера (`android-mcp-server`) одновременно запускает stdio-транспорт MCP (для AI-агентов) и HTTP-сервер админ-панели (axum + Socket.io).
+Приложение представляет собой **нативное десктоп-приложение Tauri v2** — один процесс, владеющий всем состоянием бэкенда (MCP-листенер, ADB, кэш эмулятора, scrcpy, диагностика, реестр инструментов). AI-клиенты запускают маленький бинарный файл `android-mcp-proxy`, который соединяет stdio ↔ аутентифицированный localhost TCP с хостом Tauri. React-фронтенд общается с бэкендом исключительно через нативный IPC Tauri (`invoke` + `Channel<UiEvent>`) — без HTTP-сервера, без Socket.IO, без браузерного WebSocket.
 
 ### Админ-панель и i18n
 
-Веб-интерфейс (админ-панель) находится в `ui/src/`. Это React 19 фронтенд, обслуживаемый Rust HTTP-сервером.
+Веб-интерфейс (админ-панель) находится в `ui/src/`. Это React 19 фронтенд, загружаемый WebView Tauri и связывающийся с Rust-бэкендом через нативный IPC.
 
 ```
 ui/src/
 ├── App.tsx               # Корневой компонент — связывает хуки и компоненты
+├── nativeClient.ts       # Single import point for @tauri-apps/api (invoke + Channel)
 ├── types.ts              # Общие типы (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # Интернационализация (12 языков)
 │   ├── index.ts          #   Агрегатор бандлов, t(), detectLocale()
 │   ├── types.ts          #   Типы Locale, LocaleOption
 │   └── ui/               #   UI-строки (~160 ключей × 12 языков, en = источник истины)
 ├── hooks/                # React-хуки (каждый state/logic в отдельном файле)
+│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # UI-компоненты (один файл = один компонент)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Чистые вспомогательные функции (без зависимости от React)
 ```
 
 ### Tauri десктоп-приложение
 
-Админ-панель работает в десктоп-приложении **Tauri** (заменяет бывшее приложение Electron). Приложение Tauri запускает HTTP-сервер в фоновой задаче и открывает окно WebView. AI-клиенты напрямую порождают бинарный файл `android-mcp-server` для stdio-транспорта.
+Админ-панель работает в десктоп-приложении **Tauri v2**. Приложение Tauri и есть бэкенд — оно запускает MCP TCP-листенер, владеет всем общим состоянием (`AppRuntime`) и обслуживает React-фронтенд через нативный WebView Tauri. AI-клиенты запускают `android-mcp-proxy` (небольшой мост stdio ↔ TCP), который подключается к MCP-листенеру приложения Tauri через аутентифицированный localhost TCP. См. [ARCHITECTURE.md](ARCHITECTURE.md) для подробностей.
 
 ## Сборка
 
@@ -121,7 +124,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 
 | Инструмент | Версия | Роль |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Бэкенд-сервер (82 MCP-инструмента, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Бэкенд (82 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + форматирование (заменяет ESLint/Prettier, правила `all` + nursery) |
@@ -142,7 +145,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 
 ## Настройка WiFi при запуске
 
-- Интерактивный мастер настройки WiFi доступен в панели администрирования (приложение Tauri или браузер по адресу `http://127.0.0.1:<port>`).
+- Интерактивный мастер настройки WiFi доступен в панели администрирования (Tauri app).
 - Сопряжение и подключение выполняются через мастер в интерфейсе — переменные окружения не требуются.
 
 Подробнее см. [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md).
@@ -253,13 +256,26 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 
 ## Документация инструментов
 
-Подробная документация для каждого инструмента (параметры, примеры) находится в директории `docs/tools/`:
+Подробная документация для каждого инструмента (параметры, примеры) встраивается прямо в бинарник во время компиляции (`include_dir!` / `include_str!` в `src-tauri/src/embedded.rs`). Исходные файлы находятся в `docs/tools/` и доступны на 12 языках:
 
-- `docs/tools/ar/` — документация на арабском
-- `docs/tools/de/` — документация на немецком
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+Когда локализованная документация недоступна, инструмент автоматически переключается на английский.
 
 ## CI
 
-`.github/workflows/ci.yml` запускается при push/PR в `main`, как на `ubuntu-latest`, так и на `windows-latest`:
-- `npm ci && npm run build && npm run test:coverage`
-- Отдельная задача `security-scan` запускает сканирование Trivy CVE (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` запускается при push/PR в `main`:
+- **Задача `test`** — матрица `ubuntu-latest` + `macos-latest`: `npm ci`, `npm run build` (шлюзы качества Wireit включая trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **Задача `test-windows`** — `windows-2025-vs2026`: те же шлюзы что выше
+- **Задача `security-reports`** — `ubuntu-latest`: генерирует Trivy JSON + HTML отчёты как артефакты

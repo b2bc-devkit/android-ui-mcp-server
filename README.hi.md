@@ -27,28 +27,35 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 Playwright/WebView tools
 ```
 
-Server binary (`android-mcp-server`) एक साथ MCP stdio transport (AI agents के लिए) और HTTP admin UI server (axum + Socket.io) शुरू करता है।
+यह एप्लिकेशन एक **native Tauri v2 desktop app** है — एक single process जो सभी backend state का स्वामी है (MCP listener, ADB, emulator cache, scrcpy, diagnostics, tool registry)। AI clients एक छोटा `android-mcp-proxy` binary spawn करते हैं जो stdio ↔ authenticated localhost TCP को Tauri host से जोड़ता है। React frontend backend के साथ exclusively Tauri के native IPC (`invoke` + `Channel<UiEvent>`) के माध्यम से संवाद करता है — कोई HTTP server नहीं, कोई Socket.IO नहीं, कोई browser WebSocket नहीं।
 
 ### Admin UI और i18n
 
-वेब interface (admin panel) `ui/src/` में स्थित है। यह एक React 19 frontend है जिसे Rust HTTP server सर्व करता है।
+वेब interface (admin panel) `ui/src/` में स्थित है। यह एक React 19 frontend है जिसे Tauri के WebView द्वारा लोड किया जाता है और Rust backend के साथ native IPC के माध्यम से संवाद करता है।
 
 ```
 ui/src/
 ├── App.tsx               # Root component — hooks और components को जोड़ता है
+├── nativeClient.ts       # @tauri-apps/api के लिए single import point (invoke + Channel)
 ├── types.ts              # साझा types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                 # अंतर्राष्ट्रीयकरण (12 भाषाएँ)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
 │   └── ui/               #   UI strings (~160 keys × 12 भाषाएँ, en = source of truth)
 ├── hooks/                # React hooks (प्रत्येक state/logic एक अलग file में)
+│   └── useSocket.ts      #   Channel<UiEvent> + gap detection → resync को subscribe करता है
 ├── components/           # UI components (एक file = एक component)
+│   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Pure helper functions (कोई React dependency नहीं)
 ```
 
 ### Tauri Desktop App
 
-Admin panel एक **Tauri** desktop app में चलता है (पूर्व Electron app का विकल्प)। Tauri app एक background task में HTTP server शुरू करता है और एक WebView window खोलता है। AI clients stdio transport के लिए `android-mcp-server` binary को सीधे spawn करते हैं।
+Admin panel एक **Tauri v2** desktop app में चलता है। Tauri app ही backend है — यह MCP TCP listener शुरू करता है, सभी shared state (`AppRuntime`) का स्वामी है, और React frontend को Tauri के native WebView के माध्यम से serve करता है। AI clients `android-mcp-proxy` (एक छोटा stdio ↔ TCP bridge) spawn करते हैं जो Tauri app के MCP listener से authenticated localhost TCP के माध्यम से जुड़ता है। विवरण के लिए [ARCHITECTURE.md](ARCHITECTURE.md) देखें।
+
+## Tauri Desktop App
+
+Admin panel एक **Tauri v2** desktop app में चलता है। Tauri app ही backend है — यह MCP TCP listener शुरू करता है, सभी shared state (`AppRuntime`) का स्वामी है, और React frontend को Tauri के native WebView के माध्यम से serve करता है। AI clients `android-mcp-proxy` (एक छोटा stdio ↔ TCP bridge) spawn करते हैं जो Tauri app के MCP listener से authenticated localhost TCP के माध्यम से जुड़ता है। विवरण के लिए [ARCHITECTURE.md](ARCHITECTURE.md) देखें।
 
 ## Build
 
@@ -121,7 +128,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 
 | टूल | संस्करण | भूमिका |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | Backend server (82 MCP tools, HTTP, stdio, scrcpy, OCR) |
+| [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + फॉर्मेट (ESLint/Prettier का विकल्प, `all` नियम + nursery) |
@@ -142,7 +149,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 
 ## Startup WiFi setup
 
-- Interactive WiFi setup wizard admin dashboard UI में उपलब्ध है (Tauri app या `http://127.0.0.1:<port>` पर browser)।
+- Interactive WiFi setup wizard admin dashboard UI में उपलब्ध है (Tauri app या Tauri app)।
 - Pairing और connection wizard UI के माध्यम से किए जाते हैं — कोई environment variables की आवश्यकता नहीं।
 
 विवरण के लिए [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md) देखें।
@@ -253,13 +260,27 @@ Failed `connect` पर, response अब शामिल करता है:
 
 ## Tool documentation
 
-प्रत्येक tool का विस्तृत documentation (parameters, examples) `docs/tools/` directory में है:
+प्रत्येक tool का विस्तृत documentation (parameters, examples) compile time पर सीधे binary में embedded है (`include_dir!` / `include_str!` in `src-tauri/src/embedded.rs`)। Source files `docs/tools/` में हैं और 12 भाषाओं में उपलब्ध हैं:
 
-- `docs/tools/ar/` — Arabic में documentation
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+जब localized doc उपलब्ध नहीं है, tool स्वचालित रूप से English पर वापस जाता है।
 - `docs/tools/de/` — German में documentation
 
 ## CI
 
-`.github/workflows/ci.yml` push/PR पर `main` में चलता है, `ubuntu-latest` और `windows-latest` दोनों पर:
-- `npm ci && npm run build && npm run test:coverage`
-- एक अलग `security-scan` job Trivy CVE scan चलाता है (HIGH/CRITICAL, `--ignore-unfixed`)
+`.github/workflows/ci.yml` push/PR पर `main` में चलता है:
+- **`test` job** — `ubuntu-latest` + `macos-latest` matrix: `npm ci`, `npm run build` (Wireit quality gates including trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
+- **`test-windows` job** — `windows-2025-vs2026`: ऊपर जैसे ही gates
+- **`security-reports` job** — `ubuntu-latest`: Trivy JSON + HTML reports artifacts के रूप में generate करता है

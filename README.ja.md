@@ -27,28 +27,35 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28のPlaywright/WebViewツール
 ```
 
-サーバーバイナリ（`android-mcp-server`）は、MCP stdioトランスポート（AIエージェント用）とHTTP管理UIサーバー（axum + Socket.io）を同時に起動します。
+アプリケーションは**ネイティブTauri v2デスクトップアプリ**です — MCPリスナー、ADB、エミュレータキャッシュ、scrcpy、診断、ツールレジストリなど、すべてのバックエンド状態を所有する単一プロセスです。AIクライアントは`android-mcp-proxy`の小さなバイナリを起動し、stdio ↔ 認証済みlocalhost TCPをTauriホストにブリッジします。ReactフロントエンドはTauriのネイティブIPC（`invoke` + `Channel<UiEvent>`）を介してのみバックエンドと通信します — HTTPサーバーなし、Socket.IOなし、ブラウザWebSocketなし。
 
 ### 管理UIとi18n
 
-Webインターフェース（管理パネル）は`ui/src/`にあります。Rust HTTPサーバーが提供するReact 19フロントエンドです。
+Webインターフェース（管理パネル）は`ui/src/`にあります。TauriのWebViewによって読み込まれ、ネイティブIPCを介してRustバックエンドと通信するReact 19フロントエンドです。
 
 ```
 ui/src/
 ├── App.tsx               # ルートコンポーネント — フックとコンポーネントを接続
+├── nativeClient.ts       # @tauri-apps/apiの単一インポートポイント (invoke + Channel)
 ├── types.ts              # 共有型（Snapshot、ActiveSession、SetupPhase、…）
 ├── i18n/                 # 国際化（12言語）
 │   ├── index.ts          #   バンドルアグリゲータ、t()、detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption型
 │   └── ui/               #   UI文字列（約160キー × 12言語、en = 真の情報源）
 ├── hooks/                # Reactフック（各状態/ロジックは個別ファイル）
+│   └── useSocket.ts      #   Channel<UiEvent> + ギャップ検出 → 再同期
 ├── components/           # UIコンポーネント（1ファイル = 1コンポーネント）
+│   └── LivePreviewSection.tsx # ネイティブ Channel<Vec<u8>> ライブプレビュー (WebSocketなし)
 └── utils/                # 純粋なヘルパー関数（React依存なし）
 ```
 
-### Tauriデスクトップアプリ
+### Tauri Desktop App
 
-管理パネルは**Tauri**デスクトップアプリ（旧Electronアプリの代替）で実行されます。TauriアプリはバックグラウンドタスクでHTTPサーバーを起動し、WebViewウィンドウを開きます。AIクライアントはstdioトランスポート用に`android-mcp-server`バイナリを直接起動します。
+管理パネルは**Tauri v2**デスクトップアプリで実行されます。Tauriアプリがバックエンドそのものです — MCP TCPリスナーを起動し、すべての共有状態（`AppRuntime`）を所有し、TauriのネイティブWebViewを介してReactフロントエンドを提供します。AIクライアントは`android-mcp-proxy`（小さなstdio ↔ TCPブリッジ）を起動し、認証済みlocalhost TCPを介してTauriアプリのMCPリスナーに接続します。詳細は[ARCHITECTURE.md](ARCHITECTURE.md)を参照してください。
+
+## Tauri Desktop App
+
+管理パネルは**Tauri v2**デスクトップアプリで実行されます。Tauriアプリがバックエンドそのものです — MCP TCPリスナーを起動し、すべての共有状態（`AppRuntime`）を所有し、TauriのネイティブWebViewを介してReactフロントエンドを提供します。AIクライアントは`android-mcp-proxy`（小さなstdio ↔ TCPブリッジ）を起動し、認証済みlocalhost TCPを介してTauriアプリのMCPリスナーに接続します。詳細は[ARCHITECTURE.md](ARCHITECTURE.md)を参照してください。
 
 ## ビルド
 
@@ -121,7 +128,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 | ツール | バージョン | 役割 |
 |------|---------|------|
-| [Rust](https://www.rust-lang.org/) | stable | バックエンドサーバー（82のMCPツール、HTTP、stdio、scrcpy、OCR） |
+| [Rust](https://www.rust-lang.org/) | stable | バックエンド（82のMCPツール、Tauriホスト、プロキシ、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + フォーマット（ESLint/Prettier代替、`all`ルール + nursery） |
@@ -142,7 +149,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 ## 起動時WiFiセットアップ
 
-- インタラクティブなWiFiセットアップウィザードは管理ダッシュボードUIで利用できます（Tauriアプリまたは`http://127.0.0.1:<port>`のブラウザ）。
+- インタラクティブなWiFiセットアップウィザードは管理ダッシュボードUIで利用できます(Tauri app)。
 - ペアリングと接続はウィザードUIから行います — 環境変数は不要です。
 
 詳細は[WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)を参照してください。
@@ -253,13 +260,26 @@ WebView用のPlaywright/ReactツールはアクティブなCDP接続上で動作
 
 ## ツールドキュメント
 
-各ツールの詳細ドキュメント（パラメータ、例）は`docs/tools/`ディレクトリにあります：
+各ツールの詳細ドキュメント（パラメータ、例）はコンパイル時にバイナリに直接埋め込まれます（`src-tauri/src/embedded.rs`の`include_dir!` / `include_str!`）。ソースファイルは`docs/tools/`にあり、12言語で利用できます：
 
-- `docs/tools/ar/` — アラビア語のドキュメント
-- `docs/tools/de/` — ドイツ語のドキュメント
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+ローカライズされたドキュメントが利用できない場合、ツールは自動的に英語にフォールバックします。
 
 ## CI
 
-`.github/workflows/ci.yml`は`main`へのpush/PRで実行され、`ubuntu-latest`と`windows-latest`の両方で実行されます：
-- `npm ci && npm run build && npm run test:coverage`
-- 個別の`security-scan`ジョブがTrivy CVEスキャン（HIGH/CRITICAL、`--ignore-unfixed`）を実行します
+`.github/workflows/ci.yml`は`main`へのpush/PRで実行されます：
+- **`test`ジョブ** — `ubuntu-latest` + `macos-latest`マトリックス：`npm ci`、`npm run build`（trivy-scanを含むWireit品質ゲート）、`cargo fmt --check`、`cargo clippy`、`cargo deny check`、`cargo machete`、`cargo test --workspace`、`npm run test:unit:run`
+- **`test-windows`ジョブ** — `windows-2025-vs2026`：上記と同じゲート
+- **`security-reports`ジョブ** — `ubuntu-latest`：Trivy JSON + HTMLレポートをアーティファクトとして生成

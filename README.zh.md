@@ -27,28 +27,35 @@ crates/mcp-server/src/tools/
 └── pw/                   # 28 个 Playwright/WebView 工具
 ```
 
-服务器二进制文件（`android-mcp-server`）同时启动 MCP stdio 传输（供 AI 代理使用）和 HTTP 管理 UI 服务器（axum + Socket.io）。
+应用程序是一个 **原生 Tauri v2 桌面应用** — 一个单一进程，拥有所有后端状态（MCP 监听器、ADB、模拟器缓存、scrcpy、诊断、工具注册表）。AI 客户端启动一个微小的 `android-mcp-proxy` 二进制文件，将 stdio ↔ 认证的 localhost TCP 桥接到 Tauri 主机。React 前端仅通过 Tauri 的原生 IPC（`invoke` + `Channel<UiEvent>`）与后端通信 — 没有 HTTP 服务器，没有 Socket.IO，没有浏览器 WebSocket。
 
 ### 管理 UI 和 i18n
 
-Web 界面（管理面板）位于 `ui/src/`。它是一个由 Rust HTTP 服务器提供服务的 React 19 前端。
+Web 界面（管理面板）位于 `ui/src/`。它是一个由 Tauri 的 WebView 加载的 React 19 前端，通过原生 IPC 与 Rust 后端通信。
 
 ```
 ui/src/
 ├── App.tsx               # 根组件 — 连接 hook 和组件
+├── nativeClient.ts       # @tauri-apps/api 的单一导入点 (invoke + Channel)
 ├── types.ts              # 共享类型（Snapshot、ActiveSession、SetupPhase，…）
 ├── i18n/                 # 国际化（12 种语言）
 │   ├── index.ts          #   包聚合器，t()，detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption 类型
 │   └── ui/               #   UI 字符串（约 160 个键 × 12 种语言，en = 真相来源）
 ├── hooks/                # React hooks（每个状态/逻辑在单独文件中）
+│   └── useSocket.ts      #   订阅 Channel<UiEvent> + 间隙检测 → 重新同步
 ├── components/           # UI 组件（一个文件 = 一个组件）
+│   └── LivePreviewSection.tsx # 原生 Channel<Vec<u8>> 实时预览（无 WebSocket）
 └── utils/                # 纯辅助函数（无 React 依赖）
 ```
 
-### Tauri 桌面应用
+### Tauri Desktop App
 
-管理面板运行在 **Tauri** 桌面应用中（替代了原来的 Electron 应用）。Tauri 应用在后台任务中启动 HTTP 服务器并打开 WebView 窗口。AI 客户端直接生成 `android-mcp-server` 二进制文件用于 stdio 传输。
+管理面板运行在 **Tauri v2** 桌面应用中。Tauri 应用就是后端 — 它启动 MCP TCP 监听器，拥有所有共享状态（`AppRuntime`），并通过 Tauri 的原生 WebView 提供 React 前端。AI 客户端启动 `android-mcp-proxy`（一个微小的 stdio ↔ TCP 桥接），通过认证的 localhost TCP 连接到 Tauri 应用的 MCP 监听器。详情请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+## Tauri Desktop App
+
+管理面板运行在 **Tauri v2** 桌面应用中。Tauri 应用就是后端 — 它启动 MCP TCP 监听器，拥有所有共享状态（`AppRuntime`），并通过 Tauri 的原生 WebView 提供 React 前端。AI 客户端启动 `android-mcp-proxy`（一个微小的 stdio ↔ TCP 桥接），通过认证的 localhost TCP 连接到 Tauri 应用的 MCP 监听器。详情请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 构建
 
@@ -126,7 +133,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 | 工具 | 版本 | 作用 |
 |------|------|------|
-| [Rust](https://www.rust-lang.org/) | stable | 后端服务器（82 个 MCP 工具、HTTP、stdio、scrcpy、OCR） |
+| [Rust](https://www.rust-lang.org/) | stable | 后端（82 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
 | [Biome](https://biomejs.dev/) | 2.x | Lint + 格式化（替代 ESLint/Prettier，`all` 规则 + nursery） |
@@ -147,7 +154,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 ## 启动 WiFi 设置
 
-- 交互式 WiFi 设置向导可在管理仪表板 UI 中使用（Tauri 应用或浏览器访问 `http://127.0.0.1:<port>`）。
+- 交互式 WiFi 设置向导可在管理仪表板 UI 中使用(Tauri app)。
 - 配对和连接通过向导 UI 执行 — 无需环境变量。
 
 详情见 [WIFI_CONFIGURATION.md](WIFI_CONFIGURATION.md)。
@@ -258,13 +265,26 @@ WebView 的 Playwright/React 工具基于活动的 CDP 连接运行。
 
 ## 工具文档
 
-每个工具的详细文档（参数、示例）位于 `docs/tools/` 目录：
+每个工具的详细文档（参数、示例）在编译时直接嵌入到二进制文件中（`src-tauri/src/embedded.rs` 中的 `include_dir!` / `include_str!`）。源文件位于 `docs/tools/`，有 12 种语言版本：
 
-- `docs/tools/ar/` — 阿拉伯语文档
-- `docs/tools/de/` — 德语文档
+- `docs/tools/en/` — English (source of truth, fallback)
+- `docs/tools/ar/` — Arabic
+- `docs/tools/de/` — German
+- `docs/tools/es/` — Spanish
+- `docs/tools/fr/` — French
+- `docs/tools/hi/` — Hindi
+- `docs/tools/ja/` — Japanese
+- `docs/tools/ko/` — Korean
+- `docs/tools/pl/` — Polish
+- `docs/tools/pt/` — Portuguese
+- `docs/tools/ru/` — Russian
+- `docs/tools/zh/` — Chinese
+
+当本地化文档不可用时，工具会自动回退到英文。
 
 ## CI
 
-`.github/workflows/ci.yml` 在推送到 `main` 的 PR 时运行，同时在 `ubuntu-latest` 和 `windows-latest` 上：
-- `npm ci && npm run build && npm run test:coverage`
-- 单独的 `security-scan` 作业运行 Trivy CVE 扫描（HIGH/CRITICAL，`--ignore-unfixed`）
+`.github/workflows/ci.yml` 在 push/PR 到 `main` 时运行：
+- **`test` 作业** — `ubuntu-latest` + `macos-latest` 矩阵：`npm ci`、`npm run build`（Wireit 质量门包括 trivy-scan）、`cargo fmt --check`、`cargo clippy`、`cargo deny check`、`cargo machete`、`cargo test --workspace`、`npm run test:unit:run`
+- **`test-windows` 作业** — `windows-2025-vs2026`：与上述相同的门禁
+- **`security-reports` 作业** — `ubuntu-latest`：生成 Trivy JSON + HTML 报告作为构件

@@ -1173,52 +1173,6 @@ body,
   gap: 6px !important;
 }
 
-/* ─── Server shutdown overlay ─────────────────────────────────────────── */
-
-.server-shutdown-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--overlay-bg);
-  backdrop-filter: blur(4px);
-}
-
-.server-shutdown-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 48px 64px;
-  border-radius: 16px;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  text-align: center;
-  max-width: 480px;
-}
-
-.server-shutdown-icon {
-  font-size: 48px;
-  color: #ef4444;
-}
-
-.server-shutdown-title {
-  margin: 0 !important;
-  color: var(--text-strong) !important;
-}
-
-.server-shutdown-message {
-  font-size: 14px;
-  color: var(--text-main);
-}
-
-.server-shutdown-checkbox {
-  margin-top: 16px;
-  color: var(--text-main);
-}
-
 /* ─── Setup Android MCP Server section ─────────────────────────────────── */
 
 .setup-description {

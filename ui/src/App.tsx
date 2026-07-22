@@ -10,10 +10,9 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { PoweroffOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type { ThemeConfig } from 'antd';
-import { Card, Checkbox, Col, ConfigProvider, Row, Typography } from 'antd';
+import { Card, Col, ConfigProvider, Row } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 import { AboutSection } from './components/AboutSection.js';
@@ -123,42 +122,12 @@ export function App() {
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
 
-  // ── Server shutdown state ──────────────────────────────────────────────
-  const [serverShuttingDown, setServerShuttingDown] = useState(false);
-  const [autoCloseOnShutdown, setAutoCloseOnShutdown] = useState(true);
-
   // ── Frontend console log buffer ────────────────────────────────────────
   // Frontend log lines (captured by useConsoleCapture) are stored separately
   // so they can be re-merged into the snapshot whenever the server pushes a
   // new diagnostic-snapshot (which only contains server-side logs and would
   // otherwise overwrite/erase the frontend logs).
   const frontendLogsRef = useRef<string[]>([]);
-
-  // Auto-close the window when the server shuts down (if the user opted in).
-  // The backend's `request_app_shutdown` calls `app.exit(0)` which terminates
-  // the process, but we also close the window explicitly via Tauri's API as
-  // a fallback (the Web `window.close()` API is a no-op in Tauri's WebView).
-  useEffect(() => {
-    if (!serverShuttingDown || !autoCloseOnShutdown) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (cancelled) return;
-      try {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window');
-        await getCurrentWindow().close();
-      } catch {
-        try {
-          window.close();
-        } catch {
-          /* no-op */
-        }
-      }
-    }, 1500);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [serverShuttingDown, autoCloseOnShutdown]);
 
   // ── Section collapse state ─────────────────────────────────────────────
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
@@ -701,7 +670,6 @@ export function App() {
   // ─── Render ────────────────────────────────────────────────────────────
 
   const onShutdownServer = useCallback(async () => {
-    setServerShuttingDown(true);
     await sessions.onShutdownServer();
   }, [sessions.onShutdownServer]);
 
@@ -732,10 +700,6 @@ export function App() {
     },
     [emulators, showInfo, showError, t],
   );
-
-  const onAutoCloseChange = useCallback((e: { target: { checked: boolean } }) => {
-    setAutoCloseOnShutdown(e.target.checked);
-  }, []);
 
   return (
     <ErrorBoundary>
@@ -938,26 +902,6 @@ export function App() {
             </Row>
           </Card>
         </div>
-        {serverShuttingDown ? (
-          <div className="server-shutdown-overlay">
-            <div className="server-shutdown-card">
-              <PoweroffOutlined className="server-shutdown-icon" />
-              <Typography.Title level={3} className="server-shutdown-title">
-                {t('serverStopped')}
-              </Typography.Title>
-              <Typography.Text type="secondary" className="server-shutdown-message">
-                {t('serverStoppedMessage')}
-              </Typography.Text>
-              <Checkbox
-                checked={autoCloseOnShutdown}
-                onChange={onAutoCloseChange}
-                className="server-shutdown-checkbox"
-              >
-                {t('autoCloseWindow')}
-              </Checkbox>
-            </div>
-          </div>
-        ) : null}
       </ConfigProvider>
     </ErrorBoundary>
   );

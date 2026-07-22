@@ -42,8 +42,21 @@ impl AppRuntime {
         // Start the transport-neutral broadcasters. They publish on the
         // `Diagnostics` event bus (`broadcast::Sender<AppEvent>`); the Tauri
         // adapter subscribes in `subscribe_ui_events`.
-        diagnostics.start_broadcaster();
-        emulator::spawn_emulator_broadcaster((*diagnostics).clone(), emulators.clone());
+        //
+        // These functions call `tokio::spawn` internally, which requires a
+        // Tokio runtime context. The Tauri `setup` callback runs on the main
+        // thread outside a Tokio runtime, so we defer the calls into a
+        // `tauri::async_runtime::spawn` block where the Tokio context is
+        // available.
+        let diag_for_broadcaster = diagnostics.clone();
+        let emulators_for_broadcaster = emulators.clone();
+        tauri::async_runtime::spawn(async move {
+            diag_for_broadcaster.start_broadcaster();
+            emulator::spawn_emulator_broadcaster(
+                (*diag_for_broadcaster).clone(),
+                emulators_for_broadcaster,
+            );
+        });
 
         Self {
             diagnostics,

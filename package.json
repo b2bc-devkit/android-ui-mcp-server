@@ -217,7 +217,10 @@
         "src-tauri/tauri.conf.json",
         "src-tauri/build.rs",
         "src-tauri/capabilities/**",
-        "ui/dist/**"
+        "ui/dist/**",
+        "README.md",
+        "README.*.md",
+        "docs/tools/**"
       ],
       "output": [
         "target/release/android-ui-mcp-server-app*"

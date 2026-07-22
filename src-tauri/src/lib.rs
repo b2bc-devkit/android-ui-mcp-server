@@ -23,6 +23,7 @@
 )]
 
 mod commands;
+mod embedded;
 
 use commands::{
     check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_back, inject_touch,

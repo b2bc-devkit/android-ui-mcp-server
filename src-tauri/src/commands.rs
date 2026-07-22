@@ -8,7 +8,7 @@ use mcp_server::tools::registry::ToolRegistry;
 use serde::Deserialize;
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::{ipc::Channel, path::BaseDirectory, Manager, State};
+use tauri::{ipc::Channel, State};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -21,6 +21,7 @@ pub struct AppRuntime {
     pub emulators: EmulatorCache,
     #[allow(dead_code)]
     pub scrcpy: Arc<ScrcpySessionManager>,
+    #[allow(dead_code)]
     pub app_handle: tauri::AppHandle,
     shutting_down: Arc<std::sync::atomic::AtomicBool>,
     /// Cancellation token shared by all long-running background tasks
@@ -347,49 +348,6 @@ fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-/// Resolve a resource path in both production (bundled) and dev (`cargo run`)
-/// modes.
-///
-/// In production, `BaseDirectory::Resource` points to the app bundle's
-/// resources directory where files listed in `tauri.conf.json` → `bundle.resources`
-/// are copied. In dev mode (`cargo run`), it points to the `src-tauri/`
-/// directory — but project files like `README.md` and `docs/tools/**` live in
-/// the project root (one level up). This helper tries the Resource path
-/// first (production), then falls back to `../{relative}` (dev mode).
-///
-/// Returns the first path that exists as a file, or the Resource path if
-/// neither exists (so the caller gets a meaningful "file not found" error).
-fn resolve_resource(app: &tauri::AppHandle, relative: &str) -> Result<std::path::PathBuf, String> {
-    let primary = app
-        .path()
-        .resolve(relative, BaseDirectory::Resource)
-        .map_err(|error| error.to_string())?;
-    if primary.is_file() {
-        return Ok(primary);
-    }
-    // Fallback: in case the Resource root doesn't contain the file (e.g.
-    // running the binary directly outside a bundle), walk up to 3 parent
-    // directories and try each one. This makes `cargo run --release` work
-    // even without a full Tauri bundle.
-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(parent) = primary.parent() {
-        candidates.push(parent.join(relative));
-        if let Some(grandparent) = parent.parent() {
-            candidates.push(grandparent.join(relative));
-            if let Some(great) = grandparent.parent() {
-                candidates.push(great.join(relative));
-            }
-        }
-    }
-    for fallback in &candidates {
-        if fallback.is_file() {
-            return Ok(fallback.clone());
-        }
-    }
-    // Return the primary path so the caller's read error is meaningful.
-    Ok(primary)
-}
-
 #[tauri::command]
 #[allow(
     clippy::too_many_lines,
@@ -578,19 +536,10 @@ pub async fn ui_command(
             {
                 return Err("Invalid tool name".to_string());
             }
-            let app = &state.app_handle;
-            let resource_path = resolve_resource(app, &format!("docs/tools/{locale}/{name}.md"))?;
-            let fallback_path = resolve_resource(app, &format!("docs/tools/en/{name}.md"))?;
-            let path = if resource_path.is_file() {
-                resource_path
-            } else {
-                fallback_path
-            };
-            std::fs::read_to_string(path)
-                .map_err(|error| error.to_string())
-                .and_then(|content| {
-                    serde_json::to_value(content).map_err(|error| error.to_string())
-                })
+            crate::embedded::tool_doc(locale, &name).map_or_else(
+                || Err(format!("Tool documentation not found: {name}")),
+                |content| serde_json::to_value(content).map_err(|error| error.to_string()),
+            )
         }
         "readme" => {
             let locale = payload
@@ -603,19 +552,10 @@ pub async fn ui_command(
             {
                 return Err("Invalid locale".to_string());
             }
-            let app = &state.app_handle;
-            let primary = if locale == "en" {
-                resolve_resource(app, "README.md")?
-            } else {
-                resolve_resource(app, &format!("README.{locale}.md"))?
-            };
-            let path = if primary.is_file() {
-                primary
-            } else {
-                resolve_resource(app, "README.md")?
-            };
-            serde_json::to_value(std::fs::read_to_string(path).map_err(|error| error.to_string())?)
-                .map_err(|error| error.to_string())
+            crate::embedded::readme(locale).map_or_else(
+                || Err("README not found".to_string()),
+                |content| serde_json::to_value(content).map_err(|error| error.to_string()),
+            )
         }
         "wizard.transport" => {
             let transport = payload

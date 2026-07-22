@@ -124,7 +124,7 @@ export function XtermConsole({
       terminalRef.current = null;
       renderedCountRef.current = 0;
     };
-  }, [setAutoScrollEnabled]);
+  }, [setAutoScrollEnabled, themeMode]);
 
   // React to theme changes and update the terminal theme.
   useEffect(() => {

@@ -35,12 +35,28 @@ import {
   Typography,
 } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
 const FIRST_WORD_RE = /^\S+/;
+
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const MARGIN_TOP_8_STYLE: React.CSSProperties = { marginTop: 8 };
+const MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
+const MARGIN_BOTTOM_24_STYLE: React.CSSProperties = { marginBottom: 24 };
+const NAME_HINT_STYLE: React.CSSProperties = {
+  fontSize: 12,
+  display: 'block',
+  marginTop: 4,
+};
+const TABLE_SCROLL_Y: { y: string } = { y: '50vh' };
+const SKELETON_AVATAR_CIRCLE: { size: 'small'; shape: 'circle' } = {
+  size: 'small',
+  shape: 'circle',
+};
+const SKELETON_TITLE_WIDTHS = { width: ['60%', '30%'] };
 
 interface SystemImage {
   path: string;
@@ -271,12 +287,15 @@ export function CreateEmulatorWizard({
     t,
   ]);
 
-  const steps = [
-    { title: t('emulatorsCreateStep1Title') },
-    { title: t('emulatorsCreateStep2Title') },
-    { title: t('emulatorsCreateStep3Title') },
-    { title: t('emulatorsCreateStep4Title') },
-  ];
+  const steps = useMemo(
+    () => [
+      { title: t('emulatorsCreateStep1Title') },
+      { title: t('emulatorsCreateStep2Title') },
+      { title: t('emulatorsCreateStep3Title') },
+      { title: t('emulatorsCreateStep4Title') },
+    ],
+    [t],
+  );
 
   const onImageRowClick = useCallback(
     (record: SystemImage) => ({
@@ -285,7 +304,29 @@ export function CreateEmulatorWizard({
     [],
   );
 
-  const imageColumns: TableColumnsType<SystemImage> = [
+  const onRowSelectionChange = useCallback((keys: React.Key[]) => {
+    setSelectedImage(keys[0] as string);
+  }, []);
+
+  const rowSelection = useMemo(
+    () => ({
+      type: 'radio' as const,
+      selectedRowKeys: selectedImage ? [selectedImage] : [],
+      onChange: onRowSelectionChange,
+    }),
+    [selectedImage, onRowSelectionChange],
+  );
+
+  const onNameChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setName(e.target.value);
+  }, []);
+
+  const deviceOptions = useMemo(
+    () => devices.map((d) => ({ value: d, label: d })),
+    [devices],
+  );
+
+  const imageColumns = useMemo<TableColumnsType<SystemImage>>(() => [
     {
       title: t('emulatorsCreateImageApiLevel'),
       dataIndex: 'apiDisplay',
@@ -315,7 +356,7 @@ export function CreateEmulatorWizard({
           </Tag>
         ),
     },
-  ];
+  ], [t]);
 
   const renderStep1 = () => (
     <div>
@@ -323,14 +364,14 @@ export function CreateEmulatorWizard({
       <Typography.Paragraph type="secondary">{t('emulatorsCreateStep1Desc')}</Typography.Paragraph>
 
       {Boolean(imagesLoading) && (
-        <Space direction="vertical" style={{ width: '100%' }} size={12}>
+        <Space direction="vertical" style={FULL_WIDTH_STYLE} size={12}>
           {[0, 1, 2, 3].map((i) => (
             <Skeleton
               key={i}
               active
-              avatar={{ size: 'small', shape: 'circle' }}
+              avatar={SKELETON_AVATAR_CIRCLE}
               paragraph={false}
-              title={{ width: ['60%', '30%'] }}
+              title={SKELETON_TITLE_WIDTHS}
             />
           ))}
         </Space>
@@ -347,12 +388,8 @@ export function CreateEmulatorWizard({
           rowKey="path"
           size="small"
           pagination={false}
-          scroll={{ y: '50vh' }}
-          rowSelection={{
-            type: 'radio',
-            selectedRowKeys: selectedImage ? [selectedImage] : [],
-            onChange: (keys) => setSelectedImage(keys[0] as string),
-          }}
+          scroll={TABLE_SCROLL_Y}
+          rowSelection={rowSelection}
           onRow={onImageRowClick}
         />
       )}
@@ -362,7 +399,7 @@ export function CreateEmulatorWizard({
           type="info"
           icon={<Spin size="small" />}
           showIcon
-          style={{ marginTop: 12 }}
+          style={MARGIN_TOP_12_STYLE}
           message={
             <div style={{ fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap' }}>
               {installProgress || t('emulatorsCreateImageInstalling')}
@@ -379,7 +416,7 @@ export function CreateEmulatorWizard({
       <Typography.Paragraph type="secondary">{t('emulatorsCreateStep2Desc')}</Typography.Paragraph>
 
       {Boolean(devicesLoading) && (
-        <Skeleton.Input active size="default" style={{ width: '100%' }} />
+        <Skeleton.Input active size="default" style={FULL_WIDTH_STYLE} />
       )}
       {!devicesLoading && devices.length === 0 && (
         <Typography.Text type="secondary">{t('emulatorsCreateDeviceNone')}</Typography.Text>
@@ -388,8 +425,8 @@ export function CreateEmulatorWizard({
       <Select
         value={selectedDevice}
         onChange={setSelectedDevice}
-        style={{ width: '100%' }}
-        options={devices.map((d) => ({ value: d, label: d }))}
+        style={FULL_WIDTH_STYLE}
+        options={deviceOptions}
       />
     </div>
   );
@@ -402,13 +439,13 @@ export function CreateEmulatorWizard({
       <Typography.Text>{t('emulatorsCreateNameLabel')}</Typography.Text>
       <Input
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={onNameChange}
         placeholder={t('emulatorsCreateNamePlaceholder')}
         autoFocus
-        style={{ marginTop: 8 }}
+        style={MARGIN_TOP_8_STYLE}
         status={name.length > 0 && (!nameValid || nameExists) ? 'error' : undefined}
       />
-      <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+      <Typography.Text type="secondary" style={NAME_HINT_STYLE}>
         {t('emulatorsCreateNameHint')}
       </Typography.Text>
       {Boolean(nameExists) && (
@@ -416,7 +453,7 @@ export function CreateEmulatorWizard({
           type="error"
           message={t('emulatorsCreateNameExists')}
           showIcon
-          style={{ marginTop: 8 }}
+          style={MARGIN_TOP_8_STYLE}
         />
       )}
     </div>
@@ -428,7 +465,7 @@ export function CreateEmulatorWizard({
       <Typography.Paragraph type="secondary">{t('emulatorsCreateStep4Desc')}</Typography.Paragraph>
 
       <Card size="small" className="create-wizard-summary">
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space direction="vertical" style={FULL_WIDTH_STYLE}>
           <div>
             <Typography.Text type="secondary">{t('emulatorsCreateSummaryImage')}:</Typography.Text>{' '}
             <Typography.Text strong>
@@ -453,7 +490,7 @@ export function CreateEmulatorWizard({
           message={t('emulatorsCreateCreating')}
           icon={<Spin size="small" />}
           showIcon
-          style={{ marginTop: 12 }}
+          style={MARGIN_TOP_12_STYLE}
         />
       )}
     </div>
@@ -487,7 +524,7 @@ export function CreateEmulatorWizard({
         {t('emulatorsCreateDescription')}
       </Typography.Paragraph>
 
-      <Steps current={step} size="small" items={steps} style={{ marginBottom: 24 }} />
+      <Steps current={step} size="small" items={steps} style={MARGIN_BOTTOM_24_STYLE} />
 
       {renderStep()}
 

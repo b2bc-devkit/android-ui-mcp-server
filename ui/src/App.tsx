@@ -58,6 +58,7 @@ import { normalizeSnapshot } from './utils/sessionHelpers.js';
 const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
 const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
 const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
+const ZERO_GUTTER: [number, number] = [0, 0];
 
 // ─── Ant Design theme configs ──────────────────────────────────────────────
 
@@ -255,6 +256,16 @@ export function App() {
   // ── Emulators (Socket.IO pub/sub) ─────────────────────────────────────
   const emulators = useEmulators(socketRef);
 
+  const wizardAvds = useMemo(
+    () =>
+      emulators.avds.map((a) => ({
+        name: a.name,
+        running: a.running,
+        serial: a.serial,
+      })),
+    [emulators.avds],
+  );
+
   // ── Browser console capture ───────────────────────────────────────────
   // Intercept console.log/error/warn/info/debug and forward each call to the
   // Diagnostics panel so frontend errors are visible alongside backend logs.
@@ -385,10 +396,9 @@ export function App() {
   }, []);
 
   // ── Transport ref sync ─────────────────────────────────────────────────
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     transportRef.current = snapshot.transport;
-  }, [snapshot.transport]);
+  }, [snapshot.transport, transportRef]);
 
   // ── Wizard hook ────────────────────────────────────────────────────────
   const wizard = useWizard(snapshot, t, setSnapshot, showError, showSuccess, showInfo);
@@ -418,7 +428,7 @@ export function App() {
     // If the catalogue hasn't loaded yet, fall back to active tools only.
     const base = merged.length > 0 ? merged : snapshot.activeTools;
     // Sort: tools in use first, then by name for stable ordering.
-    return [...base].sort((a, b) => {
+    return [...base].toSorted((a, b) => {
       if (a.inUse !== b.inUse) return a.inUse ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
@@ -675,7 +685,7 @@ export function App() {
 
   const onShutdownServer = useCallback(async () => {
     await sessions.onShutdownServer();
-  }, [sessions.onShutdownServer]);
+  }, [sessions]);
 
   const onCloseToTray = useCallback(async () => {
     console.debug('[App] onCloseToTray: hiding window to tray');
@@ -751,7 +761,7 @@ export function App() {
               appLogo={appLogo}
             />
 
-            <Row gutter={[0, 0]}>
+            <Row gutter={ZERO_GUTTER}>
               <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
                 <AboutSection
                   t={t}
@@ -839,11 +849,7 @@ export function App() {
                   connectLookupInfoFadingOut={connectLookupInfoFadingOut}
                   usbRetryBadgeText={usbRetryBadgeText}
                   usbAttemptNumber={usbAttemptNumber}
-                  avds={emulators.avds.map((a) => ({
-                    name: a.name,
-                    running: a.running,
-                    serial: a.serial,
-                  }))}
+                  avds={wizardAvds}
                   onConnectEmulator={onConnectEmulator}
                   emulatorConnectInFlight={emulatorConnectInFlight}
                   collapsed={!!collapsedSections.wizard}

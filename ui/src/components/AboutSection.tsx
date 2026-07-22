@@ -13,6 +13,10 @@ import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 import { UpdateChecker } from './UpdateChecker.js';
 
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const SKELETON_PARAGRAPH_CONFIG = { rows: 6 };
+const SIMPLEBAR_STYLE: React.CSSProperties = { maxHeight: 400 };
+
 /**
  * Props for the {@link AboutSection} component.
  */
@@ -55,12 +59,12 @@ export function AboutSection({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Space direction="vertical" size="middle" style={FULL_WIDTH_STYLE}>
         {appVersion ? <UpdateChecker currentVersion={appVersion} t={t} /> : null}
         {readme === null ? (
-          <Skeleton active paragraph={{ rows: 6 }} />
+          <Skeleton active paragraph={SKELETON_PARAGRAPH_CONFIG} />
         ) : readme ? (
-          <SimpleBar style={{ maxHeight: 400 }} autoHide={false}>
+          <SimpleBar style={SIMPLEBAR_STYLE} autoHide={false}>
             <div className="info-readme">
               <MarkdownRenderer>{readme}</MarkdownRenderer>
             </div>

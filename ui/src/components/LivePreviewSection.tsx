@@ -20,11 +20,14 @@ import {
 } from '@yume-chan/scrcpy-decoder-webcodecs';
 import { Select, Space, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import type { ActiveSession } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
+
+const TOOLBAR_COMPACT_STYLE: React.CSSProperties = { flex: 1, minWidth: 240 };
+const DEVICE_SELECT_STYLE: React.CSSProperties = { flex: 1 };
 
 /** A device entry offered in the Live Preview device selector. */
 export interface LivePreviewDevice {
@@ -300,6 +303,11 @@ export function LivePreviewSection({
     [setSelectedSerial, connectionState, teardown],
   );
 
+  const deviceOptions = useMemo(
+    () => devices.map((device) => ({ value: device.serial, label: device.label })),
+    [devices],
+  );
+
   return (
     <CollapsibleSection
       className="stacked-section live-preview-section"
@@ -322,10 +330,10 @@ export function LivePreviewSection({
       ) : (
         <>
           <div className="live-preview-toolbar">
-            <Space.Compact style={{ flex: 1, minWidth: 240 }}>
+            <Space.Compact style={TOOLBAR_COMPACT_STYLE}>
               <Select
                 className="live-preview-device-select"
-                style={{ flex: 1 }}
+                style={DEVICE_SELECT_STYLE}
                 placeholder={
                   devices.length > 0
                     ? `${t('livePreviewSelectDevice')} (${devices.length} ${t('livePreviewDevicesAvailable')})`
@@ -333,7 +341,7 @@ export function LivePreviewSection({
                 }
                 value={selectedSerial || undefined}
                 onChange={onDeviceChange}
-                options={devices.map((device) => ({ value: device.serial, label: device.label }))}
+                options={deviceOptions}
                 notFoundContent={t('livePreviewNoDevices')}
               />
               {connectionState === 'connected' || connectionState === 'connecting' ? (

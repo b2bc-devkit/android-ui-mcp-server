@@ -14,6 +14,66 @@ import { nativeClient } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const SKELETON_AVATAR = { size: 'small', shape: 'square' } as const;
+const SKELETON_PARAGRAPH = { rows: 1, width: '60%' } as const;
+const SKELETON_TITLE = { width: '40%' } as const;
+
+interface SetupClientCardProps {
+  client: SetupClient;
+  checked: boolean;
+  onToggle: (id: string) => void;
+  t: (key: string) => string;
+}
+
+function SetupClientCard({
+  client,
+  checked,
+  onToggle,
+  t,
+}: SetupClientCardProps): React.ReactElement {
+  const disabled = !client.installed;
+  const onChange = useCallback(() => {
+    onToggle(client.id);
+  }, [onToggle, client.id]);
+
+  return (
+    <Card
+      key={client.id}
+      className={`setup-client-card ${disabled ? 'setup-client-disabled' : ''}`}
+      size="small"
+    >
+      <div className="setup-client-row">
+        <Checkbox
+          checked={checked}
+          disabled={disabled}
+          onChange={onChange}
+        />
+        <div className="setup-client-body">
+          <div className="setup-client-name-line">
+            <Typography.Text strong>{client.displayName}</Typography.Text>
+            {client.alreadyConfigured ? (
+              <Tag color="success">{t('setupAlreadyAdded') || 'already added'}</Tag>
+            ) : disabled ? (
+              <Tag>{t('setupNotDetected') || 'not detected'}</Tag>
+            ) : (
+              <Tag color="processing">{t('setupDetected') || 'detected'}</Tag>
+            )}
+          </div>
+          <Typography.Text type="secondary" className="setup-client-path">
+            {client.configPath || t('setupNoConfigPath') || 'No config file detected yet.'}
+          </Typography.Text>
+          {client.alreadyConfigured ? (
+            <Typography.Text type="success" className="setup-client-status">
+              {t('setupAlreadyConfigured') || 'Already configured.'}
+            </Typography.Text>
+          ) : null}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 interface SetupClient {
   id: string;
   displayName: string;
@@ -102,7 +162,7 @@ export function SetupSection({
     }
   }, [collapsed, fetchClients]);
 
-  const toggleClient = (id: string) => {
+  const toggleClient = useCallback((id: string) => {
     console.debug('[SetupSection] action: toggle client selection: ', id);
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -110,7 +170,7 @@ export function SetupSection({
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   const handleApply = useCallback(async () => {
     if (selectedIds.size === 0) {
@@ -177,45 +237,15 @@ export function SetupSection({
     { ide: [] as SetupClient[], agent: [] as SetupClient[] },
   );
 
-  const renderClient = (client: SetupClient) => {
-    const disabled = !client.installed;
-    const checked = selectedIds.has(client.id);
-    return (
-      <Card
-        key={client.id}
-        className={`setup-client-card ${disabled ? 'setup-client-disabled' : ''}`}
-        size="small"
-      >
-        <div className="setup-client-row">
-          <Checkbox
-            checked={checked}
-            disabled={disabled}
-            onChange={() => toggleClient(client.id)}
-          />
-          <div className="setup-client-body">
-            <div className="setup-client-name-line">
-              <Typography.Text strong>{client.displayName}</Typography.Text>
-              {client.alreadyConfigured ? (
-                <Tag color="success">{t('setupAlreadyAdded') || 'already added'}</Tag>
-              ) : disabled ? (
-                <Tag>{t('setupNotDetected') || 'not detected'}</Tag>
-              ) : (
-                <Tag color="processing">{t('setupDetected') || 'detected'}</Tag>
-              )}
-            </div>
-            <Typography.Text type="secondary" className="setup-client-path">
-              {client.configPath || t('setupNoConfigPath') || 'No config file detected yet.'}
-            </Typography.Text>
-            {client.alreadyConfigured ? (
-              <Typography.Text type="success" className="setup-client-status">
-                {t('setupAlreadyConfigured') || 'Already configured.'}
-              </Typography.Text>
-            ) : null}
-          </div>
-        </div>
-      </Card>
-    );
-  };
+  const renderClient = (client: SetupClient) => (
+    <SetupClientCard
+      key={client.id}
+      client={client}
+      checked={selectedIds.has(client.id)}
+      onToggle={toggleClient}
+      t={t}
+    />
+  );
 
   return (
     <CollapsibleSection
@@ -236,14 +266,14 @@ export function SetupSection({
       </Typography.Paragraph>
 
       {loading && clients.length === 0 && (
-        <Space direction="vertical" size={12} style={{ width: '100%' }} className="setup-loading">
+        <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE} className="setup-loading">
           {[0, 1, 2, 3].map((i) => (
             <Card key={i} size="small" className="setup-client-card">
               <Skeleton
                 active
-                avatar={{ size: 'small', shape: 'square' }}
-                paragraph={{ rows: 1, width: '60%' }}
-                title={{ width: '40%' }}
+                avatar={SKELETON_AVATAR}
+                paragraph={SKELETON_PARAGRAPH}
+                title={SKELETON_TITLE}
               />
             </Card>
           ))}

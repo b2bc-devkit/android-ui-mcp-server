@@ -35,6 +35,13 @@ const DEFAULT_LOG_FILTER: LogLevelFilterState = {
   error: true,
 };
 
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const SPACE_BETWEEN_STYLE: React.CSSProperties = {
+  width: '100%',
+  justifyContent: 'space-between',
+};
+const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
+
 /**
  * Props for the {@link Diagnostics} component.
  */
@@ -162,70 +169,93 @@ export function Diagnostics({
     [toggleLogFilter],
   );
 
+  const onAutoScrollChange = useCallback(
+    (checked: boolean) => {
+      console.debug('[Diagnostics] action: toggle auto-scroll', { enabled: checked });
+      setAutoScrollEnabled(checked);
+    },
+    [setAutoScrollEnabled],
+  );
+
+  const onCopyLogClick = useCallback(() => {
+    console.debug('[Diagnostics] action: copy log');
+    onCopyLog();
+  }, [onCopyLog]);
+
+  const onClearLogClick = useCallback(() => {
+    console.debug('[Diagnostics] action: clear log');
+    onClearLog();
+  }, [onClearLog]);
+
   const filterKey = `${logFilter.trace}-${logFilter.debug}-${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
 
-  const filterMenuItems: MenuProps['items'] = [
-    {
-      key: 'trace',
-      label: (
-        <Checkbox
-          checked={logFilter.trace}
-          onChange={onToggleTrace}
-          className="log-filter-checkbox log-filter-checkbox-trace"
-        >
-          {t('logFilterTrace')}
-        </Checkbox>
-      ),
-    },
-    {
-      key: 'debug',
-      label: (
-        <Checkbox
-          checked={logFilter.debug}
-          onChange={onToggleDebug}
-          className="log-filter-checkbox log-filter-checkbox-debug"
-        >
-          {t('logFilterDebug')}
-        </Checkbox>
-      ),
-    },
-    {
-      key: 'info',
-      label: (
-        <Checkbox
-          checked={logFilter.info}
-          onChange={onToggleInfo}
-          className="log-filter-checkbox log-filter-checkbox-info"
-        >
-          {t('logFilterInfo')}
-        </Checkbox>
-      ),
-    },
-    {
-      key: 'warn',
-      label: (
-        <Checkbox
-          checked={logFilter.warn}
-          onChange={onToggleWarn}
-          className="log-filter-checkbox log-filter-checkbox-warn"
-        >
-          {t('logFilterWarn')}
-        </Checkbox>
-      ),
-    },
-    {
-      key: 'error',
-      label: (
-        <Checkbox
-          checked={logFilter.error}
-          onChange={onToggleError}
-          className="log-filter-checkbox log-filter-checkbox-error"
-        >
-          {t('logFilterError')}
-        </Checkbox>
-      ),
-    },
-  ];
+  const filterMenuItems: MenuProps['items'] = useMemo(
+    () => [
+      {
+        key: 'trace',
+        label: (
+          <Checkbox
+            checked={logFilter.trace}
+            onChange={onToggleTrace}
+            className="log-filter-checkbox log-filter-checkbox-trace"
+          >
+            {t('logFilterTrace')}
+          </Checkbox>
+        ),
+      },
+      {
+        key: 'debug',
+        label: (
+          <Checkbox
+            checked={logFilter.debug}
+            onChange={onToggleDebug}
+            className="log-filter-checkbox log-filter-checkbox-debug"
+          >
+            {t('logFilterDebug')}
+          </Checkbox>
+        ),
+      },
+      {
+        key: 'info',
+        label: (
+          <Checkbox
+            checked={logFilter.info}
+            onChange={onToggleInfo}
+            className="log-filter-checkbox log-filter-checkbox-info"
+          >
+            {t('logFilterInfo')}
+          </Checkbox>
+        ),
+      },
+      {
+        key: 'warn',
+        label: (
+          <Checkbox
+            checked={logFilter.warn}
+            onChange={onToggleWarn}
+            className="log-filter-checkbox log-filter-checkbox-warn"
+          >
+            {t('logFilterWarn')}
+          </Checkbox>
+        ),
+      },
+      {
+        key: 'error',
+        label: (
+          <Checkbox
+            checked={logFilter.error}
+            onChange={onToggleError}
+            className="log-filter-checkbox log-filter-checkbox-error"
+          >
+            {t('logFilterError')}
+          </Checkbox>
+        ),
+      },
+    ],
+    [logFilter, t, onToggleTrace, onToggleDebug, onToggleInfo, onToggleWarn, onToggleError],
+  );
+
+  const filterDropdownMenu = useMemo(() => ({ items: filterMenuItems }), [filterMenuItems]);
 
   const activeFilterCount =
     (logFilter.trace ? 1 : 0) +
@@ -278,8 +308,8 @@ export function Diagnostics({
         </AppButton>
       }
     >
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap align="center">
+      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
+        <Space style={SPACE_BETWEEN_STYLE} wrap align="center">
           <Space wrap>
             <Tag
               color={statusLevel === 'error' ? 'red' : statusLevel === 'warn' ? 'orange' : 'blue'}
@@ -312,30 +342,27 @@ export function Diagnostics({
 
         {!suppressPhaseStatus && <Typography.Text strong>{localizedStatusMessage}</Typography.Text>}
 
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+        <Space style={SPACE_BETWEEN_STYLE} wrap>
           <Space size={8} wrap>
             <Typography.Text>{t('autoScroll')}</Typography.Text>
             <Switch
               size="small"
               checked={autoScrollEnabled}
-              onChange={(checked) => {
-                console.debug('[Diagnostics] action: toggle auto-scroll', { enabled: checked });
-                setAutoScrollEnabled(checked);
-              }}
+              onChange={onAutoScrollChange}
               checkedChildren={t('on')}
               unCheckedChildren={t('off')}
             />
-            <Dropdown menu={{ items: filterMenuItems }} trigger={['click']} placement="bottomLeft">
+            <Dropdown menu={filterDropdownMenu} trigger={CLICK_TRIGGER} placement="bottomLeft">
               <Button size="small" type="default">
                 {t('logFilter')} ({activeFilterCount}/5) <DownOutlined />
               </Button>
             </Dropdown>
           </Space>
           <Space size={4}>
-            <AppButton size="small" icon={<CopyOutlined />} onClick={() => { console.debug('[Diagnostics] action: copy log'); onCopyLog(); }}>
+            <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLogClick}>
               {t('copyLog')}
             </AppButton>
-            <AppButton size="small" danger icon={<DeleteOutlined />} onClick={() => { console.debug('[Diagnostics] action: clear log'); onClearLog(); }}>
+            <AppButton size="small" danger icon={<DeleteOutlined />} onClick={onClearLogClick}>
               {t('clearLog')}
             </AppButton>
           </Space>

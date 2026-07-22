@@ -20,11 +20,19 @@ import {
   Typography,
 } from 'antd';
 import type React from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import SimpleBar from 'simplebar-react';
 import type { Snapshot } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
+
+const SIMPLEBAR_MAX_HEIGHT_STYLE: React.CSSProperties = { maxHeight: '64vh' };
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const SELECT_FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const PARAGRAPH_MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
+const DIVIDER_MARGIN_STYLE: React.CSSProperties = { margin: '12px 0' };
+const ALERT_MARGIN_BOTTOM_10_STYLE: React.CSSProperties = { marginBottom: 10 };
+const ROW_GUTTER_10: [number, number] = [10, 10];
 
 /** A single AVD entry for the emulator connection step. */
 interface WizardAvd {
@@ -203,6 +211,46 @@ export function Wizard({
     [setConnectPort],
   );
 
+  const connectTargetOptions = useMemo(
+    () => [
+      { label: t('connectTargetEmulator'), value: 'emulator' },
+      { label: t('connectTargetPhysical'), value: 'physical' },
+    ],
+    [t],
+  );
+
+  const transportOptions = useMemo(
+    () => [
+      { label: t('usb'), value: 'usb' },
+      { label: t('wifi'), value: 'wifi' },
+    ],
+    [t],
+  );
+
+  const pairingMethodOptions = useMemo(
+    () => [
+      { label: t('qr'), value: 'qr' },
+      { label: t('manual'), value: 'manual' },
+    ],
+    [t],
+  );
+
+  const emulatorOptions = useMemo(
+    () =>
+      avds.map((avd) => ({
+        value: avd.name,
+        label: (
+          <Space size={6}>
+            <Typography.Text>{avd.name}</Typography.Text>
+            <Tag color={avd.running ? 'green' : 'default'}>
+              {avd.running ? t('emulatorsStatusRunning') : t('emulatorsStatusStopped')}
+            </Tag>
+          </Space>
+        ),
+      })),
+    [avds, t],
+  );
+
   return (
     <CollapsibleSection
       className="stacked-section"
@@ -217,8 +265,8 @@ export function Wizard({
       t={t}
     >
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
-        <SimpleBar style={{ maxHeight: '64vh' }} autoHide={false}>
-          <Space direction="vertical" size={20} style={{ width: '100%' }}>
+        <SimpleBar style={SIMPLEBAR_MAX_HEIGHT_STYLE} autoHide={false}>
+          <Space direction="vertical" size={20} style={FULL_WIDTH_STYLE}>
             {/* Step 0: choose connection target — Emulator or Physical device */}
             <Card className="step-card" size="small">
               <Typography.Title level={5}>{t('connectToDeviceStep')}</Typography.Title>
@@ -229,10 +277,7 @@ export function Wizard({
                 disabled={wizardLocked}
                 value={connectTarget}
                 onChange={onConnectTargetChange}
-                options={[
-                  { label: t('connectTargetEmulator'), value: 'emulator' },
-                  { label: t('connectTargetPhysical'), value: 'physical' },
-                ]}
+                options={connectTargetOptions}
               />
             </Card>
 
@@ -243,25 +288,13 @@ export function Wizard({
                 {avds.length === 0 ? (
                   <Typography.Text type="secondary">{t('noEmulatorsAvailable')}</Typography.Text>
                 ) : (
-                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                  <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE}>
                     <Select
-                      style={{ width: '100%' }}
+                      style={SELECT_FULL_WIDTH_STYLE}
                       placeholder={t('selectEmulator')}
                       value={selectedEmulator || undefined}
                       onChange={setSelectedEmulator}
-                      options={avds.map((avd) => ({
-                        value: avd.name,
-                        label: (
-                          <Space size={6}>
-                            <Typography.Text>{avd.name}</Typography.Text>
-                            <Tag color={avd.running ? 'green' : 'default'}>
-                              {avd.running
-                                ? t('emulatorsStatusRunning')
-                                : t('emulatorsStatusStopped')}
-                            </Tag>
-                          </Space>
-                        ),
-                      }))}
+                      options={emulatorOptions}
                     />
                     <AppButton
                       type="primary"
@@ -288,10 +321,7 @@ export function Wizard({
                   disabled={wizardLocked}
                   value={snapshot.transport}
                   onChange={onTransportChange}
-                  options={[
-                    { label: t('usb'), value: 'usb' },
-                    { label: t('wifi'), value: 'wifi' },
-                  ]}
+                  options={transportOptions}
                 />
               </Card>
             )}
@@ -325,10 +355,7 @@ export function Wizard({
                   disabled={pairingMethodSelectionDisabled}
                   value={snapshot.pairingMethod}
                   onChange={onPairingMethodChange}
-                  options={[
-                    { label: t('qr'), value: 'qr' },
-                    { label: t('manual'), value: 'manual' },
-                  ]}
+                  options={pairingMethodOptions}
                 />
               </Card>
             )}
@@ -344,7 +371,7 @@ export function Wizard({
                   ) : (
                     <Alert type="info" showIcon message={t('loadingQr')} />
                   )}
-                  <Typography.Paragraph style={{ marginTop: 12 }}>
+                  <Typography.Paragraph style={PARAGRAPH_MARGIN_TOP_12_STYLE}>
                     {t('serviceName')}:{' '}
                     <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
                   </Typography.Paragraph>
@@ -357,7 +384,7 @@ export function Wizard({
               snapshot.pairingMethod === 'manual' && (
                 <Card className="step-card" size="small">
                   <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
-                  <Row gutter={[10, 10]}>
+                  <Row gutter={ROW_GUTTER_10}>
                     <Col xs={24} md={12}>
                       <Input
                         value={pairingIp}
@@ -383,7 +410,7 @@ export function Wizard({
                       />
                     </Col>
                   </Row>
-                  <Divider style={{ margin: '12px 0' }} />
+                  <Divider style={DIVIDER_MARGIN_STYLE} />
                   <AppButton
                     type="primary"
                     icon={<KeyOutlined />}
@@ -400,7 +427,7 @@ export function Wizard({
                 <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
                 {connectLookupInfoVisible ? (
                   <Alert
-                    style={{ marginBottom: 10 }}
+                    style={ALERT_MARGIN_BOTTOM_10_STYLE}
                     className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
                     type="info"
                     showIcon
@@ -410,14 +437,14 @@ export function Wizard({
                 ) : null}
                 {showConnectDiscoveryWarning ? (
                   <Alert
-                    style={{ marginBottom: 10 }}
+                    style={ALERT_MARGIN_BOTTOM_10_STYLE}
                     className="connect-lookup-warning-alert"
                     type="warning"
                     showIcon
                     message={t('connectLookupFailedManual')}
                   />
                 ) : null}
-                <Row gutter={[10, 10]}>
+                <Row gutter={ROW_GUTTER_10}>
                   <Col xs={24} md={12}>
                     <Input
                       value={connectIp}
@@ -435,7 +462,7 @@ export function Wizard({
                     />
                   </Col>
                 </Row>
-                <Divider style={{ margin: '12px 0' }} />
+                <Divider style={DIVIDER_MARGIN_STYLE} />
                 <AppButton
                   type="primary"
                   className="connect-action-btn"

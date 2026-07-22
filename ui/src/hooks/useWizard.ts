@@ -231,7 +231,7 @@ export function useWizard(
             session.online !== false,
         )
         .map((session) => getSessionDedupKey(session))
-        .sort()
+        .toSorted()
         .join('|'),
     [snapshot.activeSessions],
   );

@@ -16,6 +16,42 @@ import { App } from 'antd';
 import { useCallback, useRef } from 'react';
 import { AppButton } from '../components/AppButton.js';
 
+type NotificationInstance = ReturnType<typeof App.useApp>['notification'];
+
+interface DetailsButtonProps {
+  title: string;
+  detailsText: string;
+  closeLabel: string;
+  detailsLabel: string;
+  openDetailsModal: (title: string, detailsText: string, closeLabel: string) => void;
+  notification: NotificationInstance;
+}
+
+function DetailsButton({
+  title,
+  detailsText,
+  closeLabel,
+  detailsLabel,
+  openDetailsModal,
+  notification,
+}: DetailsButtonProps): React.ReactElement {
+  const handleClick = useCallback(() => {
+    openDetailsModal(title, detailsText, closeLabel);
+    notification.destroy();
+  }, [openDetailsModal, title, detailsText, closeLabel, notification]);
+  return (
+    <AppButton
+      size="small"
+      type="primary"
+      danger
+      icon={<InfoCircleOutlined />}
+      onClick={handleClick}
+    >
+      {detailsLabel}
+    </AppButton>
+  );
+}
+
 /**
  * Options for {@link showError}.
  */
@@ -106,18 +142,14 @@ export function useErrorToast() {
         duration: 0,
         placement: 'bottomRight',
         btn: (
-          <AppButton
-            size="small"
-            type="primary"
-            danger
-            icon={<InfoCircleOutlined />}
-            onClick={() => {
-              openDetailsModal(title, detailsText, closeLabel);
-              notification.destroy();
-            }}
-          >
-            {detailsLabel}
-          </AppButton>
+          <DetailsButton
+            title={title}
+            detailsText={detailsText}
+            closeLabel={closeLabel}
+            detailsLabel={detailsLabel}
+            openDetailsModal={openDetailsModal}
+            notification={notification}
+          />
         ),
       });
     },

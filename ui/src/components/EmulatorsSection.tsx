@@ -19,13 +19,19 @@ import {
 } from '@ant-design/icons';
 import { Card, Input, Modal, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NativeSocket } from '../hooks/useSocket.js';
 import { nativeClient } from '../nativeClient.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { CreateEmulatorWizard } from './CreateEmulatorWizard.js';
+
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const SKELETON_PARAGRAPH_2: { rows: number; width: string[] } = { rows: 2, width: ['40%', '70%'] };
+const SKELETON_TITLE_30: { width: string } = { width: '30%' };
+const LIST_ERROR_STYLE: React.CSSProperties = { display: 'block', whiteSpace: 'pre-wrap' };
+const INPUT_MARGIN_TOP_8_STYLE: React.CSSProperties = { marginTop: 8 };
 
 /** A single Android Virtual Device, as reported by the server's `/emulators` endpoint. */
 interface EmulatorAvd {
@@ -129,7 +135,25 @@ export function EmulatorsSection({
     setRenameValue(e.target.value);
   }, []);
 
-  const handleStart = async (avd: EmulatorAvd) => {
+  const onCreateClick = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    console.debug('[EmulatorsSection] action: open create emulator wizard');
+    setCreateWizardOpen(true);
+  }, []);
+
+  const onCreateClose = useCallback(() => {
+    console.debug('[EmulatorsSection] create wizard closed');
+    setCreateWizardOpen(false);
+  }, []);
+
+  const onCreateSuccess = useCallback(() => {
+    console.debug('[EmulatorsSection] create wizard success, refreshing');
+    onRefresh();
+  }, [onRefresh]);
+
+  const existingNames = useMemo(() => avds.map((a) => a.name), [avds]);
+
+  const handleStart = useCallback(async (avd: EmulatorAvd) => {
     console.debug('[EmulatorsSection] starting emulator: ', avd.name);
     const key = `start:${avd.name}`;
     setActionInFlight(key);
@@ -152,9 +176,9 @@ export function EmulatorsSection({
     } finally {
       if (mountedRef.current) setActionInFlight(null);
     }
-  };
+  }, [showInfo, onRefresh, showError, t]);
 
-  const handleStop = async (avd: EmulatorAvd) => {
+  const handleStop = useCallback(async (avd: EmulatorAvd) => {
     if (!avd.serial) return;
     console.debug('[EmulatorsSection] stopping emulator: ', avd.name, { serial: avd.serial });
     const key = `stop:${avd.name}`;
@@ -179,9 +203,9 @@ export function EmulatorsSection({
     } finally {
       if (mountedRef.current) setActionInFlight(null);
     }
-  };
+  }, [showSuccess, onRefresh, showError, t]);
 
-  const handleDelete = (avd: EmulatorAvd) => {
+  const handleDelete = useCallback((avd: EmulatorAvd) => {
     console.debug('[EmulatorsSection] delete confirm dialog: ', avd.name);
     Modal.confirm({
       title: t('emulatorsDeleteConfirmTitle'),
@@ -214,13 +238,13 @@ export function EmulatorsSection({
         }
       },
     });
-  };
+  }, [showSuccess, onRefresh, showError, t]);
 
-  const openRenameModal = (avd: EmulatorAvd) => {
+  const openRenameModal = useCallback((avd: EmulatorAvd) => {
     console.debug('[EmulatorsSection] action: open rename modal for: ', avd.name);
     setRenameTarget(avd);
     setRenameValue(avd.name);
-  };
+  }, []);
 
   const submitRename = useCallback(async () => {
     if (!renameTarget) return;
@@ -273,11 +297,7 @@ export function EmulatorsSection({
             size="small"
             type="primary"
             icon={<PlusOutlined />}
-            onClick={(e) => {
-              e.stopPropagation();
-              console.debug('[EmulatorsSection] action: open create emulator wizard');
-              setCreateWizardOpen(true);
-            }}
+            onClick={onCreateClick}
             disabled={sdkMissing}
           >
             {t('emulatorsCreate')}
@@ -301,7 +321,7 @@ export function EmulatorsSection({
         <Space
           direction="vertical"
           size={12}
-          style={{ width: '100%' }}
+          style={FULL_WIDTH_STYLE}
           className="emulators-loading"
         >
           {[0, 1, 2].map((i) => (
@@ -309,8 +329,8 @@ export function EmulatorsSection({
               <Skeleton
                 active
                 avatar={false}
-                paragraph={{ rows: 2, width: ['40%', '70%'] }}
-                title={{ width: '30%' }}
+                paragraph={SKELETON_PARAGRAPH_2}
+                title={SKELETON_TITLE_30}
               />
             </Card>
           ))}
@@ -322,7 +342,7 @@ export function EmulatorsSection({
       )}
 
       {!loading && listError && (
-        <Typography.Text type="danger" style={{ display: 'block', whiteSpace: 'pre-wrap' }}>
+        <Typography.Text type="danger" style={LIST_ERROR_STYLE}>
           {listError}
         </Typography.Text>
       )}
@@ -331,87 +351,26 @@ export function EmulatorsSection({
         <Typography.Text type="secondary">{t('emulatorsNone')}</Typography.Text>
       )}
 
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
         {avds.map((avd) => {
           const startKey = `start:${avd.name}`;
           const stopKey = `stop:${avd.name}`;
           const deleteKey = `delete:${avd.name}`;
           return (
-            <Card key={avd.name} size="small" className="emulator-card">
-              <div className="emulator-card-row">
-                <div className="emulator-card-body">
-                  <Space size={8} wrap>
-                    <Typography.Text strong>{avd.name}</Typography.Text>
-                    <Tag color={avd.running ? 'success' : 'default'}>
-                      {avd.running ? t('emulatorsStatusRunning') : t('emulatorsStatusStopped')}
-                    </Tag>
-                  </Space>
-                  <Typography.Text type="secondary" className="emulator-card-target">
-                    {[avd.based, avd.tagAbi].filter(Boolean).join(' • ') || avd.target || '—'}
-                  </Typography.Text>
-                </div>
-                <Space wrap className="emulator-action-buttons">
-                  {avd.running ? (
-                    <AppButton
-                      size="small"
-                      danger
-                      icon={<StopOutlined />}
-                      onClick={() => handleStop(avd)}
-                      loading={actionInFlight === stopKey}
-                      disabled={actionInFlight !== null}
-                    >
-                      {t('emulatorsStop')}
-                    </AppButton>
-                  ) : (
-                    <AppButton
-                      size="small"
-                      type="primary"
-                      icon={<PlayCircleOutlined />}
-                      onClick={() => handleStart(avd)}
-                      loading={actionInFlight === startKey}
-                      disabled={actionInFlight !== null}
-                    >
-                      {t('emulatorsStart')}
-                    </AppButton>
-                  )}
-                  {avd.running && avd.serial && onPreviewDevice ? (
-                    <AppButton
-                      size="small"
-                      icon={<EyeOutlined />}
-                      onClick={() => {
-                        const serial = avd.serial;
-                        if (serial) {
-                          console.debug('[EmulatorsSection] action: preview device: ', serial);
-                          onPreviewDevice(serial);
-                        }
-                      }}
-                      disabled={actionInFlight !== null}
-                    >
-                      {t('emulatorsPreview')}
-                    </AppButton>
-                  ) : null}
-                  <AppButton
-                    size="small"
-                    icon={<EditOutlined />}
-                    onClick={() => openRenameModal(avd)}
-                    disabled={actionInFlight !== null || avd.running}
-                    title={avd.running ? t('emulatorsStop') : undefined}
-                  >
-                    {t('emulatorsRename')}
-                  </AppButton>
-                  <AppButton
-                    size="small"
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={() => handleDelete(avd)}
-                    loading={actionInFlight === deleteKey}
-                    disabled={actionInFlight !== null || avd.running}
-                  >
-                    {t('emulatorsDelete')}
-                  </AppButton>
-                </Space>
-              </div>
-            </Card>
+            <EmulatorCard
+              key={avd.name}
+              avd={avd}
+              t={t}
+              startKey={startKey}
+              stopKey={stopKey}
+              deleteKey={deleteKey}
+              actionInFlight={actionInFlight}
+              handleStart={handleStart}
+              handleStop={handleStop}
+              handleDelete={handleDelete}
+              openRenameModal={openRenameModal}
+              onPreviewDevice={onPreviewDevice}
+            />
           );
         })}
       </Space>
@@ -431,21 +390,133 @@ export function EmulatorsSection({
           onChange={onRenameValueChange}
           onPressEnter={submitRename}
           autoFocus
-          style={{ marginTop: 8 }}
+          style={INPUT_MARGIN_TOP_8_STYLE}
         />
       </Modal>
 
       <CreateEmulatorWizard
         t={t}
         open={createWizardOpen}
-        onClose={() => { console.debug('[EmulatorsSection] create wizard closed'); setCreateWizardOpen(false); }}
-        onSuccess={() => { console.debug('[EmulatorsSection] create wizard success, refreshing'); onRefresh(); }}
+        onClose={onCreateClose}
+        onSuccess={onCreateSuccess}
         showError={showError}
         showSuccess={showSuccess}
         showInfo={showInfo}
-        existingNames={avds.map((a) => a.name)}
+        existingNames={existingNames}
         socketRef={socketRef}
       />
     </CollapsibleSection>
+  );
+}
+
+interface EmulatorCardProps {
+  avd: EmulatorAvd;
+  t: (key: string) => string;
+  startKey: string;
+  stopKey: string;
+  deleteKey: string;
+  actionInFlight: string | null;
+  handleStart: (avd: EmulatorAvd) => Promise<void>;
+  handleStop: (avd: EmulatorAvd) => Promise<void>;
+  handleDelete: (avd: EmulatorAvd) => void;
+  openRenameModal: (avd: EmulatorAvd) => void;
+  onPreviewDevice?: (serial: string) => void;
+}
+
+function EmulatorCard({
+  avd,
+  t,
+  startKey,
+  stopKey,
+  deleteKey,
+  actionInFlight,
+  handleStart,
+  handleStop,
+  handleDelete,
+  openRenameModal,
+  onPreviewDevice,
+}: EmulatorCardProps): React.ReactElement {
+  const onStopClick = useCallback(() => handleStop(avd), [handleStop, avd]);
+  const onStartClick = useCallback(() => handleStart(avd), [handleStart, avd]);
+  const onPreviewClick = useCallback(() => {
+    const serial = avd.serial;
+    if (serial) {
+      console.debug('[EmulatorsSection] action: preview device: ', serial);
+      onPreviewDevice?.(serial);
+    }
+  }, [avd.serial, onPreviewDevice]);
+  const onRenameClick = useCallback(() => openRenameModal(avd), [openRenameModal, avd]);
+  const onDeleteClick = useCallback(() => handleDelete(avd), [handleDelete, avd]);
+
+  return (
+    <Card size="small" className="emulator-card">
+      <div className="emulator-card-row">
+        <div className="emulator-card-body">
+          <Space size={8} wrap>
+            <Typography.Text strong>{avd.name}</Typography.Text>
+            <Tag color={avd.running ? 'success' : 'default'}>
+              {avd.running ? t('emulatorsStatusRunning') : t('emulatorsStatusStopped')}
+            </Tag>
+          </Space>
+          <Typography.Text type="secondary" className="emulator-card-target">
+            {[avd.based, avd.tagAbi].filter(Boolean).join(' • ') || avd.target || '—'}
+          </Typography.Text>
+        </div>
+        <Space wrap className="emulator-action-buttons">
+          {avd.running ? (
+            <AppButton
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              onClick={onStopClick}
+              loading={actionInFlight === stopKey}
+              disabled={actionInFlight !== null}
+            >
+              {t('emulatorsStop')}
+            </AppButton>
+          ) : (
+            <AppButton
+              size="small"
+              type="primary"
+              icon={<PlayCircleOutlined />}
+              onClick={onStartClick}
+              loading={actionInFlight === startKey}
+              disabled={actionInFlight !== null}
+            >
+              {t('emulatorsStart')}
+            </AppButton>
+          )}
+          {avd.running && avd.serial && onPreviewDevice ? (
+            <AppButton
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={onPreviewClick}
+              disabled={actionInFlight !== null}
+            >
+              {t('emulatorsPreview')}
+            </AppButton>
+          ) : null}
+          <AppButton
+            size="small"
+            icon={<EditOutlined />}
+            onClick={onRenameClick}
+            disabled={actionInFlight !== null || avd.running}
+            title={avd.running ? t('emulatorsStop') : undefined}
+          >
+            {t('emulatorsRename')}
+          </AppButton>
+          <AppButton
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={onDeleteClick}
+            loading={actionInFlight === deleteKey}
+            disabled={actionInFlight !== null || avd.running}
+          >
+            {t('emulatorsDelete')}
+          </AppButton>
+        </Space>
+      </div>
+    </Card>
   );
 }

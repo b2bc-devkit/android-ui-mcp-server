@@ -73,12 +73,12 @@ export const LOCALE_OPTIONS: readonly LocaleOption[] = [
  * Falls back to `'en'` if no supported locale is found.
  */
 export function detectLocale(): Locale {
-  const supported = LOCALE_OPTIONS.map((item) => item.value);
+  const supported = new Set(LOCALE_OPTIONS.map((item) => item.value));
   const candidates = [...(navigator.languages || []), navigator.language].filter(Boolean);
   for (const candidate of candidates) {
     const normalized = String(candidate).toLowerCase();
     const shortCode = normalized.split('-')[0] as Locale;
-    if (supported.includes(shortCode)) {
+    if (supported.has(shortCode)) {
       return shortCode;
     }
   }

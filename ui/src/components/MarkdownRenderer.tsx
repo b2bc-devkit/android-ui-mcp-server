@@ -12,6 +12,8 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import SimpleBar from 'simplebar-react';
 
+const REMARK_PLUGINS = [remarkGfm];
+
 /**
  * Props for the {@link MarkdownRenderer} component.
  */
@@ -138,7 +140,7 @@ export function MarkdownRenderer({
 }: MarkdownRendererProps): React.ReactElement {
   return (
     <div className={`md-renderer ${className || ''}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
         {children}
       </ReactMarkdown>
     </div>

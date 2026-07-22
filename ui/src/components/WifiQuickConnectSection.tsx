@@ -14,6 +14,9 @@ import { useCallback } from 'react';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const ROW_GUTTER: [number, number] = [10, 10];
+
 export interface WifiQuickConnectSectionProps {
   /** Translation function for the active locale. */
   t: (key: string) => string;
@@ -74,9 +77,9 @@ export function WifiQuickConnectSection({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
         <Typography.Text type="secondary">{t('wifiQuickConnectSectionHint')}</Typography.Text>
-        <Row gutter={[10, 10]}>
+        <Row gutter={ROW_GUTTER}>
           <Col xs={24} md={12}>
             <Input
               value={quickConnectIp}

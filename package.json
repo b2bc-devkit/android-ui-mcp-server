@@ -168,7 +168,7 @@
       "output": []
     },
     "lint:check": {
-      "command": "oxlint --quiet",
+      "command": "oxlint --deny-warnings",
       "files": [
         "ui/src/**/*.ts",
         "ui/src/**/*.tsx",

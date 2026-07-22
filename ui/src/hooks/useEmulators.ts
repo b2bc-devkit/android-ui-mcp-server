@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { NativeSocket } from './useSocket.js';
 
 export interface EmulatorAvd {
@@ -30,9 +31,7 @@ export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
   const fetchEmulators = useCallback(async () => {
     console.debug('[useEmulators] fetchEmulators called');
     try {
-      const data = await import('../nativeClient.js').then(({ nativeClient }) =>
-        nativeClient.command<EmulatorsUpdatePayload>('emulators.list'),
-      );
+      const data = await nativeClient.command<EmulatorsUpdatePayload>('emulators.list');
       console.debug('[useEmulators] list result:', data.success, 'avds:', data.avds?.length ?? 0);
       if (data.success) {
         setAvds(data.avds || []);
@@ -88,7 +87,6 @@ export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
     console.debug('[useEmulators] refresh called');
     setLoading(true);
     try {
-      const { nativeClient } = await import('../nativeClient.js');
       const data = await nativeClient.command<EmulatorsUpdatePayload>('emulators.refresh');
       console.debug('[useEmulators] refresh result:', data.success);
       if (data.success) {

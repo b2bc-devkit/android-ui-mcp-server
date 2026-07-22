@@ -15,9 +15,12 @@
 import { CheckCircleOutlined, DownloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { nativeClient, type UpdateInfo } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
+
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const NO_MARGIN_BOTTOM_STYLE: React.CSSProperties = { marginBottom: 0 };
 
 /**
  * Props for the {@link UpdateChecker} component.
@@ -93,8 +96,13 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
     }
   }, []);
 
+  const releaseNotesEllipsis = useMemo(
+    () => ({ rows: 4, expandable: true, symbol: t('expand') }),
+    [t],
+  );
+
   return (
-    <Space direction="vertical" size="small" style={{ width: '100%' }}>
+    <Space direction="vertical" size="small" style={FULL_WIDTH_STYLE}>
       <Space>
         <Typography.Text type="secondary">
           {t('currentVersion')}: {currentVersion}
@@ -119,8 +127,8 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
             <Space direction="vertical" size="small">
               {update.body ? (
                 <Typography.Paragraph
-                  ellipsis={{ rows: 4, expandable: true, symbol: t('expand') }}
-                  style={{ marginBottom: 0 }}
+                  ellipsis={releaseNotesEllipsis}
+                  style={NO_MARGIN_BOTTOM_STYLE}
                 >
                   {update.body}
                 </Typography.Paragraph>

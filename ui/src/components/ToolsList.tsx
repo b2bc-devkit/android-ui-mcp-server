@@ -7,6 +7,34 @@ import type { ActiveTool } from '../types.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { MarkdownRenderer } from './MarkdownRenderer.js';
 
+const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 11 };
+const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 12 };
+const FONT_SIZE_11_STYLE: React.CSSProperties = { fontSize: 11 };
+const LAST_CALL_LABEL_STYLE: React.CSSProperties = {
+  fontSize: 11,
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+};
+const REQUEST_LABEL_STYLE: React.CSSProperties = {
+  fontSize: 10,
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+  opacity: 0.7,
+};
+const HISTORY_COLLAPSE_STYLE: React.CSSProperties = { marginTop: 4 };
+const HISTORY_TAG_STYLE: React.CSSProperties = { margin: 0, fontSize: 10 };
+const AGENT_LABEL_STYLE: React.CSSProperties = { fontSize: 11, marginLeft: 'auto' };
+const HISTORY_LABEL_STYLE: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6 };
+const HISTORY_NODE_MARGIN_STYLE: React.CSSProperties = { marginTop: 8 };
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const EMPTY_TOOLS_STYLE: React.CSSProperties = { width: '100%', padding: '12px 0' };
+const SKELETON_AVATAR_SQUARE: { size: 'small'; shape: 'square' } = {
+  size: 'small',
+  shape: 'square',
+};
+const SKELETON_PARAGRAPH_4: { rows: number } = { rows: 4 };
+const SKELETON_TITLE_50: { width: string } = { width: '50%' };
+
 /**
  * Props for the {@link ToolsList} component.
  */
@@ -28,12 +56,127 @@ export interface ToolsListProps {
 
 /** Expand icon for the history Collapse (fontSize 11). */
 function renderHistoryExpandIcon({ isActive }: { isActive?: boolean }) {
-  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 11 }} />;
+  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={HISTORY_EXPAND_ICON_STYLE} />;
 }
 
 /** Expand icon for the main tools Collapse (fontSize 12). */
 function renderMainExpandIcon({ isActive }: { isActive?: boolean }) {
-  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={{ fontSize: 12 }} />;
+  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={MAIN_EXPAND_ICON_STYLE} />;
+}
+
+const EMPTY_HISTORY: NonNullable<ActiveTool['invocationHistory']> = [];
+const HIST_ITEM_STYLE: React.CSSProperties = {
+  margin: 0,
+  padding: 6,
+  background: 'rgba(0,0,0,0.25)',
+  borderRadius: 4,
+  fontSize: 11,
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-all',
+};
+
+interface ToolHistoryCollapseProps {
+  history: NonNullable<ActiveTool['invocationHistory']>;
+  t: (key: string) => string;
+}
+
+function ToolHistoryCollapse({ history, t }: ToolHistoryCollapseProps): React.ReactElement {
+  const historyItems = useMemo(
+    () =>
+      history.map((record) => ({
+        key: record.invocationId,
+        label: (
+          <div style={HISTORY_LABEL_STYLE}>
+            <Tag
+              color={record.success ? 'green' : 'red'}
+              style={HISTORY_TAG_STYLE}
+            >
+              {record.success ? t('ok') : t('err')}
+            </Tag>
+            <Typography.Text style={FONT_SIZE_11_STYLE}>
+              {new Date(record.startedAt).toLocaleTimeString()}
+            </Typography.Text>
+            <Typography.Text type="secondary" style={FONT_SIZE_11_STYLE}>
+              {record.elapsedMs}
+              {t('unitMilliseconds')}
+            </Typography.Text>
+            {record.agentLabel ? (
+              <Typography.Text
+                type="secondary"
+                style={AGENT_LABEL_STYLE}
+              >
+                {record.agentLabel}
+              </Typography.Text>
+            ) : null}
+          </div>
+        ),
+        children:
+          (() => {
+            const hasReqArgs =
+              !!record.requestArgs && Object.keys(record.requestArgs).length > 0;
+            const hasRes = !!record.result && Object.keys(record.result).length > 0;
+            if (!hasReqArgs && !hasRes) {
+              return (
+                <Typography.Text type="secondary" style={FONT_SIZE_11_STYLE}>
+                  {t('noData')}
+                </Typography.Text>
+              );
+            }
+            return (
+              <div>
+                {hasReqArgs ? (
+                  <div>
+                    <Typography.Text
+                      type="secondary"
+                      style={REQUEST_LABEL_STYLE}
+                    >
+                      {t('request')}
+                    </Typography.Text>
+                    <SimpleBar forceVisible="x" autoHide={false}>
+                      <pre style={HIST_ITEM_STYLE}>
+                        {JSON.stringify(record.requestArgs, null, 2)}
+                      </pre>
+                    </SimpleBar>
+                  </div>
+                ) : null}
+                {hasRes ? (
+                  <div style={{ marginTop: hasReqArgs ? 8 : 0 }}>
+                    <Typography.Text
+                      type="secondary"
+                      style={REQUEST_LABEL_STYLE}
+                    >
+                      {t('response')}
+                    </Typography.Text>
+                    <SimpleBar forceVisible="x" autoHide={false}>
+                      <pre style={HIST_ITEM_STYLE}>
+                        {JSON.stringify(record.result, null, 2)}
+                      </pre>
+                    </SimpleBar>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })(),
+      })),
+    [history, t],
+  );
+
+  return (
+    <div style={HISTORY_NODE_MARGIN_STYLE}>
+      <Typography.Text
+        type="secondary"
+        style={LAST_CALL_LABEL_STYLE}
+      >
+        {t('callHistory')}
+      </Typography.Text>
+      <Collapse
+        size="small"
+        style={HISTORY_COLLAPSE_STYLE}
+        expandIcon={renderHistoryExpandIcon}
+        items={historyItems}
+      />
+    </div>
+  );
 }
 
 /**
@@ -106,7 +249,7 @@ export function ToolsList({
                   <div style={{ marginTop: 8 }}>
                     <Typography.Text
                       type="secondary"
-                      style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}
+                      style={LAST_CALL_LABEL_STYLE}
                     >
                       {t('lastCall')}
                     </Typography.Text>
@@ -114,12 +257,7 @@ export function ToolsList({
                       <div style={{ marginTop: 4 }}>
                         <Typography.Text
                           type="secondary"
-                          style={{
-                            fontSize: 10,
-                            textTransform: 'uppercase',
-                            letterSpacing: 1,
-                            opacity: 0.7,
-                          }}
+                          style={REQUEST_LABEL_STYLE}
                         >
                           {t('request')}
                         </Typography.Text>
@@ -134,12 +272,7 @@ export function ToolsList({
                       <div style={{ marginTop: hasLastRequestArgs ? 8 : 4 }}>
                         <Typography.Text
                           type="secondary"
-                          style={{
-                            fontSize: 10,
-                            textTransform: 'uppercase',
-                            letterSpacing: 1,
-                            opacity: 0.7,
-                          }}
+                          style={REQUEST_LABEL_STYLE}
                         >
                           {t('response')}
                         </Typography.Text>
@@ -168,113 +301,7 @@ export function ToolsList({
 
         const historyNode = hasHistory ? (
           // oxlint-disable-next-line react/jsx-key
-          <div style={{ marginTop: 8 }}>
-            <Typography.Text
-              type="secondary"
-              style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 1 }}
-            >
-              {t('callHistory')}
-            </Typography.Text>
-            <Collapse
-              size="small"
-              style={{ marginTop: 4 }}
-              expandIcon={renderHistoryExpandIcon}
-              items={(tool.invocationHistory ?? []).map((record) => ({
-                key: record.invocationId,
-                label: (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Tag
-                      color={record.success ? 'green' : 'red'}
-                      style={{ margin: 0, fontSize: 10 }}
-                    >
-                      {record.success ? t('ok') : t('err')}
-                    </Tag>
-                    <Typography.Text style={{ fontSize: 11 }}>
-                      {new Date(record.startedAt).toLocaleTimeString()}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                      {record.elapsedMs}
-                      {t('unitMilliseconds')}
-                    </Typography.Text>
-                    {record.agentLabel ? (
-                      <Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 11, marginLeft: 'auto' }}
-                      >
-                        {record.agentLabel}
-                      </Typography.Text>
-                    ) : null}
-                  </div>
-                ),
-                children:
-                  (() => {
-                    const hasReqArgs =
-                      !!record.requestArgs && Object.keys(record.requestArgs).length > 0;
-                    const hasRes = !!record.result && Object.keys(record.result).length > 0;
-                    const histItemStyle: React.CSSProperties = {
-                      margin: 0,
-                      padding: 6,
-                      background: 'rgba(0,0,0,0.25)',
-                      borderRadius: 4,
-                      fontSize: 11,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-all',
-                    };
-                    if (!hasReqArgs && !hasRes) {
-                      return (
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                          {t('noData')}
-                        </Typography.Text>
-                      );
-                    }
-                    return (
-                      <div>
-                        {hasReqArgs ? (
-                          <div>
-                            <Typography.Text
-                              type="secondary"
-                              style={{
-                                fontSize: 10,
-                                textTransform: 'uppercase',
-                                letterSpacing: 1,
-                                opacity: 0.7,
-                              }}
-                            >
-                              {t('request')}
-                            </Typography.Text>
-                            <SimpleBar forceVisible="x" autoHide={false}>
-                              <pre style={histItemStyle}>
-                                {JSON.stringify(record.requestArgs, null, 2)}
-                              </pre>
-                            </SimpleBar>
-                          </div>
-                        ) : null}
-                        {hasRes ? (
-                          <div style={{ marginTop: hasReqArgs ? 8 : 0 }}>
-                            <Typography.Text
-                              type="secondary"
-                              style={{
-                                fontSize: 10,
-                                textTransform: 'uppercase',
-                                letterSpacing: 1,
-                                opacity: 0.7,
-                              }}
-                            >
-                              {t('response')}
-                            </Typography.Text>
-                            <SimpleBar forceVisible="x" autoHide={false}>
-                              <pre style={histItemStyle}>
-                                {JSON.stringify(record.result, null, 2)}
-                              </pre>
-                            </SimpleBar>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })(),
-              }))}
-            />
-          </div>
+          <ToolHistoryCollapse history={tool.invocationHistory ?? EMPTY_HISTORY} t={t} />
         ) : null;
 
         return {
@@ -305,7 +332,7 @@ export function ToolsList({
           children: (
             <div>
               {toolMdCache[tool.name] === undefined ? (
-                <Skeleton active paragraph={{ rows: 4 }} />
+                <Skeleton active paragraph={SKELETON_PARAGRAPH_4} />
               ) : toolMdCache[tool.name] ? (
                 <div className="tool-md-description">
                   <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
@@ -333,16 +360,16 @@ export function ToolsList({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
         {activeTools.length === 0 ? (
-          <Space direction="vertical" size={12} style={{ width: '100%', padding: '12px 0' }}>
+          <Space direction="vertical" size={12} style={EMPTY_TOOLS_STYLE}>
             {[0, 1, 2, 3, 4].map((i) => (
               <Skeleton
                 key={i}
                 active
-                avatar={{ size: 'small', shape: 'square' }}
+                avatar={SKELETON_AVATAR_SQUARE}
                 paragraph={false}
-                title={{ width: '50%' }}
+                title={SKELETON_TITLE_50}
               />
             ))}
           </Space>

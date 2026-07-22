@@ -60,8 +60,8 @@ export function CollapsibleSection({
     (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement;
       const head = target.closest('.ant-card-head');
-      const extra = target.closest('.ant-card-extra');
-      if (head && !extra) {
+      const extraEl = target.closest('.ant-card-extra');
+      if (head && !extraEl) {
         console.debug('[CollapsibleSection] action: toggle collapse');
         onToggle();
       }

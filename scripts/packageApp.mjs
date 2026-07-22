@@ -30,8 +30,8 @@ const README_FILENAME_RE = /^README(?:\.[a-z]+)?\.md$/;
 
 export { README_FILENAME_RE };
 
-const args = process.argv.slice(2);
-const shouldBuild = args.includes('--build');
+const cliArgs = process.argv.slice(2);
+const shouldBuild = cliArgs.includes('--build');
 
 const cargoBin = path.join(os.homedir(), '.cargo', 'bin');
 const cargoExe = process.env.CARGO_HOME

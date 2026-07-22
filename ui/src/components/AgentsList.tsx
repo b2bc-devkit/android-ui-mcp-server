@@ -9,9 +9,13 @@
 import { DisconnectOutlined, RobotOutlined } from '@ant-design/icons';
 import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
+import { useCallback } from 'react';
 import type { AiAgent } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
+
+const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
+const DESCRIPTION_SPACE_SIZE: [number, number] = [6, 6];
 
 /**
  * Props for the {@link AgentsList} component.
@@ -58,55 +62,86 @@ export function AgentsList({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
         {aiAgents.length === 0 && (
           <Typography.Text type="secondary">{t('noAgents')}</Typography.Text>
         )}
         {aiAgents.map((agent) => {
           const actionKey = `disconnect-agent:${agent.id}`;
           return (
-            <Alert
+            <AgentAlert
               key={agent.id}
-              showIcon
-              type={agent.inUse ? 'success' : 'info'}
-              message={
-                <Space size={8} wrap>
-                  <Typography.Text strong>{agent.label}</Typography.Text>
-                  <Tag color={agent.inUse ? 'green' : 'default'}>
-                    {agent.inUse ? t('inUse') : t('idle')}
-                  </Tag>
-                  <Tag color="blue">
-                    {t('countPrefix')}
-                    {agent.activeInvocations}
-                  </Tag>
-                </Space>
-              }
-              description={
-                <Space size={[6, 6]} wrap>
-                  <Typography.Text code>{agent.id}</Typography.Text>
-                  {agent.activeTools.map((toolName) => (
-                    <Tag key={`${agent.id}:${toolName}`} color="geekblue">
-                      {toolName}
-                    </Tag>
-                  ))}
-                </Space>
-              }
-              action={
-                <AppButton
-                  size="small"
-                  danger
-                  icon={<DisconnectOutlined />}
-                  onClick={() => { console.debug('[AgentsList] action: disconnect agent: ', agent.id); onDisconnectAgent(agent.id); }}
-                  loading={sessionActionInFlight === actionKey}
-                  disabled={sessionActionInFlight !== null}
-                >
-                  {t('disconnect')}
-                </AppButton>
-              }
+              agent={agent}
+              t={t}
+              actionKey={actionKey}
+              onDisconnectAgent={onDisconnectAgent}
+              sessionActionInFlight={sessionActionInFlight}
             />
           );
         })}
       </Space>
     </CollapsibleSection>
+  );
+}
+
+interface AgentAlertProps {
+  agent: AiAgent;
+  t: (key: string) => string;
+  actionKey: string;
+  onDisconnectAgent: (id: string) => void;
+  sessionActionInFlight: string | null;
+}
+
+function AgentAlert({
+  agent,
+  t,
+  actionKey,
+  onDisconnectAgent,
+  sessionActionInFlight,
+}: AgentAlertProps): React.ReactElement {
+  const handleDisconnect = useCallback(() => {
+    console.debug('[AgentsList] action: disconnect agent: ', agent.id);
+    onDisconnectAgent(agent.id);
+  }, [agent.id, onDisconnectAgent]);
+
+  return (
+    <Alert
+      showIcon
+      type={agent.inUse ? 'success' : 'info'}
+      message={
+        <Space size={8} wrap>
+          <Typography.Text strong>{agent.label}</Typography.Text>
+          <Tag color={agent.inUse ? 'green' : 'default'}>
+            {agent.inUse ? t('inUse') : t('idle')}
+          </Tag>
+          <Tag color="blue">
+            {t('countPrefix')}
+            {agent.activeInvocations}
+          </Tag>
+        </Space>
+      }
+      description={
+        <Space size={DESCRIPTION_SPACE_SIZE} wrap>
+          <Typography.Text code>{agent.id}</Typography.Text>
+          {agent.activeTools.map((toolName) => (
+            <Tag key={`${agent.id}:${toolName}`} color="geekblue">
+              {toolName}
+            </Tag>
+          ))}
+        </Space>
+      }
+      action={
+        <AppButton
+          size="small"
+          danger
+          icon={<DisconnectOutlined />}
+          onClick={handleDisconnect}
+          loading={sessionActionInFlight === actionKey}
+          disabled={sessionActionInFlight !== null}
+        >
+          {t('disconnect')}
+        </AppButton>
+      }
+    />
   );
 }

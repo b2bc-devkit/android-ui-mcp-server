@@ -85,6 +85,7 @@ export const pl = {
   stopServer: 'Zatrzymaj ADB Server',
   restartServer: 'Uruchom ponownie ADB Server',
   stopMcpServer: 'Zatrzymaj serwer MCP',
+  closeToTray: 'Zminimalizuj do zasobnika',
   shutdownRequested: 'Zażądano wyłączenia serwera. Aplikacja zostanie zamknięta.',
   serverStopped: 'Serwer zatrzymany',
   serverStoppedMessage: 'Serwer MCP został wyłączony. Możesz zamknąć to okno.',

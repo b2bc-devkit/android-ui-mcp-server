@@ -197,6 +197,7 @@ export const es = {
   stopServer: 'Detener servidor ADB',
   restartServer: 'Reiniciar servidor ADB',
   stopMcpServer: 'Detener servidor MCP',
+  closeToTray: 'Cerrar a la bandeja',
   shutdownRequested: 'Cierre del servidor solicitado. La aplicación se cerrará.',
   serverStopped: 'Servidor detenido',
   serverStoppedMessage: 'El servidor MCP se ha apagado. Puede cerrar esta ventana.',

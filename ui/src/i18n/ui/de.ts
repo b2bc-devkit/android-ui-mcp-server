@@ -196,6 +196,7 @@ export const de = {
   stopServer: 'ADB-Server stoppen',
   restartServer: 'ADB-Server neu starten',
   stopMcpServer: 'MCP-Server stoppen',
+  closeToTray: 'In Tray minimieren',
   shutdownRequested: 'Server-Herunterfahren angefordert. Die Anwendung wird geschlossen.',
   serverStopped: 'Server gestoppt',
   serverStoppedMessage:

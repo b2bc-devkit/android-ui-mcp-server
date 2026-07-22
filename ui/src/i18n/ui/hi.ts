@@ -189,6 +189,7 @@ export const hi = {
   stopServer: 'ADB सर्वर रोकें',
   restartServer: 'ADB सर्वर पुनः चालू करें',
   stopMcpServer: 'MCP सर्वर बंद करें',
+  closeToTray: 'ट्रे में छिपाएं',
   shutdownRequested: 'सर्वर बंद करने का अनुरोध किया गया। एप्लिकेशन बंद हो जाएगी।',
   serverStopped: 'सर्वर रुक गया',
   serverStoppedMessage: 'MCP सर्वर बंद कर दिया गया है। आप इस विंडो को बंद कर सकते हैं।',

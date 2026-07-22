@@ -673,6 +673,20 @@ export function App() {
     await sessions.onShutdownServer();
   }, [sessions.onShutdownServer]);
 
+  const onCloseToTray = useCallback(async () => {
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().hide();
+    } catch {
+      // Non-Tauri environment (e.g. browser dev) — fallback to minimize
+      try {
+        window.close();
+      } catch {
+        /* no-op */
+      }
+    }
+  }, []);
+
   const onPreviewDevice = useCallback((serial: string) => {
     setSelectedLivePreviewSerial(serial);
     setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
@@ -724,6 +738,7 @@ export function App() {
               onRestartServer={sessions.onRestartServer}
               shuttingDown={shuttingDown}
               onShutdownServer={onShutdownServer}
+              onCloseToTray={onCloseToTray}
               appLogo={appLogo}
             />
 

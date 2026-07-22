@@ -188,6 +188,7 @@ export const ko = {
   stopServer: 'ADB 서버 중지',
   restartServer: 'ADB 서버 다시 시작',
   stopMcpServer: 'MCP 서버 중지',
+  closeToTray: '트레이로 최소화',
   shutdownRequested: '서버 종료가 요청되었습니다. 애플리케이션이 종료됩니다.',
   serverStopped: '서버가 중지되었습니다',
   serverStoppedMessage: 'MCP 서버가 종료되었습니다. 이 창을 닫을 수 있습니다.',

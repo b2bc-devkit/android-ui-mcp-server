@@ -194,6 +194,7 @@ export const ru = {
   stopServer: 'Остановить сервер ADB',
   restartServer: 'Перезапустить сервер ADB',
   stopMcpServer: 'Остановить сервер MCP',
+  closeToTray: 'Свернуть в трей',
   shutdownRequested: 'Запрошена остановка сервера. Приложение будет закрыто.',
   serverStopped: 'Сервер остановлен',
   serverStoppedMessage: 'Сервер MCP был остановлен. Вы можете закрыть это окно.',

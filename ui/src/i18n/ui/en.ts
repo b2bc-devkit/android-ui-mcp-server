@@ -85,6 +85,7 @@ export const en = {
   stopServer: 'Stop ADB Server',
   restartServer: 'Restart ADB Server',
   stopMcpServer: 'Stop MCP Server',
+  closeToTray: 'Close to Tray',
   shutdownRequested: 'Server shutdown requested. The application will close.',
   serverStopped: 'Server stopped',
   serverStoppedMessage: 'The MCP server has been shut down. You can close this window.',

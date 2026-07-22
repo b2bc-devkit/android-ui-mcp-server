@@ -194,6 +194,7 @@ export const pt = {
   stopServer: 'Parar servidor ADB',
   restartServer: 'Reiniciar servidor ADB',
   stopMcpServer: 'Parar servidor MCP',
+  closeToTray: 'Minimizar para a bandeja',
   shutdownRequested: 'Encerramento do servidor solicitado. O aplicativo será fechado.',
   serverStopped: 'Servidor parado',
   serverStoppedMessage: 'O servidor MCP foi encerrado. Você pode fechar esta janela.',

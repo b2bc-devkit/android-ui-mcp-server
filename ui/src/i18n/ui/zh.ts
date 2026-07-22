@@ -182,6 +182,7 @@ export const zh = {
   stopServer: '停止 ADB 服务器',
   restartServer: '重启 ADB 服务器',
   stopMcpServer: '停止 MCP 服务器',
+  closeToTray: '最小化到托盘',
   shutdownRequested: '已请求关闭服务器。应用程序将关闭。',
   serverStopped: '服务器已停止',
   serverStoppedMessage: 'MCP 服务器已关闭。您可以关闭此窗口。',

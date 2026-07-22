@@ -192,6 +192,7 @@ export const ja = {
   stopServer: 'ADB サーバーを停止',
   restartServer: 'ADB サーバーを再起動',
   stopMcpServer: 'MCPサーバーを停止',
+  closeToTray: 'トレイに最小化',
   shutdownRequested: 'サーバーのシャットダウンが要求されました。アプリケーションは終了します。',
   serverStopped: 'サーバーは停止しました',
   serverStoppedMessage:

@@ -11,6 +11,7 @@ import {
   GlobalOutlined,
   InfoCircleOutlined,
   LoadingOutlined,
+  MinusOutlined,
   MoonOutlined,
   PoweroffOutlined,
   PushpinFilled,
@@ -64,6 +65,8 @@ export interface HeaderProps {
   shuttingDown: boolean;
   /** Callback invoked when the user clicks "stop MCP server". */
   onShutdownServer: () => void;
+  /** Callback invoked when the user clicks "close to tray". */
+  onCloseToTray: () => void;
   /** App logo image URL. */
   appLogo: string;
 }
@@ -92,6 +95,7 @@ export function Header({
   onRestartServer,
   shuttingDown,
   onShutdownServer,
+  onCloseToTray,
   appLogo,
 }: HeaderProps): React.ReactElement {
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
@@ -203,6 +207,13 @@ export function Header({
                 onClick={onShutdownServer}
               >
                 {t('stopMcpServer')}
+              </AppButton>
+              <AppButton
+                className="mcp-close-to-tray-btn"
+                icon={<MinusOutlined />}
+                onClick={onCloseToTray}
+              >
+                {t('closeToTray')}
               </AppButton>
 
               <Divider type="vertical" className="header-separator" />

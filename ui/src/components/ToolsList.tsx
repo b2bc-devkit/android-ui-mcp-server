@@ -341,7 +341,7 @@ export function ToolsList({
                 active
                 avatar={{ size: 'small', shape: 'square' }}
                 paragraph={false}
-                title={{ width: ['50%', '20%'] }}
+                title={{ width: '50%' }}
               />
             ))}
           </Space>

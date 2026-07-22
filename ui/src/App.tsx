@@ -298,6 +298,7 @@ export function App() {
     if (!socket) return;
 
     const onAdbRuntimeUpdate = (info: AdbRuntime) => {
+      console.info('[App] onAdbRuntimeUpdate', info);
       setAdbRuntime(info);
       setAdbDownloading(false);
     };

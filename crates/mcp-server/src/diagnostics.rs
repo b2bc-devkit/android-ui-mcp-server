@@ -345,6 +345,13 @@ impl Diagnostics {
     /// Publish an `AdbRuntimeUpdate` event (replaces `adb-runtime-update`).
     pub async fn emit_adb_runtime_update(&self) {
         let runtime = self.build_adb_runtime().await;
+        log::info!(
+            "[ADB] emit_adb_runtime_update: installed={}, version={:?}, path={:?}, pid={:?}",
+            runtime.installed,
+            runtime.version,
+            runtime.path,
+            runtime.pid
+        );
         self.publish(AppEvent::AdbRuntimeUpdate {
             revision: 0,
             runtime,

@@ -78,6 +78,19 @@ export function useSocket(
   const socketRef = useRef<NativeSocket | null>(null);
   const transportRef = useRef<TransportChoice>(null);
 
+  // Store the latest callbacks in refs so the subscription effect can run
+  // once (on mount) without re-subscribing when callback identities change.
+  // Re-subscribing on every render creates a new NativeSocket, but the
+  // adb-runtime-update listener (registered in a separate effect in App.tsx)
+  // is only registered once on the initial NativeSocket — so subsequent
+  // NativeSockets have no listeners and events are silently lost.
+  const onSnapshotRef = useRef(onSnapshot);
+  const onLogLineRef = useRef(onLogLine);
+  const onErrorRef = useRef(_onError);
+  onSnapshotRef.current = onSnapshot;
+  onLogLineRef.current = onLogLine;
+  onErrorRef.current = _onError;
+
   useEffect(() => {
     const socket = new NativeSocket();
     socketRef.current = socket;
@@ -98,7 +111,7 @@ export function useSocket(
           if (!active) return;
           const snapshot = normalizeSnapshot(payload.diagnostics);
           socket.dispatch('diagnostic-snapshot', snapshot);
-          onSnapshot(snapshot);
+          onSnapshotRef.current(snapshot);
         })
         .catch((error: unknown) => {
           console.error(`[useSocket] bootstrap resync failed:`, error);
@@ -124,7 +137,7 @@ export function useSocket(
         case 'snapshot': {
           const snapshot = normalizeSnapshot(event.data.snapshot);
           socket.dispatch('diagnostic-snapshot', snapshot);
-          onSnapshot(snapshot);
+          onSnapshotRef.current(snapshot);
           break;
         }
         case 'adbRuntime':
@@ -132,7 +145,7 @@ export function useSocket(
           break;
         case 'log':
           socket.dispatch('diagnostic-log', { line: event.data.line });
-          onLogLine(event.data.line);
+          onLogLineRef.current(event.data.line);
           break;
         case 'adbDownloadProgress':
           socket.dispatch('adb-download-progress', event.data);
@@ -162,7 +175,7 @@ export function useSocket(
       .catch((error: unknown) => {
         if (!active) return;
         setSocketState('error');
-        _onError(error instanceof Error ? error.message : String(error));
+        onErrorRef.current(error instanceof Error ? error.message : String(error));
       });
 
     return () => {
@@ -170,7 +183,9 @@ export function useSocket(
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [onSnapshot, onLogLine, _onError]);
+    // Empty dependency array — subscribe once on mount, never re-subscribe.
+    // Callbacks are accessed via refs so they're always up-to-date.
+  }, []);
 
   return { socketState, setSocketState, socketRef, transportRef };
 }

@@ -291,8 +291,21 @@ pub async fn subscribe_ui_events(
                 }
                 recv = rx.recv() => match recv {
                     Ok(event) => {
+                        let event_name = match &event {
+                            AppEvent::Snapshot { .. } => "snapshot",
+                            AppEvent::AdbRuntimeUpdate { .. } => "adbRuntimeUpdate",
+                            AppEvent::ServerState { .. } => "serverState",
+                            AppEvent::Log { .. } => "log",
+                            AppEvent::AdbDownloadProgress { .. } => "adbDownloadProgress",
+                            AppEvent::EmulatorsUpdate { .. } => "emulatorsUpdate",
+                            AppEvent::ImageInstallProgress { .. } => "imageInstallProgress",
+                        };
+                        if event_name != "log" {
+                            log::info!("[UI-EVENT] forwarding {event_name} to frontend");
+                        }
                         let ui_event = UiEvent::from_app_event(event);
                         if channel.send(ui_event).is_err() {
+                            log::warn!("[UI-EVENT] channel.send failed — frontend disconnected");
                             break;
                         }
                     }

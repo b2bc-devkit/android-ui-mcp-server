@@ -844,6 +844,42 @@ body,
   border-block-start-color: var(--panel-border) !important;
 }
 
+/* Log level filter checkboxes — each level gets a color matching the console output */
+.log-filter-checkbox-trace.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: #64748b !important;
+  border-color: #64748b !important;
+}
+
+.log-filter-checkbox-debug.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: #4ade80 !important;
+  border-color: #4ade80 !important;
+}
+
+.log-filter-checkbox-info.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: #60a5fa !important;
+  border-color: #60a5fa !important;
+}
+
+.log-filter-checkbox-warn.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: #fbbf24 !important;
+  border-color: #fbbf24 !important;
+}
+
+.log-filter-checkbox-error.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: #f87171 !important;
+  border-color: #f87171 !important;
+}
+
 .console-overlay {
   position: absolute;
   inset: 0;

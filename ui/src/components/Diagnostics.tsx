@@ -166,7 +166,11 @@ export function Diagnostics({
     {
       key: 'trace',
       label: (
-        <Checkbox checked={logFilter.trace} onChange={onToggleTrace}>
+        <Checkbox
+          checked={logFilter.trace}
+          onChange={onToggleTrace}
+          className="log-filter-checkbox log-filter-checkbox-trace"
+        >
           {t('logFilterTrace')}
         </Checkbox>
       ),
@@ -174,7 +178,11 @@ export function Diagnostics({
     {
       key: 'debug',
       label: (
-        <Checkbox checked={logFilter.debug} onChange={onToggleDebug}>
+        <Checkbox
+          checked={logFilter.debug}
+          onChange={onToggleDebug}
+          className="log-filter-checkbox log-filter-checkbox-debug"
+        >
           {t('logFilterDebug')}
         </Checkbox>
       ),
@@ -182,7 +190,11 @@ export function Diagnostics({
     {
       key: 'info',
       label: (
-        <Checkbox checked={logFilter.info} onChange={onToggleInfo}>
+        <Checkbox
+          checked={logFilter.info}
+          onChange={onToggleInfo}
+          className="log-filter-checkbox log-filter-checkbox-info"
+        >
           {t('logFilterInfo')}
         </Checkbox>
       ),
@@ -190,7 +202,11 @@ export function Diagnostics({
     {
       key: 'warn',
       label: (
-        <Checkbox checked={logFilter.warn} onChange={onToggleWarn}>
+        <Checkbox
+          checked={logFilter.warn}
+          onChange={onToggleWarn}
+          className="log-filter-checkbox log-filter-checkbox-warn"
+        >
           {t('logFilterWarn')}
         </Checkbox>
       ),
@@ -198,7 +214,11 @@ export function Diagnostics({
     {
       key: 'error',
       label: (
-        <Checkbox checked={logFilter.error} onChange={onToggleError}>
+        <Checkbox
+          checked={logFilter.error}
+          onChange={onToggleError}
+          className="log-filter-checkbox log-filter-checkbox-error"
+        >
           {t('logFilterError')}
         </Checkbox>
       ),

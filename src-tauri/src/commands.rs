@@ -554,7 +554,12 @@ pub async fn ui_command(
             }
             crate::embedded::readme(locale).map_or_else(
                 || Err("README not found".to_string()),
-                |content| serde_json::to_value(content).map_err(|error| error.to_string()),
+                |content| {
+                    // Strip the language navigation block — it's only useful in
+                    // the raw Markdown files on disk, not in the rendered UI.
+                    let stripped = strip_lang_nav(content);
+                    serde_json::to_value(stripped).map_err(|error| error.to_string())
+                },
             )
         }
         "wizard.transport" => {
@@ -1095,6 +1100,28 @@ pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Strip the `<!-- LANG_NAV_START -->…<!-- LANG_NAV_END -->` block from a
+/// README. The language navigation bar is only useful when browsing the raw
+/// Markdown files on disk (e.g. on GitHub); in the rendered admin UI it is
+/// redundant because the locale is already selected via the UI's language
+/// picker. Returns the content unchanged when the block is absent.
+fn strip_lang_nav(content: &str) -> String {
+    const START: &str = "<!-- LANG_NAV_START -->";
+    const END: &str = "<!-- LANG_NAV_END -->";
+    let Some(start_idx) = content.find(START) else {
+        return content.to_string();
+    };
+    let Some(end_rel) = content[start_idx..].find(END) else {
+        return content.to_string();
+    };
+    let end_idx = start_idx + end_rel + END.len();
+    let mut out = String::with_capacity(content.len() - (end_idx - start_idx));
+    out.push_str(&content[..start_idx]);
+    out.push_str(&content[end_idx..]);
+    // Collapse any leading blank lines left behind at the top of the file.
+    out.trim_start_matches('\n').to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1210,5 +1237,24 @@ mod tests {
         assert_eq!(input.action, "down");
         assert!((input.x - 0.5).abs() < f32::EPSILON);
         assert!((input.y - 0.25).abs() < f32::EPSILON);
+    }
+
+    /// `strip_lang_nav` removes the `<!-- LANG_NAV_START -->…<!-- LANG_NAV_END -->`
+    /// block and any leading blank lines left at the top of the file.
+    #[test]
+    fn strip_lang_nav_removes_navigation_block() {
+        let input = "<!-- LANG_NAV_START -->\n[English](README.md) | [Polski](README.pl.md)\n<!-- LANG_NAV_END -->\n\n# Title\n\nBody";
+        let out = strip_lang_nav(input);
+        assert!(!out.contains("LANG_NAV"));
+        assert!(!out.contains("README.md"));
+        assert!(out.starts_with("# Title"));
+    }
+
+    /// `strip_lang_nav` returns the content unchanged when no block is present.
+    #[test]
+    fn strip_lang_nav_preserves_content_without_block() {
+        let input = "# Title\n\nNo navigation here.";
+        let out = strip_lang_nav(input);
+        assert_eq!(out, input);
     }
 }

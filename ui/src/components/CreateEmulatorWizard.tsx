@@ -24,22 +24,23 @@ import {
   Card,
   Input,
   Modal,
-  Radio,
   Select,
   Skeleton,
   Space,
   Spin,
   Steps,
+  Table,
+  type TableColumnsType,
   Tag,
   Typography,
 } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SimpleBar from 'simplebar-react';
 import { nativeClient } from '../nativeClient.js';
 import { AppButton } from './AppButton.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
+const FIRST_WORD_RE = /^\S+/;
 
 interface SystemImage {
   path: string;
@@ -264,6 +265,45 @@ export function CreateEmulatorWizard({
     { title: t('emulatorsCreateStep4Title') },
   ];
 
+  const onImageRowClick = useCallback(
+    (record: SystemImage) => ({
+      onClick: () => setSelectedImage(record.path),
+    }),
+    [],
+  );
+
+  const imageColumns: TableColumnsType<SystemImage> = [
+    {
+      title: t('emulatorsCreateImageApiLevel'),
+      dataIndex: 'apiDisplay',
+      key: 'apiDisplay',
+      width: 100,
+      render: (text: string) => <Typography.Text strong>{text}</Typography.Text>,
+    },
+    {
+      title: t('emulatorsCreateImageLabel'),
+      dataIndex: 'label',
+      key: 'label',
+      ellipsis: true,
+    },
+    {
+      title: (t('emulatorsCreateImageInstalled').match(FIRST_WORD_RE) ?? ['Status'])[0],
+      dataIndex: 'installed',
+      key: 'installed',
+      width: 160,
+      render: (installed: boolean) =>
+        installed ? (
+          <Tag color="success" icon={<CheckCircleOutlined />}>
+            {t('emulatorsCreateImageInstalled')}
+          </Tag>
+        ) : (
+          <Tag color="warning" icon={<DownloadOutlined />}>
+            {t('emulatorsCreateImageDownload')}
+          </Tag>
+        ),
+    },
+  ];
+
   const renderStep1 = () => (
     <div>
       <Typography.Title level={5}>{t('emulatorsCreateStep1Title')}</Typography.Title>
@@ -287,38 +327,22 @@ export function CreateEmulatorWizard({
         <Typography.Text type="secondary">{t('emulatorsCreateImageNone')}</Typography.Text>
       )}
 
-      <SimpleBar style={{ maxHeight: '50vh' }} autoHide={false}>
-        <Radio.Group
-          value={selectedImage}
-          // biome-ignore lint/performance/noJsxPropsBind: simple state setter
-          onChange={(e) => setSelectedImage(e.target.value)}
-          className="create-wizard-image-list"
-        >
-          <Space direction="vertical" style={{ width: '100%' }}>
-            {images.map((img) => (
-              <Radio key={img.path} value={img.path} className="create-wizard-image-radio">
-                <Space>
-                  <Typography.Text strong>
-                    {t('emulatorsCreateImageApiLevel')} {img.apiDisplay}
-                  </Typography.Text>
-                  <Typography.Text type="secondary">{img.label}</Typography.Text>
-                  <Tag color={img.installed ? 'success' : 'warning'}>
-                    {img.installed ? (
-                      <>
-                        <CheckCircleOutlined /> {t('emulatorsCreateImageInstalled')}
-                      </>
-                    ) : (
-                      <>
-                        <DownloadOutlined /> {t('emulatorsCreateImageDownload')}
-                      </>
-                    )}
-                  </Tag>
-                </Space>
-              </Radio>
-            ))}
-          </Space>
-        </Radio.Group>
-      </SimpleBar>
+      {!imagesLoading && !imagesError && images.length > 0 && (
+        <Table<SystemImage>
+          columns={imageColumns}
+          dataSource={images}
+          rowKey="path"
+          size="small"
+          pagination={false}
+          scroll={{ y: '50vh' }}
+          rowSelection={{
+            type: 'radio',
+            selectedRowKeys: selectedImage ? [selectedImage] : [],
+            onChange: (keys) => setSelectedImage(keys[0] as string),
+          }}
+          onRow={onImageRowClick}
+        />
+      )}
 
       {Boolean(installing) && (
         <Alert

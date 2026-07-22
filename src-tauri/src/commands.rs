@@ -1071,29 +1071,39 @@ pub struct UpdateInfo {
 ///
 /// Uses `tauri-plugin-updater` which reads the `plugins.updater` section of
 /// `tauri.conf.json` (endpoints + pubkey). Returns `available=false` when the
-/// current version matches the latest release.
+/// current version matches the latest release **or** when the endpoint is
+/// unreachable (e.g. no releases published yet, network error). This keeps
+/// the update check non-fatal — the user can retry manually.
 #[tauri::command]
 pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
     let updater = app
         .updater()
         .map_err(|e| format!("updater plugin not available: {e}"))?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| format!("failed to check for updates: {e}"))?;
-    match update {
-        Some(update) => Ok(UpdateInfo {
+    match updater.check().await {
+        Ok(Some(update)) => Ok(UpdateInfo {
             available: true,
             version: update.version.clone(),
             published_at: update.date.map_or_else(String::new, |d| d.to_string()),
             body: update.body.unwrap_or_default(),
         }),
-        None => Ok(UpdateInfo {
+        Ok(None) => Ok(UpdateInfo {
             available: false,
             version: String::new(),
             published_at: String::new(),
             body: String::new(),
         }),
+        Err(e) => {
+            // Non-fatal: endpoint may be unreachable (no releases yet, network
+            // issue, 404, etc.). Log and return "up to date" so the UI doesn't
+            // show an error on every mount.
+            log::warn!("Update check failed (treating as up-to-date): {e}");
+            Ok(UpdateInfo {
+                available: false,
+                version: String::new(),
+                published_at: String::new(),
+                body: String::new(),
+            })
+        }
     }
 }
 

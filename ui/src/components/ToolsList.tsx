@@ -62,7 +62,10 @@ export function ToolsList({
   const onCollapseChange = useCallback(
     (keys: string | string[]) => {
       const normalized = Array.isArray(keys) ? keys : [keys];
-      setExpandedToolKeys(normalized.map((key) => String(key)));
+      // Defer the setState to avoid "Cannot update a component while
+      // rendering a different component" — antd v6 Collapse may invoke
+      // onChange during render when syncing the controlled activeKey.
+      queueMicrotask(() => setExpandedToolKeys(normalized.map((key) => String(key))));
     },
     [setExpandedToolKeys],
   );
@@ -351,7 +354,7 @@ export function ToolsList({
             items={toolCollapseItems}
             activeKey={expandedToolKeys}
             onChange={onCollapseChange}
-            expandIconPosition="end"
+            expandIconPlacement="end"
             expandIcon={renderMainExpandIcon}
           />
         )}

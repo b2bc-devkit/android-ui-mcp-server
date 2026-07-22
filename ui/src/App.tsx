@@ -487,7 +487,28 @@ export function App() {
   // ── Copy log handler ───────────────────────────────────────────────────
   const onCopyLog = useCallback(() => {
     const text = snapshot.logs.join('\n');
-    void navigator.clipboard?.writeText(text);
+    // navigator.clipboard.writeText can throw NotAllowedError in Tauri
+    // WebView (not a secure context) or when the document isn't focused.
+    // Fall back to a textarea-based execCommand('copy') approach.
+    const fallbackCopy = (str: string) => {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = str;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        // best-effort — clipboard not available
+      }
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    } else {
+      fallbackCopy(text);
+    }
   }, [snapshot.logs]);
 
   // ── Derived display values ─────────────────────────────────────────────

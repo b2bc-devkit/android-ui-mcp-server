@@ -135,19 +135,29 @@ export function App() {
   const frontendLogsRef = useRef<string[]>([]);
 
   // Auto-close the window when the server shuts down (if the user opted in).
-  // In Electron, `window.close()` closes the BrowserWindow. In a browser,
-  // `window.close()` works for tabs/windows opened via script; otherwise it's
-  // a no-op (the browser will show its default "you can close this tab" UI).
+  // The backend's `request_app_shutdown` calls `app.exit(0)` which terminates
+  // the process, but we also close the window explicitly via Tauri's API as
+  // a fallback (the Web `window.close()` API is a no-op in Tauri's WebView).
   useEffect(() => {
     if (!serverShuttingDown || !autoCloseOnShutdown) return;
-    const timer = setTimeout(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled) return;
       try {
-        window.close();
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().close();
       } catch {
-        /* no-op */
+        try {
+          window.close();
+        } catch {
+          /* no-op */
+        }
       }
     }, 1500);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [serverShuttingDown, autoCloseOnShutdown]);
 
   // ── Section collapse state ─────────────────────────────────────────────

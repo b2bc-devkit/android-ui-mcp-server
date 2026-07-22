@@ -320,10 +320,25 @@ pub async fn subscribe_ui_events(
 }
 
 #[tauri::command]
-pub async fn request_app_shutdown(state: State<'_, AppRuntime>) -> Result<(), String> {
+pub async fn request_app_shutdown(
+    app: tauri::AppHandle,
+    state: State<'_, AppRuntime>,
+) -> Result<(), String> {
     if state.request_shutdown() {
         state.lifecycle.request_shutdown();
         state.stop_event_tasks().await;
+        let runtime = state.inner().clone();
+        let app_handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Stop all active scrcpy sessions (closes ADB reverse tunnels).
+            runtime.stop_scrcpy_sessions().await;
+            // Give the MCP listener a moment to drain active calls before
+            // removing the discovery file.
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            mcp_server::daemon::remove_discovery_file();
+            log::info!("[APP] shutdown requested from UI → exiting");
+            app_handle.exit(0);
+        });
     }
     Ok(())
 }

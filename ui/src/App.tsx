@@ -49,7 +49,7 @@ import {
   UI_STRINGS,
 } from './i18n/index.js';
 import { nativeClient } from './nativeClient.js';
-import type { AdbDownloadProgress, AdbRuntime, Snapshot, ThemeMode } from './types.js';
+import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { formatTemplate } from './utils/formatHelpers.js';
 import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
@@ -111,7 +111,6 @@ export function App() {
   const [qrImage, setQrImage] = useState('');
   const [serviceName, setServiceName] = useState('');
   const [adbRuntime, setAdbRuntime] = useState<AdbRuntime | null>(null);
-  const [adbDownloading, setAdbDownloading] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // ── UI state ───────────────────────────────────────────────────────────
@@ -298,25 +297,13 @@ export function App() {
     if (!socket) return;
 
     const onAdbRuntimeUpdate = (info: AdbRuntime) => {
-      console.info('[App] onAdbRuntimeUpdate', info);
       setAdbRuntime(info);
-      setAdbDownloading(false);
-    };
-
-    const onAdbDownloadProgress = (info: AdbDownloadProgress) => {
-      if (info.stage === 'done' || info.stage === 'error') {
-        setAdbDownloading(false);
-      } else {
-        setAdbDownloading(true);
-      }
     };
 
     socket.on('adb-runtime-update', onAdbRuntimeUpdate);
-    socket.on('adb-download-progress', onAdbDownloadProgress);
 
     return () => {
       socket.off('adb-runtime-update', onAdbRuntimeUpdate);
-      socket.off('adb-download-progress', onAdbDownloadProgress);
     };
   }, [socketRef]);
 
@@ -761,8 +748,6 @@ export function App() {
               showServerControls={showServerControls}
               onStopServer={sessions.onStopServer}
               onRestartServer={sessions.onRestartServer}
-              adbDownloading={adbDownloading}
-              onDownloadAdb={sessions.onDownloadAdb}
               shuttingDown={shuttingDown}
               onShutdownServer={onShutdownServer}
               appLogo={appLogo}

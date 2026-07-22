@@ -8,10 +8,8 @@
 
 import {
   BgColorsOutlined,
-  DownloadOutlined,
   GlobalOutlined,
   InfoCircleOutlined,
-  LoadingOutlined,
   MoonOutlined,
   PoweroffOutlined,
   PushpinFilled,
@@ -61,10 +59,6 @@ export interface HeaderProps {
   onStopServer: () => void;
   /** Callback invoked when the user clicks "restart server". */
   onRestartServer: () => void;
-  /** Whether an ADB download is in progress. */
-  adbDownloading: boolean;
-  /** Callback invoked when the user clicks "download ADB". */
-  onDownloadAdb: () => void;
   /** Whether a server shutdown is in progress. */
   shuttingDown: boolean;
   /** Callback invoked when the user clicks "stop MCP server". */
@@ -95,8 +89,6 @@ export function Header({
   showServerControls,
   onStopServer,
   onRestartServer,
-  adbDownloading,
-  onDownloadAdb,
   shuttingDown,
   onShutdownServer,
   appLogo,
@@ -178,20 +170,6 @@ export function Header({
                       <InfoCircleOutlined className="adb-info-icon" />
                     </span>
                   </Popover>
-                  {adbRuntime?.installed === false && (
-                    <>
-                      <Divider type="vertical" className="header-separator" />
-                      <AppButton
-                        className="adb-server-btn adb-download-btn"
-                        type="primary"
-                        icon={adbDownloading ? <LoadingOutlined /> : <DownloadOutlined />}
-                        loading={adbDownloading}
-                        onClick={onDownloadAdb}
-                      >
-                        {t('downloadAdb')}
-                      </AppButton>
-                    </>
-                  )}
                   {showServerControls ? (
                     <Space className="header-server-controls" size={8}>
                       <AppButton

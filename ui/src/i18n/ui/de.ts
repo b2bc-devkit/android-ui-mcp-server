@@ -198,8 +198,6 @@ export const de = {
   serverStoppedMessage:
     'Der MCP-Server wurde heruntergefahren. Sie können dieses Fenster schließen.',
   autoCloseWindow: 'Dieses Fenster automatisch schließen',
-  downloadAdb: 'ADB herunterladen',
-  adbDownloaded: 'ADB erfolgreich heruntergeladen und installiert.',
   toolCallsHistory: 'Verlauf der Werkzeugaufrufe',
   ran: 'Ausgeführt',
   running: 'Wird ausgeführt',

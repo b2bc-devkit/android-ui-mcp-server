@@ -147,9 +147,6 @@ export function useSocket(
           socket.dispatch('diagnostic-log', { line: event.data.line });
           onLogLineRef.current(event.data.line);
           break;
-        case 'adbDownloadProgress':
-          socket.dispatch('adb-download-progress', event.data);
-          break;
         case 'emulatorsUpdate':
           socket.dispatch('emulators-update', event.data);
           break;

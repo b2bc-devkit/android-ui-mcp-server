@@ -198,8 +198,6 @@ export const es = {
   serverStopped: 'Servidor detenido',
   serverStoppedMessage: 'El servidor MCP se ha apagado. Puede cerrar esta ventana.',
   autoCloseWindow: 'Cerrar automáticamente esta ventana',
-  downloadAdb: 'Descargar ADB',
-  adbDownloaded: 'ADB descargado e instalado correctamente.',
   toolCallsHistory: 'Historial de llamadas de herramientas',
   ran: 'Ejecutado',
   running: 'En ejecución',

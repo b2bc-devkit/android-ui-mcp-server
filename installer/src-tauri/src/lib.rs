@@ -21,6 +21,7 @@
     clippy::struct_excessive_bools
 )]
 
+mod adb;
 mod detect;
 #[cfg(feature = "online")]
 mod download;
@@ -73,6 +74,19 @@ fn detect_mcp_clients() -> Vec<mcp_clients::McpClient> {
 }
 
 #[tauri::command]
+fn check_adb() -> Result<adb::AdbCheckResult, String> {
+    Ok(adb::check_adb())
+}
+
+#[tauri::command]
+async fn download_adb(window: tauri::Window) -> Result<String, String> {
+    let window = window.clone();
+    tauri::async_runtime::spawn_blocking(move || adb::download_adb(&window))
+        .await
+        .map_err(|e| format!("ADB download task panicked: {e}"))?
+}
+
+#[tauri::command]
 async fn relaunch_elevated(app: tauri::AppHandle, request: InstallRequest) -> Result<(), String> {
     privilege::relaunch_installer_elevated(&request)?;
     app.exit(0);
@@ -117,6 +131,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_installer_context,
             detect_mcp_clients,
+            check_adb,
+            download_adb,
             relaunch_elevated,
             start_install,
             close_app,

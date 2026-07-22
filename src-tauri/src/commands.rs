@@ -135,12 +135,6 @@ pub enum UiEvent {
     Log {
         line: String,
     },
-    /// ADB download progress (replaces `adb-download-progress`).
-    AdbDownloadProgress {
-        stage: String,
-        message: String,
-        progress: u64,
-    },
     /// Emulator list changed (replaces `emulators-update`).
     EmulatorsUpdate {
         success: bool,
@@ -170,15 +164,6 @@ impl UiEvent {
             }
             AppEvent::ServerState { revision, state } => Self::ServerState { revision, state },
             AppEvent::Log { line } => Self::Log { line },
-            AppEvent::AdbDownloadProgress {
-                stage,
-                message,
-                progress,
-            } => Self::AdbDownloadProgress {
-                stage,
-                message,
-                progress,
-            },
             AppEvent::EmulatorsUpdate {
                 success,
                 avds,
@@ -296,7 +281,6 @@ pub async fn subscribe_ui_events(
                             AppEvent::AdbRuntimeUpdate { .. } => "adbRuntimeUpdate",
                             AppEvent::ServerState { .. } => "serverState",
                             AppEvent::Log { .. } => "log",
-                            AppEvent::AdbDownloadProgress { .. } => "adbDownloadProgress",
                             AppEvent::EmulatorsUpdate { .. } => "emulatorsUpdate",
                             AppEvent::ImageInstallProgress { .. } => "imageInstallProgress",
                         };
@@ -672,118 +656,6 @@ pub async fn ui_command(
             state.diagnostics.set_phase("init").await;
             state.diagnostics.set_pairing_method(None).await;
             Ok(serde_json::json!({ "success": true }))
-        }
-        "control.download_adb" => {
-            let diagnostics = state.diagnostics.clone();
-            state
-                .diagnostics
-                .log("ADB download requested from admin UI.");
-            state
-                .diagnostics
-                .emit_adb_download_progress("downloading", "ADB download started", 0);
-            state
-                .diagnostics
-                .set_adb_info(
-                    false,
-                    None,
-                    Some("Downloading platform-tools...".to_string()),
-                    None,
-                )
-                .await;
-            let diag_for_progress = diagnostics.clone();
-            let result =
-                mcp_server::adb::downloader::download_and_extract(move |downloaded, total| {
-                    let percent = total.map_or(0, |t| (downloaded * 100) / t.max(1));
-                    diag_for_progress.emit_adb_download_progress(
-                        "downloading",
-                        format!("Downloaded {downloaded} / {total:?}"),
-                        percent,
-                    );
-                })
-                .await;
-            match result {
-                Ok(adb_path) => {
-                    diagnostics.log(format!(
-                        "ADB platform-tools downloaded to {}",
-                        adb_path.display()
-                    ));
-                    let adb_path_str = adb_path.to_string_lossy().into_owned();
-                    state
-                        .diagnostics
-                        .set_adb_info(
-                            true,
-                            None,
-                            Some("Download complete. Starting ADB server...".to_string()),
-                            Some(adb_path_str.clone()),
-                        )
-                        .await;
-                    let start_result = tokio::task::spawn_blocking({
-                        let adb_path = adb_path.clone();
-                        move || match AdbManager::new() {
-                            Ok(mgr) => mgr.start_server(Some(&adb_path)),
-                            Err(e) => mcp_server::adb::AdbResult::err(e),
-                        }
-                    })
-                    .await;
-                    let (installed, version, message) = match start_result {
-                        Ok(adb_result) if adb_result.success => {
-                            let version = tokio::task::spawn_blocking(|| {
-                                let mgr = AdbManager::new()?;
-                                let (_, v, _) = mgr.get_adb_info();
-                                Ok::<_, String>(v)
-                            })
-                            .await
-                            .ok()
-                            .and_then(std::result::Result::ok)
-                            .flatten();
-                            (true, version, Some("ADB server started".to_string()))
-                        }
-                        Ok(adb_result) => (false, None, adb_result.error),
-                        Err(e) => (false, None, Some(e.to_string())),
-                    };
-                    state
-                        .diagnostics
-                        .set_adb_info(
-                            installed,
-                            version.clone(),
-                            message.clone(),
-                            Some(adb_path_str),
-                        )
-                        .await;
-                    let pid = if installed {
-                        tokio::task::spawn_blocking(mcp_server::diagnostics::detect_adb_pid_public)
-                            .await
-                            .ok()
-                            .flatten()
-                    } else {
-                        None
-                    };
-                    state.diagnostics.set_adb_pid(pid).await;
-                    state.diagnostics.emit_adb_runtime_update().await;
-                    if installed {
-                        state.diagnostics.emit_adb_download_progress(
-                            "done",
-                            message.unwrap_or_default(),
-                            100,
-                        );
-                    } else {
-                        state.diagnostics.emit_adb_download_progress(
-                            "error",
-                            message.unwrap_or_else(|| "Failed to start ADB server".to_string()),
-                            0,
-                        );
-                    }
-                    Ok(serde_json::json!({ "success": true, "message": "ADB download complete" }))
-                }
-                Err(e) => {
-                    state
-                        .diagnostics
-                        .set_adb_info(false, None, Some(e.clone()), None)
-                        .await;
-                    state.diagnostics.emit_adb_download_progress("error", e, 0);
-                    Err("ADB download failed".to_string())
-                }
-            }
         }
         "control.stop" => {
             let manager = AdbManager::new()?;
@@ -1166,17 +1038,12 @@ mod tests {
     /// (no snake_case leaking through serde).
     #[test]
     fn ui_event_fields_are_camel_case() {
-        let event = UiEvent::AdbDownloadProgress {
-            stage: "s".to_string(),
-            message: "m".to_string(),
-            progress: 42,
+        let event = UiEvent::Log {
+            line: "test line".to_string(),
         };
         let json = serde_json::to_string(&event).expect("serialize");
         assert!(!json.contains("snake_case"));
-        // Fields are already single words, but verify no snake_case artifacts.
-        assert!(json.contains("\"stage\""));
-        assert!(json.contains("\"message\""));
-        assert!(json.contains("\"progress\""));
+        assert!(json.contains("\"line\""));
     }
 
     /// Contract test: `from_app_event` maps every `AppEvent` variant to a
@@ -1199,11 +1066,6 @@ mod tests {
             },
             AppEvent::Log {
                 line: "x".to_string(),
-            },
-            AppEvent::AdbDownloadProgress {
-                stage: "s".to_string(),
-                message: "m".to_string(),
-                progress: 50,
             },
             AppEvent::EmulatorsUpdate {
                 success: true,

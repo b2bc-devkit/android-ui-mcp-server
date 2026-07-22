@@ -9,6 +9,7 @@
   --accent-hover: #0ea5e9;
   --success: #22c55e;
   --error: #ef4444;
+  --warning: #f59e0b;
   --radius: 8px;
 }
 
@@ -363,4 +364,72 @@ body {
 
 .step-dot.completed {
   background: var(--success);
+}
+
+/* ─── ADB check step ──────────────────────────────────────────────────── */
+
+.adb-check-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+}
+
+.adb-check-status.found {
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.adb-check-status.missing {
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+}
+
+.adb-check-icon {
+  font-size: 24px;
+  font-weight: bold;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.adb-check-status.found .adb-check-icon {
+  background: var(--success);
+  color: #fff;
+}
+
+.adb-check-status.missing .adb-check-icon {
+  background: var(--warning, #f59e0b);
+  color: #fff;
+}
+
+.adb-check-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.adb-check-detail {
+  color: var(--text-muted);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.adb-download-section {
+  margin-top: 16px;
+}
+
+.adb-download-progress {
+  margin: 12px 0;
+}
+
+.adb-download-message {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 6px;
 }

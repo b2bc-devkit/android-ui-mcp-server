@@ -195,8 +195,6 @@ export const ru = {
   serverStopped: 'Сервер остановлен',
   serverStoppedMessage: 'Сервер MCP был остановлен. Вы можете закрыть это окно.',
   autoCloseWindow: 'Автоматически закрыть это окно',
-  downloadAdb: 'Скачать ADB',
-  adbDownloaded: 'ADB успешно загружен и установлен.',
   toolCallsHistory: 'История вызовов инструментов',
   ran: 'Выполнено',
   running: 'Выполняется',

@@ -190,8 +190,6 @@ export const hi = {
   serverStopped: 'सर्वर रुक गया',
   serverStoppedMessage: 'MCP सर्वर बंद कर दिया गया है। आप इस विंडो को बंद कर सकते हैं।',
   autoCloseWindow: 'इस विंडो को स्वचालित रूप से बंद करें',
-  downloadAdb: 'ADB डाउनलोड करें',
-  adbDownloaded: 'ADB सफलतापूर्वक डाउनलोड और इंस्टॉल किया गया।',
   toolCallsHistory: 'टूल कॉल इतिहास',
   ran: 'चलाया गया',
   running: 'चल रहा है',

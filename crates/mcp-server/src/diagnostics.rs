@@ -9,7 +9,6 @@
 //! Tauri adapter subscribes to the broadcast channel and forwards events to a
 //! single frontend `Channel<UiEvent>`.
 
-use crate::adb::downloader;
 use crate::adb::AdbManager;
 use crate::app_event::AppEvent;
 use base64::Engine;
@@ -309,8 +308,7 @@ impl Diagnostics {
     /// field (`Snapshot`, `AdbRuntimeUpdate`, `ServerState`), the revision
     /// counter is incremented and assigned — this lets subscribers detect
     /// missed broadcasts of state-bearing events. Events without a
-    /// revision field (`Log`, `EmulatorsUpdate`, `AdbDownloadProgress`,
-    /// `ImageInstallProgress`) do NOT increment the counter, so the
+    /// revision field (`Log`, `EmulatorsUpdate`, `ImageInstallProgress`) do NOT increment the counter, so the
     /// frontend's gap detection (which expects contiguous revisions among
     /// revision-carrying events) doesn't fire false positives when an
     /// intermediate non-revision event is published.
@@ -326,20 +324,6 @@ impl Diagnostics {
             _ => {}
         }
         let _ = self.event_tx.send(event);
-    }
-
-    /// Publish an `AdbDownloadProgress` event (replaces `adb-download-progress`).
-    pub fn emit_adb_download_progress(
-        &self,
-        stage: impl Into<String>,
-        message: impl Into<String>,
-        progress: u64,
-    ) {
-        self.publish(AppEvent::AdbDownloadProgress {
-            stage: stage.into(),
-            message: message.into(),
-            progress,
-        });
     }
 
     /// Publish an `AdbRuntimeUpdate` event (replaces `adb-runtime-update`).
@@ -1056,27 +1040,16 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
 
 /// Detect the path to the `adb` binary.
 ///
-/// Checks in order:
-/// 1. `which::which("adb")` — finds `adb` in the system PATH (Android SDK,
-///    platform-tools, etc.)
-/// 2. `downloader::expected_adb_path()` — the bundled ADB downloaded by the
-///    admin UI's "Download ADB" button.
+/// Checks `which::which("adb")` — finds `adb` in the system PATH
+/// (Android SDK, platform-tools, etc.)
 ///
-/// Returns the first match as a string, or `None` if neither is found.
+/// Returns the path as a string, or `None` if not found.
 fn detect_adb_path() -> Option<String> {
-    // 1. Check PATH
     if let Ok(path) = which::which("adb") {
         log::info!("[ADB] binary found on PATH: {}", path.display());
         return Some(path.to_string_lossy().into_owned());
     }
-    // 2. Check the bundled download location
-    if let Some(path) = downloader::expected_adb_path() {
-        if path.exists() {
-            log::info!("[ADB] binary found at bundled location: {}", path.display());
-            return Some(path.to_string_lossy().into_owned());
-        }
-    }
-    log::info!("[ADB] no adb binary found on PATH or bundled location");
+    log::info!("[ADB] no adb binary found on PATH");
     None
 }
 
@@ -1168,26 +1141,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn emit_adb_download_progress_is_received() {
-        let diag = test_diagnostics();
-        let mut rx = diag.subscribe();
-        diag.emit_adb_download_progress("downloading", "50%", 50);
-        let event = rx.recv().await.expect("event received");
-        match event {
-            AppEvent::AdbDownloadProgress {
-                stage,
-                message,
-                progress,
-            } => {
-                assert_eq!(stage, "downloading");
-                assert_eq!(message, "50%");
-                assert_eq!(progress, 50);
-            }
-            other => panic!("expected AdbDownloadProgress, got {other:?}"),
-        }
-    }
-
-    #[tokio::test]
     async fn emit_emulators_update_is_received() {
         let diag = test_diagnostics();
         let mut rx = diag.subscribe();
@@ -1203,19 +1156,19 @@ mod tests {
     async fn revision_is_monotonic_across_publishes() {
         let diag = test_diagnostics();
         let mut rx = diag.subscribe();
-        // Emit three non-revision events (AdbDownloadProgress). These should
+        // Emit three non-revision events (Log). These should
         // NOT increment the revision counter — only revision-carrying events
         // (Snapshot, AdbRuntimeUpdate, ServerState) do.
-        diag.emit_adb_download_progress("stage", "msg", 1);
-        diag.emit_adb_download_progress("stage", "msg", 2);
-        diag.emit_adb_download_progress("stage", "msg", 3);
+        diag.log("test log 1");
+        diag.log("test log 2");
+        diag.log("test log 3");
         // Consume the three events.
         for _ in 0..3 {
-            let _ = rx.recv().await.expect("progress event");
+            let _ = rx.recv().await.expect("log event");
         }
         // Now emit a snapshot — its revision should be 1 (the first
         // revision-carrying event), NOT ≥ 4, because the three
-        // AdbDownloadProgress events didn't consume any revision numbers.
+        // Log events didn't consume any revision numbers.
         diag.emit_snapshot_for_test();
         let event = rx.recv().await.expect("snapshot event");
         match event {
@@ -1249,7 +1202,7 @@ mod tests {
         // Publish many events synchronously via `publish()` (not through
         // the async log broadcaster) to overflow the broadcast channel.
         for i in 0..1000 {
-            diag.emit_adb_download_progress("stage", format!("msg-{i}"), i);
+            diag.emit_emulators_update(true, vec![], Some(format!("msg-{i}")));
         }
         // The receiver will either get a Lagged error or skip to a recent
         // event — either way, it should not hang or panic.

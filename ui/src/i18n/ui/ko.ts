@@ -189,8 +189,6 @@ export const ko = {
   serverStopped: '서버가 중지되었습니다',
   serverStoppedMessage: 'MCP 서버가 종료되었습니다. 이 창을 닫을 수 있습니다.',
   autoCloseWindow: '이 창을 자동으로 닫기',
-  downloadAdb: 'ADB 다운로드',
-  adbDownloaded: 'ADB가 성공적으로 다운로드 및 설치되었습니다.',
   toolCallsHistory: '도구 호출 기록',
   ran: '실행됨',
   running: '실행 중',

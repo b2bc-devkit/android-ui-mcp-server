@@ -183,8 +183,6 @@ export const zh = {
   serverStopped: '服务器已停止',
   serverStoppedMessage: 'MCP 服务器已关闭。您可以关闭此窗口。',
   autoCloseWindow: '自动关闭此窗口',
-  downloadAdb: '下载 ADB',
-  adbDownloaded: 'ADB 下载并安装成功。',
   toolCallsHistory: '工具调用历史',
   ran: '已运行',
   running: '运行中',

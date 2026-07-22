@@ -89,8 +89,6 @@ export const pl = {
   serverStopped: 'Serwer zatrzymany',
   serverStoppedMessage: 'Serwer MCP został wyłączony. Możesz zamknąć to okno.',
   autoCloseWindow: 'Automatycznie zamknij to okno',
-  downloadAdb: 'Pobierz ADB',
-  adbDownloaded: 'ADB pobrane i zainstalowane pomyślnie.',
   sessionSourceWizard: 'Kreator',
   sessionSourceDetected: 'Auto-wykryte',
   stopServerRequested: 'Wysłano żądanie zatrzymania ADB server.',

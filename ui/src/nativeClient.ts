@@ -36,10 +36,6 @@ export type UiEvent =
   | { type: 'serverState'; data: { revision: number; state: string } }
   | { type: 'log'; data: { line: string } }
   | {
-      type: 'adbDownloadProgress';
-      data: { stage: string; message: string; progress: number };
-    }
-  | {
       type: 'emulatorsUpdate';
       data: { success: boolean; avds: EmulatorAvd[]; error?: string };
     }

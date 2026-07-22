@@ -21,7 +21,7 @@ interface ProgressEvent {
 }
 
 type InstallScope = 'currentUser' | 'allUsers';
-type Step = 'welcome' | 'mcp-clients' | 'path' | 'progress' | 'finish';
+type Step = 'welcome' | 'mcp-clients' | 'adb-check' | 'path' | 'progress' | 'finish';
 
 interface InstallRequest {
   path: string;
@@ -38,6 +38,18 @@ interface InstallerContext {
   resumeRequest: InstallRequest | null;
 }
 
+interface AdbCheckResult {
+  found: boolean;
+  path: string | null;
+  downloadPath: string | null;
+}
+
+interface AdbDownloadProgress {
+  stage: string;
+  percent: number;
+  message: string;
+}
+
 export default function App() {
   const [step, setStep] = useState<Step>('welcome');
   const [context, setContext] = useState<InstallerContext | null>(null);
@@ -50,6 +62,10 @@ export default function App() {
   const [launchOnFinish, setLaunchOnFinish] = useState(true);
   const [installError, setInstallError] = useState<string | null>(null);
   const [loadingClients, setLoadingClients] = useState(false);
+  const [adbCheck, setAdbCheck] = useState<AdbCheckResult | null>(null);
+  const [adbDownloading, setAdbDownloading] = useState(false);
+  const [adbDownloadError, setAdbDownloadError] = useState<string | null>(null);
+  const [adbDownloadProgress, setAdbDownloadProgress] = useState<AdbDownloadProgress | null>(null);
 
   const executeInstall = useCallback(async (request: InstallRequest) => {
     setLogLines([]);
@@ -112,6 +128,48 @@ export default function App() {
       .finally(() => setLoadingClients(false));
   }, [step]);
 
+  // Check ADB availability when entering the adb-check step.
+  useEffect(() => {
+    if (step !== 'adb-check') return;
+    setAdbDownloadError(null);
+    void invoke<AdbCheckResult>('check_adb')
+      .then((result) => setAdbCheck(result))
+      .catch((error) => setAdbDownloadError(String(error)));
+  }, [step]);
+
+  // Listen for ADB download progress events.
+  useEffect(() => {
+    if (!adbDownloading) return;
+    let unlisten: UnlistenFn | undefined;
+    void listen<AdbDownloadProgress>('adb-download-progress', (event) => {
+      const data = event.payload;
+      setAdbDownloadProgress(data);
+      if (data.stage === 'done') {
+        setAdbDownloading(false);
+        // Re-check ADB after download.
+        void invoke<AdbCheckResult>('check_adb')
+          .then((result) => setAdbCheck(result))
+          .catch(() => {});
+      } else if (data.stage === 'error') {
+        setAdbDownloading(false);
+        setAdbDownloadError(data.message);
+      }
+    }).then((fn) => { unlisten = fn; });
+    return () => { unlisten?.(); };
+  }, [adbDownloading]);
+
+  const handleDownloadAdb = useCallback(async () => {
+    setAdbDownloading(true);
+    setAdbDownloadError(null);
+    setAdbDownloadProgress(null);
+    try {
+      await invoke<string>('download_adb');
+    } catch (error) {
+      setAdbDownloading(false);
+      setAdbDownloadError(typeof error === 'string' ? error : String(error));
+    }
+  }, []);
+
   const startInstall = useCallback(async () => {
     if (!context) return;
     const request: InstallRequest = {
@@ -158,7 +216,7 @@ export default function App() {
     });
   };
 
-  const steps: Step[] = ['welcome', 'mcp-clients', 'path', 'progress', 'finish'];
+  const steps: Step[] = ['welcome', 'mcp-clients', 'adb-check', 'path', 'progress', 'finish'];
   const currentStepIndex = steps.indexOf(step);
 
   return (
@@ -173,7 +231,7 @@ export default function App() {
 
       {step !== 'progress' && step !== 'finish' && (
         <div className="step-indicator">
-          {steps.slice(0, 4).map((item, index) => (
+          {steps.slice(0, 5).map((item, index) => (
             <div
               key={item}
               className={`step-dot ${
@@ -192,6 +250,15 @@ export default function App() {
             selected={selectedClients}
             onToggle={toggleClient}
             loading={loadingClients}
+          />
+        )}
+        {step === 'adb-check' && (
+          <AdbCheckStep
+            adbCheck={adbCheck}
+            downloading={adbDownloading}
+            downloadProgress={adbDownloadProgress}
+            error={adbDownloadError}
+            onDownload={handleDownloadAdb}
           />
         )}
         {step === 'path' && (
@@ -218,7 +285,7 @@ export default function App() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setStep(step === 'path' ? 'mcp-clients' : 'welcome')}
+              onClick={() => setStep(step === 'path' ? 'adb-check' : step === 'adb-check' ? 'mcp-clients' : 'welcome')}
             >
               Back
             </button>
@@ -231,6 +298,11 @@ export default function App() {
             </button>
           )}
           {step === 'mcp-clients' && (
+            <button type="button" className="btn btn-primary" onClick={() => setStep('adb-check')}>
+              Next
+            </button>
+          )}
+          {step === 'adb-check' && (
             <button type="button" className="btn btn-primary" onClick={() => setStep('path')}>
               Next
             </button>
@@ -284,6 +356,82 @@ function WelcomeStep() {
         <li>Configure your AI tools and IDEs to use the MCP server</li>
         <li>Create desktop and Start Menu shortcuts</li>
       </ul>
+    </div>
+  );
+}
+
+function AdbCheckStep({
+  adbCheck,
+  downloading,
+  downloadProgress,
+  error,
+  onDownload,
+}: {
+  adbCheck: AdbCheckResult | null;
+  downloading: boolean;
+  downloadProgress: AdbDownloadProgress | null;
+  error: string | null;
+  onDownload: () => void;
+}) {
+  if (!adbCheck && !error) {
+    return <p className="welcome-text">Checking for ADB...</p>;
+  }
+
+  return (
+    <div>
+      <p className="welcome-text">
+        <strong>ADB (Android Debug Bridge)</strong> is required to communicate with Android devices.
+      </p>
+
+      {adbCheck?.found ? (
+        <div className="adb-check-status found">
+          <div className="adb-check-icon">✓</div>
+          <div>
+            <div className="adb-check-title">ADB found on your system</div>
+            <div className="adb-check-detail">{adbCheck.path}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="adb-check-status missing">
+          <div className="adb-check-icon">!</div>
+          <div>
+            <div className="adb-check-title">ADB not found</div>
+            <div className="adb-check-detail">
+              ADB is not available on your PATH. You can download it now or install it manually later.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!adbCheck?.found && (
+        <div className="adb-download-section">
+          {downloading ? (
+            <div className="adb-download-progress">
+              <div className="progress-text">
+                {downloadProgress?.stage === 'extracting' ? 'Extracting...' : 'Downloading...'}{' '}
+                {downloadProgress?.percent ?? 0}%
+              </div>
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${downloadProgress?.percent ?? 0}%` }} />
+              </div>
+              {downloadProgress?.message && (
+                <div className="adb-download-message">{downloadProgress.message}</div>
+              )}
+            </div>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={onDownload}>
+              Download ADB
+            </button>
+          )}
+          {error && <div className="install-error">Download failed: {error}</div>}
+        </div>
+      )}
+
+      {adbCheck?.found && (
+        <p className="welcome-text" style={{ marginTop: '16px' }}>
+          No action needed — ADB is ready to use.
+        </p>
+      )}
     </div>
   );
 }

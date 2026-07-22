@@ -31,12 +31,6 @@ pub enum AppEvent {
         revision: u64,
         runtime: AdbRuntime,
     },
-    /// ADB download progress (replaces `adb-download-progress`).
-    AdbDownloadProgress {
-        stage: String,
-        message: String,
-        progress: u64,
-    },
     /// Emulator list changed (replaces `emulators-update`).
     EmulatorsUpdate {
         success: bool,
@@ -99,13 +93,6 @@ mod tests {
             line: "hello".to_string(),
         };
         assert_eq!(log.revision(), 0);
-
-        let progress = AppEvent::AdbDownloadProgress {
-            stage: "downloading".to_string(),
-            message: "50%".to_string(),
-            progress: 50,
-        };
-        assert_eq!(progress.revision(), 0);
     }
 
     #[test]
@@ -154,18 +141,6 @@ mod tests {
         let json = serde_json::to_string(&event).expect("serialize");
         // `#[serde(skip)]` on the `revision` field → must not appear in JSON.
         assert!(!json.contains("\"revision\""));
-    }
-
-    #[test]
-    fn adb_download_progress_serializes_all_fields() {
-        let event = AppEvent::AdbDownloadProgress {
-            stage: "extracting".to_string(),
-            message: "done".to_string(),
-            progress: 100,
-        };
-        let json = serde_json::to_string(&event).expect("serialize");
-        assert!(json.contains("\"stage\":\"extracting\""));
-        assert!(json.contains("\"progress\":100"));
     }
 
     #[test]

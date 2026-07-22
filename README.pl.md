@@ -127,7 +127,7 @@ Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Klucz
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 narzędzia MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Tylko frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler panelu administracyjnego |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy wszystkie kroki `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Skan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Powłoka desktopowa panelu administracyjnego (zastępuje Electron) |

@@ -127,7 +127,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [Rust](https://www.rust-lang.org/) | stable | Бэкенд (82 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает все шаги `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Сканирование CVE HIGH/CRITICAL (обёртка `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Десктоп-оболочка для админ-панели (заменяет Electron) |

@@ -132,7 +132,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط جميع خطوات `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |

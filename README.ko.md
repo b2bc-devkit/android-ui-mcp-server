@@ -131,7 +131,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (모든 `npm run build` / `verify` 단계 연결) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
 | [Tauri](https://tauri.app/) | 2.x | 관리 대시보드용 데스크톱 셸 (Electron 대체) |

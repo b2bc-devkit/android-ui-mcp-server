@@ -131,7 +131,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 | [Rust](https://www.rust-lang.org/) | stable | バックエンド（82のMCPツール、Tauriホスト、プロキシ、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（全`npm run build` / `verify`ステップを連結） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVEスキャン（`@b2bc-devkit/trivy-scan`ラッパー） |
 | [Tauri](https://tauri.app/) | 2.x | 管理ダッシュボードのデスクトップシェル（Electronの代替） |

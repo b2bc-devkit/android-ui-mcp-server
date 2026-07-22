@@ -1022,6 +1022,11 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
     // Delay the first fallback tick so track-devices has a chance to fire first.
     fallback.tick().await;
 
+    // Immediate refresh on startup so ADB info is available as soon as the
+    // UI connects — don't wait 10s for the first fallback tick.
+    refresh_active_sessions(&diagnostics).await;
+    diagnostics.emit_snapshot().await;
+
     loop {
         tokio::select! {
             // Instant refresh on device change notification from track-devices.

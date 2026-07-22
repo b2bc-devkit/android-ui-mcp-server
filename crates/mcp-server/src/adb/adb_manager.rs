@@ -71,9 +71,16 @@ impl AdbManager {
             log::warn!("[ADB] get_adb_info: server lock unavailable");
             return (false, None, None);
         };
-        server
-            .version()
-            .map_or((false, None, None), |v| (true, Some(format!("{v}")), None))
+        match server.version() {
+            Ok(v) => {
+                log::info!("[ADB] server version: {v}");
+                (true, Some(format!("{v}")), None)
+            }
+            Err(e) => {
+                log::warn!("[ADB] get_adb_info: version() failed: {e}");
+                (false, None, None)
+            }
+        }
     }
 
     /// List all connected devices with extended metadata.

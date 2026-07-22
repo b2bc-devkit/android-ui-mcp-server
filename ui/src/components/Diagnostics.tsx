@@ -7,14 +7,27 @@ import {
   PushpinOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { Badge, Divider, Space, Switch, Tag, Typography } from 'antd';
+import { Badge, Checkbox, Divider, Space, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 import { XtermConsole } from './XtermConsole.js';
+
+/** Log level filter state — each level can be toggled independently. */
+interface LogLevelFilterState {
+  info: boolean;
+  warn: boolean;
+  error: boolean;
+}
+
+const DEFAULT_LOG_FILTER: LogLevelFilterState = {
+  info: true,
+  warn: true,
+  error: true,
+};
 
 /**
  * Props for the {@link Diagnostics} component.
@@ -74,8 +87,9 @@ export interface DiagnosticsProps {
  * Renders the right-hand diagnostics card containing the status header
  * (success/spinner icon, status level tag, socket badge, phase display,
  * pin toggle button), the elapsed time and localized status message,
- * console controls (auto-scroll toggle, copy log, clear log), and the
- * xterm.js-based scrollable console log with timestamped, level-colored entries.
+ * console controls (auto-scroll toggle, log level checkboxes [INFO/WARN/ERROR],
+ * copy log, clear log), and the xterm.js-based scrollable console log with
+ * timestamped, level-colored entries.
  *
  * @param props - The {@link DiagnosticsProps} for the component.
  * @returns The diagnostics card element.
@@ -106,10 +120,44 @@ export function Diagnostics({
 }: DiagnosticsProps): React.ReactElement {
   const diagnosticsPinLabel = t(isDiagnosticsPinned ? 'unpin' : 'pin');
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
+  const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
 
   const onPinToggle = useCallback(() => {
     setIsDiagnosticsPinned((prev) => !prev);
   }, [setIsDiagnosticsPinned]);
+
+  const toggleLogFilter = useCallback(
+    (key: keyof LogLevelFilterState) => (checked: boolean) => {
+      setLogFilter((prev) => ({ ...prev, [key]: checked }));
+    },
+    [],
+  );
+
+  const onToggleInfo = useCallback(
+    (e: { target: { checked: boolean } }) => toggleLogFilter('info')(e.target.checked),
+    [toggleLogFilter],
+  );
+  const onToggleWarn = useCallback(
+    (e: { target: { checked: boolean } }) => toggleLogFilter('warn')(e.target.checked),
+    [toggleLogFilter],
+  );
+  const onToggleError = useCallback(
+    (e: { target: { checked: boolean } }) => toggleLogFilter('error')(e.target.checked),
+    [toggleLogFilter],
+  );
+
+  const filterKey = `${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
+
+  const filteredLogs = useMemo(() => {
+    return parsedLogs.filter((entry) => {
+      const level = entry.level.toUpperCase();
+      if (level === 'INFO') return logFilter.info;
+      if (level === 'WARN' || level === 'WARNING') return logFilter.warn;
+      if (level === 'ERROR' || level === 'FATAL') return logFilter.error;
+      // Unknown levels (DEBUG, TERMINAL, etc.) always show.
+      return true;
+    });
+  }, [parsedLogs, logFilter]);
 
   return (
     <CollapsibleSection
@@ -176,7 +224,7 @@ export function Diagnostics({
         {!suppressPhaseStatus && <Typography.Text strong>{localizedStatusMessage}</Typography.Text>}
 
         <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <Space size={8}>
+          <Space size={8} wrap>
             <Typography.Text>{t('autoScroll')}</Typography.Text>
             <Switch
               size="small"
@@ -185,6 +233,15 @@ export function Diagnostics({
               checkedChildren={t('on')}
               unCheckedChildren={t('off')}
             />
+            <Checkbox checked={logFilter.info} onChange={onToggleInfo}>
+              {t('logFilterInfo')}
+            </Checkbox>
+            <Checkbox checked={logFilter.warn} onChange={onToggleWarn}>
+              {t('logFilterWarn')}
+            </Checkbox>
+            <Checkbox checked={logFilter.error} onChange={onToggleError}>
+              {t('logFilterError')}
+            </Checkbox>
           </Space>
           <Space size={4}>
             <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLog}>
@@ -197,8 +254,9 @@ export function Diagnostics({
         </Space>
 
         <XtermConsole
+          key={filterKey}
           t={t}
-          parsedLogs={parsedLogs}
+          parsedLogs={filteredLogs}
           autoScrollEnabled={autoScrollEnabled}
           setAutoScrollEnabled={setAutoScrollEnabled}
           themeMode={themeMode}

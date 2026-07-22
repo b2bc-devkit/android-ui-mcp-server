@@ -52,6 +52,10 @@ fn start_mcp_host(runtime: AppRuntime) {
     // securely bridge stdio ↔ TCP. The port is filled in by the listener
     // after it binds.
     let auth = mcp_server::daemon::generate_host_auth();
+    log::info!(
+        "[MCP] starting TCP listener ({} tools registered)",
+        registry.tool_count()
+    );
     tauri::async_runtime::spawn(async move {
         if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
             registry,
@@ -62,7 +66,7 @@ fn start_mcp_host(runtime: AppRuntime) {
         )
         .await
         {
-            log::error!("MCP listener stopped: {error:#}");
+            log::error!("[MCP] listener stopped: {error:#}");
         }
     });
 }
@@ -89,8 +93,10 @@ fn restart_mcp_host(app: &tauri::AppHandle) {
 fn request_quit(app: &tauri::AppHandle) {
     let runtime = app.state::<AppRuntime>().inner().clone();
     if !runtime.request_shutdown() {
+        log::warn!("[APP] quit requested but already shutting down — ignoring");
         return;
     }
+    log::info!("[APP] quit requested → coordinated shutdown starting");
     runtime.lifecycle.request_shutdown();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -100,11 +106,13 @@ fn request_quit(app: &tauri::AppHandle) {
         // the on-device scrcpy server process). We do NOT kill the global
         // ADB server — only resources this app started.
         runtime.stop_scrcpy_sessions().await;
+        log::info!("[APP] stopped event tasks + scrcpy sessions");
         // Give the MCP listener a moment to drain active calls before we
         // remove the discovery file. The listener observes
         // `lifecycle.request_shutdown()` and stops accepting new connections.
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         mcp_server::daemon::remove_discovery_file();
+        log::info!("[APP] discovery file removed, exiting");
         app_handle.exit(0);
     });
 }
@@ -138,6 +146,12 @@ pub fn run() {
         ])
         .setup(move |app| {
             log::info!("Android UI MCP Server (native Tauri host) starting...");
+            log::info!("[APP] version: {}", env!("CARGO_PKG_VERSION"));
+            log::info!(
+                "[APP] platform: {} {}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
 
             // Build the runtime with the app handle so commands can resolve
             // resource paths (docs, README) via the Tauri resource directory.
@@ -194,6 +208,7 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         if !app_handle.state::<AppRuntime>().is_shutting_down() {
+                            log::info!("[APP] window close requested → hiding to tray");
                             api.prevent_close();
                             if let Some(window) = app_handle.get_webview_window("main") {
                                 let _ = window.hide();
@@ -203,7 +218,9 @@ pub fn run() {
                 });
             }
 
+            log::info!("[APP] tray icon created, starting MCP host...");
             start_mcp_host(runtime);
+            log::info!("[APP] setup complete");
             Ok(())
         })
         .run(tauri::generate_context!())

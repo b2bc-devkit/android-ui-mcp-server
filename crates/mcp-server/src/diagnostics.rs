@@ -853,9 +853,25 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     let manual = diagnostics.manual_disconnects.read().await.clone();
     let result = tokio::task::spawn_blocking(move || {
         let manager = AdbManager::new()?;
-        let (installed, version, _) = manager.get_adb_info();
-        let devices = manager.list_devices()?;
-        Ok::<_, String>((installed, version, devices))
+        // Try listing devices first — this is the most reliable signal that
+        // the ADB server is running. `version()` can occasionally fail even
+        // when the server is healthy (protocol quirks, transient I/O), so we
+        // use `list_devices()` success as the primary installed signal and
+        // fall back to `get_adb_info()` for the version string.
+        let devices = match manager.list_devices() {
+            Ok(d) => d,
+            Err(e) => {
+                log::warn!("[ADB] list_devices failed: {e}");
+                // Try version() as a fallback — if even that fails, ADB is
+                // genuinely not running.
+                let (installed, version, _) = manager.get_adb_info();
+                return Ok::<_, String>((installed, version, Vec::new()));
+            }
+        };
+        // Devices listed successfully → ADB is installed. Get version for
+        // display purposes (best-effort — doesn't affect installed status).
+        let (_, version, _) = manager.get_adb_info();
+        Ok((true, version, devices))
     })
     .await;
 
@@ -901,6 +917,15 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                     }
                 })
                 .collect();
+            log::info!(
+                "[ADB] detected {} device(s): {}",
+                sessions.len(),
+                sessions
+                    .iter()
+                    .map(|s| format!("{}({})", s.id, s.state))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
             diagnostics.set_active_sessions(sessions).await;
 
             // Detect the actual adb binary path so the UI can display it.
@@ -908,13 +933,20 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             // doesn't know the binary path, so we look it up ourselves.
             let adb_path = if installed { detect_adb_path() } else { None };
             diagnostics
-                .set_adb_info(installed, version, None, adb_path)
+                .set_adb_info(installed, version.clone(), None, adb_path.clone())
                 .await;
 
             // Detect the ADB server process PID by finding the process listening
             // on the ADB port (default 5037).
             let adb_pid = if installed { detect_adb_pid() } else { None };
             diagnostics.set_adb_pid(adb_pid).await;
+            log::info!(
+                "[ADB] status: installed={}, version={}, path={}, pid={}",
+                installed,
+                version.as_deref().unwrap_or("—"),
+                adb_path.as_deref().unwrap_or("—"),
+                adb_pid.map_or_else(|| "—".to_string(), |p| p.to_string())
+            );
             // Emit a dedicated AdbRuntimeUpdate event so the frontend can
             // refresh the ADB widget (version/path/pid) — `set_adb_info` only
             // emits a Snapshot event, which updates sessions but not the
@@ -922,12 +954,14 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             diagnostics.emit_adb_runtime_update().await;
         }
         Ok(Err(e)) => {
+            log::warn!("[ADB] refresh failed: {e}");
             let msg = e.clone();
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
             diagnostics.emit_adb_runtime_update().await;
         }
         Err(e) => {
+            log::error!("[ADB] refresh task panicked: {e}");
             let msg = e.to_string();
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
@@ -1025,14 +1059,17 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
 fn detect_adb_path() -> Option<String> {
     // 1. Check PATH
     if let Ok(path) = which::which("adb") {
+        log::info!("[ADB] binary found on PATH: {}", path.display());
         return Some(path.to_string_lossy().into_owned());
     }
     // 2. Check the bundled download location
     if let Some(path) = downloader::expected_adb_path() {
         if path.exists() {
+            log::info!("[ADB] binary found at bundled location: {}", path.display());
             return Some(path.to_string_lossy().into_owned());
         }
     }
+    log::info!("[ADB] no adb binary found on PATH or bundled location");
     None
 }
 

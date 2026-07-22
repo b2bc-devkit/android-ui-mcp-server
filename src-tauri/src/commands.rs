@@ -579,10 +579,7 @@ pub async fn ui_command(
                 return Err("Invalid tool name".to_string());
             }
             let app = &state.app_handle;
-            let resource_path = resolve_resource(
-                app,
-                &format!("docs/tools/{locale}/{name}.md"),
-            )?;
+            let resource_path = resolve_resource(app, &format!("docs/tools/{locale}/{name}.md"))?;
             let fallback_path = resolve_resource(app, &format!("docs/tools/en/{name}.md"))?;
             let path = if resource_path.is_file() {
                 resource_path
@@ -600,7 +597,6 @@ pub async fn ui_command(
                 .get("lang")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("en");
-            eprintln!("[readme] locale={locale}");
             if !locale
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-')
@@ -613,13 +609,11 @@ pub async fn ui_command(
             } else {
                 resolve_resource(app, &format!("README.{locale}.md"))?
             };
-            eprintln!("[readme] primary={primary:?} exists={}", primary.is_file());
             let path = if primary.is_file() {
                 primary
             } else {
                 resolve_resource(app, "README.md")?
             };
-            eprintln!("[readme] final path={path:?} exists={}", path.is_file());
             serde_json::to_value(std::fs::read_to_string(path).map_err(|error| error.to_string())?)
                 .map_err(|error| error.to_string())
         }

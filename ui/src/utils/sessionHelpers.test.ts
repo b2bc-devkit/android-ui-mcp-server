@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ActiveSession, Snapshot } from '../types.js';
+import type { ActiveSession } from '../types.js';
 import { getSessionDedupKey, normalizeSnapshot } from './sessionHelpers.js';
 
 function makeSession(overrides: Partial<ActiveSession> = {}): ActiveSession {

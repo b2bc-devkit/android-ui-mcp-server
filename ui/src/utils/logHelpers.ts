@@ -160,7 +160,6 @@ export const translateUiLogMessage = (
   message: string,
   t: (key: string) => string,
   formatTemplate: (template: string, params: Record<string, string | number>) => string,
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: log message translator with 30+ regex patterns and template formatting
 ): string => {
   const trimmed = message.trim();
   if (!trimmed) return trimmed;

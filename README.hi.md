@@ -65,7 +65,7 @@ Admin panel एक **Tauri v2** desktop app में चलता है। Tau
 npm run verify             # FULL verification (Wireit-cached):
                             #   quality gates (build) + release builds (rust, tauri, installer)
 npm run build              # quality gates only:
-                            #   vite build (UI) + biome:check + trivy:scan
+                            #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # केवल admin UI bundle बनाएँ (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
@@ -131,7 +131,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + फॉर्मेट (ESLint/Prettier का विकल्प, `all` नियम + nursery) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (सभी `npm run build` / `verify` चरण जोड़ता है) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
 | [Tauri](https://tauri.app/) | 2.x | एडमिन डैशबर्ड के लिए डेस्कटॉप शेल (Electron का विकल्प) |
@@ -145,7 +145,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU sampling profiler |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Heap profiling + allocation site analysis |
 
-सभी build चरण (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) और release builds (`build:rust`, `build:tauri`, `build:installer`) Wireit के माध्यम से जुड़े हैं और content-hash caching के साथ एकल `npm run build` / `npm run verify` के रूप में चलते हैं। Nightly-only analysis (dylint, miri) एक अलग `rust-analysis.yml` CI workflow में चलता है।
+सभी build चरण (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) और release builds (`build:rust`, `build:tauri`, `build:installer`) Wireit के माध्यम से जुड़े हैं और content-hash caching के साथ एकल `npm run build` / `npm run verify` के रूप में चलते हैं। Nightly-only analysis (dylint, miri) एक अलग `rust-analysis.yml` CI workflow में चलता है।
 
 ## Startup WiFi setup
 

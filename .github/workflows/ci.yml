@@ -78,7 +78,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build (UI bundle + biome:check + trivy-scan gates)
+      - name: Build (UI bundle + lint:check + trivy-scan gates)
         run: npm run build
 
       - name: Rust formatting check
@@ -140,7 +140,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build (UI bundle + biome:check + trivy-scan gates)
+      - name: Build (UI bundle + lint:check + trivy-scan gates)
         run: npm run build
 
       - name: Rust formatting check

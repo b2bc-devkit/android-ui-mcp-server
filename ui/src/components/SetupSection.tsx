@@ -105,7 +105,6 @@ export function SetupSection({
     });
   };
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: setup apply handler with validation, config generation, and file write
   const handleApply = useCallback(async () => {
     if (selectedIds.size === 0) {
       setMessage(t('setupSelectAtLeastOne') || 'Select at least one client.');
@@ -180,7 +179,6 @@ export function SetupSection({
           <Checkbox
             checked={checked}
             disabled={disabled}
-            // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable client.id
             onChange={() => toggleClient(client.id)}
           />
           <div className="setup-client-body">

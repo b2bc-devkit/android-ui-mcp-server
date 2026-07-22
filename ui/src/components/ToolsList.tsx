@@ -72,7 +72,6 @@ export function ToolsList({
 
   const toolCollapseItems = useMemo(
     () =>
-      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: tool list item renderer with result/args/history metadata
       activeTools.map((tool) => {
         const hasResult = !!tool.lastResult && Object.keys(tool.lastResult).length > 0;
         const hasLastRequestArgs =
@@ -92,8 +91,7 @@ export function ToolsList({
 
         const lastResultNode =
           hasLastRequestArgs || hasResult
-            ? // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: inline result renderer with screenshot/JSON/text branches
-              (() => {
+            ? (() => {
                 const result = tool.lastResult as Record<string, unknown> | undefined;
                 // Detect screenshot result: has a top-level base64 string
                 const nestedResult = result?.result as Record<string, unknown> | undefined;
@@ -168,7 +166,7 @@ export function ToolsList({
             : null;
 
         const historyNode = hasHistory ? (
-          // biome-ignore lint/correctness/useJsxKeyInIterable: content inside a Collapse item object that already has a key — not a direct array element
+          // oxlint-disable-next-line react/jsx-key
           <div style={{ marginTop: 8 }}>
             <Typography.Text
               type="secondary"
@@ -208,7 +206,6 @@ export function ToolsList({
                   </div>
                 ),
                 children:
-                  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: inline history item renderer with request args and result branches
                   (() => {
                     const hasReqArgs =
                       !!record.requestArgs && Object.keys(record.requestArgs).length > 0;

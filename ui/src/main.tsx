@@ -9,7 +9,7 @@ import './styles.css';
 
 const queryClient = new QueryClient();
 
-// biome-ignore lint/style/noNonNullAssertion: #root element always exists in the index.html template
+// oxlint-disable-next-line typescript/no-non-null-assertion
 createRoot(document.querySelector('#root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

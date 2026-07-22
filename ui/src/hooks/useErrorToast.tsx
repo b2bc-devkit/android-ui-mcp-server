@@ -90,7 +90,7 @@ export function useErrorToast() {
    * Displays an error toast with a "Details" button.
    * Clicking "Details" opens a modal with the full error text.
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: normalizeDetails is a pure function with stable behavior
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   const showError = useCallback(
     (title: string, details?: string | Error | unknown, options?: ShowErrorOptions) => {
       const t = options?.t;
@@ -110,7 +110,6 @@ export function useErrorToast() {
             type="primary"
             danger
             icon={<InfoCircleOutlined />}
-            // biome-ignore lint/performance/noJsxPropsBind: handler closes over local variables within useCallback
             onClick={() => {
               openDetailsModal(title, detailsText, closeLabel);
               notification.destroy();

@@ -73,22 +73,22 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
 export const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
   ...EMPTY_SNAPSHOT,
   ...value,
-  // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+  // oxlint-disable-next-line typescript/no-non-null-assertion
   logs: Array.isArray(value?.logs) ? value!.logs.slice(-1000) : [...EMPTY_SNAPSHOT.logs],
   activeSessions: Array.isArray(value?.activeSessions)
-    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+    ? // oxlint-disable-next-line typescript/no-non-null-assertion
       dedupeSessions([...value!.activeSessions])
     : [],
   activeTools: Array.isArray(value?.activeTools)
-    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+    ? // oxlint-disable-next-line typescript/no-non-null-assertion
       [...value!.activeTools]
     : [],
   aiAgents: Array.isArray(value?.aiAgents)
-    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+    ? // oxlint-disable-next-line typescript/no-non-null-assertion
       [...value!.aiAgents]
     : [],
   toolProgress: Array.isArray(value?.toolProgress)
-    ? // biome-ignore lint/style/noNonNullAssertion: Array.isArray guarantees the value is defined
+    ? // oxlint-disable-next-line typescript/no-non-null-assertion
       [...value!.toolProgress]
     : [],
 });

@@ -52,7 +52,7 @@ npm run dist:tauri:fast
 
 ### TypeScript (frontend only)
 
-- Follow Biome linter: `npm run biome:check`
+- Follow Oxlint linter: `npm run lint:check`
 - Use React hooks pattern (one file per concern in `ui/src/hooks/`)
 - Use Ant Design components
 - Use `camelCase` for variables, `PascalCase` for components/types
@@ -78,7 +78,7 @@ npm run dist:tauri:fast
 
 ### PR checklist
 
-- [ ] `npm run build` passes (UI + biome:check + trivy:scan)
+- [ ] `npm run build` passes (UI + lint:check + trivy:scan)
 - [ ] `cargo clippy -p mcp-server -- -D warnings` passes
 - [ ] No new `unwrap()`/`expect()` in production code
 - [ ] No new `TODO`/`FIXME` comments

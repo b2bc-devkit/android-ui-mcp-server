@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 /// Discovery file published by the Tauri host (`android-mcp-host.json`) —

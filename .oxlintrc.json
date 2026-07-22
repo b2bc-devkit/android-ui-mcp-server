@@ -1,0 +1,69 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "unicorn", "react", "jsx-a11y", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn",
+    "style": "warn",
+    "pedantic": "off",
+    "nursery": "off",
+    "restriction": "off"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "rules": {
+    "no-unused-vars": "error",
+    "no-console": "off",
+    "no-non-null-assertion": "error",
+    "no-template-curly-in-string": "error",
+    "no-useless-catch": "error",
+    "no-array-for-each": "error",
+    "no-await-in-loop": "error",
+    "no-misused-promises": "error",
+    "no-floating-promises": "error",
+    "no-implied-eval": "error",
+    "no-base-to-string": "error",
+    "no-loop-func": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "prefer-arrow-callback": "error",
+    "prefer-const": "error",
+    "prefer-template": "error",
+    "prefer-array-some": "error",
+    "prefer-math-min-max": "error",
+    "prefer-optional-chain": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-namespace": "off",
+    "typescript/no-empty-object-type": "off",
+    "typescript/no-explicit-any": "off",
+    "typescript/no-unused-vars": "error",
+    "react/no-array-index-key": "off",
+    "react/no-danger": "off",
+    "react/jsx-key": "error",
+    "react/no-unknown-property": "error",
+    "import/no-default-export": "off",
+    "import/no-named-as-default": "off",
+    "jsx-a11y/no-autofocus": "off"
+  },
+  "ignorePatterns": [
+    "installer/**",
+    "src-tauri/gen/**",
+    "src-tauri/target/**",
+    "target/**",
+    "crates/**",
+    "ui/dist/**",
+    "node_modules/**",
+    ".wireit/**"
+  ],
+  "overrides": [
+    {
+      "files": ["scripts/**/*.mjs"],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ]
+}

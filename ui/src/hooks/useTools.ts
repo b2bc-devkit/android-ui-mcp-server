@@ -76,7 +76,7 @@ export function useTools(
   // Clean up expandedToolKeys when tools are no longer known.
   // `knownToolNames` is a ref updated by the effect above; we re-run this
   // cleanup whenever the catalogue or active tools change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: knownToolNames is a ref updated by the effect above; both triggers are needed to re-run cleanup after the ref is updated.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     setExpandedToolKeys((prev) => prev.filter((key) => knownToolNames.current.has(key)));
   }, [catalogTools, snapshot.activeTools]);

@@ -381,7 +381,7 @@ export function App() {
   }, []);
 
   // ── Transport ref sync ─────────────────────────────────────────────────
-  // biome-ignore lint/correctness/useExhaustiveDependencies: transportRef is a stable ref
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     transportRef.current = snapshot.transport;
   }, [snapshot.transport]);
@@ -594,7 +594,7 @@ export function App() {
   }, [wizardLocked, manuallyToggled.wizard]);
 
   // ── Init locale & theme on mount ───────────────────────────────────────
-  // biome-ignore lint/correctness/useExhaustiveDependencies: detectLocale/detectTheme are stable imports; run once on mount
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     setActiveLocale(detectLocale());
     setThemeMode(detectTheme());
@@ -606,7 +606,7 @@ export function App() {
   }, [themeMode]);
 
   // ── Sticky header height ───────────────────────────────────────────────
-  // biome-ignore lint/correctness/useExhaustiveDependencies: activeLocale/themeMode/showServerControls are intentional triggers to recalculate layout on UI changes
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const root = document.documentElement;
     const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;

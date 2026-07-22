@@ -2,7 +2,6 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { getDiscovery } from './helpers.js';
 
 /// Find the `android-mcp-proxy` binary (built by `npm run build:rust`).
 function findProxyBinary(): string {

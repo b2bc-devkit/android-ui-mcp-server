@@ -61,7 +61,7 @@ ui/src/
 npm run verify             # تحقق كامل (Wireit-cached):
                             #   بوابات الجودة (build) + بناءات الإصدار (rust, tauri, installer)
 npm run build              # بوابات الجودة فقط:
-                            #   vite build (واجهة المستخدم) + biome:check + trivy:scan
+                            #   vite build (واجهة المستخدم) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # بناء حزمة واجهة الإدارة فقط (vite)
 npm run build:rust         # cargo build --release -p mcp-server (خلفية Rust)
@@ -132,7 +132,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + تنسيق (يحل محل ESLint/Prettier، قواعد `all` + nursery) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط جميع خطوات `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |
@@ -146,7 +146,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [samply](https://github.com/mstange/samply) | 0.13.x | مُنمِّط أخذ عينات CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | تنميط الكومة + تحليل مواقع التخصيص |
 
-جميع خطوات البناء (`vite`، `biome:check`، `trivy:scan`، `cargo:fmt`، `cargo:clippy`، `cargo:deny`، `cargo:machete`) وبناءات الإصدار (`build:rust`، `build:tauri`، `build:installer`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` / `npm run verify` واحد مع تخزين مؤقت قائم على تجزئة المحتوى. تحليلات nightly فقط (dylint، miri) تُنفّذ في سير عمل CI منفصل `rust-analysis.yml`.
+جميع خطوات البناء (`vite`، `lint:check`، `trivy:scan`، `cargo:fmt`، `cargo:clippy`، `cargo:deny`، `cargo:machete`) وبناءات الإصدار (`build:rust`، `build:tauri`، `build:installer`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` / `npm run verify` واحد مع تخزين مؤقت قائم على تجزئة المحتوى. تحليلات nightly فقط (dylint، miri) تُنفّذ في سير عمل CI منفصل `rust-analysis.yml`.
 
 ## إعداد WiFi عند بدء التشغيل
 

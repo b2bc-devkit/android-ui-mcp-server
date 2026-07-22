@@ -377,7 +377,6 @@ export function LivePreviewSection({
 }
 
 /** Builds the Live Preview device list from active ADB sessions, deduplicated by serial. */
-// biome-ignore lint/style/useComponentExportOnlyModules: pure helper function, not a component
 export function buildLivePreviewDevices(activeSessions: ActiveSession[]): LivePreviewDevice[] {
   const seen = new Set<string>();
   const devices: LivePreviewDevice[] = [];

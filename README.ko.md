@@ -65,7 +65,7 @@ ui/src/
 npm run verify             # 전체 검증 (Wireit 캐싱):
                             #   품질 게이트 (build) + 릴리스 빌드 (rust, tauri, installer)
 npm run build              # 품질 게이트만:
-                            #   vite build (UI) + biome:check + trivy:scan
+                            #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # 관리 UI 번들만 빌드 (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust 백엔드)
@@ -131,7 +131,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + 포맷 (ESLint/Prettier 대체, `all` 규칙 + nursery) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (모든 `npm run build` / `verify` 단계 연결) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
 | [Tauri](https://tauri.app/) | 2.x | 관리 대시보드용 데스크톱 셸 (Electron 대체) |
@@ -145,7 +145,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 샘플링 프로파일러 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 힙 프로파일링 + 할당 사이트 분석 |
 
-모든 빌드 단계(`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`)와 릴리스 빌드(`build:rust`, `build:tauri`, `build:installer`)는 Wireit을 통해 연결되며 콘텐츠 해시 캐싱과 함께 단일 `npm run build` / `npm run verify`로 실행됩니다. Nightly 전용 분석(dylint, miri)은 별도의 `rust-analysis.yml` CI 워크플로에서 실행됩니다.
+모든 빌드 단계(`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`)와 릴리스 빌드(`build:rust`, `build:tauri`, `build:installer`)는 Wireit을 통해 연결되며 콘텐츠 해시 캐싱과 함께 단일 `npm run build` / `npm run verify`로 실행됩니다. Nightly 전용 분석(dylint, miri)은 별도의 `rust-analysis.yml` CI 워크플로에서 실행됩니다.
 
 ## 시작 시 WiFi 설정
 

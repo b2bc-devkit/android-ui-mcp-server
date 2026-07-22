@@ -255,7 +255,6 @@ export function EmulatorsSection({
             size="small"
             type="primary"
             icon={<PlusOutlined />}
-            // biome-ignore lint/performance/noJsxPropsBind: simple state setter + stopPropagation
             onClick={(e) => {
               e.stopPropagation();
               setCreateWizardOpen(true);
@@ -338,7 +337,6 @@ export function EmulatorsSection({
                       size="small"
                       danger
                       icon={<StopOutlined />}
-                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                       onClick={() => handleStop(avd)}
                       loading={actionInFlight === stopKey}
                       disabled={actionInFlight !== null}
@@ -350,7 +348,6 @@ export function EmulatorsSection({
                       size="small"
                       type="primary"
                       icon={<PlayCircleOutlined />}
-                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                       onClick={() => handleStart(avd)}
                       loading={actionInFlight === startKey}
                       disabled={actionInFlight !== null}
@@ -362,7 +359,6 @@ export function EmulatorsSection({
                     <AppButton
                       size="small"
                       icon={<EyeOutlined />}
-                      // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd.serial
                       onClick={() => {
                         const serial = avd.serial;
                         if (serial) onPreviewDevice(serial);
@@ -375,7 +371,6 @@ export function EmulatorsSection({
                   <AppButton
                     size="small"
                     icon={<EditOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                     onClick={() => openRenameModal(avd)}
                     disabled={actionInFlight !== null || avd.running}
                     title={avd.running ? t('emulatorsStop') : undefined}
@@ -386,7 +381,6 @@ export function EmulatorsSection({
                     size="small"
                     danger
                     icon={<DeleteOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable avd
                     onClick={() => handleDelete(avd)}
                     loading={actionInFlight === deleteKey}
                     disabled={actionInFlight !== null || avd.running}
@@ -422,9 +416,7 @@ export function EmulatorsSection({
       <CreateEmulatorWizard
         t={t}
         open={createWizardOpen}
-        // biome-ignore lint/performance/noJsxPropsBind: simple state setter
         onClose={() => setCreateWizardOpen(false)}
-        // biome-ignore lint/performance/noJsxPropsBind: triggers refresh after create
         onSuccess={() => onRefresh()}
         showError={showError}
         showSuccess={showSuccess}

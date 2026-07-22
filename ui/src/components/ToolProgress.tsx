@@ -123,7 +123,6 @@ export function ToolProgress({
             <Switch
               size="small"
               checked={autoScrollEnabled}
-              // biome-ignore lint/performance/noJsxPropsBind: component has early return before hooks, cannot use useCallback
               onChange={(checked) => {
                 setAutoScrollEnabled(checked);
                 if (checked) {
@@ -145,7 +144,6 @@ export function ToolProgress({
           scrollableNodeProps={{ onScroll: onToolProgressScroll }}
         >
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
-            {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: tool progress entry renderer with transfer tracking and countdown timers */}
             {toolProgress.map((entry) => {
               const hasTransfer = entry.totalBytes > 0;
               const isCompleted = entry.stage === 'completed';
@@ -172,7 +170,6 @@ export function ToolProgress({
                     type="button"
                     key={entryKey}
                     className="tool-calls-collapsed-entry"
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable entryKey
                     onClick={() => setExpandedCollapsedToolKeys((prev) => [...prev, entryKey])}
                   >
                     <Space size={8} wrap>
@@ -210,7 +207,6 @@ export function ToolProgress({
                         type="circle"
                         percent={countdownPct}
                         size={28}
-                        // biome-ignore lint/performance/noJsxPropsBind: format function depends on loop variable remainingSec
                         format={() => <span style={{ fontSize: 9 }}>{remainingSec}</span>}
                         strokeColor="#f59e0b"
                         trailColor="rgba(200,200,200,0.15)"
@@ -219,7 +215,6 @@ export function ToolProgress({
                     {isCollapsed && isManuallyExpanded ? (
                       <CaretDownOutlined
                         style={{ fontSize: 10, color: 'var(--text-muted)', cursor: 'pointer' }}
-                        // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable entryKey
                         onClick={() =>
                           setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey))
                         }

@@ -10,6 +10,7 @@ import {
   BgColorsOutlined,
   GlobalOutlined,
   InfoCircleOutlined,
+  LoadingOutlined,
   MoonOutlined,
   PoweroffOutlined,
   PushpinFilled,

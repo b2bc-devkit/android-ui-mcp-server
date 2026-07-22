@@ -75,7 +75,7 @@ export function XtermConsole({
   const prevThemeModeRef = useRef(themeMode);
 
   // Initialize the terminal once and wire up scroll/resize handlers.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: terminal is initialized once; theme changes are handled by the separate effect below
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!containerRef.current) return undefined;
 

@@ -99,7 +99,7 @@ Status: **100% Rust backend. Natywna aplikacja Tauri v2. Zero HTTP server, zero 
 - [x] `cargo:clippy` — cargo clippy --workspace --all-targets -- -D warnings
 - [x] `cargo:deny` — advisories, bans, licenses, sources
 - [x] `cargo:machete` — unused dependencies detection
-- [x] `biome:check` — lint + format (errors only, blocking gate)
+- [x] `lint:check` — lint + format (errors only, blocking gate)
 - [x] `trivy:scan` — HIGH/CRITICAL CVE scan (`@b2bc-devkit/trivy-scan` wrapper)
 - [x] `build:ui` — vite build (UI bundle)
 - [x] `build:rust` — cargo build --release -p mcp-server -p android-mcp-proxy
@@ -144,7 +144,7 @@ Status: **100% Rust backend. Natywna aplikacja Tauri v2. Zero HTTP server, zero 
 - [x] TOCTOU w `server_binary` — naprawione
 - [x] Missing timeout w `reqwest` — naprawione (300s global cap)
 - [x] Serde `rename_all = "camelCase"` — spójność FE ↔ BE
-- [x] 0 clippy warnings, 0 biome errors, 0 trivy vulnerabilities
+- [x] 0 clippy warnings, 0 lint errors, 0 trivy vulnerabilities
 - [x] 0 TODO/FIXME w source code
 - [x] 0 `any` types, 0 `@ts-ignore`, 0 `unsafe` (poza Win32 FFI)
 - [x] 0 `unwrap()` bez guard, 0 unhandled promise rejections

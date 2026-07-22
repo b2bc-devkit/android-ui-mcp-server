@@ -65,7 +65,7 @@ ui/src/
 npm run verify             # 完整验证（Wireit 缓存）：
                             #   质量门禁（build）+ 发布构建（rust、tauri、installer）
 npm run build              # 仅质量门禁：
-                            #   vite build（UI）+ biome:check + trivy:scan
+                            #   vite build（UI）+ lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # 仅构建管理 UI 包（vite）
 npm run build:rust         # cargo build --release -p mcp-server（Rust 后端）
@@ -136,7 +136,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [Rust](https://www.rust-lang.org/) | stable | 后端（82 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + 格式化（替代 ESLint/Prettier，`all` 规则 + nursery） |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接所有 `npm run build` / `verify` 步骤） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
 | [Tauri](https://tauri.app/) | 2.x | 管理仪表板的桌面外壳（替代 Electron） |
@@ -150,7 +150,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 采样分析器 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 堆性能分析 + 分配点分析 |
 
-所有构建步骤（`vite`、`biome:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）和发布构建（`build:rust`、`build:tauri`、`build:installer`）均通过 Wireit 连接，并以带内容哈希缓存的单个 `npm run build` / `npm run verify` 运行。仅 nightly 的分析（dylint、miri）在独立的 `rust-analysis.yml` CI 工作流中运行。
+所有构建步骤（`vite`、`lint:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）和发布构建（`build:rust`、`build:tauri`、`build:installer`）均通过 Wireit 连接，并以带内容哈希缓存的单个 `npm run build` / `npm run verify` 运行。仅 nightly 的分析（dylint、miri）在独立的 `rust-analysis.yml` CI 工作流中运行。
 
 ## 启动 WiFi 设置
 

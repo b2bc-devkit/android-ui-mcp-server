@@ -177,7 +177,7 @@ caching with content hashing. Each task declares its `files` (inputs) and
 
 ```
 npm run build              # quality gates only (Wireit-cached):
-                            #   vite build (UI) + biome:check + trivy-scan
+                            #   vite build (UI) + lint:check + trivy-scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
                             # Uses cross-env WIREIT_LOGGER=metrics — shows each command + timing summary
 
@@ -191,10 +191,10 @@ npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app 
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm run build:wireit       # internal wireit entry point (called by build via cross-env)
 npm run clean              # remove .wireit/ cache
-npm run biome:check        # lint + format check (errors only, blocking gate)
-npm run biome:fix          # auto-fix all safe lint + format issues
-npm run biome:lint         # lint only (all severities)
-npm run biome:format       # format all files in-place
+npm run lint:check        # lint + format check (errors only, blocking gate)
+npm run lint:fix          # auto-fix all safe lint + format issues
+npm run lint         # lint only (all severities)
+npm run lint:fix       # format all files in-place
 npm run test:e2e           # build:rust (Wireit) + Playwright e2e tests (API + dashboard + MCP TCP)
 npm start                  # build + run Tauri app in release mode
 ```
@@ -277,7 +277,7 @@ contents.
 scoped to avoid over- or under-invalidation:
 - `trivy:scan` tracks `ui/src/**` (not `ui/**`) to avoid re-running when
   `ui/dist/**` changes (which happens on every `build:ui`).
-- `biome:check` includes `scripts/**/*.mjs` so lint errors in scripts invalidate
+- `lint:check` includes `scripts/**/*.mjs` so lint errors in scripts invalidate
   the cache.
 - `build:ui` includes `ui/tsconfig.json` so tsconfig changes trigger a rebuild.
 - `cargo:clippy`, `cargo:fmt`, `cargo:machete`, `cargo:dylint` track
@@ -497,33 +497,30 @@ The `app-package.zip` contains:
 
 Output: `release/app-package.zip` (~50 MB with deflate)
 
-## Linting & Formatting (Biome)
+## Linting (Oxlint)
 
-The project uses [Biome](https://biomejs.dev/) (v2) as its single toolchain for
-linting and formatting — it replaces ESLint and Prettier (neither was previously
-configured). Biome is configured in `biome.json` with the **`all`** rule preset
-(every stable lint rule enabled) plus the **nursery** group (newest experimental
-rules) and the **React** and **Test** domains. CSS-specific rules
-(`noImportantStyles`, `noDescendingSpecificity`) are disabled for `*.css` files
-since hand-written CSS intentionally uses `!important` and descending specificity.
+The project uses [Oxlint](https://oxc.rs/) (v1.75) for linting — a
+high-performance Rust linter. Oxlint is configured in `.oxlintrc.json` with
+the `correctness` category at error level (blocking) and `suspicious`,
+`perf`, `style` at warn level (non-blocking). Plugins: `typescript`, `oxc`,
+`unicorn`, `react`, `jsx-a11y`, `import`, `promise`.
 
-The build gate (`biome:check` in `npm run build`) runs `biome check --diagnostic-level=error`,
-so only **errors** block the build — warnings and infos are visible but non-blocking.
+The build gate (`lint:check` in `npm run build`) runs `oxlint --quiet`,
+so only **errors** block the build — warnings are visible but non-blocking.
 
 ```
-npm run biome:check   # blocking gate (errors only) — part of npm run build
-npm run biome:fix     # auto-fix all safe issues (format + organize imports + safe lint fixes)
-npm run biome:lint    # lint only, all severities (warnings + infos visible)
-npm run biome:format  # format all files in-place
+npm run lint:check   # blocking gate (errors only) — part of npm run build
+npm run lint:fix     # auto-fix safe lint issues
+npm run lint         # lint, show all warnings + errors
 ```
 
-Configuration highlights (`biome.json`):
-- `linter.rules.preset: "all"` — every stable lint rule across all groups
-- `nursery.recommended: true` — newest experimental rules
-- `domains: { react: "all", test: "all" }` — React + test-specific rules
-- Formatter: single quotes, semicolons, 2-space indent, trailing commas, lineWidth 100
-- `vcs.useIgnoreFile: true` — respects `.gitignore`
-- `complexity.noExcessiveCognitiveComplexity` — warns at complexity > 25
+Configuration highlights (`.oxlintrc.json`):
+- `categories.correctness: "error"` — correctness rules are blocking
+- `categories.suspicious/perf/style: "warn"` — non-blocking warnings
+- `plugins` — typescript, oxc, unicorn, react, jsx-a11y, import, promise
+- `react-hooks/exhaustive-deps: "warn"` — non-blocking (intentional suppressions)
+- `typescript/no-non-null-assertion: "error"` — non-null assertions are errors
+- `ignorePatterns` — excludes installer, src-tauri/gen, target, crates, dist
 
 ### CPU performance rules (React / TypeScript / Node.js)
 
@@ -763,7 +760,7 @@ Wireit (Google's incremental build tool):
 
 ```bash
 # Full verification: UI + lint + security + Rust quality gates + release builds
-# (vite build, biome:check, trivy:scan, cargo:fmt, cargo:clippy, cargo:deny,
+# (vite build, lint:check, trivy:scan, cargo:fmt, cargo:clippy, cargo:deny,
 #  cargo:machete, cargo build --release for mcp-server, tauri app, and installer)
 npm run verify
 ```
@@ -789,7 +786,7 @@ npm run build:installer
 | Step | Command | Verifies |
 |------|---------|----------|
 | Full verification | `npm run verify` | All of the below, chained via Wireit (content-hash cached) |
-| UI + lint + Rust quality | `npm run build` | React frontend compiles, Biome lint/format passes, Trivy security scan clean, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`, `cargo machete` |
+| UI + lint + Rust quality | `npm run build` | React frontend compiles, Oxlint lint passes, Trivy security scan clean, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`, `cargo machete` |
 | Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, MCP TCP listener, scrcpy, emulator) |
 | Tauri app | `npm run build:tauri` | `src-tauri` (desktop dashboard shell) compiles in release mode |
 | Tauri installer | `npm run build:installer` | `installer/src-tauri` (Windows installer, standalone workspace) compiles in release mode |
@@ -807,7 +804,7 @@ npm run build:installer
 For faster feedback during development (before the final verification):
 
 ```bash
-npm run biome:check     # lint + format check only (~1s)
+npm run lint:check     # lint + format check only (~1s)
 npm run build:ui        # UI build only (~2s)
 npm run cargo:fmt       # cargo fmt --check (~1s)
 npm run cargo:clippy    # cargo clippy --workspace --all-targets -- -D warnings (~30s)

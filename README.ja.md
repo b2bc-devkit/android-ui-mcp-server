@@ -65,7 +65,7 @@ ui/src/
 npm run verify             # FULL verification (Wireit-cached):
                             #   quality gates (build) + release builds (rust, tauri, installer)
 npm run build              # quality gates only:
-                            #   vite build (UI) + biome:check + trivy:scan
+                            #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # only build the admin UI bundle (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
@@ -131,7 +131,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 | [Rust](https://www.rust-lang.org/) | stable | バックエンド（82のMCPツール、Tauriホスト、プロキシ、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | フロントエンドUIのみ（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理UIバンドラー |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + フォーマット（ESLint/Prettier代替、`all`ルール + nursery） |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | キャッシュ付きビルドオーケストレーター（全`npm run build` / `verify`ステップを連結） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVEスキャン（`@b2bc-devkit/trivy-scan`ラッパー） |
 | [Tauri](https://tauri.app/) | 2.x | 管理ダッシュボードのデスクトップシェル（Electronの代替） |
@@ -145,7 +145,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPUサンプリングプロファイラー |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | ヒーププロファイリング + 割り当てサイト分析 |
 
-すべてのビルドステップ（`vite`、`biome:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）およびリリースビルド（`build:rust`、`build:tauri`、`build:installer`）はWireit経由で接続され、コンテンツハッシュキャッシュ付きの単一の`npm run build` / `npm run verify`として実行されます。Nightly限定の分析（dylint、miri）は別の`rust-analysis.yml` CIワークフローで実行されます。
+すべてのビルドステップ（`vite`、`lint:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）およびリリースビルド（`build:rust`、`build:tauri`、`build:installer`）はWireit経由で接続され、コンテンツハッシュキャッシュ付きの単一の`npm run build` / `npm run verify`として実行されます。Nightly限定の分析（dylint、miri）は別の`rust-analysis.yml` CIワークフローで実行されます。
 
 ## 起動時WiFiセットアップ
 

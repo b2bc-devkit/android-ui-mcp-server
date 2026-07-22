@@ -61,7 +61,7 @@ Wszystkie etapy builda i bramy jakości są połączone przez [Wireit](https://g
 npm run verify             # PEŁNA weryfikacja (buforowana Wireit):
                             #   bramy jakości (build) + buildy release (rust, tauri, installer)
 npm run build              # tylko bramy jakości:
-                            #   vite build (UI) + biome:check + trivy:scan
+                            #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # tylko zbuduj paczkę panelu administracyjnego (vite)
 npm run build:rust         # cargo build --release -p mcp-server (backend Rust)
@@ -127,7 +127,7 @@ Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Klucz
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 narzędzia MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Tylko frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler panelu administracyjnego |
-| [Biome](https://biomejs.dev/) | 2.x | Lint + formatowanie (zastępuje ESLint/Prettier, reguły `all` + nursery) |
+| [Oxlint](https://oxc.rs/) | 1.75 | Lint (Rust-based, replaces ESLint) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy wszystkie kroki `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Skan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Powłoka desktopowa panelu administracyjnego (zastępuje Electron) |
@@ -141,7 +141,7 @@ Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Klucz
 | [samply](https://github.com/mstange/samply) | 0.13.x | Profiler próbkujący CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Profilowanie sterty + analiza miejsc alokacji |
 
-Wszystkie etapy builda (`vite`, `biome:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) oraz buildy release (`build:rust`, `build:tauri`, `build:installer`) są połączone przez Wireit i uruchamiane jako jeden `npm run build` / `npm run verify` z buforowaniem opartym na hashu treści. Analiza tylko nightly (dylint, miri) uruchamiana jest w osobnym workflow CI `rust-analysis.yml`.
+Wszystkie etapy builda (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) oraz buildy release (`build:rust`, `build:tauri`, `build:installer`) są połączone przez Wireit i uruchamiane jako jeden `npm run build` / `npm run verify` z buforowaniem opartym na hashu treści. Analiza tylko nightly (dylint, miri) uruchamiana jest w osobnym workflow CI `rust-analysis.yml`.
 
 ## Konfiguracja WiFi przy uruchomieniu
 

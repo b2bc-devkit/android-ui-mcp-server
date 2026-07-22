@@ -96,7 +96,6 @@ export function AgentsList({
                   size="small"
                   danger
                   icon={<DisconnectOutlined />}
-                  // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable agent.id
                   onClick={() => onDisconnectAgent(agent.id)}
                   loading={sessionActionInFlight === actionKey}
                   disabled={sessionActionInFlight !== null}

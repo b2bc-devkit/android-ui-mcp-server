@@ -80,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Categories: command injection, path traversal, race conditions (TOCTOU),
   resource leaks, error handling, type safety (serde camelCase), cross-platform
   binary paths, input validation, state-after-unmount guards, dead code.
-  Final state: 0 clippy warnings, 0 biome errors, 0 trivy vulnerabilities,
+  Final state: 0 clippy warnings, 0 lint errors, 0 trivy vulnerabilities,
   0 tsc errors, 0 TODO/FIXME, 0 `any` types, 0 `unsafe` (outside Win32 FFI).
 
 ## [2.0.0] — 2024

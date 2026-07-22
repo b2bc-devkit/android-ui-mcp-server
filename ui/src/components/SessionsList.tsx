@@ -97,7 +97,6 @@ export function SessionsList({
         {activeSessions.length === 0 && (
           <Typography.Text type="secondary">{t('noActiveSessions')}</Typography.Text>
         )}
-        {/* biome-ignore lint/complexity/noExcessiveCognitiveComplexity: session card renderer with per-session action buttons and status badges */}
         {activeSessions.map((session) => {
           const disconnectKey = `disconnect:${session.id}`;
           const reconnectKey = `reconnect:${session.id}`;
@@ -205,7 +204,6 @@ export function SessionsList({
                     size="small"
                     danger
                     icon={<DisconnectOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onDisconnectSession(session.id)}
                     loading={sessionActionInFlight === disconnectKey}
                     disabled={sessionActionInFlight !== null}
@@ -216,7 +214,6 @@ export function SessionsList({
                     size="small"
                     type="primary"
                     icon={<LinkOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onReconnectSession(session.id)}
                     loading={sessionActionInFlight === reconnectKey}
                     disabled={sessionActionInFlight !== null}
@@ -228,7 +225,6 @@ export function SessionsList({
                     danger
                     type="primary"
                     icon={<CloseCircleOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillSession(session.id)}
                     loading={sessionActionInFlight === killKey}
                     disabled={sessionActionInFlight !== null}
@@ -241,7 +237,6 @@ export function SessionsList({
                     type="primary"
                     ghost
                     icon={<CloseSquareOutlined />}
-                    // biome-ignore lint/performance/noJsxPropsBind: handler depends on loop variable session.id
                     onClick={() => onKillAndNoReconnectSession(session.id)}
                     loading={sessionActionInFlight === killNrKey}
                     disabled={sessionActionInFlight !== null}

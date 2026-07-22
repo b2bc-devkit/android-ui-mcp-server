@@ -19,6 +19,7 @@ describe('formatHelpers.escapeRegex', () => {
   });
 
   it('escapes all metacharacters', () => {
+    // oxlint-disable-next-line no-template-curly-in-string
     const allMetachars = '.*+?^${}()|[]\\';
     const escaped = escapeRegex(allMetachars);
     // Every metacharacter should be preceded by a backslash — verify by

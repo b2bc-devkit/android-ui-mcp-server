@@ -35,7 +35,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   };
 
   // Clean up timers on unmount
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clearConnectLookupInfoTimers only uses refs; cleanup-on-unmount
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     return () => {
       clearConnectLookupInfoTimers();
@@ -43,7 +43,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   }, []);
 
   // Show / hide / fade logic
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clearConnectLookupInfoTimers only uses refs; adding it would cause re-render loops
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (showConnectDiscoveryLoading) {
       clearConnectLookupInfoTimers();

@@ -389,7 +389,6 @@ export function CreateEmulatorWizard({
       <Typography.Text>{t('emulatorsCreateNameLabel')}</Typography.Text>
       <Input
         value={name}
-        // biome-ignore lint/performance/noJsxPropsBind: simple state setter
         onChange={(e) => setName(e.target.value)}
         placeholder={t('emulatorsCreateNamePlaceholder')}
         autoFocus

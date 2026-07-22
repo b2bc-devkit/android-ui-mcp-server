@@ -21,14 +21,13 @@
     "dist:tauri:fast": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:fast:wireit",
     "dist:tauri:fast:wireit": "wireit",
     "dist:tauri:finalize": "wireit",
-    "biome:check": "wireit",
+    "lint:check": "wireit",
     "readme-nav": "wireit",
     "start": "cargo run --release -p android-ui-mcp-server-app",
     "clean": "node -e \"const fs=require('fs');['.wireit','ui/dist','installer/dist'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
     "prepare": "npm run build",
-    "biome:fix": "biome check --write",
-    "biome:lint": "biome lint",
-    "biome:format": "biome format --write",
+    "lint:fix": "oxlint --fix",
+    "lint": "oxlint",
     "test:e2e": "cross-env WIREIT_LOGGER=metrics npm run test:e2e:wireit",
     "test:e2e:wireit": "wireit",
     "test:e2e:ui": "playwright test --ui",
@@ -68,7 +67,7 @@
       "dependencies": [
         "readme-nav",
         "build:ui",
-        "biome:check",
+        "lint:check",
         "trivy:scan",
         "cargo:deny",
         "cargo:clippy",
@@ -168,8 +167,8 @@
       ],
       "output": []
     },
-    "biome:check": {
-      "command": "biome check --diagnostic-level=error",
+    "lint:check": {
+      "command": "oxlint --quiet",
       "files": [
         "ui/src/**/*.ts",
         "ui/src/**/*.tsx",
@@ -178,7 +177,7 @@
         "playwright.config.ts",
         "scripts/**/*.mjs",
         "ui/vite.config.ts",
-        "biome.json",
+        ".oxlintrc.json",
         "package.json",
         "package-lock.json"
       ],
@@ -449,7 +448,6 @@
   },
   "devDependencies": {
     "@ant-design/icons": "^6.3.2",
-    "@biomejs/biome": "2.5.3",
     "@playwright/test": "1.60.0",
     "@tanstack/react-query": "^5.101.2",
     "@tauri-apps/api": "^2.11.1",
@@ -462,6 +460,7 @@
     "antd": "^6.5.0",
     "archiver": "^7.0.1",
     "cross-env": "^10.1.0",
+    "oxlint": "^1.75.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-markdown": "^10.1.0",

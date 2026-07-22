@@ -64,8 +64,7 @@ npm run build:ui           # только сборка бандла админ-�
 npm run build:rust         # cargo build --release -p mcp-server (Rust-бэкенд)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (приложение Tauri)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (установщик)
-npm run dev                # запуск сервера в режиме разработки (cargo run -p mcp-server)
-npm start                  # то же, что dev (cargo run -p mcp-server)
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### Шлюзы качества, профилирования и анализа Rust

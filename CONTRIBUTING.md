@@ -36,10 +36,7 @@ npm run build
 # Run the MCP server (Rust binary)
 npm start
 
-# Run the frontend dev server (hot reload)
-npm run dev:ui
-
-# Run the Tauri desktop app
+# Run the Tauri desktop app (release mode)
 npm run dist:tauri:fast
 ```
 

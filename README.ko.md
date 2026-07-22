@@ -64,8 +64,7 @@ npm run build:ui           # 관리 UI 번들만 빌드 (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust 백엔드)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri 앱)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
-npm run dev                # 개발 모드에서 서버 실행 (cargo run -p mcp-server)
-npm start                  # dev와 동일 (cargo run -p mcp-server)
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### Rust 품질, 프로파일링 및 분석 게이트

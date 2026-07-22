@@ -347,6 +347,49 @@ fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
+/// Resolve a resource path in both production (bundled) and dev (`cargo run`)
+/// modes.
+///
+/// In production, `BaseDirectory::Resource` points to the app bundle's
+/// resources directory where files listed in `tauri.conf.json` → `bundle.resources`
+/// are copied. In dev mode (`cargo run`), it points to the `src-tauri/`
+/// directory — but project files like `README.md` and `docs/tools/**` live in
+/// the project root (one level up). This helper tries the Resource path
+/// first (production), then falls back to `../{relative}` (dev mode).
+///
+/// Returns the first path that exists as a file, or the Resource path if
+/// neither exists (so the caller gets a meaningful "file not found" error).
+fn resolve_resource(app: &tauri::AppHandle, relative: &str) -> Result<std::path::PathBuf, String> {
+    let primary = app
+        .path()
+        .resolve(relative, BaseDirectory::Resource)
+        .map_err(|error| error.to_string())?;
+    if primary.is_file() {
+        return Ok(primary);
+    }
+    // Fallback: in case the Resource root doesn't contain the file (e.g.
+    // running the binary directly outside a bundle), walk up to 3 parent
+    // directories and try each one. This makes `cargo run --release` work
+    // even without a full Tauri bundle.
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(parent) = primary.parent() {
+        candidates.push(parent.join(relative));
+        if let Some(grandparent) = parent.parent() {
+            candidates.push(grandparent.join(relative));
+            if let Some(great) = grandparent.parent() {
+                candidates.push(great.join(relative));
+            }
+        }
+    }
+    for fallback in &candidates {
+        if fallback.is_file() {
+            return Ok(fallback.clone());
+        }
+    }
+    // Return the primary path so the caller's read error is meaningful.
+    Ok(primary)
+}
+
 #[tauri::command]
 #[allow(
     clippy::too_many_lines,
@@ -536,17 +579,11 @@ pub async fn ui_command(
                 return Err("Invalid tool name".to_string());
             }
             let app = &state.app_handle;
-            let resource_path = app
-                .path()
-                .resolve(
-                    format!("docs/tools/{locale}/{name}.md"),
-                    BaseDirectory::Resource,
-                )
-                .map_err(|error| error.to_string())?;
-            let fallback_path = app
-                .path()
-                .resolve(format!("docs/tools/en/{name}.md"), BaseDirectory::Resource)
-                .map_err(|error| error.to_string())?;
+            let resource_path = resolve_resource(
+                app,
+                &format!("docs/tools/{locale}/{name}.md"),
+            )?;
+            let fallback_path = resolve_resource(app, &format!("docs/tools/en/{name}.md"))?;
             let path = if resource_path.is_file() {
                 resource_path
             } else {
@@ -563,6 +600,7 @@ pub async fn ui_command(
                 .get("lang")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("en");
+            eprintln!("[readme] locale={locale}");
             if !locale
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-')
@@ -571,21 +609,17 @@ pub async fn ui_command(
             }
             let app = &state.app_handle;
             let primary = if locale == "en" {
-                app.path()
-                    .resolve("README.md", BaseDirectory::Resource)
-                    .map_err(|error| error.to_string())?
+                resolve_resource(app, "README.md")?
             } else {
-                app.path()
-                    .resolve(format!("README.{locale}.md"), BaseDirectory::Resource)
-                    .map_err(|error| error.to_string())?
+                resolve_resource(app, &format!("README.{locale}.md"))?
             };
+            eprintln!("[readme] primary={primary:?} exists={}", primary.is_file());
             let path = if primary.is_file() {
                 primary
             } else {
-                app.path()
-                    .resolve("README.md", BaseDirectory::Resource)
-                    .map_err(|error| error.to_string())?
+                resolve_resource(app, "README.md")?
             };
+            eprintln!("[readme] final path={path:?} exists={}", path.is_file());
             serde_json::to_value(std::fs::read_to_string(path).map_err(|error| error.to_string())?)
                 .map_err(|error| error.to_string())
         }

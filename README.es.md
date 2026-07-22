@@ -64,8 +64,7 @@ npm run build:ui           # solo construye el bundle de la UI de administració
 npm run build:rust         # cargo build --release -p mcp-server (backend en Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (app Tauri)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
-npm run dev                # ejecuta el servidor en modo dev (cargo run -p mcp-server)
-npm start                  # igual que dev (cargo run -p mcp-server)
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### Gates de calidad, perfilado y análisis de Rust

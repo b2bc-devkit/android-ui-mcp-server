@@ -61,15 +61,15 @@
       "label": "Run: Tauri app (build + launch)",
       "detail": "Builds the Tauri desktop app (dashboard) in release mode and launches it. Builds UI + Rust backend + Tauri shell, then opens the window.",
       "type": "shell",
-      "command": "npm run build:ui && cargo run -p android-ui-mcp-server-app",
+      "command": "npm run build:ui && cargo run --release -p android-ui-mcp-server-app",
       "group": "build",
       "problemMatcher": []
     },
     {
       "label": "Deep clean + build + run (with tests)",
-      "detail": "Nuclear option: removes ALL build artifacts (cargo target + wireit cache + dist dirs), then runs full build (lint + CVE scan + UI + Rust), runs cargo test across all crates, and launches the app. Use when something feels stale or after dependency changes.",
+      "detail": "Nuclear option: removes ALL build artifacts (cargo target + wireit cache + dist dirs), then runs full build (lint + CVE scan + UI + Rust), runs cargo test across all crates, and launches the app in release mode. Use when something feels stale or after dependency changes.",
       "type": "shell",
-      "command": "npm run clean && cargo clean && npm run build && cargo test --workspace && cargo run -p android-ui-mcp-server-app",
+      "command": "npm run clean && cargo clean && npm run build && cargo test --workspace && cargo run --release -p android-ui-mcp-server-app",
       "group": {
         "kind": "build",
         "isDefault": true

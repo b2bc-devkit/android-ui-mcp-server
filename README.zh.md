@@ -64,8 +64,7 @@ npm run build:ui           # 仅构建管理 UI 包（vite）
 npm run build:rust         # cargo build --release -p mcp-server（Rust 后端）
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri（安装程序）
-npm run dev                # 以开发模式运行服务器（cargo run -p mcp-server）
-npm start                  # 同 dev（cargo run -p mcp-server）
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### Rust 质量、性能分析和分析门禁

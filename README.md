@@ -67,8 +67,7 @@ npm run build:ui           # only build the admin UI bundle (vite)
 npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (domain lib + proxy)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
-npm run dev                # start Tauri app in dev mode (cargo tauri dev — hot reload)
-npm start                  # same as dev (cargo tauri dev)
+npm start                  # build + run Tauri app in release mode
 ```
 
 ### Rust quality, profiling and analysis gates

@@ -64,8 +64,7 @@ npm run build:ui           # केवल admin UI bundle बनाएँ (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
-npm run dev                # server को dev mode में चलाएँ (cargo run -p mcp-server)
-npm start                  # dev के समान (cargo run -p mcp-server)
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### Rust गुणवत्ता, प्रोफाइलिंग और विश्लेषण गेट्स

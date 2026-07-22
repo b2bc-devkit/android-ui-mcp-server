@@ -64,8 +64,7 @@ npm run build:ui           # بناء حزمة واجهة الإدارة فقط 
 npm run build:rust         # cargo build --release -p mcp-server (خلفية Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
 npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (المُثبِّت)
-npm run dev                # تشغيل الخادم في وضع التطوير (cargo run -p mcp-server)
-npm start                  # نفس dev (cargo run -p mcp-server)
+npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ### بوابات الجودة والتنميط والتحليل لـ Rust

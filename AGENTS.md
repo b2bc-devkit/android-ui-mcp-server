@@ -165,9 +165,8 @@ scrcpy sessions, remove discovery files, then `app.exit(0)`. The global ADB
 server is NOT killed — only resources started by this app.
 
 ```
-npm start              # start Tauri app (cargo tauri dev)
-npm run dev            # dev mode (same as start — cargo tauri dev)
-npm run dev:ui         # Vite dev server for frontend only (hot reload)
+npm start              # build + run Tauri app in release mode
+                       # (cargo run --release -p android-ui-mcp-server-app)
 ```
 
 ## Build
@@ -197,8 +196,7 @@ npm run biome:fix          # auto-fix all safe lint + format issues
 npm run biome:lint         # lint only (all severities)
 npm run biome:format       # format all files in-place
 npm run test:e2e           # build:rust (Wireit) + Playwright e2e tests (API + dashboard + MCP TCP)
-npm run dev                # dev mode (cargo tauri dev — starts Tauri app with hot reload)
-npm start                  # start Tauri app (cargo tauri dev)
+npm start                  # build + run Tauri app in release mode
 ```
 
 ### Windows installer build (Wireit-cached)

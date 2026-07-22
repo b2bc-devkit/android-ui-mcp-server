@@ -144,6 +144,7 @@ export const en = {
   copyLog: 'Copy Log',
   clearLog: 'Clear Log',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

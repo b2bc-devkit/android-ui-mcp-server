@@ -94,6 +94,7 @@ export const zh = {
   autoScroll: '自动滚动',
   copyLog: '复制日志',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

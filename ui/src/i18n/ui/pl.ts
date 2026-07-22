@@ -142,6 +142,7 @@ export const pl = {
   autoScroll: 'Auto Scroll',
   copyLog: 'Kopiuj log',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

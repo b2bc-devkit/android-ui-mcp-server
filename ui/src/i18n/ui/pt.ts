@@ -97,6 +97,7 @@ export const pt = {
   autoScroll: 'Rolagem auto',
   copyLog: 'Copiar log',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

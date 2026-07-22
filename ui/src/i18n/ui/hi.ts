@@ -96,6 +96,7 @@ export const hi = {
   autoScroll: 'ऑटो स्क्रॉल',
   copyLog: 'लॉग कॉपी करें',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

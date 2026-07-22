@@ -97,6 +97,7 @@ export const ru = {
   autoScroll: 'Автопрокрутка',
   copyLog: 'Скопировать лог',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

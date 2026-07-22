@@ -96,6 +96,7 @@ export const ko = {
   autoScroll: '자동 스크롤',
   copyLog: '로그 복사',
   logFilter: 'Log filter',
+  logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',

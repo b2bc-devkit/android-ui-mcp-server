@@ -309,6 +309,44 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
     avds
 }
 
+/// Query the AVD name of a running emulator via `adb -s <serial> emu avd name`.
+///
+/// `adb emu` is an emulator console command (not a shell command), so it must
+/// be invoked directly via the adb binary, not through `adb shell`. The
+/// `adb_client` crate doesn't support the `emu` subcommand, so we spawn the
+/// adb binary directly.
+///
+/// Returns the AVD name (first non-empty, non-protocol line), or `None` if
+/// the command fails or the emulator console isn't ready yet.
+fn query_emu_avd_name(serial: &str) -> Option<String> {
+    let adb_path = which::which("adb").ok()?;
+    let output = std::process::Command::new(adb_path)
+        .args(["-s", serial, "emu", "avd", "name"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        log::debug!(
+            "[EMULATOR] adb emu avd name for {serial} exited with status {:?}",
+            output.status
+        );
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    log::debug!("[EMULATOR] adb emu avd name output for {serial}: {text:?}");
+    // The emulator console may append an `OK` response line. Use
+    // the first non-empty, non-protocol line as the AVD name.
+    let name = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))?
+        .to_string();
+    if name.is_empty() {
+        None
+    } else {
+        Some(name)
+    }
+}
+
 /// Discover running emulator serials and their AVD names.
 ///
 /// Runs `adb devices` to find emulator serials (e.g. "emulator-5554"), then
@@ -342,43 +380,23 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
             device.serial,
             device.state
         );
-        // Query the AVD name for this running emulator.
-        let r = manager.shell(Some(&device.serial), "emu avd name");
-        if r.success {
-            if let Some(output) = r.output {
+        // Query the AVD name via `adb -s <serial> emu avd name`.
+        // This is an emulator console command (NOT a shell command), so we
+        // must run `adb emu` directly, not `adb shell emu`.
+        // The adb_client crate doesn't support `emu` subcommand, so we
+        // invoke the adb binary directly.
+        let avd_name = query_emu_avd_name(&device.serial);
+        match avd_name {
+            Some(name) => {
+                log::debug!("[EMULATOR] {} → AVD name: {:?}", device.serial, name);
+                result.push((device.serial, name));
+            }
+            None => {
                 log::debug!(
-                    "[EMULATOR] emu avd name output for {}: {:?}",
-                    device.serial,
-                    output
-                );
-                // The emulator console may append an `OK` response line. Use
-                // the first non-empty, non-protocol line as the AVD name.
-                let name = output
-                    .lines()
-                    .map(str::trim)
-                    .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))
-                    .unwrap_or_default()
-                    .to_string();
-                if name.is_empty() {
-                    log::debug!(
-                        "[EMULATOR] {} → emu avd name returned empty after parsing",
-                        device.serial
-                    );
-                } else {
-                    log::debug!("[EMULATOR] {} → AVD name: {:?}", device.serial, name);
-                    result.push((device.serial, name));
-                }
-            } else {
-                log::debug!(
-                    "[EMULATOR] {} → emu avd name success but no output",
+                    "[EMULATOR] {} → emu avd name failed or empty (device may still be booting)",
                     device.serial
                 );
             }
-        } else {
-            log::debug!(
-                "[EMULATOR] {} → emu avd name failed (device may still be booting)",
-                device.serial
-            );
         }
     }
     log::debug!(

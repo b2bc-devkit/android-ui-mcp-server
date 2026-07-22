@@ -388,7 +388,8 @@ impl Diagnostics {
             .get_or_init(|| {
                 let diag = Arc::new(Self::new(service_name));
                 let env_logger = env_logger::Builder::from_env(
-                    env_logger::Env::default().default_filter_or("debug"),
+                    env_logger::Env::default()
+                        .default_filter_or("debug,mio=info,tao=info,wry=info,hyper=info"),
                 )
                 .build();
                 let logger = Box::new(CompositeLogger {

@@ -20,6 +20,7 @@ import { XtermConsole } from './XtermConsole.js';
 
 /** Log level filter state — each level can be toggled independently. */
 interface LogLevelFilterState {
+  trace: boolean;
   debug: boolean;
   info: boolean;
   warn: boolean;
@@ -27,6 +28,7 @@ interface LogLevelFilterState {
 }
 
 const DEFAULT_LOG_FILTER: LogLevelFilterState = {
+  trace: false,
   debug: false,
   info: true,
   warn: true,
@@ -137,6 +139,10 @@ export function Diagnostics({
     [],
   );
 
+  const onToggleTrace = useCallback(
+    (e: { target: { checked: boolean } }) => toggleLogFilter('trace')(e.target.checked),
+    [toggleLogFilter],
+  );
   const onToggleDebug = useCallback(
     (e: { target: { checked: boolean } }) => toggleLogFilter('debug')(e.target.checked),
     [toggleLogFilter],
@@ -154,9 +160,17 @@ export function Diagnostics({
     [toggleLogFilter],
   );
 
-  const filterKey = `${logFilter.debug}-${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
+  const filterKey = `${logFilter.trace}-${logFilter.debug}-${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
 
   const filterMenuItems: MenuProps['items'] = [
+    {
+      key: 'trace',
+      label: (
+        <Checkbox checked={logFilter.trace} onChange={onToggleTrace}>
+          {t('logFilterTrace')}
+        </Checkbox>
+      ),
+    },
     {
       key: 'debug',
       label: (
@@ -192,6 +206,7 @@ export function Diagnostics({
   ];
 
   const activeFilterCount =
+    (logFilter.trace ? 1 : 0) +
     (logFilter.debug ? 1 : 0) +
     (logFilter.info ? 1 : 0) +
     (logFilter.warn ? 1 : 0) +
@@ -200,11 +215,12 @@ export function Diagnostics({
   const filteredLogs = useMemo(() => {
     return parsedLogs.filter((entry) => {
       const level = entry.level.toUpperCase();
+      if (level === 'TRACE') return logFilter.trace;
       if (level === 'DEBUG') return logFilter.debug;
       if (level === 'INFO') return logFilter.info;
       if (level === 'WARN' || level === 'WARNING') return logFilter.warn;
       if (level === 'ERROR' || level === 'FATAL') return logFilter.error;
-      // Unknown levels (TRACE, TERMINAL, etc.) always show.
+      // Unknown levels (TERMINAL, etc.) always show.
       return true;
     });
   }, [parsedLogs, logFilter]);
@@ -285,7 +301,7 @@ export function Diagnostics({
             />
             <Dropdown menu={{ items: filterMenuItems }} trigger={['click']} placement="bottomLeft">
               <Button size="small" type="default">
-                {t('logFilter')} ({activeFilterCount}/4) <DownOutlined />
+                {t('logFilter')} ({activeFilterCount}/5) <DownOutlined />
               </Button>
             </Dropdown>
           </Space>

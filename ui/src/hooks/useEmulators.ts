@@ -17,7 +17,7 @@ interface EmulatorsUpdatePayload {
   error?: string;
 }
 
-export function useEmulators(_socketRef: React.RefObject<NativeSocket | null>): {
+export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
   avds: EmulatorAvd[];
   error: string | null;
   loading: boolean;
@@ -49,6 +49,30 @@ export function useEmulators(_socketRef: React.RefObject<NativeSocket | null>): 
   useEffect(() => {
     void fetchEmulators();
   }, [fetchEmulators]);
+
+  // Subscribe to push updates from the backend (emulatorsUpdate events).
+  // The backend broadcasts these whenever the emulator cache is refreshed
+  // (e.g. after starting/stopping an AVD, or periodic snapshot refresh).
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    const onEmulatorsUpdate = (payload: EmulatorsUpdatePayload) => {
+      if (payload.success) {
+        setAvds(payload.avds || []);
+        setError(null);
+      } else {
+        setAvds(payload.avds || []);
+        setError(payload.error || null);
+      }
+      setLoading(false);
+    };
+
+    socket.on('emulators-update', onEmulatorsUpdate);
+    return () => {
+      socket.off('emulators-update', onEmulatorsUpdate);
+    };
+  }, [socketRef]);
 
   const refresh = useCallback(async () => {
     setLoading(true);

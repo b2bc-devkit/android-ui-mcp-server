@@ -33,6 +33,7 @@ impl McpTool for LogcatTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_logcat] called with args: {args:?}");
         let filter = args
             .get("filter")
             .and_then(serde_json::Value::as_str)
@@ -57,6 +58,7 @@ impl McpTool for LogcatTool {
                     || c == '-'
                     || c == ' '
             }) {
+                log::error!("[adb_logcat] Invalid filter: {filter}");
                 return ToolResult::err(format!("Invalid filter: {filter}"));
             }
             format!("logcat -d -t {count} {filter}")
@@ -64,7 +66,10 @@ impl McpTool for LogcatTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_logcat] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &command);
@@ -79,8 +84,10 @@ impl McpTool for LogcatTool {
         }
 
         if result.success {
+            log::trace!("[adb_logcat] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_logcat] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

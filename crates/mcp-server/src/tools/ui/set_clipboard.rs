@@ -32,18 +32,23 @@ impl McpTool for SetClipboardTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_set_clipboard] called with args: {args:?}");
         let text = args
             .get("text")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if text.is_empty() {
+            log::error!("[ui_set_clipboard] text is required");
             return ToolResult::err("text is required");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_set_clipboard] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.set_clipboard(serial, text);
@@ -65,8 +70,10 @@ impl McpTool for SetClipboardTool {
         }
 
         if result.success {
+            log::trace!("[ui_set_clipboard] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_set_clipboard] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

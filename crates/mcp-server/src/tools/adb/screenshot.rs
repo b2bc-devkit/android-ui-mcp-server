@@ -45,21 +45,28 @@ impl McpTool for ScreenshotTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_screenshot] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
         let output_path = args.get("outputPath").and_then(serde_json::Value::as_str);
         let quality = args.get("quality").and_then(serde_json::Value::as_u64);
         let scale = args.get("scale").and_then(serde_json::Value::as_f64);
         let region = args.get("region");
+        log::debug!("[adb_screenshot] serial={serial:?} output_path={output_path:?} quality={quality:?} scale={scale:?} region={region:?}");
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_screenshot] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // 1. Capture the screenshot on the device.
         let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+        log::debug!("[adb_screenshot] capturing screenshot to remote path: {remote_path}");
         let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
         if !capture.success {
+            log::error!("[adb_screenshot] screencap failed: {:?}", capture.error);
             // Clean up the remote file best-effort even on capture failure.
             let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
             return ToolResult {
@@ -79,8 +86,10 @@ impl McpTool for ScreenshotTool {
         let local_tmp =
             std::env::temp_dir().join(format!("adb_screenshot_{}.png", uuid::Uuid::new_v4()));
         let local_tmp_str = local_tmp.to_string_lossy().to_string();
+        log::debug!("[adb_screenshot] pulling screenshot to local temp: {local_tmp_str}");
         let pull = manager.pull(serial, &remote_path, &local_tmp_str);
         if !pull.success {
+            log::error!("[adb_screenshot] pull failed: {:?}", pull.error);
             // Clean up the remote file best-effort.
             let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
             return ToolResult {
@@ -98,10 +107,14 @@ impl McpTool for ScreenshotTool {
 
         // 3. Read the file and encode as base64.
         let bytes = match std::fs::read(&local_tmp) {
-            Ok(b) => b,
+            Ok(b) => {
+                log::debug!("[adb_screenshot] read {} bytes from temp file", b.len());
+                b
+            }
             Err(e) => {
                 let _ = std::fs::remove_file(&local_tmp);
                 let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+                log::error!("[adb_screenshot] Failed to read pulled screenshot: {e}");
                 return ToolResult::err(format!("Failed to read pulled screenshot: {e}"));
             }
         };
@@ -113,6 +126,7 @@ impl McpTool for ScreenshotTool {
                 if let Err(e) = std::fs::copy(&local_tmp, out) {
                     let _ = std::fs::remove_file(&local_tmp);
                     let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+                    log::error!("[adb_screenshot] Failed to copy screenshot to {out}: {e}");
                     return ToolResult::err(format!("Failed to copy screenshot to {out}: {e}"));
                 }
             }
@@ -170,6 +184,7 @@ impl McpTool for ScreenshotTool {
             data.insert("lcdDensity".into(), json!(d));
         }
 
+        log::trace!("[adb_screenshot] completed successfully");
         ToolResult::ok(data)
     }
 }

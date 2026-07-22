@@ -32,20 +32,29 @@ impl McpTool for WifiDisconnectTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_wifi_disconnect] called with args: {args:?}");
         let host = match args.get("host").and_then(serde_json::Value::as_str) {
             Some(h) if !h.is_empty() => h,
-            _ => return ToolResult::err("host is required"),
+            _ => {
+                log::error!("[adb_wifi_disconnect] host is required");
+                return ToolResult::err("host is required");
+            }
         };
         let Some(port) = args.get("port").and_then(serde_json::Value::as_u64) else {
+            log::error!("[adb_wifi_disconnect] port is required");
             return ToolResult::err("port is required");
         };
         if port > u16::MAX as u64 {
+            log::error!("[adb_wifi_disconnect] port must be between 0 and 65535");
             return ToolResult::err("port must be between 0 and 65535");
         }
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_wifi_disconnect] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.remote_disconnect(host, port as u16);
@@ -57,8 +66,10 @@ impl McpTool for WifiDisconnectTool {
         }
 
         if result.success {
+            log::trace!("[adb_wifi_disconnect] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_wifi_disconnect] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

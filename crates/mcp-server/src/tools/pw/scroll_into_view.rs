@@ -38,16 +38,23 @@ impl McpTool for ScrollIntoViewTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_scroll_into_view] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_scroll_into_view] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.scroll_into_view(selector).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_scroll_into_view] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -57,9 +64,13 @@ impl McpTool for ScrollIntoViewTool {
                     "message".into(),
                     json!(format!("Scrolled '{selector}' into view")),
                 );
+                log::trace!("[pw_scroll_into_view] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_scroll_into_view] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

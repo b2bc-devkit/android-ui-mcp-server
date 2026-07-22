@@ -42,20 +42,30 @@ impl McpTool for ReactSetInputTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_react_set_input] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_react_set_input] error: {e:?}");
+                return e;
+            }
         };
         let value = match require_str(args, "value") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_react_set_input] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.react_set_input(selector, value).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_react_set_input] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -65,9 +75,13 @@ impl McpTool for ReactSetInputTool {
                     "message".into(),
                     json!(format!("React-set value '{value}' on '{selector}'")),
                 );
+                log::trace!("[pw_react_set_input] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_react_set_input] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

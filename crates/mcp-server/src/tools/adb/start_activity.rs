@@ -34,15 +34,20 @@ impl McpTool for StartActivityTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_start_activity] called with args: {args:?}");
         let component = match args.get("component").and_then(serde_json::Value::as_str) {
             Some(c) if !c.is_empty() => c,
-            _ => return ToolResult::err("component is required"),
+            _ => {
+                log::error!("[adb_start_activity] component is required");
+                return ToolResult::err("component is required");
+            }
         };
         // Validate component — must be package/Activity with only safe chars
         if !component
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '/' || c == '$')
         {
+            log::error!("[adb_start_activity] Invalid component: {component}");
             return ToolResult::err(format!("Invalid component: {component}"));
         }
         let action = args.get("action").and_then(serde_json::Value::as_str);
@@ -56,6 +61,7 @@ impl McpTool for StartActivityTool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
             {
+                log::error!("[adb_start_activity] Invalid action: {a}");
                 return ToolResult::err(format!("Invalid action: {a}"));
             }
             command.push_str(" -a ");
@@ -73,7 +79,10 @@ impl McpTool for StartActivityTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_start_activity] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &command);
@@ -88,8 +97,10 @@ impl McpTool for StartActivityTool {
         }
 
         if result.success {
+            log::trace!("[adb_start_activity] completed successfully");
             ToolResult::ok(data_map)
         } else {
+            log::error!("[adb_start_activity] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

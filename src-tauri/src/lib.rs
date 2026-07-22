@@ -37,14 +37,19 @@ use tauri::{
 };
 
 fn show_main_window(app: &tauri::AppHandle) {
+    log::trace!("[app::show_main_window] entered");
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        log::debug!("[app::show_main_window] window shown and focused");
+    } else {
+        log::warn!("[app::show_main_window] main window not found");
     }
 }
 
 fn start_mcp_host(runtime: AppRuntime) {
+    log::trace!("[app::start_mcp_host] entered");
     let registry = runtime.registry.clone();
     let diagnostics = runtime.diagnostics.clone();
     let lifecycle = runtime.lifecycle;
@@ -68,6 +73,7 @@ fn start_mcp_host(runtime: AppRuntime) {
         {
             log::error!("[MCP] listener stopped: {error:#}");
         }
+        log::trace!("[app::start_mcp_host] listener task exited");
     });
 }
 
@@ -76,6 +82,7 @@ fn start_mcp_host(runtime: AppRuntime) {
 /// proxies will reconnect via the discovery file (which is rewritten with the
 /// new port + token by the new listener).
 fn restart_mcp_host(app: &tauri::AppHandle) {
+    log::trace!("[app::restart_mcp_host] entered");
     let runtime = app.state::<AppRuntime>().inner().clone();
     log::info!("Restarting MCP host (requested from tray menu)");
     // Request the old listener to stop accepting; it will remove the port +
@@ -85,12 +92,15 @@ fn restart_mcp_host(app: &tauri::AppHandle) {
     // old listener clean up before the new one binds.
     let runtime_for_spawn = runtime;
     tauri::async_runtime::spawn(async move {
+        log::debug!("[app::restart_mcp_host] waiting 250ms for old listener to clean up");
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        log::debug!("[app::restart_mcp_host] starting new listener");
         start_mcp_host(runtime_for_spawn);
     });
 }
 
 fn request_quit(app: &tauri::AppHandle) {
+    log::trace!("[app::request_quit] entered");
     let runtime = app.state::<AppRuntime>().inner().clone();
     if !runtime.request_shutdown() {
         log::warn!("[APP] quit requested but already shutting down — ignoring");
@@ -100,8 +110,10 @@ fn request_quit(app: &tauri::AppHandle) {
     runtime.lifecycle.request_shutdown();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        log::debug!("[app::request_quit] stopping event tasks");
         // Stop UI event forwarders and live preview readers.
         runtime.stop_event_tasks().await;
+        log::debug!("[app::request_quit] stopping scrcpy sessions");
         // Stop all active scrcpy sessions (closes ADB reverse tunnels and
         // the on-device scrcpy server process). We do NOT kill the global
         // ADB server — only resources this app started.
@@ -110,11 +122,77 @@ fn request_quit(app: &tauri::AppHandle) {
         // Give the MCP listener a moment to drain active calls before we
         // remove the discovery file. The listener observes
         // `lifecycle.request_shutdown()` and stops accepting new connections.
+        log::debug!("[app::request_quit] waiting 250ms for listener drain");
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         mcp_server::daemon::remove_discovery_file();
         log::info!("[APP] discovery file removed, exiting");
         app_handle.exit(0);
     });
+}
+
+/// Build the system tray icon with its context menu and event handlers.
+/// Returns the `TrayIcon` so the caller can keep it alive for the app's
+/// lifetime.
+fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
+    log::trace!("[app::build_tray_icon] entered");
+    let show = MenuItemBuilder::with_id("show", "Show").build(app)?;
+    let hide = MenuItemBuilder::with_id("hide", "Hide").build(app)?;
+    let mcp_status = MenuItemBuilder::with_id("mcp_status", "MCP: running").build(app)?;
+    mcp_status.set_enabled(false).ok();
+    let restart_mcp = MenuItemBuilder::with_id("restart_mcp", "Restart MCP").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = MenuBuilder::new(app)
+        .item(&show)
+        .item(&hide)
+        .item(&separator)
+        .item(&mcp_status)
+        .item(&restart_mcp)
+        .item(&separator.clone())
+        .item(&quit)
+        .build()?;
+
+    TrayIconBuilder::new()
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => {
+                log::trace!("[app] tray menu: show");
+                show_main_window(app);
+            }
+            "hide" => {
+                log::trace!("[app] tray menu: hide");
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+            "restart_mcp" => {
+                log::trace!("[app] tray menu: restart MCP");
+                restart_mcp_host(app);
+            }
+            "quit" => {
+                log::trace!("[app] tray menu: quit");
+                request_quit(app);
+            }
+            _ => {
+                log::trace!("[app] tray menu: unknown item {:?}", event.id().as_ref());
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            // Left-click shows/focuses the main window (right-click
+            // opens the context menu, which is the default).
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: tauri::tray::MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    log::debug!("[app::build_tray_icon] tray icon built");
+    Ok(())
 }
 
 pub fn run() {
@@ -158,50 +236,7 @@ pub fn run() {
             let runtime = AppRuntime::new(app.handle().clone());
             app.manage(runtime.clone());
 
-            let show = MenuItemBuilder::with_id("show", "Show").build(app)?;
-            let hide = MenuItemBuilder::with_id("hide", "Hide").build(app)?;
-            let mcp_status = MenuItemBuilder::with_id("mcp_status", "MCP: running").build(app)?;
-            mcp_status.set_enabled(false).ok();
-            let restart_mcp = MenuItemBuilder::with_id("restart_mcp", "Restart MCP").build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let separator = PredefinedMenuItem::separator(app)?;
-            let menu = MenuBuilder::new(app)
-                .item(&show)
-                .item(&hide)
-                .item(&separator)
-                .item(&mcp_status)
-                .item(&restart_mcp)
-                .item(&separator.clone())
-                .item(&quit)
-                .build()?;
-
-            TrayIconBuilder::new()
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "show" => show_main_window(app),
-                    "hide" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.hide();
-                        }
-                    }
-                    "restart_mcp" => restart_mcp_host(app),
-                    "quit" => request_quit(app),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    // Left-click shows/focuses the main window (right-click
-                    // opens the context menu, which is the default).
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: tauri::tray::MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show_main_window(tray.app_handle());
-                    }
-                })
-                .build(app)?;
+            build_tray_icon(app.handle())?;
 
             if let Some(window) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();

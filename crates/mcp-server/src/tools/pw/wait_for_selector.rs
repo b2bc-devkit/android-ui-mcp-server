@@ -43,9 +43,13 @@ impl McpTool for WaitForSelectorTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_wait_for_selector] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_wait_for_selector] error: {e:?}");
+                return e;
+            }
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let result = match lock_session().await {
@@ -56,7 +60,10 @@ impl McpTool for WaitForSelectorTool {
                     .wait_for_selector(selector, timeout_ms)
                     .await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_wait_for_selector] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -68,9 +75,13 @@ impl McpTool for WaitForSelectorTool {
                         "Element '{selector}' appeared within {timeout_ms}ms"
                     )),
                 );
+                log::trace!("[pw_wait_for_selector] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_wait_for_selector] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

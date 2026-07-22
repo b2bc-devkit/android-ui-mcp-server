@@ -52,10 +52,15 @@ export function useTools(
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      console.debug('[useTools] fetching tool catalogue');
       try {
         const tools = await nativeClient.listTools();
-        if (!cancelled) setCatalogTools(tools);
-      } catch {
+        if (!cancelled) {
+          console.debug(`[useTools] catalogue loaded: ${tools.length} tools`);
+          setCatalogTools(tools);
+        }
+      } catch (error) {
+        console.error('[useTools] failed to fetch tool catalogue:', error);
         // best-effort — the tools section will fall back to active tools only
       }
     })();
@@ -117,10 +122,14 @@ export function useTools(
     for (const toolName of toolsToFetch) {
       void nativeClient
         .commandText('tools.docs', { name: toolName, locale: activeLocale })
-        .catch(() => null)
+        .catch((error) => {
+          console.error(`[useTools] failed to fetch docs for '${toolName}':`, error);
+          return null;
+        })
         .then((content) => {
           inFlightRef.current.delete(toolName);
           if (generation !== requestGenerationRef.current) return;
+          console.debug(`[useTools] docs fetched for '${toolName}' (${content?.length ?? 0} chars)`);
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
         });
     }

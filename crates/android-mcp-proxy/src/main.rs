@@ -40,7 +40,9 @@ struct HandshakeReply {
 }
 
 fn discovery_path() -> Result<PathBuf> {
+    log::trace!("discovery_path()");
     if let Some(path) = std::env::var_os("ANDROID_MCP_PROXY_DISCOVERY_PATH") {
+        log::debug!("discovery_path: using ANDROID_MCP_PROXY_DISCOVERY_PATH override");
         return Ok(PathBuf::from(path));
     }
 
@@ -63,13 +65,16 @@ fn discovery_path() -> Result<PathBuf> {
             .context("XDG_CONFIG_HOME or HOME is not set")?
             .join("android-mcp-server")
     };
-    Ok(path.join(DISCOVERY_FILE))
+    let full_path = path.join(DISCOVERY_FILE);
+    log::debug!("discovery_path: {}", full_path.display());
+    Ok(full_path)
 }
 
 /// Read one complete discovery snapshot. The host must replace this file
 /// atomically; parsing the complete byte snapshot prevents observing a
 /// partially written JSON document.
 fn read_discovery() -> Result<Discovery> {
+    log::trace!("read_discovery()");
     let path = discovery_path()?;
     let bytes = std::fs::read(&path)
         .with_context(|| format!("host discovery metadata is absent: {}", path.display()))?;
@@ -77,6 +82,11 @@ fn read_discovery() -> Result<Discovery> {
         .with_context(|| format!("host discovery metadata is malformed: {}", path.display()))?;
 
     if discovery.protocol_version != PROTOCOL_VERSION {
+        log::error!(
+            "read_discovery: unsupported protocolVersion {} (expected {})",
+            discovery.protocol_version,
+            PROTOCOL_VERSION
+        );
         bail!(
             "unsupported host protocolVersion {} (expected {})",
             discovery.protocol_version,
@@ -84,21 +94,38 @@ fn read_discovery() -> Result<Discovery> {
         );
     }
     if discovery.pid == 0 {
+        log::error!("read_discovery: invalid pid");
         bail!("host discovery metadata has invalid pid");
     }
     if discovery.port == 0 {
+        log::error!("read_discovery: invalid port");
         bail!("host discovery metadata has invalid port");
     }
     if discovery.instance_id.is_empty() || discovery.instance_id.len() > 256 {
+        log::error!(
+            "read_discovery: invalid instanceId (len={})",
+            discovery.instance_id.len()
+        );
         bail!("host discovery metadata has invalid instanceId");
     }
     if discovery.token.is_empty() || discovery.token.len() > 4096 {
+        log::error!(
+            "read_discovery: invalid token (len={})",
+            discovery.token.len()
+        );
         bail!("host discovery metadata has invalid token");
     }
+    log::debug!(
+        "read_discovery: port={}, pid={}, instanceId={}",
+        discovery.port,
+        discovery.pid,
+        discovery.instance_id
+    );
     Ok(discovery)
 }
 
 async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<()> {
+    log::trace!("authenticate(port={})", discovery.port);
     // Handshake is line-delimited JSON, before any client bytes are proxied.
     let hello = serde_json::json!({
         "type": "android-mcp-proxy",
@@ -113,6 +140,7 @@ async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<(
         .write_all(&line)
         .await
         .context("sending host handshake")?;
+    log::trace!("authenticate: handshake sent ({} bytes)", line.len());
 
     let mut reply = Vec::new();
     let read_reply = async {
@@ -124,6 +152,10 @@ async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<(
                 break;
             }
             if reply.len() > 64 * 1024 {
+                log::error!(
+                    "authenticate: host handshake response too large ({} bytes)",
+                    reply.len()
+                );
                 bail!("host handshake response is too large");
             }
         }
@@ -133,15 +165,22 @@ async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<(
         .await
         .context("timed out waiting for host handshake")??;
 
+    log::trace!(
+        "authenticate: received handshake reply ({} bytes)",
+        reply.len()
+    );
+
     let response: HandshakeReply =
         serde_json::from_slice(&reply).context("host handshake response is malformed")?;
     if !response.ok {
+        log::error!("authenticate: host rejected proxy handshake");
         bail!("host rejected proxy handshake");
     }
     if response
         .protocol_version
         .is_some_and(|v| v != PROTOCOL_VERSION)
     {
+        log::error!("authenticate: protocolVersion mismatch");
         bail!("host handshake protocolVersion mismatch");
     }
     if response
@@ -149,47 +188,72 @@ async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<(
         .as_deref()
         .is_some_and(|id| id != discovery.instance_id)
     {
+        log::error!("authenticate: instanceId mismatch");
         bail!("host handshake instanceId mismatch");
     }
+    log::debug!("authenticate: handshake succeeded");
     Ok(())
 }
 
 async fn run() -> Result<()> {
+    log::trace!("run()");
     let discovery = read_discovery()?;
     let address = ("127.0.0.1", discovery.port);
+    log::debug!("run: connecting to 127.0.0.1:{}", discovery.port);
     let mut stream = timeout(CONNECT_TIMEOUT, TcpStream::connect(address))
         .await
         .context("timed out connecting to authenticated Tauri host")?
         .with_context(|| format!("host is not running at 127.0.0.1:{}", discovery.port))?;
+    log::debug!("run: TCP connected to 127.0.0.1:{}", discovery.port);
 
     authenticate(&mut stream, &discovery).await?;
+    log::info!("run: authenticated, starting byte forwarding (stdio <-> TCP)");
     let (mut host_read, mut host_write) = stream.into_split();
     let stdin_to_host = async {
-        tokio::io::copy(&mut tokio::io::stdin(), &mut host_write).await?;
+        let n = tokio::io::copy(&mut tokio::io::stdin(), &mut host_write).await?;
+        log::trace!("run: stdin->host copy ended ({} bytes)", n);
         host_write.shutdown().await
     };
-    let host_to_stdout = async { tokio::io::copy(&mut host_read, &mut tokio::io::stdout()).await };
+    let host_to_stdout = async {
+        let n = tokio::io::copy(&mut host_read, &mut tokio::io::stdout()).await;
+        log::trace!(
+            "run: host->stdout copy ended ({} bytes)",
+            n.as_ref().unwrap_or(&0)
+        );
+        n
+    };
     tokio::pin!(stdin_to_host, host_to_stdout);
 
     // Match the existing shim: EOF from either side terminates promptly, and
     // stdin EOF gets a half-close so the host can finish pending responses.
     tokio::select! {
         result = &mut stdin_to_host => {
+            log::debug!("run: stdin EOF, draining remaining host responses");
             result.context("proxy stdin failed")?;
             // Preserve pending responses after stdin EOF, as the existing shim does.
             host_to_stdout.await.context("proxy stdout failed")?;
         }
-        result = &mut host_to_stdout => { result.context("proxy stdout failed")?; },
+        result = &mut host_to_stdout => {
+            log::debug!("run: host EOF, proxy shutting down");
+            result.context("proxy stdout failed")?;
+        },
     }
+    log::trace!("run: proxy session ended");
     Ok(())
 }
 
 #[tokio::main]
 async fn main() {
+    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+        .format_timestamp_millis()
+        .try_init();
+    log::trace!("main: starting android-mcp-proxy");
     if let Err(error) = run().await {
+        log::error!("main: proxy failed: {error:#}");
         eprintln!("android-mcp-proxy: {error:#}");
         std::process::exit(1);
     }
+    log::trace!("main: proxy exited cleanly");
 }
 
 #[cfg(test)]

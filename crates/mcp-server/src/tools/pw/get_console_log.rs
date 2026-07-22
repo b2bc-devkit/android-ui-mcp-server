@@ -34,12 +34,16 @@ impl McpTool for GetConsoleLogTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
+        log::trace!("[pw_get_console_log] called with args: {_args:?}");
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.get_console_log().await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_get_console_log] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(logs) => {
@@ -48,9 +52,13 @@ impl McpTool for GetConsoleLogTool {
                 data.insert("success".into(), json!(true));
                 data.insert("logs".into(), logs);
                 data.insert("count".into(), json!(count));
+                log::trace!("[pw_get_console_log] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_get_console_log] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

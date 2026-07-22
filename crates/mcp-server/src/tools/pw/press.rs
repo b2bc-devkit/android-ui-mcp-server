@@ -38,25 +38,36 @@ impl McpTool for PressTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_press] called with args: {args:?}");
         let key = match require_str(args, "key") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_press] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.press(key).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_press] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Pressed key: {key}")));
+                log::trace!("[pw_press] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_press] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

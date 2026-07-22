@@ -1083,6 +1083,7 @@ pub fn detect_adb_pid_public() -> Option<i64> {
 
 fn detect_adb_pid() -> Option<i64> {
     use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+    log::trace!("detect_adb_pid()");
 
     let sys = System::new_with_specifics(
         RefreshKind::everything().with_processes(ProcessRefreshKind::everything()),

@@ -502,30 +502,46 @@ impl Default for ScrcpySessionManager {
 
 impl ScrcpySessionManager {
     pub fn new() -> Self {
+        log::trace!("[scrcpy_manager::ScrcpySessionManager::new] entered");
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
     pub async fn start(&self, serial: &str) -> Result<(), String> {
-        let manager = AdbManager::new()?;
+        log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
+        let manager = AdbManager::new().map_err(|e| {
+            log::error!(
+                "[scrcpy_manager::ScrcpySessionManager::start] AdbManager::new() failed: {e}"
+            );
+            e
+        })?;
         let session = ScrcpySession::start(&manager, serial).await?;
         self.sessions
             .lock()
             .await
             .insert(serial.to_string(), Arc::new(session));
+        log::info!(
+            "[scrcpy_manager::ScrcpySessionManager::start] session registered for {serial:?}"
+        );
         Ok(())
     }
 
     pub async fn stop(&self, serial: &str) -> Result<(), String> {
+        log::trace!("[scrcpy_manager::ScrcpySessionManager::stop] entered with serial={serial:?}");
         let session = self.sessions.lock().await.remove(serial);
         if let Some(session) = session {
             session.stop().await?;
+        } else {
+            log::debug!(
+                "[scrcpy_manager::ScrcpySessionManager::stop] no session found for {serial:?}"
+            );
         }
         Ok(())
     }
 
     pub async fn get(&self, serial: &str) -> Option<Arc<ScrcpySession>> {
+        log::trace!("[scrcpy_manager::ScrcpySessionManager::get] entered with serial={serial:?}");
         self.sessions.lock().await.get(serial).cloned()
     }
 
@@ -534,6 +550,9 @@ impl ScrcpySessionManager {
         serial: &str,
         input: LivePreviewTouchInput,
     ) -> Result<(), String> {
+        log::trace!(
+            "[scrcpy_manager::ScrcpySessionManager::inject_touch] entered with serial={serial:?}"
+        );
         let session = {
             let sessions = self.sessions.lock().await;
             sessions.get(serial).cloned()
@@ -541,11 +560,15 @@ impl ScrcpySessionManager {
         if let Some(session) = session {
             session.inject_touch(input).await
         } else {
+            log::error!("[scrcpy_manager::ScrcpySessionManager::inject_touch] no active session for {serial:?}");
             Err(format!("No active scrcpy session for {serial}"))
         }
     }
 
     pub async fn inject_back(&self, serial: &str) -> Result<(), String> {
+        log::trace!(
+            "[scrcpy_manager::ScrcpySessionManager::inject_back] entered with serial={serial:?}"
+        );
         let session = {
             let sessions = self.sessions.lock().await;
             sessions.get(serial).cloned()
@@ -553,6 +576,7 @@ impl ScrcpySessionManager {
         if let Some(session) = session {
             session.inject_back().await
         } else {
+            log::error!("[scrcpy_manager::ScrcpySessionManager::inject_back] no active session for {serial:?}");
             Err(format!("No active scrcpy session for {serial}"))
         }
     }
@@ -561,11 +585,16 @@ impl ScrcpySessionManager {
     /// all ADB reverse tunnels and on-device scrcpy server processes. Returns
     /// once all sessions have been stopped (or errored, which is logged).
     pub async fn stop_all(&self) {
+        log::trace!("[scrcpy_manager::ScrcpySessionManager::stop_all] entered");
         let sessions: Vec<(String, Arc<ScrcpySession>)> =
             self.sessions.lock().await.drain().collect();
+        log::info!(
+            "[scrcpy_manager::ScrcpySessionManager::stop_all] stopping {} session(s)",
+            sessions.len()
+        );
         for (serial, session) in sessions {
             if let Err(error) = session.stop().await {
-                log::warn!("[SCRCPY] [{serial}] error during stop_all: {error}");
+                log::warn!("[scrcpy_manager::ScrcpySessionManager::stop_all] [{serial}] error during stop: {error}");
             }
         }
     }

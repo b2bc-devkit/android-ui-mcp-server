@@ -33,9 +33,13 @@ impl McpTool for UninstallTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_uninstall] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_uninstall] package is required");
+                return ToolResult::err("package is required");
+            }
         };
 
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
@@ -46,7 +50,10 @@ impl McpTool for UninstallTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_uninstall] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // Always use the safe adb_client API (manager.uninstall) which handles
@@ -57,6 +64,7 @@ impl McpTool for UninstallTool {
         let result = if keep_data {
             // Validate package name to prevent command injection.
             if let Err(e) = validate_package_name(package) {
+                log::error!("[adb_uninstall] error: {e:?}");
                 return ToolResult::err(e);
             }
             manager.shell(serial, &format!("pm uninstall -k {package}"))
@@ -74,8 +82,10 @@ impl McpTool for UninstallTool {
         }
 
         if result.success {
+            log::trace!("[adb_uninstall] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_uninstall] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

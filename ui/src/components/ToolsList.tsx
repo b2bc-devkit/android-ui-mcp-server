@@ -62,6 +62,7 @@ export function ToolsList({
   const onCollapseChange = useCallback(
     (keys: string | string[]) => {
       const normalized = Array.isArray(keys) ? keys : [keys];
+      console.debug('[ToolsList] action: collapse change', { keys: normalized });
       // Defer the setState to avoid "Cannot update a component while
       // rendering a different component" — antd v6 Collapse may invoke
       // onChange during render when syncing the controlled activeKey.

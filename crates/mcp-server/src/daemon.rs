@@ -81,7 +81,9 @@ impl DaemonLifecycle {
 
     /// Request the listener to shut down.
     pub fn request_shutdown(&self) {
+        log::trace!("[daemon::request_shutdown] entered");
         self.shutdown_requested.store(true, Ordering::SeqCst);
+        log::debug!("[daemon::request_shutdown] shutdown flag set");
     }
 
     /// Check if shutdown has been requested.
@@ -235,6 +237,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 /// On success, returns the stream ready for MCP JSON-RPC traffic.
 /// On failure, the stream is dropped and an error is returned.
 async fn authenticate_proxy(mut stream: TcpStream, auth: &HostAuth) -> Result<TcpStream, String> {
+    log::trace!("[daemon::authenticate_proxy] entered, waiting for handshake");
     // Read the handshake line byte-by-byte to avoid buffering MCP bytes
     // that the proxy may send immediately after the newline (it won't, but
     // this keeps the stream clean regardless).
@@ -262,8 +265,13 @@ async fn authenticate_proxy(mut stream: TcpStream, auth: &HostAuth) -> Result<Tc
 
     let hello: serde_json::Value =
         serde_json::from_slice(&line).map_err(|e| format!("proxy handshake is malformed: {e}"))?;
+    log::debug!(
+        "[daemon::authenticate_proxy] handshake received, type={:?}",
+        hello.get("type").and_then(|v| v.as_str())
+    );
 
     if hello.get("type").and_then(|v| v.as_str()) != Some("android-mcp-proxy") {
+        log::error!("[daemon::authenticate_proxy] rejected: wrong handshake type");
         return Err("proxy handshake has wrong type".to_string());
     }
     let token = hello
@@ -277,12 +285,15 @@ async fn authenticate_proxy(mut stream: TcpStream, auth: &HostAuth) -> Result<Tc
 
     // Constant-time-ish comparison to avoid trivial timing leaks.
     if !constant_time_eq(token.as_bytes(), auth.token.as_bytes()) {
+        log::error!("[daemon::authenticate_proxy] rejected: token mismatch");
         return Err("proxy handshake token mismatch".to_string());
     }
     if instance_id != auth.instance_id {
+        log::error!("[daemon::authenticate_proxy] rejected: instanceId mismatch");
         return Err("proxy handshake instanceId mismatch".to_string());
     }
 
+    log::debug!("[daemon::authenticate_proxy] handshake verified, sending reply");
     let reply = serde_json::json!({
         "ok": true,
         "protocolVersion": HOST_PROTOCOL_VERSION,
@@ -290,11 +301,12 @@ async fn authenticate_proxy(mut stream: TcpStream, auth: &HostAuth) -> Result<Tc
     });
     let mut reply_bytes = serde_json::to_vec(&reply).map_err(|e| e.to_string())?;
     reply_bytes.push(b'\n');
-    stream
-        .write_all(&reply_bytes)
-        .await
-        .map_err(|e| format!("sending handshake reply: {e}"))?;
+    stream.write_all(&reply_bytes).await.map_err(|e| {
+        log::error!("[daemon::authenticate_proxy] failed to send handshake reply: {e}");
+        format!("sending handshake reply: {e}")
+    })?;
 
+    log::trace!("[daemon::authenticate_proxy] completed successfully");
     Ok(stream)
 }
 
@@ -313,10 +325,13 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 /// TCP connect with a short timeout). Returns `true` if the connection
 /// succeeds.
 pub async fn can_connect(port: u16) -> bool {
+    log::trace!("[daemon::can_connect] probing port {port}");
     let connect = TcpStream::connect(("127.0.0.1", port));
-    timeout(Duration::from_millis(500), connect)
+    let result = timeout(Duration::from_millis(500), connect)
         .await
-        .is_ok_and(|r| r.is_ok())
+        .is_ok_and(|r| r.is_ok());
+    log::debug!("[daemon::can_connect] port {port} reachable={result}");
+    result
 }
 
 /// Start the TCP MCP listener. Binds to `127.0.0.1:0` (ephemeral port),
@@ -337,6 +352,7 @@ pub async fn run_mcp_tcp_listener(
     port_tx: Option<oneshot::Sender<u16>>,
     host_auth: Option<HostAuth>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    log::trace!("[daemon::run_mcp_tcp_listener] entered");
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
     log::info!("[DAEMON] TCP MCP listener bound on 127.0.0.1:{port}");
@@ -345,8 +361,10 @@ pub async fn run_mcp_tcp_listener(
     let auth = if let Some(mut auth) = host_auth {
         auth.port = port;
         write_discovery_file(&auth);
+        log::debug!("[daemon::run_mcp_tcp_listener] discovery file written for port {port}");
         Some(auth)
     } else {
+        log::debug!("[daemon::run_mcp_tcp_listener] running in unauthenticated (legacy) mode");
         None
     };
 
@@ -417,6 +435,7 @@ pub async fn run_mcp_tcp_listener(
         remove_discovery_file();
     }
     log::info!("[DAEMON] TCP MCP listener stopped");
+    log::trace!("[daemon::run_mcp_tcp_listener] exited");
     Ok(())
 }
 
@@ -437,6 +456,7 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
+    log::trace!("[daemon::handle_tcp_mcp_session] entered, conn_id={connection_id}");
     // The agent_id is assigned after `initialize` (which carries clientInfo).
     // We use a Mutex to share it between the JSON-RPC handler and the cleanup.
     let agent_id = Arc::new(Mutex::new(None::<String>));
@@ -453,6 +473,10 @@ where
     )
     .await;
 
+    if let Err(ref e) = result {
+        log::error!("[daemon::handle_tcp_mcp_session] conn_id={connection_id} JSON-RPC session error: {e:#}");
+    }
+
     // Clean up: remove the AiAgent from diagnostics.
     {
         let guard = agent_id_for_cleanup.lock().await;
@@ -462,6 +486,7 @@ where
         }
     }
 
+    log::trace!("[daemon::handle_tcp_mcp_session] exited, conn_id={connection_id}");
     result
 }
 

@@ -32,18 +32,26 @@ impl McpTool for HotReloadTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_hot_reload] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_hot_reload] package is required");
+                return ToolResult::err("package is required");
+            }
         };
         if let Err(e) = validate_package_name(package) {
+            log::error!("[adb_hot_reload] error: {e:?}");
             return ToolResult::err(e);
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_hot_reload] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let command = format!("am broadcast -a com.{package}.RELOAD");
@@ -59,8 +67,10 @@ impl McpTool for HotReloadTool {
         }
 
         if result.success {
+            log::trace!("[adb_hot_reload] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_hot_reload] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

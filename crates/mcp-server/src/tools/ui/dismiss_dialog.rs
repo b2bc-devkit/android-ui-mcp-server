@@ -32,6 +32,7 @@ impl McpTool for DismissDialogTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_dismiss_dialog] called with args: {args:?}");
         let button_text = args
             .get("buttonText")
             .and_then(serde_json::Value::as_str)
@@ -40,7 +41,10 @@ impl McpTool for DismissDialogTool {
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_dismiss_dialog] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.click_by_text(serial, button_text);
@@ -63,8 +67,10 @@ impl McpTool for DismissDialogTool {
         }
 
         if result.success {
+            log::trace!("[ui_dismiss_dialog] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_dismiss_dialog] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

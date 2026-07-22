@@ -34,11 +34,13 @@ impl McpTool for WaitForActivityTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_wait_for_activity] called with args: {args:?}");
         let activity = args
             .get("activity")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if activity.is_empty() {
+            log::error!("[ui_wait_for_activity] activity is required");
             return ToolResult::err("activity is required");
         }
         let timeout_ms = args
@@ -50,7 +52,10 @@ impl McpTool for WaitForActivityTool {
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_wait_for_activity] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // wait_for_activity blocks the current thread (ADB I/O + sleep loop);
@@ -71,6 +76,7 @@ impl McpTool for WaitForActivityTool {
             let mut data = serde_json::Map::new();
             data.insert("found".into(), json!(false));
             data.insert("activity".into(), json!(&activity));
+            log::error!("[ui_wait_for_activity] command failed: {e:?}");
             ToolResult {
                 success: false,
                 error: Some(format!("spawn_blocking join error: {e}")),
@@ -107,6 +113,7 @@ fn wait_for_activity_blocking(
                     data.insert("found".into(), json!(true));
                     data.insert("activity".into(), json!(activity));
                     data.insert("output".into(), json!(output));
+                    log::trace!("[ui_wait_for_activity] completed successfully");
                     return ToolResult::ok(data);
                 }
             }

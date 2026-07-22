@@ -197,6 +197,7 @@ impl McpTool for OcrTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_ocr] called with args: {args:?}");
         let serial = args.get("serial").and_then(Value::as_str);
         let language = args
             .get("language")
@@ -207,6 +208,7 @@ impl McpTool for OcrTool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         {
+            log::error!("[ui_ocr] Invalid language code: {language}");
             return ToolResult::err(format!("Invalid language code: {language}"));
         }
         let return_words = args
@@ -218,7 +220,10 @@ impl McpTool for OcrTool {
         // 1. Capture screenshot.
         let img = match capture_screenshot(serial) {
             Ok(i) => i,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_ocr] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // 2. Optionally crop to the requested region.
@@ -239,11 +244,15 @@ impl McpTool for OcrTool {
         {
             let file = match std::fs::File::create(&img_path) {
                 Ok(f) => f,
-                Err(e) => return ToolResult::err(format!("Failed to create temp image: {e}")),
+                Err(e) => {
+                    log::error!("[ui_ocr] failed to create temp image: {e}");
+                    return ToolResult::err(format!("Failed to create temp image: {e}"));
+                }
             };
             let writer = std::io::BufWriter::new(file);
             if let Err(e) = processed_img.write_to(writer, image::ImageFormat::Png) {
                 let _ = std::fs::remove_file(&img_path);
+                log::error!("[ui_ocr] Failed to write temp PNG: {e}");
                 return ToolResult::err(format!("Failed to write temp PNG: {e}"));
             }
         }
@@ -253,6 +262,7 @@ impl McpTool for OcrTool {
             Ok(rows) => rows,
             Err(e) => {
                 let _ = std::fs::remove_file(&img_path);
+                log::error!("[ui_ocr] error: {e:?}");
                 return ToolResult::err(e);
             }
         };
@@ -335,6 +345,7 @@ impl McpTool for OcrTool {
             data.insert("serial".into(), json!(s));
         }
 
+        log::trace!("[ui_ocr] completed successfully");
         ToolResult::ok(data)
     }
 }

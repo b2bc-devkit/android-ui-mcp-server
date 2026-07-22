@@ -34,21 +34,29 @@ impl McpTool for GetPageInfoTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
+        log::trace!("[pw_get_page_info] called with args: {_args:?}");
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.get_page_info().await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_get_page_info] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(info) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("pageInfo".into(), info);
+                log::trace!("[pw_get_page_info] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_get_page_info] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

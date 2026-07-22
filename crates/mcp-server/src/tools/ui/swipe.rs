@@ -36,6 +36,7 @@ impl McpTool for SwipeTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_swipe] called with args: {args:?}");
         let x1 = args.get("x1").and_then(serde_json::Value::as_f64);
         let y1 = args.get("y1").and_then(serde_json::Value::as_f64);
         let x2 = args.get("x2").and_then(serde_json::Value::as_f64);
@@ -47,25 +48,30 @@ impl McpTool for SwipeTool {
             .min(u32::MAX as u64) as u32;
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
-        let (x1, y1, x2, y2) = match (x1, y1, x2, y2) {
-            (Some(a), Some(b), Some(c), Some(d)) => {
-                // Validate all coordinates are finite and within i32 range
-                for (name, val) in [("x1", a), ("y1", b), ("x2", c), ("y2", d)] {
-                    if !val.is_finite() {
-                        return ToolResult::err(format!("{name} must be a finite number"));
-                    }
-                    if val > i32::MAX as f64 || val < i32::MIN as f64 {
-                        return ToolResult::err(format!("{name} must be within i32 range"));
-                    }
+        let (x1, y1, x2, y2) = if let (Some(a), Some(b), Some(c), Some(d)) = (x1, y1, x2, y2) {
+            // Validate all coordinates are finite and within i32 range
+            for (name, val) in [("x1", a), ("y1", b), ("x2", c), ("y2", d)] {
+                if !val.is_finite() {
+                    log::error!("[ui_swipe] {name} must be a finite number");
+                    return ToolResult::err(format!("{name} must be a finite number"));
                 }
-                (a as i32, b as i32, c as i32, d as i32)
+                if val > i32::MAX as f64 || val < i32::MIN as f64 {
+                    log::error!("[ui_swipe] {name} must be within i32 range");
+                    return ToolResult::err(format!("{name} must be within i32 range"));
+                }
             }
-            _ => return ToolResult::err("x1, y1, x2, y2 are required"),
+            (a as i32, b as i32, c as i32, d as i32)
+        } else {
+            log::error!("[ui_swipe] x1, y1, x2, y2 are required");
+            return ToolResult::err("x1, y1, x2, y2 are required");
         };
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_swipe] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.swipe(serial, x1, y1, x2, y2, duration_ms);
@@ -87,8 +93,10 @@ impl McpTool for SwipeTool {
         }
 
         if result.success {
+            log::trace!("[ui_swipe] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_swipe] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

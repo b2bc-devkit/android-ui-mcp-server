@@ -129,11 +129,13 @@ export function Diagnostics({
   const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
 
   const onPinToggle = useCallback(() => {
+    console.debug('[Diagnostics] action: toggle pin');
     setIsDiagnosticsPinned((prev) => !prev);
   }, [setIsDiagnosticsPinned]);
 
   const toggleLogFilter = useCallback(
     (key: keyof LogLevelFilterState) => (checked: boolean) => {
+      console.debug('[Diagnostics] action: toggle log filter', { key, checked });
       setLogFilter((prev) => ({ ...prev, [key]: checked }));
     },
     [],
@@ -233,6 +235,7 @@ export function Diagnostics({
     (logFilter.error ? 1 : 0);
 
   const filteredLogs = useMemo(() => {
+    console.debug('[Diagnostics] effect: filtering logs', { total: parsedLogs.length, filter: logFilter });
     return parsedLogs.filter((entry) => {
       const level = entry.level.toUpperCase();
       if (level === 'TRACE') return logFilter.trace;
@@ -315,7 +318,10 @@ export function Diagnostics({
             <Switch
               size="small"
               checked={autoScrollEnabled}
-              onChange={setAutoScrollEnabled}
+              onChange={(checked) => {
+                console.debug('[Diagnostics] action: toggle auto-scroll', { enabled: checked });
+                setAutoScrollEnabled(checked);
+              }}
               checkedChildren={t('on')}
               unCheckedChildren={t('off')}
             />
@@ -326,10 +332,10 @@ export function Diagnostics({
             </Dropdown>
           </Space>
           <Space size={4}>
-            <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLog}>
+            <AppButton size="small" icon={<CopyOutlined />} onClick={() => { console.debug('[Diagnostics] action: copy log'); onCopyLog(); }}>
               {t('copyLog')}
             </AppButton>
-            <AppButton size="small" danger icon={<DeleteOutlined />} onClick={onClearLog}>
+            <AppButton size="small" danger icon={<DeleteOutlined />} onClick={() => { console.debug('[Diagnostics] action: clear log'); onClearLog(); }}>
               {t('clearLog')}
             </AppButton>
           </Space>

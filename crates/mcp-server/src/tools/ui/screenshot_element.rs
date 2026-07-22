@@ -63,37 +63,50 @@ impl McpTool for ScreenshotElementTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_screenshot_element] called with args: {args:?}");
         let xpath = args
             .get("xpath")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if xpath.is_empty() {
+            log::error!("[ui_screenshot_element] xpath is required");
             return ToolResult::err("xpath is required");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_screenshot_element] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let root = match bridge.dump_ui(serial) {
             Ok(r) => r,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_screenshot_element] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let matches = find_by_xpath(&root, xpath);
         let Some(node) = matches.into_iter().next() else {
+            log::error!("[ui_screenshot_element] Element not found: {xpath}");
             return ToolResult::err(format!("Element not found: {xpath}"));
         };
 
         let Some((x1, y1, x2, y2)) = node.bounds() else {
+            log::error!("[ui_screenshot_element] Element found but has no bounds");
             return ToolResult::err("Element found but has no bounds");
         };
 
         let img = match capture_screenshot(serial) {
             Ok(i) => i,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_screenshot_element] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let crop_x = (x1.max(0) as u32).min(img.width());
@@ -102,6 +115,7 @@ impl McpTool for ScreenshotElementTool {
         let crop_h = (y2.saturating_sub(y1).max(0) as u32).min(img.height().saturating_sub(crop_y));
 
         if crop_w == 0 || crop_h == 0 {
+            log::error!("[ui_screenshot_element] Element bounds result in an empty crop region");
             return ToolResult::err("Element bounds result in an empty crop region");
         }
 
@@ -110,6 +124,7 @@ impl McpTool for ScreenshotElementTool {
         if let Err(e) =
             cropped.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
         {
+            log::error!("[ui_screenshot_element] Failed to encode cropped PNG: {e}");
             return ToolResult::err(format!("Failed to encode cropped PNG: {e}"));
         }
         let base64_data = base64::engine::general_purpose::STANDARD.encode(&buf);
@@ -124,6 +139,7 @@ impl McpTool for ScreenshotElementTool {
         if let Some(s) = serial {
             data.insert("serial".into(), json!(s));
         }
+        log::trace!("[ui_screenshot_element] completed successfully");
         ToolResult::ok(data)
     }
 }

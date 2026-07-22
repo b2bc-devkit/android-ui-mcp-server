@@ -69,6 +69,7 @@ impl AppEvent {
     /// Revision accessor used by adapters that want to forward the monotonic
     /// counter to the frontend (e.g. `UiEvent::Snapshot { revision, .. }`).
     pub const fn revision(&self) -> u64 {
+        // Note: cannot use log::trace! in const fn
         match self {
             Self::Snapshot { revision, .. }
             | Self::AdbRuntimeUpdate { revision, .. }

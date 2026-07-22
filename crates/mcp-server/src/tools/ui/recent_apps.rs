@@ -31,11 +31,15 @@ impl McpTool for RecentAppsTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_recent_apps] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_recent_apps] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.press_recent_apps(serial);
@@ -57,8 +61,10 @@ impl McpTool for RecentAppsTool {
         }
 
         if result.success {
+            log::trace!("[ui_recent_apps] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_recent_apps] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

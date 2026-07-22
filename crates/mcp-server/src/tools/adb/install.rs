@@ -33,9 +33,13 @@ impl McpTool for InstallTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_install] called with args: {args:?}");
         let apk_path = match args.get("apkPath").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("apkPath is required"),
+            _ => {
+                log::error!("[adb_install] apkPath is required");
+                return ToolResult::err("apkPath is required");
+            }
         };
 
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
@@ -46,7 +50,10 @@ impl McpTool for InstallTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_install] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // Always use the safe adb_client API (manager.install) which handles
@@ -67,8 +74,10 @@ impl McpTool for InstallTool {
         }
 
         if result.success {
+            log::trace!("[adb_install] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_install] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

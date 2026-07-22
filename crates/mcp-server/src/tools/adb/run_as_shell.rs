@@ -33,16 +33,24 @@ impl McpTool for RunAsShellTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_run_as_shell] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_run_as_shell] package is required");
+                return ToolResult::err("package is required");
+            }
         };
         if let Err(e) = validate_package_name(package) {
+            log::error!("[adb_run_as_shell] error: {e:?}");
             return ToolResult::err(e);
         }
         let command = match args.get("command").and_then(serde_json::Value::as_str) {
             Some(c) if !c.is_empty() => c,
-            _ => return ToolResult::err("command is required"),
+            _ => {
+                log::error!("[adb_run_as_shell] command is required");
+                return ToolResult::err("command is required");
+            }
         };
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
@@ -50,7 +58,10 @@ impl McpTool for RunAsShellTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_run_as_shell] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &full_command);
@@ -65,8 +76,10 @@ impl McpTool for RunAsShellTool {
         }
 
         if result.success {
+            log::trace!("[adb_run_as_shell] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_run_as_shell] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

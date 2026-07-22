@@ -33,22 +33,35 @@ impl McpTool for ReversePortTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_reverse_port] called with args: {args:?}");
         let serial = match args.get("serial").and_then(serde_json::Value::as_str) {
             Some(s) if !s.is_empty() => s,
-            _ => return ToolResult::err("serial is required"),
+            _ => {
+                log::error!("[adb_reverse_port] serial is required");
+                return ToolResult::err("serial is required");
+            }
         };
         let remote = match args.get("remote").and_then(serde_json::Value::as_str) {
             Some(s) if !s.is_empty() => s,
-            _ => return ToolResult::err("remote is required"),
+            _ => {
+                log::error!("[adb_reverse_port] remote is required");
+                return ToolResult::err("remote is required");
+            }
         };
         let local = match args.get("local").and_then(serde_json::Value::as_str) {
             Some(s) if !s.is_empty() => s,
-            _ => return ToolResult::err("local is required"),
+            _ => {
+                log::error!("[adb_reverse_port] local is required");
+                return ToolResult::err("local is required");
+            }
         };
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_reverse_port] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // Use the safe adb_client API (manager.reverse_port) which handles
@@ -64,8 +77,10 @@ impl McpTool for ReversePortTool {
         data.insert("serial".into(), json!(serial));
 
         if result.success {
+            log::trace!("[adb_reverse_port] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_reverse_port] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

@@ -77,6 +77,7 @@ export function XtermConsole({
   // Initialize the terminal once and wire up scroll/resize handlers.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
+    console.debug('[XtermConsole] effect: initializing terminal');
     if (!containerRef.current) return undefined;
 
     const terminal = new Terminal({
@@ -116,6 +117,7 @@ export function XtermConsole({
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      console.debug('[XtermConsole] effect: cleaning up terminal');
       scrollDisposer.dispose();
       resizeObserver.disconnect();
       terminal.dispose();
@@ -126,6 +128,7 @@ export function XtermConsole({
 
   // React to theme changes and update the terminal theme.
   useEffect(() => {
+    console.debug('[XtermConsole] effect: theme change', { themeMode });
     const terminal = terminalRef.current;
     if (terminal) {
       terminal.options.theme = buildTheme(themeMode);
@@ -134,6 +137,7 @@ export function XtermConsole({
 
   // Scroll to bottom whenever auto-scroll is enabled (e.g. toggle turned on).
   useEffect(() => {
+    console.debug('[XtermConsole] effect: auto-scroll enabled, scrolling to bottom');
     const terminal = terminalRef.current;
     if (!terminal || !autoScrollEnabled) return;
     ignoreNextScrollRef.current = true;

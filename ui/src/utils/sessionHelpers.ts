@@ -41,6 +41,7 @@ export const getSessionDedupKey = (session: ActiveSession): string => {
  */
 const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
   const deduped = new Map<string, ActiveSession>();
+  let duplicates = 0;
   for (const session of sessions) {
     const key = getSessionDedupKey(session);
     const existing = deduped.get(key);
@@ -48,6 +49,7 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
       deduped.set(key, session);
       continue;
     }
+    duplicates += 1;
     const preferIncoming =
       Number(Boolean(session.online)) * 100 +
         Number(session.state === 'connected') * 10 +
@@ -56,6 +58,9 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
         Number(existing.state === 'connected') * 10 +
         existing.label.length;
     deduped.set(key, preferIncoming ? { ...existing, ...session } : { ...session, ...existing });
+  }
+  if (duplicates > 0) {
+    console.debug(`[sessionHelpers] dedupeSessions: ${sessions.length} → ${deduped.size} (removed ${duplicates} duplicates)`);
   }
   return Array.from(deduped.values());
 };

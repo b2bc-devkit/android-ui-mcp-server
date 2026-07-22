@@ -31,11 +31,15 @@ impl McpTool for GetDeviceInfoTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_get_device_info] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_get_device_info] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.get_device_info(serial);
@@ -65,8 +69,10 @@ impl McpTool for GetDeviceInfoTool {
         }
 
         if result.success {
+            log::trace!("[ui_get_device_info] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_get_device_info] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

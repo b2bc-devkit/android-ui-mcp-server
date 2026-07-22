@@ -92,6 +92,7 @@ export function useSocket(
   onErrorRef.current = _onError;
 
   useEffect(() => {
+    console.debug('[useSocket] effect: subscribing to UI events');
     const socket = new NativeSocket();
     socketRef.current = socket;
     let active = true;
@@ -109,6 +110,7 @@ export function useSocket(
         .getBootstrap()
         .then((payload) => {
           if (!active) return;
+          console.debug('[useSocket] bootstrap resync received');
           const snapshot = normalizeSnapshot(payload.diagnostics);
           socket.dispatch('diagnostic-snapshot', snapshot);
           onSnapshotRef.current(snapshot);
@@ -123,6 +125,7 @@ export function useSocket(
 
     const handleEvent = (event: UiEvent) => {
       if (!active) return;
+      console.debug('[useSocket] event received:', event.type);
       // Gap detection: events with a `revision` field must be monotonic.
       // A gap means we missed one or more broadcasts (e.g. the channel's
       // bounded queue dropped a packet) → re-fetch the full bootstrap.
@@ -135,12 +138,14 @@ export function useSocket(
       lastRevision = nextRevision;
       switch (event.type) {
         case 'snapshot': {
+          console.debug('[useSocket] dispatching snapshot');
           const snapshot = normalizeSnapshot(event.data.snapshot);
           socket.dispatch('diagnostic-snapshot', snapshot);
           onSnapshotRef.current(snapshot);
           break;
         }
         case 'adbRuntime':
+          console.debug('[useSocket] dispatching adb-runtime-update');
           socket.dispatch('adb-runtime-update', event.data.runtime);
           break;
         case 'log':
@@ -148,6 +153,7 @@ export function useSocket(
           onLogLineRef.current(event.data.line);
           break;
         case 'emulatorsUpdate':
+          console.debug('[useSocket] dispatching emulators-update');
           socket.dispatch('emulators-update', event.data);
           break;
         case 'imageInstallProgress':
@@ -155,6 +161,7 @@ export function useSocket(
           break;
         case 'serverState':
           if (event.data.state === 'stopping') {
+            console.debug('[useSocket] server stopping → disconnect');
             socket.dispatch('disconnect', 'server-stopping');
             setSocketState('inactive');
           }
@@ -166,16 +173,19 @@ export function useSocket(
       .subscribeUiEvents(handleEvent)
       .then(() => {
         if (!active) return;
+        console.debug('[useSocket] subscribed successfully, connected');
         socket.setConnected(true);
         setSocketState('connected');
       })
       .catch((error: unknown) => {
         if (!active) return;
+        console.error('[useSocket] subscribe failed:', error);
         setSocketState('error');
         onErrorRef.current(error instanceof Error ? error.message : String(error));
       });
 
     return () => {
+      console.debug('[useSocket] cleanup: disconnecting');
       active = false;
       socket.disconnect();
       socketRef.current = null;

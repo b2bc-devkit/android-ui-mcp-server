@@ -44,10 +44,12 @@ impl McpTool for ScrollTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_scroll] called with args: {args:?}");
         // Use as_f64 directly (not opt_number) to support negative offsets.
         let x_f = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
         let y_f = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
         if !x_f.is_finite() || !y_f.is_finite() {
+            log::error!("[pw_scroll] x and y must be finite numbers");
             return ToolResult::err("x and y must be finite numbers");
         }
         if x_f > i32::MAX as f64
@@ -55,6 +57,7 @@ impl McpTool for ScrollTool {
             || y_f > i32::MAX as f64
             || y_f < i32::MIN as f64
         {
+            log::error!("[pw_scroll] x and y must be within i32 range");
             return ToolResult::err("x and y must be within i32 range");
         }
         let x = x_f as i32;
@@ -64,16 +67,23 @@ impl McpTool for ScrollTool {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.scroll(x, y).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_scroll] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Scrolled by ({x}, {y})")));
+                log::trace!("[pw_scroll] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_scroll] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

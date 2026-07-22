@@ -29,15 +29,25 @@ impl McpTool for DevicesTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
+        log::trace!("[adb_devices] called with args: {_args:?}");
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_devices] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         match manager.list_devices() {
             Ok(devices) => {
+                log::debug!("[adb_devices] found {} device(s)", devices.len());
                 let mut enriched = Vec::new();
                 for d in &devices {
+                    log::trace!(
+                        "[adb_devices] processing device: serial={} state={}",
+                        d.serial,
+                        d.state
+                    );
                     let mut entry = json!({
                         "serial": d.serial,
                         "state": d.state,
@@ -49,9 +59,20 @@ impl McpTool for DevicesTool {
                             if let Some(output) = result.output {
                                 let version = output.trim();
                                 if !version.is_empty() {
+                                    log::debug!(
+                                        "[adb_devices] device {} android version: {}",
+                                        d.serial,
+                                        version
+                                    );
                                     entry["androidVersion"] = json!(version);
                                 }
                             }
+                        } else {
+                            log::warn!(
+                                "[adb_devices] failed to get Android version for device {}: {:?}",
+                                d.serial,
+                                result.error
+                            );
                         }
                     }
                     enriched.push(entry);
@@ -60,9 +81,13 @@ impl McpTool for DevicesTool {
                 let mut data = serde_json::Map::new();
                 data.insert("deviceCount".into(), json!(devices.len()));
                 data.insert("devices".into(), json!(enriched));
+                log::trace!("[adb_devices] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_devices] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

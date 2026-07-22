@@ -38,25 +38,36 @@ impl McpTool for EvalTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_eval] called with args: {args:?}");
         let expression = match require_str(args, "expression") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_eval] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.eval(expression).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_eval] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(result) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("result".into(), result);
+                log::trace!("[pw_eval] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_eval] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

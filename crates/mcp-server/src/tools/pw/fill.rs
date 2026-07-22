@@ -42,20 +42,30 @@ impl McpTool for FillTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_fill] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_fill] error: {e:?}");
+                return e;
+            }
         };
         let value = match require_str(args, "value") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_fill] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.fill(selector, value).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_fill] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -65,9 +75,13 @@ impl McpTool for FillTool {
                     "message".into(),
                     json!(format!("Filled '{selector}' with '{value}'")),
                 );
+                log::trace!("[pw_fill] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_fill] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

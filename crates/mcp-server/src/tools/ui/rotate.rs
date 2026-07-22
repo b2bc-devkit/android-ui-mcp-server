@@ -32,17 +32,20 @@ impl McpTool for RotateTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_rotate] called with args: {args:?}");
         let direction = args
             .get("direction")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if direction.is_empty() {
+            log::error!("[ui_rotate] direction is required");
             return ToolResult::err("direction is required");
         }
         if !matches!(
             direction,
             "portrait" | "landscape" | "reverse-portrait" | "reverse-landscape"
         ) {
+            log::error!("[ui_rotate] invalid direction '{direction}'. Must be one of: portrait, landscape, reverse-portrait, reverse-landscape");
             return ToolResult::err(format!(
                 "Invalid direction '{direction}'. Must be one of: portrait, landscape, reverse-portrait, reverse-landscape"
             ));
@@ -51,7 +54,10 @@ impl McpTool for RotateTool {
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_rotate] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.rotate(serial, direction);
@@ -73,8 +79,10 @@ impl McpTool for RotateTool {
         }
 
         if result.success {
+            log::trace!("[ui_rotate] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_rotate] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

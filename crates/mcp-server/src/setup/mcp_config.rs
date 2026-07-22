@@ -32,6 +32,7 @@ pub struct SetupResult {
 
 /// Detect all installed MCP clients.
 pub fn detect_clients() -> Vec<ClientConfig> {
+    log::trace!("setup::detect_clients()");
     mcp_common::detect_clients()
         .into_iter()
         .map(|c| {
@@ -54,8 +55,10 @@ pub fn detect_clients() -> Vec<ClientConfig> {
 
 /// Check if the MCP server is already configured in the client's config file.
 fn check_already_configured(client_id: &str, config_path: &str, server_name: &str) -> Option<bool> {
+    log::trace!("check_already_configured(client_id={client_id}, config_path={config_path})");
     let path = PathBuf::from(config_path);
     if !path.exists() {
+        log::debug!("check_already_configured: config file does not exist for {client_id}");
         return Some(false);
     }
     let content = std::fs::read_to_string(&path).ok()?;
@@ -76,6 +79,7 @@ fn check_already_configured(client_id: &str, config_path: &str, server_name: &st
 
 /// Get the MCP config file path for a given client.
 fn get_config_path(client_id: &str) -> Option<String> {
+    log::trace!("get_config_path(client_id={client_id})");
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
 
@@ -201,10 +205,13 @@ pub fn apply_setup(
     server_command: &str,
     server_name: &str,
 ) -> Result<Vec<SetupResult>, String> {
+    log::trace!("apply_setup(client_ids={client_ids:?}, server_command={server_command}, server_name={server_name})");
     let mut results = Vec::new();
 
     for client_id in client_ids {
+        log::debug!("apply_setup: processing client '{client_id}'");
         let Some(config_path) = get_config_path(client_id) else {
+            log::warn!("apply_setup: no config path known for client '{client_id}'");
             results.push(SetupResult {
                 id: client_id.clone(),
                 ok: false,
@@ -220,6 +227,7 @@ pub fn apply_setup(
         // Ensure parent directory exists
         if let Some(parent) = path.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
+                log::error!("apply_setup: failed to create config directory for {client_id}: {e}");
                 results.push(SetupResult {
                     id: client_id.clone(),
                     ok: false,
@@ -239,6 +247,7 @@ pub fn apply_setup(
             let content = match std::fs::read_to_string(&path) {
                 Ok(c) => c,
                 Err(e) => {
+                    log::error!("apply_setup: failed to read config for {client_id}: {e}");
                     results.push(SetupResult {
                         id: client_id.clone(),
                         ok: false,
@@ -331,6 +340,9 @@ pub fn apply_setup(
             let toml_val: toml::Value = match serde_json::from_value(config.clone()) {
                 Ok(v) => v,
                 Err(e) => {
+                    log::error!(
+                        "apply_setup: failed to convert config to TOML for {client_id}: {e}"
+                    );
                     results.push(SetupResult {
                         id: client_id.clone(),
                         ok: false,
@@ -344,6 +356,9 @@ pub fn apply_setup(
             match toml::to_string_pretty(&toml_val) {
                 Ok(t) => t,
                 Err(e) => {
+                    log::error!(
+                        "apply_setup: failed to serialize TOML config for {client_id}: {e}"
+                    );
                     results.push(SetupResult {
                         id: client_id.clone(),
                         ok: false,
@@ -358,6 +373,9 @@ pub fn apply_setup(
             match serde_json::to_string_pretty(&config) {
                 Ok(j) => j,
                 Err(e) => {
+                    log::error!(
+                        "apply_setup: failed to serialize JSON config for {client_id}: {e}"
+                    );
                     results.push(SetupResult {
                         id: client_id.clone(),
                         ok: false,
@@ -370,6 +388,7 @@ pub fn apply_setup(
             }
         };
         if let Err(e) = std::fs::write(&path, output) {
+            log::error!("apply_setup: failed to write config for {client_id}: {e}");
             results.push(SetupResult {
                 id: client_id.clone(),
                 ok: false,
@@ -387,7 +406,12 @@ pub fn apply_setup(
             config_path: Some(config_path),
             error: None,
         });
+        log::debug!(
+            "apply_setup: client '{client_id}' configured successfully (created={})",
+            !already_existed
+        );
     }
 
+    log::trace!("apply_setup: completed with {} results", results.len());
     Ok(results)
 }

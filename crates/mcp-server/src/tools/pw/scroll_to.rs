@@ -42,13 +42,17 @@ impl McpTool for ScrollToTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_scroll_to] called with args: {args:?}");
         let Some(x_f) = args.get("x").and_then(serde_json::Value::as_f64) else {
+            log::error!("[pw_scroll_to] x is required");
             return ToolResult::err("x is required");
         };
         let Some(y_f) = args.get("y").and_then(serde_json::Value::as_f64) else {
+            log::error!("[pw_scroll_to] y is required");
             return ToolResult::err("y is required");
         };
         if !x_f.is_finite() || !y_f.is_finite() {
+            log::error!("[pw_scroll_to] x and y must be finite numbers");
             return ToolResult::err("x and y must be finite numbers");
         }
         if x_f > i32::MAX as f64
@@ -56,6 +60,7 @@ impl McpTool for ScrollToTool {
             || y_f > i32::MAX as f64
             || y_f < i32::MIN as f64
         {
+            log::error!("[pw_scroll_to] x and y must be within i32 range");
             return ToolResult::err("x and y must be within i32 range");
         }
         let x = x_f as i32;
@@ -65,16 +70,23 @@ impl McpTool for ScrollToTool {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.scroll_to(x, y).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_scroll_to] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("message".into(), json!(format!("Scrolled to ({x}, {y})")));
+                log::trace!("[pw_scroll_to] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_scroll_to] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

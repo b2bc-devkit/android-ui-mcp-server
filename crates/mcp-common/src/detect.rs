@@ -23,12 +23,14 @@ mod imp {
     use crate::shortcuts;
 
     pub fn kill_running_instances() {
+        log::trace!("kill_running_instances()");
         let _ = std::process::Command::new("taskkill")
             .args(["/F", "/IM", "Android UI MCP Server.exe"])
             .output();
     }
 
     pub fn find_existing_installations() -> Vec<ExistingInstall> {
+        log::trace!("find_existing_installations()");
         let mut found = Vec::new();
         check_registry_view(
             HKEY_CURRENT_USER,
@@ -69,6 +71,7 @@ mod imp {
     }
 
     pub fn remove_existing_installations() -> Result<Vec<String>, String> {
+        log::trace!("remove_existing_installations()");
         let mut messages = vec!["Checking for existing installations...".to_string()];
         kill_running_instances();
         messages.push("  Stopped running application processes.".to_string());
@@ -134,13 +137,21 @@ mod imp {
     }
 
     fn remove_install_dir(install_dir: &Path) -> Result<(), String> {
+        log::trace!("remove_install_dir({})", install_dir.display());
         if !install_dir.exists() {
+            log::debug!("remove_install_dir: directory does not exist, nothing to remove");
             return Ok(());
         }
 
-        let current_exe = std::env::current_exe()
-            .map_err(|e| format!("Failed to resolve the running installer path: {e}"))?;
+        let current_exe = std::env::current_exe().map_err(|e| {
+            log::error!("remove_install_dir: failed to resolve running installer path: {e}");
+            format!("Failed to resolve the running installer path: {e}")
+        })?;
         if current_exe.starts_with(install_dir) {
+            log::error!(
+                "remove_install_dir: cannot remove {} — installer is running from that directory",
+                install_dir.display()
+            );
             return Err(format!(
                 "Cannot remove {} because the installer is running from that directory.",
                 install_dir.display()
@@ -148,6 +159,10 @@ mod imp {
         }
 
         std::fs::remove_dir_all(install_dir).map_err(|e| {
+            log::error!(
+                "remove_install_dir: failed to remove {}: {e}",
+                install_dir.display()
+            );
             format!(
                 "Failed to remove existing installation at {}: {e}",
                 install_dir.display()
@@ -167,6 +182,7 @@ mod imp {
     }
 
     pub fn remove_existing_installations() -> Result<Vec<String>, String> {
+        log::trace!("remove_existing_installations() (non-Windows)");
         Ok(vec![
             "Checking for existing installations...".to_string(),
             "  Non-Windows platform: no installation detection performed.".to_string(),
@@ -177,6 +193,7 @@ mod imp {
 pub use imp::*;
 
 pub fn has_per_machine_installation() -> bool {
+    log::trace!("has_per_machine_installation()");
     find_existing_installations()
         .iter()
         .any(|install| install.scope == InstallScope::AllUsers)

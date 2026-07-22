@@ -975,22 +975,33 @@ pub struct UpdateInfo {
 /// the update check non-fatal — the user can retry manually.
 #[tauri::command]
 pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
-    let updater = app
-        .updater()
-        .map_err(|e| format!("updater plugin not available: {e}"))?;
+    log::trace!("[cmd::check_for_updates] called");
+    let updater = app.updater().map_err(|e| {
+        log::error!("[cmd::check_for_updates] failed: updater plugin not available: {e}");
+        format!("updater plugin not available: {e}")
+    })?;
     match updater.check().await {
-        Ok(Some(update)) => Ok(UpdateInfo {
-            available: true,
-            version: update.version.clone(),
-            published_at: update.date.map_or_else(String::new, |d| d.to_string()),
-            body: update.body.unwrap_or_default(),
-        }),
-        Ok(None) => Ok(UpdateInfo {
-            available: false,
-            version: String::new(),
-            published_at: String::new(),
-            body: String::new(),
-        }),
+        Ok(Some(update)) => {
+            log::info!(
+                "[cmd::check_for_updates] update available: v{}",
+                update.version
+            );
+            Ok(UpdateInfo {
+                available: true,
+                version: update.version.clone(),
+                published_at: update.date.map_or_else(String::new, |d| d.to_string()),
+                body: update.body.unwrap_or_default(),
+            })
+        }
+        Ok(None) => {
+            log::debug!("[cmd::check_for_updates] result: up to date (no update available)");
+            Ok(UpdateInfo {
+                available: false,
+                version: String::new(),
+                published_at: String::new(),
+                body: String::new(),
+            })
+        }
         Err(e) => {
             // Non-fatal: endpoint may be unreachable (no releases yet, network
             // issue, 404, etc.). Log and return "up to date" so the UI doesn't
@@ -1011,18 +1022,31 @@ pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, Stri
 /// calling this command.
 #[tauri::command]
 pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
-    let updater = app
-        .updater()
-        .map_err(|e| format!("updater plugin not available: {e}"))?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| format!("failed to check for updates: {e}"))?
-        .ok_or_else(|| "no update available".to_string())?;
+    log::trace!("[cmd::install_update] called");
+    let updater = app.updater().map_err(|e| {
+        log::error!("[cmd::install_update] failed: updater plugin not available: {e}");
+        format!("updater plugin not available: {e}")
+    })?;
+    let update = updater.check().await.map_err(|e| {
+        log::error!("[cmd::install_update] failed to check for updates: {e}");
+        format!("failed to check for updates: {e}")
+    })?;
+    let update = update.ok_or_else(|| {
+        log::error!("[cmd::install_update] failed: no update available");
+        "no update available".to_string()
+    })?;
+    log::info!(
+        "[cmd::install_update] downloading and installing update v{}",
+        update.version
+    );
     update
         .download_and_install(|_chunk_len, _total| {}, || {})
         .await
-        .map_err(|e| format!("failed to install update: {e}"))?;
+        .map_err(|e| {
+            log::error!("[cmd::install_update] failed to install update: {e}");
+            format!("failed to install update: {e}")
+        })?;
+    log::info!("[cmd::install_update] result: update installed successfully");
     Ok(())
 }
 

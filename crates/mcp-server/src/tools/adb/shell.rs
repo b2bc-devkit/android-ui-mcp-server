@@ -34,16 +34,19 @@ impl McpTool for ShellTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_shell] called with args: {args:?}");
         let command = args
             .get("command")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if command.is_empty() {
+            log::error!("[adb_shell] Command is required");
             return ToolResult::err("Command is required");
         }
 
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
         let run_as = args.get("runAs").and_then(serde_json::Value::as_str);
+        log::debug!("[adb_shell] command={command:?} serial={serial:?} run_as={run_as:?}");
 
         // Validate runAs package name to prevent command injection.
         // The `command` parameter is intentionally passed through as-is
@@ -53,6 +56,7 @@ impl McpTool for ShellTool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
             {
+                log::error!("[adb_shell] Invalid runAs package name: {pkg}");
                 return ToolResult::err(format!("Invalid runAs package name: {pkg}"));
             }
             format!("run-as {pkg} sh -c {command:?}")
@@ -62,7 +66,10 @@ impl McpTool for ShellTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_shell] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // Apply timeout if specified. The underlying adb_client shell_command
@@ -71,6 +78,7 @@ impl McpTool for ShellTool {
             .get("timeoutMs")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0);
+        log::debug!("[adb_shell] timeout_ms={timeout_ms}");
         let result = if timeout_ms > 0 {
             let serial_owned = serial.map(std::string::ToString::to_string);
             let cmd_owned = command_to_run.clone();
@@ -125,8 +133,10 @@ impl McpTool for ShellTool {
         data.insert("normalizedCommand".into(), json!(command));
 
         if result.success {
+            log::trace!("[adb_shell] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_shell] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

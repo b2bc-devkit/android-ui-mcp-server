@@ -33,11 +33,13 @@ impl McpTool for WaitForElementTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_wait_for_element] called with args: {args:?}");
         let xpath = args
             .get("xpath")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if xpath.is_empty() {
+            log::error!("[ui_wait_for_element] xpath is required");
             return ToolResult::err("xpath is required");
         }
         let timeout_ms = args
@@ -49,7 +51,10 @@ impl McpTool for WaitForElementTool {
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_wait_for_element] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // wait_for_element blocks the current thread; run it in a blocking task
@@ -77,6 +82,7 @@ impl McpTool for WaitForElementTool {
                 if let Some(s) = serial {
                     data.insert("serial".into(), json!(s));
                 }
+                log::trace!("[ui_wait_for_element] completed successfully");
                 ToolResult::ok(data)
             }
             Ok(Err(e)) => {
@@ -85,6 +91,7 @@ impl McpTool for WaitForElementTool {
                 if let Some(s) = serial {
                     data.insert("serial".into(), json!(s));
                 }
+                log::error!("[ui_wait_for_element] command failed: {e:?}");
                 ToolResult {
                     success: false,
                     error: Some(e),

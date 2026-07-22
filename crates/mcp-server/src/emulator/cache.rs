@@ -46,23 +46,37 @@ impl Default for EmulatorCacheState {
 impl EmulatorCache {
     /// Create a new, empty cache.
     pub fn new() -> Self {
+        log::trace!("[emulator_cache::new] entered");
         Self::default()
     }
 
     /// Read the current cached state (avds + error).
     pub async fn snapshot(&self) -> (Vec<EmulatorAvd>, Option<String>) {
+        log::trace!("[emulator_cache::snapshot] entered");
         let state = self.inner.read().await;
-        (state.avds.clone(), state.error.clone())
+        let result = (state.avds.clone(), state.error.clone());
+        drop(state);
+        log::debug!(
+            "[emulator_cache::snapshot] returning {} AVD(s), error={:?}",
+            result.0.len(),
+            result.1
+        );
+        result
     }
 
     /// Refresh the cache by calling `list_avds()`. Returns `true` if the AVD
     /// list changed (by content) since the last refresh.
     pub async fn refresh(&self) -> bool {
+        log::trace!("[emulator_cache::refresh] entered");
         let result = super::list_avds().await;
         let mut state = self.inner.write().await;
         let changed = match result {
             Ok(avds) => {
                 let changed = !state.initialized || avds != state.avds;
+                log::debug!(
+                    "[emulator_cache::refresh] list_avds succeeded: {} AVD(s), changed={changed}",
+                    avds.len()
+                );
                 state.avds = avds;
                 state.error = None;
                 state.initialized = true;
@@ -70,6 +84,7 @@ impl EmulatorCache {
             }
             Err(e) => {
                 let changed = state.error.as_deref() != Some(e.as_str());
+                log::warn!("[emulator_cache::refresh] list_avds failed: {e}, changed={changed}");
                 state.error = Some(e);
                 state.initialized = true;
                 changed
@@ -81,8 +96,13 @@ impl EmulatorCache {
 
     /// Build and publish an `EmulatorsUpdate` event from the current cache.
     pub async fn broadcast(&self, diagnostics: &Diagnostics) {
+        log::trace!("[emulator_cache::broadcast] entered");
         let state = self.inner.read().await;
         let success = state.error.is_none();
+        log::debug!(
+            "[emulator_cache::broadcast] publishing EmulatorsUpdate: success={success}, {} AVD(s)",
+            state.avds.len()
+        );
         diagnostics.emit_emulators_update(success, state.avds.clone(), state.error.clone());
     }
 }
@@ -90,8 +110,11 @@ impl EmulatorCache {
 /// Spawn the background broadcaster that refreshes the AVD list on a fixed
 /// interval and publishes `AppEvent::EmulatorsUpdate` when it changes.
 pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache) {
+    log::trace!("[emulator_cache::spawn_emulator_broadcaster] entered");
+    log::info!("[emulator_cache::spawn_emulator_broadcaster] spawning background broadcaster (interval={REFRESH_INTERVAL:?})");
     tokio::spawn(async move {
         // Initial refresh so clients get data immediately on connect.
+        log::debug!("[emulator_cache::spawn_emulator_broadcaster] performing initial refresh");
         if cache.refresh().await {
             cache.broadcast(&diagnostics).await;
         }
@@ -99,6 +122,7 @@ pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
+            log::trace!("[emulator_cache::spawn_emulator_broadcaster] interval tick — refreshing");
             if cache.refresh().await {
                 cache.broadcast(&diagnostics).await;
             }

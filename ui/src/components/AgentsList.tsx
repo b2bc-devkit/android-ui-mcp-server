@@ -96,7 +96,7 @@ export function AgentsList({
                   size="small"
                   danger
                   icon={<DisconnectOutlined />}
-                  onClick={() => onDisconnectAgent(agent.id)}
+                  onClick={() => { console.debug('[AgentsList] action: disconnect agent: ', agent.id); onDisconnectAgent(agent.id); }}
                   loading={sessionActionInFlight === actionKey}
                   disabled={sessionActionInFlight !== null}
                 >

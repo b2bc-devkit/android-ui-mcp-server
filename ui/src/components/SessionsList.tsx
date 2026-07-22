@@ -204,7 +204,7 @@ export function SessionsList({
                     size="small"
                     danger
                     icon={<DisconnectOutlined />}
-                    onClick={() => onDisconnectSession(session.id)}
+                    onClick={() => { console.debug('[SessionsList] action: disconnect session: ', session.id); onDisconnectSession(session.id); }}
                     loading={sessionActionInFlight === disconnectKey}
                     disabled={sessionActionInFlight !== null}
                   >
@@ -214,7 +214,7 @@ export function SessionsList({
                     size="small"
                     type="primary"
                     icon={<LinkOutlined />}
-                    onClick={() => onReconnectSession(session.id)}
+                    onClick={() => { console.debug('[SessionsList] action: reconnect session: ', session.id); onReconnectSession(session.id); }}
                     loading={sessionActionInFlight === reconnectKey}
                     disabled={sessionActionInFlight !== null}
                   >
@@ -225,7 +225,7 @@ export function SessionsList({
                     danger
                     type="primary"
                     icon={<CloseCircleOutlined />}
-                    onClick={() => onKillSession(session.id)}
+                    onClick={() => { console.debug('[SessionsList] action: kill session: ', session.id); onKillSession(session.id); }}
                     loading={sessionActionInFlight === killKey}
                     disabled={sessionActionInFlight !== null}
                   >
@@ -237,7 +237,7 @@ export function SessionsList({
                     type="primary"
                     ghost
                     icon={<CloseSquareOutlined />}
-                    onClick={() => onKillAndNoReconnectSession(session.id)}
+                    onClick={() => { console.debug('[SessionsList] action: kill and no reconnect session: ', session.id); onKillAndNoReconnectSession(session.id); }}
                     loading={sessionActionInFlight === killNrKey}
                     disabled={sessionActionInFlight !== null}
                   >

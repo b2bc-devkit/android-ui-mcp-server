@@ -33,21 +33,25 @@ where
     let mut reader = BufReader::new(reader);
     let mut writer = writer;
     let mut line = String::new();
+    log::trace!("[json_rpc::run_json_rpc] entered, conn_id={connection_id:?}");
 
     loop {
         line.clear();
         let n = reader.read_line(&mut line).await?;
         if n == 0 {
             // EOF — client closed the connection.
+            log::debug!("[json_rpc] client disconnected (EOF)");
             break;
         }
         if line.trim().is_empty() {
             continue;
         }
 
+        log::trace!("[json_rpc] received line: {}", line.trim());
         let request: Value = match serde_json::from_str(line.trim()) {
             Ok(v) => v,
             Err(e) => {
+                log::error!("[json_rpc] parse error: {e}");
                 let err = serde_json::json!({
                     "jsonrpc": "2.0",
                     "error": {"code": -32700, "message": format!("Parse error: {e}")},
@@ -63,6 +67,7 @@ where
 
         let id = request.get("id").cloned().unwrap_or(Value::Null);
         let method = request.get("method").and_then(|m| m.as_str()).unwrap_or("");
+        log::debug!("[json_rpc] dispatching method='{method}' id={id}");
 
         // JSON-RPC notifications (no "id" field) must not receive a response.
         let is_notification =
@@ -70,6 +75,7 @@ where
 
         let response = match method {
             "initialize" => {
+                log::trace!("[json_rpc] handling initialize");
                 // Register the AiAgent if this is a daemon session.
                 if let Some(conn_id) = connection_id {
                     let client_name = request
@@ -78,12 +84,21 @@ where
                         .and_then(|c| c.get("name"))
                         .and_then(|n| n.as_str())
                         .unwrap_or("unknown");
+                    log::debug!(
+                        "[json_rpc] initialize from client='{client_name}' conn_id={conn_id}"
+                    );
                     register_agent(&diagnostics, conn_id, client_name, &agent_id_holder).await;
                 }
                 handle_initialize(&id, &request)
             }
-            "initialized" | "notifications/initialized" => continue,
-            "tools/list" => handle_tools_list(&id, &registry),
+            "initialized" | "notifications/initialized" => {
+                log::trace!("[json_rpc] received initialized notification");
+                continue;
+            }
+            "tools/list" => {
+                log::trace!("[json_rpc] handling tools/list");
+                handle_tools_list(&id, &registry)
+            }
             "tools/call" => {
                 // Update agent activity before/after tool execution so the
                 // dashboard shows which agent is running which tool in real time.
@@ -92,6 +107,8 @@ where
                     .and_then(|p| p.get("name"))
                     .and_then(|n| n.as_str())
                     .unwrap_or("");
+
+                log::trace!("[json_rpc] handling tools/call tool='{tool_name}'");
 
                 let agent_id_opt = {
                     let guard = agent_id_holder.lock().await;
@@ -120,19 +137,27 @@ where
                 log::debug!("Ignoring unknown notification: {method}");
                 continue;
             }
-            _ => serde_json::json!({
-                "jsonrpc": "2.0",
-                "error": {"code": -32601, "message": format!("Method not found: {method}")},
-                "id": id
-            }),
+            _ => {
+                log::warn!("[json_rpc] method not found: {method}");
+                serde_json::json!({
+                    "jsonrpc": "2.0",
+                    "error": {"code": -32601, "message": format!("Method not found: {method}")},
+                    "id": id
+                })
+            }
         };
 
         let out = serde_json::to_string(&response)?;
+        log::trace!(
+            "[json_rpc] sending response for method='{method}' ({} bytes)",
+            out.len()
+        );
         writer.write_all(out.as_bytes()).await?;
         writer.write_all(b"\n").await?;
         writer.flush().await?;
     }
 
+    log::trace!("[json_rpc::run_json_rpc] exited");
     Ok(())
 }
 
@@ -195,8 +220,10 @@ async fn handle_tools_call(id: &Value, request: &Value, registry: &ToolRegistry)
         .cloned()
         .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
 
+    log::trace!("[json_rpc::handle_tools_call] executing tool='{tool_name}' args={args}");
     match registry.execute_tool(tool_name, &args).await {
         Ok(result) => {
+            log::trace!("[json_rpc::handle_tools_call] tool='{tool_name}' completed successfully");
             let result_json = serde_json::to_value(&result).unwrap_or(Value::Null);
             serde_json::json!({
                 "jsonrpc": "2.0",
@@ -209,11 +236,14 @@ async fn handle_tools_call(id: &Value, request: &Value, registry: &ToolRegistry)
                 "id": id
             })
         }
-        Err(e) => serde_json::json!({
-            "jsonrpc": "2.0",
-            "error": {"code": -32603, "message": format!("Tool execution error: {e}")},
-            "id": id
-        }),
+        Err(e) => {
+            log::error!("[json_rpc::handle_tools_call] tool='{tool_name}' failed: {e:#}");
+            serde_json::json!({
+                "jsonrpc": "2.0",
+                "error": {"code": -32603, "message": format!("Tool execution error: {e}")},
+                "id": id
+            })
+        }
     }
 }
 

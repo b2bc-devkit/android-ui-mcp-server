@@ -31,11 +31,15 @@ impl McpTool for ClearTextTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_clear_text] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_clear_text] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.clear_text(serial);
@@ -57,8 +61,10 @@ impl McpTool for ClearTextTool {
         }
 
         if result.success {
+            log::trace!("[ui_clear_text] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_clear_text] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

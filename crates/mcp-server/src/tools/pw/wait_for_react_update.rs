@@ -43,9 +43,13 @@ impl McpTool for WaitForReactUpdateTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_wait_for_react_update] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_wait_for_react_update] error: {e:?}");
+                return e;
+            }
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let result = match lock_session().await {
@@ -56,7 +60,10 @@ impl McpTool for WaitForReactUpdateTool {
                     .wait_for_react_update(selector, timeout_ms)
                     .await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_wait_for_react_update] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -68,9 +75,13 @@ impl McpTool for WaitForReactUpdateTool {
                         "React component '{selector}' updated within {timeout_ms}ms"
                     )),
                 );
+                log::trace!("[pw_wait_for_react_update] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_wait_for_react_update] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

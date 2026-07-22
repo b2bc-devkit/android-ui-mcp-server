@@ -30,6 +30,7 @@ impl McpTool for RecordActionsTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_record_actions] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let mut data = serde_json::Map::new();
@@ -41,6 +42,7 @@ impl McpTool for RecordActionsTool {
         if let Some(s) = serial {
             data.insert("serial".into(), json!(s));
         }
+        log::trace!("[ui_record_actions] completed successfully");
         ToolResult {
             success: true,
             error: None,

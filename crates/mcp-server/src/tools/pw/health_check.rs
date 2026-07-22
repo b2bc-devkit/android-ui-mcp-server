@@ -34,6 +34,7 @@ impl McpTool for HealthCheckTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
+        log::trace!("[pw_health_check] called with args: {_args:?}");
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
@@ -43,7 +44,10 @@ impl McpTool for HealthCheckTool {
                     Err(e) => Err(e),
                 }
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_health_check] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok((healthy, connected_package)) => {
@@ -51,9 +55,13 @@ impl McpTool for HealthCheckTool {
                 data.insert("success".into(), json!(true));
                 data.insert("healthy".into(), json!(healthy));
                 data.insert("connectedPackage".into(), json!(connected_package));
+                log::trace!("[pw_health_check] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_health_check] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

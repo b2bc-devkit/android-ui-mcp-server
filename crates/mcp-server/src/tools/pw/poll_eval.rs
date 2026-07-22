@@ -48,9 +48,13 @@ impl McpTool for PollEvalTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_poll_eval] called with args: {args:?}");
         let expression = match require_str(args, "expression") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_poll_eval] error: {e:?}");
+                return e;
+            }
         };
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let interval_ms = opt_number(args, "intervalMs", 500);
@@ -62,16 +66,23 @@ impl McpTool for PollEvalTool {
                     .poll_eval(expression, timeout_ms, interval_ms)
                     .await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_poll_eval] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(value) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("value".into(), value);
+                log::trace!("[pw_poll_eval] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_poll_eval] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

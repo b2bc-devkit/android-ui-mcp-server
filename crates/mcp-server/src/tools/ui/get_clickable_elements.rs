@@ -31,11 +31,15 @@ impl McpTool for GetClickableElementsTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_get_clickable_elements] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_get_clickable_elements] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         match bridge.get_clickable_elements(serial) {
@@ -68,9 +72,13 @@ impl McpTool for GetClickableElementsTool {
                 if let Some(s) = serial {
                     data.insert("serial".into(), json!(s));
                 }
+                log::trace!("[ui_get_clickable_elements] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_get_clickable_elements] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

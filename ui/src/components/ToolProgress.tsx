@@ -124,6 +124,7 @@ export function ToolProgress({
               size="small"
               checked={autoScrollEnabled}
               onChange={(checked) => {
+                console.debug('[ToolProgress] action: toggle auto-scroll', { enabled: checked });
                 setAutoScrollEnabled(checked);
                 if (checked) {
                   requestAnimationFrame(scrollToolProgressToBottom);
@@ -170,7 +171,7 @@ export function ToolProgress({
                     type="button"
                     key={entryKey}
                     className="tool-calls-collapsed-entry"
-                    onClick={() => setExpandedCollapsedToolKeys((prev) => [...prev, entryKey])}
+                    onClick={() => { console.debug('[ToolProgress] action: expand collapsed entry: ', entryKey); setExpandedCollapsedToolKeys((prev) => [...prev, entryKey]); }}
                   >
                     <Space size={8} wrap>
                       <Typography.Text code>{entry.toolName}</Typography.Text>
@@ -215,9 +216,10 @@ export function ToolProgress({
                     {isCollapsed && isManuallyExpanded ? (
                       <CaretDownOutlined
                         style={{ fontSize: 10, color: 'var(--text-muted)', cursor: 'pointer' }}
-                        onClick={() =>
-                          setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey))
-                        }
+                        onClick={() => {
+                          console.debug('[ToolProgress] action: collapse expanded entry: ', entryKey);
+                          setExpandedCollapsedToolKeys((prev) => prev.filter((k) => k !== entryKey));
+                        }}
                       />
                     ) : null}
                   </Space>

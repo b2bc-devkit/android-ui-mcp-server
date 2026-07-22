@@ -32,18 +32,23 @@ impl McpTool for PressKeyTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_press_key] called with args: {args:?}");
         let keycode = args
             .get("keycode")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if keycode.is_empty() {
+            log::error!("[ui_press_key] keycode is required");
             return ToolResult::err("keycode is required");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_press_key] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.press_key(serial, keycode);
@@ -65,8 +70,10 @@ impl McpTool for PressKeyTool {
         }
 
         if result.success {
+            log::trace!("[ui_press_key] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_press_key] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

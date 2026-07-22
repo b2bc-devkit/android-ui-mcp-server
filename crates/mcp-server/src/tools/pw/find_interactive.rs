@@ -34,21 +34,29 @@ impl McpTool for FindInteractiveTool {
     }
 
     async fn execute(&self, _args: &Value) -> ToolResult {
+        log::trace!("[pw_find_interactive] called with args: {_args:?}");
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.find_interactive().await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_find_interactive] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(elements) => {
                 let mut data = serde_json::Map::new();
                 data.insert("success".into(), json!(true));
                 data.insert("elements".into(), elements);
+                log::trace!("[pw_find_interactive] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_find_interactive] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

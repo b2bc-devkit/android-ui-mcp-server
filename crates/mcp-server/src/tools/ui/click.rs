@@ -34,6 +34,7 @@ impl McpTool for ClickTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_click] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
         let xpath = args.get("xpath").and_then(serde_json::Value::as_str);
         let x = args.get("x").and_then(serde_json::Value::as_f64);
@@ -41,7 +42,10 @@ impl McpTool for ClickTool {
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_click] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = if let Some(xpath) = xpath {
@@ -49,6 +53,7 @@ impl McpTool for ClickTool {
         } else if let (Some(x), Some(y)) = (x, y) {
             // Validate coordinates are finite and within i32 range
             if !x.is_finite() || !y.is_finite() {
+                log::error!("[ui_click] x and y must be finite numbers");
                 return ToolResult::err("x and y must be finite numbers");
             }
             if x > i32::MAX as f64
@@ -56,10 +61,12 @@ impl McpTool for ClickTool {
                 || x < i32::MIN as f64
                 || y < i32::MIN as f64
             {
+                log::error!("[ui_click] x and y must be within i32 range");
                 return ToolResult::err("x and y must be within i32 range");
             }
             bridge.tap(serial, x as i32, y as i32)
         } else {
+            log::error!("[ui_click] Either `xpath` or both `x` and `y` must be provided");
             return ToolResult::err("Either `xpath` or both `x` and `y` must be provided");
         };
 
@@ -80,8 +87,10 @@ impl McpTool for ClickTool {
         }
 
         if result.success {
+            log::trace!("[ui_click] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_click] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

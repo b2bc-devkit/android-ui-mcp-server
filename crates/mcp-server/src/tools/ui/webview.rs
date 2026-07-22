@@ -90,9 +90,13 @@ impl McpTool for WebviewTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_webview] called with args: {args:?}");
         let command = match require_str(args, "command") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[ui_webview] error: {e:?}");
+                return e;
+            }
         };
         let serial = opt_str(args, "serial");
 
@@ -109,18 +113,27 @@ impl McpTool for WebviewTool {
             "querySelector" => {
                 let selector = match require_str(args, "selector") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.query_selector(selector).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(value) => ok_result(value),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -128,39 +141,60 @@ impl McpTool for WebviewTool {
             "click" => {
                 let selector = match require_str(args, "selector") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.click(selector).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(_) => ok_result(json!({ "clicked": selector })),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
             "type" => {
                 let selector = match require_str(args, "selector") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let text = match require_str(args, "text") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.fill(selector, text).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(_) => ok_result(json!({ "typed": text, "selector": selector })),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -168,18 +202,27 @@ impl McpTool for WebviewTool {
             "evaluate" => {
                 let script = match require_str(args, "script") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.eval(script).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(value) => ok_result(value),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -187,24 +230,36 @@ impl McpTool for WebviewTool {
             "getText" => {
                 let selector = match require_str(args, "selector") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.get_text(selector).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(text) => ok_result(json!(text)),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
             "findByText" => {
                 let text = match require_str(args, "text") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let expr = format!(
                     "(function() {{ const r = document.evaluate(\"//*[contains(normalize-space(.), {text:?})]\", document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const out = []; for (let i = 0; i < r.snapshotLength; i++) {{ const el = r.snapshotItem(i); out.push({{ tag: el.tagName.toLowerCase(), text: (el.textContent || '').trim().slice(0, 200) }}); }} return JSON.stringify(out); }})()"
@@ -214,7 +269,10 @@ impl McpTool for WebviewTool {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.eval(&expr).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(result) => {
@@ -223,7 +281,10 @@ impl McpTool for WebviewTool {
                             serde_json::from_str(value).unwrap_or(Value::Array(vec![]));
                         ok_result(parsed)
                     }
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -239,11 +300,17 @@ impl McpTool for WebviewTool {
                             )
                             .await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(value) => ok_result(value),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
             "getSource" => {
@@ -255,20 +322,29 @@ impl McpTool for WebviewTool {
                             .eval("document.documentElement.outerHTML")
                             .await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(val) => {
                         let value = val.get("value").cloned().unwrap_or(Value::Null);
                         ok_result(value)
                     }
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
             "navigate" => {
                 let url = match require_str(args, "url") {
                     Ok(v) => v,
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 let expr = format!("window.location.href = {url:?}");
                 let result = match lock_session().await {
@@ -276,11 +352,17 @@ impl McpTool for WebviewTool {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.eval(&expr).await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(_) => ok_result(json!({ "navigated": url })),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -295,7 +377,10 @@ impl McpTool for WebviewTool {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.get_console_log().await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(value) => {
@@ -308,7 +393,10 @@ impl McpTool for WebviewTool {
                             },
                         ))
                     }
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
             "clearConsoleLog" => {
@@ -317,11 +405,17 @@ impl McpTool for WebviewTool {
                         let session = guard.as_mut().expect("session guard checked");
                         session.controller.clear_console_log().await
                     }
-                    Err(e) => return e,
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        return e;
+                    }
                 };
                 match result {
                     Ok(_) => ok_result(json!({ "cleared": true })),
-                    Err(e) => ToolResult::err(e),
+                    Err(e) => {
+                        log::error!("[ui_webview] error: {e:?}");
+                        ToolResult::err(e)
+                    }
                 }
             }
 
@@ -335,6 +429,7 @@ fn ok_result(result: Value) -> ToolResult {
     let mut data = serde_json::Map::new();
     data.insert("success".into(), json!(true));
     data.insert("result".into(), result);
+    log::trace!("[ui_webview] completed successfully");
     ToolResult::ok(data)
 }
 
@@ -355,9 +450,13 @@ fn cmd_list(serial: Option<&str>) -> ToolResult {
             let mut data = serde_json::Map::new();
             data.insert("success".into(), json!(true));
             data.insert("webviews".into(), Value::Array(arr));
+            log::trace!("[ui_webview] completed successfully");
             ToolResult::ok(data)
         }
-        Err(e) => ToolResult::err(e),
+        Err(e) => {
+            log::error!("[ui_webview] error: {e:?}");
+            ToolResult::err(e)
+        }
     }
 }
 
@@ -372,9 +471,13 @@ async fn cmd_connect(serial: Option<&str>, package: Option<&str>) -> ToolResult 
                 "message".into(),
                 json!(format!("Connected to WebView: {connected_package}")),
             );
+            log::trace!("[ui_webview] completed successfully");
             ToolResult::ok(data)
         }
-        Err(e) => ToolResult::err(e),
+        Err(e) => {
+            log::error!("[ui_webview] error: {e:?}");
+            ToolResult::err(e)
+        }
     }
 }
 
@@ -385,8 +488,12 @@ async fn cmd_disconnect() -> ToolResult {
             let mut data = serde_json::Map::new();
             data.insert("success".into(), json!(true));
             data.insert("message".into(), json!("Disconnected from WebView"));
+            log::trace!("[ui_webview] completed successfully");
             ToolResult::ok(data)
         }
-        Err(e) => ToolResult::err(e),
+        Err(e) => {
+            log::error!("[ui_webview] error: {e:?}");
+            ToolResult::err(e)
+        }
     }
 }

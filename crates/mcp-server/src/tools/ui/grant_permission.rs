@@ -33,6 +33,7 @@ impl McpTool for GrantPermissionTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_grant_permission] called with args: {args:?}");
         let package = args
             .get("package")
             .and_then(serde_json::Value::as_str)
@@ -42,9 +43,11 @@ impl McpTool for GrantPermissionTool {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if package.is_empty() {
+            log::error!("[ui_grant_permission] package is required");
             return ToolResult::err("package is required");
         }
         if permission.is_empty() {
+            log::error!("[ui_grant_permission] permission is required");
             return ToolResult::err("permission is required");
         }
         // Validate package and permission names to prevent command injection
@@ -54,16 +57,21 @@ impl McpTool for GrantPermissionTool {
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
         };
         if !safe(package) {
+            log::error!("[ui_grant_permission] Invalid package name: {package}");
             return ToolResult::err(format!("Invalid package name: {package}"));
         }
         if !safe(permission) {
+            log::error!("[ui_grant_permission] Invalid permission name: {permission}");
             return ToolResult::err(format!("Invalid permission name: {permission}"));
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_grant_permission] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let command = format!("pm grant {package} {permission}");
@@ -88,8 +96,10 @@ impl McpTool for GrantPermissionTool {
         }
 
         if result.success {
+            log::trace!("[ui_grant_permission] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_grant_permission] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

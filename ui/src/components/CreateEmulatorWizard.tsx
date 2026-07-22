@@ -87,8 +87,10 @@ export function CreateEmulatorWizard({
   const [installProgress, setInstallProgress] = useState('');
   const mountedRef = useRef(true);
   useEffect(() => {
+    console.debug('[CreateEmulatorWizard] effect: mount');
     mountedRef.current = true;
     return () => {
+      console.debug('[CreateEmulatorWizard] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
@@ -98,6 +100,7 @@ export function CreateEmulatorWizard({
   // so the user sees download progress (%, speed, ETA) instead of a static
   // "Installing..." message.
   useEffect(() => {
+    console.debug('[CreateEmulatorWizard] effect: subscribing to install progress events');
     const socket = socketRef.current;
     if (!socket) return;
 
@@ -106,6 +109,7 @@ export function CreateEmulatorWizard({
       if (payload.type === 'progress' && payload.line) {
         setInstallProgress(payload.line);
       } else if (payload.type === 'error') {
+        console.warn('[CreateEmulatorWizard] install progress error: ', payload.error);
         setInstallProgress(payload.error || t('emulatorsCreateImageInstallFail'));
       }
       // 'done' is handled by the fetch response in handleInstallImage
@@ -113,6 +117,7 @@ export function CreateEmulatorWizard({
 
     socket.on('image-install-progress', onProgress);
     return () => {
+      console.debug('[CreateEmulatorWizard] effect: unsubscribing from install progress events');
       socket.off('image-install-progress', onProgress);
     };
   }, [socketRef, t]);
@@ -125,6 +130,7 @@ export function CreateEmulatorWizard({
   const [creating, setCreating] = useState(false);
 
   const fetchImages = useCallback(async () => {
+    console.debug('[CreateEmulatorWizard] fetching system images');
     setImagesLoading(true);
     setImagesError(null);
     try {
@@ -134,8 +140,10 @@ export function CreateEmulatorWizard({
         error?: string;
       }>('emulators.images');
       if (!data.success) throw new Error(data.error || 'Failed');
+      console.debug('[CreateEmulatorWizard] system images loaded: ', data.images?.length ?? 0);
       setImages(data.images || []);
     } catch (error: unknown) {
+      console.error('[CreateEmulatorWizard] failed to load system images: ', error);
       const msg = (error as { message?: string })?.message || 'Failed to load system images';
       setImagesError(msg);
       setImages([]);
@@ -145,6 +153,7 @@ export function CreateEmulatorWizard({
   }, []);
 
   const fetchDevices = useCallback(async () => {
+    console.debug('[CreateEmulatorWizard] fetching device profiles');
     setDevicesLoading(true);
     try {
       const data = await nativeClient.command<{
@@ -153,8 +162,10 @@ export function CreateEmulatorWizard({
         error?: string;
       }>('emulators.devices');
       if (!data.success) throw new Error(data.error || 'Failed');
+      console.debug('[CreateEmulatorWizard] device profiles loaded: ', data.devices?.length ?? 0);
       setDevices(data.devices || ['pixel_6']);
-    } catch {
+    } catch (error: unknown) {
+      console.error('[CreateEmulatorWizard] failed to load device profiles: ', error);
       setDevices(['pixel_6']);
     } finally {
       setDevicesLoading(false);
@@ -162,6 +173,7 @@ export function CreateEmulatorWizard({
   }, []);
 
   useEffect(() => {
+    console.debug('[CreateEmulatorWizard] effect: open state changed', { open });
     if (open) {
       setStep(0);
       setSelectedImage(null);
@@ -173,6 +185,7 @@ export function CreateEmulatorWizard({
   }, [open, fetchImages]);
 
   useEffect(() => {
+    console.debug('[CreateEmulatorWizard] effect: step/devices check', { open, step, deviceCount: devices.length });
     if (open && step === 1 && devices.length === 0) {
       void fetchDevices();
     }

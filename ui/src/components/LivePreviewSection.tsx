@@ -95,10 +95,11 @@ export function LivePreviewSection({
 
   const teardown = useCallback(() => {
     const serial = activeSerialRef.current;
+    console.debug('[LivePreviewSection] teardown: stopping preview', { serial });
     activeSerialRef.current = null;
     if (serial) {
-      void nativeClient.stopLivePreview(serial).catch(() => {
-        /* session may already be gone */
+      void nativeClient.stopLivePreview(serial).catch((error: unknown) => {
+        console.error('[LivePreviewSection] failed to stop live preview: ', error);
       });
     }
     void writerRef.current?.close().catch(() => {});
@@ -140,8 +141,9 @@ export function LivePreviewSection({
     (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
       const serial = activeSerialRef.current;
       if (!serial) return;
-      void nativeClient.injectTouch(serial, { action, x, y }).catch(() => {
-        /* session may have stopped */
+      console.debug('[LivePreviewSection] touch event: ', { action, x, y, serial });
+      void nativeClient.injectTouch(serial, { action, x, y }).catch((error: unknown) => {
+        console.error('[LivePreviewSection] failed to inject touch: ', error);
       });
     },
     [],
@@ -159,6 +161,7 @@ export function LivePreviewSection({
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
+      console.debug('[LivePreviewSection] pointer down event');
       event.currentTarget.setPointerCapture(event.pointerId);
       pointerActiveRef.current = true;
       // Cancel any pending move — down takes priority.
@@ -191,6 +194,7 @@ export function LivePreviewSection({
   const onPointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       if (!pointerActiveRef.current) return;
+      console.debug('[LivePreviewSection] pointer up event');
       pointerActiveRef.current = false;
       // Flush any pending move before sending `up` so the final position
       // is delivered in the correct order.
@@ -201,8 +205,8 @@ export function LivePreviewSection({
       pendingMoveRef.current = null;
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
-      } catch {
-        // pointer capture may already be released
+      } catch (error) {
+        console.warn('[LivePreviewSection] pointer capture release failed: ', error);
       }
       const { x, y } = normalizedPointer(event);
       sendTouch('up', x, y);
@@ -220,7 +224,10 @@ export function LivePreviewSection({
 
   const handleFrame = useCallback(
     (frame: { data: string }) => {
-      if (connectionState !== 'connected') setConnectionState('connected');
+      if (connectionState !== 'connected') {
+        console.debug('[LivePreviewSection] frame: first frame received, marking connected');
+        setConnectionState('connected');
+      }
       const buffer = decodeBase64(frame.data);
       const kind = buffer[0];
       const keyframe = buffer[1] === 1;
@@ -233,8 +240,8 @@ export function LivePreviewSection({
             ? { type: 'configuration', data: frameData }
             : { type: 'data', keyframe, data: frameData },
         )
-        .catch(() => {
-          /* decoder may have been disposed mid-flight */
+        .catch((error: unknown) => {
+          console.error('[LivePreviewSection] failed to write frame to decoder: ', error);
         });
     },
     [connectionState, decodeBase64],
@@ -242,6 +249,7 @@ export function LivePreviewSection({
 
   const startPreview = useCallback(() => {
     if (!selectedSerial || !canvasMountRef.current) return;
+    console.debug('[LivePreviewSection] starting preview for serial: ', selectedSerial);
     teardown();
     setConnectionState('connecting');
     setErrorMessage(null);
@@ -264,10 +272,12 @@ export function LivePreviewSection({
     void nativeClient
       .startLivePreview(selectedSerial, handleFrame)
       .then(() => {
+        console.debug('[LivePreviewSection] start_live_preview invoked, connecting: ', selectedSerial);
         setConnectionState('connecting');
         setErrorMessage(t('livePreviewConnecting'));
       })
       .catch((error: unknown) => {
+        console.error('[LivePreviewSection] failed to start live preview: ', error);
         setConnectionState('error');
         setErrorMessage(error instanceof Error ? error.message : String(error));
         teardown();
@@ -275,11 +285,13 @@ export function LivePreviewSection({
   }, [selectedSerial, t, teardown, handleFrame]);
 
   const stopPreview = useCallback(() => {
+    console.debug('[LivePreviewSection] action: stop preview');
     teardown();
   }, [teardown]);
 
   const onDeviceChange = useCallback(
     (serial: string) => {
+      console.debug('[LivePreviewSection] action: device changed: ', serial);
       setSelectedSerial(serial);
       if (connectionState !== 'idle') {
         teardown();

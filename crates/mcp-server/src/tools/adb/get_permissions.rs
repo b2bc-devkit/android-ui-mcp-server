@@ -32,18 +32,26 @@ impl McpTool for GetPermissionsTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_get_permissions] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_get_permissions] package is required");
+                return ToolResult::err("package is required");
+            }
         };
         if let Err(e) = validate_package_name(package) {
+            log::error!("[adb_get_permissions] error: {e:?}");
             return ToolResult::err(e);
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_get_permissions] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &format!("dumpsys package {package}"));
@@ -120,8 +128,10 @@ impl McpTool for GetPermissionsTool {
         }
 
         if result.success {
+            log::trace!("[adb_get_permissions] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_get_permissions] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

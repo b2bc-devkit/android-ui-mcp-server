@@ -32,18 +32,23 @@ impl McpTool for ClickByTextTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_click_by_text] called with args: {args:?}");
         let text = args
             .get("text")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if text.is_empty() {
+            log::error!("[ui_click_by_text] text is required");
             return ToolResult::err("text is required");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_click_by_text] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = bridge.click_by_text(serial, text);
@@ -65,8 +70,10 @@ impl McpTool for ClickByTextTool {
         }
 
         if result.success {
+            log::trace!("[ui_click_by_text] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_click_by_text] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

@@ -100,6 +100,25 @@ impl ToolResult {
     }
 }
 
+impl std::fmt::Display for ToolResult {
+    /// Renders the error message when present, otherwise a short success
+    /// summary. This lets `ToolResult` be used directly in `log::error!("...",
+    /// e)` and similar `format!` sites where the `Err` variant of a
+    /// `Result<_, ToolResult>` is logged before being returned.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.error {
+            Some(msg) => f.write_str(msg),
+            None => {
+                if self.success {
+                    f.write_str("ok")
+                } else {
+                    f.write_str("error (no message)")
+                }
+            }
+        }
+    }
+}
+
 /// Common trait for all MCP tool implementations.
 /// Each tool is a struct implementing this trait, following the same pattern
 /// as the TypeScript `McpTool` interface.
@@ -185,13 +204,16 @@ impl ToolRegistry {
 
     /// Get or create a per-device mutex.
     fn get_device_lock(&self, serial: &str) -> Arc<Mutex<()>> {
-        let mut locks = self
-            .device_locks
-            .lock()
-            .expect("device_locks mutex poisoned");
+        let mut locks = self.device_locks.lock().unwrap_or_else(|e| {
+            log::error!("[registry] device_locks mutex poisoned: {e}");
+            e.into_inner()
+        });
         locks
             .entry(serial.to_string())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .or_insert_with(|| {
+                log::debug!("[registry] creating new device lock for serial '{serial}'");
+                Arc::new(Mutex::new(()))
+            })
             .clone()
     }
 

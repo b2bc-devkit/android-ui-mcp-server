@@ -31,6 +31,7 @@ pub const APP_PACKAGE_ZIP: &str = "app-package.zip";
 /// `https://github.com/marcin-uliasz/android-ui-mcp-server/releases/download/v3.0.0/app-package.zip`
 #[must_use]
 pub fn release_url(version: &str, asset: &str) -> String {
+    log::trace!("release_url(version={version}, asset={asset})");
     format!("{GITHUB_URL}/releases/download/v{version}/{asset}")
 }
 

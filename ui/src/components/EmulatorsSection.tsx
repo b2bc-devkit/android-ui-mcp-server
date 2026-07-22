@@ -101,8 +101,10 @@ export function EmulatorsSection({
   const [createWizardOpen, setCreateWizardOpen] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
+    console.debug('[EmulatorsSection] effect: mount');
     mountedRef.current = true;
     return () => {
+      console.debug('[EmulatorsSection] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
@@ -112,12 +114,14 @@ export function EmulatorsSection({
   const onRefreshClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
+      console.debug('[EmulatorsSection] action: refresh AVD list');
       onRefresh();
     },
     [onRefresh],
   );
 
   const onRenameCancel = useCallback(() => {
+    console.debug('[EmulatorsSection] action: rename cancelled');
     setRenameTarget(null);
   }, []);
 
@@ -126,6 +130,7 @@ export function EmulatorsSection({
   }, []);
 
   const handleStart = async (avd: EmulatorAvd) => {
+    console.debug('[EmulatorsSection] starting emulator: ', avd.name);
     const key = `start:${avd.name}`;
     setActionInFlight(key);
     try {
@@ -136,11 +141,13 @@ export function EmulatorsSection({
         },
       );
       if (!data.success) throw new Error(data.error || 'Failed');
+      console.debug('[EmulatorsSection] emulator started successfully: ', avd.name);
       if (mountedRef.current) {
         showInfo(t('emulatorsActionStarted'));
         onRefresh();
       }
     } catch (error) {
+      console.error('[EmulatorsSection] failed to start emulator: ', error);
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
       if (mountedRef.current) setActionInFlight(null);
@@ -149,6 +156,7 @@ export function EmulatorsSection({
 
   const handleStop = async (avd: EmulatorAvd) => {
     if (!avd.serial) return;
+    console.debug('[EmulatorsSection] stopping emulator: ', avd.name, { serial: avd.serial });
     const key = `stop:${avd.name}`;
     setActionInFlight(key);
     try {
@@ -160,11 +168,13 @@ export function EmulatorsSection({
         },
       );
       if (!data.success) throw new Error(data.error || 'Failed');
+      console.debug('[EmulatorsSection] emulator stopped successfully: ', avd.name);
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionStopped'));
         onRefresh();
       }
     } catch (error) {
+      console.error('[EmulatorsSection] failed to stop emulator: ', error);
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
       if (mountedRef.current) setActionInFlight(null);
@@ -172,6 +182,7 @@ export function EmulatorsSection({
   };
 
   const handleDelete = (avd: EmulatorAvd) => {
+    console.debug('[EmulatorsSection] delete confirm dialog: ', avd.name);
     Modal.confirm({
       title: t('emulatorsDeleteConfirmTitle'),
       content: formatTemplate(t('emulatorsDeleteConfirmContent'), { name: avd.name }),
@@ -179,6 +190,7 @@ export function EmulatorsSection({
       okText: t('emulatorsDelete'),
       cancelText: t('close'),
       onOk: async () => {
+        console.debug('[EmulatorsSection] deleting emulator: ', avd.name);
         const key = `delete:${avd.name}`;
         setActionInFlight(key);
         try {
@@ -189,11 +201,13 @@ export function EmulatorsSection({
             },
           );
           if (!data.success) throw new Error(data.error || 'Failed');
+          console.debug('[EmulatorsSection] emulator deleted successfully: ', avd.name);
           if (mountedRef.current) {
             showSuccess(t('emulatorsActionDeleted'));
             onRefresh();
           }
         } catch (error) {
+          console.error('[EmulatorsSection] failed to delete emulator: ', error);
           if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
         } finally {
           if (mountedRef.current) setActionInFlight(null);
@@ -203,6 +217,7 @@ export function EmulatorsSection({
   };
 
   const openRenameModal = (avd: EmulatorAvd) => {
+    console.debug('[EmulatorsSection] action: open rename modal for: ', avd.name);
     setRenameTarget(avd);
     setRenameValue(avd.name);
   };
@@ -214,6 +229,7 @@ export function EmulatorsSection({
       setRenameTarget(null);
       return;
     }
+    console.debug('[EmulatorsSection] renaming emulator: ', renameTarget.name, '→', newName);
     const key = `rename:${renameTarget.name}`;
     setActionInFlight(key);
     try {
@@ -225,12 +241,14 @@ export function EmulatorsSection({
         },
       );
       if (!data.success) throw new Error(data.error || 'Failed');
+      console.debug('[EmulatorsSection] emulator renamed successfully: ', renameTarget.name, '→', newName);
       if (mountedRef.current) {
         showSuccess(t('emulatorsActionRenamed'));
         setRenameTarget(null);
         onRefresh();
       }
     } catch (error) {
+      console.error('[EmulatorsSection] failed to rename emulator: ', error);
       if (mountedRef.current) showError(t('emulatorsActionError'), error, { t });
     } finally {
       if (mountedRef.current) setActionInFlight(null);
@@ -257,6 +275,7 @@ export function EmulatorsSection({
             icon={<PlusOutlined />}
             onClick={(e) => {
               e.stopPropagation();
+              console.debug('[EmulatorsSection] action: open create emulator wizard');
               setCreateWizardOpen(true);
             }}
             disabled={sdkMissing}
@@ -361,7 +380,10 @@ export function EmulatorsSection({
                       icon={<EyeOutlined />}
                       onClick={() => {
                         const serial = avd.serial;
-                        if (serial) onPreviewDevice(serial);
+                        if (serial) {
+                          console.debug('[EmulatorsSection] action: preview device: ', serial);
+                          onPreviewDevice(serial);
+                        }
                       }}
                       disabled={actionInFlight !== null}
                     >
@@ -416,8 +438,8 @@ export function EmulatorsSection({
       <CreateEmulatorWizard
         t={t}
         open={createWizardOpen}
-        onClose={() => setCreateWizardOpen(false)}
-        onSuccess={() => onRefresh()}
+        onClose={() => { console.debug('[EmulatorsSection] create wizard closed'); setCreateWizardOpen(false); }}
+        onSuccess={() => { console.debug('[EmulatorsSection] create wizard success, refreshing'); onRefresh(); }}
         showError={showError}
         showSuccess={showSuccess}
         showInfo={showInfo}

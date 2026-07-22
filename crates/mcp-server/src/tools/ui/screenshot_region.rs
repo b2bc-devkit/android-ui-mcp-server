@@ -65,6 +65,7 @@ impl McpTool for ScreenshotRegionTool {
 
     #[allow(clippy::many_single_char_names)]
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_screenshot_region] called with args: {args:?}");
         let x = args.get("x").and_then(serde_json::Value::as_f64);
         let y = args.get("y").and_then(serde_json::Value::as_f64);
         let width = args.get("width").and_then(serde_json::Value::as_f64);
@@ -72,18 +73,24 @@ impl McpTool for ScreenshotRegionTool {
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let (Some(x), Some(y), Some(width), Some(height)) = (x, y, width, height) else {
+            log::error!("[ui_screenshot_region] x, y, width, height are required");
             return ToolResult::err("x, y, width, height are required");
         };
         if width <= 0.0 || height <= 0.0 {
+            log::error!("[ui_screenshot_region] width and height must be positive");
             return ToolResult::err("width and height must be positive");
         }
         if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() {
+            log::error!("[ui_screenshot_region] x, y, width, height must be finite numbers");
             return ToolResult::err("x, y, width, height must be finite numbers");
         }
 
         let img = match capture_screenshot(serial) {
             Ok(i) => i,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_screenshot_region] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let crop_x = (x.max(0.0).min(u32::MAX as f64) as u32).min(img.width());
@@ -92,6 +99,7 @@ impl McpTool for ScreenshotRegionTool {
         let crop_h = (height.min(u32::MAX as f64) as u32).min(img.height().saturating_sub(crop_y));
 
         if crop_w == 0 || crop_h == 0 {
+            log::error!("[ui_screenshot_region] Region is outside the screenshot bounds");
             return ToolResult::err("Region is outside the screenshot bounds");
         }
 
@@ -100,6 +108,7 @@ impl McpTool for ScreenshotRegionTool {
         if let Err(e) =
             cropped.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
         {
+            log::error!("[ui_screenshot_region] Failed to encode cropped PNG: {e}");
             return ToolResult::err(format!("Failed to encode cropped PNG: {e}"));
         }
         let base64_data = base64::engine::general_purpose::STANDARD.encode(&buf);
@@ -115,6 +124,7 @@ impl McpTool for ScreenshotRegionTool {
         if let Some(s) = serial {
             data.insert("serial".into(), json!(s));
         }
+        log::trace!("[ui_screenshot_region] completed successfully");
         ToolResult::ok(data)
     }
 }

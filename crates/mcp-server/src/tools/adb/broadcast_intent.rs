@@ -33,15 +33,20 @@ impl McpTool for BroadcastIntentTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_broadcast_intent] called with args: {args:?}");
         let action = match args.get("action").and_then(serde_json::Value::as_str) {
             Some(a) if !a.is_empty() => a,
-            _ => return ToolResult::err("action is required"),
+            _ => {
+                log::error!("[adb_broadcast_intent] action is required");
+                return ToolResult::err("action is required");
+            }
         };
         // Validate action — only alphanumeric + dot + underscore
         if !action
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
         {
+            log::error!("[adb_broadcast_intent] Invalid action: {action}");
             return ToolResult::err(format!("Invalid action: {action}"));
         }
         let extra = args.get("extra").and_then(serde_json::Value::as_str);
@@ -53,6 +58,7 @@ impl McpTool for BroadcastIntentTool {
             if let Some((key, value)) = e.split_once('=') {
                 // Validate key — only alphanumeric + underscore
                 if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    log::error!("[adb_broadcast_intent] Invalid extra key: {key}");
                     return ToolResult::err(format!("Invalid extra key: {key}"));
                 }
                 // Escape single quotes in value to prevent injection
@@ -65,6 +71,7 @@ impl McpTool for BroadcastIntentTool {
             } else {
                 // No '=' sign — treat the whole string as a key with empty value
                 if !e.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    log::error!("[adb_broadcast_intent] Invalid extra: {e}");
                     return ToolResult::err(format!("Invalid extra: {e}"));
                 }
                 command.push_str(" --es ");
@@ -75,7 +82,10 @@ impl McpTool for BroadcastIntentTool {
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_broadcast_intent] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &command);
@@ -90,8 +100,10 @@ impl McpTool for BroadcastIntentTool {
         }
 
         if result.success {
+            log::trace!("[adb_broadcast_intent] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_broadcast_intent] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

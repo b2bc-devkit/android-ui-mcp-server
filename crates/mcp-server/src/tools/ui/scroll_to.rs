@@ -32,18 +32,23 @@ impl McpTool for ScrollToTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_scroll_to] called with args: {args:?}");
         let xpath = args
             .get("xpath")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if xpath.is_empty() {
+            log::error!("[ui_scroll_to] xpath is required");
             return ToolResult::err("xpath is required");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_scroll_to] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // scroll_to blocks the current thread (swipe + sleep loop);
@@ -74,8 +79,10 @@ impl McpTool for ScrollToTool {
         }
 
         if result.success {
+            log::trace!("[ui_scroll_to] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_scroll_to] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

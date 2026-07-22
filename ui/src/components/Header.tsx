@@ -101,11 +101,15 @@ export function Header({
   const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
 
   const onThemeModeChange = useCallback(
-    (value: string) => setThemeMode(value as ThemeMode),
+    (value: string) => {
+      console.debug('[Header] action: theme mode change', { mode: value });
+      setThemeMode(value as ThemeMode);
+    },
     [setThemeMode],
   );
 
   const onPinToggle = useCallback(() => {
+    console.debug('[Header] action: toggle pin');
     setIsTopMetaPinned((prev) => !prev);
   }, [setIsTopMetaPinned]);
 
@@ -181,7 +185,7 @@ export function Header({
                         className="adb-server-btn adb-stop-btn"
                         danger
                         icon={<StopOutlined />}
-                        onClick={onStopServer}
+                        onClick={() => { console.debug('[Header] action: stop server'); onStopServer(); }}
                       >
                         {t('stopServer')}
                       </AppButton>
@@ -189,7 +193,7 @@ export function Header({
                         className="adb-server-btn adb-restart-btn"
                         type="primary"
                         icon={<ReloadOutlined />}
-                        onClick={onRestartServer}
+                        onClick={() => { console.debug('[Header] action: restart server'); onRestartServer(); }}
                       >
                         {t('restartServer')}
                       </AppButton>
@@ -204,14 +208,14 @@ export function Header({
                 type="primary"
                 icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
                 loading={shuttingDown}
-                onClick={onShutdownServer}
+                onClick={() => { console.debug('[Header] action: shutdown MCP server'); onShutdownServer(); }}
               >
                 {t('stopMcpServer')}
               </AppButton>
               <AppButton
                 className="mcp-close-to-tray-btn"
                 icon={<MinusOutlined />}
-                onClick={onCloseToTray}
+                onClick={() => { console.debug('[Header] action: close to tray'); onCloseToTray(); }}
               >
                 {t('closeToTray')}
               </AppButton>
@@ -222,7 +226,10 @@ export function Header({
                 <GlobalOutlined className="header-selector-icon" />
                 <Select
                   value={activeLocale}
-                  onChange={setActiveLocale}
+                  onChange={(value) => {
+                    console.debug('[Header] action: locale change', { locale: value });
+                    setActiveLocale(value);
+                  }}
                   options={[...localeOptions].map((opt) => ({
                     value: opt.value,
                     label: (

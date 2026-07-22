@@ -62,17 +62,21 @@ export function SetupSection({
   const [messageTone, setMessageTone] = useState<'info' | 'warn' | 'error'>('info');
   const mountedRef = useRef(true);
   useEffect(() => {
+    console.debug('[SetupSection] effect: mount');
     mountedRef.current = true;
     return () => {
+      console.debug('[SetupSection] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
 
   const fetchClients = useCallback(async () => {
+    console.debug('[SetupSection] fetching clients via setup.detect');
     setLoading(true);
     setMessage('');
     try {
       const data = await nativeClient.command<SetupClient[]>('setup.detect', {});
+      console.debug('[SetupSection] clients detected: ', data.length);
       if (mountedRef.current) {
         setClients(data);
         setSelectedIds(
@@ -80,6 +84,7 @@ export function SetupSection({
         );
       }
     } catch (error: unknown) {
+      console.error('[SetupSection] failed to detect clients: ', error);
       if (mountedRef.current) {
         const err = error as { message?: string };
         setMessage(t('setupDetectError') || `Detection failed: ${err.message ?? 'unknown'}`);
@@ -91,12 +96,14 @@ export function SetupSection({
   }, [t]);
 
   useEffect(() => {
+    console.debug('[SetupSection] effect: collapsed state changed', { collapsed });
     if (!collapsed) {
       void fetchClients();
     }
   }, [collapsed, fetchClients]);
 
   const toggleClient = (id: string) => {
+    console.debug('[SetupSection] action: toggle client selection: ', id);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -107,16 +114,19 @@ export function SetupSection({
 
   const handleApply = useCallback(async () => {
     if (selectedIds.size === 0) {
+      console.warn('[SetupSection] apply attempted with no clients selected');
       setMessage(t('setupSelectAtLeastOne') || 'Select at least one client.');
       setMessageTone('warn');
       return;
     }
+    console.debug('[SetupSection] applying config to clients: ', Array.from(selectedIds));
     setApplying(true);
     setMessage('');
     try {
       const results = await nativeClient.command<SetupResult[]>('setup.apply', {
         ids: Array.from(selectedIds),
       });
+      console.debug('[SetupSection] config apply results: ', results);
       const failed = results.filter((r) => !r.ok);
       const added = results.filter((r) => r.ok && r.created);
       const updated = results.filter((r) => r.ok && !r.created);
@@ -145,6 +155,7 @@ export function SetupSection({
         await fetchClients();
       }
     } catch (error: unknown) {
+      console.error('[SetupSection] failed to apply config: ', error);
       if (mountedRef.current) {
         const err = error as { message?: string };
         setMessage(`${t('setupApplyError') || 'Apply failed'}: ${err.message ?? 'unknown'}`);

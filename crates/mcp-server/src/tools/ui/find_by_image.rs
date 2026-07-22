@@ -70,11 +70,13 @@ impl McpTool for FindByImageTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_find_by_image] called with args: {args:?}");
         let template_b64 = args
             .get("templateBase64")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         if template_b64.is_empty() {
+            log::error!("[ui_find_by_image] templateBase64 is required");
             return ToolResult::err("templateBase64 is required");
         }
         let threshold = args
@@ -88,17 +90,26 @@ impl McpTool for FindByImageTool {
         // Decode the template from base64.
         let template_bytes = match STANDARD.decode(template_b64) {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(format!("Failed to decode template base64: {e}")),
+            Err(e) => {
+                log::error!("[ui_find_by_image] failed to decode template base64: {e}");
+                return ToolResult::err(format!("Failed to decode template base64: {e}"));
+            }
         };
         let template_img = match image::load_from_memory(&template_bytes) {
             Ok(i) => i,
-            Err(e) => return ToolResult::err(format!("Failed to decode template image: {e}")),
+            Err(e) => {
+                log::error!("[ui_find_by_image] failed to decode template image: {e}");
+                return ToolResult::err(format!("Failed to decode template image: {e}"));
+            }
         };
 
         // Capture the device screenshot.
         let screenshot = match capture_screenshot(serial) {
             Ok(i) => i,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_find_by_image] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // Convert both to grayscale for template matching.
@@ -108,9 +119,11 @@ impl McpTool for FindByImageTool {
         let (sw, sh) = <image::GrayImage as GenericImageView>::dimensions(&screenshot_gray);
         let (tw, th) = <image::GrayImage as GenericImageView>::dimensions(&template_gray);
         if tw == 0 || th == 0 {
+            log::error!("[ui_find_by_image] Template image has zero dimensions");
             return ToolResult::err("Template image has zero dimensions");
         }
         if tw > sw || th > sh {
+            log::error!("[ui_find_by_image] Template is larger than the screenshot");
             return ToolResult::err("Template is larger than the screenshot");
         }
 
@@ -166,6 +179,7 @@ impl McpTool for FindByImageTool {
         if let Some(s) = serial {
             data.insert("serial".into(), json!(s));
         }
+        log::trace!("[ui_find_by_image] completed successfully");
         ToolResult::ok(data)
     }
 }

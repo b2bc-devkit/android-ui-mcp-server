@@ -625,15 +625,23 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             .then_with(|| a.label.cmp(&b.label))
     });
 
+    log::debug!(
+        "[emulator_manager::list_system_images] returning {} image(s)",
+        images.len()
+    );
     Ok(images)
 }
 
 /// Install a system image.
 pub async fn install_system_image(package: &str) -> Result<(), String> {
-    log::info!("[EMULATOR] install_system_image(package={package:?})");
+    log::trace!("[emulator_manager::install_system_image] entered with package={package:?}");
+    log::info!("[emulator_manager::install_system_image] installing: {package:?}");
     validate_package_path(package)?;
     let sdkmanager = {
-        let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let sdk = sdk_root().ok_or_else(|| {
+            log::error!("[emulator_manager::install_system_image] ANDROID_HOME not set");
+            "ANDROID_HOME not set".to_string()
+        })?;
         let bin_name = if cfg!(windows) {
             "sdkmanager.bat"
         } else {
@@ -650,12 +658,18 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
         .envs(build_command_env())
         .output()
         .await
-        .map_err(|e| format!("Failed to install system image: {e}"))?;
+        .map_err(|e| {
+            log::error!("[emulator_manager::install_system_image] failed to run sdkmanager: {e}");
+            format!("Failed to install system image: {e}")
+        })?;
 
     if output.status.success() {
+        log::info!("[emulator_manager::install_system_image] installed: {package:?}");
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).to_string())
+        let err = String::from_utf8_lossy(&output.stderr).to_string();
+        log::error!("[emulator_manager::install_system_image] sdkmanager exited with error: {err}");
+        Err(err)
     }
 }
 
@@ -671,10 +685,16 @@ where
 {
     use tokio::io::{AsyncBufReadExt, BufReader};
 
-    log::info!("[EMULATOR] install_system_image_streaming(package={package:?})");
+    log::trace!(
+        "[emulator_manager::install_system_image_streaming] entered with package={package:?}"
+    );
+    log::info!("[emulator_manager::install_system_image_streaming] installing: {package:?}");
     validate_package_path(package)?;
     let sdkmanager = {
-        let sdk = sdk_root().ok_or_else(|| "ANDROID_HOME not set".to_string())?;
+        let sdk = sdk_root().ok_or_else(|| {
+            log::error!("[emulator_manager::install_system_image_streaming] ANDROID_HOME not set");
+            "ANDROID_HOME not set".to_string()
+        })?;
         let bin_name = if cfg!(windows) {
             "sdkmanager.bat"
         } else {
@@ -691,9 +711,12 @@ where
     cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to spawn sdkmanager: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        log::error!(
+            "[emulator_manager::install_system_image_streaming] failed to spawn sdkmanager: {e}"
+        );
+        format!("Failed to spawn sdkmanager: {e}")
+    })?;
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -718,7 +741,7 @@ where
                 match line {
                     Ok(Some(text)) => on_progress(&text),
                     Ok(None) => { stdout_reader = None; }
-                    Err(e) => log::warn!("[EMULATOR] stdout read error: {e}"),
+                    Err(e) => log::warn!("[emulator_manager::install_system_image_streaming] stdout read error: {e}"),
                 }
             }
             // Read a line from stderr
@@ -732,7 +755,7 @@ where
                 match line {
                     Ok(Some(text)) => on_progress(&text),
                     Ok(None) => { stderr_reader = None; }
-                    Err(e) => log::warn!("[EMULATOR] stderr read error: {e}"),
+                    Err(e) => log::warn!("[emulator_manager::install_system_image_streaming] stderr read error: {e}"),
                 }
             }
         }
@@ -743,32 +766,48 @@ where
         }
     }
 
-    let status = child
-        .wait()
-        .await
-        .map_err(|e| format!("Failed to wait for sdkmanager: {e}"))?;
+    let status = child.wait().await.map_err(|e| {
+        log::error!(
+            "[emulator_manager::install_system_image_streaming] failed to wait for sdkmanager: {e}"
+        );
+        format!("Failed to wait for sdkmanager: {e}")
+    })?;
 
     if status.success() {
+        log::info!("[emulator_manager::install_system_image_streaming] installed: {package:?}");
         Ok(())
     } else {
+        log::error!("[emulator_manager::install_system_image_streaming] sdkmanager exited with non-zero status: {status:?}");
         Err("sdkmanager exited with non-zero status".to_string())
     }
 }
 
 /// List device profiles.
 pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
-    log::info!("[EMULATOR] list_device_profiles() called");
-    let avdmanager = avdmanager_path().ok_or_else(|| "avdmanager not found".to_string())?;
+    log::trace!("[emulator_manager::list_device_profiles] entered");
+    log::info!("[emulator_manager::list_device_profiles] called");
+    let avdmanager = avdmanager_path().ok_or_else(|| {
+        log::error!("[emulator_manager::list_device_profiles] avdmanager not found");
+        "avdmanager not found".to_string()
+    })?;
 
     let output = silent_command(&avdmanager)
         .args(["list", "device"])
         .envs(build_command_env())
         .output()
         .await
-        .map_err(|e| format!("Failed to list devices: {e}"))?;
+        .map_err(|e| {
+            log::error!("[emulator_manager::list_device_profiles] failed to run avdmanager: {e}");
+            format!("Failed to list devices: {e}")
+        })?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(parse_device_profiles(&stdout))
+    let profiles = parse_device_profiles(&stdout);
+    log::debug!(
+        "[emulator_manager::list_device_profiles] returning {} profile(s)",
+        profiles.len()
+    );
+    Ok(profiles)
 }
 
 /// Parse the output of `avdmanager list device` into structured profiles.
@@ -781,6 +820,10 @@ pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
 ///     Manufacturer: Generic
 /// ```
 fn parse_device_profiles(output: &str) -> Vec<DeviceProfile> {
+    log::trace!(
+        "[emulator_manager::parse_device_profiles] entered, output length: {}",
+        output.len()
+    );
     let mut profiles = Vec::new();
     let mut current_id: Option<String> = None;
     let mut current_name: Option<String> = None;
@@ -827,6 +870,7 @@ fn parse_device_profiles(output: &str) -> Vec<DeviceProfile> {
 /// Extract the quoted id from a line like `id: 0 or "tv_1080p" Name: ...`.
 /// Falls back to the numeric id if no quoted string is found.
 fn extract_quoted_or_numeric(line: &str) -> Option<String> {
+    log::trace!("[emulator_manager::extract_quoted_or_numeric] entered with line={line:?}");
     // Try to find a quoted string: "..."
     if let Some(start) = line.find('"') {
         if let Some(end) = line[start + 1..].find('"') {
@@ -846,10 +890,15 @@ use crate::adb::AdbManager;
 /// Runs `java -version` and parses the version string. The `java -version`
 /// output goes to stderr (not stdout) in all known JDK implementations.
 fn check_java_version(java_home: Option<&str>) -> bool {
+    log::trace!("[emulator_manager::check_java_version] entered with java_home={java_home:?}");
     let java_exe = if let Some(home) = java_home {
         let exe = if cfg!(windows) { "java.exe" } else { "java" };
         let path = PathBuf::from(home).join("bin").join(exe);
         if !path.exists() {
+            log::debug!(
+                "[emulator_manager::check_java_version] java binary not found at: {}",
+                path.display()
+            );
             return false;
         }
         path
@@ -867,7 +916,10 @@ fn check_java_version(java_home: Option<&str>) -> bool {
     }
     let output = match cmd.output() {
         Ok(o) => o,
-        Err(_) => return false,
+        Err(e) => {
+            log::debug!("[emulator_manager::check_java_version] failed to run java -version: {e}");
+            return false;
+        }
     };
     // `java -version` prints to stderr.
     let combined = format!(
@@ -875,9 +927,20 @@ fn check_java_version(java_home: Option<&str>) -> bool {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    parse_java_major_version(&combined)
-        .map(|major| major >= 17)
-        .unwrap_or(false)
+    let result = parse_java_major_version(&combined)
+        .map(|major| {
+            log::debug!(
+                "[emulator_manager::check_java_version] detected Java major version: {major}"
+            );
+            major >= 17
+        })
+        .unwrap_or(false);
+    if !result {
+        log::debug!(
+            "[emulator_manager::check_java_version] Java 17+ not found for java_home={java_home:?}"
+        );
+    }
+    result
 }
 
 /// Parse the major version from `java -version` output.
@@ -885,6 +948,7 @@ fn check_java_version(java_home: Option<&str>) -> bool {
 /// Format: `openjdk version "25.0.3"` or `java version "1.8.0_421"`.
 /// Pre-Java-9 used "1.8.0" where the real major is the minor (8).
 fn parse_java_major_version(version_output: &str) -> Option<u32> {
+    log::trace!("[emulator_manager::parse_java_major_version] entered");
     // Look for `version "X.Y.Z"` or `version "X"`.
     let version_line = version_output.lines().find(|l| l.contains("version"))?;
     let quoted = version_line.split('"').nth(1)?;
@@ -905,16 +969,23 @@ fn parse_java_major_version(version_output: &str) -> Option<u32> {
 /// 3. Android Studio's bundled JBR (per-OS locations)
 /// 4. Common JDK install directories (scoop, Eclipse Adoptium, Corretto, etc.)
 pub fn find_java_17_plus() -> Option<PathBuf> {
+    log::trace!("[emulator_manager::find_java_17_plus] entered");
     // 1. Check JAVA_HOME.
     if let Some(home) = std::env::var_os("JAVA_HOME") {
         let home_str = home.to_string_lossy();
+        log::debug!("[emulator_manager::find_java_17_plus] checking JAVA_HOME: {home_str}");
         if check_java_version(Some(&home_str)) {
+            log::debug!("[emulator_manager::find_java_17_plus] using JAVA_HOME: {home_str}");
             return Some(PathBuf::from(home));
         }
     }
 
     // 2. Check java from PATH.
     if let Some(home) = resolve_java_home_from_path() {
+        log::debug!(
+            "[emulator_manager::find_java_17_plus] using java from PATH: {}",
+            home.display()
+        );
         return Some(home);
     }
 
@@ -960,6 +1031,10 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
     };
     for jbr in &jbr_candidates {
         if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {
+            log::debug!(
+                "[emulator_manager::find_java_17_plus] using Android Studio JBR: {}",
+                jbr.display()
+            );
             return Some(jbr.clone());
         }
     }
@@ -1022,6 +1097,10 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
                 for candidate in [mac_home, jdk_home] {
                     if candidate.exists() && check_java_version(Some(&candidate.to_string_lossy()))
                     {
+                        log::debug!(
+                            "[emulator_manager::find_java_17_plus] using JDK: {}",
+                            candidate.display()
+                        );
                         return Some(candidate);
                     }
                 }
@@ -1029,12 +1108,15 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
         }
     }
 
+    log::debug!("[emulator_manager::find_java_17_plus] no Java 17+ found");
     None
 }
 
 /// Resolve the JAVA_HOME for the `java` found in PATH, if it's Java 17+.
 fn resolve_java_home_from_path() -> Option<PathBuf> {
+    log::trace!("[emulator_manager::resolve_java_home_from_path] entered");
     if !check_java_version(None) {
+        log::debug!("[emulator_manager::resolve_java_home_from_path] java from PATH is not 17+");
         return None;
     }
     // Use `which java` to find the binary path, then walk up to the JDK root.
@@ -1046,8 +1128,16 @@ fn resolve_java_home_from_path() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "java.exe" } else { "java" };
     let expected = home_dir.join("bin").join(exe);
     if expected.exists() {
+        log::debug!(
+            "[emulator_manager::resolve_java_home_from_path] resolved JAVA_HOME from PATH: {}",
+            home_dir.display()
+        );
         Some(home_dir.to_path_buf())
     } else {
+        log::debug!(
+            "[emulator_manager::resolve_java_home_from_path] expected java binary not found at: {}",
+            expected.display()
+        );
         None
     }
 }
@@ -1055,12 +1145,19 @@ fn resolve_java_home_from_path() -> Option<PathBuf> {
 /// Build the environment for running avdmanager/sdkmanager/emulator commands.
 /// Sets `JAVA_HOME` to a Java 17+ installation if one is found.
 fn build_command_env() -> std::collections::HashMap<String, String> {
+    log::trace!("[emulator_manager::build_command_env] entered");
     let mut env: std::collections::HashMap<String, String> = std::env::vars().collect();
     if let Some(java_home) = find_java_17_plus() {
+        log::debug!(
+            "[emulator_manager::build_command_env] setting JAVA_HOME={}",
+            java_home.display()
+        );
         env.insert(
             "JAVA_HOME".to_string(),
             java_home.to_string_lossy().to_string(),
         );
+    } else {
+        log::warn!("[emulator_manager::build_command_env] no Java 17+ found — JAVA_HOME not set");
     }
     env
 }

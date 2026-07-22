@@ -46,6 +46,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (showConnectDiscoveryLoading) {
+      console.debug('[useConnectLookup] showing lookup info');
       clearConnectLookupInfoTimers();
       if (!connectLookupInfoVisible) {
         setConnectLookupInfoVisible(true);

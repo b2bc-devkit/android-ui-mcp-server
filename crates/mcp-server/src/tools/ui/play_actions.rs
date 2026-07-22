@@ -52,17 +52,23 @@ impl McpTool for PlayActionsTool {
 
     #[allow(clippy::many_single_char_names, clippy::option_if_let_else)]
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_play_actions] called with args: {args:?}");
         let Some(actions) = args.get("actions").and_then(serde_json::Value::as_array) else {
+            log::error!("[ui_play_actions] actions must be an array");
             return ToolResult::err("actions must be an array");
         };
         if actions.is_empty() {
+            log::error!("[ui_play_actions] actions array is empty");
             return ToolResult::err("actions array is empty");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_play_actions] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let mut results: Vec<Value> = Vec::new();
@@ -172,8 +178,10 @@ impl McpTool for PlayActionsTool {
         }
 
         if all_success {
+            log::trace!("[ui_play_actions] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[ui_play_actions] command failed: one or more actions failed");
             ToolResult {
                 success: false,
                 error: Some("One or more actions failed".to_string()),

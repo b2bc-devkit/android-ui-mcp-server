@@ -38,16 +38,23 @@ impl McpTool for QuerySelectorAllTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_query_selector_all] called with args: {args:?}");
         let selector = match require_str(args, "selector") {
             Ok(v) => v,
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_query_selector_all] error: {e:?}");
+                return e;
+            }
         };
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.query_selector_all(selector).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_query_selector_all] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(elements) => {
@@ -56,9 +63,13 @@ impl McpTool for QuerySelectorAllTool {
                 data.insert("success".into(), json!(true));
                 data.insert("elements".into(), elements);
                 data.insert("count".into(), json!(count));
+                log::trace!("[pw_query_selector_all] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_query_selector_all] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

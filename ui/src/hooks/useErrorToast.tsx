@@ -93,6 +93,7 @@ export function useErrorToast() {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const showError = useCallback(
     (title: string, details?: string | Error | unknown, options?: ShowErrorOptions) => {
+      console.error('[useErrorToast] showError:', title, details);
       const t = options?.t;
       const detailsLabel = t ? t('details') : 'Details';
       const closeLabel = t ? t('close') : 'Close';

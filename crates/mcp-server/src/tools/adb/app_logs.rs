@@ -33,11 +33,16 @@ impl McpTool for AppLogsTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_app_logs] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_app_logs] package is required");
+                return ToolResult::err("package is required");
+            }
         };
         if let Err(e) = validate_package_name(package) {
+            log::error!("[adb_app_logs] error: {e:?}");
             return ToolResult::err(e);
         }
         let count = args
@@ -45,23 +50,32 @@ impl McpTool for AppLogsTool {
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(100);
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
+        log::debug!("[adb_app_logs] package={package} count={count} serial={serial:?}");
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_app_logs] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // First, resolve the PID for the package.
+        log::debug!("[adb_app_logs] resolving PID for package '{package}'");
         let pid_result = manager.shell(serial, &format!("pidof {package}"));
         let pid = match &pid_result.output {
             Some(o) if pid_result.success => o.trim().to_string(),
             _ => {
+                log::error!(
+                    "[adb_app_logs] could not determine PID for {package}; is the app running?"
+                );
                 return ToolResult::err(format!(
                     "Could not determine PID for {package}; is the app running?"
-                ))
+                ));
             }
         };
         if pid.is_empty() {
+            log::error!("[adb_app_logs] empty PID returned for {package}; is the app running?");
             return ToolResult::err(format!(
                 "Could not determine PID for {package}; is the app running?"
             ));
@@ -70,9 +84,11 @@ impl McpTool for AppLogsTool {
         // accepts only one. Take the first and validate it's numeric.
         let pid = pid.split_whitespace().next().unwrap_or("");
         if pid.is_empty() || !pid.chars().all(|c| c.is_ascii_digit()) {
+            log::error!("[adb_app_logs] Invalid PID from pidof: {pid}");
             return ToolResult::err(format!("Invalid PID from pidof: {pid}"));
         }
 
+        log::debug!("[adb_app_logs] resolved PID={pid}, fetching {count} log lines");
         let result = manager.shell(serial, &format!("logcat -d --pid={pid} -t {count}"));
 
         let mut data = serde_json::Map::new();
@@ -86,8 +102,10 @@ impl McpTool for AppLogsTool {
         }
 
         if result.success {
+            log::trace!("[adb_app_logs] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_app_logs] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

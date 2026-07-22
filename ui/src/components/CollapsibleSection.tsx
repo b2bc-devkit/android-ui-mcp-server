@@ -62,6 +62,7 @@ export function CollapsibleSection({
       const head = target.closest('.ant-card-head');
       const extra = target.closest('.ant-card-extra');
       if (head && !extra) {
+        console.debug('[CollapsibleSection] action: toggle collapse');
         onToggle();
       }
     },

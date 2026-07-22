@@ -291,6 +291,7 @@ export function App() {
 
   useEffect(() => {
     if (!bootstrapData) return;
+    console.debug('[App] bootstrap received, applying to state');
     setQrImage(bootstrapData.qrImageDataUrl);
     setServiceName(bootstrapData.serviceName);
     setAdbRuntime(bootstrapData.adb || null);
@@ -312,6 +313,7 @@ export function App() {
     }
     if (prevQrPhaseRef.current) return;
     prevQrPhaseRef.current = true;
+    console.debug('[App] entering QR phase, re-fetching bootstrap for fresh QR code');
 
     let active = true;
     void nativeClient
@@ -321,7 +323,8 @@ export function App() {
         if (data.qrImageDataUrl) setQrImage(data.qrImageDataUrl);
         if (data.serviceName) setServiceName(data.serviceName);
       })
-      .catch(() => {
+      .catch((error) => {
+        console.error('[App] QR phase bootstrap re-fetch failed:', error);
         // Best-effort refresh; the next native event will update the snapshot.
       });
     return () => {
@@ -333,6 +336,7 @@ export function App() {
     if (!bootstrapError) return;
     const message =
       bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
+    console.error('[App] bootstrap error:', message, bootstrapError);
     showError(`${t('bootstrapError')}: ${message}`, bootstrapError, { t });
   }, [bootstrapError, showError, t]);
 
@@ -674,10 +678,12 @@ export function App() {
   }, [sessions.onShutdownServer]);
 
   const onCloseToTray = useCallback(async () => {
+    console.debug('[App] onCloseToTray: hiding window to tray');
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().hide();
-    } catch {
+    } catch (error) {
+      console.error('[App] onCloseToTray: Tauri hide failed:', error);
       // Non-Tauri environment (e.g. browser dev) — fallback to minimize
       try {
         window.close();
@@ -688,6 +694,7 @@ export function App() {
   }, []);
 
   const onPreviewDevice = useCallback((serial: string) => {
+    console.debug(`[App] onPreviewDevice: serial=${serial}`);
     setSelectedLivePreviewSerial(serial);
     setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
     setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
@@ -697,6 +704,7 @@ export function App() {
   const [emulatorConnectInFlight, setEmulatorConnectInFlight] = useState(false);
   const onConnectEmulator = useCallback(
     async (avdName: string) => {
+      console.debug(`[App] onConnectEmulator: avdName=${avdName}`);
       setEmulatorConnectInFlight(true);
       try {
         const data = await nativeClient.command<{ success: boolean; error?: string }>(
@@ -707,6 +715,7 @@ export function App() {
         showInfo(t('emulatorStartingConnect'));
         await emulators.refresh();
       } catch (error) {
+        console.error(`[App] onConnectEmulator: failed for '${avdName}':`, error);
         showError(t('emulatorsActionError'), error, { t });
       } finally {
         setEmulatorConnectInFlight(false);

@@ -34,32 +34,48 @@ impl McpTool for SetPermissionTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[adb_set_permission] called with args: {args:?}");
         let package = match args.get("package").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("package is required"),
+            _ => {
+                log::error!("[adb_set_permission] package is required");
+                return ToolResult::err("package is required");
+            }
         };
         if let Err(e) = validate_package_name(package) {
+            log::error!("[adb_set_permission] error: {e:?}");
             return ToolResult::err(e);
         }
         let permission = match args.get("permission").and_then(serde_json::Value::as_str) {
             Some(p) if !p.is_empty() => p,
-            _ => return ToolResult::err("permission is required"),
+            _ => {
+                log::error!("[adb_set_permission] permission is required");
+                return ToolResult::err("permission is required");
+            }
         };
         if let Err(e) = validate_package_name(permission) {
+            log::error!("[adb_set_permission] error: {e:?}");
             return ToolResult::err(e);
         }
         let action = match args.get("action").and_then(serde_json::Value::as_str) {
             Some(a) if !a.is_empty() => a,
-            _ => return ToolResult::err("action is required"),
+            _ => {
+                log::error!("[adb_set_permission] action is required");
+                return ToolResult::err("action is required");
+            }
         };
         if action != "grant" && action != "revoke" {
+            log::error!("[adb_set_permission] action must be 'grant' or 'revoke'");
             return ToolResult::err("action must be 'grant' or 'revoke'");
         }
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let manager = match AdbManager::new() {
             Ok(m) => m,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[adb_set_permission] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         let result = manager.shell(serial, &format!("pm {action} {package} {permission}"));
@@ -74,8 +90,10 @@ impl McpTool for SetPermissionTool {
         }
 
         if result.success {
+            log::trace!("[adb_set_permission] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!("[adb_set_permission] command failed: {:?}", result.error);
             ToolResult {
                 success: false,
                 error: result.error,

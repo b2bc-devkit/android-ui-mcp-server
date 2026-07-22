@@ -31,11 +31,15 @@ impl McpTool for GetCurrentActivityTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[ui_get_current_activity] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let bridge = match UiAutomatorBridge::new() {
             Ok(b) => b,
-            Err(e) => return ToolResult::err(e),
+            Err(e) => {
+                log::error!("[ui_get_current_activity] error: {e:?}");
+                return ToolResult::err(e);
+            }
         };
 
         // get_current_activity does synchronous ADB I/O; run it in a blocking
@@ -77,8 +81,13 @@ impl McpTool for GetCurrentActivityTool {
         }
 
         if result.success {
+            log::trace!("[ui_get_current_activity] completed successfully");
             ToolResult::ok(data)
         } else {
+            log::error!(
+                "[ui_get_current_activity] command failed: {:?}",
+                result.error
+            );
             ToolResult {
                 success: false,
                 error: result.error,

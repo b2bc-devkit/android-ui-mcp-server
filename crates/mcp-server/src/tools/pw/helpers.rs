@@ -15,10 +15,16 @@ pub async fn lock_session(
 }
 
 /// Extract a required string argument, returning a `ToolResult` error if missing.
+#[allow(clippy::option_if_let_else)]
 pub fn require_str<'a>(args: &'a serde_json::Value, key: &str) -> Result<&'a str, ToolResult> {
-    args.get(key)
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ToolResult::err(format!("{key} is required")))
+    log::trace!("[pw_helpers] require_str: key={key}");
+    if let Some(v) = args.get(key).and_then(serde_json::Value::as_str) {
+        log::trace!("[pw_helpers] require_str found: key={key} value={v}");
+        Ok(v)
+    } else {
+        log::error!("[pw_helpers] require_str missing required argument: key={key}");
+        Err(ToolResult::err(format!("{key} is required")))
+    }
 }
 
 /// Extract an optional string argument.

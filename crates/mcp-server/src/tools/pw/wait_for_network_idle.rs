@@ -39,13 +39,17 @@ impl McpTool for WaitForNetworkIdleTool {
     }
 
     async fn execute(&self, args: &Value) -> ToolResult {
+        log::trace!("[pw_wait_for_network_idle] called with args: {args:?}");
         let timeout_ms = opt_number(args, "timeoutMs", 5000);
         let result = match lock_session().await {
             Ok(mut guard) => {
                 let session = guard.as_mut().expect("session guard checked");
                 session.controller.wait_for_network_idle(timeout_ms).await
             }
-            Err(e) => return e,
+            Err(e) => {
+                log::error!("[pw_wait_for_network_idle] error: {e:?}");
+                return e;
+            }
         };
         match result {
             Ok(()) => {
@@ -55,9 +59,13 @@ impl McpTool for WaitForNetworkIdleTool {
                     "message".into(),
                     json!(format!("Network idle within {timeout_ms}ms")),
                 );
+                log::trace!("[pw_wait_for_network_idle] completed successfully");
                 ToolResult::ok(data)
             }
-            Err(e) => ToolResult::err(e),
+            Err(e) => {
+                log::error!("[pw_wait_for_network_idle] error: {e:?}");
+                ToolResult::err(e)
+            }
         }
     }
 }

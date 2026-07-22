@@ -906,16 +906,23 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             // on the ADB port (default 5037).
             let adb_pid = if installed { detect_adb_pid() } else { None };
             diagnostics.set_adb_pid(adb_pid).await;
+            // Emit a dedicated AdbRuntimeUpdate event so the frontend can
+            // refresh the ADB widget (version/path/pid) — `set_adb_info` only
+            // emits a Snapshot event, which updates sessions but not the
+            // `adbRuntime` state in the UI.
+            diagnostics.emit_adb_runtime_update().await;
         }
         Ok(Err(e)) => {
             let msg = e.clone();
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
+            diagnostics.emit_adb_runtime_update().await;
         }
         Err(e) => {
             let msg = e.to_string();
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
+            diagnostics.emit_adb_runtime_update().await;
         }
     }
 }

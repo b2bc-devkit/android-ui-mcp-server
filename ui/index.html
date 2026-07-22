@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Android UI MCP Server - Startup Setup</title>
+    <script>
+      window.addEventListener('error', (event) => {
+        const root = document.getElementById('root');
+        if (!root || root.childElementCount > 0) return;
+        root.innerHTML = `<main style="min-height:100vh;padding:32px;background:#0f172a;color:#e2e8f0;font-family:system-ui"><h1>Android UI MCP Server</h1><p>Nie udało się załadować interfejsu.</p><pre style="white-space:pre-wrap;color:#fca5a5">${String(event.error?.stack || event.message || 'Unknown frontend error')}</pre></main>`;
+      });
+      window.addEventListener('unhandledrejection', (event) => {
+        const root = document.getElementById('root');
+        if (!root || root.childElementCount > 0) return;
+        root.innerHTML = `<main style="min-height:100vh;padding:32px;background:#0f172a;color:#e2e8f0;font-family:system-ui"><h1>Android UI MCP Server</h1><p>Nie udało się uruchomić interfejsu.</p><pre style="white-space:pre-wrap;color:#fca5a5">${String(event.reason?.stack || event.reason || 'Unknown frontend rejection')}</pre></main>`;
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

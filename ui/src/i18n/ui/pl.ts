@@ -141,6 +141,8 @@ export const pl = {
   setupUpdated: 'Zaktualizowano',
   autoScroll: 'Auto Scroll',
   copyLog: 'Kopiuj log',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

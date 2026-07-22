@@ -96,6 +96,8 @@ export const pt = {
   setupUpdated: 'Atualizado',
   autoScroll: 'Rolagem auto',
   copyLog: 'Copiar log',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

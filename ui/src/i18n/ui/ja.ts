@@ -96,6 +96,8 @@ export const ja = {
   setupUpdated: '更新済み',
   autoScroll: '自動スクロール',
   copyLog: 'ログをコピー',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

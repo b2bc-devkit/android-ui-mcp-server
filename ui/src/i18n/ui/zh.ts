@@ -93,6 +93,8 @@ export const zh = {
   setupUpdated: '已更新',
   autoScroll: '自动滚动',
   copyLog: '复制日志',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

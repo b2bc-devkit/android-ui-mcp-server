@@ -143,6 +143,8 @@ export const en = {
   autoScroll: 'Auto Scroll',
   copyLog: 'Copy Log',
   clearLog: 'Clear Log',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

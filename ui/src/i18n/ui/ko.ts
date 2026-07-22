@@ -95,6 +95,8 @@ export const ko = {
   setupUpdated: '업데이트됨',
   autoScroll: '자동 스크롤',
   copyLog: '로그 복사',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

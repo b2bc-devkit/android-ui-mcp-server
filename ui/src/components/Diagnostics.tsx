@@ -3,11 +3,13 @@ import {
   ClockCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownOutlined,
   PushpinFilled,
   PushpinOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { Badge, Checkbox, Divider, Space, Switch, Tag, Typography } from 'antd';
+import type { MenuProps } from 'antd';
+import { Badge, Button, Checkbox, Divider, Dropdown, Space, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
@@ -18,12 +20,14 @@ import { XtermConsole } from './XtermConsole.js';
 
 /** Log level filter state — each level can be toggled independently. */
 interface LogLevelFilterState {
+  debug: boolean;
   info: boolean;
   warn: boolean;
   error: boolean;
 }
 
 const DEFAULT_LOG_FILTER: LogLevelFilterState = {
+  debug: false,
   info: true,
   warn: true,
   error: true,
@@ -133,6 +137,10 @@ export function Diagnostics({
     [],
   );
 
+  const onToggleDebug = useCallback(
+    (e: { target: { checked: boolean } }) => toggleLogFilter('debug')(e.target.checked),
+    [toggleLogFilter],
+  );
   const onToggleInfo = useCallback(
     (e: { target: { checked: boolean } }) => toggleLogFilter('info')(e.target.checked),
     [toggleLogFilter],
@@ -146,15 +154,57 @@ export function Diagnostics({
     [toggleLogFilter],
   );
 
-  const filterKey = `${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
+  const filterKey = `${logFilter.debug}-${logFilter.info}-${logFilter.warn}-${logFilter.error}`;
+
+  const filterMenuItems: MenuProps['items'] = [
+    {
+      key: 'debug',
+      label: (
+        <Checkbox checked={logFilter.debug} onChange={onToggleDebug}>
+          {t('logFilterDebug')}
+        </Checkbox>
+      ),
+    },
+    {
+      key: 'info',
+      label: (
+        <Checkbox checked={logFilter.info} onChange={onToggleInfo}>
+          {t('logFilterInfo')}
+        </Checkbox>
+      ),
+    },
+    {
+      key: 'warn',
+      label: (
+        <Checkbox checked={logFilter.warn} onChange={onToggleWarn}>
+          {t('logFilterWarn')}
+        </Checkbox>
+      ),
+    },
+    {
+      key: 'error',
+      label: (
+        <Checkbox checked={logFilter.error} onChange={onToggleError}>
+          {t('logFilterError')}
+        </Checkbox>
+      ),
+    },
+  ];
+
+  const activeFilterCount =
+    (logFilter.debug ? 1 : 0) +
+    (logFilter.info ? 1 : 0) +
+    (logFilter.warn ? 1 : 0) +
+    (logFilter.error ? 1 : 0);
 
   const filteredLogs = useMemo(() => {
     return parsedLogs.filter((entry) => {
       const level = entry.level.toUpperCase();
+      if (level === 'DEBUG') return logFilter.debug;
       if (level === 'INFO') return logFilter.info;
       if (level === 'WARN' || level === 'WARNING') return logFilter.warn;
       if (level === 'ERROR' || level === 'FATAL') return logFilter.error;
-      // Unknown levels (DEBUG, TERMINAL, etc.) always show.
+      // Unknown levels (TRACE, TERMINAL, etc.) always show.
       return true;
     });
   }, [parsedLogs, logFilter]);
@@ -233,15 +283,11 @@ export function Diagnostics({
               checkedChildren={t('on')}
               unCheckedChildren={t('off')}
             />
-            <Checkbox checked={logFilter.info} onChange={onToggleInfo}>
-              {t('logFilterInfo')}
-            </Checkbox>
-            <Checkbox checked={logFilter.warn} onChange={onToggleWarn}>
-              {t('logFilterWarn')}
-            </Checkbox>
-            <Checkbox checked={logFilter.error} onChange={onToggleError}>
-              {t('logFilterError')}
-            </Checkbox>
+            <Dropdown menu={{ items: filterMenuItems }} trigger={['click']} placement="bottomLeft">
+              <Button size="small" type="default">
+                {t('logFilter')} ({activeFilterCount}/4) <DownOutlined />
+              </Button>
+            </Dropdown>
           </Space>
           <Space size={4}>
             <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLog}>

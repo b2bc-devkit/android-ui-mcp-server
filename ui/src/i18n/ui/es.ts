@@ -97,6 +97,8 @@ export const es = {
   setupUpdated: 'Actualizado',
   autoScroll: 'Auto Scroll',
   copyLog: 'Copiar log',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

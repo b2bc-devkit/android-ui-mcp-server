@@ -388,7 +388,7 @@ impl Diagnostics {
             .get_or_init(|| {
                 let diag = Arc::new(Self::new(service_name));
                 let env_logger = env_logger::Builder::from_env(
-                    env_logger::Env::default().default_filter_or("info"),
+                    env_logger::Env::default().default_filter_or("debug"),
                 )
                 .build();
                 let logger = Box::new(CompositeLogger {
@@ -396,7 +396,11 @@ impl Diagnostics {
                     diagnostics: Arc::clone(&diag),
                 });
                 let _ = log::set_boxed_logger(logger);
-                log::set_max_level(log::LevelFilter::Info);
+                // Set max level to Trace so DEBUG messages reach the CompositeLogger.
+                // The env_logger filter (default "debug") controls what actually
+                // gets logged to stderr; the CompositeLogger forwards all
+                // accepted records to the diagnostics channel for the UI.
+                log::set_max_level(log::LevelFilter::Trace);
                 diag
             })
             .clone()

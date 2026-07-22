@@ -95,6 +95,8 @@ export const ar = {
   setupUpdated: 'محدّث',
   autoScroll: 'تمرير تلقائي',
   copyLog: 'نسخ السجل',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

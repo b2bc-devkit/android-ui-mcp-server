@@ -96,6 +96,8 @@ export const ru = {
   setupUpdated: 'Обновлено',
   autoScroll: 'Автопрокрутка',
   copyLog: 'Скопировать лог',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

@@ -97,6 +97,8 @@ export const fr = {
   setupUpdated: 'Mis à jour',
   autoScroll: 'Défilement auto',
   copyLog: 'Copier le log',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

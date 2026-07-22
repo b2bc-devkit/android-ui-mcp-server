@@ -95,6 +95,8 @@ export const hi = {
   setupUpdated: 'अपडेट किया गया',
   autoScroll: 'ऑटो स्क्रॉल',
   copyLog: 'लॉग कॉपी करें',
+  logFilter: 'Log filter',
+  logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
   logFilterWarn: 'WARN',
   logFilterError: 'ERROR',

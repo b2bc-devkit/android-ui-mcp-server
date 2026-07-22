@@ -393,7 +393,33 @@ pub async fn ui_command(
             emulator::start_avd(&name)
                 .await
                 .map_err(|error| error.to_string())?;
-            let _ = state.emulators.refresh().await;
+            // The emulator process was just spawned — it takes several seconds
+            // before ADB sees it as a device and the emulator console responds
+            // to `emu avd name`. Retry the refresh with delays so the UI gets
+            // `running=true` + `serial` as soon as the emulator is detectable.
+            let emulators = state.emulators.clone();
+            let diagnostics = state.diagnostics.clone();
+            let name_for_spawn = name.clone();
+            tauri::async_runtime::spawn(async move {
+                // Try at 2s, 5s, 10s, 15s — stop on first successful detection.
+                for delay_ms in [2000u64, 3000, 5000, 5000] {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                    if emulators.refresh().await {
+                        emulators.broadcast(&diagnostics).await;
+                    }
+                    // Check if the emulator is now marked as running.
+                    let (avds, _) = emulators.snapshot().await;
+                    if avds.iter().any(|a| a.name == name_for_spawn && a.running) {
+                        log::debug!(
+                            "[EMULATOR] {name_for_spawn} detected as running after refresh, broadcasting"
+                        );
+                        break;
+                    }
+                    log::debug!(
+                        "[EMULATOR] {name_for_spawn} not yet detected as running, will retry"
+                    );
+                }
+            });
             Ok(
                 serde_json::json!({ "success": true, "message": format!("Emulator {name} starting") }),
             )

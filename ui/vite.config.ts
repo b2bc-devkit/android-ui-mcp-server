@@ -3,9 +3,27 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import circularDependency from 'vite-plugin-circular-dependency';
 
+/**
+ * Remove `crossorigin` attributes from the built HTML. Tauri v2 on macOS
+ * loads the frontend from a custom protocol (`tauri://localhost` / `http://
+ * tauri.localhost`) which does not send CORS headers for module scripts.
+ * Browsers block crossorigin module/preload requests without proper CORS
+ * headers, so the scripts silently fail to load and the app renders a blank
+ * page. The attribute is unnecessary for a same-origin Tauri webview.
+ */
+function removeCrossorigin(): import('vite').Plugin {
+  return {
+    name: 'remove-crossorigin',
+    transformIndexHtml(html) {
+      return html.replace(/\s+crossorigin(?:="[^"]*")?/g, '');
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    removeCrossorigin(),
     // Fail the build if circular dependencies are detected in our source code.
     // This catches TDZ (Temporal Dead Zone) runtime errors at build time,
     // e.g. "ReferenceError: Cannot access 'X' before initialization".

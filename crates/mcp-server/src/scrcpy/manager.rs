@@ -154,12 +154,22 @@ impl ScrcpySession {
         log::info!("[SCRCPY] [{serial}] launching scrcpy server process");
         // Command: app_process / com.genymobile.scrcpy.Server <version> log_level=info \
         //   video=true audio=false control=true video_codec=h264 max_size=1024 \
-        //   send_dummy_byte=true clipboard_autosync=false
+        //   raw_stream=true clipboard_autosync=false
+        //
+        // `raw_stream=true` disables all scrcpy framing metadata (sendDeviceMeta,
+        // sendFrameMeta, sendDummyByte, sendCodecMeta). This makes the video socket
+        // carry pure H.264 Annex B bytes — exactly what extract_and_broadcast_nals
+        // expects. Without this, per-frame 12-byte PTS headers and a 12-byte codec
+        // header would corrupt the NAL unit parsing.
+        //
+        // Note: send_dummy_byte is a no-op with adb reverse (tunnelForward=false);
+        // the dummy byte is only sent when tunnel_forward=true. raw_stream=true
+        // also sets sendDummyByte=false explicitly.
         let server_cmd = format!(
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
              video=true audio=false control=true video_codec=h264 max_size=1024 \
-             send_dummy_byte=true clipboard_autosync=false"
+             raw_stream=true clipboard_autosync=false"
         );
         // Run in background — the server stays alive and connects to the socket.
         let _ = manager.shell(Some(serial), &format!("{server_cmd} &"));
@@ -323,18 +333,11 @@ async fn read_video_stream(
     use tokio::io::AsyncReadExt;
     let mut read_buf = vec![0u8; 65536];
 
-    // Consume the scrcpy 3.x video stream header: 1 dummy byte + 64 bytes
-    // device metadata. Without this, the first 65 bytes would be treated as
-    // H.264 data and corrupt the decoder.
-    let mut header = [0u8; 65];
-    if let Err(e) = stream.read_exact(&mut header).await {
-        log::warn!("Scrcpy video header read failed for {serial}: {e}");
-        return;
-    }
-    let device_name = String::from_utf8_lossy(&header[1..])
-        .trim_end_matches('\0')
-        .to_string();
-    log::info!("Scrcpy video stream started for {serial} (device: {device_name})");
+    // With raw_stream=true, the scrcpy server sends pure H.264 Annex B bytes
+    // — no device meta header, no dummy byte, no codec meta, no per-frame PTS
+    // headers. The first bytes are the start of the H.264 stream (typically an
+    // SPS NAL unit starting with 00 00 00 01 67...).
+    log::info!("Scrcpy video stream started for {serial}");
 
     // Accumulate raw H.264 Annex B bytes and extract complete NAL units.
     // The frontend's WebCodecs decoder expects each WebSocket binary message

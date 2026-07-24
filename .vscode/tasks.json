@@ -58,7 +58,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Run: Tauri app (build + launch)",
+      "label": "Build + launch",
       "detail": "Builds the Tauri desktop app (dashboard) in release mode and launches it. Builds UI + Rust backend + Tauri shell, then opens the window.",
       "type": "shell",
       "command": "npm run build:ui && cargo run --release -p android-ui-mcp-server-app",

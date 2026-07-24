@@ -416,12 +416,16 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
 /// — the user interacts with the device exclusively through this app.
 ///
 /// Additional flags:
-/// - `-gpu swiftshader_indirect` — software rendering, works on all platforms
-///   and is the most reliable choice for headless mode (no GPU/display
-///   dependencies).
+/// - `-gpu host` — use the host GPU (Metal on macOS, OpenGL on Linux/Windows)
+///   for rendering the guest display surface. This is much faster than
+///   software rendering (`swiftshader_indirect`) and dramatically reduces CPU
+///   load. Works with `-no-window` because the GPU renders the framebuffer
+///   regardless of whether a window is shown.
 /// - `-no-audio` — disable audio output (not needed for live preview).
 /// - `-no-boot-anim` — skip the boot animation for faster startup.
 /// - `-no-snapshot-load` — always cold boot (deterministic state).
+/// - `-no-snapshot-save` — don't save snapshot on exit (reduces I/O, faster
+///   shutdown).
 pub async fn start_avd(name: &str) -> Result<(), String> {
     log::info!("[EMULATOR] start_avd(name={name:?})");
     validate_avd_name(name)?;
@@ -441,10 +445,11 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
             name,
             "-no-window",
             "-gpu",
-            "swiftshader_indirect",
+            "host",
             "-no-audio",
             "-no-boot-anim",
             "-no-snapshot-load",
+            "-no-snapshot-save",
         ])
         .envs(build_command_env())
         .spawn()

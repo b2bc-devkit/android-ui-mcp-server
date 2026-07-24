@@ -73,7 +73,9 @@ pub struct ScrcpyVideoPacket {
 /// Maximum video dimension — must match the `max_size` parameter in the
 /// scrcpy server launch command. The server scales the video so the larger
 /// dimension is at most this value, then rounds to a multiple of 8.
-const SCRCPY_MAX_SIZE: u32 = 1024;
+/// 768 (down from 1024) reduces the H.264 encoder workload on the device,
+/// lowering CPU usage and end-to-end latency while still being readable.
+const SCRCPY_MAX_SIZE: u32 = 768;
 
 /// Maximum frame rate — must match the `max_fps` parameter in the scrcpy
 /// server launch command. Limiting the frame rate reduces the H.264 encoder
@@ -1059,20 +1061,33 @@ impl ScrcpySessionManager {
 
     pub async fn rotate_device(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] rotate_device: serial={serial:?}");
-        let session = self.get_session(serial).await?;
-        session.rotate_device().await
+        // Use `adb emu rotate` (emulator console command) instead of scrcpy's
+        // TYPE_ROTATE_DEVICE, which doesn't work on headless emulators (-no-window)
+        // because there's no display surface for WindowManager to rotate.
+        let serial = serial.to_string();
+        tokio::task::spawn_blocking(move || adb_emu_command(&serial, &["rotate"]))
+            .await
+            .map_err(|e| format!("spawn_blocking: {e}"))?
     }
 
     pub async fn screen_on(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] screen_on: serial={serial:?}");
-        let session = self.get_session(serial).await?;
-        session.screen_on().await
+        // Use `adb shell input keyevent 224` (KEYCODE_WAKEUP) instead of scrcpy's
+        // TYPE_SET_SCREEN_POWER_MODE, which doesn't work on headless emulators.
+        let serial = serial.to_string();
+        tokio::task::spawn_blocking(move || adb_shell_keyevent(&serial, 224))
+            .await
+            .map_err(|e| format!("spawn_blocking: {e}"))?
     }
 
     pub async fn screen_off(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] screen_off: serial={serial:?}");
-        let session = self.get_session(serial).await?;
-        session.screen_off().await
+        // Use `adb shell input keyevent 223` (KEYCODE_SLEEP) instead of scrcpy's
+        // TYPE_SET_SCREEN_POWER_MODE, which doesn't work on headless emulators.
+        let serial = serial.to_string();
+        tokio::task::spawn_blocking(move || adb_shell_keyevent(&serial, 223))
+            .await
+            .map_err(|e| format!("spawn_blocking: {e}"))?
     }
 
     /// Get a session by serial, or return an error if no active session exists.
@@ -1103,5 +1118,57 @@ impl ScrcpySessionManager {
                 log::warn!("[scrcpy_manager::ScrcpySessionManager::stop_all] [{serial}] error during stop: {error}");
             }
         }
+    }
+}
+
+// --- ADB helper functions for device-level operations ---
+
+/// Run an `adb -s <serial> emu <args>` command (emulator console command).
+///
+/// `adb emu` is an emulator console command (not a shell command), so it must
+/// be invoked directly via the adb binary, not through `adb_client`'s
+/// `shell_command`. This mirrors the approach used in `emulator_manager.rs`
+/// for `adb emu avd name`.
+fn adb_emu_command(serial: &str, args: &[&str]) -> Result<(), String> {
+    let adb_path = which::which("adb").map_err(|e| format!("adb not found: {e}"))?;
+    let mut full_args = vec!["-s", serial, "emu"];
+    full_args.extend_from_slice(args);
+    log::debug!("[SCRCPY] adb emu command: adb {}", full_args.join(" "));
+    let output = std::process::Command::new(adb_path)
+        .args(&full_args)
+        .output()
+        .map_err(|e| format!("adb emu command failed: {e}"))?;
+    if output.status.success() {
+        log::debug!(
+            "[SCRCPY] adb emu command succeeded: {}",
+            String::from_utf8_lossy(&output.stdout).trim()
+        );
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        log::warn!("[SCRCPY] adb emu command failed: {stderr}");
+        Err(format!("adb emu command failed: {stderr}"))
+    }
+}
+
+/// Send a keyevent to the device via `adb shell input keyevent <keycode>`.
+///
+/// Uses ADB shell (not scrcpy control messages) because some scrcpy control
+/// messages (TYPE_SET_SCREEN_POWER_MODE, TYPE_ROTATE_DEVICE) don't work on
+/// headless emulators (`-no-window`).
+fn adb_shell_keyevent(serial: &str, keycode: u32) -> Result<(), String> {
+    let manager = AdbManager::new().map_err(|e| format!("AdbManager: {e}"))?;
+    let cmd = format!("input keyevent {keycode}");
+    log::debug!("[SCRCPY] adb shell keyevent: adb -s {serial} shell {cmd}");
+    let result = manager.shell(Some(serial), &cmd);
+    if result.success {
+        log::debug!("[SCRCPY] adb shell keyevent {keycode} succeeded");
+        Ok(())
+    } else {
+        let err = result
+            .error
+            .unwrap_or_else(|| "adb shell keyevent failed".to_string());
+        log::warn!("[SCRCPY] adb shell keyevent {keycode} failed: {err}");
+        Err(err)
     }
 }

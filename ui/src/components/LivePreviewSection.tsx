@@ -11,14 +11,27 @@
  * short `inject_touch` / `inject_back` invoke commands.
  */
 
-import { MobileOutlined, PlayCircleOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  CameraOutlined,
+  CaretDownOutlined,
+  CaretUpOutlined,
+  DesktopOutlined,
+  HomeOutlined,
+  MobileOutlined,
+  PlayCircleOutlined,
+  PoweroffOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  UnorderedListOutlined,
+} from '@ant-design/icons';
 import { ScrcpyVideoCodecId } from '@yume-chan/scrcpy';
 import {
   BitmapVideoFrameRenderer,
   WebCodecsVideoDecoder,
   WebGLVideoFrameRenderer,
 } from '@yume-chan/scrcpy-decoder-webcodecs';
-import { Select, Space, Typography } from 'antd';
+import { Select, Space, Tooltip, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
@@ -57,6 +70,10 @@ export interface LivePreviewSectionProps {
     details?: string | Error | unknown,
     options?: { t?: (key: string) => string },
   ) => void;
+  /** When true, auto-starts the preview for `selectedSerial` immediately. */
+  autoStart?: boolean;
+  /** Called after an auto-start has been triggered (clears the flag). */
+  onAutoStartConsumed?: () => void;
 }
 
 type ConnectionState = 'idle' | 'connecting' | 'connected' | 'error';
@@ -75,6 +92,8 @@ export function LivePreviewSection({
   selectedSerial,
   setSelectedSerial,
   showError: _showError,
+  autoStart,
+  onAutoStartConsumed,
 }: LivePreviewSectionProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -151,6 +170,58 @@ export function LivePreviewSection({
     },
     [],
   );
+
+  /// Fire-and-forget a control command on the active serial. Logs errors but
+  /// never throws — toolbar buttons are best-effort and must not crash the UI.
+  const fireControl = useCallback(
+    (
+      label: string,
+      fn: (serial: string) => Promise<void>,
+    ): void => {
+      const serial = activeSerialRef.current;
+      if (!serial) return;
+      console.debug(`[LivePreviewSection] toolbar: ${label} (serial=${serial})`);
+      void fn(serial).catch((error: unknown) => {
+        console.error(`[LivePreviewSection] toolbar ${label} failed: `, error);
+      });
+    },
+    [],
+  );
+
+  const onToolbarBack = useCallback(() => fireControl('back', nativeClient.injectBack), [
+    fireControl,
+  ]);
+  const onToolbarHome = useCallback(() => fireControl('home', nativeClient.injectHome), [
+    fireControl,
+  ]);
+  const onToolbarRecent = useCallback(
+    () => fireControl('app_switch', nativeClient.injectAppSwitch),
+    [fireControl],
+  );
+  const onToolbarPower = useCallback(() => fireControl('power', nativeClient.injectPower), [
+    fireControl,
+  ]);
+  const onToolbarVolumeUp = useCallback(
+    () => fireControl('volume_up', nativeClient.injectVolumeUp),
+    [fireControl],
+  );
+  const onToolbarVolumeDown = useCallback(
+    () => fireControl('volume_down', nativeClient.injectVolumeDown),
+    [fireControl],
+  );
+  const onToolbarScreenshot = useCallback(
+    () => fireControl('screenshot', nativeClient.injectScreenshot),
+    [fireControl],
+  );
+  const onToolbarRotate = useCallback(() => fireControl('rotate', nativeClient.rotateDevice), [
+    fireControl,
+  ]);
+  const onToolbarScreenOn = useCallback(() => fireControl('screen_on', nativeClient.screenOn), [
+    fireControl,
+  ]);
+  const onToolbarScreenOff = useCallback(() => fireControl('screen_off', nativeClient.screenOff), [
+    fireControl,
+  ]);
 
   // Flush a coalesced move event immediately via requestAnimationFrame.
   const flushPendingMove = useCallback(() => {
@@ -292,6 +363,19 @@ export function LivePreviewSection({
     teardown();
   }, [teardown]);
 
+  // Auto-start the preview when `autoStart` is set (triggered by the
+  // "preview" action in the Emulators section). The flag is consumed once.
+  useEffect(() => {
+    if (!autoStart) return;
+    if (!selectedSerial || !canvasMountRef.current) {
+      onAutoStartConsumed?.();
+      return;
+    }
+    console.debug('[LivePreviewSection] autoStart triggered for: ', selectedSerial);
+    startPreview();
+    onAutoStartConsumed?.();
+  }, [autoStart, selectedSerial, startPreview, onAutoStartConsumed]);
+
   const onDeviceChange = useCallback(
     (serial: string) => {
       console.debug('[LivePreviewSection] action: device changed: ', serial);
@@ -366,6 +450,65 @@ export function LivePreviewSection({
               {connectionState === 'error' && (errorMessage || t('livePreviewError'))}
             </Typography.Text>
           </div>
+
+          {connectionState === 'connected' && (
+            <div className="live-preview-controls">
+              <Tooltip title={t('livePreviewBtnBack')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarBack} type="button">
+                  <ArrowLeftOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnHome')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarHome} type="button">
+                  <HomeOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnRecent')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarRecent} type="button">
+                  <UnorderedListOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnPower')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarPower} type="button">
+                  <PoweroffOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnVolumeUp')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarVolumeUp} type="button">
+                  <CaretUpOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnVolumeDown')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarVolumeDown} type="button">
+                  <CaretDownOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnScreenshot')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarScreenshot} type="button">
+                  <CameraOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnRotate')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarRotate} type="button">
+                  <ReloadOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnScreenOn')}>
+                <button className="live-preview-ctrl-btn" onClick={onToolbarScreenOn} type="button">
+                  <DesktopOutlined />
+                </button>
+              </Tooltip>
+              <Tooltip title={t('livePreviewBtnScreenOff')}>
+                <button
+                  className="live-preview-ctrl-btn"
+                  onClick={onToolbarScreenOff}
+                  type="button"
+                >
+                  <MobileOutlined />
+                </button>
+              </Tooltip>
+            </div>
+          )}
 
           <div className="live-preview-stage" ref={stageRef}>
             <div

@@ -23,8 +23,10 @@
 
 use crate::adb::AdbManager;
 use crate::scrcpy::protocol::{
-    self, encode_back_or_screen_on, encode_inject_touch_event, ACTION_DOWN, ACTION_MOVE, ACTION_UP,
-    POINTER_ID_GENERIC_FINGER,
+    self, encode_back_or_screen_on, encode_inject_keycode, encode_inject_touch_event,
+    encode_rotate_device, encode_set_screen_power_mode, ACTION_DOWN, ACTION_MOVE, ACTION_UP,
+    KEYCODE_APP_SWITCH, KEYCODE_HOME, KEYCODE_POWER, KEYCODE_SYSRQ, KEYCODE_VOLUME_DOWN,
+    KEYCODE_VOLUME_UP, POINTER_ID_GENERIC_FINGER, SCREEN_POWER_MODE_OFF, SCREEN_POWER_MODE_ON,
 };
 use crate::scrcpy::server_binary::{
     read_server_binary, SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION,
@@ -68,11 +70,25 @@ pub struct ScrcpyVideoPacket {
     pub data: Vec<u8>,
 }
 
+/// Maximum video dimension — must match the `max_size` parameter in the
+/// scrcpy server launch command. The server scales the video so the larger
+/// dimension is at most this value, then rounds to a multiple of 8.
+const SCRCPY_MAX_SIZE: u32 = 1024;
+
 /// A single active scrcpy session for one device serial.
 pub struct ScrcpySession {
     pub serial: String,
+    /// Physical device screen size (from `wm size`).
     pub video_width: u32,
     pub video_height: u32,
+    /// Scaled video size — the actual dimensions of the H.264 stream after
+    /// the scrcpy server applies `max_size` scaling and `round8()` rounding.
+    /// Touch injection coordinates and the Position screenSize field MUST
+    /// use these dimensions, not the physical screen size, because the
+    /// scrcpy server's PositionMapper silently drops events whose screenSize
+    /// doesn't match the actual video size.
+    scaled_width: u32,
+    scaled_height: u32,
     /// Broadcast channel for video packets — subscribers receive raw H.264 bytes.
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
     /// Control socket writer (guarded by a mutex — one control message at a time).
@@ -207,7 +223,7 @@ impl ScrcpySession {
         let server_cmd = format!(
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
-             video=true audio=false control=true video_codec=h264 max_size=1024 \
+             video=true audio=false control=true video_codec=h264 max_size={SCRCPY_MAX_SIZE} \
              raw_stream=true clipboard_autosync=false"
         );
         // setsid creates a new session (detaches from controlling terminal),
@@ -320,10 +336,18 @@ impl ScrcpySession {
 
         log::info!("[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}", control_stream.is_some());
 
+        let (scaled_width, scaled_height) =
+            compute_scaled_video_size(width, height, SCRCPY_MAX_SIZE);
+        log::info!(
+            "[SCRCPY] [{serial}] scaled video size: {width}x{height} → {scaled_width}x{scaled_height} (max_size={SCRCPY_MAX_SIZE})"
+        );
+
         Ok(Self {
             serial: serial.to_string(),
             video_width: width,
             video_height: height,
+            scaled_width,
+            scaled_height,
             video_tx,
             control: Arc::new(Mutex::new(control_stream)),
             cancel,
@@ -337,10 +361,15 @@ impl ScrcpySession {
     }
 
     /// Send a normalized touch/pointer event to the device via the control socket.
+    ///
+    /// Coordinates are scaled to the **scaled video size** (not the physical
+    /// screen size), because the scrcpy server's PositionMapper compares the
+    /// Position's screenSize against the actual video dimensions and silently
+    /// drops events that don't match.
     pub async fn inject_touch(&self, input: LivePreviewTouchInput) -> Result<(), String> {
         let action = input.action.to_scrcpy_action();
-        let pointer_x = (input.x.clamp(0.0, 1.0) * self.video_width as f32) as u32;
-        let pointer_y = (input.y.clamp(0.0, 1.0) * self.video_height as f32) as u32;
+        let pointer_x = (input.x.clamp(0.0, 1.0) * self.scaled_width as f32) as u32;
+        let pointer_y = (input.y.clamp(0.0, 1.0) * self.scaled_height as f32) as u32;
         let pressure: u16 = match input.action {
             TouchAction::Down | TouchAction::Move => 0xFFFF,
             TouchAction::Up | TouchAction::Cancel => 0,
@@ -350,8 +379,8 @@ impl ScrcpySession {
             POINTER_ID_GENERIC_FINGER,
             pointer_x,
             pointer_y,
-            self.video_width,
-            self.video_height,
+            self.scaled_width,
+            self.scaled_height,
             pressure,
             1,                                // actionButton = primary
             if pressure > 0 { 1 } else { 0 }, // buttons = primary if pressed
@@ -364,6 +393,63 @@ impl ScrcpySession {
         self.send_control(&encode_back_or_screen_on(ACTION_DOWN))
             .await?;
         self.send_control(&encode_back_or_screen_on(ACTION_UP))
+            .await
+    }
+
+    /// Send a "home" key press to the device (ACTION_DOWN + ACTION_UP).
+    pub async fn inject_home(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_HOME).await
+    }
+
+    /// Send a "recent apps" key press to the device (ACTION_DOWN + ACTION_UP).
+    pub async fn inject_app_switch(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_APP_SWITCH).await
+    }
+
+    /// Send a "power" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// Toggles the screen on/off.
+    pub async fn inject_power(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_POWER).await
+    }
+
+    /// Send a "volume up" key press to the device (ACTION_DOWN + ACTION_UP).
+    pub async fn inject_volume_up(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_VOLUME_UP).await
+    }
+
+    /// Send a "volume down" key press to the device (ACTION_DOWN + ACTION_UP).
+    pub async fn inject_volume_down(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_VOLUME_DOWN).await
+    }
+
+    /// Send a "screenshot" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// Triggers Android's built-in screenshot (KEYCODE_SYSRQ = 120).
+    pub async fn inject_screenshot(&self) -> Result<(), String> {
+        self.inject_keycode_press(KEYCODE_SYSRQ).await
+    }
+
+    /// Rotate the device screen (toggles between portrait and landscape).
+    pub async fn rotate_device(&self) -> Result<(), String> {
+        self.send_control(&encode_rotate_device()).await
+    }
+
+    /// Turn the device screen on.
+    pub async fn screen_on(&self) -> Result<(), String> {
+        self.send_control(&encode_set_screen_power_mode(SCREEN_POWER_MODE_ON))
+            .await
+    }
+
+    /// Turn the device screen off.
+    pub async fn screen_off(&self) -> Result<(), String> {
+        self.send_control(&encode_set_screen_power_mode(SCREEN_POWER_MODE_OFF))
+            .await
+    }
+
+    /// Send a single keycode as a key press (ACTION_DOWN + ACTION_UP).
+    async fn inject_keycode_press(&self, keycode: u32) -> Result<(), String> {
+        self.send_control(&encode_inject_keycode(ACTION_DOWN, keycode, 0, 0))
+            .await?;
+        self.send_control(&encode_inject_keycode(ACTION_UP, keycode, 0, 0))
             .await
     }
 
@@ -682,6 +768,55 @@ fn emit_config_packet(
     let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
 }
 
+/// Compute the scaled video size by replicating scrcpy's `Size.limit(maxSize)`
+/// followed by `Size.round8()`. The scrcpy server scales the video so the
+/// larger dimension is at most `max_size`, then rounds dimensions to multiples
+/// of 8 (major rounds down, minor rounds to nearest).
+///
+/// This MUST match the server's calculation exactly, because the
+/// `PositionMapper` on the server compares the touch event's `screenSize`
+/// against this value and silently drops events that don't match.
+fn compute_scaled_video_size(width: u32, height: u32, max_size: u32) -> (u32, u32) {
+    // Replicate Size.limit(maxSize)
+    let (w, h) = if max_size == 0 {
+        (width, height)
+    } else {
+        let portrait = height > width;
+        let major = if portrait { height } else { width };
+        if major <= max_size {
+            (width, height)
+        } else {
+            let minor = if portrait { width } else { height };
+            let new_major = max_size;
+            let new_minor = max_size * minor / major;
+            if portrait {
+                (new_minor, new_major)
+            } else {
+                (new_major, new_minor)
+            }
+        }
+    };
+
+    // Replicate Size.round8()
+    let portrait = h > w;
+    let major = if portrait { h } else { w };
+    let minor = if portrait { w } else { h };
+
+    // major &= ~7 (round down to not exceed the initial size)
+    let major_rounded = major & !7;
+    // minor = (minor + 4) & ~7 (round to nearest to minimize aspect ratio distortion)
+    let mut minor_rounded = (minor + 4) & !7;
+    if minor_rounded > major_rounded {
+        minor_rounded = major_rounded;
+    }
+
+    if portrait {
+        (minor_rounded, major_rounded)
+    } else {
+        (major_rounded, minor_rounded)
+    }
+}
+
 fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
     // Parse "Physical size: 1080x1920"
     for line in output.lines() {
@@ -806,6 +941,60 @@ impl ScrcpySessionManager {
             log::error!("[scrcpy_manager::ScrcpySessionManager::inject_back] no active session for {serial:?}");
             Err(format!("No active scrcpy session for {serial}"))
         }
+    }
+
+    pub async fn inject_home(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_home().await
+    }
+
+    pub async fn inject_app_switch(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_app_switch().await
+    }
+
+    pub async fn inject_power(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_power().await
+    }
+
+    pub async fn inject_volume_up(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_volume_up().await
+    }
+
+    pub async fn inject_volume_down(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_volume_down().await
+    }
+
+    pub async fn inject_screenshot(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.inject_screenshot().await
+    }
+
+    pub async fn rotate_device(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.rotate_device().await
+    }
+
+    pub async fn screen_on(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.screen_on().await
+    }
+
+    pub async fn screen_off(&self, serial: &str) -> Result<(), String> {
+        let session = self.get_session(serial).await?;
+        session.screen_off().await
+    }
+
+    /// Get a session by serial, or return an error if no active session exists.
+    async fn get_session(&self, serial: &str) -> Result<Arc<ScrcpySession>, String> {
+        let session = {
+            let sessions = self.sessions.lock().await;
+            sessions.get(serial).cloned()
+        };
+        session.ok_or_else(|| format!("No active scrcpy session for {serial}"))
     }
 
     /// Stop every active session. Called during application shutdown to close

@@ -266,6 +266,16 @@ export const pl = {
   livePreviewControlHint: 'Kliknij lub przeciągnij na podglądzie, aby wysłać dotyk do urządzenia.',
   livePreviewUnsupportedBrowser:
     'Ta przeglądarka nie wspiera WebCodecs, wymaganego do dekodowania strumienia wideo.',
+  livePreviewBtnBack: 'Wstecz',
+  livePreviewBtnHome: 'Ekran główny',
+  livePreviewBtnRecent: 'Ostatnie aplikacje',
+  livePreviewBtnPower: 'Zasilanie',
+  livePreviewBtnVolumeUp: 'Głośność w górę',
+  livePreviewBtnVolumeDown: 'Głośność w dół',
+  livePreviewBtnScreenshot: 'Zrzut ekranu',
+  livePreviewBtnRotate: 'Obróć ekran',
+  livePreviewBtnScreenOn: 'Włącz ekran',
+  livePreviewBtnScreenOff: 'Wyłącz ekran',
   emulatorsTitle: 'Emulatory',
   emulatorsDescription:
     'Wirtualne urządzenia Android (AVD) dostępne na tym komputerze. Uruchamiaj, zatrzymuj, zmieniaj nazwę lub usuwaj je.',

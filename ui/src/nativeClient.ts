@@ -127,6 +127,42 @@ export const nativeClient = {
     return invoke('inject_back', { serial });
   },
 
+  injectHome(serial: string): Promise<void> {
+    return invoke('inject_home', { serial });
+  },
+
+  injectAppSwitch(serial: string): Promise<void> {
+    return invoke('inject_app_switch', { serial });
+  },
+
+  injectPower(serial: string): Promise<void> {
+    return invoke('inject_power', { serial });
+  },
+
+  injectVolumeUp(serial: string): Promise<void> {
+    return invoke('inject_volume_up', { serial });
+  },
+
+  injectVolumeDown(serial: string): Promise<void> {
+    return invoke('inject_volume_down', { serial });
+  },
+
+  injectScreenshot(serial: string): Promise<void> {
+    return invoke('inject_screenshot', { serial });
+  },
+
+  rotateDevice(serial: string): Promise<void> {
+    return invoke('rotate_device', { serial });
+  },
+
+  screenOn(serial: string): Promise<void> {
+    return invoke('screen_on', { serial });
+  },
+
+  screenOff(serial: string): Promise<void> {
+    return invoke('screen_off', { serial });
+  },
+
   checkForUpdates(): Promise<UpdateInfo> {
     console.debug('[nativeClient] invoke check_for_updates');
     return invoke<UpdateInfo>('check_for_updates');

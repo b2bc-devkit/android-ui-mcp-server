@@ -122,6 +122,11 @@ export function App() {
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
+  // When true, the LivePreviewSection will auto-start the preview as soon as
+  // `selectedLivePreviewSerial` changes. Set by `onPreviewDevice` (the
+  // "preview" action in the Emulators section) so clicking preview there both
+  // selects the device and starts streaming immediately.
+  const [livePreviewAutoStart, setLivePreviewAutoStart] = useState(false);
 
   // ── Frontend console log buffer ────────────────────────────────────────
   // Frontend log lines (captured by useConsoleCapture) are stored separately
@@ -706,6 +711,7 @@ export function App() {
   const onPreviewDevice = useCallback((serial: string) => {
     console.debug(`[App] onPreviewDevice: serial=${serial}`);
     setSelectedLivePreviewSerial(serial);
+    setLivePreviewAutoStart(true);
     setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
     setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
   }, []);
@@ -927,6 +933,8 @@ export function App() {
                   selectedSerial={selectedLivePreviewSerial}
                   setSelectedSerial={setSelectedLivePreviewSerial}
                   showError={showError}
+                  autoStart={livePreviewAutoStart}
+                  onAutoStartConsumed={useCallback(() => setLivePreviewAutoStart(false), [])}
                 />
               </Col>
             </Row>

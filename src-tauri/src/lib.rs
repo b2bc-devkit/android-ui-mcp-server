@@ -26,9 +26,10 @@ mod commands;
 mod embedded;
 
 use commands::{
-    check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_back, inject_touch,
-    install_update, list_tools, request_app_shutdown, start_live_preview, stop_live_preview,
-    subscribe_ui_events, ui_command, AppRuntime,
+    check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch,
+    inject_back, inject_home, inject_power, inject_screenshot, inject_touch, inject_volume_down,
+    inject_volume_up, install_update, list_tools, request_app_shutdown, rotate_device, screen_off,
+    screen_on, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command, AppRuntime,
 };
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
@@ -219,6 +220,15 @@ pub fn run() {
             stop_live_preview,
             inject_touch,
             inject_back,
+            inject_home,
+            inject_app_switch,
+            inject_power,
+            inject_volume_up,
+            inject_volume_down,
+            inject_screenshot,
+            rotate_device,
+            screen_on,
+            screen_off,
             check_for_updates,
             install_update,
         ])

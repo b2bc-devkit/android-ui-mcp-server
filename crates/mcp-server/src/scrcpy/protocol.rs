@@ -63,6 +63,18 @@ pub const POINTER_ID_GENERIC_FINGER: i64 = -4;
 
 /// KEYCODE_BACK = 4 (Android KeyEvent).
 pub const KEYCODE_BACK: u32 = 4;
+/// KEYCODE_HOME = 3 (Android KeyEvent).
+pub const KEYCODE_HOME: u32 = 3;
+/// KEYCODE_POWER = 26 (Android KeyEvent).
+pub const KEYCODE_POWER: u32 = 26;
+/// KEYCODE_VOLUME_UP = 24 (Android KeyEvent).
+pub const KEYCODE_VOLUME_UP: u32 = 24;
+/// KEYCODE_VOLUME_DOWN = 25 (Android KeyEvent).
+pub const KEYCODE_VOLUME_DOWN: u32 = 25;
+/// KEYCODE_APP_SWITCH = 187 (Android KeyEvent — "Recent apps").
+pub const KEYCODE_APP_SWITCH: u32 = 187;
+/// KEYCODE_SYSRQ = 120 (Android KeyEvent — screenshot / print screen).
+pub const KEYCODE_SYSRQ: u32 = 120;
 
 /// Screen power mode: 0 = off, 1 = on.
 pub const SCREEN_POWER_MODE_OFF: u8 = 0;
@@ -185,6 +197,35 @@ pub fn encode_inject_scroll_event(
     buf.extend_from_slice(&vscroll.to_be_bytes());
     buf.extend_from_slice(&buttons.to_be_bytes());
     buf
+}
+
+/// Encode a rotate-device message (TYPE_ROTATE_DEVICE).
+///
+/// Binary format: `type:1` (no payload — the server toggles rotation).
+pub fn encode_rotate_device() -> Vec<u8> {
+    vec![TYPE_ROTATE_DEVICE]
+}
+
+/// Encode a set-screen-power-mode message (TYPE_SET_SCREEN_POWER_MODE).
+///
+/// Binary format: `type:1 | mode:1`
+/// (mode = 0 for off, 1 for on)
+pub fn encode_set_screen_power_mode(mode: u8) -> Vec<u8> {
+    vec![TYPE_SET_SCREEN_POWER_MODE, mode]
+}
+
+/// Encode an expand-notification-panel message (TYPE_EXPAND_NOTIFICATION_PANEL).
+///
+/// Binary format: `type:1` (no payload).
+pub fn encode_expand_notification_panel() -> Vec<u8> {
+    vec![TYPE_EXPAND_NOTIFICATION_PANEL]
+}
+
+/// Encode a collapse-notification-panel message (TYPE_COLLAPSE_NOTIFICATION_PANEL).
+///
+/// Binary format: `type:1` (no payload).
+pub fn encode_collapse_notification_panel() -> Vec<u8> {
+    vec![TYPE_COLLAPSE_NOTIFICATION_PANEL]
 }
 
 // --- Video stream parsing ---

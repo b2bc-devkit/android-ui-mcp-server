@@ -273,6 +273,16 @@ export const en = {
   livePreviewControlHint: 'Click or drag on the preview to send touch input to the device.',
   livePreviewUnsupportedBrowser:
     'This browser does not support WebCodecs, required to decode the live video stream.',
+  livePreviewBtnBack: 'Back',
+  livePreviewBtnHome: 'Home',
+  livePreviewBtnRecent: 'Recent apps',
+  livePreviewBtnPower: 'Power',
+  livePreviewBtnVolumeUp: 'Volume up',
+  livePreviewBtnVolumeDown: 'Volume down',
+  livePreviewBtnScreenshot: 'Screenshot',
+  livePreviewBtnRotate: 'Rotate screen',
+  livePreviewBtnScreenOn: 'Screen on',
+  livePreviewBtnScreenOff: 'Screen off',
   emulatorsTitle: 'Emulators',
   emulatorsDescription:
     'Android Virtual Devices (AVDs) available on this machine. Start, stop, rename or delete them.',

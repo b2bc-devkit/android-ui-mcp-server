@@ -938,6 +938,117 @@ pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result
     state.scrcpy.inject_back(&serial).await
 }
 
+/// Send a "home" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_home(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_home(&serial).await
+}
+
+/// Send a "recent apps" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_app_switch(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_app_switch(&serial).await
+}
+
+/// Send a "power" key event to the active scrcpy session (toggles screen).
+#[tauri::command]
+pub async fn inject_power(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_power(&serial).await
+}
+
+/// Send a "volume up" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_volume_up(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_volume_up(&serial).await
+}
+
+/// Send a "volume down" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_volume_down(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_volume_down(&serial).await
+}
+
+/// Send a "screenshot" key event to the active scrcpy session.
+#[tauri::command]
+pub async fn inject_screenshot(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.inject_screenshot(&serial).await
+}
+
+/// Rotate the device screen via the active scrcpy session.
+#[tauri::command]
+pub async fn rotate_device(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.rotate_device(&serial).await
+}
+
+/// Turn the device screen on via the active scrcpy session.
+#[tauri::command]
+pub async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.screen_on(&serial).await
+}
+
+/// Turn the device screen off via the active scrcpy session.
+#[tauri::command]
+pub async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+    if !serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+    {
+        return Err("Invalid serial format".to_string());
+    }
+    state.scrcpy.screen_off(&serial).await
+}
+
 /// Metadata returned by `start_live_preview` — the device's video resolution,
 /// needed by the frontend to configure the WebCodecs decoder.
 #[derive(Clone, Debug, Serialize)]

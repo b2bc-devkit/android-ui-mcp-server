@@ -28,7 +28,7 @@ thiserror = "2"
 anyhow = "1"
 regex = "1"
 # Windows-specific shared (used by mcp-common and mcp-server)
-winreg = "0.56"
+winreg = "0.55"
 
 [profile.release]
 panic = "abort"

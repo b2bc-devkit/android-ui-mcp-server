@@ -63,7 +63,10 @@ export function useConsoleCapture({ onLog }: ConsoleCaptureOptions): void {
         originalFn(...args);
         const iso = new Date().toISOString();
         const message = formatArgs(args);
-        onLogRef.current(`[${iso}] [${level}] ${message}`);
+        // Defer the callback so a synchronous call during another component's
+        // render phase (e.g. console.debug inside useMemo) does not trigger
+        // React's "Cannot update a component while rendering" error.
+        setTimeout(() => onLogRef.current(`[${iso}] [${level}] ${message}`), 0);
       };
     };
 
@@ -79,7 +82,7 @@ export function useConsoleCapture({ onLog }: ConsoleCaptureOptions): void {
       const msg = event.error
         ? `${event.error.name}: ${event.error.message}\n${event.error.stack || ''}`
         : event.message || 'Unknown error';
-      onLogRef.current(`[${iso}] [ERROR] Uncaught exception: ${msg}`);
+      setTimeout(() => onLogRef.current(`[${iso}] [ERROR] Uncaught exception: ${msg}`), 0);
     };
 
     const onRejection = (event: PromiseRejectionEvent) => {
@@ -90,7 +93,7 @@ export function useConsoleCapture({ onLog }: ConsoleCaptureOptions): void {
           : typeof event.reason === 'string'
             ? event.reason
             : JSON.stringify(event.reason);
-      onLogRef.current(`[${iso}] [ERROR] Unhandled promise rejection: ${reason}`);
+      setTimeout(() => onLogRef.current(`[${iso}] [ERROR] Unhandled promise rejection: ${reason}`), 0);
     };
 
     window.addEventListener('error', onError);

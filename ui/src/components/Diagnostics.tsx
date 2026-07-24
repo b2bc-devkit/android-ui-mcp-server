@@ -265,7 +265,6 @@ export function Diagnostics({
     (logFilter.error ? 1 : 0);
 
   const filteredLogs = useMemo(() => {
-    console.debug('[Diagnostics] effect: filtering logs', { total: parsedLogs.length, filter: logFilter });
     return parsedLogs.filter((entry) => {
       const level = entry.level.toUpperCase();
       if (level === 'TRACE') return logFilter.trace;

@@ -33,7 +33,7 @@ use commands::{
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    Listener, Manager, WindowEvent,
 };
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -256,6 +256,11 @@ pub fn run() {
             log::info!("[APP] tray icon created, starting MCP host...");
             start_mcp_host(runtime);
             log::info!("[APP] setup complete");
+
+            app.listen("frontend-error", |event| {
+                log::error!("[APP] frontend-error: {}", event.payload());
+            });
+
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -438,10 +438,27 @@ async fn read_video_stream(
     // to have a 2-byte header: [kind, keyframe] followed by the NAL unit data.
     //   kind=0 → configuration (SPS/PPS), kind=1 → data (frame)
     //   keyframe=1 → IDR frame, keyframe=0 → delta frame
+    //
+    // The @yume-chan/scrcpy-decoder-webcodecs library requires:
+    //   1. Configuration packets to contain BOTH SPS and PPS NAL units in a
+    //      single buffer (Annex B format with start codes). The library's
+    //      h264SearchConfiguration scans the buffer for both NAL types and
+    //      throws "Invalid data" if either is missing.
+    //   2. Data packets to be in Annex B format (with start codes), because
+    //      the WebCodecs VideoDecoder is configured without an AVCC
+    //      `description` field, so it expects Annex B chunks.
+    //   3. The first keyframe after configuration is concatenated with the
+    //      raw config data by the decoder — both parts must have start codes
+    //      for the combined chunk to be valid Annex B.
     let mut accum: Vec<u8> = Vec::with_capacity(65536);
     let mut read_count: u64 = 0;
     let mut total_bytes: u64 = 0;
     let mut nal_count: u64 = 0;
+    // Buffered SPS and PPS NAL units (with start codes). scrcpy sends SPS
+    // immediately followed by PPS; we buffer both and emit a single combined
+    // configuration packet once both are available.
+    let mut sps_buffer: Option<Vec<u8>> = None;
+    let mut pps_buffer: Option<Vec<u8>> = None;
 
     loop {
         tokio::select! {
@@ -477,7 +494,14 @@ async fn read_video_stream(
                         // accumulator. Incomplete trailing bytes are kept for
                         // the next read.
                         let nals_before = nal_count;
-                        extract_and_broadcast_nals(&mut accum, &video_tx, &serial, &mut nal_count);
+                        extract_and_broadcast_nals(
+                            &mut accum,
+                            &video_tx,
+                            &serial,
+                            &mut nal_count,
+                            &mut sps_buffer,
+                            &mut pps_buffer,
+                        );
                         let nals_this = nal_count - nals_before;
                         if nals_this > 0 && (nal_count <= 10 || nal_count % 100 == 0) {
                             log::debug!("[SCRCPY] [{serial}] extracted {nals_this} NAL unit(s) (total={nal_count}), accum after={}", accum.len());
@@ -536,13 +560,29 @@ fn start_code_len(buf: &[u8], pos: usize) -> usize {
 ///
 /// NAL units are delimited by Annex B start codes (`00 00 00 01` or
 /// `00 00 01`). A complete NAL unit runs from one start code to the next
-/// (exclusive). Trailing bytes after the last start code are incomplete and
-/// are kept in `accum` for the next read.
+/// (exclusive of the next start code, but **inclusive** of its own start
+/// code). Trailing bytes after the last start code are incomplete and are
+/// kept in `accum` for the next read.
+///
+/// **SPS and PPS handling**: The frontend's WebCodecs decoder
+/// (`@yume-chan/scrcpy-decoder-webcodecs`) requires a single configuration
+/// packet containing BOTH SPS (NAL type 7) and PPS (NAL type 8) in one
+/// buffer. scrcpy sends them as consecutive NAL units, so we buffer each
+/// one in `sps_buffer`/`pps_buffer` and emit a combined `kind=0` packet
+/// once both are available. The combined data includes start codes so the
+/// decoder's `h264SearchConfiguration` can find both NAL types.
+///
+/// **Data NALs**: All other NAL units (IDR, non-IDR, SEI, etc.) are sent
+/// individually as `kind=1` data packets, **with their start code
+/// included**. The WebCodecs `VideoDecoder` is configured without an AVCC
+/// `description`, so it expects Annex B format chunks (start-code prefixed).
 fn extract_and_broadcast_nals(
     accum: &mut Vec<u8>,
     video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
     serial: &str,
     nal_count: &mut u64,
+    sps_buffer: &mut Option<Vec<u8>>,
+    pps_buffer: &mut Option<Vec<u8>>,
 ) {
     loop {
         // Find the first start code.
@@ -557,7 +597,7 @@ fn extract_and_broadcast_nals(
         let next_sc = find_start_code(accum, first_sc + first_sc_len);
 
         let (nal_start, nal_end) = match next_sc {
-            Some(pos) => (first_sc + first_sc_len, pos),
+            Some(pos) => (first_sc, pos),
             None => {
                 // No next start code — the NAL unit might be complete if the
                 // accumulator is large enough (heuristic: wait for more data
@@ -567,42 +607,79 @@ fn extract_and_broadcast_nals(
             }
         };
 
-        // Extract the NAL unit data (without start code).
+        // Extract the NAL unit data INCLUDING its start code.
+        // The WebCodecs decoder expects Annex B format (start-code prefixed).
         let nal_data = &accum[nal_start..nal_end];
 
-        // Determine NAL type from the first byte of the NAL unit.
-        let nal_type = nal_data.first().map_or(0, |b| b & 0x1F);
-
-        // Build the wrapped packet: [kind, keyframe, nal_data...]
-        let kind: u8 = if nal_type == NAL_TYPE_SPS || nal_type == NAL_TYPE_PPS {
-            0 // configuration
-        } else {
-            1 // data
-        };
-        let keyframe: u8 = if nal_type == NAL_TYPE_IDR { 1 } else { 0 };
-
-        let mut packet = Vec::with_capacity(2 + nal_data.len());
-        packet.push(kind);
-        packet.push(keyframe);
-        packet.extend_from_slice(nal_data);
+        // Determine NAL type from the first byte after the start code.
+        let nal_type = nal_data[first_sc_len] & 0x1F;
 
         *nal_count += 1;
         if *nal_count <= 10 || *nal_count % 100 == 0 {
             let nal_names = ["", "", "", "", "", "IDR", "SEI", "SPS", "PPS"];
             let type_name = nal_names.get(nal_type as usize).copied().unwrap_or("");
             log::debug!(
-                "[SCRCPY] [{serial}] NAL #{}: type={nal_type}({type_name}) kind={kind} keyframe={keyframe} size={}",
+                "[SCRCPY] [{serial}] NAL #{}: type={nal_type}({type_name}) size={}",
                 *nal_count,
                 nal_data.len()
             );
         }
 
-        let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
+        if nal_type == NAL_TYPE_SPS {
+            // Buffer SPS (with start code) for combined config packet.
+            *sps_buffer = Some(nal_data.to_vec());
+            // If PPS was already buffered, emit the combined config packet.
+            if let Some(pps) = pps_buffer.take() {
+                emit_config_packet(sps_buffer.take(), Some(pps), video_tx, serial);
+            }
+        } else if nal_type == NAL_TYPE_PPS {
+            // Buffer PPS (with start code) for combined config packet.
+            *pps_buffer = Some(nal_data.to_vec());
+            // If SPS was already buffered, emit the combined config packet.
+            if sps_buffer.is_some() {
+                emit_config_packet(sps_buffer.take(), pps_buffer.take(), video_tx, serial);
+            }
+        } else {
+            // Data NAL — send with start code included.
+            let keyframe: u8 = if nal_type == NAL_TYPE_IDR { 1 } else { 0 };
+            let mut packet = Vec::with_capacity(2 + nal_data.len());
+            packet.push(1); // kind = data
+            packet.push(keyframe);
+            packet.extend_from_slice(nal_data);
+            let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
+        }
 
         // Remove consumed bytes (up to and including the NAL unit) from the
         // accumulator. The next start code becomes the new beginning.
         accum.drain(0..nal_end);
     }
+}
+
+/// Build and send a combined configuration packet (kind=0) containing both
+/// SPS and PPS NAL units (with start codes) in a single buffer.
+fn emit_config_packet(
+    sps: Option<Vec<u8>>,
+    pps: Option<Vec<u8>>,
+    video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
+    serial: &str,
+) {
+    let (Some(sps), Some(pps)) = (sps, pps) else {
+        return;
+    };
+    let mut config = Vec::with_capacity(sps.len() + pps.len());
+    config.extend_from_slice(&sps);
+    config.extend_from_slice(&pps);
+    log::info!(
+        "[SCRCPY] [{serial}] emitting config packet: SPS={}B + PPS={}B = {}B total",
+        sps.len(),
+        pps.len(),
+        config.len()
+    );
+    let mut packet = Vec::with_capacity(2 + config.len());
+    packet.push(0); // kind = configuration
+    packet.push(0); // keyframe = 0 (not applicable for config)
+    packet.extend_from_slice(&config);
+    let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
 }
 
 fn parse_screen_size(output: &str) -> Option<(u32, u32)> {

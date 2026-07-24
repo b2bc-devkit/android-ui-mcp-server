@@ -408,6 +408,20 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
 }
 
 /// Start an emulator by AVD name.
+///
+/// The emulator is launched in **headless mode** (`-no-window`): no GUI
+/// window is shown. The device is only visible through the Live Preview
+/// (scrcpy video stream). This saves GPU/CPU resources that would otherwise
+/// be spent rendering the emulator's own window, and provides a cleaner UX
+/// — the user interacts with the device exclusively through this app.
+///
+/// Additional flags:
+/// - `-gpu swiftshader_indirect` — software rendering, works on all platforms
+///   and is the most reliable choice for headless mode (no GPU/display
+///   dependencies).
+/// - `-no-audio` — disable audio output (not needed for live preview).
+/// - `-no-boot-anim` — skip the boot animation for faster startup.
+/// - `-no-snapshot-load` — always cold boot (deterministic state).
 pub async fn start_avd(name: &str) -> Result<(), String> {
     log::info!("[EMULATOR] start_avd(name={name:?})");
     validate_avd_name(name)?;
@@ -419,9 +433,19 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
         return Err("emulator not found. Set ANDROID_HOME.".to_string());
     };
 
-    // Start emulator in detached mode
+    // Start emulator in detached, headless mode — no GUI window.
+    // The device is visible only through the Live Preview (scrcpy).
     silent_command(&emulator)
-        .args(["-avd", name, "-no-snapshot-load"])
+        .args([
+            "-avd",
+            name,
+            "-no-window",
+            "-gpu",
+            "swiftshader_indirect",
+            "-no-audio",
+            "-no-boot-anim",
+            "-no-snapshot-load",
+        ])
         .envs(build_command_env())
         .spawn()
         .map_err(|e| format!("Failed to start emulator: {e}"))?;

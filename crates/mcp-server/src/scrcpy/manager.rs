@@ -75,6 +75,13 @@ pub struct ScrcpyVideoPacket {
 /// dimension is at most this value, then rounds to a multiple of 8.
 const SCRCPY_MAX_SIZE: u32 = 1024;
 
+/// Maximum frame rate — must match the `max_fps` parameter in the scrcpy
+/// server launch command. Limiting the frame rate reduces the H.264 encoder
+/// load on the device, which lowers end-to-end latency and makes toolbar
+/// actions (home, volume, rotate, etc.) feel more responsive in the preview.
+/// 30 fps is a good balance between smoothness and latency.
+const SCRCPY_MAX_FPS: u32 = 30;
+
 /// A single active scrcpy session for one device serial.
 pub struct ScrcpySession {
     pub serial: String,
@@ -224,6 +231,7 @@ impl ScrcpySession {
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
              video=true audio=false control=true video_codec=h264 max_size={SCRCPY_MAX_SIZE} \
+             max_fps={SCRCPY_MAX_FPS} \
              raw_stream=true clipboard_autosync=false"
         );
         // setsid creates a new session (detaches from controlling terminal),

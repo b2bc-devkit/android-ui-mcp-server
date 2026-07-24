@@ -99,6 +99,10 @@ export function LivePreviewSection({
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   /// Serial of the currently active preview session — `null` when idle.
   const activeSerialRef = useRef<string | null>(null);
+  /// Tracks whether we've already marked the preview as "connected" after the
+  /// first frame, so we don't log/spam on every subsequent frame. Using a ref
+  /// (not state) avoids stale-closure issues in the `handleFrame` callback.
+  const firstFrameSeenRef = useRef(false);
   const decoderRef = useRef<WebCodecsVideoDecoder | null>(null);
   const writerRef = useRef<ReturnType<WebCodecsVideoDecoder['writable']['getWriter']> | null>(null);
   const pointerActiveRef = useRef(false);
@@ -119,6 +123,7 @@ export function LivePreviewSection({
     const serial = activeSerialRef.current;
     console.debug('[LivePreviewSection] teardown: stopping preview', { serial });
     activeSerialRef.current = null;
+    firstFrameSeenRef.current = false;
     if (serial) {
       void nativeClient.stopLivePreview(serial).catch((error: unknown) => {
         console.error('[LivePreviewSection] failed to stop live preview: ', error);
@@ -298,7 +303,8 @@ export function LivePreviewSection({
 
   const handleFrame = useCallback(
     (frame: { data: string }) => {
-      if (connectionState !== 'connected') {
+      if (!firstFrameSeenRef.current) {
+        firstFrameSeenRef.current = true;
         console.debug('[LivePreviewSection] frame: first frame received, marking connected');
         setConnectionState('connected');
       }
@@ -318,7 +324,7 @@ export function LivePreviewSection({
           console.error('[LivePreviewSection] failed to write frame to decoder: ', error);
         });
     },
-    [connectionState, decodeBase64],
+    [decodeBase64],
   );
 
   const startPreview = useCallback(() => {

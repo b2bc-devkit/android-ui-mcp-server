@@ -390,6 +390,10 @@ impl ScrcpySession {
 
     /// Send a "back" key press to the device (ACTION_DOWN + ACTION_UP).
     pub async fn inject_back(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: back (KEYCODE_BACK) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.send_control(&encode_back_or_screen_on(ACTION_DOWN))
             .await?;
         self.send_control(&encode_back_or_screen_on(ACTION_UP))
@@ -398,57 +402,103 @@ impl ScrcpySession {
 
     /// Send a "home" key press to the device (ACTION_DOWN + ACTION_UP).
     pub async fn inject_home(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: home (KEYCODE_HOME=3) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_HOME).await
     }
 
     /// Send a "recent apps" key press to the device (ACTION_DOWN + ACTION_UP).
     pub async fn inject_app_switch(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: recent apps (KEYCODE_APP_SWITCH=187) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_APP_SWITCH).await
     }
 
     /// Send a "power" key press to the device (ACTION_DOWN + ACTION_UP).
     /// Toggles the screen on/off.
     pub async fn inject_power(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: power (KEYCODE_POWER=26) — sending ACTION_DOWN+UP (toggles screen)",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_POWER).await
     }
 
     /// Send a "volume up" key press to the device (ACTION_DOWN + ACTION_UP).
     pub async fn inject_volume_up(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: volume up (KEYCODE_VOLUME_UP=24) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_VOLUME_UP).await
     }
 
     /// Send a "volume down" key press to the device (ACTION_DOWN + ACTION_UP).
     pub async fn inject_volume_down(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: volume down (KEYCODE_VOLUME_DOWN=25) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_VOLUME_DOWN).await
     }
 
     /// Send a "screenshot" key press to the device (ACTION_DOWN + ACTION_UP).
     /// Triggers Android's built-in screenshot (KEYCODE_SYSRQ = 120).
     pub async fn inject_screenshot(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: screenshot (KEYCODE_SYSRQ=120) — sending ACTION_DOWN+UP",
+            self.serial
+        );
         self.inject_keycode_press(KEYCODE_SYSRQ).await
     }
 
     /// Rotate the device screen (toggles between portrait and landscape).
     pub async fn rotate_device(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: rotate device (TYPE_ROTATE_DEVICE=0x0A) — sending toggle",
+            self.serial
+        );
         self.send_control(&encode_rotate_device()).await
     }
 
     /// Turn the device screen on.
     pub async fn screen_on(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: screen on (TYPE_SET_SCREEN_POWER_MODE=0x09, mode=ON=1)",
+            self.serial
+        );
         self.send_control(&encode_set_screen_power_mode(SCREEN_POWER_MODE_ON))
             .await
     }
 
     /// Turn the device screen off.
     pub async fn screen_off(&self) -> Result<(), String> {
+        log::debug!(
+            "[SCRCPY] [{}] control: screen off (TYPE_SET_SCREEN_POWER_MODE=0x09, mode=OFF=0)",
+            self.serial
+        );
         self.send_control(&encode_set_screen_power_mode(SCREEN_POWER_MODE_OFF))
             .await
     }
 
     /// Send a single keycode as a key press (ACTION_DOWN + ACTION_UP).
     async fn inject_keycode_press(&self, keycode: u32) -> Result<(), String> {
+        log::trace!(
+            "[SCRCPY] [{}] inject_keycode_press: keycode={} — ACTION_DOWN",
+            self.serial,
+            keycode
+        );
         self.send_control(&encode_inject_keycode(ACTION_DOWN, keycode, 0, 0))
             .await?;
+        log::trace!(
+            "[SCRCPY] [{}] inject_keycode_press: keycode={} — ACTION_UP",
+            self.serial,
+            keycode
+        );
         self.send_control(&encode_inject_keycode(ACTION_UP, keycode, 0, 0))
             .await
     }
@@ -457,16 +507,36 @@ impl ScrcpySession {
     async fn send_control(&self, msg: &[u8]) -> Result<(), String> {
         let mut guard = self.control.lock().await;
         if let Some(stream) = guard.as_mut() {
-            stream
-                .write_all(msg)
-                .await
-                .map_err(|e| format!("Control socket write error: {e}"))?;
-            stream
-                .flush()
-                .await
-                .map_err(|e| format!("Control socket flush error: {e}"))?;
+            stream.write_all(msg).await.map_err(|e| {
+                log::warn!(
+                    "[SCRCPY] [{}] control socket write error ({} bytes): {e}",
+                    self.serial,
+                    msg.len()
+                );
+                format!("Control socket write error: {e}")
+            })?;
+            stream.flush().await.map_err(|e| {
+                log::warn!(
+                    "[SCRCPY] [{}] control socket flush error ({} bytes): {e}",
+                    self.serial,
+                    msg.len()
+                );
+                format!("Control socket flush error: {e}")
+            })?;
+            log::trace!(
+                "[SCRCPY] [{}] control: sent {} byte(s) OK (type=0x{:02X})",
+                self.serial,
+                msg.len(),
+                msg[0]
+            );
             Ok(())
         } else {
+            log::warn!(
+                "[SCRCPY] [{}] control: socket is closed — cannot send {} byte(s) (type=0x{:02X})",
+                self.serial,
+                msg.len(),
+                msg[0]
+            );
             Err("Control socket is closed".to_string())
         }
     }
@@ -944,46 +1014,55 @@ impl ScrcpySessionManager {
     }
 
     pub async fn inject_home(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_home: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_home().await
     }
 
     pub async fn inject_app_switch(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_app_switch: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_app_switch().await
     }
 
     pub async fn inject_power(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_power: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_power().await
     }
 
     pub async fn inject_volume_up(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_volume_up: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_volume_up().await
     }
 
     pub async fn inject_volume_down(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_volume_down: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_volume_down().await
     }
 
     pub async fn inject_screenshot(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] inject_screenshot: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_screenshot().await
     }
 
     pub async fn rotate_device(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] rotate_device: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.rotate_device().await
     }
 
     pub async fn screen_on(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] screen_on: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.screen_on().await
     }
 
     pub async fn screen_off(&self, serial: &str) -> Result<(), String> {
+        log::debug!("[scrcpy_manager] screen_off: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.screen_off().await
     }
@@ -994,7 +1073,10 @@ impl ScrcpySessionManager {
             let sessions = self.sessions.lock().await;
             sessions.get(serial).cloned()
         };
-        session.ok_or_else(|| format!("No active scrcpy session for {serial}"))
+        session.ok_or_else(|| {
+            log::warn!("[scrcpy_manager] no active scrcpy session for {serial:?}");
+            format!("No active scrcpy session for {serial}")
+        })
     }
 
     /// Stop every active session. Called during application shutdown to close

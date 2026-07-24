@@ -91,39 +91,64 @@ impl ScrcpySession {
     /// 4. Launch the scrcpy server via `adb shell CLASSPATH=... app_process ...`.
     /// 5. Connect to the video socket (first connection) and control socket.
     /// 6. Spawn a task to read video packets and broadcast them.
-    pub async fn start(manager: &AdbManager, serial: &str) -> Result<Self, String> {
+    pub async fn start(_manager: &AdbManager, serial: &str) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session");
-        // 1. Push scrcpy server jar.
+
+        // All ADB operations (push, shell, reverse) use the `adb_client` crate
+        // which performs blocking TCP I/O. Calling them directly from an async
+        // function would block the tokio worker thread, starving the runtime
+        // (including the log forwarding task, which is why no [SCRCPY] logs
+        // appeared in the frontend). We wrap every blocking ADB call in
+        // `spawn_blocking` so it runs on a dedicated blocking thread.
+
+        // 1. Push scrcpy server jar (blocking).
         log::info!("[SCRCPY] [{serial}] loading embedded scrcpy-server v{SCRCPY_SERVER_VERSION}");
-        let jar_bytes = read_server_binary()?;
-        let local_jar = std::env::temp_dir().join(format!(
-            "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::write(&local_jar, &jar_bytes)
-            .map_err(|e| format!("Failed to write temp jar: {e}"))?;
-        let push = manager.push(
-            Some(serial),
-            &local_jar.to_string_lossy(),
-            SCRCPY_SERVER_REMOTE_PATH,
-        );
-        // Clean up the temp JAR regardless of push result — it's no longer needed.
-        let _ = std::fs::remove_file(&local_jar);
-        if !push.success {
-            return Err(format!(
-                "Failed to push scrcpy server: {}",
-                push.error
-                    .unwrap_or_else(|| "Unknown adb error".to_string())
-            ));
-        }
+        let serial_owned = serial.to_string();
+        let push_result: Result<(), String> =
+            tokio::task::spawn_blocking(move || -> Result<(), String> {
+                let jar_bytes = read_server_binary()?;
+                let local_jar = std::env::temp_dir().join(format!(
+                    "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
+                    uuid::Uuid::new_v4()
+                ));
+                std::fs::write(&local_jar, &jar_bytes)
+                    .map_err(|e| format!("Failed to write temp jar: {e}"))?;
+                let manager = AdbManager::new()?;
+                let push = manager.push(
+                    Some(&serial_owned),
+                    &local_jar.to_string_lossy(),
+                    SCRCPY_SERVER_REMOTE_PATH,
+                );
+                // Clean up the temp JAR regardless of push result.
+                let _ = std::fs::remove_file(&local_jar);
+                if !push.success {
+                    return Err(format!(
+                        "Failed to push scrcpy server: {}",
+                        push.error
+                            .unwrap_or_else(|| "Unknown adb error".to_string())
+                    ));
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| format!("spawn_blocking join error: {e}"))?;
+        push_result?;
         log::info!("[SCRCPY] [{serial}] server JAR pushed to {SCRCPY_SERVER_REMOTE_PATH}");
 
-        // 2. Query screen size.
+        // 2. Query screen size (blocking).
         log::info!("[SCRCPY] [{serial}] querying device screen size");
-        let result = manager.shell(Some(serial), "wm size");
-        let (width, height) = result.output.as_ref().map_or((1080, 1920), |output| {
-            parse_screen_size(output).unwrap_or((1080, 1920))
-        });
+        let serial_owned = serial.to_string();
+        let (width, height): (u32, u32) = tokio::task::spawn_blocking(move || -> (u32, u32) {
+            let Ok(manager) = AdbManager::new() else {
+                return (1080, 1920);
+            };
+            let result = manager.shell(Some(&serial_owned), "wm size");
+            result.output.as_ref().map_or((1080, 1920), |output| {
+                parse_screen_size(output).unwrap_or((1080, 1920))
+            })
+        })
+        .await
+        .map_err(|e| format!("spawn_blocking join error: {e}"))?;
 
         // 3. Allocate a free local port by binding a listener (kept open for accept).
         log::info!("[SCRCPY] [{serial}] allocating local video/control listener");
@@ -132,30 +157,36 @@ impl ScrcpySession {
             .map_err(|e| format!("Failed to bind listener: {e}"))?;
         let local_port = listener.local_addr().map_err(|e| e.to_string())?.port();
 
-        // 4. Set up ADB reverse tunnel: device `localabstract:scrcpy` → host `tcp:{port}`.
-        // When the scrcpy server on the device connects to `localabstract:scrcpy`,
-        // ADB forwards the connection to our listener on the host.
+        // 4. Set up ADB reverse tunnel (blocking).
+        // Device `localabstract:scrcpy` → host `tcp:{port}`. When the scrcpy
+        // server on the device connects to `localabstract:scrcpy`, ADB forwards
+        // the connection to our listener on the host.
         log::info!("[SCRCPY] [{serial}] configuring ADB reverse tunnel on tcp:{local_port}");
-        let reverse = manager.reverse_port(
-            Some(serial),
-            "localabstract:scrcpy",
-            &format!("tcp:{local_port}"),
-        );
-        if !reverse.success {
-            return Err(format!(
-                "ADB reverse tunnel failed: {}",
-                reverse
-                    .error
-                    .unwrap_or_else(|| "Unknown adb error".to_string())
-            ));
-        }
+        let serial_owned = serial.to_string();
+        let reverse_result: Result<(), String> =
+            tokio::task::spawn_blocking(move || -> Result<(), String> {
+                let manager = AdbManager::new()?;
+                let reverse = manager.reverse_port(
+                    Some(&serial_owned),
+                    "localabstract:scrcpy",
+                    &format!("tcp:{local_port}"),
+                );
+                if !reverse.success {
+                    return Err(format!(
+                        "ADB reverse tunnel failed: {}",
+                        reverse
+                            .error
+                            .unwrap_or_else(|| "Unknown adb error".to_string())
+                    ));
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| format!("spawn_blocking join error: {e}"))?;
+        reverse_result?;
 
-        // 5. Launch the scrcpy server on the device.
+        // 5. Launch the scrcpy server on the device (blocking, but quick).
         log::info!("[SCRCPY] [{serial}] launching scrcpy server process");
-        // Command: app_process / com.genymobile.scrcpy.Server <version> log_level=info \
-        //   video=true audio=false control=true video_codec=h264 max_size=1024 \
-        //   raw_stream=true clipboard_autosync=false
-        //
         // `raw_stream=true` disables all scrcpy framing metadata (sendDeviceMeta,
         // sendFrameMeta, sendDummyByte, sendCodecMeta). This makes the video socket
         // carry pure H.264 Annex B bytes — exactly what extract_and_broadcast_nals
@@ -165,33 +196,92 @@ impl ScrcpySession {
         // Note: send_dummy_byte is a no-op with adb reverse (tunnelForward=false);
         // the dummy byte is only sent when tunnel_forward=true. raw_stream=true
         // also sets sendDummyByte=false explicitly.
+        //
+        // CRITICAL: We must redirect stdout/stderr to /dev/null and use `setsid`
+        // to fully detach the scrcpy process from the adb shell's stdout pipe.
+        // The `adb_client` crate's `shell_command` reads stdout until EOF. If the
+        // backgrounded scrcpy server inherits the pipe (which it does with a bare
+        // `&`), the pipe never closes and `shell_command` never returns —
+        // blocking the spawn_blocking thread forever and preventing the video
+        // socket accept from ever running.
         let server_cmd = format!(
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
              video=true audio=false control=true video_codec=h264 max_size=1024 \
              raw_stream=true clipboard_autosync=false"
         );
-        // Run in background — the server stays alive and connects to the socket.
-        let _ = manager.shell(Some(serial), &format!("{server_cmd} &"));
+        // setsid creates a new session (detaches from controlling terminal),
+        // </dev/null closes stdin, >/dev/null 2>&1 redirects stdout+stderr to
+        // /dev/null, and & backgrounds it. This ensures the adb shell's stdout
+        // pipe closes immediately after the shell returns.
+        let cmd = format!("setsid sh -c '{server_cmd}' </dev/null >/dev/null 2>&1 &");
+        log::debug!("[SCRCPY] [{serial}] shell command: {cmd}");
+        let launch_serial = serial.to_string();
+        let launch_result = tokio::task::spawn_blocking(move || -> Result<String, String> {
+            log::debug!("[SCRCPY] [{launch_serial}] spawn_blocking: creating AdbManager");
+            let manager = AdbManager::new().map_err(|e| {
+                log::error!("[SCRCPY] [{launch_serial}] AdbManager::new failed: {e}");
+                format!("AdbManager::new: {e}")
+            })?;
+            log::debug!("[SCRCPY] [{launch_serial}] spawn_blocking: sending shell command");
+            let result = manager.shell(Some(&launch_serial), &cmd);
+            log::debug!(
+                "[SCRCPY] [{launch_serial}] spawn_blocking: shell returned success={} output={:?} error={:?}",
+                result.success,
+                result.output,
+                result.error
+            );
+            if result.success {
+                Ok(result.output.unwrap_or_default())
+            } else {
+                Err(result.error.unwrap_or_else(|| "Unknown adb error".to_string()))
+            }
+        })
+        .await
+        .map_err(|e| format!("spawn_blocking join error: {e}"))?;
+        if let Err(e) = &launch_result {
+            log::warn!("[SCRCPY] [{serial}] server launch shell returned error: {e}");
+        } else {
+            log::info!("[SCRCPY] [{serial}] server launch shell returned successfully");
+        }
 
         // 6. Accept the video socket (first connection from the scrcpy server).
         // Give the server a moment to start and connect.
-        log::info!("Waiting for scrcpy video socket on port {local_port}...");
-        let video_stream =
-            match tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept()).await
-            {
-                Ok(Ok((stream, _))) => stream,
-                Ok(Err(e)) => return Err(format!("Failed to accept video socket: {e}")),
-                Err(_) => {
-                    let _ = manager.shell(
-                        Some(serial),
-                        &format!("reverse --remove localabstract:scrcpy"),
-                    );
-                    return Err("Timeout waiting for scrcpy video socket (10s)".to_string());
-                }
-            };
+        log::info!(
+            "[SCRCPY] [{serial}] waiting for video socket on port {local_port} (10s timeout)..."
+        );
+        let video_stream = match tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            listener.accept(),
+        )
+        .await
+        {
+            Ok(Ok((stream, addr))) => {
+                log::info!("[SCRCPY] [{serial}] video socket accepted from {addr}");
+                stream
+            }
+            Ok(Err(e)) => {
+                log::error!("[SCRCPY] [{serial}] failed to accept video socket: {e}");
+                return Err(format!("Failed to accept video socket: {e}"));
+            }
+            Err(_) => {
+                log::error!("[SCRCPY] [{serial}] TIMEOUT waiting for video socket (10s) — server may not have started");
+                // Clean up the reverse tunnel (blocking).
+                let serial_owned = serial.to_string();
+                let _ = tokio::task::spawn_blocking(move || {
+                    if let Ok(manager) = AdbManager::new() {
+                        let _ = manager
+                            .shell(Some(&serial_owned), "reverse --remove localabstract:scrcpy");
+                    }
+                })
+                .await;
+                return Err("Timeout waiting for scrcpy video socket (10s)".to_string());
+            }
+        };
 
-        log::info!("[SCRCPY] [{serial}] video socket connected");
+        log::info!(
+            "[SCRCPY] [{serial}] video socket connected, waiting for control socket (5s)..."
+        );
         // 7. Accept the control socket (second connection).
         let control_stream: Option<TcpStream> = match tokio::time::timeout(
             std::time::Duration::from_secs(5),
@@ -199,14 +289,17 @@ impl ScrcpySession {
         )
         .await
         {
-            Ok(Ok((stream, _))) => Some(stream),
+            Ok(Ok((stream, addr))) => {
+                log::info!("[SCRCPY] [{serial}] control socket accepted from {addr}");
+                Some(stream)
+            }
             Ok(Err(e)) => {
-                log::warn!("Failed to accept control socket: {e} — continuing without control");
+                log::warn!("[SCRCPY] [{serial}] failed to accept control socket: {e} — continuing without control");
                 None
             }
             Err(_) => {
                 log::warn!(
-                    "Timeout waiting for scrcpy control socket — continuing without control"
+                    "[SCRCPY] [{serial}] timeout waiting for control socket — continuing without control"
                 );
                 None
             }
@@ -220,11 +313,12 @@ impl ScrcpySession {
         let cancel_clone = cancel.clone();
         let video_tx_clone = video_tx.clone();
         let serial_clone = serial.to_string();
+        log::info!("[SCRCPY] [{serial}] spawning video reader task");
         tokio::spawn(async move {
             read_video_stream(video_stream, video_tx_clone, cancel_clone, serial_clone).await;
         });
 
-        log::info!("Scrcpy session started for {serial} ({width}x{height}) on port {local_port}");
+        log::info!("[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}", control_stream.is_some());
 
         Ok(Self {
             serial: serial.to_string(),
@@ -337,7 +431,7 @@ async fn read_video_stream(
     // — no device meta header, no dummy byte, no codec meta, no per-frame PTS
     // headers. The first bytes are the start of the H.264 stream (typically an
     // SPS NAL unit starting with 00 00 00 01 67...).
-    log::info!("Scrcpy video stream started for {serial}");
+    log::info!("[SCRCPY] [{serial}] video reader task started — reading H.264 stream");
 
     // Accumulate raw H.264 Annex B bytes and extract complete NAL units.
     // The frontend's WebCodecs decoder expects each WebSocket binary message
@@ -345,25 +439,52 @@ async fn read_video_stream(
     //   kind=0 → configuration (SPS/PPS), kind=1 → data (frame)
     //   keyframe=1 → IDR frame, keyframe=0 → delta frame
     let mut accum: Vec<u8> = Vec::with_capacity(65536);
+    let mut read_count: u64 = 0;
+    let mut total_bytes: u64 = 0;
+    let mut nal_count: u64 = 0;
 
     loop {
         tokio::select! {
-            _ = cancel.cancelled() => break,
+            _ = cancel.cancelled() => {
+                log::info!("[SCRCPY] [{serial}] video reader cancelled (reads={read_count}, bytes={total_bytes}, nals={nal_count})");
+                break;
+            }
             result = stream.read(&mut read_buf) => {
                 match result {
                     Ok(0) => {
-                        log::info!("Scrcpy video stream ended for {serial}");
+                        log::info!("[SCRCPY] [{serial}] video stream ended (EOF) after reads={read_count} bytes={total_bytes} nals={nal_count}");
                         break;
                     }
                     Ok(n) => {
+                        read_count += 1;
+                        total_bytes += n as u64;
+                        if read_count <= 5 || read_count % 100 == 0 {
+                            log::debug!(
+                                "[SCRCPY] [{serial}] video read #{read_count}: {n} bytes (total={total_bytes}), accum before={}",
+                                accum.len()
+                            );
+                        }
                         accum.extend_from_slice(&read_buf[..n]);
+                        // Log first bytes for protocol debugging
+                        if read_count == 1 {
+                            let preview: Vec<String> = read_buf[..n.min(32)]
+                                .iter()
+                                .map(|b| format!("{b:02x}"))
+                                .collect();
+                            log::info!("[SCRCPY] [{serial}] first read bytes: {}", preview.join(" "));
+                        }
                         // Extract and broadcast all complete NAL units from the
                         // accumulator. Incomplete trailing bytes are kept for
                         // the next read.
-                        extract_and_broadcast_nals(&mut accum, &video_tx, &serial);
+                        let nals_before = nal_count;
+                        extract_and_broadcast_nals(&mut accum, &video_tx, &serial, &mut nal_count);
+                        let nals_this = nal_count - nals_before;
+                        if nals_this > 0 && (nal_count <= 10 || nal_count % 100 == 0) {
+                            log::debug!("[SCRCPY] [{serial}] extracted {nals_this} NAL unit(s) (total={nal_count}), accum after={}", accum.len());
+                        }
                     }
                     Err(e) => {
-                        log::warn!("Scrcpy video read error for {serial}: {e}");
+                        log::warn!("[SCRCPY] [{serial}] video read error: {e} (after reads={read_count} bytes={total_bytes} nals={nal_count})");
                         break;
                     }
                 }
@@ -420,7 +541,8 @@ fn start_code_len(buf: &[u8], pos: usize) -> usize {
 fn extract_and_broadcast_nals(
     accum: &mut Vec<u8>,
     video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
-    _serial: &str,
+    serial: &str,
+    nal_count: &mut u64,
 ) {
     loop {
         // Find the first start code.
@@ -463,6 +585,17 @@ fn extract_and_broadcast_nals(
         packet.push(kind);
         packet.push(keyframe);
         packet.extend_from_slice(nal_data);
+
+        *nal_count += 1;
+        if *nal_count <= 10 || *nal_count % 100 == 0 {
+            let nal_names = ["", "", "", "", "", "IDR", "SEI", "SPS", "PPS"];
+            let type_name = nal_names.get(nal_type as usize).copied().unwrap_or("");
+            log::debug!(
+                "[SCRCPY] [{serial}] NAL #{}: type={nal_type}({type_name}) kind={kind} keyframe={keyframe} size={}",
+                *nal_count,
+                nal_data.len()
+            );
+        }
 
         let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
 
@@ -513,13 +646,27 @@ impl ScrcpySessionManager {
 
     pub async fn start(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
+        // Check if a session already exists for this serial.
+        {
+            let sessions = self.sessions.lock().await;
+            if let Some(existing) = sessions.get(serial) {
+                log::info!(
+                    "[scrcpy_manager::ScrcpySessionManager::start] reusing existing session for {serial:?} ({}x{})",
+                    existing.video_width,
+                    existing.video_height
+                );
+                return Ok(());
+            }
+        }
         let manager = AdbManager::new().map_err(|e| {
             log::error!(
                 "[scrcpy_manager::ScrcpySessionManager::start] AdbManager::new() failed: {e}"
             );
             e
         })?;
+        log::debug!("[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?}");
         let session = ScrcpySession::start(&manager, serial).await?;
+        log::debug!("[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}");
         self.sessions
             .lock()
             .await

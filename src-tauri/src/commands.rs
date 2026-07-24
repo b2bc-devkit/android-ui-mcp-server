@@ -804,6 +804,7 @@ pub async fn start_live_preview(
     serial: String,
     channel: Channel<LivePreviewFrame>,
 ) -> Result<LivePreviewInfo, String> {
+    log::debug!("[start_live_preview] entered for serial={serial:?}");
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -815,7 +816,9 @@ pub async fn start_live_preview(
     }
     let cancel = state.cancellation_token();
     // Start (or reuse) the scrcpy session.
+    log::debug!("[start_live_preview] calling scrcpy.start for serial={serial:?}");
     state.scrcpy.start(&serial).await?;
+    log::debug!("[start_live_preview] scrcpy.start returned for serial={serial:?}");
     let session = state
         .scrcpy
         .get(&serial)
@@ -825,34 +828,58 @@ pub async fn start_live_preview(
         width: session.video_width,
         height: session.video_height,
     };
+    log::info!(
+        "[start_live_preview] session ready for {serial:?}: {}x{}, subscribing to video stream",
+        info.width,
+        info.height
+    );
     let mut rx = session.subscribe_video();
     let serial_for_stop = serial.clone();
     let scrcpy = state.scrcpy.clone();
     let task = tauri::async_runtime::spawn(async move {
+        let mut frame_count: u64 = 0;
         loop {
             tokio::select! {
                 biased;
-                () = cancel.cancelled() => break,
+                () = cancel.cancelled() => {
+                    log::info!("[start_live_preview] cancelled for {serial_for_stop:?} after {frame_count} frames");
+                    break;
+                }
                 recv = rx.recv() => match recv {
                     Ok(packet) => {
+                        frame_count += 1;
+                        if frame_count <= 5 || frame_count % 100 == 0 {
+                            log::debug!(
+                                "[start_live_preview] forwarding frame #{frame_count} for {serial_for_stop:?} ({} bytes)",
+                                packet.data.len()
+                            );
+                        }
                         let frame = LivePreviewFrame { data: packet.data };
                         if channel.send(frame).is_err() {
-                            // Frontend closed the channel (window hidden/reloaded).
+                            log::info!("[start_live_preview] frontend channel closed for {serial_for_stop:?} after {frame_count} frames");
                             break;
                         }
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        // Slow consumer — drop lagged frames.
-                        // The H.264 decoder recovers at the next keyframe.
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                        log::warn!("[start_live_preview] lagged {n} frames for {serial_for_stop:?}");
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                        log::info!("[start_live_preview] video broadcast closed for {serial_for_stop:?} after {frame_count} frames");
+                        break;
+                    }
                 }
             }
         }
         // Stop the session when the channel closes or cancellation fires.
+        log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
         let _ = scrcpy.stop(&serial_for_stop).await;
     });
     state.event_tasks.lock().await.push(task);
+    log::info!(
+        "[start_live_preview] returning LivePreviewInfo for {serial:?}: {}x{}",
+        info.width,
+        info.height
+    );
     Ok(info)
 }
 

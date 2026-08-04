@@ -12,7 +12,7 @@ mod windows_impl {
     use crate::scope::InstallScope;
     use std::io::ErrorKind;
     use std::path::Path;
-    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY};
     use winreg::RegKey;
 
     pub const UNINSTALL_KEY: &str =
@@ -59,7 +59,7 @@ mod windows_impl {
     pub fn remove_uninstall_entry(scope: InstallScope) -> Result<(), String> {
         let (root, flags) = match scope {
             InstallScope::CurrentUser => (HKEY_CURRENT_USER, 0),
-            InstallScope::AllUsers => (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY | KEY_WOW64_32KEY),
+            InstallScope::AllUsers => (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY),
         };
         let root = RegKey::predef(root);
         match root.delete_subkey_with_flags(UNINSTALL_KEY, flags) {

@@ -17,7 +17,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync } from 
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Archiver as createArchiver } from 'archiver';
+import { ZipArchive } from 'archiver';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -85,7 +85,7 @@ async function main() {
   console.log(`  Out: ${ZIP_PATH}`);
 
   const output = createWriteStream(ZIP_PATH);
-  const archive = new createArchiver('zip', { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
 
   archive.on('warning', (err) => {
     console.warn(`Archiver warning: ${err.message}`);

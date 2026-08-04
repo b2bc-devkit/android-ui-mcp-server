@@ -8,9 +8,8 @@
 #[cfg(windows)]
 mod windows_impl {
     use crate::install::InstallRequest;
-    use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use windows::core::PCWSTR;
     use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;

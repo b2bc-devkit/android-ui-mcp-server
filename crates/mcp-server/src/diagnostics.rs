@@ -391,6 +391,10 @@ impl Diagnostics {
                     env_logger::Env::default()
                         .default_filter_or("debug,mio=info,tao=info,wry=info,hyper=info"),
                 )
+                // Route stderr through a non-blocking pipe so a full stderr
+                // buffer can never freeze the GUI main thread (see
+                // `NonBlockingStderr`).
+                .target(env_logger::Target::Pipe(Box::new(NonBlockingStderr::new())))
                 .build();
                 let logger = Box::new(CompositeLogger {
                     env_logger,
@@ -768,6 +772,62 @@ impl Diagnostics {
     pub async fn qr_image_data_url(&self) -> String {
         let inner = self.inner.read().await;
         inner.qr_image_data_url.clone()
+    }
+}
+
+/// Capacity of the bounded channel feeding the stderr writer thread.
+/// When the channel is full, log bytes are dropped instead of blocking.
+const STDERR_CHANNEL_CAPACITY: usize = 256;
+
+/// Non-blocking `stderr` writer used as the `env_logger` target.
+///
+/// Root-cause fix for the app freezing with "Not Responding" when launched by
+/// an agent (or any parent) that spawns the process with piped stdout/stderr
+/// but does not continuously drain the pipes: a synchronous `stderr` write
+/// blocks once the OS pipe buffer (~64 KiB on Windows) fills up, and because
+/// logging happens on the GUI main thread, the whole window stops pumping
+/// messages.
+///
+/// Writes are forwarded over a bounded channel to a dedicated writer thread
+/// that performs the actual (potentially blocking) `stderr` I/O. When the
+/// channel is full the bytes are dropped, so callers never block.
+struct NonBlockingStderr {
+    tx: std::sync::mpsc::SyncSender<Vec<u8>>,
+}
+
+impl NonBlockingStderr {
+    fn new() -> Self {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(STDERR_CHANNEL_CAPACITY);
+        // If spawning the writer thread fails, `rx` is dropped here and
+        // `try_send` will simply drop every message — logging degrades to
+        // the diagnostics channel instead of panicking.
+        let _ = std::thread::Builder::new()
+            .name("stderr-writer".to_string())
+            .spawn(move || {
+                use std::io::Write as _;
+                let stderr = std::io::stderr();
+                let mut stderr = stderr.lock();
+                // Errors are ignored deliberately: with a `windows` subsystem
+                // binary and no console attached the handle may be invalid,
+                // and with a dead pipe reader writes fail — either way we
+                // must keep draining so the channel never backs up.
+                while let Ok(bytes) = rx.recv() {
+                    let _ = stderr.write_all(&bytes);
+                    let _ = stderr.flush();
+                }
+            });
+        Self { tx }
+    }
+}
+
+impl std::io::Write for NonBlockingStderr {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let _ = self.tx.try_send(buf.to_vec());
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 

@@ -36,6 +36,24 @@ use tauri::{
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
     Listener, Manager, WindowEvent,
 };
+use tauri_plugin_notification::NotificationExt;
+
+/// Show a system notification informing the user that the app started
+/// minimized to the system tray. Best-effort: failures (e.g. missing
+/// AppUserModelID on unpackaged Windows builds) are only logged.
+fn notify_started_in_tray(app: &tauri::AppHandle) {
+    log::trace!("[app::notify_started_in_tray] entered");
+    let result = app
+        .notification()
+        .builder()
+        .title("Android UI MCP Server")
+        .body("The server is active and running in the system tray.")
+        .show();
+    match result {
+        Ok(()) => log::debug!("[app::notify_started_in_tray] notification shown"),
+        Err(error) => log::warn!("[app::notify_started_in_tray] failed: {error}"),
+    }
+}
 
 fn show_main_window(app: &tauri::AppHandle) {
     log::trace!("[app::show_main_window] entered");
@@ -208,6 +226,7 @@ pub fn run() {
                 .target("x86_64-pc-windows-msvc")
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
             get_snapshot,
@@ -247,6 +266,12 @@ pub fn run() {
             app.manage(runtime.clone());
 
             build_tray_icon(app.handle())?;
+
+            // The main window starts hidden (`"visible": false` in
+            // tauri.conf.json) so the app launches straight into the system
+            // tray. Notify the user that the server is active — otherwise a
+            // hidden start would look like the app failed to launch.
+            notify_started_in_tray(app.handle());
 
             if let Some(window) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();

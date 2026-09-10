@@ -1359,6 +1359,10 @@ body,
   pointer-events: none;
 }
 
+.live-preview-empty .ant-typography {
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .live-preview-hint {
   margin-top: 8px !important;
   font-size: 12px;

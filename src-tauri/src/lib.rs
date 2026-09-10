@@ -230,6 +230,30 @@ pub fn run() {
             let runtime = AppRuntime::new(app.handle().clone());
             app.manage(runtime.clone());
 
+            // The main window has `"create": false` in tauri.conf.json so it
+            // is built here instead of by Tauri's internal setup. That lets us
+            // opt into WebView2 remote debugging for the e2e suite: when
+            // `ANDROID_MCP_E2E_CDP_PORT` is set, the window is created with
+            // `--remote-debugging-port` (wry's AdditionalBrowserArguments
+            // option overrides the WEBVIEW2_* env var, so this must go through
+            // the builder). The wry default `--disable-features` list is kept
+            // verbatim — setting additional args replaces it.
+            let mut window_cfg = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .expect("main window config missing from tauri.conf.json");
+            if let Ok(port) = std::env::var("ANDROID_MCP_E2E_CDP_PORT") {
+                log::warn!("[APP] E2E: enabling WebView2 remote debugging on port {port}");
+                window_cfg.additional_browser_args = Some(format!(
+                    "--remote-debugging-port={port} --remote-allow-origins=* \
+                     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+                ));
+            }
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window_cfg)?.build()?;
+
             build_tray_icon(app.handle())?;
 
             // The main window starts hidden (`"visible": false` in

@@ -2,7 +2,7 @@
  * Root admin UI component.
  *
  * Orchestrates the overall layout, wires together all hooks
- * (`useSocket`, `useBootstrap`, `useWizard`, `useSessions`, `useConsole`,
+ * (`useUiEvents`, `useBootstrap`, `useWizard`, `useSessions`, `useConsole`,
  * `useConnectLookup`, `useTools`), and delegates rendering to dedicated
  * components in `./components/`.
  *
@@ -13,7 +13,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ThemeConfig } from 'antd';
 import { Card, Col, ConfigProvider, Row } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 import { AboutSection } from './components/AboutSection.js';
 import { AgentsList } from './components/AgentsList.js';
@@ -21,7 +21,6 @@ import { Diagnostics } from './components/Diagnostics.js';
 import { EmulatorsSection } from './components/EmulatorsSection.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
-import { buildLivePreviewDevices, LivePreviewSection } from './components/LivePreviewSection.js';
 import { SessionsList } from './components/SessionsList.js';
 import { SetupSection } from './components/SetupSection.js';
 import { ToolProgress } from './components/ToolProgress.js';
@@ -36,7 +35,7 @@ import { useEmulators } from './hooks/useEmulators.js';
 import { useErrorToast } from './hooks/useErrorToast.js';
 import { useReadme } from './hooks/useReadme.js';
 import { useSessions } from './hooks/useSessions.js';
-import { useSocket } from './hooks/useSocket.js';
+import { useUiEvents } from './hooks/useUiEvents.js';
 import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
 import { useTools } from './hooks/useTools.js';
 import { useWizard } from './hooks/useWizard.js';
@@ -52,8 +51,17 @@ import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { formatTemplate } from './utils/formatHelpers.js';
 import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
-import { getPhaseDisplay, getSocketDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
+import { getChannelDisplay, getPhaseDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
+import { buildLivePreviewDevices } from './utils/livePreviewDevices.js';
 import { normalizeSnapshot } from './utils/sessionHelpers.js';
+
+// The live preview section pulls in @yume-chan/scrcpy-decoder-webcodecs —
+// lazy-load it so the decoder stays out of the initial bundle.
+const LivePreviewSection = lazy(() =>
+  import('./components/LivePreviewSection.js').then((m) => ({
+    default: m.LivePreviewSection,
+  })),
+);
 
 const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
 const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
@@ -231,18 +239,11 @@ export function App() {
     () => buildLivePreviewDevices(snapshot.activeSessions),
     [snapshot.activeSessions],
   );
-  const showServerControls = useMemo(
-    () =>
-      hasTrackedSessions ||
-      (isFinished && (snapshot.transport === 'wifi' || snapshot.transport === 'usb')),
-    [hasTrackedSessions, isFinished, snapshot.transport],
-  );
-
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
 
-  // ── Socket ─────────────────────────────────────────────────────────────
-  const { socketState, socketRef, transportRef } = useSocket(
+  // ── Native UI event channel ──────────────────────────────────────────
+  const { channelState, eventBusRef, transportRef } = useUiEvents(
     (next) =>
       setSnapshot({
         ...next,
@@ -254,12 +255,12 @@ export function App() {
         logs: [...prev.logs, line].slice(-1000),
       })),
     (msg) => {
-      showError(`${t('socketError')}: ${msg}`, msg, { t });
+      showError(`${t('channelError')}: ${msg}`, msg, { t });
     },
   );
 
-  // ── Emulators (Socket.IO pub/sub) ─────────────────────────────────────
-  const emulators = useEmulators(socketRef);
+  // ── Emulators (native event bus) ─────────────────────────────────────
+  const emulators = useEmulators(eventBusRef);
 
   const wizardAvds = useMemo(
     () =>
@@ -286,21 +287,21 @@ export function App() {
     },
   });
 
-  // ── ADB runtime updates via socket ─────────────────────────────────────
+  // ── ADB runtime updates via UI event channel ─────────────────────────
   useEffect(() => {
-    const socket = socketRef.current;
-    if (!socket) return;
+    const eventBus = eventBusRef.current;
+    if (!eventBus) return;
 
     const onAdbRuntimeUpdate = (info: AdbRuntime) => {
       setAdbRuntime(info);
     };
 
-    socket.on('adb-runtime-update', onAdbRuntimeUpdate);
+    eventBus.on('adb-runtime-update', onAdbRuntimeUpdate);
 
     return () => {
-      socket.off('adb-runtime-update', onAdbRuntimeUpdate);
+      eventBus.off('adb-runtime-update', onAdbRuntimeUpdate);
     };
-  }, [socketRef]);
+  }, [eventBusRef]);
 
   // ── Bootstrap ──────────────────────────────────────────────────────────
   const { data: bootstrapData, error: bootstrapError } = useBootstrap();
@@ -357,15 +358,15 @@ export function App() {
   }, [bootstrapError, showError, t]);
 
   // ── Polling (HTTP fallback for snapshot) ───────────────────────────────
-  // The backend broadcasts `diagnostic-snapshot` via Socket.IO every 2s
-  // (snapshot_broadcaster in diagnostics.rs). When the socket is connected,
+  // The backend pushes `diagnostic-snapshot` events over the Tauri Channel
+  // (snapshot_broadcaster in diagnostics.rs). When the channel is connected,
   // HTTP polling is redundant — both hit build_snapshot() at the same cadence.
-  // Polling is only enabled as a fallback when the socket is not connected
+  // Polling is only enabled as a fallback while the channel is not connected
   // (connecting / error / inactive), so the UI still updates during reconnects.
   const { data: pingSnapshot } = useQuery({
     queryKey: ['startup-status-ping'],
     queryFn: () => nativeClient.getSnapshot(),
-    refetchInterval: socketState === 'connected' ? false : 2000,
+    refetchInterval: channelState === 'connected' ? false : 2000,
     refetchIntervalInBackground: true,
     retry: 1,
   });
@@ -377,8 +378,8 @@ export function App() {
       // Merge server logs with frontend-only logs so console captures survive
       // snapshot replacements from the server.
       const mergedLogs = [...serverLogs, ...frontendLogsRef.current].slice(-1000);
-      // When socket is connected, trust socket.io for live tool activity state.
-      const preserveRealtimeState = socketState === 'connected';
+      // When the channel is connected, trust pushed events for live tool activity state.
+      const preserveRealtimeState = channelState === 'connected';
       return normalizeSnapshot({
         ...prev,
         ...pingSnapshot,
@@ -392,7 +393,7 @@ export function App() {
         logs: mergedLogs,
       });
     });
-  }, [pingSnapshot, socketState]);
+  }, [pingSnapshot, channelState]);
 
   // ── Tick for countdown timers ──────────────────────────────────────────
   useEffect(() => {
@@ -590,7 +591,7 @@ export function App() {
     );
 
   // ── Display strings ────────────────────────────────────────────────────
-  const socketDisplay = getSocketDisplay(socketState, snapshot.transport, t);
+  const channelDisplay = getChannelDisplay(channelState, snapshot.transport, t);
   const statusLevelDisplay = getStatusLevelDisplay(snapshot.statusLevel, t);
   const phaseDisplay = getPhaseDisplay(snapshot.phase, t);
 
@@ -652,7 +653,7 @@ export function App() {
       window.removeEventListener('resize', updateStickyHeight);
       resizeObserver?.disconnect();
     };
-  }, [activeLocale, themeMode, showServerControls, isTopMetaPinned]);
+  }, [activeLocale, themeMode, isTopMetaPinned]);
 
   // ── Sticky header scroll state ─────────────────────────────────────────
   useEffect(() => {
@@ -755,12 +756,6 @@ export function App() {
               setIsTopMetaPinned={setIsTopMetaPinned}
               isTopMetaSticky={isTopMetaSticky}
               localeOptions={localeOptions}
-              adbRuntime={adbRuntime}
-              adbWidgetTitle={adbWidgetTitle}
-              adbWidgetText={adbWidgetText}
-              showServerControls={showServerControls}
-              onStopServer={sessions.onStopServer}
-              onRestartServer={sessions.onRestartServer}
               shuttingDown={shuttingDown}
               onShutdownServer={onShutdownServer}
               onCloseToTray={onCloseToTray}
@@ -793,6 +788,9 @@ export function App() {
                   onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
                   collapsed={!!collapsedSections.sessions}
                   onToggleCollapse={onToggleSessions}
+                  adbRuntime={adbRuntime}
+                  adbWidgetTitle={adbWidgetTitle}
+                  adbWidgetText={adbWidgetText}
                 />
 
                 {hasWifiSession && (
@@ -821,7 +819,7 @@ export function App() {
                   listError={emulators.error}
                   loading={emulators.loading}
                   onRefresh={emulators.refresh}
-                  socketRef={socketRef}
+                  eventBusRef={eventBusRef}
                 />
 
                 <Wizard
@@ -903,8 +901,8 @@ export function App() {
                   t={t}
                   isDiagnosticsPinned={isDiagnosticsPinned}
                   setIsDiagnosticsPinned={setIsDiagnosticsPinned}
-                  socketDisplay={socketDisplay}
-                  socketState={socketState}
+                  channelDisplay={channelDisplay}
+                  channelState={channelState}
                   statusLevelDisplay={statusLevelDisplay}
                   statusLevel={snapshot.statusLevel}
                   phaseDisplay={phaseDisplay}
@@ -925,17 +923,19 @@ export function App() {
                   onToggleCollapse={onToggleDiagnostics}
                 />
 
-                <LivePreviewSection
-                  t={t}
-                  collapsed={!!collapsedSections.livePreview}
-                  onToggleCollapse={onToggleLivePreview}
-                  devices={livePreviewDevices}
-                  selectedSerial={selectedLivePreviewSerial}
-                  setSelectedSerial={setSelectedLivePreviewSerial}
-                  showError={showError}
-                  autoStart={livePreviewAutoStart}
-                  onAutoStartConsumed={useCallback(() => setLivePreviewAutoStart(false), [])}
-                />
+                <Suspense fallback={<Card className="section-card" loading />}>
+                  <LivePreviewSection
+                    t={t}
+                    collapsed={!!collapsedSections.livePreview}
+                    onToggleCollapse={onToggleLivePreview}
+                    devices={livePreviewDevices}
+                    selectedSerial={selectedLivePreviewSerial}
+                    setSelectedSerial={setSelectedLivePreviewSerial}
+                    showError={showError}
+                    autoStart={livePreviewAutoStart}
+                    onAutoStartConsumed={useCallback(() => setLivePreviewAutoStart(false), [])}
+                  />
+                </Suspense>
               </Col>
             </Row>
           </Card>

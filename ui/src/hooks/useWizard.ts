@@ -87,7 +87,7 @@ export function useWizard(
 
   // The setSnapshot parameter is accepted for API symmetry with other hooks.
   // It is intentionally not invoked here; the wizard handlers update server
-  // state via REST calls and rely on the socket/polling snapshot stream.
+  // state via REST calls and rely on the channel/polling snapshot stream.
   void setSnapshot;
 
   /**

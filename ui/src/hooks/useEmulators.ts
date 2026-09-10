@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
-import type { NativeSocket } from './useSocket.js';
+import type { UiEventBus } from './useUiEvents.js';
 
 export interface EmulatorAvd {
   name: string;
@@ -18,7 +18,7 @@ interface EmulatorsUpdatePayload {
   error?: string;
 }
 
-export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
+export function useEmulators(eventBusRef: React.RefObject<UiEventBus | null>): {
   avds: EmulatorAvd[];
   error: string | null;
   loading: boolean;
@@ -57,9 +57,9 @@ export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
   // The backend broadcasts these whenever the emulator cache is refreshed
   // (e.g. after starting/stopping an AVD, or periodic snapshot refresh).
   useEffect(() => {
-    const socket = socketRef.current;
-    if (!socket) {
-      console.warn('[useEmulators] socket not available for subscription');
+    const eventBus = eventBusRef.current;
+    if (!eventBus) {
+      console.warn('[useEmulators] event bus not available for subscription');
       return;
     }
 
@@ -76,12 +76,12 @@ export function useEmulators(socketRef: React.RefObject<NativeSocket | null>): {
     };
 
     console.debug('[useEmulators] subscribing to emulators-update events');
-    socket.on('emulators-update', onEmulatorsUpdate);
+    eventBus.on('emulators-update', onEmulatorsUpdate);
     return () => {
       console.debug('[useEmulators] unsubscribing from emulators-update events');
-      socket.off('emulators-update', onEmulatorsUpdate);
+      eventBus.off('emulators-update', onEmulatorsUpdate);
     };
-  }, [socketRef]);
+  }, [eventBusRef]);
 
   const refresh = useCallback(async () => {
     console.debug('[useEmulators] refresh called');

@@ -40,34 +40,34 @@ export function getPhaseDisplay(phase: SetupPhase, t: (key: string) => string): 
 }
 
 /**
- * Maps a socket state to its i18n key.
+ * Maps a channel state to its i18n key.
  */
-const SOCKET_STATE_I18N_KEYS: Record<string, string> = {
-  inactive: 'socketInactive',
-  connecting: 'socketConnecting',
-  connected: 'socketConnected',
-  error: 'socketErrorState',
+const CHANNEL_STATE_I18N_KEYS: Record<string, string> = {
+  inactive: 'channelInactive',
+  connecting: 'channelConnecting',
+  connected: 'channelConnected',
+  error: 'channelErrorState',
 };
 
 /**
- * Returns the localized display string for a socket state.
- * If the socket is inactive and transport is USB, a special "inactive (USB)"
+ * Returns the localized display string for a channel state.
+ * If the channel is inactive and transport is USB, a special "inactive (USB)"
  * label is used instead.
  *
- * @param socketState - Current socket state.
+ * @param channelState - Current channel state.
  * @param transport - Current transport choice.
  * @param t - Translation function.
- * @returns Localized socket state label.
+ * @returns Localized channel state label.
  */
-export function getSocketDisplay(
-  socketState: string,
+export function getChannelDisplay(
+  channelState: string,
   transport: string | null,
   t: (key: string) => string,
 ): string {
-  if (socketState === 'inactive' && transport === 'usb') {
-    return t('socketInactiveUsb');
+  if (channelState === 'inactive' && transport === 'usb') {
+    return t('channelInactiveUsb');
   }
-  return t(SOCKET_STATE_I18N_KEYS[socketState] || 'socketInactive');
+  return t(CHANNEL_STATE_I18N_KEYS[channelState] || 'channelInactive');
 }
 
 /**

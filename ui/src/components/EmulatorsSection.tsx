@@ -20,7 +20,7 @@ import {
 import { Card, Input, Modal, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { NativeSocket } from '../hooks/useSocket.js';
+import type { UiEventBus } from '../hooks/useUiEvents.js';
 import { nativeClient } from '../nativeClient.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
 import { AppButton } from './AppButton.js';
@@ -68,7 +68,7 @@ export interface EmulatorsSectionProps {
   ) => void;
   /** Invoked when the user wants to preview a given emulator's running serial. */
   onPreviewDevice?: (serial: string) => void;
-  /** Current AVD list (pushed via Socket.IO by the server). */
+  /** Current AVD list (pushed over the native event channel by the backend). */
   avds: EmulatorAvd[];
   /** Last error from listing AVDs, if any (e.g. SDK missing). */
   listError: string | null;
@@ -76,8 +76,8 @@ export interface EmulatorsSectionProps {
   loading: boolean;
   /** Force an immediate refresh of the AVD list. */
   onRefresh: () => void;
-  /** Socket.IO client ref — used to subscribe to install progress events. */
-  socketRef: React.RefObject<NativeSocket | null>;
+  /** UI event bus ref — used to subscribe to install progress events. */
+  eventBusRef: React.RefObject<UiEventBus | null>;
 }
 
 /**
@@ -99,7 +99,7 @@ export function EmulatorsSection({
   listError,
   loading,
   onRefresh,
-  socketRef,
+  eventBusRef,
 }: EmulatorsSectionProps): React.ReactElement {
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
@@ -403,7 +403,7 @@ export function EmulatorsSection({
         showSuccess={showSuccess}
         showInfo={showInfo}
         existingNames={existingNames}
-        socketRef={socketRef}
+        eventBusRef={eventBusRef}
       />
     </CollapsibleSection>
   );

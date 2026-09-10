@@ -42,8 +42,6 @@ export function useSessions(
   quickConnectPort: string;
   setQuickConnectPort: React.Dispatch<React.SetStateAction<string>>;
   sessionActionInFlight: string | null;
-  onStopServer: () => Promise<void>;
-  onRestartServer: () => Promise<void>;
   onShutdownServer: () => Promise<void>;
   onDisconnectSession: (sessionId: string) => Promise<void>;
   onDisconnectAgent: (agentId: string) => Promise<void>;
@@ -101,32 +99,6 @@ export function useSessions(
       setQuickConnectPort((prev) => prev || port);
     }
   }, [snapshot.activeSessions]);
-
-  /**
-   * Request the server to stop the ADB daemon and surface the result in the
-   * manual status banner.
-   */
-  const onStopServer = async () => {
-    try {
-      await postJson('/control/stop', {});
-      if (mountedRef.current) showInfo(t('stopServerRequested'));
-    } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
-    }
-  };
-
-  /**
-   * Request the server to restart the ADB daemon and surface the result in
-   * the manual status banner.
-   */
-  const onRestartServer = async () => {
-    try {
-      await postJson('/control/restart', {});
-      if (mountedRef.current) showInfo(t('restartServerRequested'));
-    } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
-    }
-  };
 
   /**
    * Request the server to perform a complete shutdown — kills ADB, closes all
@@ -271,7 +243,7 @@ export function useSessions(
     setSessionActionInFlight(actionKey);
     // Optimistically mark the session as offline + manually disconnected so
     // the auto-detection loop won't re-add it when the device reappears. The
-    // server confirms (or the socket snapshot catches up) regardless.
+    // server confirms (or the channel snapshot catches up) regardless.
     if (mountedRef.current) {
       setSnapshot((prev) => ({
         ...prev,
@@ -335,8 +307,6 @@ export function useSessions(
     quickConnectPort,
     setQuickConnectPort,
     sessionActionInFlight,
-    onStopServer,
-    onRestartServer,
     onShutdownServer,
     onDisconnectSession,
     onDisconnectAgent,

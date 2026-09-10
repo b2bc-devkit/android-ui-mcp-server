@@ -79,8 +79,8 @@ export interface CreateEmulatorWizardProps {
   showSuccess: (title: string) => void;
   showInfo: (title: string) => void;
   existingNames: string[];
-  /** Socket.IO client ref — used to subscribe to install progress events. */
-  socketRef: React.RefObject<import('../hooks/useSocket.js').NativeSocket | null>;
+  /** UI event bus ref — used to subscribe to install progress events. */
+  eventBusRef: React.RefObject<import('../hooks/useUiEvents.js').UiEventBus | null>;
 }
 
 export function CreateEmulatorWizard({
@@ -92,7 +92,7 @@ export function CreateEmulatorWizard({
   showSuccess,
   showInfo,
   existingNames,
-  socketRef,
+  eventBusRef,
 }: CreateEmulatorWizardProps): React.ReactElement {
   const [step, setStep] = useState(0);
   const [images, setImages] = useState<SystemImage[]>([]);
@@ -112,13 +112,13 @@ export function CreateEmulatorWizard({
   }, []);
 
   // Subscribe to real-time install progress events from the backend.
-  // The backend streams sdkmanager stdout/stderr line-by-line via Socket.IO
-  // so the user sees download progress (%, speed, ETA) instead of a static
-  // "Installing..." message.
+  // The backend streams sdkmanager stdout/stderr line-by-line over the native
+  // UI event channel so the user sees download progress (%, speed, ETA)
+  // instead of a static "Installing..." message.
   useEffect(() => {
     console.debug('[CreateEmulatorWizard] effect: subscribing to install progress events');
-    const socket = socketRef.current;
-    if (!socket) return;
+    const eventBus = eventBusRef.current;
+    if (!eventBus) return;
 
     const onProgress = (payload: { type: string; line?: string; error?: string }) => {
       if (!payload || !mountedRef.current) return;
@@ -131,12 +131,12 @@ export function CreateEmulatorWizard({
       // 'done' is handled by the fetch response in handleInstallImage
     };
 
-    socket.on('image-install-progress', onProgress);
+    eventBus.on('image-install-progress', onProgress);
     return () => {
       console.debug('[CreateEmulatorWizard] effect: unsubscribing from install progress events');
-      socket.off('image-install-progress', onProgress);
+      eventBus.off('image-install-progress', onProgress);
     };
-  }, [socketRef, t]);
+  }, [eventBusRef, t]);
 
   const [devices, setDevices] = useState<string[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);

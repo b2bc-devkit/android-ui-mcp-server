@@ -35,18 +35,18 @@ import { Select, Space, Tooltip, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
-import type { ActiveSession } from '../types.js';
+import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
 const TOOLBAR_COMPACT_STYLE: React.CSSProperties = { flex: 1, minWidth: 240 };
 const DEVICE_SELECT_STYLE: React.CSSProperties = { flex: 1 };
 
-/** A device entry offered in the Live Preview device selector. */
-export interface LivePreviewDevice {
-  serial: string;
-  label: string;
-}
+// Re-exported for backward compatibility — the implementation lives in
+// `../utils/livePreviewDevices.js` so callers (e.g. App.tsx) don't have to
+// statically import this module and pull the decoder into the initial bundle.
+export type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
+export { buildLivePreviewDevices } from '../utils/livePreviewDevices.js';
 
 /**
  * Props for the {@link LivePreviewSection} component.
@@ -293,22 +293,21 @@ export function LivePreviewSection({
     [normalizedPointer, sendTouch],
   );
 
-  /// Decode a base64 string into a `Uint8Array`.
-  const decodeBase64 = useCallback((b64: string): Uint8Array => {
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  }, []);
-
+  /// Handle a raw binary frame pushed over the native Tauri Channel.
+  /// Payload layout: `[kind, keyframe, ...annexB]` (kind 0 = config, 1 = data).
   const handleFrame = useCallback(
-    (frame: { data: string }) => {
+    (data: ArrayBuffer | Uint8Array | number[]) => {
       if (!firstFrameSeenRef.current) {
         firstFrameSeenRef.current = true;
         console.debug('[LivePreviewSection] frame: first frame received, marking connected');
         setConnectionState('connected');
       }
-      const buffer = decodeBase64(frame.data);
+      const buffer =
+        data instanceof Uint8Array
+          ? data
+          : data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : Uint8Array.from(data);
       const kind = buffer[0];
       const keyframe = buffer[1] === 1;
       const frameData = buffer.subarray(2);
@@ -324,7 +323,7 @@ export function LivePreviewSection({
           console.error('[LivePreviewSection] failed to write frame to decoder: ', error);
         });
     },
-    [decodeBase64],
+    [],
   );
 
   const startPreview = useCallback(() => {
@@ -545,14 +544,3 @@ export function LivePreviewSection({
   );
 }
 
-/** Builds the Live Preview device list from active ADB sessions, deduplicated by serial. */
-export function buildLivePreviewDevices(activeSessions: ActiveSession[]): LivePreviewDevice[] {
-  const seen = new Set<string>();
-  const devices: LivePreviewDevice[] = [];
-  for (const session of activeSessions) {
-    if (!session.serial || session.online === false || seen.has(session.serial)) continue;
-    seen.add(session.serial);
-    devices.push({ serial: session.serial, label: `${session.label} (${session.serial})` });
-  }
-  return devices;
-}

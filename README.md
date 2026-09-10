@@ -104,6 +104,9 @@ npm run profile:dhat       # heap profiling (feature dhat-heap)
 cargo test -p mcp-server    # Rust unit tests
 cargo test -p mcp-common    # shared crate tests
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
+                            # (UI specs attach to the app's WebView2 over CDP;
+                            #  the harness sets ANDROID_MCP_E2E_CDP_PORT so the
+                            #  window is created with --remote-debugging-port)
 ```
 
 See [AGENTS.md](AGENTS.md) for details.

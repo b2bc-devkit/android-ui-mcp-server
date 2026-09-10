@@ -19,6 +19,9 @@
 /e2e/.base-url
 /e2e/.mcp-port
 /e2e/.server-pid
+/e2e/.cdp.json
+/e2e/.discovery.json
+/e2e/artifacts/
 
 # Rust build artifacts
 /target/

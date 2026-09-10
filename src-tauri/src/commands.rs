@@ -8,16 +8,26 @@ use mcp_server::tools::registry::ToolRegistry;
 use serde::Deserialize;
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::{ipc::Channel, State};
+use tauri::{
+    ipc::{Channel, InvokeResponseBody},
+    State,
+};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
+
+/// Handle for the running MCP TCP listener: its lifecycle state plus the
+/// task's join handle so shutdown can await a clean exit.
+pub struct McpHost {
+    pub lifecycle: mcp_server::DaemonLifecycle,
+    task: tauri::async_runtime::JoinHandle<()>,
+}
 
 #[derive(Clone)]
 pub struct AppRuntime {
     pub diagnostics: Arc<Diagnostics>,
     pub registry: Arc<ToolRegistry>,
-    pub lifecycle: mcp_server::DaemonLifecycle,
+    mcp_host: Arc<Mutex<Option<McpHost>>>,
     pub emulators: EmulatorCache,
     #[allow(dead_code)]
     pub scrcpy: Arc<ScrcpySessionManager>,
@@ -35,8 +45,6 @@ impl AppRuntime {
     pub fn new(app_handle: tauri::AppHandle) -> Self {
         let diagnostics = Diagnostics::init_logger("android-ui-mcp-server");
         let registry = Arc::new(ToolRegistry::new());
-        let lifecycle = mcp_server::DaemonLifecycle::new();
-        lifecycle.connection_started();
         let emulators = EmulatorCache::new();
         let cancel = CancellationToken::new();
 
@@ -62,7 +70,7 @@ impl AppRuntime {
         Self {
             diagnostics,
             registry,
-            lifecycle,
+            mcp_host: Arc::new(Mutex::new(None)),
             emulators,
             scrcpy: Arc::new(ScrcpySessionManager::new()),
             app_handle,
@@ -106,6 +114,70 @@ impl AppRuntime {
     /// started by this application. Does NOT kill the global ADB server.
     pub async fn stop_scrcpy_sessions(&self) {
         self.scrcpy.stop_all().await;
+    }
+
+    /// Start the MCP TCP listener if it is not already running.
+    ///
+    /// Each start creates a *fresh* `DaemonLifecycle` (the old shutdown flag
+    /// is never reused), then spawns the listener task and stores it in
+    /// `mcp_host` so [`stop_mcp_host`](Self::stop_mcp_host) can cancel the
+    /// listener's cancellation token and await its exit.
+    pub async fn start_mcp_host(&self) {
+        log::trace!("[app::start_mcp_host] entered");
+        if self.mcp_host.lock().await.is_some() {
+            log::warn!("[app::start_mcp_host] MCP host already running — ignoring start");
+            return;
+        }
+        let registry = self.registry.clone();
+        let diagnostics = self.diagnostics.clone();
+        let lifecycle = mcp_server::DaemonLifecycle::new();
+        // Generate authenticated discovery metadata so `android-mcp-proxy` can
+        // securely bridge stdio ↔ TCP. The port is filled in by the listener
+        // after it binds.
+        let auth = mcp_server::daemon::generate_host_auth();
+        log::info!(
+            "[MCP] starting TCP listener ({} tools registered)",
+            registry.tool_count()
+        );
+        let listener_lifecycle = lifecycle.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
+                registry,
+                diagnostics,
+                listener_lifecycle,
+                None,
+                Some(auth),
+            )
+            .await
+            {
+                log::error!("[MCP] listener stopped: {error:#}");
+            }
+            log::trace!("[app::start_mcp_host] listener task exited");
+        });
+        *self.mcp_host.lock().await = Some(McpHost { lifecycle, task });
+    }
+
+    /// Stop the MCP TCP listener: request shutdown on its lifecycle (which
+    /// cancels the listener's `CancellationToken` so the accept loop exits
+    /// immediately) and await the task with a 5s timeout. No-op when the
+    /// host is not running.
+    pub async fn stop_mcp_host(&self) {
+        log::trace!("[app::stop_mcp_host] entered");
+        let host = self.mcp_host.lock().await.take();
+        let Some(host) = host else {
+            log::debug!("[app::stop_mcp_host] MCP host not running — nothing to stop");
+            return;
+        };
+        host.lifecycle.request_shutdown();
+        match tokio::time::timeout(std::time::Duration::from_secs(5), host.task).await {
+            Ok(Ok(())) => log::debug!("[app::stop_mcp_host] MCP listener exited cleanly"),
+            Ok(Err(error)) => {
+                log::warn!("[app::stop_mcp_host] MCP listener task join error: {error}");
+            }
+            Err(_) => {
+                log::warn!("[app::stop_mcp_host] timed out waiting for MCP listener to exit");
+            }
+        }
     }
 }
 
@@ -325,16 +397,15 @@ pub async fn request_app_shutdown(
     state: State<'_, AppRuntime>,
 ) -> Result<(), String> {
     if state.request_shutdown() {
-        state.lifecycle.request_shutdown();
         state.stop_event_tasks().await;
         let runtime = state.inner().clone();
         let app_handle = app.clone();
         tauri::async_runtime::spawn(async move {
             // Stop all active scrcpy sessions (closes ADB reverse tunnels).
             runtime.stop_scrcpy_sessions().await;
-            // Give the MCP listener a moment to drain active calls before
-            // removing the discovery file.
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            // Stop the MCP listener (cancels its accept loop via the
+            // lifecycle's CancellationToken and awaits task exit).
+            runtime.stop_mcp_host().await;
             mcp_server::daemon::remove_discovery_file();
             log::info!("[APP] shutdown requested from UI → exiting");
             app_handle.exit(0);
@@ -802,7 +873,7 @@ pub async fn ui_command(
 pub async fn start_live_preview(
     state: State<'_, AppRuntime>,
     serial: String,
-    channel: Channel<LivePreviewFrame>,
+    channel: Channel<InvokeResponseBody>,
 ) -> Result<LivePreviewInfo, String> {
     log::debug!("[start_live_preview] entered for serial={serial:?}");
     if state.is_shutting_down() {
@@ -854,8 +925,7 @@ pub async fn start_live_preview(
                                 packet.data.len()
                             );
                         }
-                        let frame = LivePreviewFrame { data: packet.data };
-                        if channel.send(frame).is_err() {
+                        if channel.send(InvokeResponseBody::Raw(packet.data)).is_err() {
                             log::info!("[start_live_preview] frontend channel closed for {serial_for_stop:?} after {frame_count} frames");
                             break;
                         }
@@ -1058,14 +1128,6 @@ pub struct LivePreviewInfo {
     pub height: u32,
 }
 
-/// A single raw H.264 frame sent over the binary `Channel<LivePreviewFrame>`.
-#[derive(Clone, Debug, Serialize)]
-pub struct LivePreviewFrame {
-    /// Raw H.264 NAL units (same format as the previous WebSocket stream).
-    #[serde(with = "serde_bytes_base64")]
-    pub data: Vec<u8>,
-}
-
 /// Touch input for `inject_touch`. The frontend sends normalized (0..1)
 /// coordinates; the scrcpy protocol encodes them as fixed-point integers.
 #[derive(Clone, Debug, Deserialize)]
@@ -1073,20 +1135,6 @@ pub struct TouchInput {
     pub action: String,
     pub x: f32,
     pub y: f32,
-}
-
-/// Serialize `Vec<u8>` as a base64 string for the Tauri Channel. The frontend
-/// decodes it back to `Uint8Array` via `atob` + `Uint8Array.from`. This avoids
-/// the overhead of passing raw bytes through Tauri's JSON IPC layer while
-/// keeping the channel type serializable.
-mod serde_bytes_base64 {
-    use base64::Engine;
-    use serde::Serializer;
-
-    pub fn serialize<S: Serializer>(bytes: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
-        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-        s.serialize_str(&encoded)
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1292,18 +1340,6 @@ mod tests {
                 "variant {i} missing type tag: {json}"
             );
         }
-    }
-
-    /// Contract test: `LivePreviewFrame` serializes data as base64 string
-    /// (not as a byte array), matching the frontend's `atob` decode path.
-    #[test]
-    fn live_preview_frame_serializes_data_as_base64() {
-        let frame = LivePreviewFrame {
-            data: vec![0x00, 0x01, 0x02, 0xFF],
-        };
-        let json = serde_json::to_string(&frame).expect("serialize");
-        // base64 of [0x00, 0x01, 0x02, 0xFF] = "AAEC/w=="
-        assert!(json.contains("\"data\":\"AAEC/w==\""));
     }
 
     /// Contract test: `TouchInput` deserializes from camelCase JSON

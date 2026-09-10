@@ -34,20 +34,25 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 
 /// Shared host lifecycle state — tracks active MCP client connections and
 /// the shutdown signal.
 ///
 /// In the Tauri host architecture there is no idle watchdog: the host lives
 /// for the lifetime of the Tauri app (window + tray). `DaemonLifecycle` is
-/// retained as a lightweight connection counter and shutdown flag that the
-/// TCP listener checks between accepts.
+/// retained as a lightweight connection counter and shutdown flag. The
+/// `shutdown` [`CancellationToken`] lets the listener wake immediately on
+/// shutdown instead of polling the flag between accepts.
 #[derive(Clone)]
 pub struct DaemonLifecycle {
     /// Number of active client connections (TCP).
     active_connections: Arc<AtomicU32>,
     /// Set to `true` to signal the listener to stop accepting and return.
     shutdown_requested: Arc<AtomicBool>,
+    /// Cancellation token cancelled by `request_shutdown` — allows an
+    /// immediate, event-driven shutdown of the accept loop.
+    shutdown: CancellationToken,
 }
 
 impl DaemonLifecycle {
@@ -55,6 +60,7 @@ impl DaemonLifecycle {
         Self {
             active_connections: Arc::new(AtomicU32::new(0)),
             shutdown_requested: Arc::new(AtomicBool::new(false)),
+            shutdown: CancellationToken::new(),
         }
     }
 
@@ -83,7 +89,14 @@ impl DaemonLifecycle {
     pub fn request_shutdown(&self) {
         log::trace!("[daemon::request_shutdown] entered");
         self.shutdown_requested.store(true, Ordering::SeqCst);
-        log::debug!("[daemon::request_shutdown] shutdown flag set");
+        self.shutdown.cancel();
+        log::debug!("[daemon::request_shutdown] shutdown flag set + token cancelled");
+    }
+
+    /// Wait until shutdown is requested (completes immediately if already
+    /// requested).
+    pub async fn shutdown_requested(&self) {
+        self.shutdown.cancelled().await;
     }
 
     /// Check if shutdown has been requested.
@@ -375,23 +388,23 @@ pub async fn run_mcp_tcp_listener(
     let mut connection_id: u64 = 0;
 
     loop {
-        // Check for shutdown before accepting.
-        if lifecycle.is_shutdown_requested() {
-            log::info!("[DAEMON] Shutdown requested, stopping TCP listener");
-            break;
-        }
-
-        let accept = listener.accept();
-        let (stream, peer) = match timeout(Duration::from_secs(5), accept).await {
-            Ok(Ok(conn)) => conn,
-            Ok(Err(e)) => {
-                log::error!("[DAEMON] Accept error: {e}");
-                continue;
+        // `biased` polls the shutdown branch first so a pending shutdown is
+        // observed even when connections are continuously incoming; the
+        // CancellationToken wakes the accept loop immediately instead of
+        // waiting for a timeout.
+        let (stream, peer) = tokio::select! {
+            biased;
+            () = lifecycle.shutdown_requested() => {
+                log::info!("[DAEMON] Shutdown requested, stopping TCP listener");
+                break;
             }
-            Err(_) => {
-                // Timeout — loop back to check shutdown.
-                continue;
-            }
+            accepted = listener.accept() => match accepted {
+                Ok(conn) => conn,
+                Err(e) => {
+                    log::error!("[DAEMON] Accept error: {e}");
+                    continue;
+                }
+            },
         };
 
         connection_id += 1;

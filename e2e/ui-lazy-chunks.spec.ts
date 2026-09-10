@@ -16,14 +16,20 @@ test('heavy sections are split into lazy chunks', async () => {
   // is in use) so MarkdownRenderer mounts inside AboutSection/ToolsList.
   // Note: always click the *first* remaining collapsed toggle — the locator
   // set shrinks as cards expand, so cached index locators go stale.
-  for (let i = 0; i < 16; i += 1) {
-    const toggle = page
-      .locator('.section-card.is-collapsed .section-collapse-btn')
-      .first();
-    if ((await toggle.count()) === 0) break;
-    await toggle.click();
-    await page.waitForTimeout(200);
-  }
+  await expect
+    .poll(
+      async () => {
+        const toggle = page
+          .locator('.section-card.is-collapsed .section-collapse-btn')
+          .first();
+        if ((await toggle.count()) > 0) {
+          await toggle.click();
+        }
+        return page.locator('.section-card.is-collapsed').count();
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(0);
 
   // The lazy chunk URLs become resource entries once the Suspense boundaries
   // resolve.

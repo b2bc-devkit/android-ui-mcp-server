@@ -136,45 +136,49 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         .item(&quit)
         .build()?;
 
-    TrayIconBuilder::new()
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Android UI MCP Server")
         .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "show" => {
-                log::trace!("[app] tray menu: show");
-                show_main_window(app);
+        .show_menu_on_left_click(false);
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "show" => {
+            log::trace!("[app] tray menu: show");
+            show_main_window(app);
+        }
+        "hide" => {
+            log::trace!("[app] tray menu: hide");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
             }
-            "hide" => {
-                log::trace!("[app] tray menu: hide");
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
-            }
-            "restart_mcp" => {
-                log::trace!("[app] tray menu: restart MCP");
-                restart_mcp_host(app);
-            }
-            "quit" => {
-                log::trace!("[app] tray menu: quit");
-                request_quit(app);
-            }
-            _ => {
-                log::trace!("[app] tray menu: unknown item {:?}", event.id().as_ref());
-            }
-        })
-        .on_tray_icon_event(|tray, event| {
-            // Left-click shows/focuses the main window (right-click
-            // opens the context menu, which is the default).
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: tauri::tray::MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show_main_window(tray.app_handle());
-            }
-        })
-        .build(app)?;
+        }
+        "restart_mcp" => {
+            log::trace!("[app] tray menu: restart MCP");
+            restart_mcp_host(app);
+        }
+        "quit" => {
+            log::trace!("[app] tray menu: quit");
+            request_quit(app);
+        }
+        _ => {
+            log::trace!("[app] tray menu: unknown item {:?}", event.id().as_ref());
+        }
+    })
+    .on_tray_icon_event(|tray, event| {
+        // Left-click shows/focuses the main window (right-click
+        // opens the context menu, which is the default).
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: tauri::tray::MouseButtonState::Up,
+            ..
+        } = event
+        {
+            show_main_window(tray.app_handle());
+        }
+    })
+    .build(app)?;
     log::debug!("[app::build_tray_icon] tray icon built");
     Ok(())
 }

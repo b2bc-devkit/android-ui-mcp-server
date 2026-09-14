@@ -45,6 +45,10 @@ jobs:
           node-version: '20'
       - name: Install Dylint (via setup script)
         run: node scripts/setupRustTools.mjs --no-miri
+      - name: Install npm dependencies (no prepare/build)
+        run: npm ci --ignore-scripts
+      - name: Build UI bundle (required by tauri generate_context)
+        run: npm run build:ui
       - name: Run company lints
         run: cargo +nightly-2026-04-16 dylint --workspace --all
 

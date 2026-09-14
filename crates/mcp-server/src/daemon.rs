@@ -72,16 +72,22 @@ impl DaemonLifecycle {
 
     /// Decrement the active connection count.
     pub fn connection_ended(&self) {
-        // Use `fetch_update` with a saturating subtraction to avoid underflow
-        // when `connection_ended` is called more times than `connection_started`
-        // (e.g. due to a race or a spurious EOF on a connection that was never
-        // fully established).
-        let prev = self
-            .active_connections
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                Some(v.saturating_sub(1))
-            });
-        let count = prev.map_or(0, |p| p.saturating_sub(1));
+        // Use a compare-exchange loop with saturating subtraction to avoid
+        // underflow when `connection_ended` is called more times than
+        // `connection_started`.
+        let prev = loop {
+            let current = self.active_connections.load(Ordering::SeqCst);
+            let next = current.saturating_sub(1);
+            if let Ok(previous) = self.active_connections.compare_exchange(
+                current,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                break previous;
+            }
+        };
+        let count = prev.saturating_sub(1);
         log::debug!("[HOST] Connection ended (active={count})");
     }
 

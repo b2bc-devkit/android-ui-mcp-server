@@ -5,11 +5,7 @@
 //! list, connect, disconnect, querySelector, click, type, evaluate, getText,
 //! findByText, screenshot, getSource, navigate, getConsoleLog, clearConsoleLog.
 
-// The `json!` macro triggers `dependency_on_unit_never_type_fallback` when used
-// in match arms where the Ok variant is `()`. This is a known serde_json issue
-// and is harmless — suppress it for this file.
 #![allow(
-    dependency_on_unit_never_type_fallback,
     clippy::significant_drop_tightening,
     clippy::match_overlapping_arm,
     clippy::ignored_unit_patterns

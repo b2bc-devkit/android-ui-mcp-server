@@ -64,7 +64,9 @@ jobs:
         run: npm run build
 
       - name: Build Tauri app + proxy (release)
-        run: npm run build:tauri
+        run: |
+          npm run build:tauri
+          npm run build:rust
 
       - name: Smoke test — Tauri app + proxy MCP flow
         run: npx playwright test --grep "Proxy stdio smoke test"

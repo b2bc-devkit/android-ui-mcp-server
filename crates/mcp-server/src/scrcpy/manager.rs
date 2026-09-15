@@ -101,6 +101,14 @@ pub struct ScrcpySession {
     scaled_height: u32,
     /// Broadcast channel for video packets — subscribers receive raw H.264 bytes.
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
+    /// Buffered receiver created at session start. The first `subscribe_video`
+    /// call takes it and therefore sees every packet emitted since session
+    /// start (codec config + initial keyframe included), even before any
+    /// subscriber attached.
+    initial_video_rx: std::sync::Mutex<Option<broadcast::Receiver<ScrcpyVideoPacket>>>,
+    /// The most recent codec-config packet (SPS/PPS) seen by the reader, so a
+    /// late subscriber can be primed without waiting for the next config.
+    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
     /// Control socket writer (guarded by a mutex — one control message at a time).
     control: Arc<Mutex<Option<TcpStream>>>,
     /// Cancellation token — stops the video reader task on drop.
@@ -381,17 +389,29 @@ impl ScrcpySession {
             }
         };
 
-        // 8. Set up broadcast channel for video packets.
-        let (video_tx, _) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        // 8. Set up broadcast channel for video packets. The initial receiver
+        // is kept on the session so the first subscriber can drain everything
+        // buffered since session start (codec config + first keyframe).
+        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        let last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>> =
+            Arc::new(std::sync::Mutex::new(None));
 
         // 9. Spawn the video reader task.
         let cancel = tokio_util::sync::CancellationToken::new();
         let cancel_clone = cancel.clone();
         let video_tx_clone = video_tx.clone();
+        let last_config_clone = Arc::clone(&last_config);
         let serial_clone = serial.to_string();
         log::info!("[SCRCPY] [{serial}] spawning video reader task");
         tokio::spawn(async move {
-            read_video_stream(video_stream, video_tx_clone, cancel_clone, serial_clone).await;
+            read_video_stream(
+                video_stream,
+                video_tx_clone,
+                cancel_clone,
+                serial_clone,
+                last_config_clone,
+            )
+            .await;
         });
 
         log::info!("[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}", control_stream.is_some());
@@ -416,6 +436,8 @@ impl ScrcpySession {
             scaled_width,
             scaled_height,
             video_tx,
+            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
+            last_config,
             control: Arc::new(Mutex::new(control_stream)),
             cancel,
         })
@@ -423,8 +445,36 @@ impl ScrcpySession {
 
     /// Subscribe to the video packet stream.
     /// Each subscriber receives raw H.264 Annex B bytes as they arrive.
-    pub fn subscribe_video(&self) -> broadcast::Receiver<ScrcpyVideoPacket> {
-        self.video_tx.subscribe()
+    ///
+    /// The first subscriber receives everything buffered since session start
+    /// (including the codec-config packet) via the initial receiver created in
+    /// [`start`](Self::start); later subscribers get a live receiver instead,
+    /// and are also handed the latest cached codec-config packet (if any) so
+    /// they can prime their decoder without waiting for the next config
+    /// packet.
+    ///
+    /// Returns the receiver plus `Some(last_config)` when handing out a fresh
+    /// (non-initial) receiver, `None` for the initial receiver (which already
+    /// carries the config packet).
+    pub fn subscribe_video(
+        &self,
+    ) -> (
+        broadcast::Receiver<ScrcpyVideoPacket>,
+        Option<ScrcpyVideoPacket>,
+    ) {
+        let initial = self.initial_video_rx.lock().unwrap().take();
+        initial.map_or_else(
+            || {
+                let config = self.last_config.lock().unwrap().clone();
+                (self.video_tx.subscribe(), config)
+            },
+            |rx| (rx, None),
+        )
+    }
+
+    /// The latest codec-config packet observed by the reader, if any.
+    pub fn last_config_packet(&self) -> Option<ScrcpyVideoPacket> {
+        self.last_config.lock().unwrap().clone()
     }
 
     /// Send a normalized touch/pointer event to the device via the control socket.
@@ -737,6 +787,7 @@ async fn read_video_stream(
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
     cancel: tokio_util::sync::CancellationToken,
     serial: String,
+    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
 ) {
     let mut packet_count: u64 = 0;
     let mut total_bytes: u64 = 0;
@@ -763,10 +814,17 @@ async fn read_video_stream(
                                 packet.data[1]
                             );
                         }
-                        if video_tx.send(packet).is_err() {
-                            log::info!("[SCRCPY] [{serial}] no video subscribers — stopping reader");
-                            break;
+                        // Cache the codec-config packet so late subscribers can
+                        // prime their decoder (packet kind 0 = config).
+                        if packet.data[0] == 0 {
+                            *last_config.lock().unwrap() = Some(packet.clone());
                         }
+                        // A session starts reading before the first frontend
+                        // subscriber attaches; broadcast delivers subsequent
+                        // packets once subscribed, so a send error (no active
+                        // receivers) is not fatal — keep reading. The reader
+                        // exits only on cancellation or stream end.
+                        let _ = video_tx.send(packet);
                     }
                     Err(e) => {
                         // EOF or a broken stream ends the reader.
@@ -1143,6 +1201,77 @@ mod tests {
         assert!(!h.config);
         assert!(h.keyframe);
         assert_eq!(h.size, 4096);
+    }
+
+    /// Construct a session without touching ADB (video reader not spawned).
+    fn test_session() -> ScrcpySession {
+        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        ScrcpySession {
+            serial: "test".to_string(),
+            video_width: 1920,
+            video_height: 1080,
+            scaled_width: 768,
+            scaled_height: 432,
+            video_tx,
+            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
+            last_config: Arc::new(std::sync::Mutex::new(None)),
+            control: Arc::new(Mutex::new(None)),
+            cancel: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
+    /// The first subscriber must receive packets sent before it subscribed
+    /// (the reader starts before any frontend attaches), and must not get a
+    /// separate cached config (it's already in the buffered stream).
+    #[tokio::test]
+    async fn subscribe_video_first_subscriber_gets_buffered_packets() {
+        let session = test_session();
+        let config = ScrcpyVideoPacket {
+            data: vec![0, 0, 0, 1],
+        };
+        let frame = ScrcpyVideoPacket {
+            data: vec![1, 0, 0, 2],
+        };
+        session.video_tx.send(config.clone()).unwrap();
+        session.video_tx.send(frame.clone()).unwrap();
+
+        let (mut rx, cached) = session.subscribe_video();
+        assert!(cached.is_none(), "initial receiver carries its own config");
+        assert_eq!(rx.recv().await.unwrap().data, config.data);
+        assert_eq!(rx.recv().await.unwrap().data, frame.data);
+    }
+
+    /// A second subscriber gets a live receiver plus the cached config packet
+    /// (and no packets sent before it subscribed).
+    #[tokio::test]
+    async fn subscribe_video_late_subscriber_gets_cached_config() {
+        let session = test_session();
+        session
+            .video_tx
+            .send(ScrcpyVideoPacket { data: vec![0] })
+            .unwrap();
+        *session.last_config.lock().unwrap() = Some(ScrcpyVideoPacket {
+            data: vec![0, 9, 9],
+        });
+
+        // First subscriber consumes the initial receiver.
+        let (_rx1, cached1) = session.subscribe_video();
+        assert!(cached1.is_none());
+
+        // Second: live receiver + Some(last_config).
+        let (mut rx2, cached2) = session.subscribe_video();
+        assert_eq!(cached2.unwrap().data, vec![0, 9, 9]);
+        // The pre-subscribe packet is not delivered to the live receiver.
+        session
+            .video_tx
+            .send(ScrcpyVideoPacket {
+                data: vec![1, 2, 3],
+            })
+            .unwrap();
+        assert_eq!(rx2.recv().await.unwrap().data, vec![1, 2, 3]);
+
+        // last_config_packet exposes the cached config.
+        assert_eq!(session.last_config_packet().unwrap().data, vec![0, 9, 9]);
     }
 
     /// scrcpy v3.1 codec meta: u32 codec id + u32 width + u32 height (BE),

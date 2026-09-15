@@ -123,38 +123,7 @@ impl AppRuntime {
     /// `mcp_host` so [`stop_mcp_host`](Self::stop_mcp_host) can cancel the
     /// listener's cancellation token and await its exit.
     pub async fn start_mcp_host(&self) {
-        log::trace!("[app::start_mcp_host] entered");
-        if self.mcp_host.lock().await.is_some() {
-            log::warn!("[app::start_mcp_host] MCP host already running — ignoring start");
-            return;
-        }
-        let registry = self.registry.clone();
-        let diagnostics = self.diagnostics.clone();
-        let lifecycle = mcp_server::DaemonLifecycle::new();
-        // Generate authenticated discovery metadata so `android-mcp-proxy` can
-        // securely bridge stdio ↔ TCP. The port is filled in by the listener
-        // after it binds.
-        let auth = mcp_server::daemon::generate_host_auth();
-        log::info!(
-            "[MCP] starting TCP listener ({} tools registered)",
-            registry.tool_count()
-        );
-        let listener_lifecycle = lifecycle.clone();
-        let task = tauri::async_runtime::spawn(async move {
-            if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
-                registry,
-                diagnostics,
-                listener_lifecycle,
-                None,
-                Some(auth),
-            )
-            .await
-            {
-                log::error!("[MCP] listener stopped: {error:#}");
-            }
-            log::trace!("[app::start_mcp_host] listener task exited");
-        });
-        *self.mcp_host.lock().await = Some(McpHost { lifecycle, task });
+        start_mcp_host_inner(&self.mcp_host, &self.registry, &self.diagnostics).await;
     }
 
     /// Stop the MCP TCP listener: request shutdown on its lifecycle (which
@@ -162,21 +131,73 @@ impl AppRuntime {
     /// immediately) and await the task with a 5s timeout. No-op when the
     /// host is not running.
     pub async fn stop_mcp_host(&self) {
-        log::trace!("[app::stop_mcp_host] entered");
-        let host = self.mcp_host.lock().await.take();
-        let Some(host) = host else {
-            log::debug!("[app::stop_mcp_host] MCP host not running — nothing to stop");
-            return;
-        };
-        host.lifecycle.request_shutdown();
-        match tokio::time::timeout(std::time::Duration::from_secs(5), host.task).await {
-            Ok(Ok(())) => log::debug!("[app::stop_mcp_host] MCP listener exited cleanly"),
-            Ok(Err(error)) => {
-                log::warn!("[app::stop_mcp_host] MCP listener task join error: {error}");
-            }
-            Err(_) => {
-                log::warn!("[app::stop_mcp_host] timed out waiting for MCP listener to exit");
-            }
+        stop_mcp_host_inner(&self.mcp_host).await;
+    }
+}
+
+/// Implementation of [`AppRuntime::start_mcp_host`], factored out so tests can
+/// exercise it without an `AppHandle`. Returns `true` when a new host was
+/// started, `false` when one was already running.
+async fn start_mcp_host_inner(
+    mcp_host: &Mutex<Option<McpHost>>,
+    registry: &Arc<ToolRegistry>,
+    diagnostics: &Arc<Diagnostics>,
+) -> bool {
+    log::trace!("[app::start_mcp_host] entered");
+    // Hold the guard across check → spawn → store so two concurrent
+    // `start_mcp_host` calls can't both pass the `is_some` check and
+    // spawn duplicate listeners (the spawn itself is synchronous).
+    let mut guard = mcp_host.lock().await;
+    if guard.is_some() {
+        log::warn!("[app::start_mcp_host] MCP host already running — ignoring start");
+        return false;
+    }
+    let registry = registry.clone();
+    let diagnostics = diagnostics.clone();
+    let lifecycle = mcp_server::DaemonLifecycle::new();
+    // Generate authenticated discovery metadata so `android-mcp-proxy` can
+    // securely bridge stdio ↔ TCP. The port is filled in by the listener
+    // after it binds.
+    let auth = mcp_server::daemon::generate_host_auth();
+    log::info!(
+        "[MCP] starting TCP listener ({} tools registered)",
+        registry.tool_count()
+    );
+    let listener_lifecycle = lifecycle.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
+            registry,
+            diagnostics,
+            listener_lifecycle,
+            None,
+            Some(auth),
+        )
+        .await
+        {
+            log::error!("[MCP] listener stopped: {error:#}");
+        }
+        log::trace!("[app::start_mcp_host] listener task exited");
+    });
+    *guard = Some(McpHost { lifecycle, task });
+    true
+}
+
+/// Implementation of [`AppRuntime::stop_mcp_host`], factored out for tests.
+async fn stop_mcp_host_inner(mcp_host: &Mutex<Option<McpHost>>) {
+    log::trace!("[app::stop_mcp_host] entered");
+    let host = mcp_host.lock().await.take();
+    let Some(host) = host else {
+        log::debug!("[app::stop_mcp_host] MCP host not running — nothing to stop");
+        return;
+    };
+    host.lifecycle.request_shutdown();
+    match tokio::time::timeout(std::time::Duration::from_secs(5), host.task).await {
+        Ok(Ok(())) => log::debug!("[app::stop_mcp_host] MCP listener exited cleanly"),
+        Ok(Err(error)) => {
+            log::warn!("[app::stop_mcp_host] MCP listener task join error: {error}");
+        }
+        Err(_) => {
+            log::warn!("[app::stop_mcp_host] timed out waiting for MCP listener to exit");
         }
     }
 }
@@ -904,11 +925,22 @@ pub async fn start_live_preview(
         info.width,
         info.height
     );
-    let mut rx = session.subscribe_video();
+    let (mut rx, cached_config) = session.subscribe_video();
     let serial_for_stop = serial.clone();
     let scrcpy = state.scrcpy.clone();
     let task = tauri::async_runtime::spawn(async move {
         let mut frame_count: u64 = 0;
+        // A late subscriber doesn't get the codec-config packet that was
+        // emitted before it attached — replay the cached one so the decoder
+        // can start without waiting for the next config.
+        if let Some(config) = cached_config {
+            if channel.send(InvokeResponseBody::Raw(config.data)).is_err() {
+                log::info!("[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}");
+                log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
+                let _ = scrcpy.stop(&serial_for_stop).await;
+                return;
+            }
+        }
         loop {
             tokio::select! {
                 biased;
@@ -1362,6 +1394,32 @@ mod tests {
         assert!(!out.contains("LANG_NAV"));
         assert!(!out.contains("README.md"));
         assert!(out.starts_with("# Title"));
+    }
+
+    /// Two concurrent `start_mcp_host` calls must result in exactly one
+    /// started host — the mutex is held across check → spawn → store, so the
+    /// loser sees `is_some()` and returns false.
+    #[tokio::test]
+    async fn start_mcp_host_serializes_concurrent_starts() {
+        let mcp_host = Mutex::new(None);
+        let registry = Arc::new(ToolRegistry::new());
+        let diagnostics = Arc::new(Diagnostics::new("app-commands-test"));
+
+        let (first, second) = tokio::join!(
+            start_mcp_host_inner(&mcp_host, &registry, &diagnostics),
+            start_mcp_host_inner(&mcp_host, &registry, &diagnostics),
+        );
+        assert_ne!(
+            first, second,
+            "exactly one of two concurrent starts may win"
+        );
+        assert!(mcp_host.lock().await.is_some(), "host must be stored");
+
+        // After stop the handle is cleared and the lifecycle shutdown flag set.
+        let lifecycle = mcp_host.lock().await.as_ref().unwrap().lifecycle.clone();
+        stop_mcp_host_inner(&mcp_host).await;
+        assert!(mcp_host.lock().await.is_none(), "handle must be cleared");
+        assert!(lifecycle.is_shutdown_requested());
     }
 
     /// `strip_lang_nav` returns the content unchanged when no block is present.

@@ -1,11 +1,16 @@
 import { CaretRightOutlined, ToolOutlined } from '@ant-design/icons';
 import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useMemo } from 'react';
 import SimpleBar from 'simplebar-react';
 import type { ActiveTool } from '../types.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
-import { MarkdownRenderer } from './MarkdownRenderer.js';
+
+// react-markdown + remark-gfm are heavy — lazy-load the renderer so it stays
+// out of the initial bundle.
+const MarkdownRenderer = lazy(() =>
+  import('./MarkdownRenderer.js').then((m) => ({ default: m.MarkdownRenderer })),
+);
 
 const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 11 };
 const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 12 };
@@ -335,7 +340,9 @@ export function ToolsList({
                 <Skeleton active paragraph={SKELETON_PARAGRAPH_4} />
               ) : toolMdCache[tool.name] ? (
                 <div className="tool-md-description">
-                  <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
+                  <Suspense fallback={<Skeleton active paragraph={SKELETON_PARAGRAPH_4} />}>
+                    <MarkdownRenderer>{toolMdCache[tool.name] as string}</MarkdownRenderer>
+                  </Suspense>
                 </div>
               ) : null}
               {lastResultNode}

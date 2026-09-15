@@ -34,20 +34,25 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 
 /// Shared host lifecycle state — tracks active MCP client connections and
 /// the shutdown signal.
 ///
 /// In the Tauri host architecture there is no idle watchdog: the host lives
 /// for the lifetime of the Tauri app (window + tray). `DaemonLifecycle` is
-/// retained as a lightweight connection counter and shutdown flag that the
-/// TCP listener checks between accepts.
+/// retained as a lightweight connection counter and shutdown flag. The
+/// `shutdown` [`CancellationToken`] lets the listener wake immediately on
+/// shutdown instead of polling the flag between accepts.
 #[derive(Clone)]
 pub struct DaemonLifecycle {
     /// Number of active client connections (TCP).
     active_connections: Arc<AtomicU32>,
     /// Set to `true` to signal the listener to stop accepting and return.
     shutdown_requested: Arc<AtomicBool>,
+    /// Cancellation token cancelled by `request_shutdown` — allows an
+    /// immediate, event-driven shutdown of the accept loop.
+    shutdown: CancellationToken,
 }
 
 impl DaemonLifecycle {
@@ -55,6 +60,7 @@ impl DaemonLifecycle {
         Self {
             active_connections: Arc::new(AtomicU32::new(0)),
             shutdown_requested: Arc::new(AtomicBool::new(false)),
+            shutdown: CancellationToken::new(),
         }
     }
 
@@ -66,16 +72,22 @@ impl DaemonLifecycle {
 
     /// Decrement the active connection count.
     pub fn connection_ended(&self) {
-        // Use `fetch_update` with a saturating subtraction to avoid underflow
-        // when `connection_ended` is called more times than `connection_started`
-        // (e.g. due to a race or a spurious EOF on a connection that was never
-        // fully established).
-        let prev = self
-            .active_connections
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                Some(v.saturating_sub(1))
-            });
-        let count = prev.map_or(0, |p| p.saturating_sub(1));
+        // Use a compare-exchange loop with saturating subtraction to avoid
+        // underflow when `connection_ended` is called more times than
+        // `connection_started`.
+        let prev = loop {
+            let current = self.active_connections.load(Ordering::SeqCst);
+            let next = current.saturating_sub(1);
+            if let Ok(previous) = self.active_connections.compare_exchange(
+                current,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                break previous;
+            }
+        };
+        let count = prev.saturating_sub(1);
         log::debug!("[HOST] Connection ended (active={count})");
     }
 
@@ -83,7 +95,14 @@ impl DaemonLifecycle {
     pub fn request_shutdown(&self) {
         log::trace!("[daemon::request_shutdown] entered");
         self.shutdown_requested.store(true, Ordering::SeqCst);
-        log::debug!("[daemon::request_shutdown] shutdown flag set");
+        self.shutdown.cancel();
+        log::debug!("[daemon::request_shutdown] shutdown flag set + token cancelled");
+    }
+
+    /// Wait until shutdown is requested (completes immediately if already
+    /// requested).
+    pub async fn shutdown_requested(&self) {
+        self.shutdown.cancelled().await;
     }
 
     /// Check if shutdown has been requested.
@@ -334,8 +353,31 @@ pub async fn can_connect(port: u16) -> bool {
     result
 }
 
-/// Start the TCP MCP listener. Binds to `127.0.0.1:0` (ephemeral port),
-/// writes the discovery metadata file, and spawns a task per accepted connection.
+/// Drop-safe connection counter — `connection_started` on creation and
+/// `connection_ended` on drop, so the count stays correct even when a
+/// session task returns early or is aborted.
+struct ConnectionGuard(DaemonLifecycle);
+
+impl ConnectionGuard {
+    fn new(lifecycle: DaemonLifecycle) -> Self {
+        lifecycle.connection_started();
+        Self(lifecycle)
+    }
+}
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.0.connection_ended();
+    }
+}
+
+/// Start the TCP MCP listener.
+///
+/// Binds to `127.0.0.1:0` (ephemeral port), writes the discovery metadata
+/// file, and runs a task per accepted connection tracked in a `JoinSet` —
+/// finished sessions are reaped inline and on shutdown all remaining session
+/// tasks are aborted, which drops their `TcpStream`s and closes the client
+/// connections.
 ///
 /// The `port_tx` channel receives the bound port before the accept loop starts,
 /// so the caller (the Tauri app's `start_mcp_host`) can proceed.
@@ -373,25 +415,34 @@ pub async fn run_mcp_tcp_listener(
     }
 
     let mut connection_id: u64 = 0;
+    let mut sessions = tokio::task::JoinSet::new();
 
     loop {
-        // Check for shutdown before accepting.
-        if lifecycle.is_shutdown_requested() {
-            log::info!("[DAEMON] Shutdown requested, stopping TCP listener");
-            break;
-        }
-
-        let accept = listener.accept();
-        let (stream, peer) = match timeout(Duration::from_secs(5), accept).await {
-            Ok(Ok(conn)) => conn,
-            Ok(Err(e)) => {
-                log::error!("[DAEMON] Accept error: {e}");
+        // `biased` polls the shutdown branch first so a pending shutdown is
+        // observed even when connections are continuously incoming; the
+        // CancellationToken wakes the accept loop immediately instead of
+        // waiting for a timeout.
+        let (stream, peer) = tokio::select! {
+            biased;
+            () = lifecycle.shutdown_requested() => {
+                log::info!("[DAEMON] Shutdown requested, stopping TCP listener");
+                break;
+            }
+            joined = sessions.join_next(), if !sessions.is_empty() => {
+                if let Some(Err(e)) = joined {
+                    if !e.is_cancelled() {
+                        log::warn!("[DAEMON] TCP MCP session task failed: {e}");
+                    }
+                }
                 continue;
             }
-            Err(_) => {
-                // Timeout — loop back to check shutdown.
-                continue;
-            }
+            accepted = listener.accept() => match accepted {
+                Ok(conn) => conn,
+                Err(e) => {
+                    log::error!("[DAEMON] Accept error: {e}");
+                    continue;
+                }
+            },
         };
 
         connection_id += 1;
@@ -403,8 +454,8 @@ pub async fn run_mcp_tcp_listener(
         let lifecycle = lifecycle.clone();
         let auth = auth.clone();
 
-        tokio::spawn(async move {
-            lifecycle.connection_started();
+        sessions.spawn(async move {
+            let _guard = ConnectionGuard::new(lifecycle);
 
             // When authenticated, perform the proxy handshake before
             // handing off to the MCP session handler.
@@ -413,7 +464,6 @@ pub async fn run_mcp_tcp_listener(
                     Ok(stream) => stream,
                     Err(error) => {
                         log::warn!("[DAEMON] TCP MCP connection #{conn_id} rejected: {error}");
-                        lifecycle.connection_ended();
                         return;
                     }
                 },
@@ -426,9 +476,16 @@ pub async fn run_mcp_tcp_listener(
             {
                 log::warn!("[DAEMON] TCP MCP session #{conn_id} error: {e:#}");
             }
-            lifecycle.connection_ended();
             log::info!("[DAEMON] TCP MCP session #{conn_id} closed");
         });
+    }
+
+    // Abort all in-flight session tasks — aborting drops their TcpStreams,
+    // which closes the client connections.
+    let active = sessions.len();
+    if active > 0 {
+        log::info!("[DAEMON] shutting down {active} active session task(s)");
+        sessions.shutdown().await;
     }
 
     if auth.is_some() {
@@ -696,6 +753,55 @@ mod tests {
         let result = authenticate_proxy(stream, &auth).await;
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("malformed"));
+    }
+
+    /// On shutdown the listener must abort in-flight session tasks, which
+    /// drops their TcpStreams — the client sees EOF and the connection
+    /// counter returns to zero.
+    #[tokio::test]
+    async fn listener_shutdown_aborts_active_sessions() {
+        let registry = Arc::new(ToolRegistry::new());
+        let diagnostics = Arc::new(Diagnostics::new("daemon-test"));
+        let lifecycle = DaemonLifecycle::new();
+        let (port_tx, port_rx) = oneshot::channel();
+
+        let listener_lifecycle = lifecycle.clone();
+        let task = tokio::spawn(run_mcp_tcp_listener(
+            registry,
+            diagnostics,
+            listener_lifecycle,
+            Some(port_tx),
+            None,
+        ));
+        let port = port_rx.await.unwrap();
+
+        let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        for _ in 0..100 {
+            if lifecycle.active_count() >= 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(lifecycle.active_count(), 1, "session task never started");
+
+        lifecycle.request_shutdown();
+        timeout(Duration::from_secs(5), task)
+            .await
+            .expect("listener did not exit within 5s")
+            .expect("listener task panicked")
+            .expect("listener returned error");
+
+        // The aborted session drops its TcpStream — the client observes EOF
+        // (Ok(0)) or a reset error within 2s.
+        let mut buf = [0u8; 8];
+        let read = timeout(Duration::from_secs(2), client.read(&mut buf))
+            .await
+            .expect("client read did not complete within 2s");
+        match read {
+            Ok(0) | Err(_) => {}
+            Ok(n) => panic!("expected EOF after shutdown, read {n} bytes"),
+        }
+        assert_eq!(lifecycle.active_count(), 0);
     }
 
     #[tokio::test]

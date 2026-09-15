@@ -3,6 +3,7 @@
  *
  * Renders the "active sessions" card containing per-session alerts with
  * disconnect/reconnect buttons and a quick reconnect form (IP:PORT inputs).
+ * The ADB version widget lives in the card header (via `extra`).
  */
 
 import {
@@ -13,10 +14,10 @@ import {
   InfoCircleOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import { Alert, Collapse, Descriptions, Space, Tag, Typography } from 'antd';
+import { Alert, Collapse, Descriptions, Popover, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
-import type { ActiveSession } from '../types.js';
+import type { ActiveSession, AdbRuntime } from '../types.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
 
@@ -266,6 +267,12 @@ export interface SessionsListProps {
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
   onToggleCollapse: () => void;
+  /** ADB runtime info (installed status, version, message). */
+  adbRuntime: AdbRuntime | null;
+  /** Title (tooltip) text for the ADB version widget. */
+  adbWidgetTitle: string;
+  /** Visible text for the ADB version widget. */
+  adbWidgetText: string;
 }
 
 /**
@@ -284,7 +291,32 @@ export function SessionsList({
   onKillAndNoReconnectSession,
   collapsed,
   onToggleCollapse,
+  adbRuntime,
+  adbWidgetTitle,
+  adbWidgetText,
 }: SessionsListProps): React.ReactElement {
+  const adbDetailsItems = useMemo(
+    () =>
+      adbRuntime
+        ? [
+            { key: 'version', label: t('adbVersion'), children: adbRuntime.version || '—' },
+            { key: 'path', label: t('adbPath'), children: adbRuntime.path || '—' },
+            {
+              key: 'pid',
+              label: t('adbPid'),
+              children: adbRuntime.pid != null ? String(adbRuntime.pid) : '—',
+            },
+            { key: 'host', label: t('adbHost'), children: adbRuntime.host || '—' },
+            {
+              key: 'port',
+              label: t('adbPort'),
+              children: adbRuntime.port != null ? String(adbRuntime.port) : '—',
+            },
+          ]
+        : [],
+    [t, adbRuntime],
+  );
+
   return (
     <CollapsibleSection
       className="stacked-section"
@@ -296,6 +328,35 @@ export function SessionsList({
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      extra={
+        <Popover
+          trigger="hover"
+          placement="bottomLeft"
+          title={t('adbDetails')}
+          content={
+            adbRuntime?.installed ? (
+              <Descriptions
+                size="small"
+                column={1}
+                className="adb-details-descriptions"
+                items={adbDetailsItems}
+              />
+            ) : (
+              <Typography.Text type="secondary">
+                {adbRuntime?.message || t('adbMissing')}
+              </Typography.Text>
+            )
+          }
+        >
+          <span
+            className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
+            title={adbWidgetTitle}
+          >
+            {adbWidgetText}
+            <InfoCircleOutlined className="adb-info-icon" />
+          </span>
+        </Popover>
+      }
       t={t}
     >
       <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>

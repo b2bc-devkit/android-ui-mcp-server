@@ -41,12 +41,12 @@ const BINSTALL_VERSION = '1.21.0';
 const TOOLS = [
   { name: 'cargo-deny', version: '0.20.2' },
   { name: 'cargo-machete', version: '0.9.2' },
-  { name: 'cargo-dylint', version: '6.0.1' },
-  { name: 'dylint-link', version: '6.0.1' },
+  { name: 'cargo-dylint', version: '6.0.4' },
+  { name: 'dylint-link', version: '6.0.4' },
   { name: 'samply', version: '0.13.1' },
 ];
 // cargo-flamegraph has no binstall package; built from source.
-const FLAMEGRAPH_VERSION = '0.6.1';
+const FLAMEGRAPH_VERSION = '0.6.14';
 
 const DYLINT_TOOLCHAIN = 'nightly-2026-04-16';
 const DYLINT_COMPONENTS = ['rustc-dev', 'llvm-tools-preview'];

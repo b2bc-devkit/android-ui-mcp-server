@@ -64,16 +64,6 @@ export default defineConfig({
             return 'vendor-react';
           }
 
-          if (
-            packageName === 'socket.io-client' ||
-            packageName === 'socket.io-parser' ||
-            packageName === '@socket.io/component-emitter' ||
-            packageName === 'engine.io-client' ||
-            packageName === 'engine.io-parser'
-          ) {
-            return 'vendor-socket';
-          }
-
           if (packageName === 'antd' || packageName.startsWith('@ant-design/')) {
             if (packageName === '@ant-design/colors' || packageName === '@ant-design/fast-color') {
               return 'vendor-antd-color';

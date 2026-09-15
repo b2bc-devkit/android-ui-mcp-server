@@ -106,9 +106,9 @@ describe('sessionHelpers.normalizeSnapshot', () => {
   });
 
   it('preserves scalar fields from input', () => {
-    const result = normalizeSnapshot({ phase: 'completed', socketState: 'connected' });
+    const result = normalizeSnapshot({ phase: 'completed', channelState: 'connected' });
     expect(result.phase).toBe('completed');
-    expect(result.socketState).toBe('connected');
+    expect(result.channelState).toBe('connected');
   });
 
   it('limits logs to last 1000 entries', () => {

@@ -2,8 +2,9 @@
 //!
 //! Replaces `src/scrcpy/scrcpyManager.ts`. Pushes the scrcpy server jar to the
 //! device via ADB, starts it with `app_process`, sets up an ADB reverse tunnel,
-//! and connects to the video + control sockets. Video packets (raw H.264 Annex B)
-//! are forwarded to subscribers (typically the WebSocket live-preview endpoint).
+//! and connects to the video + control sockets. Video packets (H.264 Annex B
+//! payloads framed by scrcpy's 12-byte frame-meta headers) are forwarded to
+//! subscribers (the native Tauri live-preview channel).
 //! Touch/back input is serialized and sent over the control socket.
 //!
 //! Reference implementations:
@@ -33,7 +34,7 @@ use crate::scrcpy::server_binary::{
 };
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{broadcast, Mutex};
 
@@ -100,6 +101,14 @@ pub struct ScrcpySession {
     scaled_height: u32,
     /// Broadcast channel for video packets — subscribers receive raw H.264 bytes.
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
+    /// Buffered receiver created at session start. The first `subscribe_video`
+    /// call takes it and therefore sees every packet emitted since session
+    /// start (codec config + initial keyframe included), even before any
+    /// subscriber attached.
+    initial_video_rx: std::sync::Mutex<Option<broadcast::Receiver<ScrcpyVideoPacket>>>,
+    /// The most recent codec-config packet (SPS/PPS) seen by the reader, so a
+    /// late subscriber can be primed without waiting for the next config.
+    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
     /// Control socket writer (guarded by a mutex — one control message at a time).
     control: Arc<Mutex<Option<TcpStream>>>,
     /// Cancellation token — stops the video reader task on drop.
@@ -212,15 +221,20 @@ impl ScrcpySession {
 
         // 5. Launch the scrcpy server on the device (blocking, but quick).
         log::info!("[SCRCPY] [{serial}] launching scrcpy server process");
-        // `raw_stream=true` disables all scrcpy framing metadata (sendDeviceMeta,
-        // sendFrameMeta, sendDummyByte, sendCodecMeta). This makes the video socket
-        // carry pure H.264 Annex B bytes — exactly what extract_and_broadcast_nals
-        // expects. Without this, per-frame 12-byte PTS headers and a 12-byte codec
-        // header would corrupt the NAL unit parsing.
-        //
-        // Note: send_dummy_byte is a no-op with adb reverse (tunnelForward=false);
-        // the dummy byte is only sent when tunnel_forward=true. raw_stream=true
-        // also sets sendDummyByte=false explicitly.
+        // Framing options (scrcpy v3.1, Options.java):
+        //   send_device_meta=false → no device-name preamble on the video socket
+        //   send_frame_meta=true   → each packet prefixed with a 12-byte header
+        //     (u64 pts_and_flags BE — PACKET_FLAG_CONFIG = 1<<63 marks the codec
+        //     config packet, PACKET_FLAG_KEY_FRAME = 1<<62 marks keyframes —
+        //     plus u32 packet size BE). This lets the reader consume a whole
+        //     packet per iteration instead of scanning for the *next* Annex B
+        //     start code, which delayed every frame by one frame.
+        //   send_codec_meta=true   → a 12-byte header (u32 codec id + u32 width
+        //     + u32 height, all BE) is written once before the stream; we read
+        //     it to learn the authoritative scaled video size.
+        //   send_dummy_byte=false  → no-op over adb reverse anyway.
+        //   video_bit_rate=4000000 → 4 Mbps for 768px @30fps (lower bitrate =
+        //     less encode/decode latency).
         //
         // CRITICAL: We must redirect stdout/stderr to /dev/null and use `setsid`
         // to fully detach the scrcpy process from the adb shell's stdout pipe.
@@ -233,8 +247,9 @@ impl ScrcpySession {
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
              video=true audio=false control=true video_codec=h264 max_size={SCRCPY_MAX_SIZE} \
-             max_fps={SCRCPY_MAX_FPS} \
-             raw_stream=true clipboard_autosync=false"
+             max_fps={SCRCPY_MAX_FPS} video_bit_rate=4000000 \
+             send_device_meta=false send_frame_meta=true send_codec_meta=true \
+             send_dummy_byte=false clipboard_autosync=false"
         );
         // setsid creates a new session (detaches from controlling terminal),
         // </dev/null closes stdin, >/dev/null 2>&1 redirects stdout+stderr to
@@ -331,23 +346,85 @@ impl ScrcpySession {
             }
         };
 
-        // 8. Set up broadcast channel for video packets.
-        let (video_tx, _) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        // 7b. Disable Nagle on both sockets — TCP_NODELAY removes the ~40ms
+        // buffering delay on small control messages and on video packets that
+        // don't fill an entire segment.
+        let mut video_stream = video_stream;
+        if let Err(e) = video_stream.set_nodelay(true) {
+            log::warn!("[SCRCPY] [{serial}] failed to set TCP_NODELAY on video socket: {e}");
+        }
+        if let Some(control) = &control_stream {
+            if let Err(e) = control.set_nodelay(true) {
+                log::warn!("[SCRCPY] [{serial}] failed to set TCP_NODELAY on control socket: {e}");
+            }
+        }
+
+        // 7c. Read the 12-byte codec meta header (send_codec_meta=true):
+        // u32 codec id + u32 width + u32 height, all big-endian. Failure is a
+        // start error — without it we don't know the authoritative video size.
+        let mut codec_meta_buf = [0u8; 12];
+        let codec_meta = match tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            video_stream.read_exact(&mut codec_meta_buf),
+        )
+        .await
+        {
+            Ok(Ok(_)) => {
+                let meta = parse_codec_meta(&codec_meta_buf);
+                log::info!(
+                    "[SCRCPY] [{serial}] codec meta: codec_id={:#x} size={}x{}",
+                    meta.codec_id,
+                    meta.width,
+                    meta.height
+                );
+                meta
+            }
+            Ok(Err(e)) => {
+                log::error!("[SCRCPY] [{serial}] failed to read codec meta: {e}");
+                return Err(format!("Failed to read scrcpy codec meta: {e}"));
+            }
+            Err(_) => {
+                log::error!("[SCRCPY] [{serial}] TIMEOUT reading codec meta (5s)");
+                return Err("Timeout reading scrcpy codec meta (5s)".to_string());
+            }
+        };
+
+        // 8. Set up broadcast channel for video packets. The initial receiver
+        // is kept on the session so the first subscriber can drain everything
+        // buffered since session start (codec config + first keyframe).
+        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        let last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>> =
+            Arc::new(std::sync::Mutex::new(None));
 
         // 9. Spawn the video reader task.
         let cancel = tokio_util::sync::CancellationToken::new();
         let cancel_clone = cancel.clone();
         let video_tx_clone = video_tx.clone();
+        let last_config_clone = Arc::clone(&last_config);
         let serial_clone = serial.to_string();
         log::info!("[SCRCPY] [{serial}] spawning video reader task");
         tokio::spawn(async move {
-            read_video_stream(video_stream, video_tx_clone, cancel_clone, serial_clone).await;
+            read_video_stream(
+                video_stream,
+                video_tx_clone,
+                cancel_clone,
+                serial_clone,
+                last_config_clone,
+            )
+            .await;
         });
 
         log::info!("[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}", control_stream.is_some());
 
-        let (scaled_width, scaled_height) =
+        // The codec-meta header carries the authoritative scaled video size.
+        let (scaled_width, scaled_height) = (codec_meta.width, codec_meta.height);
+        let (expected_width, expected_height) =
             compute_scaled_video_size(width, height, SCRCPY_MAX_SIZE);
+        if (scaled_width, scaled_height) != (expected_width, expected_height) {
+            log::warn!(
+                "[SCRCPY] [{serial}] codec meta size {scaled_width}x{scaled_height} differs from computed {expected_width}x{expected_height} (max_size={SCRCPY_MAX_SIZE})"
+            );
+        }
         log::info!(
             "[SCRCPY] [{serial}] scaled video size: {width}x{height} → {scaled_width}x{scaled_height} (max_size={SCRCPY_MAX_SIZE})"
         );
@@ -359,6 +436,8 @@ impl ScrcpySession {
             scaled_width,
             scaled_height,
             video_tx,
+            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
+            last_config,
             control: Arc::new(Mutex::new(control_stream)),
             cancel,
         })
@@ -366,8 +445,36 @@ impl ScrcpySession {
 
     /// Subscribe to the video packet stream.
     /// Each subscriber receives raw H.264 Annex B bytes as they arrive.
-    pub fn subscribe_video(&self) -> broadcast::Receiver<ScrcpyVideoPacket> {
-        self.video_tx.subscribe()
+    ///
+    /// The first subscriber receives everything buffered since session start
+    /// (including the codec-config packet) via the initial receiver created in
+    /// [`start`](Self::start); later subscribers get a live receiver instead,
+    /// and are also handed the latest cached codec-config packet (if any) so
+    /// they can prime their decoder without waiting for the next config
+    /// packet.
+    ///
+    /// Returns the receiver plus `Some(last_config)` when handing out a fresh
+    /// (non-initial) receiver, `None` for the initial receiver (which already
+    /// carries the config packet).
+    pub fn subscribe_video(
+        &self,
+    ) -> (
+        broadcast::Receiver<ScrcpyVideoPacket>,
+        Option<ScrcpyVideoPacket>,
+    ) {
+        let initial = self.initial_video_rx.lock().unwrap().take();
+        initial.map_or_else(
+            || {
+                let config = self.last_config.lock().unwrap().clone();
+                (self.video_tx.subscribe(), config)
+            },
+            |rx| (rx, None),
+        )
+    }
+
+    /// The latest codec-config packet observed by the reader, if any.
+    pub fn last_config_packet(&self) -> Option<ScrcpyVideoPacket> {
+        self.last_config.lock().unwrap().clone()
     }
 
     /// Send a normalized touch/pointer event to the device via the control socket.
@@ -581,271 +688,153 @@ impl Drop for ScrcpySession {
     }
 }
 
-/// Background task: read raw H.264 bytes from the video socket and broadcast
-/// them to subscribers. Runs until the cancellation token is triggered or the
-/// socket is closed.
+/// `pts_and_flags` bit 63 — marks a non-media codec-config packet
+/// (scrcpy v3.1 `Streamer.PACKET_FLAG_CONFIG`).
+const PACKET_FLAG_CONFIG: u64 = 1 << 63;
+/// `pts_and_flags` bit 62 — marks a key frame
+/// (scrcpy v3.1 `Streamer.PACKET_FLAG_KEY_FRAME`).
+const PACKET_FLAG_KEY_FRAME: u64 = 1 << 62;
+
+/// Parsed 12-byte scrcpy frame header (`send_frame_meta=true`):
+/// `u64 pts_and_flags` BE followed by `u32 packet_size` BE.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FrameHeader {
+    /// `true` when `PACKET_FLAG_CONFIG` is set (codec-config packet —
+    /// for H.264 it carries SPS+PPS together, Annex B).
+    config: bool,
+    /// `true` when `PACKET_FLAG_KEY_FRAME` is set.
+    keyframe: bool,
+    /// Byte length of the payload that follows the header.
+    size: usize,
+}
+
+/// Parse a 12-byte scrcpy frame header.
+fn parse_frame_header(header: &[u8; 12]) -> FrameHeader {
+    let pts_and_flags = u64::from_be_bytes(header[0..8].try_into().unwrap());
+    let size = u32::from_be_bytes(header[8..12].try_into().unwrap()) as usize;
+    FrameHeader {
+        config: pts_and_flags & PACKET_FLAG_CONFIG != 0,
+        keyframe: pts_and_flags & PACKET_FLAG_KEY_FRAME != 0,
+        size,
+    }
+}
+
+/// Parsed 12-byte scrcpy codec-meta header (`send_codec_meta=true`):
+/// `u32 codec_id` + `u32 width` + `u32 height`, all big-endian
+/// (scrcpy v3.1 `Streamer.writeVideoHeader`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CodecMeta {
+    codec_id: u32,
+    width: u32,
+    height: u32,
+}
+
+/// Parse a 12-byte scrcpy codec-meta header.
+fn parse_codec_meta(buf: &[u8; 12]) -> CodecMeta {
+    CodecMeta {
+        codec_id: u32::from_be_bytes(buf[0..4].try_into().unwrap()),
+        width: u32::from_be_bytes(buf[4..8].try_into().unwrap()),
+        height: u32::from_be_bytes(buf[8..12].try_into().unwrap()),
+    }
+}
+
+/// Upper sanity bound on a scrcpy frame packet — a valid H.264 packet at
+/// 768px@30fps is far below this.
+const MAX_PACKET_SIZE: usize = 64 * 1024 * 1024;
+
+/// Read one complete scrcpy packet: 12-byte frame header + `size` payload
+/// bytes. Returns the packet wrapped in the frontend framing
+/// `[kind, keyframe] ++ payload` (kind 0 = config, 1 = data).
+async fn read_frame_packet(
+    stream: &mut TcpStream,
+    serial: &str,
+) -> Result<ScrcpyVideoPacket, String> {
+    let mut header = [0u8; 12];
+    stream
+        .read_exact(&mut header)
+        .await
+        .map_err(|e| format!("frame header read failed: {e}"))?;
+    let header = parse_frame_header(&header);
+    if header.size == 0 || header.size > MAX_PACKET_SIZE {
+        return Err(format!(
+            "[SCRCPY] [{serial}] invalid frame size {} (config={}, keyframe={})",
+            header.size, header.config, header.keyframe
+        ));
+    }
+    let mut payload = vec![0u8; header.size];
+    stream
+        .read_exact(&mut payload)
+        .await
+        .map_err(|e| format!("frame payload read failed: {e}"))?;
+    let mut packet = Vec::with_capacity(2 + header.size);
+    packet.push(u8::from(!header.config));
+    packet.push(u8::from(header.keyframe));
+    packet.extend_from_slice(&payload);
+    Ok(ScrcpyVideoPacket { data: packet })
+}
+
+/// Background task: read scrcpy-framed video packets from the video socket
+/// and broadcast them to subscribers. Runs until the cancellation token is
+/// triggered or the socket is closed.
+///
+/// With `send_frame_meta=true`, each packet is prefixed by a 12-byte header
+/// (u64 `pts_and_flags` + u32 size, big-endian). The flag bits tell us
+/// config/keyframe *per packet*, so packets are forwarded whole — no Annex B
+/// start-code scanning, and no one-frame delay waiting for the next start
+/// code.
 async fn read_video_stream(
     mut stream: TcpStream,
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
     cancel: tokio_util::sync::CancellationToken,
     serial: String,
+    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
 ) {
-    use tokio::io::AsyncReadExt;
-    let mut read_buf = vec![0u8; 65536];
-
-    // With raw_stream=true, the scrcpy server sends pure H.264 Annex B bytes
-    // — no device meta header, no dummy byte, no codec meta, no per-frame PTS
-    // headers. The first bytes are the start of the H.264 stream (typically an
-    // SPS NAL unit starting with 00 00 00 01 67...).
-    log::info!("[SCRCPY] [{serial}] video reader task started — reading H.264 stream");
-
-    // Accumulate raw H.264 Annex B bytes and extract complete NAL units.
-    // The frontend's WebCodecs decoder expects each WebSocket binary message
-    // to have a 2-byte header: [kind, keyframe] followed by the NAL unit data.
-    //   kind=0 → configuration (SPS/PPS), kind=1 → data (frame)
-    //   keyframe=1 → IDR frame, keyframe=0 → delta frame
-    //
-    // The @yume-chan/scrcpy-decoder-webcodecs library requires:
-    //   1. Configuration packets to contain BOTH SPS and PPS NAL units in a
-    //      single buffer (Annex B format with start codes). The library's
-    //      h264SearchConfiguration scans the buffer for both NAL types and
-    //      throws "Invalid data" if either is missing.
-    //   2. Data packets to be in Annex B format (with start codes), because
-    //      the WebCodecs VideoDecoder is configured without an AVCC
-    //      `description` field, so it expects Annex B chunks.
-    //   3. The first keyframe after configuration is concatenated with the
-    //      raw config data by the decoder — both parts must have start codes
-    //      for the combined chunk to be valid Annex B.
-    let mut accum: Vec<u8> = Vec::with_capacity(65536);
-    let mut read_count: u64 = 0;
+    let mut packet_count: u64 = 0;
     let mut total_bytes: u64 = 0;
-    let mut nal_count: u64 = 0;
-    // Buffered SPS and PPS NAL units (with start codes). scrcpy sends SPS
-    // immediately followed by PPS; we buffer both and emit a single combined
-    // configuration packet once both are available.
-    let mut sps_buffer: Option<Vec<u8>> = None;
-    let mut pps_buffer: Option<Vec<u8>> = None;
+
+    log::info!("[SCRCPY] [{serial}] video reader task started — reading frame-meta packets");
 
     loop {
         tokio::select! {
+            biased;
             _ = cancel.cancelled() => {
-                log::info!("[SCRCPY] [{serial}] video reader cancelled (reads={read_count}, bytes={total_bytes}, nals={nal_count})");
+                log::info!("[SCRCPY] [{serial}] video reader cancelled (packets={packet_count}, bytes={total_bytes})");
                 break;
             }
-            result = stream.read(&mut read_buf) => {
+            result = read_frame_packet(&mut stream, &serial) => {
                 match result {
-                    Ok(0) => {
-                        log::info!("[SCRCPY] [{serial}] video stream ended (EOF) after reads={read_count} bytes={total_bytes} nals={nal_count}");
-                        break;
-                    }
-                    Ok(n) => {
-                        read_count += 1;
-                        total_bytes += n as u64;
-                        if read_count <= 5 || read_count % 100 == 0 {
+                    Ok(packet) => {
+                        packet_count += 1;
+                        total_bytes += packet.data.len() as u64;
+                        if packet_count <= 5 || packet_count % 100 == 0 {
                             log::debug!(
-                                "[SCRCPY] [{serial}] video read #{read_count}: {n} bytes (total={total_bytes}), accum before={}",
-                                accum.len()
+                                "[SCRCPY] [{serial}] video packet #{packet_count}: {} bytes (kind={}, keyframe={})",
+                                packet.data.len() - 2,
+                                packet.data[0],
+                                packet.data[1]
                             );
                         }
-                        accum.extend_from_slice(&read_buf[..n]);
-                        // Log first bytes for protocol debugging
-                        if read_count == 1 {
-                            let preview: Vec<String> = read_buf[..n.min(32)]
-                                .iter()
-                                .map(|b| format!("{b:02x}"))
-                                .collect();
-                            log::info!("[SCRCPY] [{serial}] first read bytes: {}", preview.join(" "));
+                        // Cache the codec-config packet so late subscribers can
+                        // prime their decoder (packet kind 0 = config).
+                        if packet.data[0] == 0 {
+                            *last_config.lock().unwrap() = Some(packet.clone());
                         }
-                        // Extract and broadcast all complete NAL units from the
-                        // accumulator. Incomplete trailing bytes are kept for
-                        // the next read.
-                        let nals_before = nal_count;
-                        extract_and_broadcast_nals(
-                            &mut accum,
-                            &video_tx,
-                            &serial,
-                            &mut nal_count,
-                            &mut sps_buffer,
-                            &mut pps_buffer,
-                        );
-                        let nals_this = nal_count - nals_before;
-                        if nals_this > 0 && (nal_count <= 10 || nal_count % 100 == 0) {
-                            log::debug!("[SCRCPY] [{serial}] extracted {nals_this} NAL unit(s) (total={nal_count}), accum after={}", accum.len());
-                        }
+                        // A session starts reading before the first frontend
+                        // subscriber attaches; broadcast delivers subsequent
+                        // packets once subscribed, so a send error (no active
+                        // receivers) is not fatal — keep reading. The reader
+                        // exits only on cancellation or stream end.
+                        let _ = video_tx.send(packet);
                     }
                     Err(e) => {
-                        log::warn!("[SCRCPY] [{serial}] video read error: {e} (after reads={read_count} bytes={total_bytes} nals={nal_count})");
+                        // EOF or a broken stream ends the reader.
+                        log::info!("[SCRCPY] [{serial}] video stream ended: {e} (packets={packet_count}, bytes={total_bytes})");
                         break;
                     }
                 }
             }
         }
     }
-}
-
-/// H.264 NAL unit types.
-const NAL_TYPE_SPS: u8 = 7;
-const NAL_TYPE_PPS: u8 = 8;
-const NAL_TYPE_IDR: u8 = 5;
-
-/// Find the position of the next H.264 Annex B start code in `buf` starting
-/// from `from`. Returns the index of the first byte of the start code
-/// (either `00 00 00 01` or `00 00 01`).
-fn find_start_code(buf: &[u8], from: usize) -> Option<usize> {
-    if from + 2 >= buf.len() {
-        return None;
-    }
-    let mut i = from;
-    while i + 2 < buf.len() {
-        // 3-byte start code: 00 00 01
-        if buf[i] == 0 && buf[i + 1] == 0 && buf[i + 2] == 1 {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-
-/// Return the length of the start code at position `pos` (4 for `00 00 00 01`,
-/// 3 for `00 00 01`).
-fn start_code_len(buf: &[u8], pos: usize) -> usize {
-    if pos + 3 < buf.len()
-        && buf[pos] == 0
-        && buf[pos + 1] == 0
-        && buf[pos + 2] == 0
-        && buf[pos + 3] == 1
-    {
-        4
-    } else {
-        3
-    }
-}
-
-/// Extract complete NAL units from the accumulator buffer and broadcast each
-/// one (wrapped with the 2-byte kind/keyframe header) to subscribers.
-///
-/// NAL units are delimited by Annex B start codes (`00 00 00 01` or
-/// `00 00 01`). A complete NAL unit runs from one start code to the next
-/// (exclusive of the next start code, but **inclusive** of its own start
-/// code). Trailing bytes after the last start code are incomplete and are
-/// kept in `accum` for the next read.
-///
-/// **SPS and PPS handling**: The frontend's WebCodecs decoder
-/// (`@yume-chan/scrcpy-decoder-webcodecs`) requires a single configuration
-/// packet containing BOTH SPS (NAL type 7) and PPS (NAL type 8) in one
-/// buffer. scrcpy sends them as consecutive NAL units, so we buffer each
-/// one in `sps_buffer`/`pps_buffer` and emit a combined `kind=0` packet
-/// once both are available. The combined data includes start codes so the
-/// decoder's `h264SearchConfiguration` can find both NAL types.
-///
-/// **Data NALs**: All other NAL units (IDR, non-IDR, SEI, etc.) are sent
-/// individually as `kind=1` data packets, **with their start code
-/// included**. The WebCodecs `VideoDecoder` is configured without an AVCC
-/// `description`, so it expects Annex B format chunks (start-code prefixed).
-fn extract_and_broadcast_nals(
-    accum: &mut Vec<u8>,
-    video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
-    serial: &str,
-    nal_count: &mut u64,
-    sps_buffer: &mut Option<Vec<u8>>,
-    pps_buffer: &mut Option<Vec<u8>>,
-) {
-    loop {
-        // Find the first start code.
-        let first_sc = match find_start_code(accum, 0) {
-            Some(pos) => pos,
-            None => return, // no start code yet — need more data
-        };
-        let first_sc_len = start_code_len(accum, first_sc);
-
-        // Find the next start code after the first one — that's the boundary
-        // of the first NAL unit.
-        let next_sc = find_start_code(accum, first_sc + first_sc_len);
-
-        let (nal_start, nal_end) = match next_sc {
-            Some(pos) => (first_sc, pos),
-            None => {
-                // No next start code — the NAL unit might be complete if the
-                // accumulator is large enough (heuristic: wait for more data
-                // unless we have a lot). For scrcpy, NAL units are typically
-                // small enough to fit in one TCP read, so we return and wait.
-                return;
-            }
-        };
-
-        // Extract the NAL unit data INCLUDING its start code.
-        // The WebCodecs decoder expects Annex B format (start-code prefixed).
-        let nal_data = &accum[nal_start..nal_end];
-
-        // Determine NAL type from the first byte after the start code.
-        let nal_type = nal_data[first_sc_len] & 0x1F;
-
-        *nal_count += 1;
-        if *nal_count <= 10 || *nal_count % 100 == 0 {
-            let nal_names = ["", "", "", "", "", "IDR", "SEI", "SPS", "PPS"];
-            let type_name = nal_names.get(nal_type as usize).copied().unwrap_or("");
-            log::debug!(
-                "[SCRCPY] [{serial}] NAL #{}: type={nal_type}({type_name}) size={}",
-                *nal_count,
-                nal_data.len()
-            );
-        }
-
-        if nal_type == NAL_TYPE_SPS {
-            // Buffer SPS (with start code) for combined config packet.
-            *sps_buffer = Some(nal_data.to_vec());
-            // If PPS was already buffered, emit the combined config packet.
-            if let Some(pps) = pps_buffer.take() {
-                emit_config_packet(sps_buffer.take(), Some(pps), video_tx, serial);
-            }
-        } else if nal_type == NAL_TYPE_PPS {
-            // Buffer PPS (with start code) for combined config packet.
-            *pps_buffer = Some(nal_data.to_vec());
-            // If SPS was already buffered, emit the combined config packet.
-            if sps_buffer.is_some() {
-                emit_config_packet(sps_buffer.take(), pps_buffer.take(), video_tx, serial);
-            }
-        } else {
-            // Data NAL — send with start code included.
-            let keyframe: u8 = if nal_type == NAL_TYPE_IDR { 1 } else { 0 };
-            let mut packet = Vec::with_capacity(2 + nal_data.len());
-            packet.push(1); // kind = data
-            packet.push(keyframe);
-            packet.extend_from_slice(nal_data);
-            let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
-        }
-
-        // Remove consumed bytes (up to and including the NAL unit) from the
-        // accumulator. The next start code becomes the new beginning.
-        accum.drain(0..nal_end);
-    }
-}
-
-/// Build and send a combined configuration packet (kind=0) containing both
-/// SPS and PPS NAL units (with start codes) in a single buffer.
-fn emit_config_packet(
-    sps: Option<Vec<u8>>,
-    pps: Option<Vec<u8>>,
-    video_tx: &broadcast::Sender<ScrcpyVideoPacket>,
-    serial: &str,
-) {
-    let (Some(sps), Some(pps)) = (sps, pps) else {
-        return;
-    };
-    let mut config = Vec::with_capacity(sps.len() + pps.len());
-    config.extend_from_slice(&sps);
-    config.extend_from_slice(&pps);
-    log::info!(
-        "[SCRCPY] [{serial}] emitting config packet: SPS={}B + PPS={}B = {}B total",
-        sps.len(),
-        pps.len(),
-        config.len()
-    );
-    let mut packet = Vec::with_capacity(2 + config.len());
-    packet.push(0); // kind = configuration
-    packet.push(0); // keyframe = 0 (not applicable for config)
-    packet.extend_from_slice(&config);
-    let _ = video_tx.send(ScrcpyVideoPacket { data: packet });
 }
 
 /// Compute the scaled video size by replicating scrcpy's `Size.limit(maxSize)`
@@ -1170,5 +1159,132 @@ fn adb_shell_keyevent(serial: &str, keycode: u32) -> Result<(), String> {
             .unwrap_or_else(|| "adb shell keyevent failed".to_string());
         log::warn!("[SCRCPY] adb shell keyevent {keycode} failed: {err}");
         Err(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// scrcpy v3.1 frame header: u64 pts_and_flags BE + u32 size BE.
+    /// PACKET_FLAG_CONFIG = 1<<63, PACKET_FLAG_KEY_FRAME = 1<<62.
+    #[test]
+    fn parse_frame_header_plain_packet() {
+        let pts: u64 = 0x0000_0001_2345_6789;
+        let size: u32 = 1234;
+        let mut buf = [0u8; 12];
+        buf[0..8].copy_from_slice(&pts.to_be_bytes());
+        buf[8..12].copy_from_slice(&size.to_be_bytes());
+        let h = parse_frame_header(&buf);
+        assert!(!h.config);
+        assert!(!h.keyframe);
+        assert_eq!(h.size, 1234);
+    }
+
+    #[test]
+    fn parse_frame_header_config_packet() {
+        let mut buf = [0u8; 12];
+        buf[0..8].copy_from_slice(&PACKET_FLAG_CONFIG.to_be_bytes());
+        buf[8..12].copy_from_slice(&56u32.to_be_bytes());
+        let h = parse_frame_header(&buf);
+        assert!(h.config);
+        assert!(!h.keyframe);
+        assert_eq!(h.size, 56);
+    }
+
+    #[test]
+    fn parse_frame_header_keyframe_packet() {
+        let mut buf = [0u8; 12];
+        buf[0..8].copy_from_slice(&(0x42u64 | PACKET_FLAG_KEY_FRAME).to_be_bytes());
+        buf[8..12].copy_from_slice(&4096u32.to_be_bytes());
+        let h = parse_frame_header(&buf);
+        assert!(!h.config);
+        assert!(h.keyframe);
+        assert_eq!(h.size, 4096);
+    }
+
+    /// Construct a session without touching ADB (video reader not spawned).
+    fn test_session() -> ScrcpySession {
+        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        ScrcpySession {
+            serial: "test".to_string(),
+            video_width: 1920,
+            video_height: 1080,
+            scaled_width: 768,
+            scaled_height: 432,
+            video_tx,
+            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
+            last_config: Arc::new(std::sync::Mutex::new(None)),
+            control: Arc::new(Mutex::new(None)),
+            cancel: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
+    /// The first subscriber must receive packets sent before it subscribed
+    /// (the reader starts before any frontend attaches), and must not get a
+    /// separate cached config (it's already in the buffered stream).
+    #[tokio::test]
+    async fn subscribe_video_first_subscriber_gets_buffered_packets() {
+        let session = test_session();
+        let config = ScrcpyVideoPacket {
+            data: vec![0, 0, 0, 1],
+        };
+        let frame = ScrcpyVideoPacket {
+            data: vec![1, 0, 0, 2],
+        };
+        session.video_tx.send(config.clone()).unwrap();
+        session.video_tx.send(frame.clone()).unwrap();
+
+        let (mut rx, cached) = session.subscribe_video();
+        assert!(cached.is_none(), "initial receiver carries its own config");
+        assert_eq!(rx.recv().await.unwrap().data, config.data);
+        assert_eq!(rx.recv().await.unwrap().data, frame.data);
+    }
+
+    /// A second subscriber gets a live receiver plus the cached config packet
+    /// (and no packets sent before it subscribed).
+    #[tokio::test]
+    async fn subscribe_video_late_subscriber_gets_cached_config() {
+        let session = test_session();
+        session
+            .video_tx
+            .send(ScrcpyVideoPacket { data: vec![0] })
+            .unwrap();
+        *session.last_config.lock().unwrap() = Some(ScrcpyVideoPacket {
+            data: vec![0, 9, 9],
+        });
+
+        // First subscriber consumes the initial receiver.
+        let (_rx1, cached1) = session.subscribe_video();
+        assert!(cached1.is_none());
+
+        // Second: live receiver + Some(last_config).
+        let (mut rx2, cached2) = session.subscribe_video();
+        assert_eq!(cached2.unwrap().data, vec![0, 9, 9]);
+        // The pre-subscribe packet is not delivered to the live receiver.
+        session
+            .video_tx
+            .send(ScrcpyVideoPacket {
+                data: vec![1, 2, 3],
+            })
+            .unwrap();
+        assert_eq!(rx2.recv().await.unwrap().data, vec![1, 2, 3]);
+
+        // last_config_packet exposes the cached config.
+        assert_eq!(session.last_config_packet().unwrap().data, vec![0, 9, 9]);
+    }
+
+    /// scrcpy v3.1 codec meta: u32 codec id + u32 width + u32 height (BE),
+    /// written by Streamer.writeVideoHeader when send_codec_meta=true.
+    #[test]
+    fn parse_codec_meta_reads_id_and_size() {
+        let mut buf = [0u8; 12];
+        buf[0..4].copy_from_slice(&0x68_36_34_5Fu32.to_be_bytes()); // 'h264' id
+        buf[4..8].copy_from_slice(&768u32.to_be_bytes());
+        buf[8..12].copy_from_slice(&432u32.to_be_bytes());
+        let meta = parse_codec_meta(&buf);
+        assert_eq!(meta.codec_id, 0x68_36_34_5F);
+        assert_eq!(meta.width, 768);
+        assert_eq!(meta.height, 432);
     }
 }

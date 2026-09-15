@@ -43,8 +43,8 @@ export type ThemeMode = 'light' | 'dark';
 /** Pin toggle label key. */
 export type PinLabelKey = 'pin' | 'unpin';
 
-/** Socket.io connection state. */
-export type SocketState = 'connecting' | 'connected' | 'error' | 'inactive';
+/** Native UI event channel connection state. */
+export type ChannelState = 'connecting' | 'connected' | 'error' | 'inactive';
 
 // ─── Snapshot ──────────────────────────────────────────────────────────────
 
@@ -122,7 +122,7 @@ export interface ToolProgressEntry {
 
 /**
  * The complete diagnostic snapshot received from the server via
- * bootstrap, socket events, or polling.
+ * bootstrap, channel events, or polling.
  */
 export interface Snapshot {
   phase: SetupPhase;

@@ -38,6 +38,11 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Install Rust quality tools
+        run: |
+          cargo install cargo-deny --version 0.20.2 --locked
+          cargo install cargo-machete --version 0.9.2 --locked
+
       - name: Cache Cargo
         uses: actions/cache@v4
         with:
@@ -59,7 +64,9 @@ jobs:
         run: npm run build
 
       - name: Build Tauri app + proxy (release)
-        run: npm run build:tauri
+        run: |
+          npm run build:tauri
+          npm run build:rust
 
       - name: Smoke test — Tauri app + proxy MCP flow
         run: npx playwright test --grep "Proxy stdio smoke test"

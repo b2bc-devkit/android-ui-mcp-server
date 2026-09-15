@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UiEvent } from '../nativeClient.js';
-import { detectRevisionGap } from './useSocket.js';
+import { detectRevisionGap } from './useUiEvents.js';
 
 function snapshotEvent(revision: number): UiEvent {
   return {

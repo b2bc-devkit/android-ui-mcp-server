@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import type { SetupPhase } from '../types.js';
 import {
   getLogLevelDisplay,
   getPhaseDisplay,
-  getSocketDisplay,
+  getChannelDisplay,
   getStatusLevelDisplay,
   levelColor,
 } from './phaseHelpers.js';
 
-/// Identity translation function — returns the i18n key as-is so tests can
+/// Identity translation function â€” returns the i18n key as-is so tests can
 /// verify which key was looked up without depending on a real i18n bundle.
 const t = (key: string) => key;
 
@@ -49,34 +49,34 @@ describe('phaseHelpers.getPhaseDisplay', () => {
   });
 });
 
-describe('phaseHelpers.getSocketDisplay', () => {
-  it('returns socketInactive for inactive state', () => {
-    expect(getSocketDisplay('inactive', 'wifi', t)).toBe('socketInactive');
+describe('phaseHelpers.getChannelDisplay', () => {
+  it('returns channelInactive for inactive state', () => {
+    expect(getChannelDisplay('inactive', 'wifi', t)).toBe('channelInactive');
   });
 
-  it('returns socketInactiveUsb for inactive + USB transport', () => {
-    expect(getSocketDisplay('inactive', 'usb', t)).toBe('socketInactiveUsb');
+  it('returns channelInactiveUsb for inactive + USB transport', () => {
+    expect(getChannelDisplay('inactive', 'usb', t)).toBe('channelInactiveUsb');
   });
 
-  it('returns socketConnecting for connecting state', () => {
-    expect(getSocketDisplay('connecting', 'wifi', t)).toBe('socketConnecting');
+  it('returns channelConnecting for connecting state', () => {
+    expect(getChannelDisplay('connecting', 'wifi', t)).toBe('channelConnecting');
   });
 
-  it('returns socketConnected for connected state', () => {
-    expect(getSocketDisplay('connected', 'wifi', t)).toBe('socketConnected');
+  it('returns channelConnected for connected state', () => {
+    expect(getChannelDisplay('connected', 'wifi', t)).toBe('channelConnected');
   });
 
-  it('returns socketErrorState for error state', () => {
-    expect(getSocketDisplay('error', 'wifi', t)).toBe('socketErrorState');
+  it('returns channelErrorState for error state', () => {
+    expect(getChannelDisplay('error', 'wifi', t)).toBe('channelErrorState');
   });
 
-  it('falls back to socketInactive for unknown state', () => {
-    expect(getSocketDisplay('unknown-state', 'wifi', t)).toBe('socketInactive');
+  it('falls back to channelInactive for unknown state', () => {
+    expect(getChannelDisplay('unknown-state', 'wifi', t)).toBe('channelInactive');
   });
 
   it('does not use USB label when transport is not usb', () => {
-    expect(getSocketDisplay('inactive', 'emulator', t)).toBe('socketInactive');
-    expect(getSocketDisplay('inactive', null, t)).toBe('socketInactive');
+    expect(getChannelDisplay('inactive', 'emulator', t)).toBe('channelInactive');
+    expect(getChannelDisplay('inactive', null, t)).toBe('channelInactive');
   });
 });
 

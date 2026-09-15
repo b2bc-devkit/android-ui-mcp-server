@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
+import { chromium, type Browser, type Page } from 'playwright';
 
 /// Discovery file published by the Tauri host (`android-mcp-host.json`) —
 /// contains `{ protocolVersion, pid, port, instanceId, token }`.
@@ -7,6 +9,7 @@ const DISCOVERY_FILE_NAME = 'android-mcp-host.json';
 
 export const discoveryFile = path.resolve('e2e', '.discovery.json');
 export const pidFile = path.resolve('e2e', '.server-pid');
+export const cdpFile = path.resolve('e2e', '.cdp.json');
 
 /// Per-user app-data directory where the Tauri host writes the discovery
 /// file. Must match `discovery_dir()` in `crates/mcp-server/src/daemon.rs`.
@@ -84,9 +87,135 @@ export function getDiscovery(): HostDiscovery {
 }
 
 export function cleanStateFiles(): void {
-  for (const file of [discoveryFile, pidFile]) {
+  for (const file of [discoveryFile, pidFile, cdpFile]) {
     if (fs.existsSync(file)) {
       fs.unlinkSync(file);
     }
   }
+}
+
+/// WebView2 CDP port the app was launched with (ANDROID_MCP_E2E_CDP_PORT).
+/// Written by global-setup to `e2e/.cdp.json`.
+export function getCdpPort(): number {
+  if (fs.existsSync(cdpFile)) {
+    return (JSON.parse(fs.readFileSync(cdpFile, 'utf8')) as { port: number }).port;
+  }
+  throw new Error('CDP port file not found — global setup did not run.');
+}
+
+/// Attaches Playwright to the Tauri app's WebView2 over CDP and returns the
+/// dashboard page (`http://tauri.localhost`). The window starts hidden but is
+/// fully rendered and scriptable. Do not `browser.close()` — for CDP-attached
+/// browsers that can tear down the webview; the connection drops when the
+/// worker exits and teardown kills the app anyway.
+export async function connectUi(timeoutMs = 30_000): Promise<{ browser: Browser; page: Page }> {
+  const port = getCdpPort();
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const start = Date.now();
+  for (;;) {
+    for (const context of browser.contexts()) {
+      for (const page of context.pages()) {
+        if (page.url().startsWith('http://tauri.localhost')) {
+          return { browser, page };
+        }
+      }
+    }
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('No tauri.localhost page appeared over CDP within timeout');
+    }
+    // oxlint-disable-next-line no-await-in-loop -- intentional polling loop
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+export interface McpRequest {
+  jsonrpc: '2.0';
+  id: number;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+/// Connect to the Tauri host's authenticated MCP TCP listener, perform the
+/// proxy handshake (type/token/instanceId), then send JSON-RPC requests and
+/// collect responses. The handshake mirrors `android-mcp-proxy`'s
+/// `authenticate()` so we exercise the same code path the real proxy uses.
+/// `discovery` defaults to the cached discovery from global-setup.
+export function mcpCall(
+  requests: McpRequest[],
+  discovery: HostDiscovery = getDiscovery(),
+): Promise<Record<string, unknown>[]> {
+  return new Promise((resolve, reject) => {
+    const socket = new net.Socket();
+    let buffer = '';
+    const responses: Record<string, unknown>[] = [];
+    let handshakeComplete = false;
+
+    socket.setTimeout(15_000);
+    socket.setEncoding('utf8');
+
+    socket.on('error', reject);
+    socket.on('timeout', () => {
+      socket.destroy();
+      reject(new Error('MCP TCP request timed out'));
+    });
+
+    socket.connect(discovery.port, '127.0.0.1', () => {
+      // Send the authenticated proxy handshake — same format as
+      // `android-mcp-proxy` sends.
+      const hello = {
+        type: 'android-mcp-proxy',
+        protocolVersion: discovery.protocolVersion,
+        pid: discovery.pid,
+        instanceId: discovery.instanceId,
+        token: discovery.token,
+      };
+      socket.write(`${JSON.stringify(hello)}\n`);
+    });
+
+    socket.on('data', (chunk: string) => {
+      buffer += chunk;
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+          if (!handshakeComplete) {
+            // First message is the host's handshake reply.
+            if (parsed.ok !== true || parsed.protocolVersion !== discovery.protocolVersion) {
+              socket.destroy();
+              reject(new Error(`MCP handshake rejected: ${trimmed}`));
+              return;
+            }
+            handshakeComplete = true;
+            // Now send the JSON-RPC requests.
+            for (const request of requests) {
+              socket.write(`${JSON.stringify(request)}\n`);
+            }
+            continue;
+          }
+          responses.push(parsed);
+          if (responses.length === requests.length) {
+            socket.end();
+            resolve(responses);
+            return;
+          }
+        } catch {
+          // Ignore non-JSON chunks.
+        }
+      }
+    });
+
+    socket.on('close', () => {
+      if (responses.length !== requests.length) {
+        reject(
+          new Error(
+            `MCP TCP connection closed before all responses were received (got ${responses.length}/${requests.length})`,
+          ),
+        );
+      }
+    });
+  });
 }

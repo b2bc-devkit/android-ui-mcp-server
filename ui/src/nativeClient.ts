@@ -6,10 +6,11 @@ export interface LivePreviewInfo {
   height: number;
 }
 
-export interface LivePreviewFrame {
-  /// Base64-encoded raw H.264 NAL units.
-  data: string;
-}
+/// Raw live-preview frame payload delivered over the native Tauri Channel.
+/// The backend sends `InvokeResponseBody::Raw(Vec<u8>)`; depending on the
+/// WebView runtime it arrives as `ArrayBuffer`, `Uint8Array`, or `number[]`.
+/// Layout: `[kind, keyframe, ...annexB]` (kind 0 = config packet, 1 = data).
+export type LivePreviewFrameData = ArrayBuffer | Uint8Array | number[];
 
 export interface TouchInput {
   action: 'down' | 'move' | 'up' | 'cancel';
@@ -106,10 +107,11 @@ export const nativeClient = {
 
   startLivePreview(
     serial: string,
-    onFrame: (frame: LivePreviewFrame) => void,
+    onFrame: (frame: LivePreviewFrameData) => void,
   ): Promise<LivePreviewInfo> {
     console.debug(`[nativeClient] invoke start_live_preview: serial=${serial}`);
-    const channel = new Channel<LivePreviewFrame>();
+    // Raw binary channel (no base64): the backend sends InvokeResponseBody::Raw.
+    const channel = new Channel<LivePreviewFrameData>();
     channel.onmessage = onFrame;
     return invoke<LivePreviewInfo>('start_live_preview', { serial, channel });
   },

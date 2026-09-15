@@ -67,35 +67,6 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-fn start_mcp_host(runtime: AppRuntime) {
-    log::trace!("[app::start_mcp_host] entered");
-    let registry = runtime.registry.clone();
-    let diagnostics = runtime.diagnostics.clone();
-    let lifecycle = runtime.lifecycle;
-    // Generate authenticated discovery metadata so `android-mcp-proxy` can
-    // securely bridge stdio ↔ TCP. The port is filled in by the listener
-    // after it binds.
-    let auth = mcp_server::daemon::generate_host_auth();
-    log::info!(
-        "[MCP] starting TCP listener ({} tools registered)",
-        registry.tool_count()
-    );
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = mcp_server::daemon::run_mcp_tcp_listener(
-            registry,
-            diagnostics,
-            lifecycle,
-            None,
-            Some(auth),
-        )
-        .await
-        {
-            log::error!("[MCP] listener stopped: {error:#}");
-        }
-        log::trace!("[app::start_mcp_host] listener task exited");
-    });
-}
-
 /// Restart the MCP TCP listener. Called from the tray menu's "Restart MCP".
 /// Active proxy connections are dropped when the old listener task returns;
 /// proxies will reconnect via the discovery file (which is rewritten with the
@@ -104,17 +75,13 @@ fn restart_mcp_host(app: &tauri::AppHandle) {
     log::trace!("[app::restart_mcp_host] entered");
     let runtime = app.state::<AppRuntime>().inner().clone();
     log::info!("Restarting MCP host (requested from tray menu)");
-    // Request the old listener to stop accepting; it will remove the port +
-    // discovery files on return.
-    runtime.lifecycle.request_shutdown();
-    // Spawn a new listener with a fresh auth token. A short delay lets the
-    // old listener clean up before the new one binds.
-    let runtime_for_spawn = runtime;
+    // `stop_mcp_host` cancels the listener's CancellationToken and awaits the
+    // task, so the new listener starts on a fresh lifecycle immediately after.
     tauri::async_runtime::spawn(async move {
-        log::debug!("[app::restart_mcp_host] waiting 250ms for old listener to clean up");
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        log::debug!("[app::restart_mcp_host] stopping old listener");
+        runtime.stop_mcp_host().await;
         log::debug!("[app::restart_mcp_host] starting new listener");
-        start_mcp_host(runtime_for_spawn);
+        runtime.start_mcp_host().await;
     });
 }
 
@@ -126,7 +93,6 @@ fn request_quit(app: &tauri::AppHandle) {
         return;
     }
     log::info!("[APP] quit requested → coordinated shutdown starting");
-    runtime.lifecycle.request_shutdown();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         log::debug!("[app::request_quit] stopping event tasks");
@@ -138,11 +104,10 @@ fn request_quit(app: &tauri::AppHandle) {
         // ADB server — only resources this app started.
         runtime.stop_scrcpy_sessions().await;
         log::info!("[APP] stopped event tasks + scrcpy sessions");
-        // Give the MCP listener a moment to drain active calls before we
-        // remove the discovery file. The listener observes
-        // `lifecycle.request_shutdown()` and stops accepting new connections.
-        log::debug!("[app::request_quit] waiting 250ms for listener drain");
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        // Stop the MCP listener: request_shutdown cancels its accept loop
+        // immediately (CancellationToken) and stop_mcp_host awaits the task.
+        log::debug!("[app::request_quit] stopping MCP host");
+        runtime.stop_mcp_host().await;
         mcp_server::daemon::remove_discovery_file();
         log::info!("[APP] discovery file removed, exiting");
         app_handle.exit(0);
@@ -171,45 +136,49 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         .item(&quit)
         .build()?;
 
-    TrayIconBuilder::new()
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Android UI MCP Server")
         .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "show" => {
-                log::trace!("[app] tray menu: show");
-                show_main_window(app);
+        .show_menu_on_left_click(false);
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "show" => {
+            log::trace!("[app] tray menu: show");
+            show_main_window(app);
+        }
+        "hide" => {
+            log::trace!("[app] tray menu: hide");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
             }
-            "hide" => {
-                log::trace!("[app] tray menu: hide");
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
-            }
-            "restart_mcp" => {
-                log::trace!("[app] tray menu: restart MCP");
-                restart_mcp_host(app);
-            }
-            "quit" => {
-                log::trace!("[app] tray menu: quit");
-                request_quit(app);
-            }
-            _ => {
-                log::trace!("[app] tray menu: unknown item {:?}", event.id().as_ref());
-            }
-        })
-        .on_tray_icon_event(|tray, event| {
-            // Left-click shows/focuses the main window (right-click
-            // opens the context menu, which is the default).
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: tauri::tray::MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show_main_window(tray.app_handle());
-            }
-        })
-        .build(app)?;
+        }
+        "restart_mcp" => {
+            log::trace!("[app] tray menu: restart MCP");
+            restart_mcp_host(app);
+        }
+        "quit" => {
+            log::trace!("[app] tray menu: quit");
+            request_quit(app);
+        }
+        _ => {
+            log::trace!("[app] tray menu: unknown item {:?}", event.id().as_ref());
+        }
+    })
+    .on_tray_icon_event(|tray, event| {
+        // Left-click shows/focuses the main window (right-click
+        // opens the context menu, which is the default).
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: tauri::tray::MouseButtonState::Up,
+            ..
+        } = event
+        {
+            show_main_window(tray.app_handle());
+        }
+    })
+    .build(app)?;
     log::debug!("[app::build_tray_icon] tray icon built");
     Ok(())
 }
@@ -265,6 +234,30 @@ pub fn run() {
             let runtime = AppRuntime::new(app.handle().clone());
             app.manage(runtime.clone());
 
+            // The main window has `"create": false` in tauri.conf.json so it
+            // is built here instead of by Tauri's internal setup. That lets us
+            // opt into WebView2 remote debugging for the e2e suite: when
+            // `ANDROID_MCP_E2E_CDP_PORT` is set, the window is created with
+            // `--remote-debugging-port` (wry's AdditionalBrowserArguments
+            // option overrides the WEBVIEW2_* env var, so this must go through
+            // the builder). The wry default `--disable-features` list is kept
+            // verbatim — setting additional args replaces it.
+            let mut window_cfg = app
+                .config()
+                .app
+                .windows
+                .first()
+                .cloned()
+                .expect("main window config missing from tauri.conf.json");
+            if let Ok(port) = std::env::var("ANDROID_MCP_E2E_CDP_PORT") {
+                log::warn!("[APP] E2E: enabling WebView2 remote debugging on port {port}");
+                window_cfg.additional_browser_args = Some(format!(
+                    "--remote-debugging-port={port} --remote-allow-origins=* \
+                     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+                ));
+            }
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window_cfg)?.build()?;
+
             build_tray_icon(app.handle())?;
 
             // The main window starts hidden (`"visible": false` in
@@ -289,7 +282,9 @@ pub fn run() {
             }
 
             log::info!("[APP] tray icon created, starting MCP host...");
-            start_mcp_host(runtime);
+            // The listener spawns inside a Tokio context (setup runs on the
+            // main thread), so defer the start into an async-runtime task.
+            tauri::async_runtime::spawn(async move { runtime.start_mcp_host().await });
             log::info!("[APP] setup complete");
 
             app.listen("frontend-error", |event| {

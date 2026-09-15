@@ -105,20 +105,6 @@ body,
   margin-bottom: 4px;
 }
 
-.header-server-controls {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.adb-server-btn.ant-btn {
-  height: 32px;
-  padding-inline: 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .header-title-centered {
   text-align: center;
 }
@@ -579,19 +565,6 @@ body,
   align-items: center;
 }
 
-.adb-group {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px;
-  border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  background: var(--panel-bg);
-}
-
-.top-control-adb {
-  flex-wrap: nowrap;
-}
-
 .top-control .ant-select {
   min-height: 32px;
 }
@@ -790,6 +763,17 @@ body,
   overflow: hidden;
 }
 
+/* Same box as .xterm-console so the lazy console fallback doesn't shift layout. */
+.xterm-console-placeholder {
+  height: 52vh;
+  min-height: 200px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: var(--console-row-bg);
+  padding: 8px;
+  overflow: hidden;
+}
+
 .xterm-console .xterm {
   height: 100% !important;
 }
@@ -958,26 +942,6 @@ body,
   font-weight: 600;
 }
 
-:root[data-theme="dark"] .header-server-controls .adb-stop-btn.ant-btn,
-:root[data-theme="dark"] .header-server-controls .adb-stop-btn.ant-btn-dangerous,
-:root[data-theme="dark"] .header-server-controls .adb-stop-btn.ant-btn-dangerous:hover,
-:root[data-theme="dark"] .header-server-controls .adb-stop-btn.ant-btn-dangerous:focus,
-:root[data-theme="dark"] .header-server-controls .adb-stop-btn.ant-btn-dangerous:active {
-  color: #ffffff !important;
-  background: #dc2626 !important;
-  border-color: #b91c1c !important;
-  font-weight: 700;
-}
-
-:root[data-theme="dark"] .header-server-controls .adb-restart-btn.ant-btn,
-:root[data-theme="dark"] .header-server-controls .adb-restart-btn.ant-btn-primary,
-:root[data-theme="dark"] .header-server-controls .adb-restart-btn.ant-btn-primary:hover,
-:root[data-theme="dark"] .header-server-controls .adb-restart-btn.ant-btn-primary:focus,
-:root[data-theme="dark"] .header-server-controls .adb-restart-btn.ant-btn-primary:active {
-  color: #0f172a !important;
-  font-weight: 700;
-}
-
 :root[data-theme="dark"] .ant-divider {
   border-color: #414753;
 }
@@ -1013,11 +977,6 @@ body,
     gap: 8px;
   }
 
-  .top-control-adb {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
   .adb-version-widget {
     max-width: 100%;
   }
@@ -1051,34 +1010,8 @@ body,
     row-gap: 8px;
   }
 
-  .top-control-adb {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .top-control-adb .adb-version-widget {
-    width: 100%;
-    max-width: none;
-    justify-content: center;
-  }
-
-  .top-control-adb .header-server-controls {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .top-control-adb .header-server-controls .ant-space-item {
-    width: 100%;
-  }
-
-  .top-control-adb .adb-server-btn.ant-btn {
-    width: 100%;
-    justify-content: center;
+  .ant-card-extra .adb-version-widget {
+    max-width: 100%;
   }
 
   .top-control-language .ant-select,
@@ -1424,6 +1357,10 @@ body,
   padding: 32px 16px;
   text-align: center;
   pointer-events: none;
+}
+
+.live-preview-empty .ant-typography {
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .live-preview-hint {

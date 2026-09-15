@@ -1,30 +1,27 @@
 /**
  * Header component for the admin UI.
  *
- * Renders the top meta card containing the app title/logo, the ADB version
- * widget with optional server controls (stop/restart), the language and theme
- * selectors, and the pin/unpin toggle for the header.
+ * Renders the top meta card containing the app title/logo, the language and
+ * theme selectors, the MCP server controls (shutdown / close to tray), and
+ * the pin/unpin toggle for the header.
  */
 
 import {
   BgColorsOutlined,
   GlobalOutlined,
-  InfoCircleOutlined,
   LoadingOutlined,
   MinusOutlined,
   MoonOutlined,
   PoweroffOutlined,
   PushpinFilled,
   PushpinOutlined,
-  ReloadOutlined,
-  StopOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import { Card, Col, Descriptions, Divider, Popover, Row, Select, Space, Typography } from 'antd';
+import { Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
-import type { AdbRuntime, PinLabelKey, ThemeMode } from '../types.js';
+import type { PinLabelKey, ThemeMode } from '../types.js';
 import { AppButton } from './AppButton.js';
 
 const ROW_GUTTER: [number, number] = [16, 12];
@@ -53,18 +50,6 @@ export interface HeaderProps {
   isTopMetaSticky: boolean;
   /** Locale options for the language selector. */
   localeOptions: readonly LocaleOption[];
-  /** ADB runtime info (installed status, version, message). */
-  adbRuntime: AdbRuntime | null;
-  /** Title (tooltip) text for the ADB version widget. */
-  adbWidgetTitle: string;
-  /** Visible text for the ADB version widget. */
-  adbWidgetText: string;
-  /** Whether to show the ADB server stop/restart controls. */
-  showServerControls: boolean;
-  /** Callback invoked when the user clicks "stop server". */
-  onStopServer: () => void;
-  /** Callback invoked when the user clicks "restart server". */
-  onRestartServer: () => void;
   /** Whether a server shutdown is in progress. */
   shuttingDown: boolean;
   /** Callback invoked when the user clicks "stop MCP server". */
@@ -91,12 +76,6 @@ export function Header({
   setIsTopMetaPinned,
   isTopMetaSticky,
   localeOptions,
-  adbRuntime,
-  adbWidgetTitle,
-  adbWidgetText,
-  showServerControls,
-  onStopServer,
-  onRestartServer,
   shuttingDown,
   onShutdownServer,
   onCloseToTray,
@@ -116,16 +95,6 @@ export function Header({
     console.debug('[Header] action: toggle pin');
     setIsTopMetaPinned((prev) => !prev);
   }, [setIsTopMetaPinned]);
-
-  const onStopServerClick = useCallback(() => {
-    console.debug('[Header] action: stop server');
-    onStopServer();
-  }, [onStopServer]);
-
-  const onRestartServerClick = useCallback(() => {
-    console.debug('[Header] action: restart server');
-    onRestartServer();
-  }, [onRestartServer]);
 
   const onShutdownServerClick = useCallback(() => {
     console.debug('[Header] action: shutdown MCP server');
@@ -184,28 +153,6 @@ export function Header({
     [t],
   );
 
-  const adbDetailsItems = useMemo(
-    () =>
-      adbRuntime
-        ? [
-            { key: 'version', label: t('adbVersion'), children: adbRuntime.version || '—' },
-            { key: 'path', label: t('adbPath'), children: adbRuntime.path || '—' },
-            {
-              key: 'pid',
-              label: t('adbPid'),
-              children: adbRuntime.pid != null ? String(adbRuntime.pid) : '—',
-            },
-            { key: 'host', label: t('adbHost'), children: adbRuntime.host || '—' },
-            {
-              key: 'port',
-              label: t('adbPort'),
-              children: adbRuntime.port != null ? String(adbRuntime.port) : '—',
-            },
-          ]
-        : [],
-    [t, adbRuntime],
-  );
-
   return (
     <Card
       className={`section-card top-meta-card ${isTopMetaPinned ? 'is-pinned' : ''} ${isTopMetaSticky ? 'is-sticky' : ''}`.trim()}
@@ -225,58 +172,6 @@ export function Header({
         <Col span={24}>
           <div className="header-controls-row">
             <Space wrap size={20}>
-              <div className="adb-group">
-                <Space size={10} className="top-control top-control-adb">
-                  <Popover
-                    trigger="hover"
-                    placement="bottomLeft"
-                    title={t('adbDetails')}
-                    content={
-                      adbRuntime?.installed ? (
-                        <Descriptions
-                          size="small"
-                          column={1}
-                          className="adb-details-descriptions"
-                          items={adbDetailsItems}
-                        />
-                      ) : (
-                        <Typography.Text type="secondary">
-                          {adbRuntime?.message || t('adbMissing')}
-                        </Typography.Text>
-                      )
-                    }
-                  >
-                    <span
-                      className={`adb-version-widget ${adbRuntime?.installed ? 'ok' : 'missing'}`}
-                      title={adbWidgetTitle}
-                    >
-                      {adbWidgetText}
-                      <InfoCircleOutlined className="adb-info-icon" />
-                    </span>
-                  </Popover>
-                  {showServerControls ? (
-                    <Space className="header-server-controls" size={8}>
-                      <AppButton
-                        className="adb-server-btn adb-stop-btn"
-                        danger
-                        icon={<StopOutlined />}
-                        onClick={onStopServerClick}
-                      >
-                        {t('stopServer')}
-                      </AppButton>
-                      <AppButton
-                        className="adb-server-btn adb-restart-btn"
-                        type="primary"
-                        icon={<ReloadOutlined />}
-                        onClick={onRestartServerClick}
-                      >
-                        {t('restartServer')}
-                      </AppButton>
-                    </Space>
-                  ) : null}
-                </Space>
-              </div>
-              <Divider type="vertical" className="header-separator" />
               <AppButton
                 className="mcp-shutdown-btn"
                 danger

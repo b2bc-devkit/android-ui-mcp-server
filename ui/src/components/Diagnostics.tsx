@@ -11,12 +11,18 @@ import {
 import type { MenuProps } from 'antd';
 import { Badge, Button, Checkbox, Divider, Dropdown, Space, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
 import { AppButton } from './AppButton.js';
 import { CollapsibleSection } from './CollapsibleSection.js';
-import { XtermConsole } from './XtermConsole.js';
+
+// The xterm console pulls in @xterm/* — lazy-load it so it stays out of the
+// initial bundle. The fallback keeps the same box height so the layout does
+// not jump while the chunk loads.
+const XtermConsole = lazy(() =>
+  import('./XtermConsole.js').then((m) => ({ default: m.XtermConsole })),
+);
 
 /** Log level filter state — each level can be toggled independently. */
 interface LogLevelFilterState {
@@ -53,10 +59,10 @@ export interface DiagnosticsProps {
   /** Whether the diagnostics panel is pinned (sticky). */
   isDiagnosticsPinned: boolean;
   setIsDiagnosticsPinned: React.Dispatch<React.SetStateAction<boolean>>;
-  /** Human-readable socket connection state for display. */
-  socketDisplay: string;
-  /** Raw socket connection state used for the badge status color. */
-  socketState: string;
+  /** Human-readable channel connection state for display. */
+  channelDisplay: string;
+  /** Raw channel connection state used for the badge status color. */
+  channelState: string;
   /** Human-readable status level label for display. */
   statusLevelDisplay: string;
   /** Raw status level used for the status tag color. */
@@ -98,7 +104,7 @@ export interface DiagnosticsProps {
  * Diagnostics panel of the admin UI.
  *
  * Renders the right-hand diagnostics card containing the status header
- * (success/spinner icon, status level tag, socket badge, phase display,
+ * (success/spinner icon, status level tag, channel badge, phase display,
  * pin toggle button), the elapsed time and localized status message,
  * console controls (auto-scroll toggle, log level checkboxes [INFO/WARN/ERROR],
  * copy log, clear log), and the xterm.js-based scrollable console log with
@@ -112,8 +118,8 @@ export function Diagnostics({
   t,
   isDiagnosticsPinned,
   setIsDiagnosticsPinned,
-  socketDisplay,
-  socketState,
+  channelDisplay,
+  channelState,
   statusLevelDisplay,
   statusLevel,
   phaseDisplay,
@@ -317,14 +323,14 @@ export function Diagnostics({
             </Tag>
             <Badge
               status={
-                levelColor(socketState.toUpperCase()) as
+                levelColor(channelState.toUpperCase()) as
                   | 'success'
                   | 'processing'
                   | 'error'
                   | 'default'
                   | 'warning'
               }
-              text={`${t('socket')}: ${socketDisplay}`}
+              text={`${t('channel')}: ${channelDisplay}`}
             />
             {!suppressPhaseStatus && (
               <Typography.Text type="secondary">
@@ -367,14 +373,16 @@ export function Diagnostics({
           </Space>
         </Space>
 
-        <XtermConsole
-          key={filterKey}
-          t={t}
-          parsedLogs={filteredLogs}
-          autoScrollEnabled={autoScrollEnabled}
-          setAutoScrollEnabled={setAutoScrollEnabled}
-          themeMode={themeMode}
-        />
+        <Suspense fallback={<div className="xterm-console-placeholder" />}>
+          <XtermConsole
+            key={filterKey}
+            t={t}
+            parsedLogs={filteredLogs}
+            autoScrollEnabled={autoScrollEnabled}
+            setAutoScrollEnabled={setAutoScrollEnabled}
+            themeMode={themeMode}
+          />
+        </Suspense>
       </Space>
     </CollapsibleSection>
   );

@@ -8,6 +8,9 @@ export default defineConfig({
   testDir: './e2e',
   globalSetup,
   globalTeardown,
+  // Spec files run in alphabetical order on a single worker: `ui-*.spec.ts`
+  // before `zz-shutdown.spec.ts`, which terminates the app.
+  fullyParallel: false,
   workers: 1,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],

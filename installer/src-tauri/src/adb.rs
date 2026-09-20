@@ -11,8 +11,7 @@ use tauri::{Emitter, Window};
 
 const WINDOWS_URL: &str =
     "https://dl.google.com/android/repository/platform-tools-latest-windows.zip";
-const MACOS_URL: &str =
-    "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip";
+const MACOS_URL: &str = "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip";
 const LINUX_URL: &str = "https://dl.google.com/android/repository/platform-tools-latest-linux.zip";
 
 const fn platform_url() -> &'static str {

@@ -24,19 +24,19 @@
 
 use crate::adb::AdbManager;
 use crate::scrcpy::protocol::{
-    self, encode_back_or_screen_on, encode_inject_keycode, encode_inject_touch_event,
-    encode_rotate_device, encode_set_screen_power_mode, ACTION_DOWN, ACTION_MOVE, ACTION_UP,
-    KEYCODE_APP_SWITCH, KEYCODE_HOME, KEYCODE_POWER, KEYCODE_SYSRQ, KEYCODE_VOLUME_DOWN,
-    KEYCODE_VOLUME_UP, POINTER_ID_GENERIC_FINGER, SCREEN_POWER_MODE_OFF, SCREEN_POWER_MODE_ON,
+    self, ACTION_DOWN, ACTION_MOVE, ACTION_UP, KEYCODE_APP_SWITCH, KEYCODE_HOME, KEYCODE_POWER,
+    KEYCODE_SYSRQ, KEYCODE_VOLUME_DOWN, KEYCODE_VOLUME_UP, POINTER_ID_GENERIC_FINGER,
+    SCREEN_POWER_MODE_OFF, SCREEN_POWER_MODE_ON, encode_back_or_screen_on, encode_inject_keycode,
+    encode_inject_touch_event, encode_rotate_device, encode_set_screen_power_mode,
 };
 use crate::scrcpy::server_binary::{
-    read_server_binary, SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION,
+    SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION, read_server_binary,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 
 /// A single normalized (0..1) touch/pointer event from the Live Preview UI.
 #[derive(Clone, Debug)]
@@ -306,7 +306,9 @@ impl ScrcpySession {
                 return Err(format!("Failed to accept video socket: {e}"));
             }
             Err(_) => {
-                log::error!("[SCRCPY] [{serial}] TIMEOUT waiting for video socket (10s) — server may not have started");
+                log::error!(
+                    "[SCRCPY] [{serial}] TIMEOUT waiting for video socket (10s) — server may not have started"
+                );
                 // Clean up the reverse tunnel (blocking).
                 let serial_owned = serial.to_string();
                 let _ = tokio::task::spawn_blocking(move || {
@@ -335,7 +337,9 @@ impl ScrcpySession {
                 Some(stream)
             }
             Ok(Err(e)) => {
-                log::warn!("[SCRCPY] [{serial}] failed to accept control socket: {e} — continuing without control");
+                log::warn!(
+                    "[SCRCPY] [{serial}] failed to accept control socket: {e} — continuing without control"
+                );
                 None
             }
             Err(_) => {
@@ -414,7 +418,10 @@ impl ScrcpySession {
             .await;
         });
 
-        log::info!("[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}", control_stream.is_some());
+        log::info!(
+            "[SCRCPY] [{serial}] session fully started: {width}x{height} on port {local_port}, control={}",
+            control_stream.is_some()
+        );
 
         // The codec-meta header carries the authoritative scaled video size.
         let (scaled_width, scaled_height) = (codec_meta.width, codec_meta.height);
@@ -945,9 +952,13 @@ impl ScrcpySessionManager {
             );
             e
         })?;
-        log::debug!("[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?}");
+        log::debug!(
+            "[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?}"
+        );
         let session = ScrcpySession::start(&manager, serial).await?;
-        log::debug!("[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}");
+        log::debug!(
+            "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
+        );
         self.sessions
             .lock()
             .await
@@ -991,7 +1002,9 @@ impl ScrcpySessionManager {
         if let Some(session) = session {
             session.inject_touch(input).await
         } else {
-            log::error!("[scrcpy_manager::ScrcpySessionManager::inject_touch] no active session for {serial:?}");
+            log::error!(
+                "[scrcpy_manager::ScrcpySessionManager::inject_touch] no active session for {serial:?}"
+            );
             Err(format!("No active scrcpy session for {serial}"))
         }
     }
@@ -1007,7 +1020,9 @@ impl ScrcpySessionManager {
         if let Some(session) = session {
             session.inject_back().await
         } else {
-            log::error!("[scrcpy_manager::ScrcpySessionManager::inject_back] no active session for {serial:?}");
+            log::error!(
+                "[scrcpy_manager::ScrcpySessionManager::inject_back] no active session for {serial:?}"
+            );
             Err(format!("No active scrcpy session for {serial}"))
         }
     }
@@ -1104,7 +1119,9 @@ impl ScrcpySessionManager {
         );
         for (serial, session) in sessions {
             if let Err(error) = session.stop().await {
-                log::warn!("[scrcpy_manager::ScrcpySessionManager::stop_all] [{serial}] error during stop: {error}");
+                log::warn!(
+                    "[scrcpy_manager::ScrcpySessionManager::stop_all] [{serial}] error during stop: {error}"
+                );
             }
         }
     }

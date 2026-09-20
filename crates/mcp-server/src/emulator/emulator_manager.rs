@@ -203,11 +203,16 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
         log::info!("[EMULATOR] avdmanager found at: {}", p.display());
         p
     } else {
-        log::warn!("[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH.");
+        log::warn!(
+            "[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH."
+        );
         if let Some(sdk) = &sdk {
             log::warn!(
                 "[EMULATOR] SDK root exists but cmdline-tools/latest/bin/avdmanager.bat not found at: {}",
-                sdk.join("cmdline-tools").join("latest").join("bin").display()
+                sdk.join("cmdline-tools")
+                    .join("latest")
+                    .join("bin")
+                    .display()
             );
         }
         return Err("avdmanager not found. Set ANDROID_HOME.".to_string());
@@ -340,11 +345,7 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))?
         .to_string();
-    if name.is_empty() {
-        None
-    } else {
-        Some(name)
-    }
+    if name.is_empty() { None } else { Some(name) }
 }
 
 /// Discover running emulator serials and their AVD names.
@@ -806,7 +807,9 @@ where
         log::info!("[emulator_manager::install_system_image_streaming] installed: {package:?}");
         Ok(())
     } else {
-        log::error!("[emulator_manager::install_system_image_streaming] sdkmanager exited with non-zero status: {status:?}");
+        log::error!(
+            "[emulator_manager::install_system_image_streaming] sdkmanager exited with non-zero status: {status:?}"
+        );
         Err("sdkmanager exited with non-zero status".to_string())
     }
 }
@@ -1052,11 +1055,12 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_default();
-        vec![home
-            .join(".local")
-            .join("share")
-            .join("android-studio")
-            .join("jbr")]
+        vec![
+            home.join(".local")
+                .join("share")
+                .join("android-studio")
+                .join("jbr"),
+        ]
     };
     for jbr in &jbr_candidates {
         if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {

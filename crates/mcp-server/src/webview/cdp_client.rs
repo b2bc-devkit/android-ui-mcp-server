@@ -7,10 +7,10 @@
 //! Uses `tokio-tungstenite` for WebSocket transport instead of the `ws` Node package.
 
 use futures_util::{SinkExt, StreamExt};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
-use tokio::sync::{mpsc, oneshot, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
 /// Pending CDP response channels keyed by message ID.
@@ -83,7 +83,9 @@ impl CdpClient {
                         // response will be lost.
                         pending_write.lock().await.insert(id, response);
                         if write.send(Message::Text(msg_str.into())).await.is_err() {
-                            log::error!("[cdp_client::connect] WebSocket send error for id={id}, method={method}");
+                            log::error!(
+                                "[cdp_client::connect] WebSocket send error for id={id}, method={method}"
+                            );
                             // Send failed — remove from pending and notify caller.
                             let tx = pending_write.lock().await.remove(&id);
                             if let Some(tx) = tx {
@@ -117,16 +119,22 @@ impl CdpClient {
                                 let mut pending = pending_read.lock().await;
                                 if let Some(tx) = pending.remove(&id) {
                                     if let Some(error) = value.get("error") {
-                                        log::debug!("[cdp_client::connect] CDP response id={id} has error: {error}");
+                                        log::debug!(
+                                            "[cdp_client::connect] CDP response id={id} has error: {error}"
+                                        );
                                         let _ = tx.send(Err(error.to_string()));
                                     } else {
                                         let result =
                                             value.get("result").cloned().unwrap_or(Value::Null);
-                                        log::trace!("[cdp_client::connect] CDP response id={id} received successfully");
+                                        log::trace!(
+                                            "[cdp_client::connect] CDP response id={id} received successfully"
+                                        );
                                         let _ = tx.send(Ok(result));
                                     }
                                 } else {
-                                    log::warn!("[cdp_client::connect] CDP response id={id} has no pending sender");
+                                    log::warn!(
+                                        "[cdp_client::connect] CDP response id={id} has no pending sender"
+                                    );
                                 }
                             }
                             // CDP events (no "id" field) are ignored for now —
@@ -158,7 +166,9 @@ impl CdpClient {
                 count
             };
             if count > 0 {
-                log::warn!("[cdp_client::connect] failed {count} pending request(s) due to closed connection");
+                log::warn!(
+                    "[cdp_client::connect] failed {count} pending request(s) due to closed connection"
+                );
             }
             log::trace!("[cdp_client::connect] reader task ended");
         });

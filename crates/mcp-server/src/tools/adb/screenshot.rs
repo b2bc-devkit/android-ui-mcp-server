@@ -1,7 +1,7 @@
 use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use base64::Engine as _;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct ScreenshotTool;
 
@@ -51,7 +51,9 @@ impl McpTool for ScreenshotTool {
         let quality = args.get("quality").and_then(serde_json::Value::as_u64);
         let scale = args.get("scale").and_then(serde_json::Value::as_f64);
         let region = args.get("region");
-        log::debug!("[adb_screenshot] serial={serial:?} output_path={output_path:?} quality={quality:?} scale={scale:?} region={region:?}");
+        log::debug!(
+            "[adb_screenshot] serial={serial:?} output_path={output_path:?} quality={quality:?} scale={scale:?} region={region:?}"
+        );
 
         let manager = match AdbManager::new() {
             Ok(m) => m,

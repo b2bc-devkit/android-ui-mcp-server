@@ -111,7 +111,9 @@ impl EmulatorCache {
 /// interval and publishes `AppEvent::EmulatorsUpdate` when it changes.
 pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache) {
     log::trace!("[emulator_cache::spawn_emulator_broadcaster] entered");
-    log::info!("[emulator_cache::spawn_emulator_broadcaster] spawning background broadcaster (interval={REFRESH_INTERVAL:?})");
+    log::info!(
+        "[emulator_cache::spawn_emulator_broadcaster] spawning background broadcaster (interval={REFRESH_INTERVAL:?})"
+    );
     tokio::spawn(async move {
         // Initial refresh so clients get data immediately on connect.
         log::debug!("[emulator_cache::spawn_emulator_broadcaster] performing initial refresh");

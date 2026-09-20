@@ -26,15 +26,15 @@ mod commands;
 mod embedded;
 
 use commands::{
-    check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch,
+    AppRuntime, check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch,
     inject_back, inject_home, inject_power, inject_screenshot, inject_touch, inject_volume_down,
     inject_volume_up, install_update, list_tools, request_app_shutdown, rotate_device, screen_off,
-    screen_on, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command, AppRuntime,
+    screen_on, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
 };
 use tauri::{
+    Listener, Manager, WindowEvent,
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    Listener, Manager, WindowEvent,
 };
 use tauri_plugin_notification::NotificationExt;
 
@@ -55,16 +55,64 @@ fn notify_started_in_tray(app: &tauri::AppHandle) {
     }
 }
 
+const MAIN_WINDOW_LABEL: &str = "main";
+const E2E_CDP_PORT_ENV: &str = "ANDROID_MCP_E2E_CDP_PORT";
+
+/// Main window config from `tauri.conf.json` (the window has `"create": false`
+/// so Tauri's internal setup does not build it — we do, on demand).
+fn main_window_config(app: &tauri::AppHandle) -> tauri::utils::config::WindowConfig {
+    app.config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .expect("main window config missing from tauri.conf.json")
+}
+
+/// Build the main WebView window and attach the close-to-tray handler.
+/// Creating the WebView is the most expensive part of startup (it loads the
+/// whole React bundle), so in normal operation this is deferred until the
+/// user first asks to see the window.
+fn create_main_window(
+    app: &tauri::AppHandle,
+    window_cfg: &tauri::utils::config::WindowConfig,
+) -> tauri::Result<tauri::WebviewWindow> {
+    log::trace!("[app::create_main_window] entered");
+    let window = tauri::WebviewWindowBuilder::from_config(app, window_cfg)?.build()?;
+    let app_handle = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            if !app_handle.state::<AppRuntime>().is_shutting_down() {
+                log::info!("[APP] window close requested → hiding to tray");
+                api.prevent_close();
+                if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                    let _ = window.hide();
+                }
+            }
+        }
+    });
+    log::debug!("[app::create_main_window] main window created");
+    Ok(window)
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     log::trace!("[app::show_main_window] entered");
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-        log::debug!("[app::show_main_window] window shown and focused");
+    let window = if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        window
     } else {
-        log::warn!("[app::show_main_window] main window not found");
-    }
+        log::info!("[app::show_main_window] main window not created yet — building it");
+        match create_main_window(app, &main_window_config(app)) {
+            Ok(window) => window,
+            Err(error) => {
+                log::error!("[app::show_main_window] failed to create main window: {error}");
+                return;
+            }
+        }
+    };
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    log::debug!("[app::show_main_window] window shown and focused");
 }
 
 /// Restart the MCP TCP listener. Called from the tray menu's "Restart MCP".
@@ -150,7 +198,7 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         }
         "hide" => {
             log::trace!("[app] tray menu: hide");
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                 let _ = window.hide();
             }
         }
@@ -234,52 +282,39 @@ pub fn run() {
             let runtime = AppRuntime::new(app.handle().clone());
             app.manage(runtime.clone());
 
-            // The main window has `"create": false` in tauri.conf.json so it
-            // is built here instead of by Tauri's internal setup. That lets us
-            // opt into WebView2 remote debugging for the e2e suite: when
-            // `ANDROID_MCP_E2E_CDP_PORT` is set, the window is created with
-            // `--remote-debugging-port` (wry's AdditionalBrowserArguments
-            // option overrides the WEBVIEW2_* env var, so this must go through
-            // the builder). The wry default `--disable-features` list is kept
-            // verbatim — setting additional args replaces it.
-            let mut window_cfg = app
-                .config()
-                .app
-                .windows
-                .first()
-                .cloned()
-                .expect("main window config missing from tauri.conf.json");
-            if let Ok(port) = std::env::var("ANDROID_MCP_E2E_CDP_PORT") {
+            // Tray-only app: no Dock icon on macOS. Windows/Linux need nothing
+            // extra — the window is simply never created until requested.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // The main window is created lazily by `show_main_window` (tray
+            // "Show", tray left-click, or a second-instance launch) so a
+            // tray-only start never pays for the WebView + React bundle.
+            //
+            // The e2e suite is the exception: when `ANDROID_MCP_E2E_CDP_PORT`
+            // is set, the window must exist at startup with WebView2 remote
+            // debugging enabled so Playwright can attach over CDP. wry's
+            // AdditionalBrowserArguments option overrides the WEBVIEW2_* env
+            // var, so this must go through the builder; the wry default
+            // `--disable-features` list is kept verbatim because setting
+            // additional args replaces it.
+            if let Ok(port) = std::env::var(E2E_CDP_PORT_ENV) {
                 log::warn!("[APP] E2E: enabling WebView2 remote debugging on port {port}");
+                let mut window_cfg = main_window_config(app.handle());
                 window_cfg.additional_browser_args = Some(format!(
                     "--remote-debugging-port={port} --remote-allow-origins=* \
                      --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
                 ));
+                create_main_window(app.handle(), &window_cfg)?;
             }
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &window_cfg)?.build()?;
 
             build_tray_icon(app.handle())?;
 
-            // The main window starts hidden (`"visible": false` in
-            // tauri.conf.json) so the app launches straight into the system
-            // tray. Notify the user that the server is active — otherwise a
-            // hidden start would look like the app failed to launch.
+            // The app launches straight into the system tray (no window is
+            // created yet). Notify the user that the server is active —
+            // otherwise a hidden start would look like the app failed to
+            // launch.
             notify_started_in_tray(app.handle());
-
-            if let Some(window) = app.get_webview_window("main") {
-                let app_handle = app.handle().clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        if !app_handle.state::<AppRuntime>().is_shutting_down() {
-                            log::info!("[APP] window close requested → hiding to tray");
-                            api.prevent_close();
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.hide();
-                            }
-                        }
-                    }
-                });
-            }
 
             log::info!("[APP] tray icon created, starting MCP host...");
             // The listener spawns inside a Tokio context (setup runs on the

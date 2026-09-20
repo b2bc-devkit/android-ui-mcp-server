@@ -70,8 +70,7 @@ where
         log::debug!("[json_rpc] dispatching method='{method}' id={id}");
 
         // JSON-RPC notifications (no "id" field) must not receive a response.
-        let is_notification =
-            request.get("id").is_none() || request.get("id").is_some_and(Value::is_null);
+        let is_notification = request.get("id").is_none_or(Value::is_null);
 
         let response = match method {
             "initialize" => {
@@ -252,7 +251,7 @@ mod tests {
     use super::*;
     use crate::diagnostics::Diagnostics;
     use crate::tools::registry::ToolRegistry;
-    use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, duplex};
 
     /// Spawn `run_json_rpc` over an in-memory duplex pipe and return a writer
     /// for sending requests + a reader for receiving responses.

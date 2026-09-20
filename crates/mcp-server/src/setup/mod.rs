@@ -2,4 +2,4 @@
 
 mod mcp_config;
 
-pub use mcp_config::{apply_setup, detect_clients, ClientConfig};
+pub use mcp_config::{ClientConfig, apply_setup, detect_clients};

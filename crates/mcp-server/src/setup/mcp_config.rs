@@ -205,7 +205,9 @@ pub fn apply_setup(
     server_command: &str,
     server_name: &str,
 ) -> Result<Vec<SetupResult>, String> {
-    log::trace!("apply_setup(client_ids={client_ids:?}, server_command={server_command}, server_name={server_name})");
+    log::trace!(
+        "apply_setup(client_ids={client_ids:?}, server_command={server_command}, server_name={server_name})"
+    );
     let mut results = Vec::new();
 
     for client_id in client_ids {

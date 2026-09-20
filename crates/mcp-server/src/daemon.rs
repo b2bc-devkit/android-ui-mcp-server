@@ -26,13 +26,13 @@ use crate::tools::registry::ToolRegistry;
 use rand::RngExt;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{Mutex, oneshot};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
@@ -531,7 +531,9 @@ where
     .await;
 
     if let Err(ref e) = result {
-        log::error!("[daemon::handle_tcp_mcp_session] conn_id={connection_id} JSON-RPC session error: {e:#}");
+        log::error!(
+            "[daemon::handle_tcp_mcp_session] conn_id={connection_id} JSON-RPC session error: {e:#}"
+        );
     }
 
     // Clean up: remove the AiAgent from diagnostics.

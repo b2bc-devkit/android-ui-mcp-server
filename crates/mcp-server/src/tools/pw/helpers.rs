@@ -6,8 +6,8 @@ use crate::webview::WebViewSession;
 /// Lock the global WebView session and return a mutable guard, or a `ToolResult`
 /// error if no WebView is connected. Callers should use the `pw_session!` macro
 /// instead of calling this directly.
-pub async fn lock_session(
-) -> Result<tokio::sync::MutexGuard<'static, Option<crate::webview::WebViewSession>>, ToolResult> {
+pub async fn lock_session()
+-> Result<tokio::sync::MutexGuard<'static, Option<crate::webview::WebViewSession>>, ToolResult> {
     match WebViewSession::lock().await {
         Ok(guard) => Ok(guard),
         Err(e) => Err(ToolResult::err(e)),

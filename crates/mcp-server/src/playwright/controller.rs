@@ -415,7 +415,9 @@ impl PlaywrightController {
         selector: &str,
         timeout_ms: u64,
     ) -> Result<(), String> {
-        log::trace!("[playwright_controller::wait_for_selector] entered with selector={selector:?}, timeout={timeout_ms}ms");
+        log::trace!(
+            "[playwright_controller::wait_for_selector] entered with selector={selector:?}, timeout={timeout_ms}ms"
+        );
         let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
         loop {
             let result = self
@@ -435,7 +437,9 @@ impl PlaywrightController {
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {
-                log::error!("[playwright_controller::wait_for_selector] timed out after {timeout_ms}ms waiting for '{selector}'");
+                log::error!(
+                    "[playwright_controller::wait_for_selector] timed out after {timeout_ms}ms waiting for '{selector}'"
+                );
                 return Err(format!(
                     "wait_for_selector timed out after {timeout_ms}ms waiting for '{selector}'"
                 ));
@@ -451,7 +455,9 @@ impl PlaywrightController {
         original_text: &str,
         timeout_ms: u64,
     ) -> Result<String, String> {
-        log::trace!("[playwright_controller::wait_for_text_change] entered with selector={selector:?}, timeout={timeout_ms}ms");
+        log::trace!(
+            "[playwright_controller::wait_for_text_change] entered with selector={selector:?}, timeout={timeout_ms}ms"
+        );
         let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
         loop {
             let result = self
@@ -472,7 +478,9 @@ impl PlaywrightController {
                 return Ok(current.to_string());
             }
             if std::time::Instant::now() >= deadline {
-                log::error!("[playwright_controller::wait_for_text_change] timed out after {timeout_ms}ms — text remained '{original_text}'");
+                log::error!(
+                    "[playwright_controller::wait_for_text_change] timed out after {timeout_ms}ms — text remained '{original_text}'"
+                );
                 return Err(format!(
                     "wait_for_text_change timed out after {timeout_ms}ms — text remained '{original_text}'"
                 ));
@@ -508,7 +516,9 @@ impl PlaywrightController {
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {
-                log::error!("[playwright_controller::wait_for_network_idle] timed out after {timeout_ms}ms — {pending} requests still pending");
+                log::error!(
+                    "[playwright_controller::wait_for_network_idle] timed out after {timeout_ms}ms — {pending} requests still pending"
+                );
                 return Err(format!(
                     "wait_for_network_idle timed out after {timeout_ms}ms — {pending} requests still pending"
                 ));
@@ -523,7 +533,9 @@ impl PlaywrightController {
         selector: &str,
         timeout_ms: u64,
     ) -> Result<(), String> {
-        log::trace!("[playwright_controller::wait_for_react_update] entered with selector={selector:?}, timeout={timeout_ms}ms");
+        log::trace!(
+            "[playwright_controller::wait_for_react_update] entered with selector={selector:?}, timeout={timeout_ms}ms"
+        );
         self.ensure_payload().await?;
         let initial = self
             .eval_value("window.__mcpPW.getReactCommitCounter()")
@@ -541,11 +553,15 @@ impl PlaywrightController {
                 .as_i64()
                 .unwrap_or(0);
             if current > initial {
-                log::debug!("[playwright_controller::wait_for_react_update] React updated: counter {initial} → {current}");
+                log::debug!(
+                    "[playwright_controller::wait_for_react_update] React updated: counter {initial} → {current}"
+                );
                 return Ok(());
             }
             if std::time::Instant::now() >= deadline {
-                log::error!("[playwright_controller::wait_for_react_update] timed out after {timeout_ms}ms waiting for '{selector}'");
+                log::error!(
+                    "[playwright_controller::wait_for_react_update] timed out after {timeout_ms}ms waiting for '{selector}'"
+                );
                 return Err(format!(
                     "wait_for_react_update timed out after {timeout_ms}ms waiting for '{selector}'"
                 ));
@@ -561,7 +577,9 @@ impl PlaywrightController {
         timeout_ms: u64,
         interval_ms: u64,
     ) -> Result<Value, String> {
-        log::trace!("[playwright_controller::poll_eval] entered with timeout={timeout_ms}ms, interval={interval_ms}ms");
+        log::trace!(
+            "[playwright_controller::poll_eval] entered with timeout={timeout_ms}ms, interval={interval_ms}ms"
+        );
         let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
         loop {
             let result = self.cdp.evaluate(expression).await.map_err(|e| {
@@ -574,7 +592,9 @@ impl PlaywrightController {
                 return Ok(value);
             }
             if std::time::Instant::now() >= deadline {
-                log::error!("[playwright_controller::poll_eval] timed out after {timeout_ms}ms — expression never returned truthy");
+                log::error!(
+                    "[playwright_controller::poll_eval] timed out after {timeout_ms}ms — expression never returned truthy"
+                );
                 return Err(format!(
                     "poll_eval timed out after {timeout_ms}ms — expression never returned truthy"
                 ));

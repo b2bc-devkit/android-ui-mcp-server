@@ -2,4 +2,4 @@
 
 mod adb_manager;
 
-pub use adb_manager::{validate_package_name, AdbDevice, AdbManager, AdbResult};
+pub use adb_manager::{AdbDevice, AdbManager, AdbResult, validate_package_name};

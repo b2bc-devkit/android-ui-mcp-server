@@ -38,15 +38,14 @@ fn appdata() -> PathBuf {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map_or_else(
-                || {
-                    std::env::var_os("HOME")
-                        .map_or_else(|| PathBuf::from("/home/user"), PathBuf::from)
-                        .join(".config")
-                },
-                PathBuf::from,
-            )
+        std::env::var_os("XDG_CONFIG_HOME").map_or_else(
+            || {
+                std::env::var_os("HOME")
+                    .map_or_else(|| PathBuf::from("/home/user"), PathBuf::from)
+                    .join(".config")
+            },
+            PathBuf::from,
+        )
     }
 }
 
@@ -55,16 +54,19 @@ fn appdata() -> PathBuf {
 fn userprofile() -> PathBuf {
     #[cfg(windows)]
     {
-        std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
+        std::env::var_os("USERPROFILE")
+            .map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
     }
     #[cfg(not(windows))]
     {
         std::env::var_os("HOME").map_or_else(
-            || PathBuf::from(if cfg!(target_os = "macos") {
-                "/Users/user"
-            } else {
-                "/home/user"
-            }),
+            || {
+                PathBuf::from(if cfg!(target_os = "macos") {
+                    "/Users/user"
+                } else {
+                    "/home/user"
+                })
+            },
             PathBuf::from,
         )
     }

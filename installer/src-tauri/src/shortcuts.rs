@@ -33,10 +33,13 @@ mod windows_impl {
                     || PathBuf::from("C:\\Users\\Default\\AppData\\Roaming"),
                     PathBuf::from,
                 )
-                .join("Microsoft").join("Windows").join("Start Menu").join("Programs"),
-            InstallScope::AllUsers => PathBuf::from(
-                "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs",
-            ),
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs"),
+            InstallScope::AllUsers => {
+                PathBuf::from("C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs")
+            }
         }
     }
 
@@ -83,7 +86,12 @@ mod windows_impl {
         let start_menu = start_menu_dir(scope).join("Android UI MCP Server");
         std::fs::create_dir_all(&start_menu)
             .map_err(|e| format!("Failed to create Start Menu dir: {e}"))?;
-        create_lnk(&start_menu.join("Android UI MCP Server.lnk"), &exe, "", &icon)?;
+        create_lnk(
+            &start_menu.join("Android UI MCP Server.lnk"),
+            &exe,
+            "",
+            &icon,
+        )?;
         Ok(())
     }
 
@@ -185,10 +193,8 @@ mod unix_impl {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(
-                    &desktop_path,
-                    std::fs::Permissions::from_mode(0o755),
-                );
+                let _ =
+                    std::fs::set_permissions(&desktop_path, std::fs::Permissions::from_mode(0o755));
             }
         }
 
@@ -223,7 +229,7 @@ mod unix_impl {
     }
 }
 
-#[cfg(windows)]
-pub use windows_impl::*;
 #[cfg(not(windows))]
 pub use unix_impl::*;
+#[cfg(windows)]
+pub use windows_impl::*;

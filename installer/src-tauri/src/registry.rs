@@ -12,8 +12,8 @@ mod windows_impl {
     use crate::scope::InstallScope;
     use std::io::ErrorKind;
     use std::path::Path;
-    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY};
     use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY};
 
     pub const UNINSTALL_KEY: &str =
         "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Android UI MCP Server";
@@ -42,10 +42,16 @@ mod windows_impl {
             .map_err(|e| format!("Failed to set DisplayVersion: {e}"))?;
         key.set_value("Publisher", &publisher)
             .map_err(|e| format!("Failed to set Publisher: {e}"))?;
-        key.set_value("InstallLocation", &install_dir.to_string_lossy().to_string())
-            .map_err(|e| format!("Failed to set InstallLocation: {e}"))?;
-        key.set_value("UninstallString", &uninstaller.to_string_lossy().to_string())
-            .map_err(|e| format!("Failed to set UninstallString: {e}"))?;
+        key.set_value(
+            "InstallLocation",
+            &install_dir.to_string_lossy().to_string(),
+        )
+        .map_err(|e| format!("Failed to set InstallLocation: {e}"))?;
+        key.set_value(
+            "UninstallString",
+            &uninstaller.to_string_lossy().to_string(),
+        )
+        .map_err(|e| format!("Failed to set UninstallString: {e}"))?;
         key.set_value("DisplayIcon", &display_icon.to_string_lossy().to_string())
             .map_err(|e| format!("Failed to set DisplayIcon: {e}"))?;
         key.set_value("NoModify", &1u32)
@@ -97,7 +103,7 @@ mod unix_impl {
     }
 }
 
-#[cfg(windows)]
-pub use windows_impl::*;
 #[cfg(not(windows))]
 pub use unix_impl::*;
+#[cfg(windows)]
+pub use windows_impl::*;

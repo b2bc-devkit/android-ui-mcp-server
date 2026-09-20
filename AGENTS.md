@@ -96,7 +96,7 @@ ui/src/                        # React frontend (TypeScript — loaded by Tauri 
 ├── types.ts                  # Shared types (Snapshot, ActiveSession, SetupPhase, …)
 ├── i18n/                     # Internationalization (12 languages)
 ├── hooks/                    # React hooks (one file per concern)
-│   └── useSocket.ts          # Subscribes to Channel<UiEvent> + gap detection → resync
+│   └── useUiEvents.ts        # Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/               # UI components (one component per file)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                    # Pure helpers (no React dependency)
@@ -163,6 +163,23 @@ The app has a system tray with `Show`, `Hide`, `MCP: running` (status),
 explicit `Quit` triggers a coordinated shutdown: cancel all tasks, stop
 scrcpy sessions, remove discovery files, then `app.exit(0)`. The global ADB
 server is NOT killed — only resources started by this app.
+
+The app is **tray-only at startup**: `setup()` does NOT create the main
+WebView window. The window (`"create": false` in `tauri.conf.json`) is built
+lazily by `show_main_window` on the first request to show it — tray `Show`,
+tray left-click, or a second-instance launch (`tauri-plugin-single-instance`).
+`create_main_window` attaches the close-to-tray handler, so it applies to the
+lazily created window too. On macOS the activation policy is set to
+`Accessory`, so there is no Dock icon.
+
+The only exception is the e2e suite: when `ANDROID_MCP_E2E_CDP_PORT` is set,
+the window is created eagerly in `setup()` with WebView2
+`--remote-debugging-port` so Playwright can attach over CDP.
+
+Heavy frontend sections are code-split with `React.lazy` + `Suspense`:
+the xterm console (`@xterm/*`), live preview
+(`@yume-chan/scrcpy-decoder-webcodecs`) and markdown (`react-markdown` +
+`remark-gfm`) are loaded on first render of their section, not at startup.
 
 ```
 npm start              # build + run Tauri app in release mode

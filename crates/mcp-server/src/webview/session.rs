@@ -60,7 +60,9 @@ impl WebViewSession {
         let result = manager.shell(serial, "cat /proc/net/unix | grep webview");
         let mut output = result.output.unwrap_or_default();
         if !result.success || output.trim().is_empty() {
-            log::debug!("[webview_session::list_webviews] no webview sockets found, trying 'grep devtools' fallback");
+            log::debug!(
+                "[webview_session::list_webviews] no webview sockets found, trying 'grep devtools' fallback"
+            );
             let alt = manager.shell(serial, "cat /proc/net/unix | grep devtools");
             if alt.success {
                 output = alt.output.unwrap_or_default();
@@ -85,7 +87,9 @@ impl WebViewSession {
                 // When PID is present and the name has no dots, resolve the real
                 // package name from /proc/<pid>/cmdline.
                 if pid > 0 && !package_name.contains('.') {
-                    log::trace!("[webview_session::list_webviews] resolving package name from /proc/{pid}/cmdline");
+                    log::trace!(
+                        "[webview_session::list_webviews] resolving package name from /proc/{pid}/cmdline"
+                    );
                     let cmd = manager.shell(
                         serial,
                         &format!("cat /proc/{pid}/cmdline 2>/dev/null | tr '\\0' ' '"),
@@ -94,7 +98,9 @@ impl WebViewSession {
                         if let Some(out) = &cmd.output {
                             let resolved = out.split_whitespace().next().unwrap_or("").to_string();
                             if resolved.contains('.') {
-                                log::debug!("[webview_session::list_webviews] resolved package: {resolved:?} (pid={pid})");
+                                log::debug!(
+                                    "[webview_session::list_webviews] resolved package: {resolved:?} (pid={pid})"
+                                );
                                 package_name = resolved;
                             }
                         }
@@ -108,7 +114,9 @@ impl WebViewSession {
 
                 // Deduplicate by socket name (same WebView can appear twice).
                 if !socket_name.is_empty() && seen.insert(socket_name.clone()) {
-                    log::debug!("[webview_session::list_webviews] found WebView: package={package_name:?}, socket={socket_name:?}, pid={pid}");
+                    log::debug!(
+                        "[webview_session::list_webviews] found WebView: package={package_name:?}, socket={socket_name:?}, pid={pid}"
+                    );
                     webviews.push(WebViewInfo {
                         package_name,
                         socket_name,
@@ -131,7 +139,9 @@ impl WebViewSession {
         serial: Option<&str>,
         package_name: Option<&str>,
     ) -> Result<String, String> {
-        log::trace!("[webview_session::connect] entered with serial={serial:?}, package_name={package_name:?}");
+        log::trace!(
+            "[webview_session::connect] entered with serial={serial:?}, package_name={package_name:?}"
+        );
         let webviews = Self::list_webviews(serial).map_err(|e| {
             log::error!("[webview_session::connect] list_webviews failed: {e}");
             e
@@ -206,14 +216,19 @@ impl WebViewSession {
             log::error!("[webview_session::connect] {err}");
             return Err(err);
         }
-        log::debug!("[webview_session::connect] ADB port forward established: tcp:{free_port} → localabstract:{}", target.socket_name);
+        log::debug!(
+            "[webview_session::connect] ADB port forward established: tcp:{free_port} → localabstract:{}",
+            target.socket_name
+        );
 
         // Fetch the list of debuggable pages from the CDP HTTP endpoint.
         let json_url = format!("http://127.0.0.1:{free_port}/json");
         let pages = match http_get_json(&json_url).await {
             Ok(p) => p,
             Err(e) => {
-                log::error!("[webview_session::connect] failed to query DevTools endpoint at {json_url}: {e}");
+                log::error!(
+                    "[webview_session::connect] failed to query DevTools endpoint at {json_url}: {e}"
+                );
                 let _ = manager.shell(serial, &format!("forward --remove tcp:{free_port}"));
                 return Err(format!(
                     "Failed to query DevTools endpoint at {json_url}: {e}"
@@ -509,7 +524,7 @@ fn dechunk(body: &str) -> Result<String, String> {
         }
         out.push_str(&body[pos..pos + size]);
         pos += size; // skip chunk data
-                     // Verify and skip trailing CRLF
+        // Verify and skip trailing CRLF
         if pos + 2 > bytes.len() || &bytes[pos..pos + 2] != b"\r\n" {
             log::error!("[webview_session::dechunk] missing CRLF after chunk data");
             return Err("Chunked body: missing CRLF after chunk data".to_string());

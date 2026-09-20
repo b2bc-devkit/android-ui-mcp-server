@@ -81,7 +81,10 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
     if !install_dir.is_absolute() {
         return Err("Installation path must be an absolute path.".to_string());
     }
-    if install_dir.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+    if install_dir
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
         return Err("Installation path must not contain '..' components.".to_string());
     }
 

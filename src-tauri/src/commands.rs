@@ -9,8 +9,8 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{
-    ipc::{Channel, InvokeResponseBody},
     State,
+    ipc::{Channel, InvokeResponseBody},
 };
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
@@ -489,6 +489,9 @@ pub async fn ui_command(
             // before ADB sees it as a device and the emulator console responds
             // to `emu avd name`. Retry the refresh with delays so the UI gets
             // `running=true` + `serial` as soon as the emulator is detectable.
+            // This is intentional polling of an external process (there is no
+            // completion signal from the emulator binary), not lifecycle
+            // coordination — do not replace with a token/await.
             let emulators = state.emulators.clone();
             let diagnostics = state.diagnostics.clone();
             let name_for_spawn = name.clone();
@@ -935,7 +938,9 @@ pub async fn start_live_preview(
         // can start without waiting for the next config.
         if let Some(config) = cached_config {
             if channel.send(InvokeResponseBody::Raw(config.data)).is_err() {
-                log::info!("[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}");
+                log::info!(
+                    "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
+                );
                 log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
                 let _ = scrcpy.stop(&serial_for_stop).await;
                 return;

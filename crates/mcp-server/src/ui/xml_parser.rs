@@ -73,8 +73,8 @@ pub fn parse_bounds(s: &str) -> Option<(i32, i32, i32, i32)> {
 
 /// Parse UIAutomator XML dump into a tree of UiNode.
 pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
-    use quick_xml::events::Event;
     use quick_xml::Reader;
+    use quick_xml::events::Event;
 
     // Strip UTF-8 BOM if present — some Android devices include it in the dump.
     let xml = xml.trim_start_matches('\u{FEFF}');
@@ -89,11 +89,11 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                let tag = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let tag = e.name().as_ref().to_string();
                 let mut attributes = serde_json::Map::new();
                 for attr in e.attributes().flatten() {
-                    let key = String::from_utf8_lossy(attr.key.as_ref()).to_string();
-                    let val = String::from_utf8_lossy(&attr.value).to_string();
+                    let key = attr.key.as_ref().to_string();
+                    let val = attr.value.to_string();
                     attributes.insert(key, serde_json::Value::String(val));
                 }
                 let node = UiNode {
@@ -113,11 +113,11 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
                 }
             }
             Ok(Event::Empty(e)) => {
-                let tag = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let tag = e.name().as_ref().to_string();
                 let mut attributes = serde_json::Map::new();
                 for attr in e.attributes().flatten() {
-                    let key = String::from_utf8_lossy(attr.key.as_ref()).to_string();
-                    let val = String::from_utf8_lossy(&attr.value).to_string();
+                    let key = attr.key.as_ref().to_string();
+                    let val = attr.value.to_string();
                     attributes.insert(key, serde_json::Value::String(val));
                 }
                 let node = UiNode {

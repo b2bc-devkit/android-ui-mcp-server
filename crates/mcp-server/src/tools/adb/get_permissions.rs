@@ -1,6 +1,6 @@
-use crate::adb::{validate_package_name, AdbManager};
+use crate::adb::{AdbManager, validate_package_name};
 use crate::tools::{McpTool, ToolResult};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct GetPermissionsTool;
 

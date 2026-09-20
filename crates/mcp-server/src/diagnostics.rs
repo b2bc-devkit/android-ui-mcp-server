@@ -17,11 +17,11 @@ use log::Log;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex as StdMutex, OnceLock,
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
+use tokio::sync::{Mutex, RwLock, broadcast, mpsc};
 
 /// Capacity of the bounded log ring buffer (in-memory + broadcast backlog).
 const LOG_RING_CAPACITY: usize = 1000;

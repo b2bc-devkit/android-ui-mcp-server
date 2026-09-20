@@ -5,7 +5,7 @@
 
 use crate::adb::{AdbManager, AdbResult};
 use crate::ui::xml_parser::{
-    find_by_text, find_by_xpath, find_clickable, parse_ui_hierarchy, UiNode,
+    UiNode, find_by_text, find_by_xpath, find_clickable, parse_ui_hierarchy,
 };
 use std::time::{Duration, Instant};
 

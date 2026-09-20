@@ -88,8 +88,8 @@ fn read_config(config_path: &Path, is_toml: bool) -> Result<serde_json::Value, S
     if !config_path.exists() {
         return Ok(serde_json::json!({}));
     }
-    let content = std::fs::read_to_string(config_path)
-        .map_err(|e| format!("Failed to read config: {e}"))?;
+    let content =
+        std::fs::read_to_string(config_path).map_err(|e| format!("Failed to read config: {e}"))?;
     if is_toml {
         toml::from_str::<toml::Value>(&content)
             .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| serde_json::json!({})))
@@ -257,7 +257,10 @@ pub fn remove_mcp_configs() {
         let mut config: Value = match read_config(&config_path, is_toml) {
             Ok(v) => v,
             Err(e) => {
-                log::warn!("Could not parse {} config for cleanup: {e}", config_path.display());
+                log::warn!(
+                    "Could not parse {} config for cleanup: {e}",
+                    config_path.display()
+                );
                 continue;
             }
         };
@@ -281,14 +284,23 @@ pub fn remove_mcp_configs() {
             let output = match write_config_string(&config, is_toml) {
                 Ok(o) => o,
                 Err(e) => {
-                    log::warn!("Could not serialize {} config after cleanup: {e}", config_path.display());
+                    log::warn!(
+                        "Could not serialize {} config after cleanup: {e}",
+                        config_path.display()
+                    );
                     continue;
                 }
             };
             if let Err(e) = std::fs::write(&config_path, output) {
-                log::warn!("Could not write {} config after cleanup: {e}", config_path.display());
+                log::warn!(
+                    "Could not write {} config after cleanup: {e}",
+                    config_path.display()
+                );
             } else {
-                log::info!("Removed {SERVER_NAME} from {client_id} config ({})", config_path.display());
+                log::info!(
+                    "Removed {SERVER_NAME} from {client_id} config ({})",
+                    config_path.display()
+                );
             }
         }
     }
@@ -303,13 +315,14 @@ fn appdata_dir() -> Option<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library").join("Application Support"))
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))
-        })
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }
 }
 

@@ -4,9 +4,9 @@
 //! `adb_client` is a pure-Rust ADB protocol implementation that communicates
 //! with the local ADB server over TCP (port 5037), no external `adb` binary needed.
 
+use adb_client::ADBDeviceExt;
 use adb_client::server::ADBServer;
 use adb_client::server_device::ADBServerDevice;
-use adb_client::ADBDeviceExt;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::Mutex;
 

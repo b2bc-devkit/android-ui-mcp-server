@@ -9,7 +9,7 @@
 //! bounding boxes when `returnWords` is set), and `lines`.
 
 use crate::tools::{McpTool, ToolResult};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::Command;

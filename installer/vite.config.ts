@@ -13,7 +13,6 @@ export default defineConfig({
     target: 'esnext',
     outDir: 'dist',
     emptyOutDir: true,
-    minify: 'esbuild',
     sourcemap: false,
   },
 });

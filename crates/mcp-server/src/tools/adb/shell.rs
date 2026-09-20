@@ -1,6 +1,6 @@
 use crate::adb::{AdbManager, AdbResult};
 use crate::tools::{McpTool, ToolResult};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct ShellTool;
 

@@ -6,7 +6,7 @@
 //! The `docs/tools/` directory tree (12 locales × 82 tools ≈ 984 files,
 //! ~3.9 MB) and all 12 README translations (~200 KB) are embedded.
 
-use include_dir::{include_dir, Dir};
+use include_dir::{Dir, include_dir};
 
 /// Embedded `docs/tools/` directory (all locales, all tool docs).
 static TOOL_DOCS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../docs/tools");

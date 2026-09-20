@@ -96,10 +96,7 @@ fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(
-            &script_path,
-            std::fs::Permissions::from_mode(0o755),
-        );
+        let _ = std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755));
     }
     std::process::Command::new("sh")
         .arg(&script_path)

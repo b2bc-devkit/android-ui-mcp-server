@@ -1,6 +1,6 @@
 use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct RotateTool;
 
@@ -45,7 +45,9 @@ impl McpTool for RotateTool {
             direction,
             "portrait" | "landscape" | "reverse-portrait" | "reverse-landscape"
         ) {
-            log::error!("[ui_rotate] invalid direction '{direction}'. Must be one of: portrait, landscape, reverse-portrait, reverse-landscape");
+            log::error!(
+                "[ui_rotate] invalid direction '{direction}'. Must be one of: portrait, landscape, reverse-portrait, reverse-landscape"
+            );
             return ToolResult::err(format!(
                 "Invalid direction '{direction}'. Must be one of: portrait, landscape, reverse-portrait, reverse-landscape"
             ));

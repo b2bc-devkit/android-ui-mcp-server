@@ -64,6 +64,14 @@ skip = [
     { name = "r-efi", version = "5.3.0" },
     # === Group 5: swift-rs 1.0.7 (macOS support from tauri) ===
     { name = "base64", version = "0.21.7" },
+    # === Group 5a: adb_client 3.2 / hyper-util / tauri-codegen / wry still on base64 0.22;
+    #   rcgen -> pem 4 and our own `base64 = "0.23"` are on 0.23 ===
+    { name = "base64", version = "0.22.1" },
+    # === Group 5b: hyper-util -> system-configuration 0.7 -> core-foundation 0.9;
+    #   tao -> core-graphics 0.25 -> core-foundation 0.10 (macOS path) ===
+    { name = "core-foundation", version = "0.9.4" },
+    # === Group 5c: image -> exr 1.74 -> miniz_oxide 0.8; flate2 1.1.10 -> miniz_oxide 0.9 ===
+    { name = "miniz_oxide", version = "0.8.9" },
     # === Group 6: windows-* family (Tauri Windows support) ===
     { name = "windows", version = "0.61.3" },
     { name = "windows-core", version = "0.61.2" },

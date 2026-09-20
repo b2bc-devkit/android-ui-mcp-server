@@ -1,6 +1,6 @@
 use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct ClearConsoleLogTool;
 

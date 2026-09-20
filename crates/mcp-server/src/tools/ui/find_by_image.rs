@@ -1,9 +1,9 @@
 use crate::tools::{McpTool, ToolResult};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use image::GenericImageView;
-use imageproc::template_matching::{match_template_parallel, MatchTemplateMethod};
-use serde_json::{json, Value};
+use imageproc::template_matching::{MatchTemplateMethod, match_template_parallel};
+use serde_json::{Value, json};
 
 pub struct FindByImageTool;
 

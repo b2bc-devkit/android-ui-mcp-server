@@ -58,6 +58,8 @@
     "react/jsx-key": "error",
     "react/no-unknown-property": "error",
     "react/jsx-no-useless-fragment": "error",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
     "react-perf/jsx-no-new-object-as-prop": [
       "error",
       { "nativeAllowList": ["style"] }

@@ -1,8 +1,8 @@
 use crate::tools::{McpTool, ToolResult};
-use crate::ui::xml_parser::find_by_xpath;
 use crate::ui::UiAutomatorBridge;
+use crate::ui::xml_parser::find_by_xpath;
 use base64::Engine as _;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct ScreenshotElementTool;
 

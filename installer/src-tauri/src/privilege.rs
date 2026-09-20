@@ -10,9 +10,9 @@ mod windows_impl {
     use crate::install::InstallRequest;
     use std::os::windows::ffi::OsStrExt;
     use std::path::PathBuf;
-    use windows::core::PCWSTR;
     use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::PCWSTR;
 
     pub fn is_elevated() -> bool {
         unsafe { IsUserAnAdmin().as_bool() }
@@ -29,16 +29,15 @@ mod windows_impl {
         ));
         let json = serde_json::to_string(request)
             .map_err(|e| format!("Failed to serialize resume request: {e}"))?;
-        std::fs::write(&path, json)
-            .map_err(|e| format!("Failed to write resume request: {e}"))?;
+        std::fs::write(&path, json).map_err(|e| format!("Failed to write resume request: {e}"))?;
         Ok(path)
     }
 
     pub fn take_resume_request() -> Result<Option<InstallRequest>, String> {
         // Look for resume request files in the temp directory.
         let temp = std::env::temp_dir();
-        let entries = std::fs::read_dir(&temp)
-            .map_err(|e| format!("Failed to read temp directory: {e}"))?;
+        let entries =
+            std::fs::read_dir(&temp).map_err(|e| format!("Failed to read temp directory: {e}"))?;
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
@@ -57,9 +56,13 @@ mod windows_impl {
 
     pub fn relaunch_installer_elevated(request: &InstallRequest) -> Result<(), String> {
         let resume_path = write_resume_request(request)?;
-        let exe = std::env::current_exe()
-            .map_err(|e| format!("Failed to resolve current exe: {e}"))?;
-        let exe_str: Vec<u16> = exe.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let exe =
+            std::env::current_exe().map_err(|e| format!("Failed to resolve current exe: {e}"))?;
+        let exe_str: Vec<u16> = exe
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
         let verb: Vec<u16> = "runas\0".encode_utf16().collect();
         let params = format!("--resume \"{}\"", resume_path.display());
         let params: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
@@ -80,9 +83,13 @@ mod windows_impl {
     }
 
     pub fn relaunch_uninstaller_elevated(args: &[String]) -> Result<(), String> {
-        let exe = std::env::current_exe()
-            .map_err(|e| format!("Failed to resolve current exe: {e}"))?;
-        let exe_str: Vec<u16> = exe.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let exe =
+            std::env::current_exe().map_err(|e| format!("Failed to resolve current exe: {e}"))?;
+        let exe_str: Vec<u16> = exe
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
         let verb: Vec<u16> = "runas\0".encode_utf16().collect();
         let params = args.join(" ");
         let params: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
@@ -131,7 +138,7 @@ mod unix_impl {
     }
 }
 
-#[cfg(windows)]
-pub use windows_impl::*;
 #[cfg(not(windows))]
 pub use unix_impl::*;
+#[cfg(windows)]
+pub use windows_impl::*;

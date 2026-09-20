@@ -5,7 +5,7 @@
 //! bytes in both directions.  Consequently JSON-RPC line framing is preserved
 //! exactly (the handshake is the only line interpreted by this process).
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -263,6 +263,18 @@ mod tests {
     use tempfile::NamedTempFile;
     use tokio::net::TcpListener;
 
+    // Process-wide env mutation must be serialized across parallel tests.
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn read_discovery_with_path(path: impl AsRef<std::ffi::OsStr>) -> Result<Discovery> {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: guarded by ENV_LOCK; no other thread reads/writes env concurrently in tests.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", path) };
+        let result = read_discovery();
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        result
+    }
+
     #[test]
     fn read_discovery_parses_valid_file() {
         let mut file = NamedTempFile::new().unwrap();
@@ -272,14 +284,12 @@ mod tests {
             std::process::id()
         )
         .unwrap();
-        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
-        let result = read_discovery();
+        let result = read_discovery_with_path(file.path());
         assert!(result.is_ok(), "valid discovery should parse");
         let d = result.unwrap();
         assert_eq!(d.port, 12345);
         assert_eq!(d.instance_id, "inst-abc");
         assert_eq!(d.token, "deadbeef");
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[test]
@@ -290,34 +300,25 @@ mod tests {
             r#"{{"protocolVersion":99,"pid":1,"port":8080,"instanceId":"x","token":"y"}}"#
         )
         .unwrap();
-        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
-        let result = read_discovery();
+        let result = read_discovery_with_path(file.path());
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("protocolVersion"));
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[test]
     fn read_discovery_rejects_missing_file() {
-        std::env::set_var(
-            "ANDROID_MCP_PROXY_DISCOVERY_PATH",
-            "/nonexistent/path/that/does/not/exist.json",
-        );
-        let result = read_discovery();
+        let result = read_discovery_with_path("/nonexistent/path/that/does/not/exist.json");
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("absent"));
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[test]
     fn read_discovery_rejects_malformed_json() {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "not valid json").unwrap();
-        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
-        let result = read_discovery();
+        let result = read_discovery_with_path(file.path());
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("malformed"));
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[test]
@@ -328,11 +329,9 @@ mod tests {
             r#"{{"protocolVersion":1,"pid":0,"port":8080,"instanceId":"x","token":"y"}}"#
         )
         .unwrap();
-        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
-        let result = read_discovery();
+        let result = read_discovery_with_path(file.path());
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("pid"));
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[test]
@@ -343,11 +342,9 @@ mod tests {
             r#"{{"protocolVersion":1,"pid":1,"port":0,"instanceId":"x","token":"y"}}"#
         )
         .unwrap();
-        std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path());
-        let result = read_discovery();
+        let result = read_discovery_with_path(file.path());
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("port"));
-        std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH");
     }
 
     #[tokio::test]

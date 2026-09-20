@@ -1,7 +1,7 @@
 use crate::tools::{McpTool, ToolResult};
-use crate::ui::xml_parser::find_by_xpath;
 use crate::ui::UiAutomatorBridge;
-use serde_json::{json, Value};
+use crate::ui::xml_parser::find_by_xpath;
+use serde_json::{Value, json};
 
 pub struct GetElementBoundsTool;
 

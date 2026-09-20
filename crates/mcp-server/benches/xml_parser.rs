@@ -1,4 +1,4 @@
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 use mcp_server::ui::xml_parser::parse_ui_hierarchy;
 use std::hint::black_box;
 

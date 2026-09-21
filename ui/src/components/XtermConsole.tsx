@@ -17,6 +17,11 @@ import { getLogLevelDisplay } from '../utils/phaseHelpers.js';
 
 const TERMINAL_SEVERITY_PREFIX_RE = /^\[(INFO|WARN|WARNING|ERROR|FATAL)\]\s*/;
 
+/** DOM events that indicate the user is scrolling the terminal viewport. */
+const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchmove', 'keydown'] as const;
+/** How long after a user input gesture an xterm scroll event counts as user-driven. */
+const USER_SCROLL_INPUT_WINDOW_MS = 300;
+
 /** ANSI true-color (24-bit) codes for log level text in dark mode. */
 const LEVEL_FG_DARK: Record<string, string> = {
   INFO: '\x1b[38;2;96;165;250m',
@@ -71,7 +76,8 @@ export function XtermConsole({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const renderedCountRef = useRef(0);
-  const ignoreNextScrollRef = useRef(false);
+  const lastUserScrollInputRef = useRef(0);
+  const pointerDownRef = useRef(false);
   const prevThemeModeRef = useRef(themeMode);
 
   // Initialize the terminal once and wire up scroll/resize handlers.
@@ -100,9 +106,30 @@ export function XtermConsole({
 
     terminalRef.current = terminal;
 
+    // xterm fires onScroll for its own viewport moves too (new output
+    // while at the bottom, programmatic scrollToBottom). Only scrolls that
+    // closely follow a user input gesture (or happen while the scrollbar
+    // is being dragged) may change the toggle.
+    const container = containerRef.current;
+    const markUserScrollInput = () => {
+      lastUserScrollInputRef.current = performance.now();
+    };
+    const onPointerDown = () => {
+      pointerDownRef.current = true;
+    };
+    const onPointerUp = () => {
+      pointerDownRef.current = false;
+    };
+    for (const type of USER_SCROLL_INPUT_EVENTS) {
+      container.addEventListener(type, markUserScrollInput, { passive: true });
+    }
+    container.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mouseup', onPointerUp);
+
     const scrollDisposer = terminal.onScroll((newY) => {
-      if (ignoreNextScrollRef.current) {
-        ignoreNextScrollRef.current = false;
+      const recentInput =
+        performance.now() - lastUserScrollInputRef.current <= USER_SCROLL_INPUT_WINDOW_MS;
+      if (!pointerDownRef.current && !recentInput) {
         return;
       }
       const viewport = terminal.rows;
@@ -119,6 +146,11 @@ export function XtermConsole({
     return () => {
       console.debug('[XtermConsole] effect: cleaning up terminal');
       scrollDisposer.dispose();
+      for (const type of USER_SCROLL_INPUT_EVENTS) {
+        container.removeEventListener(type, markUserScrollInput);
+      }
+      container.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('mouseup', onPointerUp);
       resizeObserver.disconnect();
       terminal.dispose();
       terminalRef.current = null;
@@ -140,7 +172,6 @@ export function XtermConsole({
     console.debug('[XtermConsole] effect: auto-scroll enabled, scrolling to bottom');
     const terminal = terminalRef.current;
     if (!terminal || !autoScrollEnabled) return;
-    ignoreNextScrollRef.current = true;
     terminal.scrollToBottom();
   }, [autoScrollEnabled]);
 
@@ -183,7 +214,6 @@ export function XtermConsole({
       const prefix = renderedCountRef.current > 0 ? '\r\n' : '';
       terminal.write(prefix + newLines.join('\r\n'), () => {
         if (autoScrollEnabled) {
-          ignoreNextScrollRef.current = true;
           terminal.scrollToBottom();
         }
       });

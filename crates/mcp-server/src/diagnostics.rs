@@ -1059,10 +1059,16 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
 /// restarts while the MCP server is running.
 async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
     loop {
+        // Set once this track-devices session delivers an event, i.e. ADB was
+        // reachable. Distinguishes a lost connection (ADB restart) from ADB
+        // simply not running, so the emulator cache is not re-scanned on
+        // every 2 s reconnect attempt.
+        let tracked = Arc::new(AtomicBool::new(false));
         // Try to start track-devices. If it fails, wait and retry.
         let result = tokio::task::spawn_blocking({
             let tx = device_tx.clone();
             let diagnostics = diagnostics.clone();
+            let tracked = Arc::clone(&tracked);
             move || {
                 use adb_client::server::ADBServer;
                 let mut server = ADBServer::new(std::net::SocketAddrV4::new(
@@ -1072,6 +1078,7 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
                 server.track_devices(|_device| {
                     // Notify the broadcaster that the device list changed.
                     // Ignore send errors (broadcaster may have exited).
+                    tracked.store(true, Ordering::Relaxed);
                     let _ = tx.try_send(());
                     diagnostics.notify_device_change();
                     Ok(())
@@ -1098,7 +1105,9 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
         // Trigger a refresh so the UI catches up on changes that happened
         // while the watcher was down (or if ADB server just started).
         let _ = device_tx.try_send(());
-        diagnostics.notify_device_change();
+        if tracked.load(Ordering::Relaxed) {
+            diagnostics.notify_device_change();
+        }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
 }

@@ -519,37 +519,45 @@ pub async fn ui_command_inner(
         }
         "emulators.start" => {
             let name = text(&payload, "name")?;
+            // Subscribe to `adb track-devices` notifications and snapshot the
+            // emulators ADB already knows about *before* spawning, so the new
+            // instance can be told apart and no notification is missed.
+            let mut device_changes = state.diagnostics.subscribe_device_changes();
+            let known_serials = emulator::known_emulator_serials().await;
             emulator::start_avd(&name)
                 .await
                 .map_err(|error| error.to_string())?;
-            // The emulator process was just spawned — it takes several seconds
-            // before ADB sees it as a device and the emulator console responds
-            // to `emu avd name`. Retry the refresh with delays so the UI gets
-            // `running=true` + `serial` as soon as the emulator is detectable.
-            // This is intentional polling of an external process (there is no
-            // completion signal from the emulator binary), not lifecycle
-            // coordination — do not replace with a token/await.
+            // Detection is event-driven, not a blind poll: stage 1 waits for
+            // the `emulator-XXXX` serial to reach state `device` (track-devices
+            // push + 2s safety-net re-check in case ADB restarts), stage 2 waits
+            // for Android's standard boot signal `sys.boot_completed=1`, and
+            // only the `emu avd name` mapping keeps a minimal bounded retry
+            // (the emulator console has no push channel). Whatever the
+            // outcome, the cache is refreshed so the start is never left
+            // undetected; the device-change-driven `EmulatorCache` broadcaster
+            // and its 30s interval remain as the ultimate fallback.
             let emulators = state.emulators.clone();
             let diagnostics = state.diagnostics.clone();
             let name_for_spawn = name.clone();
             tauri::async_runtime::spawn(async move {
-                // Try at 2s, 5s, 10s, 15s — stop on first successful detection.
-                for delay_ms in [2000u64, 3000, 5000, 5000] {
-                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
-                    if emulators.refresh().await {
-                        emulators.broadcast(&diagnostics).await;
+                match emulator::wait_for_emulator_boot(
+                    &name_for_spawn,
+                    &known_serials,
+                    &mut device_changes,
+                )
+                .await
+                {
+                    Ok(serial) => {
+                        log::info!("[EMULATOR] {name_for_spawn} booted ({serial}), refreshing");
                     }
-                    // Check if the emulator is now marked as running.
-                    let (avds, _) = emulators.snapshot().await;
-                    if avds.iter().any(|a| a.name == name_for_spawn && a.running) {
-                        log::debug!(
-                            "[EMULATOR] {name_for_spawn} detected as running after refresh, broadcasting"
+                    Err(error) => {
+                        log::warn!(
+                            "[EMULATOR] {name_for_spawn}: boot detection gave up ({error}), refreshing anyway"
                         );
-                        break;
                     }
-                    log::debug!(
-                        "[EMULATOR] {name_for_spawn} not yet detected as running, will retry"
-                    );
+                }
+                if emulators.refresh().await {
+                    emulators.broadcast(&diagnostics).await;
                 }
             });
             Ok(

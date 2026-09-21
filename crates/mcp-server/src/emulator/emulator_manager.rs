@@ -8,8 +8,12 @@
 #![allow(clippy::manual_let_else, clippy::map_unwrap_or)]
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::hash::BuildHasher;
 use std::path::PathBuf;
+use std::time::Duration;
 use tokio::process::Command;
+use tokio::sync::broadcast;
 
 /// Windows process creation flag that prevents a console window from appearing.
 /// On Windows, `.bat` files (avdmanager.bat, sdkmanager.bat) spawn cmd.exe which
@@ -457,6 +461,175 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
         .map_err(|e| format!("Failed to start emulator: {e}"))?;
 
     Ok(())
+}
+
+/// Max time to wait for a freshly spawned emulator to show up in `adb devices`
+/// with state `device` (stage 1 of [`wait_for_emulator_boot`]).
+const DEVICE_VISIBLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Max time to wait for `sys.boot_completed=1` once the device is visible
+/// (stage 2 of [`wait_for_emulator_boot`]).
+const BOOT_COMPLETED_TIMEOUT: Duration = Duration::from_secs(60);
+/// Polling interval for `getprop sys.boot_completed` (Android has no push
+/// notification for boot completion; the property flip is the standard signal).
+const BOOT_COMPLETED_POLL: Duration = Duration::from_secs(1);
+/// Safety-net re-check while waiting for a `track-devices` notification, so a
+/// missed notification (ADB server restart) can never stall detection.
+const DEVICE_VISIBLE_FALLBACK_POLL: Duration = Duration::from_secs(2);
+/// The emulator console has no push channel, so the `emu avd name` mapping is
+/// retried a bounded number of times after boot completes.
+const AVD_NAME_ATTEMPTS: u32 = 2;
+const AVD_NAME_RETRY_DELAY: Duration = Duration::from_secs(1);
+
+/// `(serial, state)` for every `emulator-*` entry ADB currently knows about.
+fn emulator_device_states() -> Result<Vec<(String, String)>, String> {
+    let manager = AdbManager::new()?;
+    Ok(manager
+        .list_devices()?
+        .into_iter()
+        .filter(|d| d.serial.starts_with("emulator-"))
+        .map(|d| (d.serial, d.state))
+        .collect())
+}
+
+/// Serials of all emulators ADB currently knows about (any state).
+///
+/// Capture this *before* [`start_avd`] so [`wait_for_emulator_boot`] can tell
+/// the new instance apart from emulators that were already running.
+pub async fn known_emulator_serials() -> HashSet<String> {
+    tokio::task::spawn_blocking(emulator_device_states)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(serial, _)| serial)
+        .collect()
+}
+
+/// Wait for an emulator started by [`start_avd`] to finish booting, using the
+/// standard ADB/Android completion signals instead of blind sleeps:
+///
+/// 1. **Device visible** — wait for a new `emulator-XXXX` serial (not in
+///    `known_serials`) to reach state `device`. Driven by `adb track-devices`
+///    notifications on `device_changes`, with a 2 s safety-net re-check.
+/// 2. **Boot completed** — poll `getprop sys.boot_completed` until it is `1`.
+/// 3. **AVD name mapping** — `adb -s <serial> emu avd name` with a short
+///    bounded retry (the emulator console has no push channel).
+///
+/// Returns the serial of the booted emulator. On timeout returns `Err` — the
+/// caller should still refresh the AVD list so the UI never stays stale.
+pub async fn wait_for_emulator_boot<S: BuildHasher + Sync>(
+    name: &str,
+    known_serials: &HashSet<String, S>,
+    device_changes: &mut broadcast::Receiver<()>,
+) -> Result<String, String> {
+    log::info!(
+        "[EMULATOR] wait_for_emulator_boot(name={name:?}) — stage 1: waiting for ADB device"
+    );
+    let serial = wait_for_new_emulator_device(known_serials, device_changes).await?;
+
+    log::info!("[EMULATOR] {serial}: stage 2 — waiting for sys.boot_completed=1");
+    wait_for_boot_completed(&serial).await?;
+
+    log::info!("[EMULATOR] {serial}: stage 3 — resolving AVD name");
+    let mut resolved = None;
+    for attempt in 1..=AVD_NAME_ATTEMPTS {
+        let serial_for_query = serial.clone();
+        resolved = tokio::task::spawn_blocking(move || query_emu_avd_name(&serial_for_query))
+            .await
+            .ok()
+            .flatten();
+        if resolved.is_some() {
+            break;
+        }
+        log::debug!(
+            "[EMULATOR] {serial}: emu avd name not ready (attempt {attempt}/{AVD_NAME_ATTEMPTS})"
+        );
+        if attempt < AVD_NAME_ATTEMPTS {
+            tokio::time::sleep(AVD_NAME_RETRY_DELAY).await;
+        }
+    }
+    match resolved {
+        Some(avd) if avd == name => log::info!("[EMULATOR] {serial} booted as AVD {name:?}"),
+        Some(avd) => log::warn!(
+            "[EMULATOR] {serial} booted but reports AVD {avd:?}, expected {name:?} (another emulator may have started concurrently)"
+        ),
+        None => log::warn!("[EMULATOR] {serial} booted but `emu avd name` did not answer"),
+    }
+    Ok(serial)
+}
+
+/// Stage 1: block until a new emulator serial reaches state `device`.
+async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
+    known_serials: &HashSet<String, S>,
+    device_changes: &mut broadcast::Receiver<()>,
+) -> Result<String, String> {
+    let deadline = tokio::time::Instant::now() + DEVICE_VISIBLE_TIMEOUT;
+    loop {
+        let states = tokio::task::spawn_blocking(emulator_device_states)
+            .await
+            .map_err(|e| format!("device query task failed: {e}"))?;
+        match states {
+            Ok(states) => {
+                let mut pending = Vec::new();
+                for (serial, state) in states {
+                    if known_serials.contains(&serial) {
+                        continue;
+                    }
+                    if state == "device" {
+                        return Ok(serial);
+                    }
+                    pending.push((serial, state));
+                }
+                if !pending.is_empty() {
+                    log::debug!("[EMULATOR] new emulator(s) not ready yet: {pending:?}");
+                }
+            }
+            Err(e) => log::debug!("[EMULATOR] adb devices unavailable while waiting: {e}"),
+        }
+
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
+            return Err(format!(
+                "emulator did not appear in `adb devices` within {}s",
+                DEVICE_VISIBLE_TIMEOUT.as_secs()
+            ));
+        }
+        let wait = (deadline - now).min(DEVICE_VISIBLE_FALLBACK_POLL);
+        tokio::select! {
+            () = tokio::time::sleep(wait) => {}
+            recv = device_changes.recv() => {
+                if recv == Err(broadcast::error::RecvError::Closed) {
+                    // No more push notifications — fall back to polling only.
+                    tokio::time::sleep(wait).await;
+                }
+            }
+        }
+    }
+}
+
+/// Stage 2: poll `getprop sys.boot_completed` until the system reports `1`.
+async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + BOOT_COMPLETED_TIMEOUT;
+    loop {
+        let serial_for_query = serial.to_string();
+        let result = tokio::task::spawn_blocking(move || {
+            AdbManager::new()
+                .map(|m| m.shell(Some(&serial_for_query), "getprop sys.boot_completed"))
+        })
+        .await
+        .map_err(|e| format!("boot query task failed: {e}"))??;
+        if result.success && result.output.as_deref().map(str::trim) == Some("1") {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(format!(
+                "{serial}: sys.boot_completed not set within {}s",
+                BOOT_COMPLETED_TIMEOUT.as_secs()
+            ));
+        }
+        tokio::time::sleep(BOOT_COMPLETED_POLL).await;
+    }
 }
 
 /// Stop a running emulator by its serial (e.g. "emulator-5554").

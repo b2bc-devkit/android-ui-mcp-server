@@ -67,9 +67,9 @@
     },
     {
       "label": "Deep clean + build + test + launch",
-      "detail": "Nuclear option: removes ALL build artifacts (cargo target + wireit cache + dist dirs), then runs full build (lint + CVE scan + UI + Rust), runs cargo test across all crates, and launches the app in release mode. Use when something feels stale or after dependency changes.",
+      "detail": "Nuclear option: removes ALL build artifacts (cargo target + wireit cache + dist dirs), reinstalls npm dependencies to match the lockfile, then runs full build (lint + CVE scan + UI + Rust), runs cargo test across all crates, and launches the app in release mode. Use when something feels stale or after dependency changes.",
       "type": "shell",
-      "command": "npm run clean && cargo clean && npm run build && cargo test --workspace && cargo run --release -p android-ui-mcp-server-app",
+      "command": "npm run clean && cargo clean && npm install && npm run build && cargo test --workspace && cargo run --release -p android-ui-mcp-server-app",
       "group": {
         "kind": "build",
         "isDefault": true

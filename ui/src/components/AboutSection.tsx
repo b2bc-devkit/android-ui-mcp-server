@@ -9,9 +9,9 @@ import { InfoCircleOutlined } from '@ant-design/icons';
 import { Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import { lazy, Suspense } from 'react';
-import SimpleBar from 'simplebar-react';
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import { UpdateChecker } from './UpdateChecker.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 // react-markdown + remark-gfm are heavy — lazy-load the renderer so it stays
 // out of the initial bundle.
@@ -19,7 +19,6 @@ const MarkdownRenderer = lazy(() =>
   import('./MarkdownRenderer.js').then((m) => ({ default: m.MarkdownRenderer })),
 );
 
-const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
 const SKELETON_PARAGRAPH_CONFIG = { rows: 6 };
 const SKELETON_MD_FALLBACK = { rows: 4 };
 const SIMPLEBAR_STYLE: React.CSSProperties = { maxHeight: 400 };
@@ -57,10 +56,9 @@ export function AboutSection({
     <CollapsibleSection
       className="stacked-section about-section"
       title={
-        <Space>
-          <InfoCircleOutlined className="section-title-icon section-title-icon-about" />
+        <SectionTitle icon={<InfoCircleOutlined />} iconTone="about">
           {t('aboutApp')}
-        </Space>
+        </SectionTitle>
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
@@ -71,13 +69,13 @@ export function AboutSection({
         {readme === null ? (
           <Skeleton active paragraph={SKELETON_PARAGRAPH_CONFIG} />
         ) : readme ? (
-          <SimpleBar style={SIMPLEBAR_STYLE} autoHide={false}>
+          <ScrollArea style={SIMPLEBAR_STYLE} forceVisible={false}>
             <div className="info-readme">
               <Suspense fallback={<Skeleton active paragraph={SKELETON_MD_FALLBACK} />}>
                 <MarkdownRenderer>{readme}</MarkdownRenderer>
               </Suspense>
             </div>
-          </SimpleBar>
+          </ScrollArea>
         ) : (
           <Typography.Text type="danger">{t('readmeUnavailable')}</Typography.Text>
         )}

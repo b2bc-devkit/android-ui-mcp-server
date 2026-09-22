@@ -1,9 +1,10 @@
 /**
- * Header component for the admin UI.
+ * Header component for the admin UI — the IntelliJ New UI top bar.
  *
- * Renders the top meta card containing the app title/logo, the language and
- * theme selectors, the MCP server controls (shutdown / close to tray), and
- * the pin/unpin toggle for the header.
+ * A fixed 36px strip (`#2B2D30`, `1px` bottom divider) that doubles as the
+ * Tauri window drag region (`data-tauri-drag-region`). Left: app icon + title.
+ * Right: IPC channel status indicator, compact MCP controls (stop / close to
+ * tray), the language selector and the theme selector.
  */
 
 import {
@@ -13,20 +14,18 @@ import {
   MinusOutlined,
   MoonOutlined,
   PoweroffOutlined,
-  PushpinFilled,
-  PushpinOutlined,
   SunOutlined,
+  VerticalLeftOutlined,
 } from '@ant-design/icons';
-import { Card, Col, Divider, Row, Select, Space, Typography } from 'antd';
+import { Select, Space, Tooltip } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
-import type { PinLabelKey, ThemeMode } from '../types.js';
-import { AppButton } from './AppButton.js';
+import type { ChannelState, ThemeMode } from '../types.js';
+import { AppButton, IconButton, StatusDot, type StatusDotStatus } from './ui/index.js';
 
-const ROW_GUTTER: [number, number] = [16, 12];
-const LOCALE_SELECT_STYLE: React.CSSProperties = { minWidth: 170 };
-const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 120 };
+const LOCALE_SELECT_STYLE: React.CSSProperties = { minWidth: 120 };
+const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 88 };
 
 /**
  * Props for the {@link Header} component.
@@ -42,12 +41,6 @@ export interface HeaderProps {
   themeMode: ThemeMode;
   /** Sets the theme mode. */
   setThemeMode: (mode: ThemeMode) => void;
-  /** Whether the top meta card is pinned. */
-  isTopMetaPinned: boolean;
-  /** Setter for the top meta pin state. */
-  setIsTopMetaPinned: React.Dispatch<React.SetStateAction<boolean>>;
-  /** Whether the top meta card is sticky. */
-  isTopMetaSticky: boolean;
   /** Locale options for the language selector. */
   localeOptions: readonly LocaleOption[];
   /** Whether a server shutdown is in progress. */
@@ -58,13 +51,21 @@ export interface HeaderProps {
   onCloseToTray: () => void;
   /** App logo image URL. */
   appLogo: string;
+  /** UI event channel state — drives the topbar status dot. */
+  channelState: ChannelState;
+  /** Human-readable channel state label. */
+  channelDisplay: string;
+  /** Whether the left tool pane is collapsed. */
+  leftPaneCollapsed: boolean;
+  /** Toggle the left tool pane. */
+  onToggleLeftPane: () => void;
 }
 
 /**
- * Renders the header section of the admin UI.
+ * Renders the application top bar.
  *
  * @param props - The {@link HeaderProps} for the component.
- * @returns The header JSX element.
+ * @returns The top bar JSX element.
  */
 export function Header({
   t,
@@ -72,17 +73,16 @@ export function Header({
   setActiveLocale,
   themeMode,
   setThemeMode,
-  isTopMetaPinned,
-  setIsTopMetaPinned,
-  isTopMetaSticky,
   localeOptions,
   shuttingDown,
   onShutdownServer,
   onCloseToTray,
   appLogo,
+  channelState,
+  channelDisplay,
+  leftPaneCollapsed,
+  onToggleLeftPane,
 }: HeaderProps): React.ReactElement {
-  const topMetaPinLabel = t((isTopMetaPinned ? 'unpin' : 'pin') as PinLabelKey);
-
   const onThemeModeChange = useCallback(
     (value: string) => {
       console.debug('[Header] action: theme mode change', { mode: value });
@@ -90,11 +90,6 @@ export function Header({
     },
     [setThemeMode],
   );
-
-  const onPinToggle = useCallback(() => {
-    console.debug('[Header] action: toggle pin');
-    setIsTopMetaPinned((prev) => !prev);
-  }, [setIsTopMetaPinned]);
 
   const onShutdownServerClick = useCallback(() => {
     console.debug('[Header] action: shutdown MCP server');
@@ -132,15 +127,6 @@ export function Header({
   const themeSelectOptions = useMemo(
     () => [
       {
-        value: 'light',
-        label: (
-          <Space size={6}>
-            <SunOutlined />
-            <span>{t('light')}</span>
-          </Space>
-        ),
-      },
-      {
         value: 'dark',
         label: (
           <Space size={6}>
@@ -149,89 +135,89 @@ export function Header({
           </Space>
         ),
       },
+      {
+        value: 'light',
+        label: (
+          <Space size={6}>
+            <SunOutlined />
+            <span>{t('light')}</span>
+          </Space>
+        ),
+      },
     ],
     [t],
   );
 
+  const status: StatusDotStatus =
+    channelState === 'connected' ? 'on' : channelState === 'connecting' ? 'connecting' : 'error';
+
   return (
-    <Card
-      className={`section-card top-meta-card ${isTopMetaPinned ? 'is-pinned' : ''} ${isTopMetaSticky ? 'is-sticky' : ''}`.trim()}
-      variant="borderless"
-    >
-      <Row justify="center" align="middle" gutter={ROW_GUTTER}>
-        <Col span={24}>
-          <div className="header-title-block">
-            <Space className="header-title-wrap" align="center" size={10}>
-              <img className="header-logo" src={appLogo} alt={t('appLogoAlt')} />
-              <Typography.Title level={2} className="title header-title-centered">
-                {t('title')}
-              </Typography.Title>
-            </Space>
-          </div>
-        </Col>
-        <Col span={24}>
-          <div className="header-controls-row">
-            <Space wrap size={20}>
-              <AppButton
-                className="mcp-shutdown-btn"
-                danger
-                type="primary"
-                icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
-                loading={shuttingDown}
-                onClick={onShutdownServerClick}
-              >
-                {t('stopMcpServer')}
-              </AppButton>
-              <AppButton
-                className="mcp-close-to-tray-btn"
-                icon={<MinusOutlined />}
-                onClick={onCloseToTrayClick}
-              >
-                {t('closeToTray')}
-              </AppButton>
+    <header className="topbar top-meta-card" data-tauri-drag-region>
+      <div className="topbar-brand">
+        <IconButton
+          icon={<VerticalLeftOutlined />}
+          onClick={onToggleLeftPane}
+          title={leftPaneCollapsed ? 'Show tool window' : 'Hide tool window'}
+          className={leftPaneCollapsed ? '' : 'is-active'}
+          testId="toggle-left-pane"
+        />
+        <img className="header-logo" src={appLogo} alt={t('appLogoAlt')} />
+        <span className="topbar-title">{t('title')}</span>
+      </div>
 
-              <Divider type="vertical" className="header-separator" />
+      <div className="topbar-spacer" />
 
-              <Space size={10} className="top-control top-control-language">
-                <GlobalOutlined className="header-selector-icon" />
-                <Select
-                  value={activeLocale}
-                  onChange={onLocaleChange}
-                  options={localeSelectOptions}
-                  style={LOCALE_SELECT_STYLE}
-                  showSearch
-                  optionFilterProp="searchText"
-                />
-              </Space>
+      <Tooltip title={`${t('channel')}: ${channelDisplay}`}>
+        <span className="topbar-status">
+          <StatusDot status={status} className="topbar-status-dot" />
+          <span>{channelDisplay}</span>
+        </span>
+      </Tooltip>
 
-              <Divider type="vertical" className="header-separator" />
+      <Space size={6} className="topbar-controls">
+        <AppButton
+          className="mcp-shutdown-btn"
+          danger
+          icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
+          loading={shuttingDown}
+          onClick={onShutdownServerClick}
+        >
+          {t('stopMcpServer')}
+        </AppButton>
+        <AppButton
+          className="mcp-close-to-tray-btn"
+          icon={<MinusOutlined />}
+          onClick={onCloseToTrayClick}
+        >
+          {t('closeToTray')}
+        </AppButton>
 
-              <Space size={10} className="top-control top-control-theme">
-                <BgColorsOutlined className="header-selector-icon" />
-                <Select
-                  value={themeMode}
-                  onChange={onThemeModeChange}
-                  options={themeSelectOptions}
-                  style={THEME_SELECT_STYLE}
-                />
-              </Space>
+        <span className="top-control top-control-language">
+          <GlobalOutlined className="header-selector-icon" />
+          <Select
+            size="small"
+            value={activeLocale}
+            onChange={onLocaleChange}
+            options={localeSelectOptions}
+            style={LOCALE_SELECT_STYLE}
+            showSearch
+            optionFilterProp="searchText"
+            variant="borderless"
+          />
+        </span>
 
-              <Divider type="vertical" className="header-separator" />
-
-              <AppButton
-                className={`pin-toggle-btn ${isTopMetaPinned ? 'is-pinned' : ''}`}
-                type="default"
-                icon={isTopMetaPinned ? <PushpinFilled /> : <PushpinOutlined />}
-                onClick={onPinToggle}
-                aria-label={topMetaPinLabel}
-                title={topMetaPinLabel}
-              >
-                {topMetaPinLabel}
-              </AppButton>
-            </Space>
-          </div>
-        </Col>
-      </Row>
-    </Card>
+        <span className="top-control top-control-theme">
+          <BgColorsOutlined className="header-selector-icon" />
+          <Select
+            size="small"
+            value={themeMode}
+            onChange={onThemeModeChange}
+            options={themeSelectOptions}
+            style={THEME_SELECT_STYLE}
+            variant="borderless"
+          />
+        </span>
+      </Space>
+    </header>
   );
 }

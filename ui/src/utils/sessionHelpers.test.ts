@@ -106,17 +106,17 @@ describe('sessionHelpers.normalizeSnapshot', () => {
   });
 
   it('preserves scalar fields from input', () => {
-    const result = normalizeSnapshot({ phase: 'completed', channelState: 'connected' });
+    const result = normalizeSnapshot({ phase: 'completed', statusMessage: 'All done' });
     expect(result.phase).toBe('completed');
-    expect(result.channelState).toBe('connected');
+    expect(result.statusMessage).toBe('All done');
   });
 
   it('limits logs to last 1000 entries', () => {
-    const logs = Array.from({ length: 1500 }, (_, i) => ({ line: `log-${i}`, level: 'INFO' }));
+    const logs = Array.from({ length: 1500 }, (_, i) => `log-${i}`);
     const result = normalizeSnapshot({ logs });
     expect(result.logs).toHaveLength(1000);
-    expect(result.logs[0]).toEqual({ line: 'log-500', level: 'INFO' });
-    expect(result.logs[999]).toEqual({ line: 'log-1499', level: 'INFO' });
+    expect(result.logs[0]).toEqual('log-500');
+    expect(result.logs[999]).toEqual('log-1499');
   });
 
   it('deduplicates active sessions by dedup key', () => {
@@ -154,7 +154,7 @@ describe('sessionHelpers.normalizeSnapshot', () => {
   });
 
   it('shallow-copies arrays to avoid shared mutation', () => {
-    const logs = [{ line: 'test', level: 'INFO' }];
+    const logs = ['test-line'];
     const result = normalizeSnapshot({ logs });
     expect(result.logs).not.toBe(logs);
     expect(result.logs).toEqual(logs);

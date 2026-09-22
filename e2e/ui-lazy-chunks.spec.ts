@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { connectUi } from './helpers.js';
+import { closeUi, connectUi } from './helpers.js';
 
 test('heavy sections are split into lazy chunks', async () => {
   test.setTimeout(60_000);
-  const { page } = await connectUi();
+  const { browser, page } = await connectUi();
   await page.waitForSelector('.section-card', { timeout: 15_000 });
 
   const resourceNames = () =>
@@ -53,4 +53,5 @@ test('heavy sections are split into lazy chunks', async () => {
 
   // The xterm console Suspense fallback must be gone once the chunk resolved.
   await expect(page.locator('.xterm-console-placeholder')).toHaveCount(0, { timeout: 10_000 });
+  await closeUi(browser);
 });

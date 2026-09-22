@@ -94,7 +94,9 @@ export function cleanStateFiles(): void {
   }
 }
 
-/// WebView2 CDP port the app was launched with (ANDROID_MCP_E2E_CDP_PORT).
+/// E2E remote-control port the app was launched with
+/// (ANDROID_MCP_E2E_CDP_PORT). On Windows it is the WebView2 CDP port; on
+/// macOS/Linux it is the app's UI IPC bridge port (`e2e_bridge.rs`).
 /// Written by global-setup to `e2e/.cdp.json`.
 export function getCdpPort(): number {
   if (fs.existsSync(cdpFile)) {
@@ -103,12 +105,21 @@ export function getCdpPort(): number {
   throw new Error('CDP port file not found — global setup did not run.');
 }
 
-/// Attaches Playwright to the Tauri app's WebView2 over CDP and returns the
-/// dashboard page (`http://tauri.localhost`). The window starts hidden but is
-/// fully rendered and scriptable. Do not `browser.close()` — for CDP-attached
-/// browsers that can tear down the webview; the connection drops when the
-/// worker exits and teardown kills the app anyway.
+/// Connects to the dashboard page for UI assertions. The transport is
+/// platform-dependent:
+/// - Windows: Playwright attaches to the app's WebView2 over CDP and returns
+///   the live `http://tauri.localhost` page. Do not `browser.close()` — for
+///   CDP-attached browsers that can tear down the webview; the connection
+///   drops when the worker exits and teardown kills the app anyway.
+/// - macOS/Linux: WKWebView/WebKitGTK have no CDP, so a Chromium page is
+///   launched, `ui/dist` is served under `http://tauri.localhost`, and
+///   `__TAURI_INTERNALS__.invoke` is proxied to the app's e2e TCP bridge
+///   (`e2e/ui-bridge.ts`).
 export async function connectUi(timeoutMs = 30_000): Promise<{ browser: Browser; page: Page }> {
+  if (process.platform !== 'win32') {
+    const { connectUiBrowser } = await import('./ui-bridge.js');
+    return connectUiBrowser(timeoutMs);
+  }
   const port = getCdpPort();
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   const start = Date.now();
@@ -126,6 +137,16 @@ export async function connectUi(timeoutMs = 30_000): Promise<{ browser: Browser;
     // oxlint-disable-next-line no-await-in-loop -- intentional polling loop
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+}
+
+/// Closes the browser returned by {@link connectUi}. On Windows the browser
+/// is CDP-attached to the app's real WebView2 — closing it could tear down
+/// the webview, so this is a no-op there. On macOS/Linux each call launched
+/// a standalone Chromium that must be closed, otherwise leaked instances
+/// accumulate across the suite and starve later tests.
+export async function closeUi(browser: Browser): Promise<void> {
+  if (process.platform === 'win32') return;
+  await browser.close();
 }
 
 export interface McpRequest {

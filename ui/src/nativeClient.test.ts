@@ -62,6 +62,8 @@ describe('nativeClient', () => {
         logs: [],
         highlightConnectManual: false,
         showConnectStep: false,
+        transport: null,
+        pairingMethod: null,
         activeSessions: [],
         activeTools: [],
         aiAgents: [],

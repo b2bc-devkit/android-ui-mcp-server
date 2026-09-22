@@ -1,16 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import type { EmulatorAvd } from '../types.js';
 import type { UiEventBus } from './useUiEvents.js';
 
-export interface EmulatorAvd {
-  name: string;
-  path: string | null;
-  target: string | null;
-  based: string | null;
-  tagAbi: string | null;
-  running: boolean;
-  serial: string | null;
-}
+export type { EmulatorAvd };
 
 interface EmulatorsUpdatePayload {
   success: boolean;

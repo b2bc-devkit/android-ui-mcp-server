@@ -40,9 +40,6 @@ type PairingMethodChoice = 'qr' | 'manual' | null;
 /** UI theme mode. */
 export type ThemeMode = 'light' | 'dark';
 
-/** Pin toggle label key. */
-export type PinLabelKey = 'pin' | 'unpin';
-
 /** Native UI event channel connection state. */
 export type ChannelState = 'connecting' | 'connected' | 'error' | 'inactive';
 
@@ -69,6 +66,18 @@ export interface ActiveSession {
   adbPath?: string;
   /** Whether the device is an Android emulator (detected via serial/metadata/getprop). */
   isEmulator?: boolean;
+}
+
+/** A single Android Virtual Device as reported by the backend emulator cache. */
+export interface EmulatorAvd {
+  name: string;
+  path: string | null;
+  target: string | null;
+  based: string | null;
+  tagAbi: string | null;
+  running: boolean;
+  /** Serial of the running instance (e.g. "emulator-5554"), if running. */
+  serial: string | null;
 }
 
 /** A single invocation history entry for a tool. */

@@ -7,7 +7,7 @@
 /coverage
 /build/*
 /release
-/circular-dependency-report
+**/circular-dependency-report
 /.playwright-mcp/
 /trivy-report.json
 /trivy-report.html

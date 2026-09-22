@@ -75,6 +75,30 @@ const dedupeSessions = (sessions: ActiveSession[]): ActiveSession[] => {
  * @param value - An optional partial snapshot to normalize.
  * @returns A fully populated `Snapshot` with safe array copies.
  */
+/**
+ * Build a human-readable description for a single session, combining the
+ * connection state, online status, serial, and endpoint.
+ *
+ * @param session - The active session to describe.
+ * @param t - Translation function keyed by UI string key.
+ * @returns The formatted description string.
+ */
+export const formatSessionDescription = (
+  session: ActiveSession,
+  t: (key: string) => string,
+): string => {
+  const parts = [
+    session.state === 'connected' ? t('sessionStateConnected') : t('sessionStatePending'),
+    session.online === false ? t('sessionOnlineNo') : t('sessionOnlineYes'),
+  ];
+
+  const details = [session.serial?.trim(), session.endpoint?.trim()]
+    .filter((value): value is string => Boolean(value))
+    .filter((value, index, values) => values.indexOf(value) === index);
+
+  return [...parts, ...details].join(' • ');
+};
+
 export const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
   ...EMPTY_SNAPSHOT,
   ...value,
@@ -90,7 +114,11 @@ export const normalizeSnapshot = (value?: Partial<Snapshot>): Snapshot => ({
     : [],
   aiAgents: Array.isArray(value?.aiAgents)
     ? // oxlint-disable-next-line typescript/no-non-null-assertion
-      [...value!.aiAgents]
+      value!.aiAgents.map((agent) =>
+        Object.assign({}, agent, {
+          activeTools: Array.isArray(agent.activeTools) ? agent.activeTools : [],
+        }),
+      )
     : [],
   toolProgress: Array.isArray(value?.toolProgress)
     ? // oxlint-disable-next-line typescript/no-non-null-assertion

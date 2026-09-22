@@ -1,0 +1,146 @@
+/* ─── Markdown renderer ─────────────────────────────────────────────────── */
+
+.md-renderer {
+  font-size: 12px;
+  line-height: 1.6;
+  word-wrap: break-word;
+  color: var(--text-primary);
+}
+
+.md-renderer .md-h1,
+.md-renderer .md-h2,
+.md-renderer .md-h3,
+.md-renderer .md-h4 {
+  margin-top: 12px;
+  margin-bottom: 6px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.md-renderer .md-h1 {
+  font-size: 16px;
+}
+.md-renderer .md-h2 {
+  font-size: 14px;
+}
+.md-renderer .md-h3 {
+  font-size: 13px;
+}
+.md-renderer .md-h4 {
+  font-size: 12px;
+}
+
+.md-renderer .md-h1:first-child,
+.md-renderer .md-h2:first-child,
+.md-renderer .md-h3:first-child {
+  margin-top: 0;
+}
+
+.md-renderer .md-p {
+  margin: 4px 0;
+}
+
+.md-renderer .md-table-wrapper {
+  margin: 8px 0;
+  border: 1px solid var(--md-border);
+}
+
+.md-renderer .md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  border: none;
+}
+
+.md-renderer .md-thead .md-th {
+  font-weight: 600;
+  text-align: left;
+  padding: 4px 8px;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--md-th-bg);
+  border-bottom: 1px solid var(--md-border);
+}
+
+.md-renderer .md-td {
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--md-border);
+}
+
+.md-renderer .md-tbody .md-tr:nth-child(even) {
+  background: var(--md-row-alt);
+}
+
+.md-renderer .md-tbody .md-tr:hover {
+  background: var(--md-row-hover);
+}
+
+.md-renderer .md-pre-wrapper {
+  margin: 6px 0;
+}
+
+.md-renderer .md-pre {
+  background: var(--md-code-bg);
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+  border: 1px solid var(--md-border);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.md-renderer .md-pre .md-code {
+  background: none;
+  padding: 0;
+  font-size: 11px;
+  color: inherit;
+}
+
+.md-renderer .md-p .md-code,
+.md-renderer .md-li .md-code,
+.md-renderer .md-td .md-code {
+  background: var(--md-code-inline-bg);
+  padding: 1px 4px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.md-renderer .md-link {
+  color: var(--md-link);
+  text-decoration: none;
+}
+
+.md-renderer .md-link:hover {
+  text-decoration: underline;
+}
+
+.md-renderer .md-ul,
+.md-renderer .md-ol {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.md-renderer .md-li {
+  margin: 2px 0;
+}
+
+.md-renderer .md-blockquote {
+  margin: 6px 0;
+  padding: 4px 10px;
+  border-left: 2px solid var(--border-secondary);
+  background: var(--md-row-alt);
+  color: var(--md-text-secondary);
+}
+
+.md-renderer .md-hr {
+  border: none;
+  border-top: 1px solid var(--md-border);
+  margin: 10px 0;
+}

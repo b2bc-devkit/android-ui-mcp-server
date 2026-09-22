@@ -1,6 +1,6 @@
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import circularDependency from 'vite-plugin-circular-dependency';
 
 /**
@@ -36,12 +36,12 @@ export default defineConfig({
       outputFilePath: './circular-dependency-report',
     }),
   ],
-  root: path.resolve(__dirname),
+  root: path.resolve(import.meta.dirname),
   resolve: {
     extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs', '.json'],
   },
   build: {
-    outDir: path.resolve(__dirname, 'dist'),
+    outDir: path.resolve(import.meta.dirname, 'dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
     rollupOptions: {

@@ -11,10 +11,9 @@ import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import type { AiAgent } from '../types.js';
-import { AppButton } from './AppButton.js';
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
-const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
 const DESCRIPTION_SPACE_SIZE: [number, number] = [6, 6];
 
 /**
@@ -53,10 +52,9 @@ export function AgentsList({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <Space>
-          <RobotOutlined className="section-title-icon section-title-icon-agents" />
+        <SectionTitle icon={<RobotOutlined />} iconTone="agents">
           {t('aiAgents')}
-        </Space>
+        </SectionTitle>
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
@@ -64,7 +62,7 @@ export function AgentsList({
     >
       <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
         {aiAgents.length === 0 && (
-          <Typography.Text type="secondary">{t('noAgents')}</Typography.Text>
+          <EmptyText>{t('noAgents')}</EmptyText>
         )}
         {aiAgents.map((agent) => {
           const actionKey = `disconnect-agent:${agent.id}`;

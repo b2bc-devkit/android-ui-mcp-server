@@ -16,6 +16,8 @@ function snapshotEvent(revision: number): UiEvent {
         logs: [],
         highlightConnectManual: false,
         showConnectStep: false,
+        transport: null,
+        pairingMethod: null,
         activeSessions: [],
         activeTools: [],
         aiAgents: [],

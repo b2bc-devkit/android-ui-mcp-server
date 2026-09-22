@@ -1,0 +1,155 @@
+/* ─── App shell: topbar + docked panes ──────────────────────────────────── */
+
+.app-root {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.app-body {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Top bar — Android Studio main toolbar strip. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-divider);
+  flex: none;
+  user-select: none;
+}
+
+.topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.header-logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.topbar-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.topbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.topbar-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-success);
+}
+
+.topbar-status-dot.is-error {
+  background: var(--status-error);
+}
+.topbar-status-dot.is-connecting {
+  background: var(--status-warning);
+}
+
+/* Resizable pane chrome (react-resizable-panels v4). */
+.pane-group {
+  height: 100%;
+}
+
+.pane-left {
+  height: 100%;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.pane-left-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.pane-right {
+  height: 100%;
+  background: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.pane-separator {
+  background: var(--border-divider);
+  flex: none;
+  position: relative;
+  z-index: 5;
+  transition: background 0.12s ease;
+}
+
+/* react-resizable-panels v4: aria-orientation describes the split direction.
+   "vertical" = vertical divider between columns; "horizontal" = horizontal
+   divider between stacked panes. The visible line is 1px; a ::after hit area
+   widens the grab zone to ~7px without affecting layout. */
+.pane-separator[aria-orientation="vertical"] {
+  width: 1px;
+  cursor: col-resize;
+}
+
+.pane-separator[aria-orientation="vertical"]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+}
+
+.pane-separator[aria-orientation="horizontal"] {
+  height: 1px;
+  cursor: row-resize;
+}
+
+.pane-separator[aria-orientation="horizontal"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  bottom: -3px;
+}
+
+.pane-separator:hover,
+.pane-separator[data-separator="active"],
+.pane-separator[data-resizing] {
+  background: var(--accent);
+}
+
+.pane-preview,
+.pane-diagnostics {
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}

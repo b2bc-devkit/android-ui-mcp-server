@@ -17,9 +17,9 @@ import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { nativeClient, type UpdateInfo } from '../nativeClient.js';
-import { AppButton } from './AppButton.js';
+import { AppButton } from './ui/index.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
-const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
 const NO_MARGIN_BOTTOM_STYLE: React.CSSProperties = { marginBottom: 0 };
 
 /**
@@ -138,7 +138,6 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
                 type="primary"
                 size="small"
                 onClick={install}
-                loading={state === 'installing'}
               >
                 {t('downloadAndInstall')}
               </AppButton>

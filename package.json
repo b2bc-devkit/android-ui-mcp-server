@@ -451,6 +451,7 @@
     "@playwright/test": "1.63.0",
     "@tanstack/react-query": "^5.102.8",
     "@tauri-apps/api": "^2.11.1",
+    "@types/node": "^26.6.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
@@ -476,5 +477,8 @@
   },
   "overrides": {
     "yauzl": "3.2.1"
+  },
+  "dependencies": {
+    "react-resizable-panels": "^4.12.4"
   }
 }

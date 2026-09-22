@@ -1,0 +1,468 @@
+/**
+ * Wizard step bodies — one component per step of the "Connect to device"
+ * wizard, each wrapped in a {@link WizardStepCard}.
+ *
+ * Steps:
+ *   - {@link ConnectTargetStep} — emulator vs physical device
+ *   - {@link EmulatorStep} — pick an AVD to start + connect
+ *   - {@link TransportStep} — USB vs WiFi
+ *   - {@link UsbConnectStep} — connect over USB cable
+ *   - {@link PairingMethodStep} — QR vs manual pairing
+ *   - {@link QrStep} — QR code + mDNS service name
+ *   - {@link ManualPairStep} — IP/port/pairing-code form
+ *   - {@link ConnectEndpointStep} — device IP:PORT + discovery alerts
+ */
+
+import {
+  KeyOutlined,
+  LinkOutlined,
+  PlayCircleOutlined,
+  UsbOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  Col,
+  Divider,
+  Input,
+  Radio,
+  Row,
+  Select,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+} from 'antd';
+import type React from 'react';
+import { useCallback, useMemo } from 'react';
+import { AppButton, EmptyText } from './ui/index.js';
+import { WizardStepCard } from './WizardStepCard.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
+
+const PARAGRAPH_MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
+const DIVIDER_MARGIN_STYLE: React.CSSProperties = { margin: '12px 0' };
+const ALERT_MARGIN_BOTTOM_10_STYLE: React.CSSProperties = { marginBottom: 10 };
+const ROW_GUTTER_10: [number, number] = [10, 10];
+
+/** A single AVD entry for the emulator connection step. */
+export interface WizardAvd {
+  name: string;
+  running: boolean;
+  serial: string | null;
+}
+
+type Translate = (key: string) => string;
+
+// ─── Step 0: connection target ────────────────────────────────────────────
+
+/** Props for {@link ConnectTargetStep}. */
+export interface ConnectTargetStepProps {
+  t: Translate;
+  connectTarget: 'emulator' | 'physical' | null;
+  onConnectTargetChange: (e: { target: { value?: string } }) => void;
+  disabled: boolean;
+}
+
+/** Step 0 — choose whether to connect an emulator or a physical device. */
+export function ConnectTargetStep({
+  t,
+  connectTarget,
+  onConnectTargetChange,
+  disabled,
+}: ConnectTargetStepProps): React.ReactElement {
+  const connectTargetOptions = useMemo(
+    () => [
+      { label: t('connectTargetEmulator'), value: 'emulator' },
+      { label: t('connectTargetPhysical'), value: 'physical' },
+    ],
+    [t],
+  );
+
+  return (
+    <WizardStepCard title={t('connectToDeviceStep')}>
+      <Radio.Group
+        className="choice-group"
+        optionType="button"
+        buttonStyle="solid"
+        disabled={disabled}
+        value={connectTarget}
+        onChange={onConnectTargetChange}
+        options={connectTargetOptions}
+      />
+    </WizardStepCard>
+  );
+}
+
+// ─── Emulator path ────────────────────────────────────────────────────────
+
+/** Props for {@link EmulatorStep}. */
+export interface EmulatorStepProps {
+  t: Translate;
+  avds: WizardAvd[];
+  selectedEmulator: string | null;
+  setSelectedEmulator: (value: string | null) => void;
+  onConnectEmulator: () => void;
+  emulatorConnectInFlight: boolean;
+}
+
+/** Emulator path — pick an AVD from the dropdown and start+connect to it. */
+export function EmulatorStep({
+  t,
+  avds,
+  selectedEmulator,
+  setSelectedEmulator,
+  onConnectEmulator,
+  emulatorConnectInFlight,
+}: EmulatorStepProps): React.ReactElement {
+  const emulatorOptions = useMemo(
+    () =>
+      avds.map((avd) => ({
+        value: avd.name,
+        label: (
+          <Space size={6}>
+            <Typography.Text>{avd.name}</Typography.Text>
+            <Tag color={avd.running ? 'green' : 'default'}>
+              {avd.running ? t('emulatorsStatusRunning') : t('emulatorsStatusStopped')}
+            </Tag>
+          </Space>
+        ),
+      })),
+    [avds, t],
+  );
+
+  return (
+    <WizardStepCard title={t('selectEmulator')}>
+      {avds.length === 0 ? (
+        <EmptyText>{t('noEmulatorsAvailable')}</EmptyText>
+      ) : (
+        <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE}>
+          <Select
+            style={FULL_WIDTH_STYLE}
+            placeholder={t('selectEmulator')}
+            value={selectedEmulator || undefined}
+            onChange={setSelectedEmulator}
+            options={emulatorOptions}
+          />
+          <AppButton
+            type="primary"
+            icon={<PlayCircleOutlined />}
+            onClick={onConnectEmulator}
+            disabled={!selectedEmulator || emulatorConnectInFlight}
+            loading={emulatorConnectInFlight}
+          >
+            {t('connectEmulator')}
+          </AppButton>
+        </Space>
+      )}
+    </WizardStepCard>
+  );
+}
+
+// ─── Physical path: transport choice ─────────────────────────────────────
+
+/** Props for {@link TransportStep}. */
+export interface TransportStepProps {
+  t: Translate;
+  transport: string | null;
+  onTransportChange: (e: { target: { value?: string } }) => void;
+  disabled: boolean;
+}
+
+/** Physical path step 1 — choose USB or WiFi transport. */
+export function TransportStep({
+  t,
+  transport,
+  onTransportChange,
+  disabled,
+}: TransportStepProps): React.ReactElement {
+  const transportOptions = useMemo(
+    () => [
+      { label: t('usb'), value: 'usb' },
+      { label: t('wifi'), value: 'wifi' },
+    ],
+    [t],
+  );
+
+  return (
+    <WizardStepCard title={t('chooseTransport')}>
+      <Radio.Group
+        className="choice-group"
+        optionType="button"
+        buttonStyle="solid"
+        disabled={disabled}
+        value={transport}
+        onChange={onTransportChange}
+        options={transportOptions}
+      />
+    </WizardStepCard>
+  );
+}
+
+/** Props for {@link UsbConnectStep}. */
+export interface UsbConnectStepProps {
+  t: Translate;
+  onSubmitUsbConnect: () => void;
+  disabled: boolean;
+  usbAttemptNumber: number;
+  usbRetryBadgeText: string;
+}
+
+/** Physical path (USB) — one-click cable connect with retry badge. */
+export function UsbConnectStep({
+  t,
+  onSubmitUsbConnect,
+  disabled,
+  usbAttemptNumber,
+  usbRetryBadgeText,
+}: UsbConnectStepProps): React.ReactElement {
+  return (
+    <WizardStepCard title={t('usbConnectStep')}>
+      <Typography.Paragraph type="secondary">{t('usbConnectHint')}</Typography.Paragraph>
+      <Space size={10} wrap>
+        <AppButton
+          type="primary"
+          className="connect-action-btn"
+          icon={<UsbOutlined />}
+          onClick={onSubmitUsbConnect}
+          disabled={disabled}
+        >
+          {t('usbConnectButton')}
+        </AppButton>
+        {usbAttemptNumber > 0 && <Tag color="purple">{usbRetryBadgeText}</Tag>}
+      </Space>
+    </WizardStepCard>
+  );
+}
+
+// ─── Physical path: pairing ───────────────────────────────────────────────
+
+/** Props for {@link PairingMethodStep}. */
+export interface PairingMethodStepProps {
+  t: Translate;
+  pairingMethod: string | null | undefined;
+  onPairingMethodChange: (e: { target: { value?: string } }) => void;
+  disabled: boolean;
+}
+
+/** Physical path (WiFi) — choose QR or manual pairing. */
+export function PairingMethodStep({
+  t,
+  pairingMethod,
+  onPairingMethodChange,
+  disabled,
+}: PairingMethodStepProps): React.ReactElement {
+  const pairingMethodOptions = useMemo(
+    () => [
+      { label: t('qr'), value: 'qr' },
+      { label: t('manual'), value: 'manual' },
+    ],
+    [t],
+  );
+
+  return (
+    <WizardStepCard title={t('choosePairing')}>
+      <Radio.Group
+        className="choice-group"
+        optionType="button"
+        buttonStyle="solid"
+        disabled={disabled}
+        value={pairingMethod}
+        onChange={onPairingMethodChange}
+        options={pairingMethodOptions}
+      />
+    </WizardStepCard>
+  );
+}
+
+/** Props for {@link QrStep}. */
+export interface QrStepProps {
+  t: Translate;
+  qrImage: string;
+  serviceName: string;
+}
+
+/** Physical path (WiFi + QR) — show the pairing QR code and service name. */
+export function QrStep({ t, qrImage, serviceName }: QrStepProps): React.ReactElement {
+  return (
+    <WizardStepCard title={t('qrStep')}>
+      {qrImage ? (
+        <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
+      ) : (
+        <Alert type="info" showIcon message={t('loadingQr')} />
+      )}
+      <Typography.Paragraph style={PARAGRAPH_MARGIN_TOP_12_STYLE}>
+        {t('serviceName')}:{' '}
+        <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
+      </Typography.Paragraph>
+    </WizardStepCard>
+  );
+}
+
+/** Props for {@link ManualPairStep}. */
+export interface ManualPairStepProps {
+  t: Translate;
+  pairingIp: string;
+  pairingPort: string;
+  pairingCode: string;
+  setPairingIp: (value: string) => void;
+  setPairingPort: (value: string) => void;
+  setPairingCode: (value: string) => void;
+  onSubmitManualPair: () => void;
+  disabled: boolean;
+}
+
+/** Physical path (WiFi + manual) — IP/port/pairing-code form. */
+export function ManualPairStep({
+  t,
+  pairingIp,
+  pairingPort,
+  pairingCode,
+  setPairingIp,
+  setPairingPort,
+  setPairingCode,
+  onSubmitManualPair,
+  disabled,
+}: ManualPairStepProps): React.ReactElement {
+  const onPairingIpChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingIp(e.target.value),
+    [setPairingIp],
+  );
+  const onPairingPortChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingPort(e.target.value),
+    [setPairingPort],
+  );
+  const onPairingCodeChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setPairingCode(e.target.value),
+    [setPairingCode],
+  );
+
+  return (
+    <WizardStepCard title={t('manualStep')}>
+      <Row gutter={ROW_GUTTER_10}>
+        <Col xs={24} md={12}>
+          <Input
+            value={pairingIp}
+            onChange={onPairingIpChange}
+            placeholder={t('pairingIpPlaceholder')}
+            disabled={disabled}
+          />
+        </Col>
+        <Col xs={24} md={12}>
+          <Input
+            value={pairingPort}
+            onChange={onPairingPortChange}
+            placeholder={t('pairingPortPlaceholder')}
+            disabled={disabled}
+          />
+        </Col>
+        <Col span={24}>
+          <Input
+            value={pairingCode}
+            onChange={onPairingCodeChange}
+            placeholder={t('pairingCodePlaceholder')}
+            disabled={disabled}
+          />
+        </Col>
+      </Row>
+      <Divider style={DIVIDER_MARGIN_STYLE} />
+      <AppButton
+        type="primary"
+        icon={<KeyOutlined />}
+        onClick={onSubmitManualPair}
+        disabled={disabled}
+      >
+        {t('pairManual')}
+      </AppButton>
+    </WizardStepCard>
+  );
+}
+
+// ─── Connect endpoint step ────────────────────────────────────────────────
+
+/** Props for {@link ConnectEndpointStep}. */
+export interface ConnectEndpointStepProps {
+  t: Translate;
+  connectIp: string;
+  connectPort: string;
+  setConnectIp: (value: string) => void;
+  setConnectPort: (value: string) => void;
+  onSubmitConnect: () => void;
+  disabled: boolean;
+  connectLookupInfoVisible: boolean;
+  connectLookupInfoFadingOut: boolean;
+  showConnectDiscoveryWarning: boolean;
+}
+
+/** Physical path (WiFi, after pairing) — enter the device IP:PORT to connect. */
+export function ConnectEndpointStep({
+  t,
+  connectIp,
+  connectPort,
+  setConnectIp,
+  setConnectPort,
+  onSubmitConnect,
+  disabled,
+  connectLookupInfoVisible,
+  connectLookupInfoFadingOut,
+  showConnectDiscoveryWarning,
+}: ConnectEndpointStepProps): React.ReactElement {
+  const onConnectIpChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setConnectIp(e.target.value),
+    [setConnectIp],
+  );
+  const onConnectPortChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => setConnectPort(e.target.value),
+    [setConnectPort],
+  );
+
+  return (
+    <WizardStepCard title={t('connectStep')}>
+      {connectLookupInfoVisible ? (
+        <Alert
+          style={ALERT_MARGIN_BOTTOM_10_STYLE}
+          className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
+          type="info"
+          showIcon
+          icon={<Spin size="small" />}
+          message={t('connectLookupPending')}
+        />
+      ) : null}
+      {showConnectDiscoveryWarning ? (
+        <Alert
+          style={ALERT_MARGIN_BOTTOM_10_STYLE}
+          className="connect-lookup-warning-alert"
+          type="warning"
+          showIcon
+          message={t('connectLookupFailedManual')}
+        />
+      ) : null}
+      <Row gutter={ROW_GUTTER_10}>
+        <Col xs={24} md={12}>
+          <Input
+            value={connectIp}
+            onChange={onConnectIpChange}
+            placeholder={t('connectIpPlaceholder')}
+            disabled={disabled}
+          />
+        </Col>
+        <Col xs={24} md={12}>
+          <Input
+            value={connectPort}
+            onChange={onConnectPortChange}
+            placeholder={t('connectPortPlaceholder')}
+            disabled={disabled}
+          />
+        </Col>
+      </Row>
+      <Divider style={DIVIDER_MARGIN_STYLE} />
+      <AppButton
+        type="primary"
+        className="connect-action-btn"
+        icon={<LinkOutlined />}
+        onClick={onSubmitConnect}
+        disabled={disabled}
+      >
+        {t('submitConnect')}
+      </AppButton>
+    </WizardStepCard>
+  );
+}

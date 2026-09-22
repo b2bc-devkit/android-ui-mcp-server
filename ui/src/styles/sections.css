@@ -1,0 +1,122 @@
+/* ─── Tool window (collapsible docked section) ──────────────────────────── */
+
+.section-card {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-divider);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tool-window-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-divider);
+  cursor: pointer;
+  user-select: none;
+  flex: none;
+}
+
+.section-card.is-collapsed .tool-window-header {
+  border-bottom-color: transparent;
+}
+
+.tool-window-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-window-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.tool-window-body {
+  padding: 8px;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.section-card.is-collapsed .tool-window-body {
+  display: none;
+}
+
+/* Full-height panes (preview + diagnostics) use the whole body. */
+.section-card.is-fill {
+  height: 100%;
+  border-bottom: none;
+}
+
+.section-card.is-fill .tool-window-header {
+  border-bottom: 1px solid var(--border-divider);
+}
+
+/* Flush bodies for the fill panes — console/preview manage their own padding. */
+.live-preview-section .tool-window-body,
+.diagnostics-section .tool-window-body {
+  padding: 0;
+}
+
+.live-preview-body-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.diagnostics-console-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 4px;
+}
+
+.section-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 11px;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.section-collapse-btn:hover,
+.section-collapse-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+/* Multiline error text inside sections (e.g. the AVD list error). */
+.list-error {
+  display: block;
+  white-space: pre-wrap;
+}

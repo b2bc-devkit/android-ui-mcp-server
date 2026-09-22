@@ -333,6 +333,17 @@ pub async fn subscribe_ui_events(
     state: State<'_, AppRuntime>,
     channel: Channel<UiEvent>,
 ) -> Result<(), String> {
+    subscribe_ui_events_inner(&state, move |event| channel.send(event).is_ok()).await
+}
+
+/// Transport-neutral implementation of `subscribe_ui_events`: the `send`
+/// closure delivers each `UiEvent` to the caller's transport (Tauri IPC
+/// channel, or the non-Windows e2e TCP bridge). Returns `false` from `send`
+/// to signal a disconnected client, which ends the forward loop.
+pub async fn subscribe_ui_events_inner(
+    state: &AppRuntime,
+    send: impl Fn(UiEvent) -> bool + Send + 'static,
+) -> Result<(), String> {
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -346,12 +357,12 @@ pub async fn subscribe_ui_events(
     // Send an initial snapshot + adb runtime so the frontend has data
     // immediately (before any AppEvent fires).
     let snap = diagnostics.build_snapshot().await;
-    let _ = channel.send(UiEvent::Snapshot {
+    let _ = send(UiEvent::Snapshot {
         revision: 0,
         snapshot: snap,
     });
     let adb = diagnostics.build_adb_runtime().await;
-    let _ = channel.send(UiEvent::AdbRuntime {
+    let _ = send(UiEvent::AdbRuntime {
         revision: 0,
         runtime: adb,
     });
@@ -361,7 +372,7 @@ pub async fn subscribe_ui_events(
             tokio::select! {
                 biased;
                 () = cancel.cancelled() => {
-                    let _ = channel.send(UiEvent::ServerState {
+                    let _ = send(UiEvent::ServerState {
                         revision: 0,
                         state: "stopping".to_string(),
                     });
@@ -381,7 +392,7 @@ pub async fn subscribe_ui_events(
                             log::info!("[UI-EVENT] forwarding {event_name} to frontend");
                         }
                         let ui_event = UiEvent::from_app_event(event);
-                        if channel.send(ui_event).is_err() {
+                        if !send(ui_event) {
                             log::warn!("[UI-EVENT] channel.send failed — frontend disconnected");
                             break;
                         }
@@ -393,12 +404,12 @@ pub async fn subscribe_ui_events(
                         // monotonic, so the frontend can detect gaps and
                         // trigger a reload.
                         let snap = diagnostics.build_snapshot().await;
-                        let _ = channel.send(UiEvent::Snapshot {
+                        let _ = send(UiEvent::Snapshot {
                             revision: 0,
                             snapshot: snap,
                         });
                         let adb = diagnostics.build_adb_runtime().await;
-                        let _ = channel.send(UiEvent::AdbRuntime {
+                        let _ = send(UiEvent::AdbRuntime {
                             revision: 0,
                             runtime: adb,
                         });
@@ -417,10 +428,18 @@ pub async fn request_app_shutdown(
     app: tauri::AppHandle,
     state: State<'_, AppRuntime>,
 ) -> Result<(), String> {
+    let _ = app;
+    request_app_shutdown_inner(&state).await
+}
+
+/// Transport-neutral implementation of `request_app_shutdown` — resolves the
+/// `AppHandle` from the runtime so the e2e bridge can call it without Tauri
+/// command context.
+pub async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String> {
     if state.request_shutdown() {
         state.stop_event_tasks().await;
-        let runtime = state.inner().clone();
-        let app_handle = app.clone();
+        let runtime = state.clone();
+        let app_handle = state.app_handle.clone();
         tauri::async_runtime::spawn(async move {
             // Stop all active scrcpy sessions (closes ADB reverse tunnels).
             runtime.stop_scrcpy_sessions().await;
@@ -452,14 +471,32 @@ fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
+/// ADB serials may contain alphanumerics plus `-`, `.`, `:`, `_` (e.g.
+/// `emulator-5554`, `192.168.1.5:5555`). Shared by the live-preview commands
+/// and the non-Windows e2e bridge.
+pub fn is_valid_serial(serial: &str) -> bool {
+    serial
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
+}
+
 #[tauri::command]
+pub async fn ui_command(
+    state: State<'_, AppRuntime>,
+    request: UiRequest,
+) -> Result<serde_json::Value, String> {
+    ui_command_inner(&state, request).await
+}
+
+/// Transport-neutral implementation of `ui_command` — callable both from the
+/// Tauri invoke handler and from the non-Windows e2e TCP bridge.
 #[allow(
     clippy::too_many_lines,
     clippy::implicit_clone,
     clippy::redundant_clone
 )]
-pub async fn ui_command(
-    state: State<'_, AppRuntime>,
+pub async fn ui_command_inner(
+    state: &AppRuntime,
     request: UiRequest,
 ) -> Result<serde_json::Value, String> {
     if state.is_shutting_down() {
@@ -899,24 +936,36 @@ pub async fn start_live_preview(
     serial: String,
     channel: Channel<InvokeResponseBody>,
 ) -> Result<LivePreviewInfo, String> {
+    start_live_preview_inner(&state, &serial, move |bytes| {
+        channel.send(InvokeResponseBody::Raw(bytes)).is_ok()
+    })
+    .await
+}
+
+/// Transport-neutral implementation of `start_live_preview`: the `send`
+/// closure delivers raw H.264 packets to the caller's transport (Tauri binary
+/// IPC channel, or the non-Windows e2e TCP bridge). `false` from `send` means
+/// the client disconnected and the scrcpy session is stopped.
+pub async fn start_live_preview_inner(
+    state: &AppRuntime,
+    serial: &str,
+    send: impl Fn(Vec<u8>) -> bool + Send + 'static,
+) -> Result<LivePreviewInfo, String> {
     log::debug!("[start_live_preview] entered for serial={serial:?}");
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(serial) {
         return Err("Invalid serial format".to_string());
     }
     let cancel = state.cancellation_token();
     // Start (or reuse) the scrcpy session.
     log::debug!("[start_live_preview] calling scrcpy.start for serial={serial:?}");
-    state.scrcpy.start(&serial).await?;
+    state.scrcpy.start(serial).await?;
     log::debug!("[start_live_preview] scrcpy.start returned for serial={serial:?}");
     let session = state
         .scrcpy
-        .get(&serial)
+        .get(serial)
         .await
         .ok_or_else(|| "Scrcpy session not found after start".to_string())?;
     let info = LivePreviewInfo {
@@ -929,7 +978,7 @@ pub async fn start_live_preview(
         info.height
     );
     let (mut rx, cached_config) = session.subscribe_video();
-    let serial_for_stop = serial.clone();
+    let serial_for_stop = serial.to_string();
     let scrcpy = state.scrcpy.clone();
     let task = tauri::async_runtime::spawn(async move {
         let mut frame_count: u64 = 0;
@@ -937,7 +986,7 @@ pub async fn start_live_preview(
         // emitted before it attached — replay the cached one so the decoder
         // can start without waiting for the next config.
         if let Some(config) = cached_config {
-            if channel.send(InvokeResponseBody::Raw(config.data)).is_err() {
+            if !send(config.data) {
                 log::info!(
                     "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
                 );
@@ -962,7 +1011,7 @@ pub async fn start_live_preview(
                                 packet.data.len()
                             );
                         }
-                        if channel.send(InvokeResponseBody::Raw(packet.data)).is_err() {
+                        if !send(packet.data) {
                             log::info!("[start_live_preview] frontend channel closed for {serial_for_stop:?} after {frame_count} frames");
                             break;
                         }
@@ -994,10 +1043,7 @@ pub async fn start_live_preview(
 /// session is active (no-op).
 #[tauri::command]
 pub async fn stop_live_preview(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.stop(&serial).await
@@ -1012,10 +1058,7 @@ pub async fn inject_touch(
     serial: String,
     input: TouchInput,
 ) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     let action = match input.action.as_str() {
@@ -1036,10 +1079,7 @@ pub async fn inject_touch(
 /// Send a "back" key event to the active scrcpy session.
 #[tauri::command]
 pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_back(&serial).await
@@ -1048,10 +1088,7 @@ pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result
 /// Send a "home" key event to the active scrcpy session.
 #[tauri::command]
 pub async fn inject_home(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_home(&serial).await
@@ -1060,10 +1097,7 @@ pub async fn inject_home(state: State<'_, AppRuntime>, serial: String) -> Result
 /// Send a "recent apps" key event to the active scrcpy session.
 #[tauri::command]
 pub async fn inject_app_switch(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_app_switch(&serial).await
@@ -1072,10 +1106,7 @@ pub async fn inject_app_switch(state: State<'_, AppRuntime>, serial: String) -> 
 /// Send a "power" key event to the active scrcpy session (toggles screen).
 #[tauri::command]
 pub async fn inject_power(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_power(&serial).await
@@ -1084,10 +1115,7 @@ pub async fn inject_power(state: State<'_, AppRuntime>, serial: String) -> Resul
 /// Send a "volume up" key event to the active scrcpy session.
 #[tauri::command]
 pub async fn inject_volume_up(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_volume_up(&serial).await
@@ -1099,10 +1127,7 @@ pub async fn inject_volume_down(
     state: State<'_, AppRuntime>,
     serial: String,
 ) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_volume_down(&serial).await
@@ -1111,10 +1136,7 @@ pub async fn inject_volume_down(
 /// Send a "screenshot" key event to the active scrcpy session.
 #[tauri::command]
 pub async fn inject_screenshot(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.inject_screenshot(&serial).await
@@ -1123,10 +1145,7 @@ pub async fn inject_screenshot(state: State<'_, AppRuntime>, serial: String) -> 
 /// Rotate the device screen via the active scrcpy session.
 #[tauri::command]
 pub async fn rotate_device(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.rotate_device(&serial).await
@@ -1135,10 +1154,7 @@ pub async fn rotate_device(state: State<'_, AppRuntime>, serial: String) -> Resu
 /// Turn the device screen on via the active scrcpy session.
 #[tauri::command]
 pub async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.screen_on(&serial).await
@@ -1147,10 +1163,7 @@ pub async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(
 /// Turn the device screen off via the active scrcpy session.
 #[tauri::command]
 pub async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
-    if !serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
-    {
+    if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.screen_off(&serial).await

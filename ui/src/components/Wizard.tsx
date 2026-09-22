@@ -1,45 +1,37 @@
-import {
-  ApiOutlined,
-  KeyOutlined,
-  LinkOutlined,
-  PlayCircleOutlined,
-  UsbOutlined,
-} from '@ant-design/icons';
-import {
-  Alert,
-  Card,
-  Col,
-  Divider,
-  Input,
-  Radio,
-  Row,
-  Select,
-  Space,
-  Spin,
-  Tag,
-  Typography,
-} from 'antd';
+/**
+ * `Wizard` — the "Connect to device" tool window.
+ *
+ * A thin shell that routes between the wizard steps defined in
+ * {@link WizardSteps}: step 0 picks the connection target (emulator vs
+ * physical), then the emulator path ({@link EmulatorStep}) or the physical
+ * path ({@link TransportStep} → {@link UsbConnectStep} |
+ * {@link PairingMethodStep} → {@link QrStep} | {@link ManualPairStep} →
+ * {@link ConnectEndpointStep}) is shown. When `wizardLocked` is true a
+ * read-only overlay covers the steps.
+ */
+
+import { ApiOutlined } from '@ant-design/icons';
+import { Space, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useState } from 'react';
-import SimpleBar from 'simplebar-react';
+import { useCallback, useState } from 'react';
 import type { Snapshot } from '../types.js';
-import { AppButton } from './AppButton.js';
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
+import {
+  ConnectEndpointStep,
+  ConnectTargetStep,
+  EmulatorStep,
+  ManualPairStep,
+  PairingMethodStep,
+  QrStep,
+  TransportStep,
+  UsbConnectStep,
+  type WizardAvd,
+} from './WizardSteps.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const SIMPLEBAR_MAX_HEIGHT_STYLE: React.CSSProperties = { maxHeight: '64vh' };
-const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
-const SELECT_FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
-const PARAGRAPH_MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
-const DIVIDER_MARGIN_STYLE: React.CSSProperties = { margin: '12px 0' };
-const ALERT_MARGIN_BOTTOM_10_STYLE: React.CSSProperties = { marginBottom: 10 };
-const ROW_GUTTER_10: [number, number] = [10, 10];
 
-/** A single AVD entry for the emulator connection step. */
-interface WizardAvd {
-  name: string;
-  running: boolean;
-  serial: string | null;
-}
+export type { WizardAvd } from './WizardSteps.js';
 
 /**
  * Props for the {@link Wizard} component.
@@ -115,12 +107,6 @@ export interface WizardProps {
 /**
  * Wizard section of the admin UI.
  *
- * Renders the multi-step setup wizard containing the transport choice
- * (USB/WiFi), pairing method selection (QR/manual), QR code display,
- * manual pairing form, connect endpoint form, and associated lookup
- * info/warning alerts. When `wizardLocked` is true an overlay is shown
- * over the read-only wizard content.
- *
  * @param props - The {@link WizardProps} for the component.
  * @returns The wizard card element.
  */
@@ -186,296 +172,107 @@ export function Wizard({
     [onSelectPairingMethod],
   );
 
-  const onPairingIpChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingIp(e.target.value),
-    [setPairingIp],
-  );
-
-  const onPairingPortChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingPort(e.target.value),
-    [setPairingPort],
-  );
-
-  const onPairingCodeChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingCode(e.target.value),
-    [setPairingCode],
-  );
-
-  const onConnectIpChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setConnectIp(e.target.value),
-    [setConnectIp],
-  );
-
-  const onConnectPortChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setConnectPort(e.target.value),
-    [setConnectPort],
-  );
-
-  const connectTargetOptions = useMemo(
-    () => [
-      { label: t('connectTargetEmulator'), value: 'emulator' },
-      { label: t('connectTargetPhysical'), value: 'physical' },
-    ],
-    [t],
-  );
-
-  const transportOptions = useMemo(
-    () => [
-      { label: t('usb'), value: 'usb' },
-      { label: t('wifi'), value: 'wifi' },
-    ],
-    [t],
-  );
-
-  const pairingMethodOptions = useMemo(
-    () => [
-      { label: t('qr'), value: 'qr' },
-      { label: t('manual'), value: 'manual' },
-    ],
-    [t],
-  );
-
-  const emulatorOptions = useMemo(
-    () =>
-      avds.map((avd) => ({
-        value: avd.name,
-        label: (
-          <Space size={6}>
-            <Typography.Text>{avd.name}</Typography.Text>
-            <Tag color={avd.running ? 'green' : 'default'}>
-              {avd.running ? t('emulatorsStatusRunning') : t('emulatorsStatusStopped')}
-            </Tag>
-          </Space>
-        ),
-      })),
-    [avds, t],
-  );
+  const isPhysical = connectTarget === 'physical' && !wizardLocked;
 
   return (
     <CollapsibleSection
       className="stacked-section"
       title={
-        <Space>
-          <ApiOutlined className="section-title-icon section-title-icon-wizard" />
+        <SectionTitle icon={<ApiOutlined />} iconTone="wizard">
           {t('connectToDevice')}
-        </Space>
+        </SectionTitle>
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
     >
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
-        <SimpleBar style={SIMPLEBAR_MAX_HEIGHT_STYLE} autoHide={false}>
+        <ScrollArea style={SIMPLEBAR_MAX_HEIGHT_STYLE} forceVisible={false}>
           <Space direction="vertical" size={20} style={FULL_WIDTH_STYLE}>
-            {/* Step 0: choose connection target — Emulator or Physical device */}
-            <Card className="step-card" size="small">
-              <Typography.Title level={5}>{t('connectToDeviceStep')}</Typography.Title>
-              <Radio.Group
-                className="choice-group"
-                optionType="button"
-                buttonStyle="solid"
-                disabled={wizardLocked}
-                value={connectTarget}
-                onChange={onConnectTargetChange}
-                options={connectTargetOptions}
-              />
-            </Card>
+            <ConnectTargetStep
+              t={t}
+              connectTarget={connectTarget}
+              onConnectTargetChange={onConnectTargetChange}
+              disabled={wizardLocked}
+            />
 
-            {/* Emulator path: list AVDs and connect */}
             {connectTarget === 'emulator' && !wizardLocked && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('selectEmulator')}</Typography.Title>
-                {avds.length === 0 ? (
-                  <Typography.Text type="secondary">{t('noEmulatorsAvailable')}</Typography.Text>
-                ) : (
-                  <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE}>
-                    <Select
-                      style={SELECT_FULL_WIDTH_STYLE}
-                      placeholder={t('selectEmulator')}
-                      value={selectedEmulator || undefined}
-                      onChange={setSelectedEmulator}
-                      options={emulatorOptions}
-                    />
-                    <AppButton
-                      type="primary"
-                      icon={<PlayCircleOutlined />}
-                      onClick={onConnectEmulatorClick}
-                      disabled={!selectedEmulator || emulatorConnectInFlight}
-                      loading={emulatorConnectInFlight}
-                    >
-                      {t('connectEmulator')}
-                    </AppButton>
-                  </Space>
-                )}
-              </Card>
+              <EmulatorStep
+                t={t}
+                avds={avds}
+                selectedEmulator={selectedEmulator}
+                setSelectedEmulator={setSelectedEmulator}
+                onConnectEmulator={onConnectEmulatorClick}
+                emulatorConnectInFlight={emulatorConnectInFlight}
+              />
             )}
 
-            {/* Physical device path: existing transport + pairing flow */}
-            {connectTarget === 'physical' && !wizardLocked && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('chooseTransport')}</Typography.Title>
-                <Radio.Group
-                  className="choice-group"
-                  optionType="button"
-                  buttonStyle="solid"
-                  disabled={wizardLocked}
-                  value={snapshot.transport}
-                  onChange={onTransportChange}
-                  options={transportOptions}
-                />
-              </Card>
+            {isPhysical && (
+              <TransportStep
+                t={t}
+                transport={snapshot.transport}
+                onTransportChange={onTransportChange}
+                disabled={wizardLocked}
+              />
             )}
 
-            {connectTarget === 'physical' && !wizardLocked && snapshot.transport === 'usb' && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('usbConnectStep')}</Typography.Title>
-                <Typography.Paragraph type="secondary">{t('usbConnectHint')}</Typography.Paragraph>
-                <Space size={10} wrap>
-                  <AppButton
-                    type="primary"
-                    className="connect-action-btn"
-                    icon={<UsbOutlined />}
-                    onClick={onSubmitUsbConnect}
-                    disabled={wizardLocked}
-                  >
-                    {t('usbConnectButton')}
-                  </AppButton>
-                  {usbAttemptNumber > 0 && <Tag color="purple">{usbRetryBadgeText}</Tag>}
-                </Space>
-              </Card>
+            {isPhysical && snapshot.transport === 'usb' && (
+              <UsbConnectStep
+                t={t}
+                onSubmitUsbConnect={onSubmitUsbConnect}
+                disabled={wizardLocked}
+                usbAttemptNumber={usbAttemptNumber}
+                usbRetryBadgeText={usbRetryBadgeText}
+              />
             )}
 
-            {connectTarget === 'physical' && !wizardLocked && snapshot.transport === 'wifi' && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('choosePairing')}</Typography.Title>
-                <Radio.Group
-                  className="choice-group"
-                  optionType="button"
-                  buttonStyle="solid"
-                  disabled={pairingMethodSelectionDisabled}
-                  value={snapshot.pairingMethod}
-                  onChange={onPairingMethodChange}
-                  options={pairingMethodOptions}
-                />
-              </Card>
+            {isPhysical && snapshot.transport === 'wifi' && (
+              <PairingMethodStep
+                t={t}
+                pairingMethod={snapshot.pairingMethod}
+                onPairingMethodChange={onPairingMethodChange}
+                disabled={pairingMethodSelectionDisabled}
+              />
             )}
 
-            {connectTarget === 'physical' &&
-              !wizardLocked &&
+            {isPhysical &&
               snapshot.transport === 'wifi' &&
               snapshot.pairingMethod === 'qr' && (
-                <Card className="step-card" size="small">
-                  <Typography.Title level={5}>{t('qrStep')}</Typography.Title>
-                  {qrImage ? (
-                    <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
-                  ) : (
-                    <Alert type="info" showIcon message={t('loadingQr')} />
-                  )}
-                  <Typography.Paragraph style={PARAGRAPH_MARGIN_TOP_12_STYLE}>
-                    {t('serviceName')}:{' '}
-                    <Typography.Text code>{serviceName || t('notAvailable')}</Typography.Text>
-                  </Typography.Paragraph>
-                </Card>
+                <QrStep t={t} qrImage={qrImage} serviceName={serviceName} />
               )}
 
-            {connectTarget === 'physical' &&
-              !wizardLocked &&
+            {isPhysical &&
               snapshot.transport === 'wifi' &&
               snapshot.pairingMethod === 'manual' && (
-                <Card className="step-card" size="small">
-                  <Typography.Title level={5}>{t('manualStep')}</Typography.Title>
-                  <Row gutter={ROW_GUTTER_10}>
-                    <Col xs={24} md={12}>
-                      <Input
-                        value={pairingIp}
-                        onChange={onPairingIpChange}
-                        placeholder={t('pairingIpPlaceholder')}
-                        disabled={wizardLocked}
-                      />
-                    </Col>
-                    <Col xs={24} md={12}>
-                      <Input
-                        value={pairingPort}
-                        onChange={onPairingPortChange}
-                        placeholder={t('pairingPortPlaceholder')}
-                        disabled={wizardLocked}
-                      />
-                    </Col>
-                    <Col span={24}>
-                      <Input
-                        value={pairingCode}
-                        onChange={onPairingCodeChange}
-                        placeholder={t('pairingCodePlaceholder')}
-                        disabled={wizardLocked}
-                      />
-                    </Col>
-                  </Row>
-                  <Divider style={DIVIDER_MARGIN_STYLE} />
-                  <AppButton
-                    type="primary"
-                    icon={<KeyOutlined />}
-                    onClick={onSubmitManualPair}
-                    disabled={wizardLocked}
-                  >
-                    {t('pairManual')}
-                  </AppButton>
-                </Card>
+                <ManualPairStep
+                  t={t}
+                  pairingIp={pairingIp}
+                  pairingPort={pairingPort}
+                  pairingCode={pairingCode}
+                  setPairingIp={setPairingIp}
+                  setPairingPort={setPairingPort}
+                  setPairingCode={setPairingCode}
+                  onSubmitManualPair={onSubmitManualPair}
+                  disabled={wizardLocked}
+                />
               )}
 
-            {connectTarget === 'physical' && !wizardLocked && showConnectStep && (
-              <Card className="step-card" size="small">
-                <Typography.Title level={5}>{t('connectStep')}</Typography.Title>
-                {connectLookupInfoVisible ? (
-                  <Alert
-                    style={ALERT_MARGIN_BOTTOM_10_STYLE}
-                    className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
-                    type="info"
-                    showIcon
-                    icon={<Spin size="small" />}
-                    message={t('connectLookupPending')}
-                  />
-                ) : null}
-                {showConnectDiscoveryWarning ? (
-                  <Alert
-                    style={ALERT_MARGIN_BOTTOM_10_STYLE}
-                    className="connect-lookup-warning-alert"
-                    type="warning"
-                    showIcon
-                    message={t('connectLookupFailedManual')}
-                  />
-                ) : null}
-                <Row gutter={ROW_GUTTER_10}>
-                  <Col xs={24} md={12}>
-                    <Input
-                      value={connectIp}
-                      onChange={onConnectIpChange}
-                      placeholder={t('connectIpPlaceholder')}
-                      disabled={wizardLocked}
-                    />
-                  </Col>
-                  <Col xs={24} md={12}>
-                    <Input
-                      value={connectPort}
-                      onChange={onConnectPortChange}
-                      placeholder={t('connectPortPlaceholder')}
-                      disabled={wizardLocked}
-                    />
-                  </Col>
-                </Row>
-                <Divider style={DIVIDER_MARGIN_STYLE} />
-                <AppButton
-                  type="primary"
-                  className="connect-action-btn"
-                  icon={<LinkOutlined />}
-                  onClick={onSubmitConnect}
-                  disabled={wizardLocked}
-                >
-                  {t('submitConnect')}
-                </AppButton>
-              </Card>
+            {isPhysical && showConnectStep && (
+              <ConnectEndpointStep
+                t={t}
+                connectIp={connectIp}
+                connectPort={connectPort}
+                setConnectIp={setConnectIp}
+                setConnectPort={setConnectPort}
+                onSubmitConnect={onSubmitConnect}
+                disabled={wizardLocked}
+                connectLookupInfoVisible={connectLookupInfoVisible}
+                connectLookupInfoFadingOut={connectLookupInfoFadingOut}
+                showConnectDiscoveryWarning={showConnectDiscoveryWarning}
+              />
             )}
           </Space>
-        </SimpleBar>
+        </ScrollArea>
         {wizardLocked ? (
           <div className="wizard-readonly-overlay">
             <Typography.Text>{t('wizardLockedBySessions')}</Typography.Text>

@@ -1,0 +1,71 @@
+/* ─── Tool calls history / misc ─────────────────────────────────────────── */
+
+.tool-calls-collapsed-entry {
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 2px;
+  transition: background 0.12s ease;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  width: 100%;
+  display: block;
+}
+
+.tool-calls-collapsed-entry:hover {
+  background: var(--bg-hover);
+}
+
+.info-readme {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ─── ADB version widget (sessions header extra) ────────────────────────── */
+
+.adb-version-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: 1px solid var(--border-secondary);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.adb-version-widget.ok {
+  border-color: rgba(87, 150, 92, 0.5);
+  color: #7ec184;
+}
+
+.adb-version-widget.missing {
+  border-color: rgba(229, 87, 101, 0.5);
+  color: var(--status-error);
+}
+
+.adb-info-icon {
+  font-size: 11px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+/* ─── Section title icons — single muted accent ─────────────────────────── */
+
+.section-title-icon {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--status-info);
+}

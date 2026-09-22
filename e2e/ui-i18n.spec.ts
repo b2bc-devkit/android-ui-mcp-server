@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { connectUi } from './helpers.js';
+import { closeUi, connectUi } from './helpers.js';
 
 test('language switch and section collapse toggle', async () => {
   test.setTimeout(60_000);
-  const { page } = await connectUi();
+  const { browser, page } = await connectUi();
   await page.waitForSelector('.section-card', { timeout: 15_000 });
 
   const sessionsTitle = page.locator('.ant-card-head-title', { hasText: /Devices|urządzenia/ });
@@ -38,4 +38,5 @@ test('language switch and section collapse toggle', async () => {
   await expect(sessionsCard).toHaveClass(/is-collapsed/);
   await toggle.click();
   await expect(sessionsCard).not.toHaveClass(/is-collapsed/);
+  await closeUi(browser);
 });

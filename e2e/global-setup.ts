@@ -41,7 +41,7 @@ function pickFreePort(): Promise<number> {
   });
 }
 
-/// Poll the WebView2 CDP endpoint until /json/version answers.
+/// Poll the WebView2 CDP endpoint until /json/version answers (Windows only).
 function waitForCdp(port: number, timeoutMs = 30_000): Promise<void> {
   const start = Date.now();
   return new Promise((resolve, reject) => {
@@ -74,15 +74,47 @@ function waitForCdp(port: number, timeoutMs = 30_000): Promise<void> {
   });
 }
 
+/// Poll the app's e2e UI IPC bridge until it accepts a TCP connection
+/// (macOS/Linux — see `e2e_bridge.rs` / `ui-bridge.ts`).
+function waitForTcpBridge(port: number, timeoutMs = 30_000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const tick = () => {
+      const socket = new net.Socket();
+      socket.setTimeout(1000);
+      socket.once('error', retry);
+      socket.once('timeout', () => {
+        socket.destroy();
+        retry();
+      });
+      socket.connect(port, '127.0.0.1', () => {
+        socket.destroy();
+        resolve();
+      });
+    };
+    const retry = () => {
+      if (Date.now() - start > timeoutMs) {
+        reject(
+          new Error(`e2e UI bridge on 127.0.0.1:${port} did not answer within ${timeoutMs}ms`),
+        );
+        return;
+      }
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
+
 async function globalSetup(): Promise<void> {
   cleanStateFiles();
   deleteDiscoveryFile();
 
   const cdpPort = await pickFreePort();
   const binary = findTauriBinary();
-  // The Tauri app opens a WebView window by default (starts hidden in the
-  // tray). ANDROID_MCP_E2E_CDP_PORT makes setup() build the main window with
-  // --remote-debugging-port so Playwright can attach over CDP.
+  // ANDROID_MCP_E2E_CDP_PORT selects the e2e remote-control transport:
+  // Windows (WebView2) — the main window is created with CDP remote
+  // debugging; macOS/Linux (WKWebView/WebKitGTK) — no window is created and
+  // the same IPC surface is exposed over a TCP bridge socket instead.
   const appProcess = spawn(binary, [], {
     env: {
       ...process.env,
@@ -97,11 +129,15 @@ async function globalSetup(): Promise<void> {
   });
 
   const discovery = await waitForDiscovery(30_000);
-  await waitForCdp(cdpPort);
+  if (process.platform === 'win32') {
+    await waitForCdp(cdpPort);
+  } else {
+    await waitForTcpBridge(cdpPort);
+  }
   fs.writeFileSync(pidFile, String(appProcess.pid));
   fs.writeFileSync(cdpFile, JSON.stringify({ port: cdpPort }));
   console.log(
-    `[e2e] Tauri host ready (pid=${appProcess.pid}, port=${discovery.port}, cdp=${cdpPort}, instance=${discovery.instanceId})`,
+    `[e2e] Tauri host ready (pid=${appProcess.pid}, port=${discovery.port}, e2e=${cdpPort} ${process.platform === 'win32' ? 'cdp' : 'bridge'}, instance=${discovery.instanceId})`,
   );
 }
 

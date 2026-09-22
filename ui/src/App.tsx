@@ -2,39 +2,34 @@
  * Root admin UI component.
  *
  * Orchestrates the overall layout, wires together all hooks
- * (`useUiEvents`, `useBootstrap`, `useWizard`, `useSessions`, `useConsole`,
- * `useConnectLookup`, `useTools`), and delegates rendering to dedicated
- * components in `./components/`.
+ * (`useUiEvents`, `useSnapshotFeed`, `useWizard`, `useSessions`,
+ * `useConnectLookup`, `useTools`, `useCollapsedSections`, …), and delegates
+ * rendering to dedicated components in `./components/` — the 36px `Header`,
+ * the resizable left tool column (`LeftToolPane`) and the right
+ * preview/diagnostics column (`RightPane`).
  *
  * The component is intentionally thin — all UI sections are rendered by
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { useQuery } from '@tanstack/react-query';
-import type { ThemeConfig } from 'antd';
-import { Card, Col, ConfigProvider, Row } from 'antd';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ConfigProvider } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
-import { AboutSection } from './components/AboutSection.js';
-import { AgentsList } from './components/AgentsList.js';
-import { Diagnostics } from './components/Diagnostics.js';
-import { EmulatorsSection } from './components/EmulatorsSection.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
-import { SessionsList } from './components/SessionsList.js';
-import { SetupSection } from './components/SetupSection.js';
-import { ToolProgress } from './components/ToolProgress.js';
-import { ToolsList } from './components/ToolsList.js';
-import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
-import { Wizard } from './components/Wizard.js';
-import { useBootstrap } from './hooks/useBootstrap.js';
+import { LeftToolPane } from './components/LeftToolPane.js';
+import { RightPane } from './components/RightPane.js';
+import { useCollapsedSections } from './hooks/useCollapsedSections.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useConsole } from './hooks/useConsole.js';
-import { useConsoleCapture } from './hooks/useConsoleCapture.js';
+import { useElapsedSeconds } from './hooks/useElapsedSeconds.js';
 import { useEmulators } from './hooks/useEmulators.js';
 import { useErrorToast } from './hooks/useErrorToast.js';
+import { useLogBuffer } from './hooks/useLogBuffer.js';
 import { useReadme } from './hooks/useReadme.js';
 import { useSessions } from './hooks/useSessions.js';
+import { useSnapshotFeed } from './hooks/useSnapshotFeed.js';
 import { useUiEvents } from './hooks/useUiEvents.js';
 import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
 import { useTools } from './hooks/useTools.js';
@@ -43,68 +38,21 @@ import {
   detectLocale,
   LOCALE_OPTIONS,
   type Locale,
-  type LocaleOption,
   UI_STRINGS,
 } from './i18n/index.js';
 import { nativeClient } from './nativeClient.js';
+import { DARK_THEME, LIGHT_THEME } from './theme.js';
 import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
+import { copyTextToClipboard } from './utils/clipboard.js';
 import { formatTemplate } from './utils/formatHelpers.js';
 import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
 import { getChannelDisplay, getPhaseDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
 import { buildLivePreviewDevices } from './utils/livePreviewDevices.js';
-import { normalizeSnapshot } from './utils/sessionHelpers.js';
-
-// The live preview section pulls in @yume-chan/scrcpy-decoder-webcodecs —
-// lazy-load it so the decoder stays out of the initial bundle.
-const LivePreviewSection = lazy(() =>
-  import('./components/LivePreviewSection.js').then((m) => ({
-    default: m.LivePreviewSection,
-  })),
-);
 
 const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
 const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
 const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
-const ZERO_GUTTER: [number, number] = [0, 0];
-
-// ─── Ant Design theme configs ──────────────────────────────────────────────
-
-/** Light theme tokens for Ant Design. */
-const LIGHT_THEME: ThemeConfig = {
-  token: {
-    colorPrimary: '#16a34a',
-    colorBgBase: '#f1f5f9',
-    colorTextBase: '#0f172a',
-    colorTextSecondary: '#334155',
-    borderRadius: 10,
-    fontSize: 15,
-  },
-  components: {
-    Card: { colorBgContainer: '#ffffff' },
-    Input: { colorBgContainer: '#ffffff' },
-    Select: { colorBgContainer: '#ffffff' },
-    Progress: { defaultColor: '#16a34a', remainingColor: '#cbd5e1' },
-  },
-};
-
-/** Dark theme tokens for Ant Design. */
-const DARK_THEME: ThemeConfig = {
-  token: {
-    colorPrimary: '#22c55e',
-    colorBgBase: '#0b1220',
-    colorTextBase: '#e5e7eb',
-    colorTextSecondary: '#cbd5e1',
-    borderRadius: 10,
-    fontSize: 15,
-  },
-  components: {
-    Card: { colorBgContainer: '#111827' },
-    Input: { colorBgContainer: '#0b1220' },
-    Select: { colorBgContainer: '#0b1220' },
-    Progress: { defaultColor: '#22c55e', remainingColor: '#1f2937' },
-  },
-};
 
 // ─── App component ─────────────────────────────────────────────────────────
 
@@ -124,9 +72,21 @@ export function App() {
   // ── UI state ───────────────────────────────────────────────────────────
   const [activeLocale, setActiveLocale] = useState('pl');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
-  const [isTopMetaPinned, setIsTopMetaPinned] = useState(true);
-  const [isTopMetaSticky, setIsTopMetaSticky] = useState(false);
-  const [isDiagnosticsPinned, setIsDiagnosticsPinned] = useState(false);
+  // Left tool pane collapse — driven by the topbar toggle and synced back
+  // when the user drags the pane separator to zero width.
+  const leftPaneRef = usePanelRef();
+  const [leftPaneCollapsed, setLeftPaneCollapsed] = useState(false);
+
+  const onToggleLeftPane = useCallback(() => {
+    const pane = leftPaneRef.current;
+    if (!pane) return;
+    if (pane.isCollapsed()) pane.expand();
+    else pane.collapse();
+  }, [leftPaneRef]);
+
+  const onLeftPaneResize = useCallback(() => {
+    setLeftPaneCollapsed(leftPaneRef.current?.isCollapsed() ?? false);
+  }, [leftPaneRef]);
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
@@ -136,77 +96,9 @@ export function App() {
   // selects the device and starts streaming immediately.
   const [livePreviewAutoStart, setLivePreviewAutoStart] = useState(false);
 
-  // ── Frontend console log buffer ────────────────────────────────────────
-  // Frontend log lines (captured by useConsoleCapture) are stored separately
-  // so they can be re-merged into the snapshot whenever the server pushes a
-  // new diagnostic-snapshot (which only contains server-side logs and would
-  // otherwise overwrite/erase the frontend logs).
-  const frontendLogsRef = useRef<string[]>([]);
-
-  // ── Section collapse state ─────────────────────────────────────────────
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
-    about: true,
-    setup: true,
-  });
-  const [manuallyToggled, setManuallyToggled] = useState<Record<string, boolean>>({});
-
-  const toggleSection = useCallback((key: string) => {
-    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
-    setManuallyToggled((prev) => ({ ...prev, [key]: true }));
-  }, []);
-
-  const onToggleAbout = useCallback(() => toggleSection('about'), [toggleSection]);
-  const onToggleSetup = useCallback(() => toggleSection('setup'), [toggleSection]);
-  const onToggleSessions = useCallback(() => toggleSection('sessions'), [toggleSection]);
-  const onToggleWizard = useCallback(() => toggleSection('wizard'), [toggleSection]);
-  const onToggleAgents = useCallback(() => toggleSection('agents'), [toggleSection]);
-  const onToggleToolProgress = useCallback(() => toggleSection('toolProgress'), [toggleSection]);
-  const onToggleTools = useCallback(() => toggleSection('tools'), [toggleSection]);
-  const onToggleDiagnostics = useCallback(() => toggleSection('diagnostics'), [toggleSection]);
-  const onToggleLivePreview = useCallback(() => toggleSection('livePreview'), [toggleSection]);
-  const onToggleEmulators = useCallback(() => toggleSection('emulators'), [toggleSection]);
-  const onToggleWifiQuickConnect = useCallback(
-    () => toggleSection('wifiQuickConnect'),
-    [toggleSection],
-  );
-
-  // Auto-collapse the agents section when empty and auto-expand when agents appear.
-  const prevAgentCountRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (manuallyToggled.agents) return;
-    const currentCount = snapshot.aiAgents.length;
-    const prevCount = prevAgentCountRef.current;
-    if (prevCount === null) {
-      setCollapsedSections((prev) => ({ ...prev, agents: currentCount === 0 }));
-    } else if (currentCount > 0 && prevCount === 0) {
-      setCollapsedSections((prev) => ({ ...prev, agents: false }));
-    }
-    prevAgentCountRef.current = currentCount;
-  }, [snapshot.aiAgents.length, manuallyToggled.agents]);
-
-  // Auto-collapse the tools section when no tool is in use and auto-expand when any tool is in use.
-  const prevToolsInUseRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (manuallyToggled.tools) return;
-    const anyToolInUse = snapshot.activeTools.some((tool) => tool.inUse);
-    const prevInUse = prevToolsInUseRef.current;
-    if (prevInUse === null) {
-      setCollapsedSections((prev) => ({ ...prev, tools: !anyToolInUse }));
-    } else if (anyToolInUse && !prevInUse) {
-      setCollapsedSections((prev) => ({ ...prev, tools: false }));
-    }
-    prevToolsInUseRef.current = anyToolInUse;
-  }, [snapshot.activeTools, manuallyToggled.tools]);
-
   // ── i18n ───────────────────────────────────────────────────────────────
-  const localeOptions: readonly LocaleOption[] = LOCALE_OPTIONS;
-
-  const detectTheme = (): ThemeMode => {
-    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-    return 'light';
-  };
+  const detectTheme = (): ThemeMode =>
+    window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 
   const t = useCallback(
     (key: string): string => {
@@ -242,12 +134,15 @@ export function App() {
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
 
+  // ── Frontend console log buffer ────────────────────────────────────────
+  const { mergeFrontendLogs, clearFrontendLogs } = useLogBuffer(setSnapshot);
+
   // ── Native UI event channel ──────────────────────────────────────────
   const { channelState, eventBusRef, transportRef } = useUiEvents(
     (next) =>
       setSnapshot({
         ...next,
-        logs: [...(next.logs || []), ...frontendLogsRef.current].slice(-1000),
+        logs: mergeFrontendLogs(next.logs || []),
       }),
     (line) =>
       setSnapshot((prev) => ({
@@ -272,128 +167,34 @@ export function App() {
     [emulators.avds],
   );
 
-  // ── Browser console capture ───────────────────────────────────────────
-  // Intercept console.log/error/warn/info/debug and forward each call to the
-  // Diagnostics panel so frontend errors are visible alongside backend logs.
-  // Lines are also stored in frontendLogsRef so they survive snapshot
-  // replacements from the server (which only contains server-side logs).
-  useConsoleCapture({
-    onLog: (line) => {
-      frontendLogsRef.current = [...frontendLogsRef.current, line].slice(-500);
-      setSnapshot((prev) => ({
-        ...prev,
-        logs: [...prev.logs, line].slice(-1000),
-      }));
-    },
+  // ── Wizard lock ────────────────────────────────────────────────────────
+  const wizardLocked = snapshot.activeSessions.some((session) => session.online !== false);
+  const pairingMethodSelectionDisabled =
+    wizardLocked ||
+    snapshot.transport !== 'wifi' ||
+    !(
+      snapshot.phase === 'waiting-pairing-method' ||
+      (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
+    );
+
+  // ── Section collapse state ─────────────────────────────────────────────
+  const { collapsed: collapsedSections, toggleSection, expandSection } =
+    useCollapsedSections(snapshot, wizardLocked);
+
+  // ── Snapshot data sources (bootstrap, polling, ADB runtime events) ────
+  const { bootstrapData } = useSnapshotFeed({
+    t,
+    setSnapshot,
+    mergeFrontendLogs,
+    setQrImage,
+    setServiceName,
+    setAdbRuntime,
+    channelState,
+    eventBusRef,
+    phase: snapshot.phase,
+    pairingMethod: snapshot.pairingMethod,
+    showError,
   });
-
-  // ── ADB runtime updates via UI event channel ─────────────────────────
-  useEffect(() => {
-    const eventBus = eventBusRef.current;
-    if (!eventBus) return;
-
-    const onAdbRuntimeUpdate = (info: AdbRuntime) => {
-      setAdbRuntime(info);
-    };
-
-    eventBus.on('adb-runtime-update', onAdbRuntimeUpdate);
-
-    return () => {
-      eventBus.off('adb-runtime-update', onAdbRuntimeUpdate);
-    };
-  }, [eventBusRef]);
-
-  // ── Bootstrap ──────────────────────────────────────────────────────────
-  const { data: bootstrapData, error: bootstrapError } = useBootstrap();
-
-  useEffect(() => {
-    if (!bootstrapData) return;
-    console.debug('[App] bootstrap received, applying to state');
-    setQrImage(bootstrapData.qrImageDataUrl);
-    setServiceName(bootstrapData.serviceName);
-    setAdbRuntime(bootstrapData.adb || null);
-    const bootSnap = normalizeSnapshot(bootstrapData.diagnostics);
-    setSnapshot({
-      ...bootSnap,
-      logs: [...(bootSnap.logs || []), ...frontendLogsRef.current].slice(-1000),
-    });
-  }, [bootstrapData]);
-
-  // Re-fetch bootstrap when entering QR discovery phase (new QR code)
-  const prevQrPhaseRef = useRef(false);
-  useEffect(() => {
-    const inQrPhase =
-      snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr';
-    if (!inQrPhase) {
-      prevQrPhaseRef.current = false;
-      return;
-    }
-    if (prevQrPhaseRef.current) return;
-    prevQrPhaseRef.current = true;
-    console.debug('[App] entering QR phase, re-fetching bootstrap for fresh QR code');
-
-    let active = true;
-    void nativeClient
-      .getBootstrap()
-      .then((data) => {
-        if (!active) return;
-        if (data.qrImageDataUrl) setQrImage(data.qrImageDataUrl);
-        if (data.serviceName) setServiceName(data.serviceName);
-      })
-      .catch((error) => {
-        console.error('[App] QR phase bootstrap re-fetch failed:', error);
-        // Best-effort refresh; the next native event will update the snapshot.
-      });
-    return () => {
-      active = false;
-    };
-  }, [snapshot.phase, snapshot.pairingMethod]);
-
-  useEffect(() => {
-    if (!bootstrapError) return;
-    const message =
-      bootstrapError instanceof Error ? bootstrapError.message : String(bootstrapError);
-    console.error('[App] bootstrap error:', message, bootstrapError);
-    showError(`${t('bootstrapError')}: ${message}`, bootstrapError, { t });
-  }, [bootstrapError, showError, t]);
-
-  // ── Polling (HTTP fallback for snapshot) ───────────────────────────────
-  // The backend pushes `diagnostic-snapshot` events over the Tauri Channel
-  // (snapshot_broadcaster in diagnostics.rs). When the channel is connected,
-  // HTTP polling is redundant — both hit build_snapshot() at the same cadence.
-  // Polling is only enabled as a fallback while the channel is not connected
-  // (connecting / error / inactive), so the UI still updates during reconnects.
-  const { data: pingSnapshot } = useQuery({
-    queryKey: ['startup-status-ping'],
-    queryFn: () => nativeClient.getSnapshot(),
-    refetchInterval: channelState === 'connected' ? false : 2000,
-    refetchIntervalInBackground: true,
-    retry: 1,
-  });
-
-  useEffect(() => {
-    if (!pingSnapshot) return;
-    setSnapshot((prev) => {
-      const serverLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
-      // Merge server logs with frontend-only logs so console captures survive
-      // snapshot replacements from the server.
-      const mergedLogs = [...serverLogs, ...frontendLogsRef.current].slice(-1000);
-      // When the channel is connected, trust pushed events for live tool activity state.
-      const preserveRealtimeState = channelState === 'connected';
-      return normalizeSnapshot({
-        ...prev,
-        ...pingSnapshot,
-        ...(preserveRealtimeState
-          ? {
-              activeTools: prev.activeTools,
-              aiAgents: prev.aiAgents,
-              toolProgress: prev.toolProgress,
-            }
-          : {}),
-        logs: mergedLogs,
-      });
-    });
-  }, [pingSnapshot, channelState]);
 
   // ── Tick for countdown timers ──────────────────────────────────────────
   useEffect(() => {
@@ -467,60 +268,18 @@ export function App() {
     } catch {
       // best-effort
     }
-    frontendLogsRef.current = [];
+    clearFrontendLogs();
     setSnapshot((prev) => ({ ...prev, logs: [] }));
-  }, []);
+  }, [clearFrontendLogs]);
 
   // ── Copy log handler ───────────────────────────────────────────────────
   const onCopyLog = useCallback(() => {
-    const text = snapshot.logs.join('\n');
-    // navigator.clipboard.writeText can throw NotAllowedError in Tauri
-    // WebView (not a secure context) or when the document isn't focused.
-    // Fall back to a textarea-based execCommand('copy') approach.
-    const fallbackCopy = (str: string) => {
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = str;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      } catch {
-        // best-effort — clipboard not available
-      }
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
-    }
+    copyTextToClipboard(snapshot.logs.join('\n'));
   }, [snapshot.logs]);
 
   // ── Derived display values ─────────────────────────────────────────────
-  const antdTheme = useMemo(() => (themeMode === 'light' ? LIGHT_THEME : DARK_THEME), [themeMode]);
-
-  // Track the server-reported elapsedMs and update the displayed seconds
-  // counter every second from a single interval. The refs are updated when
-  // a new snapshot arrives; the interval reads them and sets state — this
-  // avoids stale-ref jumps during snapshot-triggered re-renders.
-  const serverElapsedRef = useRef(0);
-  const serverElapsedAtRef = useRef(Date.now());
-  const [elapsedSec, setElapsedSec] = useState(0);
-
-  useEffect(() => {
-    serverElapsedRef.current = Math.max(0, snapshot.elapsedMs);
-    serverElapsedAtRef.current = Date.now();
-  }, [snapshot.elapsedMs]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const total = serverElapsedRef.current + (Date.now() - serverElapsedAtRef.current);
-      setElapsedSec(Math.max(0, Math.round(total / 1000)));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const antdTheme = themeMode === 'light' ? LIGHT_THEME : DARK_THEME;
+  const elapsedSec = useElapsedSeconds(snapshot.elapsedMs);
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),
@@ -581,37 +340,10 @@ export function App() {
   const showConnectStep =
     snapshot.transport === 'wifi' && Boolean(snapshot.pairingMethod) && snapshot.showConnectStep;
 
-  const wizardLocked = snapshot.activeSessions.some((session) => session.online !== false);
-  const pairingMethodSelectionDisabled =
-    wizardLocked ||
-    snapshot.transport !== 'wifi' ||
-    !(
-      snapshot.phase === 'waiting-pairing-method' ||
-      (snapshot.phase === 'discovering-pairing-endpoint' && snapshot.pairingMethod === 'qr')
-    );
-
   // ── Display strings ────────────────────────────────────────────────────
   const channelDisplay = getChannelDisplay(channelState, snapshot.transport, t);
   const statusLevelDisplay = getStatusLevelDisplay(snapshot.statusLevel, t);
   const phaseDisplay = getPhaseDisplay(snapshot.phase, t);
-
-  // Auto-collapse the Wizard section when it becomes locked (active sessions
-  // present), and auto-expand it when it becomes active again. Only reacts to
-  // the locked/unlocked transition so manual toggles by the user are preserved
-  // otherwise.
-  useEffect(() => {
-    if (manuallyToggled.wizard) return;
-    setCollapsedSections((prev) => {
-      const isCurrentlyCollapsed = Boolean(prev.wizard);
-      if (wizardLocked && !isCurrentlyCollapsed) {
-        return { ...prev, wizard: true };
-      }
-      if (!wizardLocked && isCurrentlyCollapsed) {
-        return { ...prev, wizard: false };
-      }
-      return prev;
-    });
-  }, [wizardLocked, manuallyToggled.wizard]);
 
   // ── Init locale & theme on mount ───────────────────────────────────────
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -624,63 +356,6 @@ export function App() {
     document.documentElement.setAttribute('data-theme', themeMode);
     document.documentElement.style.colorScheme = themeMode;
   }, [themeMode]);
-
-  // ── Sticky header height ───────────────────────────────────────────────
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const root = document.documentElement;
-    const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;
-
-    const updateStickyHeight = () => {
-      if (!topMetaElement) {
-        root.style.setProperty('--top-meta-sticky-height', '0px');
-        return;
-      }
-      const height = Math.ceil(topMetaElement.getBoundingClientRect().height);
-      root.style.setProperty('--top-meta-sticky-height', `${isTopMetaPinned ? height : 0}px`);
-    };
-
-    updateStickyHeight();
-    window.addEventListener('resize', updateStickyHeight);
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && topMetaElement) {
-      resizeObserver = new ResizeObserver(updateStickyHeight);
-      resizeObserver.observe(topMetaElement);
-    }
-
-    return () => {
-      window.removeEventListener('resize', updateStickyHeight);
-      resizeObserver?.disconnect();
-    };
-  }, [activeLocale, themeMode, isTopMetaPinned]);
-
-  // ── Sticky header scroll state ─────────────────────────────────────────
-  useEffect(() => {
-    if (!isTopMetaPinned) {
-      setIsTopMetaSticky(false);
-      return;
-    }
-
-    const updateStickyState = () => {
-      const topMetaElement = document.querySelector('.top-meta-card') as HTMLElement | null;
-      if (!topMetaElement || window.matchMedia('(max-width: 640px)').matches) {
-        setIsTopMetaSticky(false);
-        return;
-      }
-      const top = topMetaElement.getBoundingClientRect().top;
-      setIsTopMetaSticky(window.scrollY > 0 && top <= 0);
-    };
-
-    updateStickyState();
-    window.addEventListener('scroll', updateStickyState, { passive: true });
-    window.addEventListener('resize', updateStickyState);
-
-    return () => {
-      window.removeEventListener('scroll', updateStickyState);
-      window.removeEventListener('resize', updateStickyState);
-    };
-  }, [isTopMetaPinned]);
 
   // ── Document title ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -709,13 +384,17 @@ export function App() {
     }
   }, []);
 
-  const onPreviewDevice = useCallback((serial: string) => {
-    console.debug(`[App] onPreviewDevice: serial=${serial}`);
-    setSelectedLivePreviewSerial(serial);
-    setLivePreviewAutoStart(true);
-    setCollapsedSections((prev) => ({ ...prev, livePreview: false }));
-    setManuallyToggled((prev) => ({ ...prev, livePreview: true }));
-  }, []);
+  const onPreviewDevice = useCallback(
+    (serial: string) => {
+      console.debug(`[App] onPreviewDevice: serial=${serial}`);
+      setSelectedLivePreviewSerial(serial);
+      setLivePreviewAutoStart(true);
+      expandSection('livePreview');
+    },
+    [expandSection],
+  );
+
+  const onAutoStartConsumed = useCallback(() => setLivePreviewAutoStart(false), []);
 
   // ── Emulator connect from wizard ───────────────────────────────────────
   const [emulatorConnectInFlight, setEmulatorConnectInFlight] = useState(false);
@@ -741,204 +420,134 @@ export function App() {
     [emulators, showInfo, showError, t],
   );
 
+  const connectDiscovery = useMemo(
+    () => ({
+      hasSuggestedConnectAddress,
+      isConnectDiscoveryStep,
+      showConnectStep,
+      showConnectDiscoveryLoading,
+      showConnectDiscoveryWarning,
+      connectLookupInfoVisible,
+      connectLookupInfoFadingOut,
+    }),
+    [
+      hasSuggestedConnectAddress,
+      isConnectDiscoveryStep,
+      showConnectStep,
+      showConnectDiscoveryLoading,
+      showConnectDiscoveryWarning,
+      connectLookupInfoVisible,
+      connectLookupInfoFadingOut,
+    ],
+  );
+
   return (
     <ErrorBoundary>
       <ConfigProvider theme={antdTheme}>
-        <div className="page">
-          <Card className="main-card" variant="borderless">
-            <Header
-              t={t}
-              activeLocale={activeLocale}
-              setActiveLocale={setActiveLocale}
-              themeMode={themeMode}
-              setThemeMode={setThemeMode}
-              isTopMetaPinned={isTopMetaPinned}
-              setIsTopMetaPinned={setIsTopMetaPinned}
-              isTopMetaSticky={isTopMetaSticky}
-              localeOptions={localeOptions}
-              shuttingDown={shuttingDown}
-              onShutdownServer={onShutdownServer}
-              onCloseToTray={onCloseToTray}
-              appLogo={appLogo}
-            />
+        <div className="app-root">
+          <Header
+            t={t}
+            activeLocale={activeLocale}
+            setActiveLocale={setActiveLocale}
+            themeMode={themeMode}
+            setThemeMode={setThemeMode}
+            localeOptions={LOCALE_OPTIONS}
+            shuttingDown={shuttingDown}
+            onShutdownServer={onShutdownServer}
+            onCloseToTray={onCloseToTray}
+            appLogo={appLogo}
+            channelState={channelState}
+            channelDisplay={channelDisplay}
+            leftPaneCollapsed={leftPaneCollapsed}
+            onToggleLeftPane={onToggleLeftPane}
+          />
 
-            <Row gutter={ZERO_GUTTER}>
-              <Col xs={24} lg={14} className="main-layout-col main-layout-col-left">
-                <AboutSection
+          <div className="app-body">
+            <Group orientation="horizontal" className="pane-group">
+              {/* Left tool column — sessions, emulators, wizard, tools, setup. */}
+              <Panel
+                className="pane-left"
+                panelRef={leftPaneRef}
+                collapsible
+                collapsedSize={0}
+                defaultSize={340}
+                minSize={280}
+                maxSize={560}
+                onResize={onLeftPaneResize}
+              >
+                <LeftToolPane
                   t={t}
+                  snapshot={snapshot}
+                  collapsed={collapsedSections}
+                  toggleSection={toggleSection}
+                  sessions={sessions}
+                  emulators={emulators}
+                  wizard={wizard}
+                  tools={tools}
                   readme={readme}
-                  collapsed={!!collapsedSections.about}
-                  onToggleCollapse={onToggleAbout}
-                  appVersion={bootstrapData?.appVersion}
-                />
-
-                <SetupSection
-                  t={t}
-                  collapsed={!!collapsedSections.setup}
-                  onToggleCollapse={onToggleSetup}
-                />
-
-                <SessionsList
-                  t={t}
-                  activeSessions={snapshot.activeSessions}
-                  sessionActionInFlight={sessions.sessionActionInFlight}
-                  onDisconnectSession={sessions.onDisconnectSession}
-                  onReconnectSession={sessions.onReconnectSession}
-                  onKillSession={sessions.onKillSession}
-                  onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
-                  collapsed={!!collapsedSections.sessions}
-                  onToggleCollapse={onToggleSessions}
+                  mergedTools={mergedTools}
+                  wizardAvds={wizardAvds}
                   adbRuntime={adbRuntime}
                   adbWidgetTitle={adbWidgetTitle}
                   adbWidgetText={adbWidgetText}
-                />
-
-                {hasWifiSession && (
-                  <WifiQuickConnectSection
-                    t={t}
-                    quickConnectIp={sessions.quickConnectIp}
-                    setQuickConnectIp={sessions.setQuickConnectIp}
-                    quickConnectPort={sessions.quickConnectPort}
-                    setQuickConnectPort={sessions.setQuickConnectPort}
-                    onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
-                    sessionActionInFlight={sessions.sessionActionInFlight}
-                    collapsed={!!collapsedSections.wifiQuickConnect}
-                    onToggleCollapse={onToggleWifiQuickConnect}
-                  />
-                )}
-
-                <EmulatorsSection
-                  t={t}
-                  collapsed={!!collapsedSections.emulators}
-                  onToggleCollapse={onToggleEmulators}
-                  showSuccess={showSuccess}
-                  showInfo={showInfo}
-                  showError={showError}
-                  onPreviewDevice={onPreviewDevice}
-                  avds={emulators.avds}
-                  listError={emulators.error}
-                  loading={emulators.loading}
-                  onRefresh={emulators.refresh}
-                  eventBusRef={eventBusRef}
-                />
-
-                <Wizard
-                  t={t}
-                  snapshot={snapshot}
                   qrImage={qrImage}
                   serviceName={serviceName}
-                  pairingIp={wizard.pairingIp}
-                  setPairingIp={wizard.setPairingIp}
-                  pairingPort={wizard.pairingPort}
-                  setPairingPort={wizard.setPairingPort}
-                  pairingCode={wizard.pairingCode}
-                  setPairingCode={wizard.setPairingCode}
-                  connectIp={wizard.connectIp}
-                  setConnectIp={wizard.setConnectIp}
-                  connectPort={wizard.connectPort}
-                  setConnectPort={wizard.setConnectPort}
-                  onSelectTransport={wizard.onSelectTransport}
-                  onSelectPairingMethod={wizard.onSelectPairingMethod}
-                  onSubmitManualPair={wizard.onSubmitManualPair}
-                  onSubmitConnect={wizard.onSubmitConnect}
-                  onSubmitUsbConnect={wizard.onSubmitUsbConnect}
+                  nowMs={nowMs}
+                  hasWifiSession={hasWifiSession}
                   wizardLocked={wizardLocked}
                   pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
-                  showConnectStep={showConnectStep}
-                  hasSuggestedConnectAddress={hasSuggestedConnectAddress}
-                  isConnectDiscoveryStep={isConnectDiscoveryStep}
-                  showConnectDiscoveryLoading={showConnectDiscoveryLoading}
-                  showConnectDiscoveryWarning={showConnectDiscoveryWarning}
-                  connectLookupInfoVisible={connectLookupInfoVisible}
-                  connectLookupInfoFadingOut={connectLookupInfoFadingOut}
+                  connectDiscovery={connectDiscovery}
                   usbRetryBadgeText={usbRetryBadgeText}
                   usbAttemptNumber={usbAttemptNumber}
-                  avds={wizardAvds}
-                  onConnectEmulator={onConnectEmulator}
-                  emulatorConnectInFlight={emulatorConnectInFlight}
-                  collapsed={!!collapsedSections.wizard}
-                  onToggleCollapse={onToggleWizard}
-                />
-
-                <AgentsList
-                  t={t}
-                  aiAgents={snapshot.aiAgents}
-                  collapsed={!!collapsedSections.agents}
-                  onToggleCollapse={onToggleAgents}
-                  onDisconnectAgent={sessions.onDisconnectAgent}
-                  sessionActionInFlight={sessions.sessionActionInFlight}
-                />
-
-                <ToolProgress
-                  t={t}
-                  toolProgress={snapshot.toolProgress}
-                  nowMs={nowMs}
-                  expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
-                  setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
-                  autoScrollEnabled={toolProgressAutoScroll}
-                  setAutoScrollEnabled={setToolProgressAutoScroll}
+                  toolProgressAutoScroll={toolProgressAutoScroll}
+                  setToolProgressAutoScroll={setToolProgressAutoScroll}
                   toolProgressSimpleBarRef={toolProgressSimpleBarRef}
                   onToolProgressScroll={onToolProgressScroll}
                   scrollToolProgressToBottom={scrollToolProgressToBottom}
-                  collapsed={!!collapsedSections.toolProgress}
-                  onToggleCollapse={onToggleToolProgress}
+                  showError={showError}
+                  showSuccess={showSuccess}
+                  showInfo={showInfo}
+                  onPreviewDevice={onPreviewDevice}
+                  onConnectEmulator={onConnectEmulator}
+                  emulatorConnectInFlight={emulatorConnectInFlight}
+                  eventBusRef={eventBusRef}
+                  appVersion={bootstrapData?.appVersion}
                 />
+              </Panel>
 
-                <ToolsList
-                  t={t}
-                  activeTools={mergedTools}
-                  expandedToolKeys={tools.expandedToolKeys}
-                  setExpandedToolKeys={tools.setExpandedToolKeys}
-                  toolMdCache={tools.toolMdCache}
-                  collapsed={!!collapsedSections.tools}
-                  onToggleCollapse={onToggleTools}
-                />
-              </Col>
+              <Separator className="pane-separator" />
 
-              <Col xs={24} lg={10} className="main-layout-col main-layout-col-right">
-                <Diagnostics
-                  themeMode={themeMode}
-                  t={t}
-                  isDiagnosticsPinned={isDiagnosticsPinned}
-                  setIsDiagnosticsPinned={setIsDiagnosticsPinned}
-                  channelDisplay={channelDisplay}
-                  channelState={channelState}
-                  statusLevelDisplay={statusLevelDisplay}
-                  statusLevel={snapshot.statusLevel}
-                  phaseDisplay={phaseDisplay}
-                  phase={snapshot.phase}
-                  elapsedSec={elapsedSec}
-                  timeoutMs={snapshot.timeoutMs}
-                  nowMs={nowMs}
-                  localizedStatusMessage={localizedStatusMessage}
-                  parsedLogs={parsedLogs}
-                  autoScrollEnabled={autoScrollEnabled}
-                  setAutoScrollEnabled={setAutoScrollEnabled}
-                  onClearLog={onClearLog}
-                  onCopyLog={onCopyLog}
-                  isFinished={isFinished}
-                  wizardLocked={wizardLocked}
-                  hasTrackedSessions={hasTrackedSessions}
-                  collapsed={!!collapsedSections.diagnostics}
-                  onToggleCollapse={onToggleDiagnostics}
-                />
-
-                <Suspense fallback={<Card className="section-card" loading />}>
-                  <LivePreviewSection
-                    t={t}
-                    collapsed={!!collapsedSections.livePreview}
-                    onToggleCollapse={onToggleLivePreview}
-                    devices={livePreviewDevices}
-                    selectedSerial={selectedLivePreviewSerial}
-                    setSelectedSerial={setSelectedLivePreviewSerial}
-                    showError={showError}
-                    autoStart={livePreviewAutoStart}
-                    onAutoStartConsumed={useCallback(() => setLivePreviewAutoStart(false), [])}
-                  />
-                </Suspense>
-              </Col>
-            </Row>
-          </Card>
+              {/* Right column — Running Devices over Logcat. */}
+              <RightPane
+                t={t}
+                themeMode={themeMode}
+                collapsed={collapsedSections}
+                toggleSection={toggleSection}
+                devices={livePreviewDevices}
+                selectedSerial={selectedLivePreviewSerial}
+                setSelectedSerial={setSelectedLivePreviewSerial}
+                autoStart={livePreviewAutoStart}
+                onAutoStartConsumed={onAutoStartConsumed}
+                channelDisplay={channelDisplay}
+                channelState={channelState}
+                statusLevelDisplay={statusLevelDisplay}
+                statusLevel={snapshot.statusLevel}
+                phaseDisplay={phaseDisplay}
+                phase={snapshot.phase}
+                elapsedSec={elapsedSec}
+                localizedStatusMessage={localizedStatusMessage}
+                parsedLogs={parsedLogs}
+                autoScrollEnabled={autoScrollEnabled}
+                setAutoScrollEnabled={setAutoScrollEnabled}
+                onClearLog={onClearLog}
+                onCopyLog={onCopyLog}
+                isFinished={isFinished}
+                wizardLocked={wizardLocked}
+                hasTrackedSessions={hasTrackedSessions}
+                showError={showError}
+              />
+            </Group>
+          </div>
         </div>
       </ConfigProvider>
     </ErrorBoundary>

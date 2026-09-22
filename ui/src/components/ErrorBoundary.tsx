@@ -36,7 +36,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // In Tauri, `window.location.reload()` may not reliably reload the
     // WebView. Use Tauri's webview reload API, falling back to the Web API.
     void import('@tauri-apps/api/webview')
-      .then(({ getCurrentWebview }) => getCurrentWebview().reload())
+      .then(({ getCurrentWebview }) => {
+        // `reload` exists on newer @tauri-apps/api versions — call it when
+        // present, otherwise reject so the Web API fallback runs.
+        const webview = getCurrentWebview() as unknown as {
+          reload?: () => Promise<void>;
+        };
+        return webview.reload
+          ? webview.reload()
+          : Promise.reject(new Error('webview.reload not supported'));
+      })
       .catch((error: unknown) => {
         console.error('[ErrorBoundary] Tauri webview reload failed: ', error);
         try {

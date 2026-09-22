@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { AdbRuntime, BootstrapPayload, Snapshot } from './types.js';
+import type { AdbRuntime, BootstrapPayload, EmulatorAvd, Snapshot } from './types.js';
 
 export interface LivePreviewInfo {
   width: number;
@@ -16,19 +16,6 @@ export interface TouchInput {
   action: 'down' | 'move' | 'up' | 'cancel';
   x: number;
   y: number;
-}
-
-export interface EmulatorAvd {
-  id: string;
-  name: string;
-  path?: string;
-  target?: string;
-  apiLevel?: string;
-  tag?: string;
-  tagAbi?: string;
-  abi?: string;
-  skin?: string;
-  sdcard?: string;
 }
 
 export type UiEvent =

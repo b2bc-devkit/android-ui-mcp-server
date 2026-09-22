@@ -11,10 +11,9 @@ import { LinkOutlined, WifiOutlined } from '@ant-design/icons';
 import { Col, Input, Row, Space, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
-import { AppButton } from './AppButton.js';
-import { CollapsibleSection } from './CollapsibleSection.js';
+import { AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
+import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
-const FULL_WIDTH_STYLE: React.CSSProperties = { width: '100%' };
 const ROW_GUTTER: [number, number] = [10, 10];
 
 export interface WifiQuickConnectSectionProps {
@@ -68,10 +67,9 @@ export function WifiQuickConnectSection({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <Space>
-          <WifiOutlined className="section-title-icon section-title-icon-wifi-quick" />
+        <SectionTitle icon={<WifiOutlined />} iconTone="wifi-quick">
           {t('wifiQuickConnectSection')}
-        </Space>
+        </SectionTitle>
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}

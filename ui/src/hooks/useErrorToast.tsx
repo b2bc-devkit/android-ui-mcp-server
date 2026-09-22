@@ -14,7 +14,7 @@
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { App } from 'antd';
 import { useCallback, useRef } from 'react';
-import { AppButton } from '../components/AppButton.js';
+import { AppButton } from '../components/ui/index.js';
 
 type NotificationInstance = ReturnType<typeof App.useApp>['notification'];
 

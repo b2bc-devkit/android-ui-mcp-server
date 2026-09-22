@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { connectUi } from './helpers.js';
+import { closeUi, connectUi } from './helpers.js';
 
 /// Force English: the app picks `detectLocale()` from navigator.languages on
 /// mount, so override it and reload once.
@@ -14,7 +14,7 @@ async function ensureEnglish(page: Page): Promise<void> {
 
 test('dashboard renders over CDP with native IPC channel and relocated ADB widget', async () => {
   test.setTimeout(60_000);
-  const { page } = await connectUi();
+  const { browser, page } = await connectUi();
 
   const consoleErrors: string[] = [];
   page.on('console', (msg) => {
@@ -66,4 +66,5 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await page.screenshot({ path: 'e2e/artifacts/dashboard.png' });
 
   expect(consoleErrors, `console errors: ${consoleErrors.join('\n')}`).toHaveLength(0);
+  await closeUi(browser);
 });

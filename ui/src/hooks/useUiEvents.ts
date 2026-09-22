@@ -54,14 +54,14 @@ export class UiEventBus {
 export function detectRevisionGap(
   event: UiEvent,
   lastRevision: number,
-): { gap: boolean; nextRevision: number } {
+): { gap: boolean; nextRevision: number; revision?: number } {
   if (!('revision' in event.data)) {
     return { gap: false, nextRevision: lastRevision };
   }
   const revision = event.data.revision;
   const gap = lastRevision >= 0 && revision > lastRevision + 1;
   const nextRevision = Math.max(revision, lastRevision);
-  return { gap, nextRevision };
+  return { gap, nextRevision, revision };
 }
 
 export function useUiEvents(
@@ -129,9 +129,9 @@ export function useUiEvents(
       // Gap detection: events with a `revision` field must be monotonic.
       // A gap means we missed one or more broadcasts (e.g. the channel's
       // bounded queue dropped a packet) → re-fetch the full bootstrap.
-      const { gap, nextRevision } = detectRevisionGap(event, lastRevision);
+      const { gap, nextRevision, revision } = detectRevisionGap(event, lastRevision);
       if (gap) {
-        triggerResync(`expected ${lastRevision + 1}, got ${event.data.revision}`);
+        triggerResync(`expected ${lastRevision + 1}, got ${revision}`);
         // Continue processing this event — the resync will overwrite
         // any inconsistent state once it arrives.
       }

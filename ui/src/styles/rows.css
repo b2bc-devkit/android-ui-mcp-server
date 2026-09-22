@@ -1,0 +1,160 @@
+/* ─── Dense rows (devices / sessions / agents / tools) ──────────────────── */
+
+.device-row,
+.session-row,
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border-divider);
+  font-size: 12px;
+}
+
+.device-row:last-child,
+.session-row:last-child,
+.agent-row:last-child {
+  border-bottom: none;
+}
+
+.device-row:hover,
+.session-row:hover,
+.agent-row:hover {
+  background: var(--bg-hover);
+}
+
+.row-icon {
+  font-size: 14px;
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.row-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.status-dot.is-on {
+  background: var(--status-success);
+}
+
+.status-dot.is-off {
+  background: var(--text-muted);
+}
+
+/* Legacy card classes retained for nested detail areas. */
+.emulator-card,
+.setup-client-card {
+  border: none !important;
+  border-bottom: 1px solid var(--border-divider) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.emulator-card .ant-card-body,
+.setup-client-card .ant-card-body {
+  padding: 4px 8px !important;
+}
+
+.setup-client-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.setup-client-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.emulator-card-target,
+.setup-client-path {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.setup-client-disabled {
+  opacity: 0.5;
+}
+
+.setup-client-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-group {
+  margin-bottom: 4px;
+}
+
+.setup-group-title {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted) !important;
+  padding: 4px 8px 2px;
+}
+
+.setup-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--border-divider);
+}
+
+.setup-message {
+  margin: 4px 8px !important;
+  font-size: 11px;
+}
+
+.setup-message-error {
+  color: var(--status-error) !important;
+}
+
+.setup-message-warn {
+  color: var(--status-warning) !important;
+}

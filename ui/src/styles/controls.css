@@ -1,0 +1,556 @@
+/* ─── Compact JetBrains controls ────────────────────────────────────────── */
+
+/* Buttons: 24–26px, 4px radius, bordered, no glow. */
+.app-btn.ant-btn,
+.ant-btn {
+  height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  color: var(--text-primary);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.app-btn.ant-btn:hover,
+.ant-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-secondary);
+  color: var(--text-primary);
+}
+
+.app-btn.ant-btn:focus-visible,
+.ant-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app-btn.ant-btn-primary,
+.ant-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.app-btn.ant-btn-primary:hover,
+.ant-btn-primary:hover {
+  background: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
+  color: #ffffff !important;
+}
+
+.ant-btn-dangerous,
+.app-btn.ant-btn-dangerous {
+  background: var(--btn-bg);
+  border-color: var(--status-error);
+  color: var(--status-error);
+}
+
+.ant-btn-dangerous:hover,
+.app-btn.ant-btn-dangerous:hover {
+  background: rgba(229, 87, 101, 0.12) !important;
+  border-color: var(--status-error) !important;
+  color: var(--status-error) !important;
+}
+
+.ant-btn-dangerous.ant-btn-primary,
+.app-btn.ant-btn-dangerous.ant-btn-primary {
+  background: var(--status-error);
+  border-color: var(--status-error);
+  color: #ffffff;
+}
+
+.ant-btn-dangerous.ant-btn-primary:hover {
+  background: #e86573 !important;
+  border-color: #e86573 !important;
+  color: #ffffff !important;
+}
+
+.ant-btn[disabled],
+.ant-btn-disabled {
+  background: var(--bg-header) !important;
+  border-color: var(--border-divider) !important;
+  color: var(--text-muted) !important;
+  opacity: 0.6;
+}
+
+/* Icon-only square button (16x16 icon in 22px hit target). */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.icon-btn:hover:not(:disabled),
+.icon-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.icon-btn:disabled {
+  color: var(--text-muted);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.icon-btn.is-accent {
+  color: var(--accent);
+}
+.icon-btn.is-success {
+  color: var(--status-success);
+}
+.icon-btn.is-danger {
+  color: var(--status-error);
+}
+.icon-btn.is-active {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+}
+
+/* Inputs / selects — 26px, 4px radius. */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select .ant-select-selector,
+.ant-input-number,
+.ant-picker {
+  background: var(--bg-canvas) !important;
+  border: 1px solid var(--border-secondary) !important;
+  border-radius: 4px !important;
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  min-height: 26px;
+  box-shadow: none !important;
+}
+
+.ant-input:hover,
+.ant-select .ant-select-selector:hover,
+.ant-input-affix-wrapper:hover {
+  border-color: var(--text-muted) !important;
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-select-focused .ant-select-selector,
+.ant-select .ant-select-selector:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(53, 116, 240, 0.25) !important;
+}
+
+.ant-input::placeholder,
+.ant-select-selection-placeholder {
+  color: var(--text-muted) !important;
+}
+
+.ant-select .ant-select-selection-item,
+.ant-select .ant-select-selection-placeholder {
+  line-height: 24px !important;
+}
+
+.ant-select-arrow,
+.ant-select-clear {
+  color: var(--text-muted) !important;
+}
+
+.ant-select-dropdown {
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-secondary) !important;
+  border-radius: 4px !important;
+  padding: 2px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+}
+
+.ant-select-item {
+  color: var(--text-primary) !important;
+  font-size: 12px;
+  border-radius: 2px;
+  min-height: 24px;
+  padding: 3px 8px !important;
+}
+
+.ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: var(--bg-hover) !important;
+}
+
+.ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: var(--bg-selected) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Tags — 2px radius chips. */
+.ant-tag {
+  border-radius: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  margin-inline-end: 0;
+  border: 1px solid var(--border-secondary);
+  background: var(--bg-header);
+  color: var(--text-secondary);
+}
+
+.ant-tag-success,
+.ant-tag-green {
+  background: rgba(87, 150, 92, 0.16) !important;
+  border-color: rgba(87, 150, 92, 0.5) !important;
+  color: #7ec184 !important;
+}
+
+.ant-tag-processing,
+.ant-tag-blue {
+  background: rgba(53, 116, 240, 0.16) !important;
+  border-color: rgba(53, 116, 240, 0.5) !important;
+  color: #7aa5f5 !important;
+}
+
+.ant-tag-error,
+.ant-tag-red {
+  background: rgba(229, 87, 101, 0.14) !important;
+  border-color: rgba(229, 87, 101, 0.5) !important;
+  color: #ef8b95 !important;
+}
+
+.ant-tag-warning,
+.ant-tag-orange,
+.ant-tag-gold {
+  background: rgba(229, 168, 75, 0.14) !important;
+  border-color: rgba(229, 168, 75, 0.5) !important;
+  color: var(--status-warning) !important;
+}
+
+.ant-tag-purple,
+.ant-tag-magenta,
+.ant-tag-geekblue,
+.ant-tag-cyan {
+  background: rgba(140, 160, 201, 0.14) !important;
+  border-color: rgba(140, 160, 201, 0.45) !important;
+  color: var(--status-info) !important;
+}
+
+/* Badge */
+.ant-badge .ant-badge-status-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.ant-badge .ant-badge-status-text {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Switch — compact. */
+.ant-switch {
+  background: var(--border-secondary);
+  min-width: 28px;
+  height: 16px;
+}
+
+.ant-switch .ant-switch-handle {
+  width: 12px;
+  height: 12px;
+  top: 2px;
+}
+
+.ant-switch.ant-switch-checked {
+  background: var(--accent);
+}
+
+/* Checkbox */
+.ant-checkbox .ant-checkbox-inner {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--bg-canvas);
+  border-color: var(--border-secondary);
+}
+
+.ant-checkbox-checked .ant-checkbox-inner {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+
+.ant-checkbox-wrapper {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Radio button groups (wizard choices) — segmented control. */
+.choice-group {
+  display: inline-flex;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-secondary);
+  background: var(--bg-canvas);
+}
+
+.choice-group .ant-radio-button-wrapper {
+  border: 0 !important;
+  border-inline-start: 1px solid var(--border-secondary) !important;
+  background: transparent;
+  color: var(--text-primary);
+  box-shadow: none !important;
+  min-width: 96px;
+  min-height: 26px;
+  line-height: 24px;
+  text-align: center;
+  font-size: 12px;
+  height: 26px;
+}
+
+.choice-group .ant-radio-button-wrapper:first-child {
+  border-inline-start: 0 !important;
+}
+
+.choice-group .ant-radio-button-wrapper-checked {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+.choice-group .ant-radio-button-wrapper-disabled {
+  color: var(--text-muted) !important;
+  background: var(--bg-header) !important;
+}
+
+/* Collapse (tools tree, session details) — JetBrains tree rows. */
+.ant-collapse {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+.ant-collapse > .ant-collapse-item {
+  border: none !important;
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.ant-collapse > .ant-collapse-item:last-child {
+  border-bottom: none;
+}
+
+.ant-collapse > .ant-collapse-item > .ant-collapse-header {
+  padding: 4px 8px !important;
+  min-height: 24px;
+  align-items: center !important;
+  font-size: 12px;
+  color: var(--text-primary);
+  border-radius: 0 !important;
+}
+
+.ant-collapse > .ant-collapse-item > .ant-collapse-header:hover {
+  background: var(--bg-hover);
+}
+
+.ant-collapse > .ant-collapse-item > .ant-collapse-header .ant-collapse-expand-icon {
+  font-size: 10px;
+  color: var(--text-muted);
+  padding-inline-end: 6px;
+}
+
+.ant-collapse > .ant-collapse-item > .ant-collapse-content {
+  background: transparent !important;
+  border-top: 1px solid var(--border-divider);
+}
+
+.ant-collapse > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box {
+  padding: 6px 8px !important;
+}
+
+/* Descriptions (session details, ADB details popover) */
+.ant-descriptions .ant-descriptions-item-label,
+.ant-descriptions .ant-descriptions-item-content {
+  font-size: 11px;
+  padding-bottom: 4px !important;
+}
+
+.ant-descriptions .ant-descriptions-item-label {
+  color: var(--text-muted) !important;
+}
+
+/* Alerts — dense info bars instead of rounded alert cards. */
+.ant-alert {
+  border-radius: 0 !important;
+  border: none !important;
+  border-left: 2px solid var(--border-secondary) !important;
+  background: var(--bg-header) !important;
+  padding: 6px 8px !important;
+  font-size: 12px;
+}
+
+.ant-alert .ant-alert-message,
+.ant-alert .ant-alert-description {
+  color: var(--text-primary) !important;
+}
+
+.ant-alert-success {
+  border-left-color: var(--status-success) !important;
+}
+
+.ant-alert-error {
+  border-left-color: var(--status-error) !important;
+}
+
+.ant-alert-info {
+  border-left-color: var(--status-info) !important;
+}
+
+.ant-alert-warning {
+  border-left-color: var(--status-warning) !important;
+}
+
+.connect-lookup-info-alert {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 320ms ease,
+    transform 320ms ease;
+}
+
+.connect-lookup-info-alert.is-fading-out {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.connect-lookup-warning-alert.ant-alert {
+  border-left-color: var(--status-warning) !important;
+}
+
+/* Dropdown / popover / modal — JetBrains floating chrome. */
+.ant-dropdown .ant-dropdown-menu,
+.ant-popover .ant-popover-inner {
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-secondary);
+  border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  padding: 4px;
+}
+
+.ant-dropdown .ant-dropdown-menu-item {
+  font-size: 12px;
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 4px 8px;
+}
+
+.ant-dropdown .ant-dropdown-menu-item:hover {
+  background: var(--bg-hover) !important;
+}
+
+.ant-popover .ant-popover-title {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-divider);
+  padding: 6px 8px;
+  min-height: 0;
+}
+
+.ant-popover .ant-popover-inner-content {
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.ant-popover .ant-popover-arrow::before,
+.ant-popover .ant-popover-arrow::after {
+  background: var(--bg-panel) !important;
+}
+
+.ant-modal .ant-modal-content {
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-secondary);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.ant-modal .ant-modal-title {
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.ant-modal .ant-modal-body {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.ant-modal .ant-modal-close {
+  color: var(--text-muted);
+}
+
+/* Progress */
+.ant-progress .ant-progress-inner {
+  background: var(--bg-header) !important;
+}
+
+.ant-progress .ant-progress-bg {
+  background: var(--accent) !important;
+}
+
+.ant-progress-circle .ant-progress-text {
+  color: var(--text-secondary);
+  font-size: 9px;
+}
+
+/* Skeleton + misc antd text. */
+.ant-skeleton .ant-skeleton-content .ant-skeleton-title,
+.ant-skeleton .ant-skeleton-content .ant-skeleton-paragraph > li {
+  background: var(--bg-header) !important;
+}
+
+.ant-typography {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.ant-typography-secondary {
+  color: var(--text-secondary) !important;
+}
+
+.ant-typography code,
+.ant-typography pre {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--md-code-inline-bg);
+  border: none;
+  border-radius: 2px;
+  color: var(--text-primary);
+}
+
+.ant-spin .ant-spin-dot-item {
+  background: var(--accent);
+}
+
+.ant-card {
+  background: var(--bg-panel);
+  border-radius: 0;
+}
+
+.ant-card .ant-card-head {
+  min-height: 28px;
+  border-bottom: 1px solid var(--border-divider);
+  background: var(--bg-header);
+}
+
+.ant-card .ant-card-head-title {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.ant-card .ant-card-body {
+  color: var(--text-primary);
+}

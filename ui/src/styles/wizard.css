@@ -1,0 +1,57 @@
+/* ─── Wizard ────────────────────────────────────────────────────────────── */
+
+.step-card {
+  border: 1px solid var(--border-divider) !important;
+  border-radius: 0 !important;
+  background: var(--bg-header) !important;
+}
+
+.step-card .ant-card-body {
+  padding: 8px !important;
+}
+
+.step-card .ant-typography h5,
+.step-card h5.ant-typography {
+  margin-top: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.qr {
+  display: block;
+  width: min(240px, 100%);
+  border-radius: 4px;
+  border: 1px solid var(--border-secondary);
+  background: #fff;
+  padding: 6px;
+}
+
+.wizard-readonly-wrap {
+  position: relative;
+}
+
+.wizard-readonly-wrap .simplebar-content-wrapper {
+  filter: blur(0.8px);
+  opacity: 0.78;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wizard-readonly-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--overlay-bg) 75%, transparent);
+  color: var(--overlay-text);
+  text-align: center;
+  padding: 16px;
+  font-weight: 600;
+}
+
+.wizard-readonly-overlay .ant-typography,
+.wizard-readonly-overlay .ant-typography span {
+  color: var(--overlay-text) !important;
+}

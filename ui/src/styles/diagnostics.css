@@ -1,0 +1,90 @@
+/* ─── Diagnostics / logcat console ──────────────────────────────────────── */
+
+.diagnostics-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.diagnostics-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 8px 6px;
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.diagnostics-controls .ant-typography {
+  font-size: 11px;
+}
+
+.xterm-console {
+  flex: 1;
+  min-height: 120px;
+  border: none;
+  background: var(--bg-canvas);
+  padding: 4px 0 4px 6px;
+  overflow: hidden;
+}
+
+.xterm-console-placeholder {
+  flex: 1;
+  min-height: 120px;
+  background: var(--bg-canvas);
+}
+
+.xterm-console .xterm {
+  height: 100% !important;
+}
+
+.xterm-console .xterm-viewport {
+  background: transparent !important;
+}
+
+.xterm-console .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+
+/* Log level filter checkboxes — colors match console output. */
+.log-filter-checkbox-trace.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: var(--text-muted) !important;
+  border-color: var(--text-muted) !important;
+}
+
+.log-filter-checkbox-debug.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: var(--status-success) !important;
+  border-color: var(--status-success) !important;
+}
+
+.log-filter-checkbox-info.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+
+.log-filter-checkbox-warn.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: var(--status-warning) !important;
+  border-color: var(--status-warning) !important;
+}
+
+.log-filter-checkbox-error.ant-checkbox-wrapper
+  .ant-checkbox.ant-checkbox-checked
+  .ant-checkbox-inner {
+  background-color: var(--status-error) !important;
+  border-color: var(--status-error) !important;
+}
+
+

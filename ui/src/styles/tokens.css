@@ -1,0 +1,120 @@
+/* ─── Design tokens + base reset ────────────────────────────────────────────
+   CSS variables for the IntelliJ "New UI" design system (dark default, light
+   override via [data-theme="light"]), the global box-sizing reset, the
+   no-scroll root geometry, and thin scrollbar styling.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  font-size: 12px;
+
+  /* ── JetBrains New UI — dark theme tokens ── */
+  --bg-canvas: #1e1f22;
+  --bg-panel: #2b2d30;
+  --bg-header: #26282b;
+  --border-divider: #393b40;
+  --border-secondary: #43454a;
+  --accent: #3574f0;
+  --accent-hover: #467ff2;
+  --bg-hover: #2e3136;
+  --bg-selected: #2e436e;
+  --bg-selected-inactive: #35373b;
+  --status-success: #57965c;
+  --status-warning: #e5a84b;
+  --status-error: #e55765;
+  --status-info: #8ca0c9;
+  --text-primary: #dfe1e5;
+  --text-secondary: #9da0a8;
+  --text-muted: #6f737a;
+  --btn-bg: #2b2d30;
+  --btn-border: #43454a;
+  --overlay-bg: rgba(30, 31, 34, 0.82);
+  --overlay-text: #dfe1e5;
+  --scroll-thumb: #43454a;
+  --scroll-thumb-hover: #5a5d63;
+
+  /* Legacy aliases kept for components still referencing old names. */
+  --bg-page: var(--bg-canvas);
+  --text-main: var(--text-primary);
+  --text-strong: var(--text-primary);
+  --panel-bg: var(--bg-panel);
+  --panel-muted-bg: var(--bg-header);
+  --panel-border: var(--border-divider);
+  --step-bg: var(--bg-header);
+  --console-row-bg: var(--bg-canvas);
+  --scroll-track: var(--bg-canvas);
+  --top-meta-sticky-height: 0px;
+
+  /* Markdown renderer */
+  --md-border: var(--border-divider);
+  --md-row-alt: rgba(255, 255, 255, 0.02);
+  --md-row-hover: var(--bg-hover);
+  --md-code-bg: #1a1b1e;
+  --md-code-inline-bg: #35373b;
+  --md-link: #467ff2;
+  --md-text-secondary: var(--text-secondary);
+  --md-th-bg: var(--bg-header);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f7f8fa;
+  --bg-panel: #ffffff;
+  --bg-header: #ebecf0;
+  --border-divider: #d4d6da;
+  --border-secondary: #c9ccd1;
+  --accent: #3574f0;
+  --accent-hover: #2c64d8;
+  --bg-hover: #edeff3;
+  --bg-selected: #d4e2ff;
+  --bg-selected-inactive: #e4e6ea;
+  --status-success: #369650;
+  --status-warning: #c28312;
+  --status-error: #db5860;
+  --status-info: #5882c1;
+  --text-primary: #1e1f22;
+  --text-secondary: #4c5057;
+  --text-muted: #818594;
+  --btn-bg: #ffffff;
+  --btn-border: #c9ccd1;
+  --overlay-bg: rgba(255, 255, 255, 0.82);
+  --overlay-text: #1e1f22;
+  --scroll-thumb: #c9ccd1;
+  --scroll-thumb-hover: #aeb1b8;
+
+  --md-code-bg: #f2f4f8;
+  --md-code-inline-bg: #e8eaf0;
+  --md-row-alt: rgba(0, 0, 0, 0.015);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}

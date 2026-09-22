@@ -23,6 +23,8 @@
 )]
 
 mod commands;
+#[cfg(not(target_os = "windows"))]
+mod e2e_bridge;
 mod embedded;
 
 use commands::{
@@ -292,20 +294,41 @@ pub fn run() {
             // tray-only start never pays for the WebView + React bundle.
             //
             // The e2e suite is the exception: when `ANDROID_MCP_E2E_CDP_PORT`
-            // is set, the window must exist at startup with WebView2 remote
-            // debugging enabled so Playwright can attach over CDP. wry's
-            // AdditionalBrowserArguments option overrides the WEBVIEW2_* env
-            // var, so this must go through the builder; the wry default
-            // `--disable-features` list is kept verbatim because setting
-            // additional args replaces it.
+            // is set, the UI IPC surface is exposed for Playwright. How that
+            // works is platform-dependent:
+            //
+            // * Windows (WebView2): the window is created at startup with
+            //   `--remote-debugging-port` so Playwright attaches over CDP.
+            //   wry's AdditionalBrowserArguments option overrides the
+            //   WEBVIEW2_* env var, so this must go through the builder; the
+            //   wry default `--disable-features` list is kept verbatim because
+            //   setting additional args replaces it.
+            // * macOS/Linux (WKWebView/WebKitGTK): no CDP equivalent exists,
+            //   so the app serves the same invoke/Channel surface over a
+            //   newline-JSON TCP socket (`e2e_bridge`) and Playwright drives
+            //   its own Chromium page that proxies IPC through it.
             if let Ok(port) = std::env::var(E2E_CDP_PORT_ENV) {
-                log::warn!("[APP] E2E: enabling WebView2 remote debugging on port {port}");
-                let mut window_cfg = main_window_config(app.handle());
-                window_cfg.additional_browser_args = Some(format!(
-                    "--remote-debugging-port={port} --remote-allow-origins=* \
-                     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
-                ));
-                create_main_window(app.handle(), &window_cfg)?;
+                #[cfg(target_os = "windows")]
+                {
+                    log::warn!("[APP] E2E: enabling WebView2 remote debugging on port {port}");
+                    let mut window_cfg = main_window_config(app.handle());
+                    window_cfg.additional_browser_args = Some(format!(
+                        "--remote-debugging-port={port} --remote-allow-origins=* \
+                         --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
+                    ));
+                    create_main_window(app.handle(), &window_cfg)?;
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    let port = port.parse::<u16>().unwrap_or_else(|_| {
+                        panic!("{E2E_CDP_PORT_ENV} must be a TCP port, got {port:?}")
+                    });
+                    log::warn!("[APP] E2E: starting UI IPC bridge on port {port}");
+                    let runtime = runtime.clone();
+                    tauri::async_runtime::spawn(async move {
+                        e2e_bridge::serve(runtime, port).await;
+                    });
+                }
             }
 
             build_tray_icon(app.handle())?;

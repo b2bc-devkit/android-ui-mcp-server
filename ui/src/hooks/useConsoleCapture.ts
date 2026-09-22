@@ -12,9 +12,6 @@
 
 import { useEffect, useRef } from 'react';
 
-/** Maximum number of frontend console lines to keep in the buffer. */
-const MAX_FRONTEND_LOGS = 500;
-
 interface ConsoleCaptureOptions {
   /** Callback invoked with each formatted log line. */
   onLog: (line: string) => void;
@@ -111,4 +108,3 @@ export function useConsoleCapture({ onLog }: ConsoleCaptureOptions): void {
   }, []);
 }
 
-export { MAX_FRONTEND_LOGS };

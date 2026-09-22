@@ -10,7 +10,7 @@
 import type React from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import SimpleBar from 'simplebar-react';
+import { ScrollArea } from './ui/index.js';
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -32,11 +32,11 @@ export interface MarkdownRendererProps {
  */
 const components: Components = {
   table: ({ children, ...props }) => (
-    <SimpleBar forceVisible="x" autoHide={false} className="md-table-wrapper">
+    <ScrollArea className="md-table-wrapper">
       <table className="md-table" {...props}>
         {children}
       </table>
-    </SimpleBar>
+    </ScrollArea>
   ),
   thead: ({ children, ...props }) => (
     <thead className="md-thead" {...props}>
@@ -64,11 +64,11 @@ const components: Components = {
     </td>
   ),
   pre: ({ children, ...props }) => (
-    <SimpleBar forceVisible="x" autoHide={false} className="md-pre-wrapper">
+    <ScrollArea className="md-pre-wrapper">
       <pre className="md-pre" {...props}>
         {children}
       </pre>
-    </SimpleBar>
+    </ScrollArea>
   ),
   code: ({ children, ...props }) => (
     <code className="md-code" {...props}>

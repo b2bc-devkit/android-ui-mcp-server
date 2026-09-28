@@ -149,6 +149,29 @@ export async function closeUi(browser: Browser): Promise<void> {
   await browser.close();
 }
 
+/// Force English and the dark colour scheme, then reload so `detectLocale()`
+/// / `detectTheme()` pick them up on mount. The overrides are `configurable`
+/// because on Windows every test re-attaches to the same long-lived WebView2
+/// page, so init scripts from earlier tests have already defined them.
+export async function ensureEnglish(page: Page): Promise<void> {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'languages', {
+      get: () => ['en-US', 'en'],
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'language', { get: () => 'en-US', configurable: true });
+  });
+  await page.reload();
+  await page.waitForSelector('.section-card', { timeout: 15_000 });
+}
+
+/// `window.__E2E_INVOCATIONS__` is written by the browser-side Tauri shim in
+/// `ui-bridge.ts`. On Windows the page runs inside the real WebView2 with
+/// native IPC, so no journal exists and IPC-dispatch assertions must be
+/// skipped there.
+export const ipcJournalAvailable = process.platform !== 'win32';
+
 export interface McpRequest {
   jsonrpc: '2.0';
   id: number;

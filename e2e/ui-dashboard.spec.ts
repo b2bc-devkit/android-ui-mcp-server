@@ -1,16 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
-
-/// Force English: the app picks `detectLocale()` from navigator.languages on
-/// mount, so override it and reload once.
-async function ensureEnglish(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-    Object.defineProperty(navigator, 'language', { get: () => 'en-US' });
-  });
-  await page.reload();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
-}
+import { expect, test } from '@playwright/test';
+import { closeUi, connectUi, ensureEnglish } from './helpers.js';
 
 test('dashboard renders over CDP with native IPC channel and relocated ADB widget', async () => {
   test.setTimeout(60_000);

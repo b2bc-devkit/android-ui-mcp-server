@@ -1,15 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
-
-/// Force English so text-based locators are stable across host locales.
-async function ensureEnglish(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-    Object.defineProperty(navigator, 'language', { get: () => 'en-US' });
-  });
-  await page.reload();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
-}
+import { closeUi, connectUi, ensureEnglish, ipcJournalAvailable } from './helpers.js';
 
 /// Read a computed CSS property of the first element matching `selector`.
 async function computedStyle(
@@ -111,25 +101,29 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Emulators' }) });
   await emulatorsCard.locator('.icon-btn[title="Refresh"]').click();
-  await expect
-    .poll(async () =>
-      (await invocations()).some(
-        (i) =>
-          i.cmd === 'ui_command' &&
-          JSON.stringify(i.args).includes('emulators.refresh'),
-      ),
-    )
-    .toBe(true);
+  if (ipcJournalAvailable) {
+    await expect
+      .poll(async () =>
+        (await invocations()).some(
+          (i) =>
+            i.cmd === 'ui_command' &&
+            JSON.stringify(i.args).includes('emulators.refresh'),
+        ),
+      )
+      .toBe(true);
+  }
 
   // Diagnostics "Clear Log" → ui_command(control.log.clear).
   await diagnostics.getByText('Clear Log').click();
-  await expect
-    .poll(async () =>
-      (await invocations()).some(
-        (i) => i.cmd === 'ui_command' && JSON.stringify(i.args).includes('control.log.clear'),
-      ),
-    )
-    .toBe(true);
+  if (ipcJournalAvailable) {
+    await expect
+      .poll(async () =>
+        (await invocations()).some(
+          (i) => i.cmd === 'ui_command' && JSON.stringify(i.args).includes('control.log.clear'),
+        ),
+      )
+      .toBe(true);
+  }
 
   // ── Left pane collapse via topbar toggle ──────────────────────────────
   await page.locator('[data-testid="toggle-left-pane"]').click();

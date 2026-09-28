@@ -128,7 +128,10 @@ pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache
         if cache.refresh().await {
             cache.broadcast(&diagnostics).await;
         }
-        let mut interval = tokio::time::interval(REFRESH_INTERVAL);
+        let mut interval = tokio::time::interval_at(
+            tokio::time::Instant::now() + REFRESH_INTERVAL,
+            REFRESH_INTERVAL,
+        );
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {

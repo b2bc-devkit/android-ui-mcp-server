@@ -2,17 +2,23 @@
 //!
 //! Replaces the frontend's 30-second HTTP polling of `/emulators` with a
 //! publish/subscribe model: a background task refreshes the AVD list on a
-//! fixed interval and publishes `AppEvent::EmulatorsUpdate` via the
+//! fixed interval and on every ADB device-change notification (from
+//! `adb track-devices`), and publishes `AppEvent::EmulatorsUpdate` via the
 //! `Diagnostics` event bus whenever the list actually changes.
 
 use super::EmulatorAvd;
 use crate::diagnostics::Diagnostics;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, broadcast};
 
-/// How often the background task refreshes the AVD list.
+/// How often the background task refreshes the AVD list when no device
+/// change is observed (fallback if `track-devices` is unavailable).
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+/// Settle window after a device-change notification: `track-devices` fires
+/// several times while an emulator boots (offline → device), so coalesce
+/// bursts into a single `list_avds()` run.
+const DEVICE_CHANGE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 /// Cached emulator state shared between the Tauri adapter and the broadcaster.
 #[derive(Clone, Default)]
@@ -107,24 +113,44 @@ impl EmulatorCache {
     }
 }
 
-/// Spawn the background broadcaster that refreshes the AVD list on a fixed
-/// interval and publishes `AppEvent::EmulatorsUpdate` when it changes.
+/// Spawn the background broadcaster that refreshes the AVD list on every
+/// ADB device-change notification (and on a fixed fallback interval) and
+/// publishes `AppEvent::EmulatorsUpdate` when it changes.
 pub fn spawn_emulator_broadcaster(diagnostics: Diagnostics, cache: EmulatorCache) {
     log::trace!("[emulator_cache::spawn_emulator_broadcaster] entered");
     log::info!(
-        "[emulator_cache::spawn_emulator_broadcaster] spawning background broadcaster (interval={REFRESH_INTERVAL:?})"
+        "[emulator_cache::spawn_emulator_broadcaster] spawning background broadcaster (interval={REFRESH_INTERVAL:?}, device-change driven)"
     );
+    let mut device_changes = diagnostics.subscribe_device_changes();
     tokio::spawn(async move {
         // Initial refresh so clients get data immediately on connect.
         log::debug!("[emulator_cache::spawn_emulator_broadcaster] performing initial refresh");
         if cache.refresh().await {
             cache.broadcast(&diagnostics).await;
         }
-        let mut interval = tokio::time::interval(REFRESH_INTERVAL);
+        let mut interval = tokio::time::interval_at(
+            tokio::time::Instant::now() + REFRESH_INTERVAL,
+            REFRESH_INTERVAL,
+        );
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            interval.tick().await;
-            log::trace!("[emulator_cache::spawn_emulator_broadcaster] interval tick — refreshing");
+            tokio::select! {
+                _ = interval.tick() => {
+                    log::trace!("[emulator_cache::spawn_emulator_broadcaster] interval tick — refreshing");
+                }
+                changed = device_changes.recv() => {
+                    if changed == Err(broadcast::error::RecvError::Closed) {
+                        // Cannot happen while `diagnostics` (the sender) is
+                        // alive, but never spin on a closed receiver.
+                        device_changes = diagnostics.subscribe_device_changes();
+                        continue;
+                    }
+                    tokio::time::sleep(DEVICE_CHANGE_DEBOUNCE).await;
+                    while device_changes.try_recv().is_ok() {}
+                    log::debug!("[emulator_cache::spawn_emulator_broadcaster] device change — refreshing");
+                    interval.reset();
+                }
+            }
             if cache.refresh().await {
                 cache.broadcast(&diagnostics).await;
             }

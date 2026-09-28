@@ -32,6 +32,9 @@ const LOG_RING_CAPACITY: usize = 1000;
 /// gaps) and re-fetch a fresh `get_bootstrap` snapshot. Snapshots are coalesced
 /// by change detection so the channel rarely fills in practice.
 const APP_EVENT_CAPACITY: usize = 256;
+/// Capacity of the device-change notification bus. Notifications carry no
+/// payload, so a lagging subscriber only needs to know "something changed".
+const DEVICE_CHANGE_CAPACITY: usize = 16;
 /// Capacity of the bounded log producer channel. The `CompositeLogger` is
 /// synchronous, so it must never block; if the buffer fills (slow consumer),
 /// the oldest entries are dropped via `try_send`.
@@ -210,6 +213,10 @@ pub struct Diagnostics {
     /// Last serialized snapshot — used by the broadcaster to skip redundant
     /// publishes when nothing changed.
     last_snapshot_json: Arc<Mutex<Option<String>>>,
+    /// Device-change bus fed by the `adb track-devices` watcher. Consumers
+    /// (`EmulatorCache` broadcaster, emulator start detection) subscribe via
+    /// [`subscribe_device_changes`](Self::subscribe_device_changes).
+    device_change_tx: broadcast::Sender<()>,
 }
 
 impl Clone for Diagnostics {
@@ -223,6 +230,7 @@ impl Clone for Diagnostics {
             event_tx: self.event_tx.clone(),
             revision: AtomicU64::new(self.revision.load(Ordering::SeqCst)),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
+            device_change_tx: self.device_change_tx.clone(),
         }
     }
 }
@@ -261,6 +269,7 @@ impl Diagnostics {
     pub fn new(service_name: &str) -> Self {
         let (log_tx, log_rx) = mpsc::channel(LOG_CHANNEL_CAPACITY);
         let (event_tx, _) = broadcast::channel(APP_EVENT_CAPACITY);
+        let (device_change_tx, _) = broadcast::channel(DEVICE_CHANGE_CAPACITY);
         let payload = generate_qr_payload(service_name);
         let qr = generate_qr_data_url(&payload);
         let inner = DiagnosticsInner {
@@ -294,7 +303,20 @@ impl Diagnostics {
             event_tx,
             revision: AtomicU64::new(0),
             last_snapshot_json: Arc::new(Mutex::new(None)),
+            device_change_tx,
         }
+    }
+
+    /// Subscribe to ADB device-list change notifications (from
+    /// `adb track-devices`). Each notification means the set of devices or a
+    /// device state (offline → device) changed; subscribers should re-query.
+    pub fn subscribe_device_changes(&self) -> broadcast::Receiver<()> {
+        self.device_change_tx.subscribe()
+    }
+
+    /// Publish a device-change notification to all subscribers.
+    pub fn notify_device_change(&self) {
+        let _ = self.device_change_tx.send(());
     }
 
     /// Subscribe to the application event bus. Each subscriber gets its own
@@ -1035,11 +1057,18 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
 /// connection lost), the watcher retries every 2 s with reconnect logic.
 /// This ensures we never miss device changes even if the ADB server
 /// restarts while the MCP server is running.
-async fn device_watcher(_diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
+async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
     loop {
+        // Set once this track-devices session delivers an event, i.e. ADB was
+        // reachable. Distinguishes a lost connection (ADB restart) from ADB
+        // simply not running, so the emulator cache is not re-scanned on
+        // every 2 s reconnect attempt.
+        let tracked = Arc::new(AtomicBool::new(false));
         // Try to start track-devices. If it fails, wait and retry.
         let result = tokio::task::spawn_blocking({
             let tx = device_tx.clone();
+            let diagnostics = diagnostics.clone();
+            let tracked = Arc::clone(&tracked);
             move || {
                 use adb_client::server::ADBServer;
                 let mut server = ADBServer::new(std::net::SocketAddrV4::new(
@@ -1049,7 +1078,9 @@ async fn device_watcher(_diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) 
                 server.track_devices(|_device| {
                     // Notify the broadcaster that the device list changed.
                     // Ignore send errors (broadcaster may have exited).
+                    tracked.store(true, Ordering::Relaxed);
                     let _ = tx.try_send(());
+                    diagnostics.notify_device_change();
                     Ok(())
                 })
             }
@@ -1074,6 +1105,9 @@ async fn device_watcher(_diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) 
         // Trigger a refresh so the UI catches up on changes that happened
         // while the watcher was down (or if ADB server just started).
         let _ = device_tx.try_send(());
+        if tracked.load(Ordering::Relaxed) {
+            diagnostics.notify_device_change();
+        }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
 }

@@ -1,19 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
+import { closeUi, connectUi, ensureEnglish, ipcJournalAvailable } from './helpers.js';
 
 /// Full interaction sweep: every tool window is expanded, toggled, and its
 /// controls exercised. IPC side effects are verified through the bridge's
 /// `__E2E_INVOCATIONS__` journal (populated by the `__TAURI_INTERNALS__`
-/// shim in `ui-bridge.ts`).
-
-async function ensureEnglish(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-    Object.defineProperty(navigator, 'language', { get: () => 'en-US' });
-  });
-  await page.reload();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
-}
+/// shim in `ui-bridge.ts`); on Windows (real WebView2, native IPC) those
+/// journal assertions are skipped.
 
 function watchConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -135,11 +127,13 @@ test('tools section lists catalogue and expanding a tool fetches docs over IPC',
 
   // Expand the first tool → triggers tools.docs IPC fetch.
   await items.first().locator('.ant-collapse-header').click();
-  await expect
-    .poll(async () => (await uiCommandOperations(page)).includes('tools.docs'), {
-      timeout: 5_000,
-    })
-    .toBe(true);
+  if (ipcJournalAvailable) {
+    await expect
+      .poll(async () => (await uiCommandOperations(page)).includes('tools.docs'), {
+        timeout: 5_000,
+      })
+      .toBe(true);
+  }
 
   // The expanded panel shows content (markdown docs or fallback) — not a crash.
   await expect(tools.locator('.ant-collapse-item-active').first()).toHaveCount(1);
@@ -161,11 +155,13 @@ test('setup section detects MCP clients via IPC when expanded', async () => {
     await setup.locator('.ant-card-head-title').click();
   }
 
-  await expect
-    .poll(async () => (await uiCommandOperations(page)).includes('setup.detect'), {
-      timeout: 10_000,
-    })
-    .toBe(true);
+  if (ipcJournalAvailable) {
+    await expect
+      .poll(async () => (await uiCommandOperations(page)).includes('setup.detect'), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+  }
 
   // Client cards or the empty/loading state render.
   await expect(
@@ -209,15 +205,22 @@ test('emulators refresh button dispatches IPC', async () => {
     await emulators.locator('.ant-card-head-title').click();
   }
 
-  const invocationsBefore = (await uiCommandOperations(page)).filter(
-    (op) => op === 'emulators.refresh',
-  ).length;
-  await emulators.locator('.tool-window-actions button[title="Refresh"]').click();
-  await expect
-    .poll(async () => {
-      return (await uiCommandOperations(page)).filter((op) => op === 'emulators.refresh').length;
-    })
-    .toBeGreaterThan(invocationsBefore);
+  const refreshBtn = emulators.locator('.tool-window-actions button[title="Refresh"]');
+  await expect(refreshBtn).toBeVisible();
+  if (ipcJournalAvailable) {
+    const invocationsBefore = (await uiCommandOperations(page)).filter(
+      (op) => op === 'emulators.refresh',
+    ).length;
+    await refreshBtn.click();
+    await expect
+      .poll(async () => {
+        return (await uiCommandOperations(page)).filter((op) => op === 'emulators.refresh')
+          .length;
+      })
+      .toBeGreaterThan(invocationsBefore);
+  } else {
+    await refreshBtn.click();
+  }
 
   expect(errors, `console errors: ${errors.join('\n')}`).toHaveLength(0);
   await closeUi(browser);

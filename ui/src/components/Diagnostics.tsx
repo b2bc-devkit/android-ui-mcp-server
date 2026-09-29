@@ -12,7 +12,7 @@ import {
   DeleteOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { Space, Switch, Typography } from 'antd';
+import { Space, Spin, Switch, Typography } from 'antd';
 import type React from 'react';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
@@ -49,8 +49,8 @@ export interface DiagnosticsProps {
   statusLevel: SetupStatusLevel;
   /** Human-readable current setup phase label. */
   phaseDisplay: string;
-  /** Elapsed time in seconds since setup started. */
-  elapsedSec: number;
+  /** Server-reported elapsed setup time (ms); ticked locally by the status bar. */
+  elapsedMs: number;
   /** Localized current status message. */
   localizedStatusMessage: string;
   /** Parsed log entries to render in the console. */
@@ -90,7 +90,7 @@ export function Diagnostics({
   statusLevelDisplay,
   statusLevel,
   phaseDisplay,
-  elapsedSec,
+  elapsedMs,
   localizedStatusMessage,
   parsedLogs,
   autoScrollEnabled,
@@ -167,7 +167,7 @@ export function Diagnostics({
         statusLevelDisplay={statusLevelDisplay}
         statusLevel={statusLevel}
         phaseDisplay={phaseDisplay}
-        elapsedSec={elapsedSec}
+        elapsedMs={elapsedMs}
         localizedStatusMessage={localizedStatusMessage}
         suppressPhaseStatus={suppressPhaseStatus}
       />
@@ -193,7 +193,13 @@ export function Diagnostics({
       </div>
 
       <div className="diagnostics-console-wrap">
-        <Suspense fallback={<div className="xterm-console-placeholder" />}>
+        <Suspense
+          fallback={
+            <div className="xterm-console-placeholder">
+              <Spin />
+            </div>
+          }
+        >
           <XtermConsole
             t={t}
             parsedLogs={filteredLogs}

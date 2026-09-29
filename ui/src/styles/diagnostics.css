@@ -37,6 +37,9 @@
   flex: 1;
   min-height: 120px;
   background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .xterm-console .xterm {

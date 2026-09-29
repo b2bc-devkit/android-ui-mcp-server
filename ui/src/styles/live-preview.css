@@ -136,3 +136,11 @@
   border-top: 1px solid var(--border-divider);
   font-size: 11px !important;
 }
+
+.live-preview-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 120px;
+}

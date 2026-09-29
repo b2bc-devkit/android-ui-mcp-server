@@ -23,7 +23,6 @@ import { RightPane } from './components/RightPane.js';
 import { useCollapsedSections } from './hooks/useCollapsedSections.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useConsole } from './hooks/useConsole.js';
-import { useElapsedSeconds } from './hooks/useElapsedSeconds.js';
 import { useEmulators } from './hooks/useEmulators.js';
 import { useErrorToast } from './hooks/useErrorToast.js';
 import { useLogBuffer } from './hooks/useLogBuffer.js';
@@ -67,7 +66,6 @@ export function App() {
   const [qrImage, setQrImage] = useState('');
   const [serviceName, setServiceName] = useState('');
   const [adbRuntime, setAdbRuntime] = useState<AdbRuntime | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // ── UI state ───────────────────────────────────────────────────────────
   const [activeLocale, setActiveLocale] = useState('pl');
@@ -134,21 +132,16 @@ export function App() {
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
 
-  // ── Frontend console log buffer ────────────────────────────────────────
-  const { mergeFrontendLogs, clearFrontendLogs } = useLogBuffer(setSnapshot);
+  // ── Diagnostics log (kept outside the snapshot, batched per frame) ─────
+  const { logs, appendLog, replaceServerLogs, clearLogs } = useLogBuffer();
 
   // ── Native UI event channel ──────────────────────────────────────────
   const { channelState, eventBusRef, transportRef } = useUiEvents(
-    (next) =>
-      setSnapshot({
-        ...next,
-        logs: mergeFrontendLogs(next.logs || []),
-      }),
-    (line) =>
-      setSnapshot((prev) => ({
-        ...prev,
-        logs: [...prev.logs, line].slice(-1000),
-      })),
+    (next) => {
+      replaceServerLogs(next.logs);
+      setSnapshot({ ...next, logs: EMPTY_SNAPSHOT.logs });
+    },
+    appendLog,
     (msg) => {
       showError(`${t('channelError')}: ${msg}`, msg, { t });
     },
@@ -185,7 +178,7 @@ export function App() {
   const { bootstrapData } = useSnapshotFeed({
     t,
     setSnapshot,
-    mergeFrontendLogs,
+    replaceServerLogs,
     setQrImage,
     setServiceName,
     setAdbRuntime,
@@ -195,12 +188,6 @@ export function App() {
     pairingMethod: snapshot.pairingMethod,
     showError,
   });
-
-  // ── Tick for countdown timers ──────────────────────────────────────────
-  useEffect(() => {
-    const interval = setInterval(() => setNowMs(Date.now()), 250);
-    return () => clearInterval(interval);
-  }, []);
 
   // ── Transport ref sync ─────────────────────────────────────────────────
   useEffect(() => {
@@ -246,8 +233,8 @@ export function App() {
 
   // ── Parsed logs ────────────────────────────────────────────────────────
   const parsedLogs = useMemo(
-    () => parseLogs(snapshot.logs, activeLocale, t, formatTemplate),
-    [snapshot.logs, activeLocale, t],
+    () => parseLogs(logs, activeLocale, t, formatTemplate),
+    [logs, activeLocale, t],
   );
 
   // ── Console hook ───────────────────────────────────────────────────────
@@ -268,18 +255,16 @@ export function App() {
     } catch {
       // best-effort
     }
-    clearFrontendLogs();
-    setSnapshot((prev) => ({ ...prev, logs: [] }));
-  }, [clearFrontendLogs]);
+    clearLogs();
+  }, [clearLogs]);
 
   // ── Copy log handler ───────────────────────────────────────────────────
   const onCopyLog = useCallback(() => {
-    copyTextToClipboard(snapshot.logs.join('\n'));
-  }, [snapshot.logs]);
+    copyTextToClipboard(logs.join('\n'));
+  }, [logs]);
 
   // ── Derived display values ─────────────────────────────────────────────
   const antdTheme = themeMode === 'light' ? LIGHT_THEME : DARK_THEME;
-  const elapsedSec = useElapsedSeconds(snapshot.elapsedMs);
 
   const localizedStatusMessage = useMemo(
     () => translateUiLogMessage(snapshot.statusMessage, t, formatTemplate),
@@ -303,12 +288,12 @@ export function App() {
   const usbAttemptNumber = useMemo(() => {
     const fromStatus = snapshot.statusMessage.match(USB_ATTEMPT_STATUS_RE);
     if (fromStatus) return Number(fromStatus[1]);
-    for (let i = snapshot.logs.length - 1; i >= 0; i -= 1) {
-      const match = snapshot.logs[i].match(USB_ATTEMPT_LOG_RE);
+    for (let i = logs.length - 1; i >= 0; i -= 1) {
+      const match = logs[i].match(USB_ATTEMPT_LOG_RE);
       if (match) return Number(match[1]);
     }
     return 0;
-  }, [snapshot.statusMessage, snapshot.logs]);
+  }, [snapshot.statusMessage, logs]);
 
   const usbRetryBadgeText = formatTemplate(t('usbRetryBadge'), { attempt: usbAttemptNumber || 1 });
 
@@ -492,7 +477,6 @@ export function App() {
                   adbWidgetText={adbWidgetText}
                   qrImage={qrImage}
                   serviceName={serviceName}
-                  nowMs={nowMs}
                   hasWifiSession={hasWifiSession}
                   wizardLocked={wizardLocked}
                   pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
@@ -534,7 +518,7 @@ export function App() {
                 statusLevel={snapshot.statusLevel}
                 phaseDisplay={phaseDisplay}
                 phase={snapshot.phase}
-                elapsedSec={elapsedSec}
+                elapsedMs={snapshot.elapsedMs}
                 localizedStatusMessage={localizedStatusMessage}
                 parsedLogs={parsedLogs}
                 autoScrollEnabled={autoScrollEnabled}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { nativeClient, type UiEvent } from '../nativeClient.js';
 import type { Snapshot, ChannelState, TransportChoice } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 
 type Listener = (...args: any[]) => void;
@@ -92,7 +93,7 @@ export function useUiEvents(
   onErrorRef.current = _onError;
 
   useEffect(() => {
-    console.debug('[useUiEvents] effect: subscribing to UI events');
+    debugLog('[useUiEvents] effect: subscribing to UI events');
     const eventBus = new UiEventBus();
     eventBusRef.current = eventBus;
     let active = true;
@@ -110,10 +111,8 @@ export function useUiEvents(
         .getBootstrap()
         .then((payload) => {
           if (!active) return;
-          console.debug('[useUiEvents] bootstrap resync received');
-          const snapshot = normalizeSnapshot(payload.diagnostics);
-          eventBus.dispatch('diagnostic-snapshot', snapshot);
-          onSnapshotRef.current(snapshot);
+          debugLog('[useUiEvents] bootstrap resync received');
+          onSnapshotRef.current(normalizeSnapshot(payload.diagnostics));
         })
         .catch((error: unknown) => {
           console.error(`[useUiEvents] bootstrap resync failed:`, error);
@@ -125,7 +124,6 @@ export function useUiEvents(
 
     const handleEvent = (event: UiEvent) => {
       if (!active) return;
-      console.debug('[useUiEvents] event received:', event.type);
       // Gap detection: events with a `revision` field must be monotonic.
       // A gap means we missed one or more broadcasts (e.g. the channel's
       // bounded queue dropped a packet) → re-fetch the full bootstrap.
@@ -138,22 +136,16 @@ export function useUiEvents(
       lastRevision = nextRevision;
       switch (event.type) {
         case 'snapshot': {
-          console.debug('[useUiEvents] dispatching snapshot');
-          const snapshot = normalizeSnapshot(event.data.snapshot);
-          eventBus.dispatch('diagnostic-snapshot', snapshot);
-          onSnapshotRef.current(snapshot);
+          onSnapshotRef.current(normalizeSnapshot(event.data.snapshot));
           break;
         }
         case 'adbRuntime':
-          console.debug('[useUiEvents] dispatching adb-runtime-update');
           eventBus.dispatch('adb-runtime-update', event.data.runtime);
           break;
         case 'log':
-          eventBus.dispatch('diagnostic-log', { line: event.data.line });
           onLogLineRef.current(event.data.line);
           break;
         case 'emulatorsUpdate':
-          console.debug('[useUiEvents] dispatching emulators-update');
           eventBus.dispatch('emulators-update', event.data);
           break;
         case 'imageInstallProgress':
@@ -161,7 +153,7 @@ export function useUiEvents(
           break;
         case 'serverState':
           if (event.data.state === 'stopping') {
-            console.debug('[useUiEvents] server stopping → disconnect');
+            debugLog('[useUiEvents] server stopping → disconnect');
             eventBus.dispatch('disconnect', 'server-stopping');
             setChannelState('inactive');
           }
@@ -173,7 +165,7 @@ export function useUiEvents(
       .subscribeUiEvents(handleEvent)
       .then(() => {
         if (!active) return;
-        console.debug('[useUiEvents] subscribed successfully, connected');
+        debugLog('[useUiEvents] subscribed successfully, connected');
         eventBus.setConnected(true);
         setChannelState('connected');
       })
@@ -185,7 +177,7 @@ export function useUiEvents(
       });
 
     return () => {
-      console.debug('[useUiEvents] cleanup: disconnecting');
+      debugLog('[useUiEvents] cleanup: disconnecting');
       active = false;
       eventBus.disconnect();
       eventBusRef.current = null;

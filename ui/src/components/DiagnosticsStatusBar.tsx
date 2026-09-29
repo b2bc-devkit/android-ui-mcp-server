@@ -7,6 +7,7 @@
 import { ClockCircleOutlined } from '@ant-design/icons';
 import { Badge, Tag, Typography } from 'antd';
 import type React from 'react';
+import { useElapsedSeconds } from '../hooks/useElapsedSeconds.js';
 import type { SetupStatusLevel } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
 
@@ -26,8 +27,8 @@ export interface DiagnosticsStatusBarProps {
   statusLevel: SetupStatusLevel;
   /** Human-readable current setup phase label. */
   phaseDisplay: string;
-  /** Elapsed time in seconds since setup started. */
-  elapsedSec: number;
+  /** Server-reported elapsed setup time (ms); ticked locally once per second. */
+  elapsedMs: number;
   /** Localized current status message. */
   localizedStatusMessage: string;
   /** Whether phase/status output should be suppressed (idle steady-state). */
@@ -47,10 +48,11 @@ export function DiagnosticsStatusBar({
   statusLevelDisplay,
   statusLevel,
   phaseDisplay,
-  elapsedSec,
+  elapsedMs,
   localizedStatusMessage,
   suppressPhaseStatus,
 }: DiagnosticsStatusBarProps): React.ReactElement {
+  const elapsedSec = useElapsedSeconds(elapsedMs);
   return (
     <div className="diagnostics-statusbar">
       <Tag

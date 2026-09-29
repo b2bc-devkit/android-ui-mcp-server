@@ -16,6 +16,7 @@ import {
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import { debugLog } from '../utils/debugLog.js';
 
 export type LivePreviewConnectionState = 'idle' | 'connecting' | 'connected' | 'error';
 
@@ -120,7 +121,7 @@ export function useLivePreview({
 
   const teardown = useCallback(() => {
     const serial = activeSerialRef.current;
-    console.debug('[useLivePreview] teardown: stopping preview', { serial });
+    debugLog('[useLivePreview] teardown: stopping preview', { serial });
     activeSerialRef.current = null;
     firstFrameSeenRef.current = false;
     if (serial) {
@@ -167,7 +168,6 @@ export function useLivePreview({
     (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
       const serial = activeSerialRef.current;
       if (!serial) return;
-      console.debug('[useLivePreview] touch event: ', { action, x, y, serial });
       void nativeClient.injectTouch(serial, { action, x, y }).catch((error: unknown) => {
         console.error('[useLivePreview] failed to inject touch: ', error);
       });
@@ -181,7 +181,7 @@ export function useLivePreview({
     (label: string, fn: (serial: string) => Promise<void>): void => {
       const serial = activeSerialRef.current;
       if (!serial) return;
-      console.debug(`[useLivePreview] toolbar: ${label} (serial=${serial})`);
+      debugLog(`[useLivePreview] toolbar: ${label} (serial=${serial})`);
       void fn(serial).catch((error: unknown) => {
         console.error(`[useLivePreview] toolbar ${label} failed: `, error);
       });
@@ -201,7 +201,7 @@ export function useLivePreview({
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
-      console.debug('[useLivePreview] pointer down event');
+      debugLog('[useLivePreview] pointer down event');
       event.currentTarget.setPointerCapture(event.pointerId);
       pointerActiveRef.current = true;
       // Cancel any pending move — down takes priority.
@@ -234,7 +234,7 @@ export function useLivePreview({
   const onPointerUp = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       if (!pointerActiveRef.current) return;
-      console.debug('[useLivePreview] pointer up event');
+      debugLog('[useLivePreview] pointer up event');
       pointerActiveRef.current = false;
       // Flush any pending move before sending `up` so the final position
       // is delivered in the correct order.
@@ -260,7 +260,7 @@ export function useLivePreview({
     (data: ArrayBuffer | Uint8Array | number[]) => {
       if (!firstFrameSeenRef.current) {
         firstFrameSeenRef.current = true;
-        console.debug('[useLivePreview] frame: first frame received, marking connected');
+        debugLog('[useLivePreview] frame: first frame received, marking connected');
         setConnectionState('connected');
       }
       const buffer =
@@ -289,7 +289,7 @@ export function useLivePreview({
 
   const startPreview = useCallback(() => {
     if (!selectedSerial || !canvasMountRef.current) return;
-    console.debug('[useLivePreview] starting preview for serial: ', selectedSerial);
+    debugLog('[useLivePreview] starting preview for serial: ', selectedSerial);
     teardown();
     setConnectionState('connecting');
     setErrorMessage(null);
@@ -312,7 +312,7 @@ export function useLivePreview({
     void nativeClient
       .startLivePreview(selectedSerial, handleFrame)
       .then(() => {
-        console.debug('[useLivePreview] start_live_preview invoked, connecting: ', selectedSerial);
+        debugLog('[useLivePreview] start_live_preview invoked, connecting: ', selectedSerial);
         setConnectionState('connecting');
         setErrorMessage(t('livePreviewConnecting'));
       })
@@ -325,7 +325,7 @@ export function useLivePreview({
   }, [selectedSerial, t, teardown, handleFrame]);
 
   const stopPreview = useCallback(() => {
-    console.debug('[useLivePreview] action: stop preview');
+    debugLog('[useLivePreview] action: stop preview');
     teardown();
   }, [teardown]);
 
@@ -337,14 +337,14 @@ export function useLivePreview({
       onAutoStartConsumed?.();
       return;
     }
-    console.debug('[useLivePreview] autoStart triggered for: ', selectedSerial);
+    debugLog('[useLivePreview] autoStart triggered for: ', selectedSerial);
     startPreview();
     onAutoStartConsumed?.();
   }, [autoStart, selectedSerial, startPreview, onAutoStartConsumed]);
 
   const onDeviceChange = useCallback(
     (serial: string) => {
-      console.debug('[useLivePreview] action: device changed: ', serial);
+      debugLog('[useLivePreview] action: device changed: ', serial);
       setSelectedSerial(serial);
       if (connectionState !== 'idle') {
         teardown();

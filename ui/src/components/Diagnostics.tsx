@@ -12,7 +12,7 @@ import {
   DeleteOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { Space, Spin, Switch, Typography } from 'antd';
+import { Flex, Space, Spin, Switch, Typography } from 'antd';
 import type React from 'react';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
@@ -195,9 +195,9 @@ export function Diagnostics({
       <div className="diagnostics-console-wrap">
         <Suspense
           fallback={
-            <div className="xterm-console-placeholder">
+            <Flex className="xterm-console-placeholder" align="center" justify="center">
               <Spin />
-            </div>
+            </Flex>
           }
         >
           <XtermConsole

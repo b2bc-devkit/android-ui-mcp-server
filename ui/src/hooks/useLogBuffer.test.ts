@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendCappedLines, LOG_LINE_LIMIT } from './useLogBuffer.js';
+import { appendCappedLines, LOG_LINE_LIMIT, pendingLinesAfterSnapshot } from './useLogBuffer.js';
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => `l${from + i}`);
@@ -27,5 +27,24 @@ describe('appendCappedLines', () => {
     expect(result).toHaveLength(LOG_LINE_LIMIT);
     expect(result[0]).toBe('l1');
     expect(result.at(-1)).toBe('x');
+  });
+});
+
+describe('pendingLinesAfterSnapshot', () => {
+  it('drops pending lines already at the tail of the snapshot', () => {
+    expect(pendingLinesAfterSnapshot(['a', 'b', 'c'], ['b', 'c'], [])).toEqual([]);
+  });
+
+  it('keeps pending lines streamed after the snapshot was built', () => {
+    expect(pendingLinesAfterSnapshot(['a', 'b'], ['b', 'c', 'd'], [])).toEqual(['c', 'd']);
+    expect(pendingLinesAfterSnapshot(['a', 'b'], ['c'], [])).toEqual(['c']);
+  });
+
+  it('drops frontend lines, which are re-merged separately', () => {
+    expect(pendingLinesAfterSnapshot(['a'], ['f1', 'b', 'f2'], ['f1', 'f2'])).toEqual(['b']);
+  });
+
+  it('keeps everything when the snapshot has no logs', () => {
+    expect(pendingLinesAfterSnapshot([], ['a'], [])).toEqual(['a']);
   });
 });

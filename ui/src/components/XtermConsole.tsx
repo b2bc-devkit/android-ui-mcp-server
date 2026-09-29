@@ -22,6 +22,16 @@ const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchmove', 'keydown'] as const;
 /** How long after a user input gesture an xterm scroll event counts as user-driven. */
 const USER_SCROLL_INPUT_WINDOW_MS = 300;
 
+/**
+ * Clear the terminal, including the cursor row that `Terminal.clear()` keeps.
+ *
+ * @param terminal - The terminal to clear.
+ */
+function clearTerminal(terminal: Terminal): void {
+  terminal.clear();
+  terminal.write('\x1b[2K\r');
+}
+
 /** ANSI true-color (24-bit) codes for log level text in dark mode. */
 const LEVEL_FG_DARK: Record<string, string> = {
   INFO: '\x1b[38;2;96;165;250m',
@@ -182,7 +192,7 @@ export function XtermConsole({
 
     if (prevThemeModeRef.current !== themeMode) {
       prevThemeModeRef.current = themeMode;
-      terminal.clear();
+      clearTerminal(terminal);
       renderedCountRef.current = 0;
     }
 
@@ -205,7 +215,7 @@ export function XtermConsole({
     const targetCount = parsedLogs.length;
 
     if (targetCount < currentCount) {
-      terminal.clear();
+      clearTerminal(terminal);
       renderedCountRef.current = 0;
     }
 

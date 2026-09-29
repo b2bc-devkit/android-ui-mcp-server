@@ -17,7 +17,7 @@ import {
   SunOutlined,
   VerticalLeftOutlined,
 } from '@ant-design/icons';
-import { Select, Space, Tooltip } from 'antd';
+import { Image, Select, Space, Tooltip } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
@@ -161,7 +161,7 @@ export function Header({
           className={leftPaneCollapsed ? '' : 'is-active'}
           testId="toggle-left-pane"
         />
-        <img className="header-logo" src={appLogo} alt={t('appLogoAlt')} />
+        <Image className="header-logo" src={appLogo} alt={t('appLogoAlt')} preview={false} />
         <span className="topbar-title">{t('title')}</span>
       </div>
 

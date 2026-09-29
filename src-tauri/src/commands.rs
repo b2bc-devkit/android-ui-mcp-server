@@ -389,7 +389,7 @@ pub async fn subscribe_ui_events_inner(
                             AppEvent::ImageInstallProgress { .. } => "imageInstallProgress",
                         };
                         if event_name != "log" {
-                            log::debug!("[UI-EVENT] forwarding {event_name} to frontend");
+                            log::trace!("[UI-EVENT] forwarding {event_name} to frontend");
                         }
                         let ui_event = UiEvent::from_app_event(event);
                         if !send(ui_event) {

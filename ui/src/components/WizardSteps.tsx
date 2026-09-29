@@ -23,6 +23,7 @@ import {
   Alert,
   Col,
   Divider,
+  Image,
   Input,
   Radio,
   Row,
@@ -285,7 +286,7 @@ export function QrStep({ t, qrImage, serviceName }: QrStepProps): React.ReactEle
   return (
     <WizardStepCard title={t('qrStep')}>
       {qrImage ? (
-        <img className="qr" src={qrImage} alt={t('qrImageAlt')} />
+        <Image className="qr" src={qrImage} alt={t('qrImageAlt')} preview={false} />
       ) : (
         <Alert type="info" showIcon message={t('loadingQr')} />
       )}

@@ -5,11 +5,14 @@
  * component rendering the countdown re-renders, and only until it expires.
  */
 
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 /**
  * Hook returning the current time, refreshed every `intervalMs` until
  * `deadlineMs` passes.
+ *
+ * The clock is re-read in a layout effect whenever the deadline changes, so
+ * the first painted countdown frame never uses a time captured at mount.
  *
  * @param deadlineMs - Epoch ms to tick towards, or `null` for no ticking.
  * @param intervalMs - Tick interval in ms.
@@ -18,7 +21,7 @@ import { useEffect, useState } from 'react';
 export function useNowUntil(deadlineMs: number | null, intervalMs = 250): number {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (deadlineMs === null) return;
     let interval: ReturnType<typeof setInterval> | undefined;
     const tick = () => {

@@ -7,6 +7,7 @@
  * that add CSS classes for theme-aware styling (dark/light via
  * `data-theme` attribute on `<html>`).
  */
+import { Divider, Typography } from 'antd';
 import type React from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -75,10 +76,10 @@ const components: Components = {
       {children}
     </code>
   ),
-  a: ({ children, href, ...props }) => (
-    <a className="md-link" href={href} target="_blank" rel="noopener noreferrer" {...props}>
+  a: ({ children, href }) => (
+    <Typography.Link className="md-link" href={href} target="_blank" rel="noopener noreferrer">
       {children}
-    </a>
+    </Typography.Link>
   ),
   blockquote: ({ children, ...props }) => (
     <blockquote className="md-blockquote" {...props}>
@@ -100,32 +101,28 @@ const components: Components = {
       {children}
     </li>
   ),
-  h1: ({ children, ...props }) => (
-    <h1 className="md-h1" {...props}>
+  h1: ({ children }) => (
+    <Typography.Title level={1} className="md-h1">
       {children}
-    </h1>
+    </Typography.Title>
   ),
-  h2: ({ children, ...props }) => (
-    <h2 className="md-h2" {...props}>
+  h2: ({ children }) => (
+    <Typography.Title level={2} className="md-h2">
       {children}
-    </h2>
+    </Typography.Title>
   ),
-  h3: ({ children, ...props }) => (
-    <h3 className="md-h3" {...props}>
+  h3: ({ children }) => (
+    <Typography.Title level={3} className="md-h3">
       {children}
-    </h3>
+    </Typography.Title>
   ),
-  h4: ({ children, ...props }) => (
-    <h4 className="md-h4" {...props}>
+  h4: ({ children }) => (
+    <Typography.Title level={4} className="md-h4">
       {children}
-    </h4>
+    </Typography.Title>
   ),
-  p: ({ children, ...props }) => (
-    <p className="md-p" {...props}>
-      {children}
-    </p>
-  ),
-  hr: (props) => <hr className="md-hr" {...props} />,
+  p: ({ children }) => <Typography.Paragraph className="md-p">{children}</Typography.Paragraph>,
+  hr: () => <Divider className="md-hr" />,
 };
 
 /**

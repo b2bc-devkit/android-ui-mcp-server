@@ -1,37 +1,48 @@
 /* ─── Live preview — "Running Devices" tool window ──────────────────────── */
 
-.live-preview-tabbar {
-  display: flex;
-  align-items: center;
+.live-preview-tabbar.ant-tabs {
   height: 28px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-divider);
   flex: none;
 }
 
-.live-preview-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.live-preview-tabbar.ant-tabs > .ant-tabs-nav {
+  height: 28px;
+  margin: 0;
+}
+
+.live-preview-tabbar.ant-tabs > .ant-tabs-nav::before {
+  border-bottom: none;
+}
+
+.live-preview-tabbar.ant-tabs > .ant-tabs-content-holder {
+  display: none;
+}
+
+.live-preview-tabbar.ant-tabs .ant-tabs-tab {
   height: 28px;
   padding: 0 10px;
   font-size: 11px;
   color: var(--text-secondary);
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  cursor: pointer;
   white-space: nowrap;
 }
 
-.live-preview-tab:hover {
+.live-preview-tabbar.ant-tabs .ant-tabs-tab:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
 
-.live-preview-tab.is-active {
+.live-preview-tabbar.ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
   color: var(--text-primary);
-  border-bottom-color: var(--accent);
+}
+
+.live-preview-tabbar.ant-tabs .ant-tabs-tab .ant-tabs-tab-icon {
+  margin-inline-end: 6px;
+}
+
+.live-preview-tabbar.ant-tabs .ant-tabs-ink-bar {
+  background: var(--accent);
 }
 
 .live-preview-toolbar {
@@ -105,26 +116,14 @@
   flex: none;
 }
 
-.live-preview-ctrl-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.ant-btn.icon-btn.live-preview-ctrl-btn {
   width: 24px;
+  min-width: 24px;
   height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
 }
 
-.live-preview-ctrl-btn:hover,
-.live-preview-ctrl-btn:focus-visible {
+.ant-btn.icon-btn.live-preview-ctrl-btn:not(:disabled):hover,
+.ant-btn.icon-btn.live-preview-ctrl-btn:focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
   outline: none;
@@ -138,9 +137,6 @@
 }
 
 .live-preview-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   height: 100%;
   min-height: 120px;
 }

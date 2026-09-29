@@ -32,8 +32,6 @@ export interface ToolProgressProps {
   t: (key: string) => string;
   /** Tool progress entries to render, or undefined when none exist. */
   toolProgress?: ToolProgressEntry[];
-  /** Current timestamp (ms) used for countdown calculations. */
-  nowMs: number;
   /** Keys of tool entries that the user has manually re-expanded. */
   expandedCollapsedToolKeys: string[];
   setExpandedCollapsedToolKeys: React.Dispatch<React.SetStateAction<string[]>>;
@@ -61,7 +59,6 @@ export interface ToolProgressProps {
 export function ToolProgress({
   t,
   toolProgress,
-  nowMs,
   expandedCollapsedToolKeys,
   setExpandedCollapsedToolKeys,
   autoScrollEnabled,
@@ -132,7 +129,6 @@ export function ToolProgress({
                 key={`${entry.invocationId}-${entry.toolName}`}
                 entry={entry}
                 t={t}
-                nowMs={nowMs}
                 expandedCollapsedToolKeys={expandedCollapsedToolKeys}
                 setExpandedCollapsedToolKeys={setExpandedCollapsedToolKeys}
               />

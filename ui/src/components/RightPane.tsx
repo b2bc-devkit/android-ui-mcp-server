@@ -4,6 +4,7 @@
  * draggable `Separator`.
  */
 
+import { Spin } from 'antd';
 import type React from 'react';
 import { lazy, Suspense, useCallback } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -41,7 +42,8 @@ export interface RightPaneProps {
   statusLevel: SetupStatusLevel;
   phaseDisplay: string;
   phase: string;
-  elapsedSec: number;
+  /** Server-reported elapsed setup time (ms); ticked locally by the status bar. */
+  elapsedMs: number;
   localizedStatusMessage: string;
   parsedLogs: ParsedLogEntry[];
   autoScrollEnabled: boolean;
@@ -80,7 +82,7 @@ export function RightPane({
   statusLevel,
   phaseDisplay,
   phase,
-  elapsedSec,
+  elapsedMs,
   localizedStatusMessage,
   parsedLogs,
   autoScrollEnabled,
@@ -105,7 +107,13 @@ export function RightPane({
     <Panel className="pane-right" minSize="30%">
       <Group orientation="vertical" className="pane-group">
         <Panel className="pane-preview" minSize="25%" defaultSize="60%">
-          <Suspense fallback={<div className="pane-preview" />}>
+          <Suspense
+            fallback={
+              <div className="live-preview-fallback">
+                <Spin />
+              </div>
+            }
+          >
             <LivePreviewSection
               t={t}
               collapsed={!!collapsed.livePreview}
@@ -132,7 +140,7 @@ export function RightPane({
             statusLevel={statusLevel}
             phaseDisplay={phaseDisplay}
             phase={phase}
-            elapsedSec={elapsedSec}
+            elapsedMs={elapsedMs}
             localizedStatusMessage={localizedStatusMessage}
             parsedLogs={parsedLogs}
             autoScrollEnabled={autoScrollEnabled}

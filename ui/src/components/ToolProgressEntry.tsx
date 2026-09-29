@@ -10,6 +10,7 @@ import { CaretDownOutlined, CaretRightOutlined, SyncOutlined } from '@ant-design
 import { Progress, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
+import { useNowUntil } from '../hooks/useNowUntil.js';
 import type { ToolProgressEntry } from '../types.js';
 import { JsonPayload } from './ui/index.js';
 
@@ -62,8 +63,6 @@ export interface ToolProgressEntryItemProps {
   entry: ToolProgressEntry;
   /** Translation function for the active locale. */
   t: (key: string) => string;
-  /** Current timestamp (ms) used for countdown calculations. */
-  nowMs: number;
   /** Keys of entries the user has manually re-expanded. */
   expandedCollapsedToolKeys: string[];
   setExpandedCollapsedToolKeys: React.Dispatch<React.SetStateAction<string[]>>;
@@ -78,16 +77,16 @@ export interface ToolProgressEntryItemProps {
 export function ToolProgressEntryItem({
   entry,
   t,
-  nowMs,
   expandedCollapsedToolKeys,
   setExpandedCollapsedToolKeys,
 }: ToolProgressEntryItemProps): React.ReactElement {
   const hasTransfer = entry.totalBytes > 0;
   const isCompleted = entry.stage === 'completed';
+  const retentionDeadlineMs =
+    isCompleted && entry.completedAt ? entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI : null;
+  const nowMs = useNowUntil(retentionDeadlineMs);
   const remainingMs =
-    isCompleted && entry.completedAt
-      ? Math.max(0, entry.completedAt + TOOL_PROGRESS_RETENTION_MS_UI - nowMs)
-      : null;
+    retentionDeadlineMs !== null ? Math.max(0, retentionDeadlineMs - nowMs) : null;
   const remainingSec = remainingMs !== null ? Math.ceil(remainingMs / 1000) : null;
   const countdownPct =
     remainingMs !== null ? (remainingMs / TOOL_PROGRESS_RETENTION_MS_UI) * 100 : null;

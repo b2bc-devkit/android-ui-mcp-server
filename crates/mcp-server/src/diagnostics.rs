@@ -952,9 +952,27 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
         Ok((true, version, devices))
     })
     .await;
+    // PATH lookup and the process scan are blocking; keep them off the async
+    // worker threads.
+    let result = match result {
+        Ok(Ok((installed, version, devices))) => {
+            let host_info = tokio::task::spawn_blocking(move || {
+                if installed {
+                    (detect_adb_path(), detect_adb_pid())
+                } else {
+                    (None, None)
+                }
+            })
+            .await;
+            host_info
+                .map(|(adb_path, adb_pid)| Ok((installed, version, devices, adb_path, adb_pid)))
+        }
+        Ok(Err(e)) => Ok(Err(e)),
+        Err(e) => Err(e),
+    };
 
     match result {
-        Ok(Ok((installed, version, devices))) => {
+        Ok(Ok((installed, version, devices, adb_path, adb_pid))) => {
             let sessions: Vec<ActiveSession> = devices
                 .into_iter()
                 .filter(|d| !manual.contains(&d.serial))
@@ -1009,14 +1027,12 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             // Detect the actual adb binary path so the UI can display it.
             // The pure-Rust adb_client crate talks to the server over TCP and
             // doesn't know the binary path, so we look it up ourselves.
-            let adb_path = if installed { detect_adb_path() } else { None };
             diagnostics
                 .set_adb_info(installed, version.clone(), None, adb_path.clone())
                 .await;
 
             // Detect the ADB server process PID by finding the process listening
             // on the ADB port (default 5037).
-            let adb_pid = if installed { detect_adb_pid() } else { None };
             diagnostics.set_adb_pid(adb_pid).await;
             log::info!(
                 "[ADB] status: installed={}, version={}, path={}, pid={}",
@@ -1150,10 +1166,10 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
 /// Returns the path as a string, or `None` if not found.
 fn detect_adb_path() -> Option<String> {
     if let Ok(path) = which::which("adb") {
-        log::info!("[ADB] binary found on PATH: {}", path.display());
+        log::debug!("[ADB] binary found on PATH: {}", path.display());
         return Some(path.to_string_lossy().into_owned());
     }
-    log::info!("[ADB] no adb binary found on PATH");
+    log::debug!("[ADB] no adb binary found on PATH");
     None
 }
 
@@ -1176,11 +1192,14 @@ pub fn detect_adb_pid_public() -> Option<i64> {
 }
 
 fn detect_adb_pid() -> Option<i64> {
-    use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
     log::trace!("detect_adb_pid()");
 
+    // Only the process list with names + executable paths is needed; skip
+    // CPU/memory/disk/environ/cmd collection, which dominates scan cost.
     let sys = System::new_with_specifics(
-        RefreshKind::everything().with_processes(ProcessRefreshKind::everything()),
+        RefreshKind::nothing()
+            .with_processes(ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet)),
     );
 
     // Look for a process named "adb" or "adb.exe"

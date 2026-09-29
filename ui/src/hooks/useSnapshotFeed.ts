@@ -10,6 +10,7 @@ import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import type { AdbRuntime, BootstrapPayload, Snapshot } from '../types.js';
+import { EMPTY_SNAPSHOT } from '../types.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 import { useBootstrap } from './useBootstrap.js';
 import type { UiEventBus } from './useUiEvents.js';
@@ -22,8 +23,8 @@ export interface UseSnapshotFeedArgs {
   t: (key: string) => string;
   /** Snapshot state setter. */
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>;
-  /** Merge buffered frontend logs into an incoming server log array. */
-  mergeFrontendLogs: (serverLogs: string[]) => string[];
+  /** Replace the Diagnostics log with a fresh server log array (merged with frontend lines). */
+  replaceServerLogs: (serverLogs: string[]) => void;
   /** Setters for bootstrap-provided values. */
   setQrImage: (value: string) => void;
   setServiceName: (value: string) => void;
@@ -60,7 +61,7 @@ export interface SnapshotFeed {
 export function useSnapshotFeed({
   t,
   setSnapshot,
-  mergeFrontendLogs,
+  replaceServerLogs,
   setQrImage,
   setServiceName,
   setAdbRuntime,
@@ -80,11 +81,9 @@ export function useSnapshotFeed({
     setServiceName(bootstrapData.serviceName);
     setAdbRuntime(bootstrapData.adb || null);
     const bootSnap = normalizeSnapshot(bootstrapData.diagnostics);
-    setSnapshot({
-      ...bootSnap,
-      logs: mergeFrontendLogs(bootSnap.logs || []),
-    });
-  }, [bootstrapData, setSnapshot, setQrImage, setServiceName, setAdbRuntime, mergeFrontendLogs]);
+    replaceServerLogs(bootSnap.logs);
+    setSnapshot({ ...bootSnap, logs: EMPTY_SNAPSHOT.logs });
+  }, [bootstrapData, setSnapshot, setQrImage, setServiceName, setAdbRuntime, replaceServerLogs]);
 
   // Re-fetch bootstrap when entering QR discovery phase (new QR code)
   const prevQrPhaseRef = useRef(false);
@@ -140,11 +139,10 @@ export function useSnapshotFeed({
 
   useEffect(() => {
     if (!pingSnapshot) return;
+    // Logs live outside the snapshot (useLogBuffer); frontend-only lines are
+    // re-merged so console captures survive snapshot replacements.
+    if (Array.isArray(pingSnapshot.logs)) replaceServerLogs(pingSnapshot.logs);
     setSnapshot((prev) => {
-      const serverLogs = Array.isArray(pingSnapshot.logs) ? pingSnapshot.logs : prev.logs;
-      // Merge server logs with frontend-only logs so console captures survive
-      // snapshot replacements from the server.
-      const mergedLogs = mergeFrontendLogs(serverLogs);
       // When the channel is connected, trust pushed events for live tool activity state.
       const preserveRealtimeState = channelState === 'connected';
       return normalizeSnapshot({
@@ -157,10 +155,10 @@ export function useSnapshotFeed({
               toolProgress: prev.toolProgress,
             }
           : {}),
-        logs: mergedLogs,
+        logs: EMPTY_SNAPSHOT.logs,
       });
     });
-  }, [pingSnapshot, channelState, setSnapshot, mergeFrontendLogs]);
+  }, [pingSnapshot, channelState, setSnapshot, replaceServerLogs]);
 
   // ── ADB runtime updates via UI event channel ─────────────────────────
   useEffect(() => {

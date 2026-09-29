@@ -6,8 +6,9 @@
  * All state/logic lives in App-level hooks; this component only wires props.
  */
 
+import { Skeleton } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import type SimpleBarCore from 'simplebar-core';
 import type { useEmulators } from '../hooks/useEmulators.js';
 import type { useReadme } from '../hooks/useReadme.js';
@@ -16,7 +17,6 @@ import type { useTools } from '../hooks/useTools.js';
 import type { useUiEvents } from '../hooks/useUiEvents.js';
 import type { useWizard } from '../hooks/useWizard.js';
 import type { AdbRuntime, ActiveTool, Snapshot } from '../types.js';
-import { AboutSection } from './AboutSection.js';
 import { AgentsList } from './AgentsList.js';
 import { EmulatorsSection } from './EmulatorsSection.js';
 import { SessionsList } from './SessionsList.js';
@@ -25,6 +25,14 @@ import { ToolProgress } from './ToolProgress.js';
 import { ToolsList } from './ToolsList.js';
 import { WifiQuickConnectSection } from './WifiQuickConnectSection.js';
 import { Wizard, type WizardAvd } from './Wizard.js';
+
+// The About section renders the README through react-markdown + remark-gfm —
+// lazy-load it so neither it nor the Markdown stack is in the initial bundle.
+const AboutSection = lazy(() =>
+  import('./AboutSection.js').then((m) => ({ default: m.AboutSection })),
+);
+
+const ABOUT_SKELETON_PARAGRAPH = { rows: 2 };
 
 type SessionsHook = ReturnType<typeof useSessions>;
 type EmulatorsHook = ReturnType<typeof useEmulators>;
@@ -72,7 +80,6 @@ export interface LeftToolPaneProps {
   adbWidgetText: string;
   qrImage: string;
   serviceName: string;
-  nowMs: number;
   hasWifiSession: boolean;
   wizardLocked: boolean;
   pairingMethodSelectionDisabled: boolean;
@@ -118,7 +125,6 @@ export function LeftToolPane({
   adbWidgetText,
   qrImage,
   serviceName,
-  nowMs,
   hasWifiSession,
   wizardLocked,
   pairingMethodSelectionDisabled,
@@ -261,7 +267,6 @@ export function LeftToolPane({
       <ToolProgress
         t={t}
         toolProgress={snapshot.toolProgress}
-        nowMs={nowMs}
         expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
         setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
         autoScrollEnabled={toolProgressAutoScroll}
@@ -279,13 +284,23 @@ export function LeftToolPane({
         onToggleCollapse={onToggleSetup}
       />
 
-      <AboutSection
-        t={t}
-        readme={readme}
-        collapsed={!!collapsed.about}
-        onToggleCollapse={onToggleAbout}
-        appVersion={appVersion}
-      />
+      <Suspense
+        fallback={
+          <Skeleton
+            active
+            className="stacked-section about-section-fallback"
+            paragraph={ABOUT_SKELETON_PARAGRAPH}
+          />
+        }
+      >
+        <AboutSection
+          t={t}
+          readme={readme}
+          collapsed={!!collapsed.about}
+          onToggleCollapse={onToggleAbout}
+          appVersion={appVersion}
+        />
+      </Suspense>
     </div>
   );
 }

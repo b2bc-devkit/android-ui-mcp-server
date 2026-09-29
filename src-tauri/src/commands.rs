@@ -389,7 +389,7 @@ pub async fn subscribe_ui_events_inner(
                             AppEvent::ImageInstallProgress { .. } => "imageInstallProgress",
                         };
                         if event_name != "log" {
-                            log::info!("[UI-EVENT] forwarding {event_name} to frontend");
+                            log::debug!("[UI-EVENT] forwarding {event_name} to frontend");
                         }
                         let ui_event = UiEvent::from_app_event(event);
                         if !send(ui_event) {
@@ -954,6 +954,18 @@ pub async fn start_live_preview(
 /// closure delivers raw H.264 packets to the caller's transport (Tauri binary
 /// IPC channel, or the non-Windows e2e TCP bridge). `false` from `send` means
 /// the client disconnected and the scrcpy session is stopped.
+///
+/// Packets are sent one per `send` call, each as `[kind, keyframe, ...annexB]`
+/// (the contract parsed by `handleFrame` in `useLivePreview.ts` and the e2e
+/// bridge). Per-packet sends are deliberate rather than coalesced:
+/// - the packet rate is bounded by the device frame rate, so the per-send
+///   overhead is small compared to decode cost;
+/// - Tauri already takes a fast path for raw payloads ≥ 1 KiB (fetch-backed
+///   binary queue, no JSON encoding) — keyframes and most P-frames are above
+///   that; only config packets and tiny P-frames go through the inline path;
+/// - each message maps 1:1 to a WebCodecs `EncodedVideoChunk`, so coalescing
+///   would need a framed wire format and would add latency to every frame
+///   that waits for a batch.
 pub async fn start_live_preview_inner(
     state: &AppRuntime,
     serial: &str,

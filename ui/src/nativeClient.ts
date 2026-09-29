@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { AdbRuntime, BootstrapPayload, EmulatorAvd, Snapshot } from './types.js';
+import { debugLog } from './utils/debugLog.js';
 
 export interface LivePreviewInfo {
   width: number;
@@ -51,44 +52,44 @@ export interface UpdateInfo {
 
 export const nativeClient = {
   command<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
-    console.debug(`[nativeClient] invoke ui_command: ${operation}`, payload);
+    debugLog(`[nativeClient] invoke ui_command: ${operation}`, payload);
     return invoke<T>('ui_command', { request: { operation, payload } });
   },
 
   getBootstrap(): Promise<BootstrapPayload> {
-    console.debug('[nativeClient] invoke get_bootstrap');
+    debugLog('[nativeClient] invoke get_bootstrap');
     return invoke<BootstrapPayload>('get_bootstrap');
   },
 
   getSnapshot(): Promise<Snapshot> {
-    console.debug('[nativeClient] invoke get_snapshot');
+    debugLog('[nativeClient] invoke get_snapshot');
     return invoke<Snapshot>('get_snapshot');
   },
 
   getAdbRuntime(): Promise<AdbRuntime> {
-    console.debug('[nativeClient] invoke get_adb_runtime');
+    debugLog('[nativeClient] invoke get_adb_runtime');
     return invoke<AdbRuntime>('get_adb_runtime');
   },
 
   listTools(): Promise<ToolSummary[]> {
-    console.debug('[nativeClient] invoke list_tools');
+    debugLog('[nativeClient] invoke list_tools');
     return invoke<ToolSummary[]>('list_tools');
   },
 
   commandText(operation: string, payload: Record<string, unknown> = {}): Promise<string> {
-    console.debug(`[nativeClient] invoke ui_command (text): ${operation}`, payload);
+    debugLog(`[nativeClient] invoke ui_command (text): ${operation}`, payload);
     return invoke<string>('ui_command', { request: { operation, payload } });
   },
 
   subscribeUiEvents(onEvent: (event: UiEvent) => void): Promise<void> {
-    console.debug('[nativeClient] invoke subscribe_ui_events');
+    debugLog('[nativeClient] invoke subscribe_ui_events');
     const channel = new Channel<UiEvent>();
     channel.onmessage = onEvent;
     return invoke('subscribe_ui_events', { channel });
   },
 
   requestShutdown(): Promise<void> {
-    console.debug('[nativeClient] invoke request_app_shutdown');
+    debugLog('[nativeClient] invoke request_app_shutdown');
     return invoke('request_app_shutdown');
   },
 
@@ -96,7 +97,7 @@ export const nativeClient = {
     serial: string,
     onFrame: (frame: LivePreviewFrameData) => void,
   ): Promise<LivePreviewInfo> {
-    console.debug(`[nativeClient] invoke start_live_preview: serial=${serial}`);
+    debugLog(`[nativeClient] invoke start_live_preview: serial=${serial}`);
     // Raw binary channel (no base64): the backend sends InvokeResponseBody::Raw.
     const channel = new Channel<LivePreviewFrameData>();
     channel.onmessage = onFrame;
@@ -104,7 +105,7 @@ export const nativeClient = {
   },
 
   stopLivePreview(serial: string): Promise<void> {
-    console.debug(`[nativeClient] invoke stop_live_preview: serial=${serial}`);
+    debugLog(`[nativeClient] invoke stop_live_preview: serial=${serial}`);
     return invoke('stop_live_preview', { serial });
   },
 
@@ -153,12 +154,12 @@ export const nativeClient = {
   },
 
   checkForUpdates(): Promise<UpdateInfo> {
-    console.debug('[nativeClient] invoke check_for_updates');
+    debugLog('[nativeClient] invoke check_for_updates');
     return invoke<UpdateInfo>('check_for_updates');
   },
 
   installUpdate(): Promise<void> {
-    console.debug('[nativeClient] invoke install_update');
+    debugLog('[nativeClient] invoke install_update');
     return invoke('install_update');
   },
 };

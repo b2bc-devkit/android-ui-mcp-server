@@ -35,7 +35,7 @@
   min-width: 0;
 }
 
-.header-logo {
+.ant-image-img.header-logo {
   width: 20px;
   height: 20px;
   border-radius: 4px;
@@ -63,18 +63,9 @@
   white-space: nowrap;
 }
 
-.topbar-status-dot {
+.status-dot.topbar-status-dot .ant-badge-status-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  background: var(--status-success);
-}
-
-.topbar-status-dot.is-error {
-  background: var(--status-error);
-}
-.topbar-status-dot.is-connecting {
-  background: var(--status-warning);
 }
 
 /* Resizable pane chrome (react-resizable-panels v4). */

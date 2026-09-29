@@ -1,20 +1,21 @@
 /**
  * `IconButton` — compact icon-only button in the JetBrains New UI style.
  *
- * A 22px square, borderless hit target with a `var(--bg-hover)` hover state —
+ * An antd text `Button` styled as a 22px square, borderless hit target with a `var(--bg-hover)` hover state —
  * the same shape used for tool-window toolbar actions and dense row actions
  * (emulator start/stop, session controls). `tone` tints the icon
  * (`accent`/`success`/`danger`) for semantic actions like Start/Stop.
  */
 
-import { Tooltip, type TooltipProps } from 'antd';
+import { Button, type ButtonProps, Tooltip, type TooltipProps } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 
 /**
  * Props for the {@link IconButton} component.
  */
-export interface IconButtonProps {
+export interface IconButtonProps
+  extends Omit<ButtonProps, 'icon' | 'onClick' | 'title' | 'disabled' | 'loading' | 'className'> {
   /** Icon element rendered inside the button. */
   icon: React.ReactNode;
   /** Click handler. */
@@ -54,6 +55,7 @@ export function IconButton({
   className,
   testId,
   tooltipPlacement,
+  ...rest
 }: IconButtonProps): React.ReactElement {
   const toneClass = tone === 'default' ? '' : `is-${tone}`;
   const fullClassName = ['icon-btn', toneClass, loading ? 'is-loading' : '', className]
@@ -70,17 +72,19 @@ export function IconButton({
   );
 
   const button = (
-    <button
-      type="button"
+    <Button
+      {...rest}
+      type="text"
+      size="small"
       className={fullClassName}
+      icon={icon}
       onClick={handleClick}
-      disabled={disabled || loading}
+      disabled={disabled}
+      loading={loading}
       aria-label={title}
       title={tooltipPlacement ? undefined : title}
       data-testid={testId}
-    >
-      {icon}
-    </button>
+    />
   );
 
   if (!tooltipPlacement) return button;

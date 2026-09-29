@@ -4,7 +4,7 @@
  * draggable `Separator`.
  */
 
-import { Spin } from 'antd';
+import { Flex, Spin } from 'antd';
 import type React from 'react';
 import { lazy, Suspense, useCallback } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -109,9 +109,9 @@ export function RightPane({
         <Panel className="pane-preview" minSize="25%" defaultSize="60%">
           <Suspense
             fallback={
-              <div className="live-preview-fallback">
+              <Flex className="live-preview-fallback" align="center" justify="center">
                 <Spin />
-              </div>
+              </Flex>
             }
           >
             <LivePreviewSection

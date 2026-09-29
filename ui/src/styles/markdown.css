@@ -7,10 +7,10 @@
   color: var(--text-primary);
 }
 
-.md-renderer .md-h1,
-.md-renderer .md-h2,
-.md-renderer .md-h3,
-.md-renderer .md-h4 {
+.md-renderer .md-h1.ant-typography,
+.md-renderer .md-h2.ant-typography,
+.md-renderer .md-h3.ant-typography,
+.md-renderer .md-h4.ant-typography {
   margin-top: 12px;
   margin-bottom: 6px;
   font-weight: 600;
@@ -18,26 +18,26 @@
   color: var(--text-primary);
 }
 
-.md-renderer .md-h1 {
+.md-renderer .md-h1.ant-typography {
   font-size: 16px;
 }
-.md-renderer .md-h2 {
+.md-renderer .md-h2.ant-typography {
   font-size: 14px;
 }
-.md-renderer .md-h3 {
+.md-renderer .md-h3.ant-typography {
   font-size: 13px;
 }
-.md-renderer .md-h4 {
+.md-renderer .md-h4.ant-typography {
   font-size: 12px;
 }
 
-.md-renderer .md-h1:first-child,
-.md-renderer .md-h2:first-child,
-.md-renderer .md-h3:first-child {
+.md-renderer .md-h1.ant-typography:first-child,
+.md-renderer .md-h2.ant-typography:first-child,
+.md-renderer .md-h3.ant-typography:first-child {
   margin-top: 0;
 }
 
-.md-renderer .md-p {
+.md-renderer .md-p.ant-typography {
   margin: 4px 0;
 }
 
@@ -112,12 +112,12 @@
   font-family: "JetBrains Mono", ui-monospace, monospace;
 }
 
-.md-renderer .md-link {
+.md-renderer .md-link.ant-typography {
   color: var(--md-link);
   text-decoration: none;
 }
 
-.md-renderer .md-link:hover {
+.md-renderer .md-link.ant-typography:hover {
   text-decoration: underline;
 }
 
@@ -139,8 +139,7 @@
   color: var(--md-text-secondary);
 }
 
-.md-renderer .md-hr {
-  border: none;
-  border-top: 1px solid var(--md-border);
+.md-renderer .md-hr.ant-divider {
+  border-block-start-color: var(--md-border);
   margin: 10px 0;
 }

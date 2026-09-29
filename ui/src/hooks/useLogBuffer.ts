@@ -43,6 +43,41 @@ export function appendCappedLines(
 }
 
 /**
+ * Pending streamed lines still missing from a server log array.
+ *
+ * A snapshot's log array may predate some already-queued streamed lines.
+ * Frontend lines are dropped (they are re-merged from their own buffer),
+ * then the longest prefix of the remaining pending lines that matches the
+ * tail of `serverLogs` is treated as already included.
+ *
+ * @param serverLogs - Server log array from a snapshot.
+ * @param pending - Queued streamed lines (server and frontend).
+ * @param frontendLines - Buffered frontend lines.
+ * @returns The pending server lines newer than `serverLogs`.
+ */
+export function pendingLinesAfterSnapshot(
+  serverLogs: readonly string[],
+  pending: readonly string[],
+  frontendLines: readonly string[],
+): string[] {
+  if (pending.length === 0) return [];
+  const frontend = new Set(frontendLines);
+  const server = pending.filter((line) => !frontend.has(line));
+  for (let k = Math.min(server.length, serverLogs.length); k > 0; k--) {
+    const offset = serverLogs.length - k;
+    let matches = true;
+    for (let i = 0; i < k; i++) {
+      if (serverLogs[offset + i] !== server[i]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return server.slice(k);
+  }
+  return server;
+}
+
+/**
  * Return value of {@link useLogBuffer}.
  */
 export interface LogBuffer {
@@ -124,13 +159,17 @@ export function useLogBuffer(): LogBuffer {
     [],
   );
 
-  // A server log array already contains every server line streamed before it
-  // was built, and buffered frontend lines are re-merged, so pending lines
-  // are superseded.
+  // Buffered frontend lines are re-merged, and queued server lines newer
+  // than the snapshot stay pending for the scheduled flush.
   const replaceServerLogs = useCallback(
     (serverLogs: string[]) => {
-      cancelScheduledFlush();
-      pendingRef.current = [];
+      const newer = pendingLinesAfterSnapshot(
+        serverLogs,
+        pendingRef.current,
+        frontendLogsRef.current,
+      );
+      pendingRef.current = newer;
+      if (newer.length === 0) cancelScheduledFlush();
       setLogs(mergeFrontendLogs(serverLogs));
     },
     [cancelScheduledFlush, mergeFrontendLogs],

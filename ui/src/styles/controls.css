@@ -78,12 +78,13 @@
   opacity: 0.6;
 }
 
-/* Icon-only square button (16x16 icon in 22px hit target). */
-.icon-btn {
+/* Icon-only square button (antd text Button, 16x16 icon in 22px hit target). */
+.ant-btn.icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 22px;
+  min-width: 22px;
   height: 22px;
   padding: 0;
   border: none;
@@ -91,35 +92,38 @@
   background: transparent;
   color: var(--text-secondary);
   font-size: 13px;
-  cursor: pointer;
+  box-shadow: none;
   transition:
     background 0.12s ease,
     color 0.12s ease;
 }
 
-.icon-btn:hover:not(:disabled),
-.icon-btn:focus-visible {
+.ant-btn.icon-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.ant-btn.icon-btn:focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
   outline: none;
 }
 
-.icon-btn:disabled {
-  color: var(--text-muted);
+.ant-btn.icon-btn:disabled,
+.ant-btn.icon-btn.ant-btn-disabled {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--text-muted) !important;
   opacity: 0.45;
   cursor: default;
 }
 
-.icon-btn.is-accent {
+.ant-btn.icon-btn.is-accent {
   color: var(--accent);
 }
-.icon-btn.is-success {
+.ant-btn.icon-btn.is-success {
   color: var(--status-success);
 }
-.icon-btn.is-danger {
+.ant-btn.icon-btn.is-danger {
   color: var(--status-error);
 }
-.icon-btn.is-active {
+.ant-btn.icon-btn.is-active {
   background: var(--bg-selected);
   color: var(--text-primary);
 }

@@ -7,6 +7,7 @@
  * `className` so feature-specific CSS can still target the row.
  */
 
+import { Flex } from 'antd';
 import type React from 'react';
 
 /**
@@ -40,13 +41,13 @@ export function ListRow({
 }: ListRowProps): React.ReactElement {
   const fullClassName = ['list-row', className].filter(Boolean).join(' ');
   return (
-    <div className={fullClassName}>
+    <Flex className={fullClassName} align="center">
       {icon ? <span className="row-icon">{icon}</span> : null}
-      <div className="row-main">
+      <Flex vertical className="row-main">
         <span className="row-title">{title}</span>
         {subtitle ? <span className="row-subtitle">{subtitle}</span> : null}
-      </div>
+      </Flex>
       {actions ? <span className="row-actions">{actions}</span> : null}
-    </div>
+    </Flex>
   );
 }

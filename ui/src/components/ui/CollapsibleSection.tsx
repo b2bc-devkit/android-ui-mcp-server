@@ -1,22 +1,29 @@
 /**
  * `CollapsibleSection` — docked tool-window section in the IntelliJ New UI
- * style. A 28px header row (chevron + title + right-aligned actions) over a
- * body pane; sections are separated by `1px` divider borders rather than
- * floating cards.
+ * style, built on antd `Card`. A 28px header row (chevron + title +
+ * right-aligned actions) over a body pane; sections are separated by `1px`
+ * divider borders rather than floating cards.
  *
  * When collapsed, the body is hidden and the chevron points right; when
  * expanded, the body is visible and the chevron points down. The collapsed
  * state is owned by the parent via `collapsed` / `onToggle`.
  *
- * The element keeps the historical class names (`section-card`,
- * `ant-card-head-title`, `ant-card-extra`, `section-collapse-btn`,
- * `is-collapsed`) so existing e2e selectors keep working.
+ * Card slots carry the `tool-window-*` class names and the root keeps
+ * `section-card` / `is-collapsed`, which styles and e2e selectors rely on.
  */
 
 import { CaretRightOutlined } from '@ant-design/icons';
+import { Card } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import { IconButton } from './IconButton.js';
+
+const CARD_CLASS_NAMES = {
+  header: 'tool-window-header',
+  title: 'tool-window-title',
+  extra: 'tool-window-actions',
+  body: 'tool-window-body',
+};
 
 /**
  * Props for the {@link CollapsibleSection} component.
@@ -65,30 +72,39 @@ export function CollapsibleSection({
       ? 'Expand'
       : 'Collapse';
 
-  const onHeaderClick = useCallback(
-    (e: React.MouseEvent<HTMLElement>) => {
-      // Clicks inside the actions area belong to the action controls.
-      if ((e.target as HTMLElement).closest('.tool-window-actions')) return;
-      console.debug('[CollapsibleSection] action: toggle collapse');
+  // Clicking anywhere on the header row toggles, except inside the actions
+  // area (those clicks belong to the action controls).
+  const onCardClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement;
+      const header = target.closest('.tool-window-header');
+      if (!header || header.parentElement !== e.currentTarget) return;
+      if (target.closest('.tool-window-actions')) return;
       onToggle();
     },
     [onToggle],
   );
 
   return (
-    <section className={fullClassName}>
-      {/* oxlint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the collapse <button> inside provides keyboard access; the header click mirrors the original Card-head behaviour */}
-      <div className="tool-window-header ant-card-head" onClick={onHeaderClick}>
-        <IconButton
-          className="section-collapse-btn"
-          icon={<CaretRightOutlined rotate={collapsed ? 0 : 90} />}
-          onClick={onToggle}
-          title={toggleLabel}
-        />
-        <span className="tool-window-title ant-card-head-title">{title}</span>
-        <span className="tool-window-actions ant-card-extra">{extra}</span>
-      </div>
-      <div className="tool-window-body ant-card-body">{children}</div>
-    </section>
+    <Card
+      variant="borderless"
+      className={fullClassName}
+      classNames={CARD_CLASS_NAMES}
+      onClick={onCardClick}
+      title={
+        <>
+          <IconButton
+            className="section-collapse-btn"
+            icon={<CaretRightOutlined rotate={collapsed ? 0 : 90} />}
+            onClick={onToggle}
+            title={toggleLabel}
+          />
+          <span className="tool-window-title-text">{title}</span>
+        </>
+      }
+      extra={extra}
+    >
+      {children}
+    </Card>
   );
 }

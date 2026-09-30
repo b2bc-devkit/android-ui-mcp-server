@@ -35,6 +35,14 @@
   border-bottom-color: transparent;
 }
 
+/* Card's own head-title slot wraps the draggable `.tool-window-title` span. */
+.section-card.ant-card .tool-window-title-wrap {
+  padding: 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
 .section-card.ant-card .tool-window-title {
   padding: 0;
   font-size: 12px;

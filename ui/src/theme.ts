@@ -44,5 +44,6 @@ export const DARK_THEME: ThemeConfig = {
     Input: { colorBgContainer: '#1E1F22' },
     Select: { colorBgContainer: '#1E1F22' },
     Progress: { defaultColor: '#3574F0', remainingColor: '#35373B' },
+    Tooltip: { colorBgSpotlight: '#161719' },
   },
 };

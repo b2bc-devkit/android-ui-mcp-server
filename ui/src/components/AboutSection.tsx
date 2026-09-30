@@ -8,7 +8,7 @@
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import { UpdateChecker } from './UpdateChecker.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
@@ -45,13 +45,13 @@ export interface AboutSectionProps {
  * @param props - The {@link AboutSectionProps} for the component.
  * @returns The about section JSX element.
  */
-export function AboutSection({
+export const AboutSection = memo(({
   t,
   readme,
   collapsed,
   onToggleCollapse,
   appVersion,
-}: AboutSectionProps): React.ReactElement {
+}: AboutSectionProps): React.ReactElement => {
   return (
     <CollapsibleSection
       className="stacked-section about-section"
@@ -82,4 +82,4 @@ export function AboutSection({
       </Space>
     </CollapsibleSection>
   );
-}
+});

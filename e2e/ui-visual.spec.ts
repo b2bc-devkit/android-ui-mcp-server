@@ -125,14 +125,10 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
       .toBe(true);
   }
 
-  // ── Left pane collapse via topbar toggle ──────────────────────────────
+  // ── Left pane collapse via topbar toggle → IntelliJ edge icon strip ───
   await page.locator('[data-testid="toggle-left-pane"]').click();
-  await expect
-    .poll(async () => {
-      const box = await page.locator('.pane-left').boundingBox();
-      return box?.width ?? -1;
-    })
-    .toBe(0);
+  await expect(page.locator('.pane-left')).toHaveCount(0);
+  await expect(page.locator('.dock-strip-left')).toHaveCount(1);
   await page.locator('[data-testid="toggle-left-pane"]').click();
   await expect
     .poll(async () => {

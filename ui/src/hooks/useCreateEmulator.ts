@@ -10,6 +10,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import { debugLog } from '../utils/debugLog.js';
 import type { UiEventBus } from './useUiEvents.js';
 
 const AVD_NAME_RE = /^[A-Za-z0-9._-]+$/;
@@ -133,10 +134,10 @@ export function useCreateEmulator({
 
   const mountedRef = useRef(true);
   useEffect(() => {
-    console.debug('[useCreateEmulator] effect: mount');
+    debugLog('[useCreateEmulator] effect: mount');
     mountedRef.current = true;
     return () => {
-      console.debug('[useCreateEmulator] effect: unmount');
+      debugLog('[useCreateEmulator] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
@@ -146,7 +147,7 @@ export function useCreateEmulator({
   // UI event channel so the user sees download progress (%, speed, ETA)
   // instead of a static "Installing..." message.
   useEffect(() => {
-    console.debug('[useCreateEmulator] effect: subscribing to install progress events');
+    debugLog('[useCreateEmulator] effect: subscribing to install progress events');
     const eventBus = eventBusRef.current;
     if (!eventBus) return;
 
@@ -163,13 +164,13 @@ export function useCreateEmulator({
 
     eventBus.on('image-install-progress', onProgress);
     return () => {
-      console.debug('[useCreateEmulator] effect: unsubscribing from install progress events');
+      debugLog('[useCreateEmulator] effect: unsubscribing from install progress events');
       eventBus.off('image-install-progress', onProgress);
     };
   }, [eventBusRef, t]);
 
   const fetchImages = useCallback(async () => {
-    console.debug('[useCreateEmulator] fetching system images');
+    debugLog('[useCreateEmulator] fetching system images');
     setImagesLoading(true);
     setImagesError(null);
     try {
@@ -177,7 +178,7 @@ export function useCreateEmulator({
         'emulators.images',
       );
       if (!data.success) throw new Error(data.error || 'Failed');
-      console.debug('[useCreateEmulator] system images loaded: ', data.images?.length ?? 0);
+      debugLog('[useCreateEmulator] system images loaded: ', data.images?.length ?? 0);
       setImages(data.images || []);
     } catch (error: unknown) {
       console.error('[useCreateEmulator] failed to load system images: ', error);
@@ -190,14 +191,14 @@ export function useCreateEmulator({
   }, []);
 
   const fetchDevices = useCallback(async () => {
-    console.debug('[useCreateEmulator] fetching device profiles');
+    debugLog('[useCreateEmulator] fetching device profiles');
     setDevicesLoading(true);
     try {
       const data = await nativeClient.command<CommandResult & { devices?: string[] }>(
         'emulators.devices',
       );
       if (!data.success) throw new Error(data.error || 'Failed');
-      console.debug('[useCreateEmulator] device profiles loaded: ', data.devices?.length ?? 0);
+      debugLog('[useCreateEmulator] device profiles loaded: ', data.devices?.length ?? 0);
       setDevices(data.devices || ['pixel_6']);
     } catch (error: unknown) {
       console.error('[useCreateEmulator] failed to load device profiles: ', error);
@@ -208,7 +209,7 @@ export function useCreateEmulator({
   }, []);
 
   useEffect(() => {
-    console.debug('[useCreateEmulator] effect: open state changed', { open });
+    debugLog('[useCreateEmulator] effect: open state changed', { open });
     if (open) {
       setStep(0);
       setSelectedImage(null);
@@ -220,7 +221,7 @@ export function useCreateEmulator({
   }, [open, fetchImages]);
 
   useEffect(() => {
-    console.debug('[useCreateEmulator] effect: step/devices check', {
+    debugLog('[useCreateEmulator] effect: step/devices check', {
       open,
       step,
       deviceCount: devices.length,

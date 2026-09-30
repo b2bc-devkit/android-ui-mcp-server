@@ -20,6 +20,7 @@
   --bg-hover: #2e3136;
   --bg-selected: #2e436e;
   --bg-selected-inactive: #35373b;
+  --bg-tooltip: #161719;
   --status-success: #57965c;
   --status-warning: #e5a84b;
   --status-error: #e55765;
@@ -69,6 +70,7 @@
   --bg-hover: #edeff3;
   --bg-selected: #d4e2ff;
   --bg-selected-inactive: #e4e6ea;
+  --bg-tooltip: #dfe1e5;
   --status-success: #369650;
   --status-warning: #c28312;
   --status-error: #db5860;

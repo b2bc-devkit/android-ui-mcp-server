@@ -8,6 +8,7 @@
 
 import { ApiOutlined } from '@ant-design/icons';
 import type React from 'react';
+import { memo } from 'react';
 import type { ActiveSession, AdbRuntime } from '../types.js';
 import { AdbInfoPopover } from './AdbInfoPopover.js';
 import { SessionRow } from './SessionRow.js';
@@ -49,7 +50,7 @@ export interface SessionsListProps {
  * @param props - The {@link SessionsListProps} for the component.
  * @returns The sessions list JSX element.
  */
-export function SessionsList({
+export const SessionsList = memo(({
   t,
   activeSessions,
   sessionActionInFlight,
@@ -62,7 +63,7 @@ export function SessionsList({
   adbRuntime,
   adbWidgetTitle,
   adbWidgetText,
-}: SessionsListProps): React.ReactElement {
+}: SessionsListProps): React.ReactElement => {
   return (
     <CollapsibleSection
       className="stacked-section"
@@ -100,4 +101,4 @@ export function SessionsList({
       </div>
     </CollapsibleSection>
   );
-}
+});

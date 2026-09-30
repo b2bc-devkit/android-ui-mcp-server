@@ -9,7 +9,7 @@
 import { DisconnectOutlined, RobotOutlined } from '@ant-design/icons';
 import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { memo, useCallback } from 'react';
 import type { AiAgent } from '../types.js';
 import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
@@ -40,14 +40,14 @@ export interface AgentsListProps {
  * @param props - The {@link AgentsListProps} for the component.
  * @returns The agents list JSX element.
  */
-export function AgentsList({
+export const AgentsList = memo(({
   t,
   aiAgents,
   collapsed,
   onToggleCollapse,
   onDisconnectAgent,
   sessionActionInFlight,
-}: AgentsListProps): React.ReactElement {
+}: AgentsListProps): React.ReactElement => {
   return (
     <CollapsibleSection
       className="stacked-section"
@@ -80,7 +80,7 @@ export function AgentsList({
       </Space>
     </CollapsibleSection>
   );
-}
+});
 
 interface AgentAlertProps {
   agent: AiAgent;

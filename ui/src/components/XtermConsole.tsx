@@ -98,9 +98,10 @@ export function XtermConsole({
 
     const terminal = new Terminal({
       scrollback: 10000,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: 14,
-      lineHeight: 1.3,
+      fontFamily:
+        '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontSize: 11,
+      lineHeight: 1.35,
       cursorBlink: false,
       cursorStyle: 'block',
       disableStdin: true,

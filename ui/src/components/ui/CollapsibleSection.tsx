@@ -16,11 +16,15 @@ import { CaretRightOutlined } from '@ant-design/icons';
 import { Card } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
+import { useDock, useDockId } from '../dock.js';
 import { IconButton } from './IconButton.js';
 
+// Card's own title slot gets `tool-window-title-wrap` so the `.tool-window-title`
+// class is carried only by the inner draggable span (e2e targets exactly one
+// element as the drag handle).
 const CARD_CLASS_NAMES = {
   header: 'tool-window-header',
-  title: 'tool-window-title',
+  title: 'tool-window-title-wrap',
   extra: 'tool-window-actions',
   body: 'tool-window-body',
 };
@@ -60,7 +64,16 @@ export function CollapsibleSection({
   children,
   t,
 }: CollapsibleSectionProps): React.ReactElement {
-  const fullClassName = ['section-card', className, collapsed ? 'is-collapsed' : '']
+  const dockId = useDockId();
+  const dock = useDock();
+  const draggable = dock != null && dockId != null;
+
+  const fullClassName = [
+    'section-card',
+    className,
+    collapsed ? 'is-collapsed' : '',
+    dock?.draggingId === dockId ? 'is-dragging' : '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -91,6 +104,7 @@ export function CollapsibleSection({
       className={fullClassName}
       classNames={CARD_CLASS_NAMES}
       onClick={onCardClick}
+      data-section-id={dockId ?? undefined}
       title={
         <>
           <IconButton
@@ -99,7 +113,21 @@ export function CollapsibleSection({
             onClick={onToggle}
             title={toggleLabel}
           />
-          <span className="tool-window-title-text">{title}</span>
+          <span
+            className={`tool-window-title${draggable ? ' is-draggable' : ''}`}
+            draggable={draggable}
+            onDragStart={
+              draggable
+                ? (e) => {
+                    e.stopPropagation();
+                    dock.startDrag(dockId, e);
+                  }
+                : undefined
+            }
+            onDragEnd={draggable ? dock.endDrag : undefined}
+          >
+            {title}
+          </span>
         </>
       }
       extra={extra}

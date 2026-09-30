@@ -87,6 +87,9 @@ function LogLevelCheckbox({
       onChange={onChange}
       className={`log-filter-checkbox log-filter-checkbox-${level}`}
     >
+      <span className={`log-level-badge log-level-badge-${level}`}>
+        {level.charAt(0).toUpperCase()}
+      </span>
       {label}
     </Checkbox>
   );

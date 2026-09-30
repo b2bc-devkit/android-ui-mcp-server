@@ -35,7 +35,7 @@ export type SetupStatusLevel = 'info' | 'warn' | 'error';
 export type TransportChoice = 'usb' | 'wifi' | null;
 
 /** Pairing method choice: QR code or manual IP/PORT/CODE entry. */
-type PairingMethodChoice = 'qr' | 'manual' | null;
+export type PairingMethodChoice = 'qr' | 'manual' | null;
 
 /** UI theme mode. */
 export type ThemeMode = 'light' | 'dark';

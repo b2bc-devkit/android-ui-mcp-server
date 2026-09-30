@@ -13,8 +13,8 @@
 import { ApiOutlined } from '@ant-design/icons';
 import { Space, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useState } from 'react';
-import type { Snapshot } from '../types.js';
+import { memo, useCallback, useState } from 'react';
+import type { PairingMethodChoice, TransportChoice } from '../types.js';
 import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import {
   ConnectEndpointStep,
@@ -39,8 +39,10 @@ export type { WizardAvd } from './WizardSteps.js';
 export interface WizardProps {
   /** Translation function keyed by UI string key. */
   t: (key: string) => string;
-  /** Current diagnostic snapshot from the server. */
-  snapshot: Snapshot;
+  /** Currently selected transport (USB or WiFi), or null. */
+  transport: TransportChoice;
+  /** Currently selected pairing method, or null. */
+  pairingMethod: PairingMethodChoice;
   /** Base64 data URL of the QR pairing image, if available. */
   qrImage: string;
   /** mDNS service name displayed alongside the QR code. */
@@ -110,9 +112,10 @@ export interface WizardProps {
  * @param props - The {@link WizardProps} for the component.
  * @returns The wizard card element.
  */
-export function Wizard({
+export const Wizard = memo(({
   t,
-  snapshot,
+  transport,
+  pairingMethod,
   qrImage,
   serviceName,
   pairingIp,
@@ -143,7 +146,7 @@ export function Wizard({
   emulatorConnectInFlight,
   collapsed,
   onToggleCollapse,
-}: WizardProps): React.ReactElement {
+}: WizardProps): React.ReactElement => {
   // Local UI state for the initial "connect to" choice (emulator vs physical).
   // This is purely a frontend routing decision — it doesn't affect the backend
   // setup phase until the user takes an action (start emulator or pick transport).
@@ -210,13 +213,13 @@ export function Wizard({
             {isPhysical && (
               <TransportStep
                 t={t}
-                transport={snapshot.transport}
+                transport={transport}
                 onTransportChange={onTransportChange}
                 disabled={wizardLocked}
               />
             )}
 
-            {isPhysical && snapshot.transport === 'usb' && (
+            {isPhysical && transport === 'usb' && (
               <UsbConnectStep
                 t={t}
                 onSubmitUsbConnect={onSubmitUsbConnect}
@@ -226,24 +229,24 @@ export function Wizard({
               />
             )}
 
-            {isPhysical && snapshot.transport === 'wifi' && (
+            {isPhysical && transport === 'wifi' && (
               <PairingMethodStep
                 t={t}
-                pairingMethod={snapshot.pairingMethod}
+                pairingMethod={pairingMethod}
                 onPairingMethodChange={onPairingMethodChange}
                 disabled={pairingMethodSelectionDisabled}
               />
             )}
 
             {isPhysical &&
-              snapshot.transport === 'wifi' &&
-              snapshot.pairingMethod === 'qr' && (
+              transport === 'wifi' &&
+              pairingMethod === 'qr' && (
                 <QrStep t={t} qrImage={qrImage} serviceName={serviceName} />
               )}
 
             {isPhysical &&
-              snapshot.transport === 'wifi' &&
-              snapshot.pairingMethod === 'manual' && (
+              transport === 'wifi' &&
+              pairingMethod === 'manual' && (
                 <ManualPairStep
                   t={t}
                   pairingIp={pairingIp}
@@ -281,4 +284,4 @@ export function Wizard({
       </div>
     </CollapsibleSection>
   );
-}
+});

@@ -13,6 +13,7 @@
 .app-body {
   flex: 1;
   min-height: 0;
+  position: relative;
 }
 
 /* Top bar — Android Studio main toolbar strip. */

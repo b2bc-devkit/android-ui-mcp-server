@@ -9,7 +9,7 @@
 import { HistoryOutlined } from '@ant-design/icons';
 import { Divider, Space, Switch, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import type SimpleBarCore from 'simplebar-core';
 import SimpleBar from 'simplebar-react';
 import type { ToolProgressEntry } from '../types.js';
@@ -56,7 +56,7 @@ export interface ToolProgressProps {
  * @param props - The {@link ToolProgressProps} for the component.
  * @returns The tool calls history card element, or `null` when there are no entries.
  */
-export function ToolProgress({
+export const ToolProgress = memo(({
   t,
   toolProgress,
   expandedCollapsedToolKeys,
@@ -68,7 +68,7 @@ export function ToolProgress({
   scrollToolProgressToBottom,
   collapsed,
   onToggleCollapse,
-}: ToolProgressProps): React.ReactElement | null {
+}: ToolProgressProps): React.ReactElement | null => {
   const onAutoScrollChange = useCallback(
     (checked: boolean) => {
       console.debug('[ToolProgress] action: toggle auto-scroll', { enabled: checked });
@@ -138,4 +138,4 @@ export function ToolProgress({
       </Space>
     </CollapsibleSection>
   );
-}
+});

@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import { debugLog } from '../utils/debugLog.js';
 
 /** A detected MCP-capable client (IDE or agent) as reported by `setup.detect`. */
 export interface SetupClient {
@@ -74,21 +75,21 @@ export function useSetupClients(
 
   const mountedRef = useRef(true);
   useEffect(() => {
-    console.debug('[useSetupClients] effect: mount');
+    debugLog('[useSetupClients] effect: mount');
     mountedRef.current = true;
     return () => {
-      console.debug('[useSetupClients] effect: unmount');
+      debugLog('[useSetupClients] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
 
   const fetchClients = useCallback(async () => {
-    console.debug('[useSetupClients] fetching clients via setup.detect');
+    debugLog('[useSetupClients] fetching clients via setup.detect');
     setLoading(true);
     setMessage('');
     try {
       const data = await nativeClient.command<SetupClient[]>('setup.detect', {});
-      console.debug('[useSetupClients] clients detected: ', data.length);
+      debugLog('[useSetupClients] clients detected: ', data.length);
       if (mountedRef.current) {
         setClients(data);
         setSelectedIds(
@@ -108,14 +109,14 @@ export function useSetupClients(
   }, [t]);
 
   useEffect(() => {
-    console.debug('[useSetupClients] effect: expanded state changed', { sectionExpanded });
+    debugLog('[useSetupClients] effect: expanded state changed', { sectionExpanded });
     if (sectionExpanded) {
       void fetchClients();
     }
   }, [sectionExpanded, fetchClients]);
 
   const toggleClient = useCallback((id: string) => {
-    console.debug('[useSetupClients] action: toggle client selection: ', id);
+    debugLog('[useSetupClients] action: toggle client selection: ', id);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -131,14 +132,14 @@ export function useSetupClients(
       setMessageTone('warn');
       return;
     }
-    console.debug('[useSetupClients] applying config to clients: ', Array.from(selectedIds));
+    debugLog('[useSetupClients] applying config to clients: ', Array.from(selectedIds));
     setApplying(true);
     setMessage('');
     try {
       const results = await nativeClient.command<SetupResult[]>('setup.apply', {
         ids: Array.from(selectedIds),
       });
-      console.debug('[useSetupClients] config apply results: ', results);
+      debugLog('[useSetupClients] config apply results: ', results);
       const failed = results.filter((r) => !r.ok);
       const added = results.filter((r) => r.ok && r.created);
       const updated = results.filter((r) => r.ok && !r.created);

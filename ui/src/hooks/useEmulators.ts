@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import type { EmulatorAvd } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 import type { UiEventBus } from './useUiEvents.js';
 
 export type { EmulatorAvd };
@@ -22,10 +23,10 @@ export function useEmulators(eventBusRef: React.RefObject<UiEventBus | null>): {
   const [loading, setLoading] = useState(true);
 
   const fetchEmulators = useCallback(async () => {
-    console.debug('[useEmulators] fetchEmulators called');
+    debugLog('[useEmulators] fetchEmulators called');
     try {
       const data = await nativeClient.command<EmulatorsUpdatePayload>('emulators.list');
-      console.debug('[useEmulators] list result:', data.success, 'avds:', data.avds?.length ?? 0);
+      debugLog('[useEmulators] list result:', data.success, 'avds:', data.avds?.length ?? 0);
       if (data.success) {
         setAvds(data.avds || []);
         setError(null);
@@ -42,7 +43,7 @@ export function useEmulators(eventBusRef: React.RefObject<UiEventBus | null>): {
   }, []);
 
   useEffect(() => {
-    console.debug('[useEmulators] effect: initial fetch');
+    debugLog('[useEmulators] effect: initial fetch');
     void fetchEmulators();
   }, [fetchEmulators]);
 
@@ -57,7 +58,7 @@ export function useEmulators(eventBusRef: React.RefObject<UiEventBus | null>): {
     }
 
     const onEmulatorsUpdate = (payload: EmulatorsUpdatePayload) => {
-      console.debug('[useEmulators] emulators-update event:', payload.success, 'avds:', payload.avds?.length ?? 0);
+      debugLog('[useEmulators] emulators-update event:', payload.success, 'avds:', payload.avds?.length ?? 0);
       if (payload.success) {
         setAvds(payload.avds || []);
         setError(null);
@@ -68,20 +69,20 @@ export function useEmulators(eventBusRef: React.RefObject<UiEventBus | null>): {
       setLoading(false);
     };
 
-    console.debug('[useEmulators] subscribing to emulators-update events');
+    debugLog('[useEmulators] subscribing to emulators-update events');
     eventBus.on('emulators-update', onEmulatorsUpdate);
     return () => {
-      console.debug('[useEmulators] unsubscribing from emulators-update events');
+      debugLog('[useEmulators] unsubscribing from emulators-update events');
       eventBus.off('emulators-update', onEmulatorsUpdate);
     };
   }, [eventBusRef]);
 
   const refresh = useCallback(async () => {
-    console.debug('[useEmulators] refresh called');
+    debugLog('[useEmulators] refresh called');
     setLoading(true);
     try {
       const data = await nativeClient.command<EmulatorsUpdatePayload>('emulators.refresh');
-      console.debug('[useEmulators] refresh result:', data.success);
+      debugLog('[useEmulators] refresh result:', data.success);
       if (data.success) {
         setAvds(data.avds || []);
         setError(null);

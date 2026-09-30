@@ -10,6 +10,7 @@
 
 @import './styles/tokens.css';
 @import './styles/shell.css';
+@import './styles/dock.css';
 @import './styles/sections.css';
 @import './styles/controls.css';
 @import './styles/rows.css';

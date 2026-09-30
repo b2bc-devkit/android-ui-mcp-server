@@ -35,11 +35,17 @@
 }
 
 .ant-tooltip .ant-tooltip-inner {
-  background: var(--bg-header) !important;
+  background: var(--bg-tooltip) !important;
   border: 1px solid var(--border-secondary);
   color: var(--text-primary) !important;
   font-size: 11px;
   border-radius: 2px;
   min-height: 0;
   padding: 3px 6px;
+}
+
+/* Tooltip arrow must match the darker bubble background. */
+.ant-tooltip .ant-tooltip-arrow::before,
+.ant-tooltip .ant-tooltip-arrow::after {
+  background: var(--bg-tooltip) !important;
 }

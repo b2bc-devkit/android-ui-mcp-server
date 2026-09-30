@@ -9,6 +9,7 @@
 import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import { Card, Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
+import { memo } from 'react';
 import { useSetupClients } from '../hooks/useSetupClients.js';
 import { SetupClientCard } from './SetupClientCard.js';
 import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
@@ -36,11 +37,11 @@ export interface SetupSectionProps {
  * @param props - The {@link SetupSectionProps} for the component.
  * @returns The setup section JSX element.
  */
-export function SetupSection({
+export const SetupSection = memo(({
   t,
   collapsed,
   onToggleCollapse,
-}: SetupSectionProps): React.ReactElement {
+}: SetupSectionProps): React.ReactElement => {
   const {
     clients,
     selectedIds,
@@ -148,4 +149,4 @@ export function SetupSection({
       </div>
     </CollapsibleSection>
   );
-}
+});

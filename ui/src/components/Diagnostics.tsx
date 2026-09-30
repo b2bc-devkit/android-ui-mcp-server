@@ -14,7 +14,7 @@ import {
 } from '@ant-design/icons';
 import { Flex, Space, Spin, Switch, Typography } from 'antd';
 import type React from 'react';
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar.js';
 import {
@@ -82,7 +82,7 @@ export interface DiagnosticsProps {
  * @param props - The {@link DiagnosticsProps} for the component.
  * @returns The diagnostics tool window element.
  */
-export function Diagnostics({
+export const Diagnostics = memo(({
   themeMode,
   t,
   channelDisplay,
@@ -103,7 +103,7 @@ export function Diagnostics({
   phase,
   collapsed,
   onToggleCollapse,
-}: DiagnosticsProps): React.ReactElement {
+}: DiagnosticsProps): React.ReactElement => {
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
   const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
 
@@ -211,4 +211,4 @@ export function Diagnostics({
       </div>
     </CollapsibleSection>
   );
-}
+});

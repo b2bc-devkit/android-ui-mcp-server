@@ -180,12 +180,24 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
 }
 
+/* Select options — 26px rows matching the 26px trigger height, text
+   vertically centered via flex alignment (antd renders option content in a
+   nested div, so line-height alone does not center reliably). */
 .ant-select-item {
   color: var(--text-primary) !important;
   font-size: 12px;
   border-radius: 2px;
-  min-height: 24px;
-  padding: 3px 8px !important;
+  min-height: 26px;
+  padding: 0 8px !important;
+  display: flex;
+  align-items: center;
+  line-height: 1;
+}
+
+/* Keep the option label growing so the selected-state icon stays right. */
+.ant-select-item-option-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
@@ -444,11 +456,19 @@
   padding: 4px;
 }
 
-.ant-dropdown .ant-dropdown-menu-item {
+/* Dropdown menu items — same 26px row height as the trigger and select
+   options; flex alignment keeps the label (and icon/checkbox) vertically
+   centered regardless of content shape. */
+.ant-dropdown .ant-dropdown-menu-item,
+.ant-dropdown .ant-dropdown-menu-submenu-title {
   font-size: 12px;
   color: var(--text-primary);
   border-radius: 2px;
-  padding: 4px 8px;
+  min-height: 26px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  line-height: 1;
 }
 
 .ant-dropdown .ant-dropdown-menu-item:hover {

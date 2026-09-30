@@ -10,6 +10,7 @@
 import { Modal } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import { debugLog } from '../utils/debugLog.js';
 import type { EmulatorAvd } from './useEmulators.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
 
@@ -83,24 +84,24 @@ export function useEmulatorActions({
 
   const mountedRef = useRef(true);
   useEffect(() => {
-    console.debug('[useEmulatorActions] effect: mount');
+    debugLog('[useEmulatorActions] effect: mount');
     mountedRef.current = true;
     return () => {
-      console.debug('[useEmulatorActions] effect: unmount');
+      debugLog('[useEmulatorActions] effect: unmount');
       mountedRef.current = false;
     };
   }, []);
 
   const handleStart = useCallback(
     async (avd: EmulatorAvd) => {
-      console.debug('[useEmulatorActions] starting emulator: ', avd.name);
+      debugLog('[useEmulatorActions] starting emulator: ', avd.name);
       setActionInFlight(`start:${avd.name}`);
       try {
         const data = await nativeClient.command<CommandResult>('emulators.start', {
           name: avd.name,
         });
         if (!data.success) throw new Error(data.error || 'Failed');
-        console.debug('[useEmulatorActions] emulator started successfully: ', avd.name);
+        debugLog('[useEmulatorActions] emulator started successfully: ', avd.name);
         if (mountedRef.current) {
           showInfo(t('emulatorsActionStarted'));
           onRefresh();
@@ -118,7 +119,7 @@ export function useEmulatorActions({
   const handleStop = useCallback(
     async (avd: EmulatorAvd) => {
       if (!avd.serial) return;
-      console.debug('[useEmulatorActions] stopping emulator: ', avd.name, {
+      debugLog('[useEmulatorActions] stopping emulator: ', avd.name, {
         serial: avd.serial,
       });
       setActionInFlight(`stop:${avd.name}`);
@@ -128,7 +129,7 @@ export function useEmulatorActions({
           serial: avd.serial,
         });
         if (!data.success) throw new Error(data.error || 'Failed');
-        console.debug('[useEmulatorActions] emulator stopped successfully: ', avd.name);
+        debugLog('[useEmulatorActions] emulator stopped successfully: ', avd.name);
         if (mountedRef.current) {
           showSuccess(t('emulatorsActionStopped'));
           onRefresh();
@@ -145,7 +146,7 @@ export function useEmulatorActions({
 
   const handleDelete = useCallback(
     (avd: EmulatorAvd) => {
-      console.debug('[useEmulatorActions] delete confirm dialog: ', avd.name);
+      debugLog('[useEmulatorActions] delete confirm dialog: ', avd.name);
       Modal.confirm({
         title: t('emulatorsDeleteConfirmTitle'),
         content: formatTemplate(t('emulatorsDeleteConfirmContent'), { name: avd.name }),
@@ -153,14 +154,14 @@ export function useEmulatorActions({
         okText: t('emulatorsDelete'),
         cancelText: t('close'),
         onOk: async () => {
-          console.debug('[useEmulatorActions] deleting emulator: ', avd.name);
+          debugLog('[useEmulatorActions] deleting emulator: ', avd.name);
           setActionInFlight(`delete:${avd.name}`);
           try {
             const data = await nativeClient.command<CommandResult>('emulators.delete', {
               name: avd.name,
             });
             if (!data.success) throw new Error(data.error || 'Failed');
-            console.debug('[useEmulatorActions] emulator deleted successfully: ', avd.name);
+            debugLog('[useEmulatorActions] emulator deleted successfully: ', avd.name);
             if (mountedRef.current) {
               showSuccess(t('emulatorsActionDeleted'));
               onRefresh();
@@ -178,13 +179,13 @@ export function useEmulatorActions({
   );
 
   const openRenameModal = useCallback((avd: EmulatorAvd) => {
-    console.debug('[useEmulatorActions] action: open rename modal for: ', avd.name);
+    debugLog('[useEmulatorActions] action: open rename modal for: ', avd.name);
     setRenameTarget(avd);
     setRenameValue(avd.name);
   }, []);
 
   const cancelRename = useCallback(() => {
-    console.debug('[useEmulatorActions] action: rename cancelled');
+    debugLog('[useEmulatorActions] action: rename cancelled');
     setRenameTarget(null);
   }, []);
 
@@ -195,7 +196,7 @@ export function useEmulatorActions({
       setRenameTarget(null);
       return;
     }
-    console.debug('[useEmulatorActions] renaming emulator: ', renameTarget.name, '→', newName);
+    debugLog('[useEmulatorActions] renaming emulator: ', renameTarget.name, '→', newName);
     setActionInFlight(`rename:${renameTarget.name}`);
     try {
       const data = await nativeClient.command<CommandResult>('emulators.rename', {
@@ -203,7 +204,7 @@ export function useEmulatorActions({
         newName,
       });
       if (!data.success) throw new Error(data.error || 'Failed');
-      console.debug(
+      debugLog(
         '[useEmulatorActions] emulator renamed successfully: ',
         renameTarget.name,
         '→',

@@ -1,0 +1,170 @@
+/* ─── Docking: draggable tool windows + edge drop zones ─────────────────── */
+
+/* The tool-window title is the drag handle (IntelliJ style). */
+.tool-window-title.is-draggable {
+  cursor: grab;
+}
+
+/* The section being dragged is dimmed in place. */
+.section-card.is-dragging {
+  opacity: 0.4;
+}
+
+/* Drop-zone overlay — grid over .app-body shown during a dock drag. */
+.dock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template:
+    'top top top' 22%
+    'left center right' 1fr
+    'bottom bottom bottom' 22%
+    / 25% 1fr 25%;
+}
+
+.dock-zone {
+  margin: 6px;
+  border: 1px dashed var(--border-divider);
+  border-radius: 6px;
+  background: rgba(53, 116, 240, 0.08);
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.dock-zone-top {
+  grid-area: top;
+}
+.dock-zone-left {
+  grid-area: left;
+}
+.dock-zone-right {
+  grid-area: right;
+}
+.dock-zone-bottom {
+  grid-area: bottom;
+}
+.dock-zone-center {
+  grid-area: center;
+}
+
+.dock-zone.is-target {
+  border-color: var(--accent);
+  background: rgba(53, 116, 240, 0.22);
+}
+
+/* ─── Horizontal dock rows (top/bottom zones) ───────────────────────────── */
+
+.dock-panel-edge {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+
+.dock-row {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.dock-row > .section-card {
+  flex: 1 0 280px;
+  min-width: 240px;
+  height: 100%;
+  border-bottom: none;
+  border-right: 1px solid var(--border-divider);
+}
+
+.dock-row > .section-card:last-child {
+  border-right: none;
+}
+
+.dock-row .tool-window-body {
+  overflow-y: auto;
+}
+
+/* Fill-type sections keep their internal layout inside a row. */
+.dock-row > .section-card.is-fill {
+  height: 100%;
+}
+
+/* ─── Vertical dock columns (left/right zones) ──────────────────────────── */
+
+/* The right edge column mirrors the left pane's chrome (.pane-left stays
+   unique to the actual left zone for selectors/tests). */
+.dock-panel-right {
+  height: 100%;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+/* Fill-type sections (live preview, logcat) get a fixed useful height when
+   docked inside a scrolling column — they need a bounded parent to size
+   their internal flex content. */
+.dock-column > .section-card.is-fill {
+  height: 320px;
+  flex: none;
+  border-bottom: 1px solid var(--border-divider);
+}
+
+/* Empty center fallback (all center sections docked elsewhere). */
+.dock-empty-center {
+  height: 100%;
+  background: var(--bg-canvas);
+}
+
+/* ─── Edge icon strips (IntelliJ tool-window buttons) ───────────────────── */
+
+/* Flex wrapper for the middle row: [left strip] [panes] [right strip]. */
+.dock-middle {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+
+.dock-middle > .pane-group {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The strip itself — a narrow vertical icon bar hugging the window edge. */
+.dock-strip {
+  width: 30px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  background: var(--bg-panel);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.dock-strip-left {
+  border-right: 1px solid var(--border-divider);
+}
+
+.dock-strip-right {
+  border-left: 1px solid var(--border-divider);
+}
+
+.dock-strip-btn.icon-btn {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.dock-strip-btn.icon-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+/* Expanded zone — every window in it is open, so its icons show the
+   active/pressed state like IntelliJ's tool-window buttons. */
+.dock-strip:not(.is-collapsed) .dock-strip-btn.icon-btn {
+  background: var(--bg-selected);
+  color: var(--text-primary);
+}

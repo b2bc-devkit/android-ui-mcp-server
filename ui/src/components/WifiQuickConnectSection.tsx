@@ -10,7 +10,7 @@
 import { LinkOutlined, WifiOutlined } from '@ant-design/icons';
 import { Col, Input, Row, Space, Typography } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { memo, useCallback } from 'react';
 import { AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
@@ -43,7 +43,7 @@ export interface WifiQuickConnectSectionProps {
  * @param props - The {@link WifiQuickConnectSectionProps} for the component.
  * @returns The WiFi quick reconnect section JSX element.
  */
-export function WifiQuickConnectSection({
+export const WifiQuickConnectSection = memo(({
   t,
   quickConnectIp,
   setQuickConnectIp,
@@ -53,7 +53,7 @@ export function WifiQuickConnectSection({
   sessionActionInFlight,
   collapsed,
   onToggleCollapse,
-}: WifiQuickConnectSectionProps): React.ReactElement {
+}: WifiQuickConnectSectionProps): React.ReactElement => {
   const onIpChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setQuickConnectIp(e.target.value),
     [setQuickConnectIp],
@@ -105,4 +105,4 @@ export function WifiQuickConnectSection({
       </Space>
     </CollapsibleSection>
   );
-}
+});

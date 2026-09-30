@@ -16,7 +16,7 @@
 import { MobileOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Card, Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useEmulatorActions, type EmulatorActionToasts } from '../hooks/useEmulatorActions.js';
 import type { EmulatorAvd } from '../hooks/useEmulators.js';
 import type { UiEventBus } from '../hooks/useUiEvents.js';
@@ -61,7 +61,7 @@ export interface EmulatorsSectionProps extends EmulatorActionToasts {
  * @param props - The {@link EmulatorsSectionProps} for the component.
  * @returns The emulators section JSX element.
  */
-export function EmulatorsSection({
+export const EmulatorsSection = memo(({
   t,
   collapsed,
   onToggleCollapse,
@@ -74,7 +74,7 @@ export function EmulatorsSection({
   loading,
   onRefresh,
   eventBusRef,
-}: EmulatorsSectionProps): React.ReactElement {
+}: EmulatorsSectionProps): React.ReactElement => {
   const [createWizardOpen, setCreateWizardOpen] = useState(false);
 
   const sdkMissing = !!listError && SDK_MISSING_RE.test(listError);
@@ -214,4 +214,4 @@ export function EmulatorsSection({
       />
     </CollapsibleSection>
   );
-}
+});

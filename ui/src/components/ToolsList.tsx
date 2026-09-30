@@ -9,7 +9,7 @@
 import { CaretRightOutlined, ToolOutlined } from '@ant-design/icons';
 import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import type { ActiveTool } from '../types.js';
 import { ToolEntryContent } from './ToolEntryContent.js';
 import { CollapsibleSection, SectionTitle } from './ui/index.js';
@@ -65,7 +65,7 @@ export interface ToolsListProps {
  * @param props - The {@link ToolsListProps} for the component.
  * @returns The tools card element.
  */
-export function ToolsList({
+export const ToolsList = memo(({
   t,
   activeTools,
   expandedToolKeys,
@@ -73,7 +73,7 @@ export function ToolsList({
   toolMdCache,
   collapsed,
   onToggleCollapse,
-}: ToolsListProps): React.ReactElement {
+}: ToolsListProps): React.ReactElement => {
   const onCollapseChange = useCallback(
     (keys: string | string[]) => {
       const normalized = Array.isArray(keys) ? keys : [keys];
@@ -151,4 +151,4 @@ export function ToolsList({
       </Space>
     </CollapsibleSection>
   );
-}
+});

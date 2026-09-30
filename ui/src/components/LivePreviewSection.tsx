@@ -21,7 +21,7 @@ import {
 } from '@ant-design/icons';
 import { Select, Typography } from 'antd';
 import type React from 'react';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useLivePreview } from '../hooks/useLivePreview.js';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
 import { DeviceTabBar } from './DeviceTabBar.js';
@@ -70,7 +70,7 @@ export interface LivePreviewSectionProps {
  * @param props - The {@link LivePreviewSectionProps} for the component.
  * @returns The live preview section JSX element.
  */
-export function LivePreviewSection({
+export const LivePreviewSection = memo(({
   t,
   collapsed,
   onToggleCollapse,
@@ -80,7 +80,7 @@ export function LivePreviewSection({
   showError: _showError,
   autoStart,
   onAutoStartConsumed,
-}: LivePreviewSectionProps): React.ReactElement {
+}: LivePreviewSectionProps): React.ReactElement => {
   const {
     canvasMountRef,
     connectionState,
@@ -196,4 +196,4 @@ export function LivePreviewSection({
       )}
     </CollapsibleSection>
   );
-}
+});

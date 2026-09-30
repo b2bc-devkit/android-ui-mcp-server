@@ -87,4 +87,43 @@
   border-color: var(--status-error) !important;
 }
 
+/* Log level letter badges (T/D/I/W/E) — colors match the level checkboxes. */
+.log-level-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.log-level-badge-trace {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+}
+
+.log-level-badge-debug {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 18%, transparent);
+}
+
+.log-level-badge-info {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.log-level-badge-warn {
+  color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+}
+
+.log-level-badge-error {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 18%, transparent);
+}
+
 

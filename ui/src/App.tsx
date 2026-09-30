@@ -3,24 +3,43 @@
  *
  * Orchestrates the overall layout, wires together all hooks
  * (`useUiEvents`, `useSnapshotFeed`, `useWizard`, `useSessions`,
- * `useConnectLookup`, `useTools`, `useCollapsedSections`, …), and delegates
- * rendering to dedicated components in `./components/` — the 36px `Header`,
- * the resizable left tool column (`LeftToolPane`) and the right
- * preview/diagnostics column (`RightPane`).
+ * `useConnectLookup`, `useTools`, `useCollapsedSections`, `useDockLayout`,
+ * …), and delegates rendering to dedicated components in `./components/` —
+ * the 36px `Header` and the five-zone `DockLayout` grid (left/right/top/
+ * bottom/center) hosting every section as a draggable tool window.
  *
  * The component is intentionally thin — all UI sections are rendered by
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
 import { ConfigProvider } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
+import { AboutSection } from './components/AboutSection.js';
+import { AgentsList } from './components/AgentsList.js';
+import { Diagnostics } from './components/Diagnostics.js';
+import type { DockHandlers, DockZone } from './components/dock.js';
+import { DockContext, DockSection } from './components/dock.js';
+import { DockLayout, SECTION_ORDER } from './components/DockLayout.js';
+import { DockOverlay } from './components/DockOverlay.js';
+import { EmulatorsSection } from './components/EmulatorsSection.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
-import { LeftToolPane } from './components/LeftToolPane.js';
-import { RightPane } from './components/RightPane.js';
+import { SessionsList } from './components/SessionsList.js';
+import { SetupSection } from './components/SetupSection.js';
+import { ToolProgress } from './components/ToolProgress.js';
+import { ToolsList } from './components/ToolsList.js';
+import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
+import { Wizard } from './components/Wizard.js';
 import { useCollapsedSections } from './hooks/useCollapsedSections.js';
+import { useDockLayout } from './hooks/useDockLayout.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
 import { useConsole } from './hooks/useConsole.js';
 import { useEmulators } from './hooks/useEmulators.js';
@@ -29,6 +48,7 @@ import { useLogBuffer } from './hooks/useLogBuffer.js';
 import { useReadme } from './hooks/useReadme.js';
 import { useSessions } from './hooks/useSessions.js';
 import { useSnapshotFeed } from './hooks/useSnapshotFeed.js';
+import { useStableArray } from './hooks/useStableArray.js';
 import { useUiEvents } from './hooks/useUiEvents.js';
 import { useToolProgressScroll } from './hooks/useToolProgressScroll.js';
 import { useTools } from './hooks/useTools.js';
@@ -48,6 +68,14 @@ import { formatTemplate } from './utils/formatHelpers.js';
 import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
 import { getChannelDisplay, getPhaseDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
 import { buildLivePreviewDevices } from './utils/livePreviewDevices.js';
+
+// The live preview section pulls in @yume-chan/scrcpy-decoder-webcodecs —
+// lazy-load it so the decoder stays out of the initial bundle.
+const LivePreviewSection = lazy(() =>
+  import('./components/LivePreviewSection.js').then((m) => ({
+    default: m.LivePreviewSection,
+  })),
+);
 
 const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
 const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
@@ -70,21 +98,6 @@ export function App() {
   // ── UI state ───────────────────────────────────────────────────────────
   const [activeLocale, setActiveLocale] = useState('pl');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
-  // Left tool pane collapse — driven by the topbar toggle and synced back
-  // when the user drags the pane separator to zero width.
-  const leftPaneRef = usePanelRef();
-  const [leftPaneCollapsed, setLeftPaneCollapsed] = useState(false);
-
-  const onToggleLeftPane = useCallback(() => {
-    const pane = leftPaneRef.current;
-    if (!pane) return;
-    if (pane.isCollapsed()) pane.expand();
-    else pane.collapse();
-  }, [leftPaneRef]);
-
-  const onLeftPaneResize = useCallback(() => {
-    setLeftPaneCollapsed(leftPaneRef.current?.isCollapsed() ?? false);
-  }, [leftPaneRef]);
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
@@ -110,24 +123,32 @@ export function App() {
     [activeLocale],
   );
 
+  // ── Referentially-stable snapshot slices ───────────────────────────────
+  // Snapshot pushes recreate every array; keep previous references when the
+  // content is identical so memoized sections bail out on unrelated pushes.
+  const activeSessions = useStableArray(snapshot.activeSessions);
+  const aiAgents = useStableArray(snapshot.aiAgents);
+  const activeTools = useStableArray(snapshot.activeTools);
+  const toolProgress = useStableArray(snapshot.toolProgress ?? []);
+
   // ── Derived state ──────────────────────────────────────────────────────
   const isFinished = useMemo(
     () => snapshot.phase === 'finished' || snapshot.phase === 'completed',
     [snapshot.phase],
   );
   const hasTrackedSessions = useMemo(
-    () => snapshot.activeSessions.length > 0,
-    [snapshot.activeSessions],
+    () => activeSessions.length > 0,
+    [activeSessions],
   );
   // Whether at least one active WiFi session exists — the quick WiFi reconnect
   // section is only shown when a device has been paired via WiFi before.
   const hasWifiSession = useMemo(
-    () => snapshot.activeSessions.some((s) => s.transport === 'wifi'),
-    [snapshot.activeSessions],
+    () => activeSessions.some((s) => s.transport === 'wifi'),
+    [activeSessions],
   );
   const livePreviewDevices = useMemo(
-    () => buildLivePreviewDevices(snapshot.activeSessions),
-    [snapshot.activeSessions],
+    () => buildLivePreviewDevices(activeSessions),
+    [activeSessions],
   );
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
@@ -161,7 +182,7 @@ export function App() {
   );
 
   // ── Wizard lock ────────────────────────────────────────────────────────
-  const wizardLocked = snapshot.activeSessions.some((session) => session.online !== false);
+  const wizardLocked = activeSessions.some((session) => session.online !== false);
   const pairingMethodSelectionDisabled =
     wizardLocked ||
     snapshot.transport !== 'wifi' ||
@@ -173,6 +194,86 @@ export function App() {
   // ── Section collapse state ─────────────────────────────────────────────
   const { collapsed: collapsedSections, toggleSection, expandSection } =
     useCollapsedSections(snapshot, wizardLocked);
+
+  // ── Dock layout (drag & drop tool windows between edge zones) ─────────
+  const dock = useDockLayout();
+
+  // Stable per-section collapse toggles (section components receive
+  // ready-made `onToggleCollapse` callbacks; `toggleSection` itself is a
+  // stable useCallback so the memoized map never goes stale).
+  const sectionToggles = useMemo(() => {
+    const toggles: Record<string, () => void> = {};
+    for (const id of [
+      'sessions',
+      'wifiQuickConnect',
+      'emulators',
+      'wizard',
+      'agents',
+      'tools',
+      'toolProgress',
+      'setup',
+      'about',
+      'livePreview',
+      'diagnostics',
+    ]) {
+      toggles[id] = () => toggleSection(id);
+    }
+    return toggles;
+  }, [toggleSection]);
+
+  const onDockDrop = useCallback(
+    (zone: DockZone) => {
+      const draggingId = dock.draggingId;
+      if (draggingId != null) dock.moveTo(draggingId, zone);
+    },
+    [dock],
+  );
+
+  // ── Zone collapse / edge icon strips ───────────────────────────────────
+  // Icon click: collapsed zone → expand it and open that section; expanded
+  // zone → collapse it back to the strip (IntelliJ tool-window buttons).
+  const onStripIconClick = useCallback(
+    (zone: DockZone, id: string) => {
+      if (dock.isZoneCollapsed(zone)) {
+        dock.setZoneCollapsed(zone, false);
+        expandSection(id);
+      } else {
+        dock.setZoneCollapsed(zone, true);
+      }
+    },
+    [dock, expandSection],
+  );
+
+  const onZoneCollapse = useCallback(
+    (zone: DockZone) => dock.setZoneCollapsed(zone, true),
+    [dock],
+  );
+
+  const onToggleLeftPane = useCallback(() => dock.toggleZone('left'), [dock]);
+
+  // Memoized context value — without it every App render would publish a new
+  // `dock` object and force every `CollapsibleSection` consumer to re-render,
+  // defeating the memoized sections. Only the drag lifecycle is exposed.
+  const { draggingId, startDrag, endDrag, moveTo } = dock;
+  const dockHandlers = useMemo<DockHandlers>(
+    () => ({ draggingId, startDrag, endDrag, moveTo }),
+    [draggingId, startDrag, endDrag, moveTo],
+  );
+
+  // Whether the left zone still hosts any rendered section — when it
+  // empties, the collapsible left panel unmounts and the collapsed flag
+  // resets so the topbar toggle stays in sync.
+  const hasLeftSections = useMemo(
+    () =>
+      SECTION_ORDER.some(
+        (id) => dock.layout[id] === 'left' && (id !== 'wifiQuickConnect' || hasWifiSession),
+      ),
+    [dock.layout, hasWifiSession],
+  );
+
+  useEffect(() => {
+    if (!hasLeftSections) dock.setZoneCollapsed('left', false);
+  }, [hasLeftSections, dock]);
 
   // ── Snapshot data sources (bootstrap, polling, ADB runtime events) ────
   const { bootstrapData } = useSnapshotFeed({
@@ -208,7 +309,7 @@ export function App() {
   // the snapshot. Catalogue tools that have never been invoked appear as idle;
   // active tools overlay their in-use status, last result, and call history.
   const mergedTools = useMemo(() => {
-    const activeByName = new Map(snapshot.activeTools.map((tool) => [tool.name, tool]));
+    const activeByName = new Map(activeTools.map((tool) => [tool.name, tool]));
     const merged = tools.catalogTools.map((catalog) => {
       const active = activeByName.get(catalog.name);
       if (active) return active;
@@ -220,18 +321,20 @@ export function App() {
       };
     });
     // If the catalogue hasn't loaded yet, fall back to active tools only.
-    const base = merged.length > 0 ? merged : snapshot.activeTools;
+    const base = merged.length > 0 ? merged : activeTools;
     // Sort: tools in use first, then by name for stable ordering.
     return [...base].toSorted((a, b) => {
       if (a.inUse !== b.inUse) return a.inUse ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
-  }, [tools.catalogTools, snapshot.activeTools]);
+  }, [tools.catalogTools, activeTools]);
 
   // ── README hook (project documentation for the About section) ─────────
   const readme = useReadme(activeLocale as Locale);
 
   // ── Parsed logs ────────────────────────────────────────────────────────
+  // `logs` comes from `useLogBuffer` (batched per frame) — `snapshot.logs`
+  // is always empty because server log lines are diverted into the buffer.
   const parsedLogs = useMemo(
     () => parseLogs(logs, activeLocale, t, formatTemplate),
     [logs, activeLocale, t],
@@ -246,7 +349,7 @@ export function App() {
     toolProgressSimpleBarRef,
     onToolProgressScroll,
     scrollToolProgressToBottom,
-  } = useToolProgressScroll(snapshot.toolProgress);
+  } = useToolProgressScroll(toolProgress);
 
   // ── Clear log handler ──────────────────────────────────────────────────
   const onClearLog = useCallback(async () => {
@@ -426,6 +529,212 @@ export function App() {
     ],
   );
 
+  // ── Section elements (dockable tool windows) ──────────────────────────
+  // Each section is wrapped in a `DockSection` provider so its
+  // `CollapsibleSection` title becomes a drag handle. Elements are rebuilt
+  // every render — cheap JSX, reconciliation keeps component state.
+  // oxlint-disable-next-line react-perf/jsx-no-new-object-as-prop -- rebuilt every render together with the sections' own props; DockLayout is not memoized so there is no wasted-render hazard
+  const sectionElements: Record<string, React.ReactNode> = {
+    sessions: (
+      <DockSection id="sessions">
+        <SessionsList
+          t={t}
+          activeSessions={activeSessions}
+          sessionActionInFlight={sessions.sessionActionInFlight}
+          onDisconnectSession={sessions.onDisconnectSession}
+          onReconnectSession={sessions.onReconnectSession}
+          onKillSession={sessions.onKillSession}
+          onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
+          collapsed={!!collapsedSections.sessions}
+          onToggleCollapse={sectionToggles.sessions}
+          adbRuntime={adbRuntime}
+          adbWidgetTitle={adbWidgetTitle}
+          adbWidgetText={adbWidgetText}
+        />
+      </DockSection>
+    ),
+    wifiQuickConnect: hasWifiSession ? (
+      <DockSection id="wifiQuickConnect">
+        <WifiQuickConnectSection
+          t={t}
+          quickConnectIp={sessions.quickConnectIp}
+          setQuickConnectIp={sessions.setQuickConnectIp}
+          quickConnectPort={sessions.quickConnectPort}
+          setQuickConnectPort={sessions.setQuickConnectPort}
+          onQuickReconnectEndpoint={sessions.onQuickReconnectEndpoint}
+          sessionActionInFlight={sessions.sessionActionInFlight}
+          collapsed={!!collapsedSections.wifiQuickConnect}
+          onToggleCollapse={sectionToggles.wifiQuickConnect}
+        />
+      </DockSection>
+    ) : null,
+    emulators: (
+      <DockSection id="emulators">
+        <EmulatorsSection
+          t={t}
+          collapsed={!!collapsedSections.emulators}
+          onToggleCollapse={sectionToggles.emulators}
+          showSuccess={showSuccess}
+          showInfo={showInfo}
+          showError={showError}
+          onPreviewDevice={onPreviewDevice}
+          avds={emulators.avds}
+          listError={emulators.error}
+          loading={emulators.loading}
+          onRefresh={emulators.refresh}
+          eventBusRef={eventBusRef}
+        />
+      </DockSection>
+    ),
+    wizard: (
+      <DockSection id="wizard">
+        <Wizard
+          t={t}
+          transport={snapshot.transport}
+          pairingMethod={snapshot.pairingMethod}
+          qrImage={qrImage}
+          serviceName={serviceName}
+          pairingIp={wizard.pairingIp}
+          setPairingIp={wizard.setPairingIp}
+          pairingPort={wizard.pairingPort}
+          setPairingPort={wizard.setPairingPort}
+          pairingCode={wizard.pairingCode}
+          setPairingCode={wizard.setPairingCode}
+          connectIp={wizard.connectIp}
+          setConnectIp={wizard.setConnectIp}
+          connectPort={wizard.connectPort}
+          setConnectPort={wizard.setConnectPort}
+          onSelectTransport={wizard.onSelectTransport}
+          onSelectPairingMethod={wizard.onSelectPairingMethod}
+          onSubmitManualPair={wizard.onSubmitManualPair}
+          onSubmitConnect={wizard.onSubmitConnect}
+          onSubmitUsbConnect={wizard.onSubmitUsbConnect}
+          wizardLocked={wizardLocked}
+          pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
+          showConnectStep={connectDiscovery.showConnectStep}
+          hasSuggestedConnectAddress={connectDiscovery.hasSuggestedConnectAddress}
+          isConnectDiscoveryStep={connectDiscovery.isConnectDiscoveryStep}
+          showConnectDiscoveryLoading={connectDiscovery.showConnectDiscoveryLoading}
+          showConnectDiscoveryWarning={connectDiscovery.showConnectDiscoveryWarning}
+          connectLookupInfoVisible={connectDiscovery.connectLookupInfoVisible}
+          connectLookupInfoFadingOut={connectDiscovery.connectLookupInfoFadingOut}
+          usbRetryBadgeText={usbRetryBadgeText}
+          usbAttemptNumber={usbAttemptNumber}
+          avds={wizardAvds}
+          onConnectEmulator={onConnectEmulator}
+          emulatorConnectInFlight={emulatorConnectInFlight}
+          collapsed={!!collapsedSections.wizard}
+          onToggleCollapse={sectionToggles.wizard}
+        />
+      </DockSection>
+    ),
+    agents: (
+      <DockSection id="agents">
+        <AgentsList
+          t={t}
+          aiAgents={aiAgents}
+          collapsed={!!collapsedSections.agents}
+          onToggleCollapse={sectionToggles.agents}
+          onDisconnectAgent={sessions.onDisconnectAgent}
+          sessionActionInFlight={sessions.sessionActionInFlight}
+        />
+      </DockSection>
+    ),
+    tools: (
+      <DockSection id="tools">
+        <ToolsList
+          t={t}
+          activeTools={mergedTools}
+          expandedToolKeys={tools.expandedToolKeys}
+          setExpandedToolKeys={tools.setExpandedToolKeys}
+          toolMdCache={tools.toolMdCache}
+          collapsed={!!collapsedSections.tools}
+          onToggleCollapse={sectionToggles.tools}
+        />
+      </DockSection>
+    ),
+    toolProgress: (
+      <DockSection id="toolProgress">
+        <ToolProgress
+          t={t}
+          toolProgress={toolProgress}
+          expandedCollapsedToolKeys={tools.expandedCollapsedToolKeys}
+          setExpandedCollapsedToolKeys={tools.setExpandedCollapsedToolKeys}
+          autoScrollEnabled={toolProgressAutoScroll}
+          setAutoScrollEnabled={setToolProgressAutoScroll}
+          toolProgressSimpleBarRef={toolProgressSimpleBarRef}
+          onToolProgressScroll={onToolProgressScroll}
+          scrollToolProgressToBottom={scrollToolProgressToBottom}
+          collapsed={!!collapsedSections.toolProgress}
+          onToggleCollapse={sectionToggles.toolProgress}
+        />
+      </DockSection>
+    ),
+    setup: (
+      <DockSection id="setup">
+        <SetupSection
+          t={t}
+          collapsed={!!collapsedSections.setup}
+          onToggleCollapse={sectionToggles.setup}
+        />
+      </DockSection>
+    ),
+    about: (
+      <DockSection id="about">
+        <AboutSection
+          t={t}
+          readme={readme}
+          collapsed={!!collapsedSections.about}
+          onToggleCollapse={sectionToggles.about}
+          appVersion={bootstrapData?.appVersion}
+        />
+      </DockSection>
+    ),
+    livePreview: (
+      <DockSection id="livePreview">
+        <Suspense fallback={<div className="pane-preview" />}>
+          <LivePreviewSection
+            t={t}
+            collapsed={!!collapsedSections.livePreview}
+            onToggleCollapse={sectionToggles.livePreview}
+            devices={livePreviewDevices}
+            selectedSerial={selectedLivePreviewSerial}
+            setSelectedSerial={setSelectedLivePreviewSerial}
+            showError={showError}
+            autoStart={livePreviewAutoStart}
+            onAutoStartConsumed={onAutoStartConsumed}
+          />
+        </Suspense>
+      </DockSection>
+    ),
+    diagnostics: (
+      <DockSection id="diagnostics">
+        <Diagnostics
+          themeMode={themeMode}
+          t={t}
+          channelDisplay={channelDisplay}
+          channelState={channelState}
+          statusLevelDisplay={statusLevelDisplay}
+          statusLevel={snapshot.statusLevel}
+          phaseDisplay={phaseDisplay}
+          phase={snapshot.phase}
+          elapsedMs={snapshot.elapsedMs}
+          localizedStatusMessage={localizedStatusMessage}
+          parsedLogs={parsedLogs}
+          autoScrollEnabled={autoScrollEnabled}
+          setAutoScrollEnabled={setAutoScrollEnabled}
+          onClearLog={onClearLog}
+          onCopyLog={onCopyLog}
+          isFinished={isFinished}
+          wizardLocked={wizardLocked}
+          hasTrackedSessions={hasTrackedSessions}
+          collapsed={!!collapsedSections.diagnostics}
+          onToggleCollapse={sectionToggles.diagnostics}
+        />
+      </DockSection>
+    ),
+  };
+
   return (
     <ErrorBoundary>
       <ConfigProvider theme={antdTheme}>
@@ -443,94 +752,22 @@ export function App() {
             appLogo={appLogo}
             channelState={channelState}
             channelDisplay={channelDisplay}
-            leftPaneCollapsed={leftPaneCollapsed}
+            leftPaneCollapsed={dock.isZoneCollapsed('left')}
             onToggleLeftPane={onToggleLeftPane}
           />
 
           <div className="app-body">
-            <Group orientation="horizontal" className="pane-group">
-              {/* Left tool column — sessions, emulators, wizard, tools, setup. */}
-              <Panel
-                className="pane-left"
-                panelRef={leftPaneRef}
-                collapsible
-                collapsedSize={0}
-                defaultSize={340}
-                minSize={280}
-                maxSize={560}
-                onResize={onLeftPaneResize}
-              >
-                <LeftToolPane
-                  t={t}
-                  snapshot={snapshot}
-                  collapsed={collapsedSections}
-                  toggleSection={toggleSection}
-                  sessions={sessions}
-                  emulators={emulators}
-                  wizard={wizard}
-                  tools={tools}
-                  readme={readme}
-                  mergedTools={mergedTools}
-                  wizardAvds={wizardAvds}
-                  adbRuntime={adbRuntime}
-                  adbWidgetTitle={adbWidgetTitle}
-                  adbWidgetText={adbWidgetText}
-                  qrImage={qrImage}
-                  serviceName={serviceName}
-                  hasWifiSession={hasWifiSession}
-                  wizardLocked={wizardLocked}
-                  pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
-                  connectDiscovery={connectDiscovery}
-                  usbRetryBadgeText={usbRetryBadgeText}
-                  usbAttemptNumber={usbAttemptNumber}
-                  toolProgressAutoScroll={toolProgressAutoScroll}
-                  setToolProgressAutoScroll={setToolProgressAutoScroll}
-                  toolProgressSimpleBarRef={toolProgressSimpleBarRef}
-                  onToolProgressScroll={onToolProgressScroll}
-                  scrollToolProgressToBottom={scrollToolProgressToBottom}
-                  showError={showError}
-                  showSuccess={showSuccess}
-                  showInfo={showInfo}
-                  onPreviewDevice={onPreviewDevice}
-                  onConnectEmulator={onConnectEmulator}
-                  emulatorConnectInFlight={emulatorConnectInFlight}
-                  eventBusRef={eventBusRef}
-                  appVersion={bootstrapData?.appVersion}
-                />
-              </Panel>
-
-              <Separator className="pane-separator" />
-
-              {/* Right column — Running Devices over Logcat. */}
-              <RightPane
+            <DockContext.Provider value={dockHandlers}>
+              <DockLayout
+                elements={sectionElements}
+                layout={dock.layout}
+                collapsedZones={dock.collapsedZones}
+                onZoneCollapse={onZoneCollapse}
+                onStripIconClick={onStripIconClick}
                 t={t}
-                themeMode={themeMode}
-                collapsed={collapsedSections}
-                toggleSection={toggleSection}
-                devices={livePreviewDevices}
-                selectedSerial={selectedLivePreviewSerial}
-                setSelectedSerial={setSelectedLivePreviewSerial}
-                autoStart={livePreviewAutoStart}
-                onAutoStartConsumed={onAutoStartConsumed}
-                channelDisplay={channelDisplay}
-                channelState={channelState}
-                statusLevelDisplay={statusLevelDisplay}
-                statusLevel={snapshot.statusLevel}
-                phaseDisplay={phaseDisplay}
-                phase={snapshot.phase}
-                elapsedMs={snapshot.elapsedMs}
-                localizedStatusMessage={localizedStatusMessage}
-                parsedLogs={parsedLogs}
-                autoScrollEnabled={autoScrollEnabled}
-                setAutoScrollEnabled={setAutoScrollEnabled}
-                onClearLog={onClearLog}
-                onCopyLog={onCopyLog}
-                isFinished={isFinished}
-                wizardLocked={wizardLocked}
-                hasTrackedSessions={hasTrackedSessions}
-                showError={showError}
               />
-            </Group>
+              {dock.draggingId != null && <DockOverlay onDrop={onDockDrop} />}
+            </DockContext.Provider>
           </div>
         </div>
       </ConfigProvider>

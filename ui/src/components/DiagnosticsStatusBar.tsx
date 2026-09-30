@@ -7,6 +7,7 @@
 import { ClockCircleOutlined } from '@ant-design/icons';
 import { Badge, Tag, Typography } from 'antd';
 import type React from 'react';
+import { memo } from 'react';
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds.js';
 import type { SetupStatusLevel } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
@@ -36,6 +37,25 @@ export interface DiagnosticsStatusBarProps {
 }
 
 /**
+ * `ElapsedTime` — the ticking "Time: Ns" label. The 1s tick is isolated to
+ * this leaf so it does not re-render the whole status bar or app.
+ */
+const ElapsedTime = memo(({
+  t,
+  elapsedMs,
+}: {
+  t: (key: string) => string;
+  elapsedMs: number;
+}): React.ReactElement => {
+  const elapsedSec = useElapsedSeconds(elapsedMs);
+  return (
+    <Typography.Text type="secondary" className="diagnostics-elapsed">
+      <ClockCircleOutlined /> {t('time')}: {elapsedSec}s
+    </Typography.Text>
+  );
+});
+
+/**
  * Renders the diagnostics status strip.
  *
  * @param props - The {@link DiagnosticsStatusBarProps} for the component.
@@ -52,7 +72,6 @@ export function DiagnosticsStatusBar({
   localizedStatusMessage,
   suppressPhaseStatus,
 }: DiagnosticsStatusBarProps): React.ReactElement {
-  const elapsedSec = useElapsedSeconds(elapsedMs);
   return (
     <div className="diagnostics-statusbar">
       <Tag
@@ -76,9 +95,7 @@ export function DiagnosticsStatusBar({
           {t('phase')}: {phaseDisplay}
         </Typography.Text>
       )}
-      <Typography.Text type="secondary" className="diagnostics-elapsed">
-        <ClockCircleOutlined /> {t('time')}: {elapsedSec}s
-      </Typography.Text>
+      <ElapsedTime t={t} elapsedMs={elapsedMs} />
       {!suppressPhaseStatus && (
         <Typography.Text className="diagnostics-status-message">
           {localizedStatusMessage}

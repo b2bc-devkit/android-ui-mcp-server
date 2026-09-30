@@ -164,6 +164,9 @@ pub struct AdbRuntime {
     pub port: Option<u16>,
 }
 
+/// Serialized (minus `logs`/`start`) for `emit_snapshot`'s change-detection
+/// key — borrowed fields, so comparing state costs no log-buffer clone.
+#[derive(Serialize)]
 struct DiagnosticsInner {
     phase: String,
     status_level: String,
@@ -175,6 +178,9 @@ struct DiagnosticsInner {
     active_tools: Vec<ActiveTool>,
     ai_agents: Vec<AiAgent>,
     tool_progress: Vec<ToolProgressEntry>,
+    /// Volatile — streamed separately via `AppEvent::Log`; excluded from the
+    /// change-detection key so log appends alone never trigger a publish.
+    #[serde(skip)]
     logs: Vec<String>,
     qr_image_data_url: String,
     adb_installed: bool,
@@ -184,6 +190,9 @@ struct DiagnosticsInner {
     adb_pid: Option<i64>,
     adb_host: String,
     adb_port: u16,
+    /// Volatile — feeds `Snapshot::elapsed_ms`, which advances every tick;
+    /// excluded from the change-detection key.
+    #[serde(skip)]
     start: Instant,
 }
 
@@ -236,6 +245,31 @@ impl Clone for Diagnostics {
             last_adb_runtime: Arc::clone(&self.last_adb_runtime),
             device_change_tx: self.device_change_tx.clone(),
         }
+    }
+}
+
+/// Clone `inner` state into a published `Snapshot`. Shared by
+/// `build_snapshot` (invoke path) and `emit_snapshot` (event path), which
+/// calls it while holding the read lock it already took for change detection.
+fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
+    Snapshot {
+        phase: inner.phase.clone(),
+        status_level: inner.status_level.clone(),
+        status_message: inner.status_message.clone(),
+        elapsed_ms: inner.start.elapsed().as_millis() as u64,
+        timeout_ms: 0,
+        logs: inner.logs.clone(),
+        highlight_connect_manual: false,
+        show_connect_step: inner.transport.as_deref() == Some("wifi")
+            && inner.pairing_method.is_some()
+            && inner.suggested_connect_address.is_none(),
+        transport: inner.transport.clone(),
+        pairing_method: inner.pairing_method.clone(),
+        suggested_connect_address: inner.suggested_connect_address.clone(),
+        active_sessions: inner.active_sessions.clone(),
+        active_tools: inner.active_tools.clone(),
+        ai_agents: inner.ai_agents.clone(),
+        tool_progress: inner.tool_progress.clone(),
     }
 }
 
@@ -512,15 +546,14 @@ impl Diagnostics {
     /// be published every 2 s just because the timer advanced, even when
     /// nothing else changed. Logs are streamed separately via `AppEvent::Log`.
     pub async fn emit_snapshot(&self) {
-        let snapshot = self.build_snapshot().await;
+        // Hold one read lock for both the key and the snapshot so the
+        // published state is exactly the state that was compared.
+        let inner = self.inner.read().await;
 
-        // Build a comparison key that excludes volatile fields.
-        let comparison_key = {
-            let mut s = snapshot.clone();
-            s.elapsed_ms = 0;
-            s.logs = Vec::new();
-            serde_json::to_string(&s).unwrap_or_default()
-        };
+        // Borrow-only comparison key — `DiagnosticsInner` serializes all
+        // non-volatile fields without cloning the log buffer. Changes are
+        // detected before any allocation, so an unchanged call is nearly free.
+        let comparison_key = serde_json::to_string(&*inner).unwrap_or_default();
 
         // Skip if nothing meaningful changed since the last publish.
         {
@@ -530,6 +563,9 @@ impl Diagnostics {
             }
             *last = Some(comparison_key);
         }
+
+        let snapshot = snapshot_from_inner(&inner);
+        drop(inner);
 
         self.publish(AppEvent::Snapshot {
             revision: 0,
@@ -761,26 +797,7 @@ impl Diagnostics {
     /// Build the current diagnostic snapshot.
     pub async fn build_snapshot(&self) -> Snapshot {
         let inner = self.inner.read().await;
-        let elapsed = inner.start.elapsed().as_millis() as u64;
-        Snapshot {
-            phase: inner.phase.clone(),
-            status_level: inner.status_level.clone(),
-            status_message: inner.status_message.clone(),
-            elapsed_ms: elapsed,
-            timeout_ms: 0,
-            logs: inner.logs.clone(),
-            highlight_connect_manual: false,
-            show_connect_step: inner.transport.as_deref() == Some("wifi")
-                && inner.pairing_method.is_some()
-                && inner.suggested_connect_address.is_none(),
-            transport: inner.transport.clone(),
-            pairing_method: inner.pairing_method.clone(),
-            suggested_connect_address: inner.suggested_connect_address.clone(),
-            active_sessions: inner.active_sessions.clone(),
-            active_tools: inner.active_tools.clone(),
-            ai_agents: inner.ai_agents.clone(),
-            tool_progress: inner.tool_progress.clone(),
-        }
+        snapshot_from_inner(&inner)
     }
 
     /// Build the ADB runtime payload used by `/bootstrap`.

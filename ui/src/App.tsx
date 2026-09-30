@@ -19,6 +19,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
@@ -65,7 +66,11 @@ import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT } from './types.js';
 import { copyTextToClipboard } from './utils/clipboard.js';
 import { formatTemplate } from './utils/formatHelpers.js';
-import { parseLogs, translateUiLogMessage } from './utils/logHelpers.js';
+import {
+  parseLogsIncremental,
+  translateUiLogMessage,
+  type ParsedLogsCache,
+} from './utils/logHelpers.js';
 import { getChannelDisplay, getPhaseDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
 import { buildLivePreviewDevices } from './utils/livePreviewDevices.js';
 
@@ -335,10 +340,19 @@ export function App() {
   // ── Parsed logs ────────────────────────────────────────────────────────
   // `logs` comes from `useLogBuffer` (batched per frame) — `snapshot.logs`
   // is always empty because server log lines are diverted into the buffer.
-  const parsedLogs = useMemo(
-    () => parseLogs(logs, activeLocale, t, formatTemplate),
-    [logs, activeLocale, t],
-  );
+  // Incremental parse: the unchanged prefix is reused, so each flush only
+  // parses newly appended lines instead of re-parsing all 1000.
+  const parsedLogsCacheRef = useRef<ParsedLogsCache>({ logs: [], parsed: [] });
+  const parsedLogs = useMemo(() => {
+    parsedLogsCacheRef.current = parseLogsIncremental(
+      parsedLogsCacheRef.current,
+      logs,
+      activeLocale,
+      t,
+      formatTemplate,
+    );
+    return parsedLogsCacheRef.current.parsed;
+  }, [logs, activeLocale, t]);
 
   // ── Console hook ───────────────────────────────────────────────────────
   const { autoScrollEnabled, setAutoScrollEnabled } = useConsole();

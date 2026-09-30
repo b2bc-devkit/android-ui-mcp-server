@@ -7,7 +7,7 @@
  * identical, so `React.memo` and `useMemo` bail out correctly.
  */
 
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 
 /**
  * Return the same array reference across renders while its content is equal.
@@ -17,7 +17,9 @@ import { useRef } from 'react';
  */
 export function useStableArray<T>(items: T[]): T[] {
   const ref = useRef<{ json: string; items: T[] } | null>(null);
-  const json = JSON.stringify(items);
+  // Stringify only when the array identity changes (per snapshot event) —
+  // not on every render, which fires once per log-frame flush.
+  const json = useMemo(() => JSON.stringify(items), [items]);
   if (ref.current === null || ref.current.json !== json) {
     ref.current = { json, items };
   }

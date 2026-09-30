@@ -486,6 +486,7 @@ export const parseLogs = (
   activeLocale: string,
   t: (key: string) => string,
   formatTemplate: (template: string, params: Record<string, string | number>) => string,
+  idOffset = 0,
 ): ParsedLogEntry[] => {
   return logs.map((line, index) => {
     const match = line.match(LOG_LINE_RE);
@@ -522,7 +523,7 @@ export const parseLogs = (
       : null;
 
     return {
-      id: `${index}-${line.length}`,
+      id: `${idOffset + index}-${line.length}`,
       level,
       terminalSeverity,
       message: translatedMessage,
@@ -531,4 +532,64 @@ export const parseLogs = (
       raw: line,
     };
   });
+};
+
+/**
+ * Cache for {@link parseLogsIncremental} — pairs the parsed entries with the
+ * raw line array that produced them.
+ */
+export interface ParsedLogsCache {
+  /** Raw lines that produced `parsed` (1:1 alignment). */
+  logs: string[];
+  /** Parsed entries for `logs`. */
+  parsed: ParsedLogEntry[];
+}
+
+/**
+ * Incremental variant of {@link parseLogs}. `logs` is always `cache.logs`
+ * with `d` head lines dropped (the 1000-line cap drains oldest first) and new
+ * lines appended, so the unchanged prefix is reused verbatim and only the
+ * appended lines pay the regex/`toLocale*`/translation cost. Falls back to a
+ * full parse when no overlap exists (e.g. `replaceServerLogs` reordering).
+ *
+ * @param cache - Previous `{ logs, parsed }` pair.
+ * @param logs - Current raw log lines.
+ * @param activeLocale - Locale for timestamp formatting.
+ * @param t - Translation function mapping a locale key to its localized string.
+ * @param formatTemplate - Helper that substitutes `{key}` placeholders in a template.
+ * @returns A new {@link ParsedLogsCache} for the current `logs`.
+ */
+export const parseLogsIncremental = (
+  cache: ParsedLogsCache,
+  logs: string[],
+  activeLocale: string,
+  t: (key: string) => string,
+  formatTemplate: (template: string, params: Record<string, string | number>) => string,
+): ParsedLogsCache => {
+  if (cache.logs === logs) return cache;
+
+  // Find `drop`: index in the previous lines where `logs[0]` appears. `0`
+  // covers the pure-append case (below the cap); `cache.logs.length` means
+  // no shared prefix at all.
+  let drop = 0;
+  if (logs.length === 0) {
+    drop = cache.logs.length;
+  } else {
+    while (drop < cache.logs.length && cache.logs[drop] !== logs[0]) drop++;
+  }
+  // `kept`: how many entries after `drop` still align 1:1 with `logs` —
+  // string-equality scan (cheap) before any regex/Date work (expensive).
+  let kept = 0;
+  const maxKept = Math.min(logs.length, cache.logs.length - drop);
+  while (kept < maxKept && cache.logs[drop + kept] === logs[kept]) kept++;
+
+  const head = cache.parsed.slice(drop, drop + kept);
+  // `id` embeds the line index, so re-number it when head lines were dropped.
+  if (drop > 0) {
+    for (let i = 0; i < head.length; i++) {
+      head[i] = { ...head[i], id: `${i}-${head[i].raw.length}` };
+    }
+  }
+  const parsed = head.concat(parseLogs(logs.slice(kept), activeLocale, t, formatTemplate, kept));
+  return { logs, parsed };
 };

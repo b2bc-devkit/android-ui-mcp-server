@@ -506,14 +506,16 @@ pub async fn ui_command_inner(
     match request.operation.as_str() {
         "emulators.list" => {
             let (avds, error) = state.emulators.snapshot().await;
-            if avds.is_empty() && error.is_none() {
-                let _ = state.emulators.refresh().await;
+            if avds.is_empty() && error.is_none() && state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
             }
             let (avds, error) = state.emulators.snapshot().await;
             Ok(serde_json::json!({ "success": error.is_none(), "avds": avds, "error": error }))
         }
         "emulators.refresh" => {
-            let _ = state.emulators.refresh().await;
+            if state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
+            }
             let (avds, error) = state.emulators.snapshot().await;
             Ok(serde_json::json!({ "success": error.is_none(), "avds": avds, "error": error }))
         }
@@ -575,7 +577,9 @@ pub async fn ui_command_inner(
             emulator::stop_avd(&serial)
                 .await
                 .map_err(|error| error.to_string())?;
-            let _ = state.emulators.refresh().await;
+            if state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
+            }
             Ok(serde_json::json!({ "success": true }))
         }
         "emulators.rename" => {
@@ -584,7 +588,9 @@ pub async fn ui_command_inner(
             emulator::rename_avd(&name, &new_name)
                 .await
                 .map_err(|error| error.to_string())?;
-            let _ = state.emulators.refresh().await;
+            if state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
+            }
             Ok(serde_json::json!({ "success": true }))
         }
         "emulators.delete" => {
@@ -592,7 +598,9 @@ pub async fn ui_command_inner(
             emulator::delete_avd(&name)
                 .await
                 .map_err(|error| error.to_string())?;
-            let _ = state.emulators.refresh().await;
+            if state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
+            }
             Ok(serde_json::json!({ "success": true }))
         }
         "emulators.images" => Ok(serde_json::json!({
@@ -662,7 +670,9 @@ pub async fn ui_command_inner(
             emulator::create_avd(&name, package, device)
                 .await
                 .map_err(|error| error.to_string())?;
-            let _ = state.emulators.refresh().await;
+            if state.emulators.refresh().await {
+                state.emulators.broadcast(&state.diagnostics).await;
+            }
             Ok(serde_json::json!({ "success": true }))
         }
         "setup.detect" => {

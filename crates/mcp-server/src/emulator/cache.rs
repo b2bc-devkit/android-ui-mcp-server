@@ -79,7 +79,12 @@ impl EmulatorCache {
         let changed = match result {
             Ok(avds) => {
                 let changed = !state.initialized || avds != state.avds;
-                log::debug!(
+                log::log!(
+                    if changed {
+                        log::Level::Debug
+                    } else {
+                        log::Level::Trace
+                    },
                     "[emulator_cache::refresh] list_avds succeeded: {} AVD(s), changed={changed}",
                     avds.len()
                 );

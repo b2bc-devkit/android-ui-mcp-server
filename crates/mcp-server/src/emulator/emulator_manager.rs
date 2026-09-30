@@ -199,12 +199,12 @@ fn emulator_path() -> Option<PathBuf> {
 
 /// List all configured AVDs, cross-referenced with running emulator instances.
 pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
-    log::info!("[EMULATOR] list_avds() called");
+    log::trace!("[EMULATOR] list_avds() called");
     let sdk = sdk_root();
-    log::info!("[EMULATOR] sdk_root() = {sdk:?}");
+    log::trace!("[EMULATOR] sdk_root() = {sdk:?}");
 
     let avdmanager = if let Some(p) = avdmanager_path() {
-        log::info!("[EMULATOR] avdmanager found at: {}", p.display());
+        log::trace!("[EMULATOR] avdmanager found at: {}", p.display());
         p
     } else {
         log::warn!(
@@ -240,7 +240,7 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
         .map_err(|e| format!("Failed to query running emulators: {e}"))?;
     match &running {
         Ok(running) => {
-            log::debug!(
+            log::trace!(
                 "[EMULATOR] cross-referencing {} running emulator(s) with {} AVD(s): {:?}",
                 running.len(),
                 avds.len(),
@@ -249,7 +249,7 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
             for (serial, avd_name) in running {
                 for avd in &mut avds {
                     if &avd.name == avd_name {
-                        log::debug!(
+                        log::trace!(
                             "[EMULATOR] marking AVD {:?} as running, serial={:?}",
                             avd.name,
                             serial
@@ -264,7 +264,7 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
             log::warn!("[EMULATOR] failed to query running emulators: {e}");
         }
     }
-    log::debug!(
+    log::trace!(
         "[EMULATOR] list_avds returning {} AVD(s): {:?}",
         avds.len(),
         avds.iter()
@@ -334,14 +334,14 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
         .output()
         .ok()?;
     if !output.status.success() {
-        log::debug!(
+        log::trace!(
             "[EMULATOR] adb emu avd name for {serial} exited with status {:?}",
             output.status
         );
         return None;
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    log::debug!("[EMULATOR] adb emu avd name output for {serial}: {text:?}");
+    log::trace!("[EMULATOR] adb emu avd name output for {serial}: {text:?}");
     // The emulator console may append an `OK` response line. Use
     // the first non-empty, non-protocol line as the AVD name.
     let name = text
@@ -360,7 +360,7 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
 fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
     let manager = AdbManager::new()?;
     let devices = manager.list_devices()?;
-    log::debug!(
+    log::trace!(
         "[EMULATOR] running_emulator_serials: {} device(s) from adb: {:?}",
         devices.len(),
         devices
@@ -373,14 +373,14 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
     for device in devices {
         // Only consider emulator serials (e.g. "emulator-5554").
         if !device.serial.starts_with("emulator-") {
-            log::debug!(
+            log::trace!(
                 "[EMULATOR] skipping non-emulator device: {} (state={})",
                 device.serial,
                 device.state
             );
             continue;
         }
-        log::debug!(
+        log::trace!(
             "[EMULATOR] querying AVD name for {} (state={})",
             device.serial,
             device.state
@@ -393,18 +393,18 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
         let avd_name = query_emu_avd_name(&device.serial);
         match avd_name {
             Some(name) => {
-                log::debug!("[EMULATOR] {} → AVD name: {:?}", device.serial, name);
+                log::trace!("[EMULATOR] {} → AVD name: {:?}", device.serial, name);
                 result.push((device.serial, name));
             }
             None => {
-                log::debug!(
+                log::trace!(
                     "[EMULATOR] {} → emu avd name failed or empty (device may still be booting)",
                     device.serial
                 );
             }
         }
     }
-    log::debug!(
+    log::trace!(
         "[EMULATOR] running_emulator_serials: found {} running emulator(s): {:?}",
         result.len(),
         result

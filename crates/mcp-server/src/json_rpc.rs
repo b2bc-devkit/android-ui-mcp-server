@@ -67,7 +67,7 @@ where
 
         let id = request.get("id").cloned().unwrap_or(Value::Null);
         let method = request.get("method").and_then(|m| m.as_str()).unwrap_or("");
-        log::debug!("[json_rpc] dispatching method='{method}' id={id}");
+        log::trace!("[json_rpc] dispatching method='{method}' id={id}");
 
         // JSON-RPC notifications (no "id" field) must not receive a response.
         let is_notification = request.get("id").is_none_or(Value::is_null);
@@ -133,7 +133,7 @@ where
                 response
             }
             _ if is_notification => {
-                log::debug!("Ignoring unknown notification: {method}");
+                log::trace!("Ignoring unknown notification: {method}");
                 continue;
             }
             _ => {

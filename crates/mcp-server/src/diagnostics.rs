@@ -41,7 +41,7 @@ const DEVICE_CHANGE_CAPACITY: usize = 16;
 const LOG_CHANNEL_CAPACITY: usize = 512;
 
 /// A single active ADB session as seen by the admin UI.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveSession {
     pub id: String,
@@ -71,7 +71,7 @@ pub struct ActiveSession {
 }
 
 /// An active MCP tool with realtime state.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveTool {
     pub name: String,
@@ -91,7 +91,7 @@ pub struct ActiveTool {
 }
 
 /// An AI agent currently connected to the MCP server.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAgent {
     pub id: String,
@@ -104,7 +104,7 @@ pub struct AiAgent {
 }
 
 /// A tool progress event (file transfers, etc.).
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolProgressEntry {
     pub invocation_id: u64,
@@ -146,7 +146,7 @@ pub struct Snapshot {
 }
 
 /// ADB runtime info returned in the bootstrap payload.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AdbRuntime {
     pub installed: bool,
@@ -213,6 +213,9 @@ pub struct Diagnostics {
     /// Last serialized snapshot — used by the broadcaster to skip redundant
     /// publishes when nothing changed.
     last_snapshot_json: Arc<Mutex<Option<String>>>,
+    /// Last published `AdbRuntime` — dedupes the 10s fallback refresh so
+    /// unchanged ADB metadata isn't re-broadcast to the frontend.
+    last_adb_runtime: Arc<Mutex<Option<AdbRuntime>>>,
     /// Device-change bus fed by the `adb track-devices` watcher. Consumers
     /// (`EmulatorCache` broadcaster, emulator start detection) subscribe via
     /// [`subscribe_device_changes`](Self::subscribe_device_changes).
@@ -230,6 +233,7 @@ impl Clone for Diagnostics {
             event_tx: self.event_tx.clone(),
             revision: AtomicU64::new(self.revision.load(Ordering::SeqCst)),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
+            last_adb_runtime: Arc::clone(&self.last_adb_runtime),
             device_change_tx: self.device_change_tx.clone(),
         }
     }
@@ -303,6 +307,7 @@ impl Diagnostics {
             event_tx,
             revision: AtomicU64::new(0),
             last_snapshot_json: Arc::new(Mutex::new(None)),
+            last_adb_runtime: Arc::new(Mutex::new(None)),
             device_change_tx,
         }
     }
@@ -351,13 +356,20 @@ impl Diagnostics {
     /// Publish an `AdbRuntimeUpdate` event (replaces `adb-runtime-update`).
     pub async fn emit_adb_runtime_update(&self) {
         let runtime = self.build_adb_runtime().await;
-        log::info!(
+        log::trace!(
             "[ADB] emit_adb_runtime_update: installed={}, version={:?}, path={:?}, pid={:?}",
             runtime.installed,
             runtime.version,
             runtime.path,
             runtime.pid
         );
+        {
+            let mut last = self.last_adb_runtime.lock().await;
+            if last.as_ref() == Some(&runtime) {
+                return;
+            }
+            *last = Some(runtime.clone());
+        }
         self.publish(AppEvent::AdbRuntimeUpdate {
             revision: 0,
             runtime,
@@ -598,6 +610,11 @@ impl Diagnostics {
     pub async fn set_active_sessions(&self, sessions: Vec<ActiveSession>) {
         {
             let mut inner = self.inner.write().await;
+            // Skip the snapshot clone+serialize when the 10s/device-change
+            // refresh produced an identical list.
+            if inner.active_sessions == sessions {
+                return;
+            }
             inner.active_sessions = sessions;
         }
         self.emit_snapshot().await;
@@ -607,6 +624,9 @@ impl Diagnostics {
     pub async fn set_active_tools(&self, tools: Vec<ActiveTool>) {
         {
             let mut inner = self.inner.write().await;
+            if inner.active_tools == tools {
+                return;
+            }
             inner.active_tools = tools;
         }
         self.emit_snapshot().await;
@@ -616,6 +636,9 @@ impl Diagnostics {
     pub async fn set_ai_agents(&self, agents: Vec<AiAgent>) {
         {
             let mut inner = self.inner.write().await;
+            if inner.ai_agents == agents {
+                return;
+            }
             inner.ai_agents = agents;
         }
         self.emit_snapshot().await;
@@ -689,6 +712,13 @@ impl Diagnostics {
     ) {
         {
             let mut inner = self.inner.write().await;
+            if inner.adb_installed == installed
+                && inner.adb_version == version
+                && inner.adb_message == message
+                && inner.adb_path == path
+            {
+                return;
+            }
             inner.adb_installed = installed;
             inner.adb_version = version;
             inner.adb_message = message;
@@ -701,6 +731,9 @@ impl Diagnostics {
     pub async fn set_adb_pid(&self, pid: Option<i64>) {
         {
             let mut inner = self.inner.write().await;
+            if inner.adb_pid == pid {
+                return;
+            }
             inner.adb_pid = pid;
         }
         self.emit_snapshot().await;
@@ -1013,7 +1046,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                     }
                 })
                 .collect();
-            log::info!(
+            log::trace!(
                 "[ADB] detected {} device(s): {}",
                 sessions.len(),
                 sessions
@@ -1034,7 +1067,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             // Detect the ADB server process PID by finding the process listening
             // on the ADB port (default 5037).
             diagnostics.set_adb_pid(adb_pid).await;
-            log::info!(
+            log::trace!(
                 "[ADB] status: installed={}, version={}, path={}, pid={}",
                 installed,
                 version.as_deref().unwrap_or("—"),
@@ -1048,7 +1081,18 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             diagnostics.emit_adb_runtime_update().await;
         }
         Ok(Err(e)) => {
-            log::warn!("[ADB] refresh failed: {e}");
+            // Warn only on the healthy→failing transition; while ADB stays
+            // down the 10s fallback re-logging would flood the ring buffer.
+            // The failure still reaches the UI via the AdbRuntime message.
+            let was_installed = diagnostics.build_adb_runtime().await.installed;
+            log::log!(
+                if was_installed {
+                    log::Level::Warn
+                } else {
+                    log::Level::Trace
+                },
+                "[ADB] refresh failed: {e}"
+            );
             let msg = e.clone();
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
@@ -1074,6 +1118,10 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
 /// This ensures we never miss device changes even if the ADB server
 /// restarts while the MCP server is running.
 async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
+    // Warn once on ADB loss; while it stays down the 2s retry cadence would
+    // flood the diagnostics ring buffer, so repeats go to `trace`. Reset on a
+    // clean track-devices exit (next failure warns again).
+    let mut consecutive_failures = 0u32;
     loop {
         // Set once this track-devices session delivers an event, i.e. ADB was
         // reachable. Distinguishes a lost connection (ADB restart) from ADB
@@ -1107,15 +1155,30 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
             Ok(Ok(())) => {
                 // track-devices returned normally (shouldn't happen — it's
                 // an infinite loop). Log and retry.
+                consecutive_failures = 0;
                 log::info!("[ADB] track-devices watcher exited normally, restarting");
             }
             Ok(Err(e)) => {
                 // ADB server not running or connection lost.
-                log::warn!("[ADB] track-devices error: {e}, retrying in 2s");
+                consecutive_failures = consecutive_failures.saturating_add(1);
+                if consecutive_failures == 1 {
+                    log::warn!("[ADB] track-devices error: {e}, retrying in 2s");
+                } else {
+                    log::trace!(
+                        "[ADB] track-devices error (attempt {consecutive_failures}): {e}, retrying in 2s"
+                    );
+                }
             }
             Err(e) => {
                 // spawn_blocking task panicked.
-                log::error!("[ADB] track-devices watcher panicked: {e}, retrying in 2s");
+                consecutive_failures = consecutive_failures.saturating_add(1);
+                if consecutive_failures == 1 {
+                    log::error!("[ADB] track-devices watcher panicked: {e}, retrying in 2s");
+                } else {
+                    log::trace!(
+                        "[ADB] track-devices watcher panicked (attempt {consecutive_failures}): {e}, retrying in 2s"
+                    );
+                }
             }
         }
         // Trigger a refresh so the UI catches up on changes that happened
@@ -1166,10 +1229,10 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
 /// Returns the path as a string, or `None` if not found.
 fn detect_adb_path() -> Option<String> {
     if let Ok(path) = which::which("adb") {
-        log::debug!("[ADB] binary found on PATH: {}", path.display());
+        log::trace!("[ADB] binary found on PATH: {}", path.display());
         return Some(path.to_string_lossy().into_owned());
     }
-    log::debug!("[ADB] no adb binary found on PATH");
+    log::trace!("[ADB] no adb binary found on PATH");
     None
 }
 

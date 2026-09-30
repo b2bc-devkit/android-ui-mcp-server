@@ -1332,6 +1332,87 @@ mod tests {
         diag
     }
 
+    /// `Diagnostics::new()` without the broadcaster — no background task can
+    /// publish events concurrently, so `try_recv().is_err()` assertions on
+    /// deduped emits stay deterministic.
+    fn test_diagnostics_quiet() -> Diagnostics {
+        Diagnostics::new("test-diagnostics-quiet")
+    }
+
+    #[tokio::test]
+    async fn emit_snapshot_dedupes_unchanged_state() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        diag.emit_snapshot().await;
+        assert!(matches!(
+            rx.recv().await.expect("first snapshot"),
+            AppEvent::Snapshot { .. }
+        ));
+
+        // Identical state → no publish.
+        diag.emit_snapshot().await;
+        assert!(
+            rx.try_recv().is_err(),
+            "unchanged snapshot must not be published"
+        );
+
+        // A real state change publishes again.
+        diag.set_status("info", "working").await;
+        assert!(matches!(
+            rx.recv().await.expect("changed snapshot"),
+            AppEvent::Snapshot { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn set_active_sessions_skips_emit_when_unchanged() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        // Empty list equals the initial state → no emit.
+        diag.set_active_sessions(Vec::new()).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "unchanged set_active_sessions must not emit"
+        );
+
+        let session = ActiveSession {
+            id: "serial-1".to_string(),
+            ..Default::default()
+        };
+        diag.set_active_sessions(vec![session.clone()]).await;
+        assert!(matches!(
+            rx.recv().await.expect("snapshot"),
+            AppEvent::Snapshot { .. }
+        ));
+
+        // Same content again → no emit.
+        diag.set_active_sessions(vec![session]).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "identical set_active_sessions must not emit"
+        );
+    }
+
+    #[tokio::test]
+    async fn emit_adb_runtime_update_dedupes_unchanged() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        diag.emit_adb_runtime_update().await;
+        assert!(matches!(
+            rx.recv().await.expect("first adb runtime"),
+            AppEvent::AdbRuntimeUpdate { .. }
+        ));
+
+        diag.emit_adb_runtime_update().await;
+        assert!(
+            rx.try_recv().is_err(),
+            "unchanged AdbRuntime must not be re-published"
+        );
+    }
+
     #[tokio::test]
     async fn subscribe_receves_emitted_log_event() {
         let diag = test_diagnostics();

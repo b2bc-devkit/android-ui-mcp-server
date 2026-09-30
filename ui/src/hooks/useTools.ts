@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import type { Snapshot } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 
 /** A catalogue entry for a tool (name + description), from `GET /tools`. */
 export interface CatalogTool {
@@ -52,11 +53,11 @@ export function useTools(
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      console.debug('[useTools] fetching tool catalogue');
+      debugLog('[useTools] fetching tool catalogue');
       try {
         const tools = await nativeClient.listTools();
         if (!cancelled) {
-          console.debug(`[useTools] catalogue loaded: ${tools.length} tools`);
+          debugLog(`[useTools] catalogue loaded: ${tools.length} tools`);
           setCatalogTools(tools);
         }
       } catch (error) {
@@ -129,7 +130,7 @@ export function useTools(
         .then((content) => {
           inFlightRef.current.delete(toolName);
           if (generation !== requestGenerationRef.current) return;
-          console.debug(`[useTools] docs fetched for '${toolName}' (${content?.length ?? 0} chars)`);
+          debugLog(`[useTools] docs fetched for '${toolName}' (${content?.length ?? 0} chars)`);
           setToolMdCache((prev) => ({ ...prev, [toolName]: content }));
         });
     }

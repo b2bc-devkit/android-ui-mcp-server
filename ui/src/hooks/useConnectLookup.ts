@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CONNECT_LOOKUP_INFO_FADE_OUT_MS, CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 
 /**
  * @param showConnectDiscoveryLoading - Whether the lookup loading state is active.
@@ -46,7 +47,7 @@ export function useConnectLookup(showConnectDiscoveryLoading: boolean) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (showConnectDiscoveryLoading) {
-      console.debug('[useConnectLookup] showing lookup info');
+      debugLog('[useConnectLookup] showing lookup info');
       clearConnectLookupInfoTimers();
       if (!connectLookupInfoVisible) {
         setConnectLookupInfoVisible(true);

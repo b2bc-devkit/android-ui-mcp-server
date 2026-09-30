@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import type { AdbRuntime, BootstrapPayload, Snapshot } from '../types.js';
 import { EMPTY_SNAPSHOT } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 import { useBootstrap } from './useBootstrap.js';
 import type { UiEventBus } from './useUiEvents.js';
@@ -76,7 +77,7 @@ export function useSnapshotFeed({
 
   useEffect(() => {
     if (!bootstrapData) return;
-    console.debug('[useSnapshotFeed] bootstrap received, applying to state');
+    debugLog('[useSnapshotFeed] bootstrap received, applying to state');
     setQrImage(bootstrapData.qrImageDataUrl);
     setServiceName(bootstrapData.serviceName);
     setAdbRuntime(bootstrapData.adb || null);
@@ -95,7 +96,7 @@ export function useSnapshotFeed({
     }
     if (prevQrPhaseRef.current) return;
     prevQrPhaseRef.current = true;
-    console.debug('[useSnapshotFeed] entering QR phase, re-fetching bootstrap for fresh QR code');
+    debugLog('[useSnapshotFeed] entering QR phase, re-fetching bootstrap for fresh QR code');
 
     let active = true;
     void nativeClient

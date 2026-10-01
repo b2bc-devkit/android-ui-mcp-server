@@ -190,6 +190,17 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         .tooltip("Android UI MCP Server")
         .menu(&menu)
         .show_menu_on_left_click(false);
+    #[cfg(target_os = "macos")]
+    {
+        // Template icon: monochrome alpha mask of the app icon's robot.
+        // `icon_as_template` lets macOS render it black-on-light /
+        // white-on-dark to match the menu bar — the colored app icon has a
+        // fully opaque navy background, which would render as a solid blob.
+        let icon =
+            tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-template.png"))?;
+        tray = tray.icon(icon).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

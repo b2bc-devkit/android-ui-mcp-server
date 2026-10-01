@@ -172,6 +172,20 @@ tray left-click, or a second-instance launch (`tauri-plugin-single-instance`).
 lazily created window too. On macOS the activation policy is set to
 `Accessory`, so there is no Dock icon.
 
+On macOS the tray uses a **template icon**
+(`src-tauri/icons/tray-icon-template.png` — monochrome alpha mask of the
+robot, embedded via `include_bytes!` and loaded with
+`tauri::image::Image::from_bytes`, which requires the `image-png` feature on
+the `tauri` dependency). `icon_as_template(true)` lets macOS render it
+black/white to match the menu bar; the colored app icon has a fully opaque
+navy background and would render as a solid blob. Other platforms keep
+`app.default_window_icon()`.
+
+Note: on notched MacBooks macOS hides status items that don't fit in the
+menu bar — the item exists and responds to clicks, but is invisible. When
+this happens, relaunching the app shows the window via
+`tauri-plugin-single-instance`.
+
 The only exception is the e2e suite: when `ANDROID_MCP_E2E_CDP_PORT` is set,
 the window is created eagerly in `setup()` with WebView2
 `--remote-debugging-port` so Playwright can attach over CDP.

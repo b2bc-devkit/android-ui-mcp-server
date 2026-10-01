@@ -213,6 +213,7 @@
         "crates/mcp-server/src/**/*.rs",
         "src-tauri/Cargo.toml",
         "src-tauri/src/**/*.rs",
+        "src-tauri/icons/**",
         "src-tauri/tauri.conf.json",
         "src-tauri/build.rs",
         "src-tauri/capabilities/**",

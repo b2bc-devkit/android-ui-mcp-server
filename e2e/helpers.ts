@@ -166,6 +166,20 @@ export async function ensureEnglish(page: Page): Promise<void> {
   await page.waitForSelector('.section-card', { timeout: 15_000 });
 }
 
+/// Drop the persisted dock layout (`useDockLayout` localStorage keys) and
+/// reload so the page mounts with the default layout. On Windows every test
+/// re-attaches to the same long-lived WebView2 page whose localStorage also
+/// survives app restarts, so dock moves from one test would otherwise leak
+/// into the next.
+export async function resetDockLayout(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.localStorage.removeItem('dockLayout.v1');
+    window.localStorage.removeItem('dockCollapsedZones.v1');
+  });
+  await page.reload();
+  await page.waitForSelector('.section-card', { timeout: 15_000 });
+}
+
 /// `window.__E2E_INVOCATIONS__` is written by the browser-side Tauri shim in
 /// `ui-bridge.ts`. On Windows the page runs inside the real WebView2 with
 /// native IPC, so no journal exists and IPC-dispatch assertions must be

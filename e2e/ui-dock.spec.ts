@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
+import { closeUi, connectUi, resetDockLayout } from './helpers.js';
 
 /// IntelliJ-style dock tests: every tool window is draggable by its title
 /// and dockable into the left/right/top/bottom edge zones or the center.
@@ -24,6 +24,16 @@ async function dockDrag(page: Page, sectionId: string, zone: string): Promise<vo
 }
 
 test.describe('dockable tool windows', () => {
+  // Each test starts from, and leaves behind, the default layout.
+  const resetLayout = async () => {
+    const { browser, page } = await connectUi();
+    await page.waitForSelector('.section-card', { timeout: 15_000 });
+    await resetDockLayout(page);
+    await closeUi(browser);
+  };
+  test.beforeEach(resetLayout);
+  test.afterAll(resetLayout);
+
   test('section titles are drag handles and the overlay shows edge zones', async () => {
     const { browser, page } = await connectUi();
     await page.waitForSelector('.section-card', { timeout: 15_000 });

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi, ensureEnglish, ipcJournalAvailable } from './helpers.js';
+import {
+  closeUi,
+  connectUi,
+  ensureEnglish,
+  ipcJournalAvailable,
+  resetDockLayout,
+} from './helpers.js';
 
 /// Read a computed CSS property of the first element matching `selector`.
 async function computedStyle(
@@ -20,6 +26,8 @@ async function computedStyle(
 test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
+  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await resetDockLayout(page);
   await ensureEnglish(page);
 
   // ── No window overflow ────────────────────────────────────────────────

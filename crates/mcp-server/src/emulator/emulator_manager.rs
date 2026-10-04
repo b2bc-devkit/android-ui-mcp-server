@@ -1455,8 +1455,11 @@ Target: Google APIs
 
     #[test]
     fn parse_avd_list_empty_output() {
-        assert!(parse_avd_list("").is_empty());
-        assert!(parse_avd_list("no avds here\njust text").is_empty());
+        assert_eq!(parse_avd_list(""), Vec::<EmulatorAvd>::new());
+        assert_eq!(
+            parse_avd_list("no avds here\njust text"),
+            Vec::<EmulatorAvd>::new()
+        );
     }
 
     #[test]

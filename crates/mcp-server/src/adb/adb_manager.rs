@@ -167,6 +167,15 @@ impl AdbManager {
         }
     }
 
+    /// Grab the device framebuffer through the ADB server's `framebuffer:`
+    /// service — one round-trip, no temp files on device or host. Fails on
+    /// devices/builds whose framebuffer format `adb_client` can't decode
+    /// (e.g. 16/24 bpp), so callers should keep a `screencap` fallback.
+    pub fn framebuffer(&self, serial: Option<&str>) -> Result<image::RgbaImage, String> {
+        let mut device = Self::make_device(serial);
+        ADBDeviceExt::framebuffer_inner(&mut device).map_err(|e| format!("framebuffer: {e}"))
+    }
+
     /// Install an APK on the device.
     pub fn install(&self, serial: Option<&str>, apk_path: &str) -> AdbResult {
         let mut device = Self::make_device(serial);

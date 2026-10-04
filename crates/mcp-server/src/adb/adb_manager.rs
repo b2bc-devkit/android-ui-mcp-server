@@ -7,8 +7,8 @@
 use adb_client::ADBDeviceExt;
 use adb_client::server::ADBServer;
 use adb_client::server_device::ADBServerDevice;
+use parking_lot::Mutex;
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::sync::Mutex;
 
 const ADB_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5037);
 
@@ -67,10 +67,7 @@ impl AdbManager {
     /// `None` (the pure-Rust `adb_client` crate talks to the ADB server
     /// over TCP; there is no external `adb` binary path).
     pub fn get_adb_info(&self) -> (bool, Option<String>, Option<String>) {
-        let Ok(mut server) = self.server.lock() else {
-            log::warn!("[ADB] get_adb_info: server lock unavailable");
-            return (false, None, None);
-        };
+        let mut server = self.server.lock();
         match server.version() {
             Ok(v) => {
                 log::info!("[ADB] server version: {v}");
@@ -85,7 +82,7 @@ impl AdbManager {
 
     /// List all connected devices with extended metadata.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
-        let mut server = self.server.lock().map_err(|e| format!("Lock error: {e}"))?;
+        let mut server = self.server.lock();
         let devices = server
             .devices_long()
             .map_err(|e| format!("list_devices: {e}"))?;
@@ -231,10 +228,7 @@ impl AdbManager {
             }
         };
         let addr = std::net::SocketAddrV4::new(ip, port);
-        let mut server = match self.server.lock() {
-            Ok(s) => s,
-            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
-        };
+        let mut server = self.server.lock();
         match server.connect_device(addr) {
             Ok(()) => AdbResult::ok(format!("Connected to {host}:{port}")),
             Err(e) => AdbResult::err(format!("connect: {e}")),
@@ -261,10 +255,7 @@ impl AdbManager {
             }
         };
         let addr = std::net::SocketAddrV4::new(ip, port);
-        let mut server = match self.server.lock() {
-            Ok(s) => s,
-            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
-        };
+        let mut server = self.server.lock();
         match server.disconnect_device(addr) {
             Ok(()) => AdbResult::ok(format!("Disconnected from {host}:{port}")),
             Err(e) => AdbResult::err(format!("disconnect: {e}")),
@@ -288,10 +279,7 @@ impl AdbManager {
             }
         };
         let addr = std::net::SocketAddrV4::new(ip, port);
-        let mut server = match self.server.lock() {
-            Ok(s) => s,
-            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
-        };
+        let mut server = self.server.lock();
         match server.pair(addr, code.to_string()) {
             Ok(()) => AdbResult::ok(format!("Paired with {host}:{port}")),
             Err(e) => AdbResult::err(format!("pair: {e}")),
@@ -300,10 +288,7 @@ impl AdbManager {
 
     /// Reconnect offline (TCP) devices.
     pub fn reconnect_offline(&self) -> AdbResult {
-        let mut server = match self.server.lock() {
-            Ok(s) => s,
-            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
-        };
+        let mut server = self.server.lock();
         match server.reconnect_offline() {
             Ok(()) => AdbResult::ok("Reconnected offline devices"),
             Err(e) => AdbResult::err(format!("reconnect: {e}")),
@@ -313,10 +298,7 @@ impl AdbManager {
     /// Ask the local ADB server to quit.
     pub fn kill_server(&self) -> AdbResult {
         log::info!("[ADB] kill_server() called");
-        let mut server = match self.server.lock() {
-            Ok(s) => s,
-            Err(e) => return AdbResult::err(format!("Lock error: {e}")),
-        };
+        let mut server = self.server.lock();
         match server.kill() {
             Ok(()) => {
                 log::info!("[ADB] ADB server killed successfully");

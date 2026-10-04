@@ -317,13 +317,13 @@ pub async fn list_tools(state: State<'_, AppRuntime>) -> Result<Vec<ToolSummary>
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
-    let mut definitions = state.registry.list_definitions();
-    definitions.sort_by(|left, right| left.name.cmp(&right.name));
-    Ok(definitions
-        .into_iter()
+    Ok(state
+        .registry
+        .list_definitions()
+        .iter()
         .map(|definition| ToolSummary {
-            name: definition.name,
-            description: definition.description,
+            name: definition.name.clone(),
+            description: definition.description.clone(),
         })
         .collect())
 }
@@ -1016,7 +1016,7 @@ pub async fn start_live_preview_inner(
         // emitted before it attached — replay the cached one so the decoder
         // can start without waiting for the next config.
         if let Some(config) = cached_config {
-            if !send(config.data) {
+            if !send(Vec::from(config.data)) {
                 log::info!(
                     "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
                 );
@@ -1041,7 +1041,7 @@ pub async fn start_live_preview_inner(
                                 packet.data.len()
                             );
                         }
-                        if !send(packet.data) {
+                        if !send(Vec::from(packet.data)) {
                             log::info!("[start_live_preview] frontend channel closed for {serial_for_stop:?} after {frame_count} frames");
                             break;
                         }

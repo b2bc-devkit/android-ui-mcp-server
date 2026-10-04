@@ -15,7 +15,7 @@ use base64::Engine;
 use chrono::Utc;
 use log::Log;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{
     Arc, Mutex as StdMutex, OnceLock,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -181,7 +181,7 @@ struct DiagnosticsInner {
     /// Volatile — streamed separately via `AppEvent::Log`; excluded from the
     /// change-detection key so log appends alone never trigger a publish.
     #[serde(skip)]
-    logs: Vec<String>,
+    logs: VecDeque<String>,
     qr_image_data_url: String,
     adb_installed: bool,
     adb_version: Option<String>,
@@ -258,7 +258,7 @@ fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
         status_message: inner.status_message.clone(),
         elapsed_ms: inner.start.elapsed().as_millis() as u64,
         timeout_ms: 0,
-        logs: inner.logs.clone(),
+        logs: inner.logs.iter().cloned().collect(),
         highlight_connect_manual: false,
         show_connect_step: inner.transport.as_deref() == Some("wifi")
             && inner.pairing_method.is_some()
@@ -321,7 +321,7 @@ impl Diagnostics {
             active_tools: Vec::new(),
             ai_agents: Vec::new(),
             tool_progress: Vec::new(),
-            logs: Vec::new(),
+            logs: VecDeque::with_capacity(LOG_RING_CAPACITY),
             qr_image_data_url: qr,
             adb_installed: false,
             adb_version: None,
@@ -633,7 +633,7 @@ impl Diagnostics {
     /// Replace the captured log buffer.
     pub async fn set_logs(&self, logs: Vec<String>) {
         let mut inner = self.inner.write().await;
-        inner.logs = logs;
+        inner.logs = VecDeque::from(logs);
     }
 
     /// Clear the captured log buffer.
@@ -931,11 +931,10 @@ async fn log_consumer(diagnostics: Diagnostics, mut rx: mpsc::Receiver<String>) 
     while let Some(line) = rx.recv().await {
         {
             let mut inner = diagnostics.inner.write().await;
-            inner.logs.push(line.clone());
-            let log_count = inner.logs.len();
-            if log_count > LOG_RING_CAPACITY {
-                inner.logs.drain(0..log_count - LOG_RING_CAPACITY);
+            if inner.logs.len() >= LOG_RING_CAPACITY {
+                inner.logs.pop_front();
             }
+            inner.logs.push_back(line.clone());
         }
         diagnostics.publish(AppEvent::Log { line });
     }

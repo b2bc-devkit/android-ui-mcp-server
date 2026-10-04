@@ -191,15 +191,21 @@ fn handle_initialize(id: &Value, request: &Value) -> Value {
 }
 
 fn handle_tools_list(id: &Value, registry: &ToolRegistry) -> Value {
-    let tools: Vec<Value> = registry
-        .list_definitions()
-        .into_iter()
-        .map(|def| {
-            serde_json::json!({
-                "name": def.name,
-                "description": def.description,
-                "inputSchema": def.input_schema,
-            })
+    #[derive(serde::Serialize)]
+    struct McpToolEntry<'a> {
+        name: &'a str,
+        description: &'a str,
+        #[serde(rename = "inputSchema")]
+        input_schema: &'a Value,
+    }
+
+    let definitions = registry.list_definitions();
+    let tools: Vec<McpToolEntry<'_>> = definitions
+        .iter()
+        .map(|def| McpToolEntry {
+            name: &def.name,
+            description: &def.description,
+            input_schema: &def.input_schema,
         })
         .collect();
 
@@ -223,13 +229,13 @@ async fn handle_tools_call(id: &Value, request: &Value, registry: &ToolRegistry)
     match registry.execute_tool(tool_name, &args).await {
         Ok(result) => {
             log::trace!("[json_rpc::handle_tools_call] tool='{tool_name}' completed successfully");
-            let result_json = serde_json::to_value(&result).unwrap_or(Value::Null);
+            let text = serde_json::to_string(&result).unwrap_or_default();
             serde_json::json!({
                 "jsonrpc": "2.0",
                 "result": {
                     "content": [{
                         "type": "text",
-                        "text": serde_json::to_string_pretty(&result_json).unwrap_or_default()
+                        "text": text
                     }]
                 },
                 "id": id

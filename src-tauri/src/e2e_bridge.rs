@@ -113,10 +113,10 @@ async fn dispatch(
         "get_adb_runtime" => serde_json::to_value(runtime.diagnostics.build_adb_runtime().await)
             .map_err(|error| error.to_string()),
         "list_tools" => {
-            let mut definitions = runtime.registry.list_definitions();
-            definitions.sort_by(|left, right| left.name.cmp(&right.name));
             serde_json::to_value(
-                definitions
+                runtime
+                    .registry
+                    .list_definitions()
                     .iter()
                     .map(|definition| {
                         json!({ "name": definition.name, "description": definition.description })

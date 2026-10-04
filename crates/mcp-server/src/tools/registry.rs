@@ -1,5 +1,6 @@
 //! Tool trait and registry — the core abstraction for all 82 MCP tools.
 
+use ahash::RandomState;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,7 +12,7 @@ use tokio::sync::Mutex;
 /// prevent concurrent conflicts (e.g. two AI agents clicking simultaneously
 /// on the same emulator). Read-only tools (screenshot, getTree, devices) are
 /// excluded — they don't conflict with each other.
-const STATE_MUTATING_TOOLS: &[&str] = &[
+static STATE_MUTATING_TOOLS: phf::Set<&'static str> = phf::phf_set! {
     // UI interaction tools — modify on-screen state
     "ui_click",
     "ui_click_by_text",
@@ -62,7 +63,7 @@ const STATE_MUTATING_TOOLS: &[&str] = &[
     "pw_poll_eval",
     "pw_select_react_component",
     "pw_clear_console_log",
-];
+};
 
 /// Static definition of a tool: name, description, and JSON Schema for arguments.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -146,13 +147,22 @@ pub trait McpTool: Send + Sync {
     }
 }
 
+/// A registered tool together with its definition, built once at registration
+/// (tool schemas are static).
+struct RegisteredTool {
+    tool: Arc<dyn McpTool>,
+    definition: Arc<ToolDefinition>,
+}
+
 /// Central registry of all MCP tools.
 pub struct ToolRegistry {
-    tools: HashMap<String, Arc<dyn McpTool>>,
+    tools: HashMap<String, RegisteredTool, RandomState>,
+    /// Definitions snapshot, sorted by tool name.
+    definitions: Vec<Arc<ToolDefinition>>,
     /// Per-device mutexes for state-mutating tools. When two AI agents call
     /// `ui_click` on the same serial concurrently, the second call waits for
     /// the first to complete. Read-only tools bypass this lock.
-    device_locks: Arc<std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    device_locks: parking_lot::Mutex<HashMap<String, Arc<Mutex<()>>, RandomState>>,
 }
 
 impl Default for ToolRegistry {
@@ -164,8 +174,9 @@ impl Default for ToolRegistry {
 impl ToolRegistry {
     pub fn new() -> Self {
         let mut registry = Self {
-            tools: HashMap::new(),
-            device_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            tools: HashMap::default(),
+            definitions: Vec::new(),
+            device_locks: parking_lot::Mutex::new(HashMap::default()),
         };
         registry.register_all();
         registry
@@ -175,23 +186,25 @@ impl ToolRegistry {
         self.tools.len()
     }
 
-    pub fn list_definitions(&self) -> Vec<ToolDefinition> {
-        self.tools.values().map(|t| t.definition()).collect()
+    /// All tool definitions, sorted by name.
+    pub fn list_definitions(&self) -> Vec<Arc<ToolDefinition>> {
+        self.definitions.clone()
     }
 
-    pub fn definition(&self, name: &str) -> Option<ToolDefinition> {
-        self.tools.get(name).map(|t| t.definition())
+    pub fn definition(&self, name: &str) -> Option<Arc<ToolDefinition>> {
+        self.tools.get(name).map(|t| Arc::clone(&t.definition))
     }
 
     pub async fn execute_tool(&self, name: &str, args: &Value) -> Result<ToolResult> {
-        let tool = self
+        let tool = &self
             .tools
             .get(name)
-            .ok_or_else(|| anyhow::anyhow!("Unknown tool: {name}"))?;
+            .ok_or_else(|| anyhow::anyhow!("Unknown tool: {name}"))?
+            .tool;
 
         // For state-mutating tools, acquire a per-device lock to serialize
         // concurrent calls from multiple AI agents on the same device.
-        if STATE_MUTATING_TOOLS.contains(&name) {
+        if STATE_MUTATING_TOOLS.contains(name) {
             if let Some(serial) = args.get("serial").and_then(|s| s.as_str()) {
                 let lock = self.get_device_lock(serial);
                 let _guard = lock.lock().await;
@@ -204,22 +217,31 @@ impl ToolRegistry {
 
     /// Get or create a per-device mutex.
     fn get_device_lock(&self, serial: &str) -> Arc<Mutex<()>> {
-        let mut locks = self.device_locks.lock().unwrap_or_else(|e| {
-            log::error!("[registry] device_locks mutex poisoned: {e}");
-            e.into_inner()
-        });
-        locks
-            .entry(serial.to_string())
-            .or_insert_with(|| {
-                log::debug!("[registry] creating new device lock for serial '{serial}'");
-                Arc::new(Mutex::new(()))
-            })
-            .clone()
+        let mut locks = self.device_locks.lock();
+        if let Some(lock) = locks.get(serial) {
+            return Arc::clone(lock);
+        }
+        log::debug!("[registry] creating new device lock for serial '{serial}'");
+        let lock = Arc::new(Mutex::new(()));
+        locks.insert(serial.to_string(), Arc::clone(&lock));
+        lock
     }
 
     pub fn register(&mut self, tool: Arc<dyn McpTool>) {
-        let name = tool.name().to_string();
-        if self.tools.insert(name.clone(), tool).is_some() {
+        let definition = Arc::new(tool.definition());
+        let name = definition.name.clone();
+        match self
+            .definitions
+            .binary_search_by(|d| d.name.as_str().cmp(&name))
+        {
+            Ok(index) => self.definitions[index] = Arc::clone(&definition),
+            Err(index) => self.definitions.insert(index, Arc::clone(&definition)),
+        }
+        if self
+            .tools
+            .insert(name.clone(), RegisteredTool { tool, definition })
+            .is_some()
+        {
             log::warn!("Duplicate tool registration: {name}");
         }
     }

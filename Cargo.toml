@@ -27,6 +27,11 @@ log = "0.4"
 thiserror = "2"
 anyhow = "1"
 regex = "1"
+phf = { version = "0.13", features = ["macros"] }
+bytes = "1"
+parking_lot = "0.12"
+mimalloc = "0.1"
+ahash = "0.8"
 # Windows-specific shared (used by mcp-common and mcp-server)
 winreg = "0.55"
 

@@ -22,6 +22,9 @@
     linker_messages
 )]
 
+#[global_allocator]
+static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod commands;
 #[cfg(not(target_os = "windows"))]
 mod e2e_bridge;

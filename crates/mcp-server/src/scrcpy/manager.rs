@@ -68,7 +68,7 @@ impl TouchAction {
 /// A video packet broadcast to subscribers (WebSocket live-preview, etc.).
 #[derive(Clone, Debug)]
 pub struct ScrcpyVideoPacket {
-    pub data: Vec<u8>,
+    pub data: bytes::Bytes,
 }
 
 /// Maximum video dimension — must match the `max_size` parameter in the
@@ -105,10 +105,10 @@ pub struct ScrcpySession {
     /// call takes it and therefore sees every packet emitted since session
     /// start (codec config + initial keyframe included), even before any
     /// subscriber attached.
-    initial_video_rx: std::sync::Mutex<Option<broadcast::Receiver<ScrcpyVideoPacket>>>,
+    initial_video_rx: parking_lot::Mutex<Option<broadcast::Receiver<ScrcpyVideoPacket>>>,
     /// The most recent codec-config packet (SPS/PPS) seen by the reader, so a
     /// late subscriber can be primed without waiting for the next config.
-    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
+    last_config: Arc<parking_lot::Mutex<Option<ScrcpyVideoPacket>>>,
     /// Control socket writer (guarded by a mutex — one control message at a time).
     control: Arc<Mutex<Option<TcpStream>>>,
     /// Cancellation token — stops the video reader task on drop.
@@ -397,8 +397,8 @@ impl ScrcpySession {
         // is kept on the session so the first subscriber can drain everything
         // buffered since session start (codec config + first keyframe).
         let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
-        let last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>> =
-            Arc::new(std::sync::Mutex::new(None));
+        let last_config: Arc<parking_lot::Mutex<Option<ScrcpyVideoPacket>>> =
+            Arc::new(parking_lot::Mutex::new(None));
 
         // 9. Spawn the video reader task.
         let cancel = tokio_util::sync::CancellationToken::new();
@@ -443,7 +443,7 @@ impl ScrcpySession {
             scaled_width,
             scaled_height,
             video_tx,
-            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
+            initial_video_rx: parking_lot::Mutex::new(Some(initial_rx)),
             last_config,
             control: Arc::new(Mutex::new(control_stream)),
             cancel,
@@ -469,10 +469,10 @@ impl ScrcpySession {
         broadcast::Receiver<ScrcpyVideoPacket>,
         Option<ScrcpyVideoPacket>,
     ) {
-        let initial = self.initial_video_rx.lock().unwrap().take();
+        let initial = self.initial_video_rx.lock().take();
         initial.map_or_else(
             || {
-                let config = self.last_config.lock().unwrap().clone();
+                let config = self.last_config.lock().clone();
                 (self.video_tx.subscribe(), config)
             },
             |rx| (rx, None),
@@ -481,7 +481,7 @@ impl ScrcpySession {
 
     /// The latest codec-config packet observed by the reader, if any.
     pub fn last_config_packet(&self) -> Option<ScrcpyVideoPacket> {
-        self.last_config.lock().unwrap().clone()
+        self.last_config.lock().clone()
     }
 
     /// Send a normalized touch/pointer event to the device via the control socket.
@@ -768,16 +768,16 @@ async fn read_frame_packet(
             header.size, header.config, header.keyframe
         ));
     }
-    let mut payload = vec![0u8; header.size];
+    let mut packet = vec![0u8; 2 + header.size];
+    packet[0] = u8::from(!header.config);
+    packet[1] = u8::from(header.keyframe);
     stream
-        .read_exact(&mut payload)
+        .read_exact(&mut packet[2..])
         .await
         .map_err(|e| format!("frame payload read failed: {e}"))?;
-    let mut packet = Vec::with_capacity(2 + header.size);
-    packet.push(u8::from(!header.config));
-    packet.push(u8::from(header.keyframe));
-    packet.extend_from_slice(&payload);
-    Ok(ScrcpyVideoPacket { data: packet })
+    Ok(ScrcpyVideoPacket {
+        data: packet.into(),
+    })
 }
 
 /// Background task: read scrcpy-framed video packets from the video socket
@@ -794,7 +794,7 @@ async fn read_video_stream(
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
     cancel: tokio_util::sync::CancellationToken,
     serial: String,
-    last_config: Arc<std::sync::Mutex<Option<ScrcpyVideoPacket>>>,
+    last_config: Arc<parking_lot::Mutex<Option<ScrcpyVideoPacket>>>,
 ) {
     let mut packet_count: u64 = 0;
     let mut total_bytes: u64 = 0;
@@ -824,7 +824,7 @@ async fn read_video_stream(
                         // Cache the codec-config packet so late subscribers can
                         // prime their decoder (packet kind 0 = config).
                         if packet.data[0] == 0 {
-                            *last_config.lock().unwrap() = Some(packet.clone());
+                            *last_config.lock() = Some(packet.clone());
                         }
                         // A session starts reading before the first frontend
                         // subscriber attaches; broadcast delivers subsequent
@@ -1230,8 +1230,8 @@ mod tests {
             scaled_width: 768,
             scaled_height: 432,
             video_tx,
-            initial_video_rx: std::sync::Mutex::new(Some(initial_rx)),
-            last_config: Arc::new(std::sync::Mutex::new(None)),
+            initial_video_rx: parking_lot::Mutex::new(Some(initial_rx)),
+            last_config: Arc::new(parking_lot::Mutex::new(None)),
             control: Arc::new(Mutex::new(None)),
             cancel: tokio_util::sync::CancellationToken::new(),
         }
@@ -1244,10 +1244,10 @@ mod tests {
     async fn subscribe_video_first_subscriber_gets_buffered_packets() {
         let session = test_session();
         let config = ScrcpyVideoPacket {
-            data: vec![0, 0, 0, 1],
+            data: bytes::Bytes::from_static(&[0, 0, 0, 1]),
         };
         let frame = ScrcpyVideoPacket {
-            data: vec![1, 0, 0, 2],
+            data: bytes::Bytes::from_static(&[1, 0, 0, 2]),
         };
         session.video_tx.send(config.clone()).unwrap();
         session.video_tx.send(frame.clone()).unwrap();
@@ -1265,10 +1265,12 @@ mod tests {
         let session = test_session();
         session
             .video_tx
-            .send(ScrcpyVideoPacket { data: vec![0] })
+            .send(ScrcpyVideoPacket {
+                data: bytes::Bytes::from_static(&[0]),
+            })
             .unwrap();
-        *session.last_config.lock().unwrap() = Some(ScrcpyVideoPacket {
-            data: vec![0, 9, 9],
+        *session.last_config.lock() = Some(ScrcpyVideoPacket {
+            data: bytes::Bytes::from_static(&[0, 9, 9]),
         });
 
         // First subscriber consumes the initial receiver.
@@ -1282,7 +1284,7 @@ mod tests {
         session
             .video_tx
             .send(ScrcpyVideoPacket {
-                data: vec![1, 2, 3],
+                data: bytes::Bytes::from_static(&[1, 2, 3]),
             })
             .unwrap();
         assert_eq!(rx2.recv().await.unwrap().data, vec![1, 2, 3]);

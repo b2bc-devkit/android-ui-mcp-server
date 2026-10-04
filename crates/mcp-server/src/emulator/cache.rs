@@ -172,7 +172,7 @@ mod tests {
     async fn new_cache_is_empty() {
         let cache = EmulatorCache::new();
         let (avds, error) = cache.snapshot().await;
-        assert!(avds.is_empty());
+        assert_eq!(avds, Vec::<EmulatorAvd>::new());
         assert!(error.is_none());
     }
 
@@ -193,7 +193,7 @@ mod tests {
             } => {
                 // Empty cache → success=true (no error), empty avd list.
                 assert!(success);
-                assert!(avds.is_empty());
+                assert_eq!(avds, Vec::<EmulatorAvd>::new());
                 assert!(error.is_none());
             }
             other => panic!("expected EmulatorsUpdate, got {other:?}"),

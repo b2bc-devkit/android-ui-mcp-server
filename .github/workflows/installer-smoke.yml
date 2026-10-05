@@ -10,12 +10,11 @@ on:
     paths:
       - 'installer/**'
       - 'src-tauri/**'
-      - 'crates/**'
-      - 'ui/**'
-      - 'scripts/**'
-      - 'package.json'
-      - 'package-lock.json'
       - '.github/workflows/installer-smoke.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   installer-smoke:
@@ -37,11 +36,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-
-      - name: Install Rust quality tools
-        run: |
-          cargo install cargo-deny --version 0.20.2 --locked
-          cargo install cargo-machete --version 0.9.2 --locked
 
       - name: Cache Cargo
         uses: actions/cache@v4

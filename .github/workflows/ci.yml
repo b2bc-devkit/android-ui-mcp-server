@@ -36,14 +36,40 @@ on:
       - 'tools/dylint/**'
       - '.github/workflows/ci.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Detect Windows-relevant changes
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    outputs:
+      windows: ${{ steps.filter.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(installer/|src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "windows=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Build & Lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    if: ${{ !matrix.main-only || github.event_name == 'push' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
+        include:
+          - os: macos-latest
+            main-only: true
 
     steps:
       - name: Checkout
@@ -76,20 +102,21 @@ jobs:
         with:
           components: clippy, rustfmt
 
-      - name: Install Rust quality tools
-        run: |
-          cargo install cargo-deny --version 0.20.2 --locked
-          cargo install cargo-machete --version 0.9.2 --locked
-
       - name: Cache Cargo
         uses: actions/cache@v4
         with:
           path: |
+            ~/.cargo/bin
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Install Rust quality tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2, cargo-machete@0.9.2
 
       - name: Install dependencies
         run: npm ci
@@ -121,7 +148,8 @@ jobs:
   test-windows:
     name: Build & Lint (Windows)
     runs-on: windows-2025-vs2026
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    needs: changes
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.windows == 'true' }}
 
     steps:
       - name: Checkout
@@ -138,20 +166,21 @@ jobs:
         with:
           components: clippy, rustfmt
 
-      - name: Install Rust quality tools
-        run: |
-          cargo install cargo-deny --version 0.20.2 --locked
-          cargo install cargo-machete --version 0.9.2 --locked
-
       - name: Cache Cargo
         uses: actions/cache@v4
         with:
           path: |
+            ~/.cargo/bin
             ~/.cargo/registry
             ~/.cargo/git
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Install Rust quality tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2, cargo-machete@0.9.2
 
       - name: Install dependencies
         run: npm ci

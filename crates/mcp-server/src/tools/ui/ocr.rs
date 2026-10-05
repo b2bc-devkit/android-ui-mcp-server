@@ -23,10 +23,38 @@ impl OcrTool {
 }
 
 /// Capture a full-device screenshot and return it as an `image::DynamicImage`.
+///
+/// Uses the ADB `framebuffer:` service (one round-trip, raw RGBA) and falls
+/// back to `screencap -p` + pull when the device's framebuffer format isn't
+/// supported.
 fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
     use crate::adb::AdbManager;
     let manager = AdbManager::new()?;
 
+    match manager.framebuffer(serial) {
+        Ok(img) => return Ok(framebuffer_to_image(img)),
+        Err(e) => {
+            log::debug!("[ui_ocr] framebuffer unavailable ({e}), falling back to screencap+pull");
+        }
+    }
+    capture_screenshot_via_screencap(&manager, serial)
+}
+
+/// Wrap a raw framebuffer as a `DynamicImage`. RGBX_8888 framebuffers carry
+/// an undefined X byte in the alpha slot, so alpha is forced opaque —
+/// otherwise the PNG handed to tesseract could be (partly) transparent.
+fn framebuffer_to_image(mut img: image::RgbaImage) -> image::DynamicImage {
+    for px in img.pixels_mut() {
+        px.0[3] = u8::MAX;
+    }
+    image::DynamicImage::ImageRgba8(img)
+}
+
+/// Legacy capture path: `screencap -p` to a device temp file, pull, decode.
+fn capture_screenshot_via_screencap(
+    manager: &crate::adb::AdbManager,
+    serial: Option<&str>,
+) -> Result<image::DynamicImage, String> {
     let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
     let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
     if !capture.success {
@@ -347,5 +375,17 @@ impl McpTool for OcrTool {
 
         log::trace!("[ui_ocr] completed successfully");
         ToolResult::ok(data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::framebuffer_to_image;
+
+    #[test]
+    fn framebuffer_to_image_forces_opaque_alpha() {
+        let raw = image::RgbaImage::from_raw(2, 1, vec![10, 20, 30, 0, 40, 50, 60, 7]).unwrap();
+        let img = framebuffer_to_image(raw).into_rgba8();
+        assert_eq!(img.into_raw(), vec![10, 20, 30, 255, 40, 50, 60, 255]);
     }
 }

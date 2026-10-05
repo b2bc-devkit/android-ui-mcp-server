@@ -1015,6 +1015,12 @@ pub async fn start_live_preview_inner(
         // A late subscriber doesn't get the codec-config packet that was
         // emitted before it attached — replay the cached one so the decoder
         // can start without waiting for the next config.
+        //
+        // `Vec::from(Bytes)` copies here: the broadcast slot (and the cached
+        // config) still hold a reference, so the buffer is never unique. The
+        // copy is unavoidable at this boundary — `InvokeResponseBody::Raw`
+        // only takes an owned `Vec<u8>`, and a `Vec`-backed packet would be
+        // cloned per subscriber by the broadcast anyway.
         if let Some(config) = cached_config {
             if !send(Vec::from(config.data)) {
                 log::info!(

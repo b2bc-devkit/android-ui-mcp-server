@@ -62,14 +62,10 @@ jobs:
   test:
     name: Build & Lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !matrix.main-only || github.event_name == 'push' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        include:
-          - os: macos-latest
-            main-only: true
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
 
     steps:
       - name: Checkout

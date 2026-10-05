@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # Internationalization (12 languages)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
-│   └── ui/               #   UI strings (~160 keys × 12 languages, en = source of truth)
+│   └── ui/               #   UI strings (~300 keys × 12 languages, en = source of truth)
 ├── hooks/                # React hooks (each state/logic in a separate file)
-│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
+│   └── useUiEvents.ts    #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # UI components (one file = one component)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Pure helper functions (no React dependency)
@@ -52,6 +52,18 @@ ui/src/
 ### Tauri Desktop App
 
 The admin panel runs in a **Tauri v2** desktop app. The Tauri app IS the backend — it starts the MCP TCP listener, owns all shared state (`AppRuntime`), and serves the React frontend via Tauri's native WebView. AI clients spawn `android-mcp-proxy` (a tiny stdio ↔ TCP bridge) which connects to the Tauri app's MCP listener via authenticated localhost TCP. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+
+## Persistent UiAutomator2 server
+
+For every connected device the backend keeps a persistent [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) alive under instrumentation. `ui_*` tools (UI tree, tap/swipe actions, screenshots) are served by it whenever it is running and transparently fall back to plain `adb shell` commands otherwise.
+
+- Both server APKs are downloaded once from GitHub Releases into `~/.android-mcp-server/`, verified against pinned SHA-256 digests (as is the scrcpy server jar), and installed only when missing or outdated.
+- Per-device state (`stopped / installing / starting / running / error / disabled`), server version and local forward port are shown in the admin UI — in the **Connected Devices** header widgets (alongside the ADB and scrcpy widgets) and in each session's details.
+- The feature can be toggled at runtime (global switch / per-device restart in the widget popover) or disabled at startup via `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1`.
+
+## Live Preview (scrcpy)
+
+The admin UI can mirror a device screen with the scrcpy v3.1 protocol: the server JAR is pushed per session and streams H.264 (up to 768 px / 30 fps / 4 Mbps) over an ADB reverse tunnel, decoded in the frontend with WebCodecs (`@yume-chan/scrcpy-decoder-webcodecs`). Touch input is injected back over the scrcpy control socket. Per-device streaming state is reported in the scrcpy widget of the **Connected Devices** header.
 
 ## Build
 
@@ -107,6 +119,9 @@ npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
                             # (UI specs attach to the app's WebView2 over CDP;
                             #  the harness sets ANDROID_MCP_E2E_CDP_PORT so the
                             #  window is created with --remote-debugging-port)
+cargo run -p mcp-server --example uia2_live
+                            # live UiAutomator2 end-to-end verification on a
+                            # connected device/emulator (serial as first arg)
 ```
 
 See [AGENTS.md](AGENTS.md) for details.
@@ -135,7 +150,7 @@ The project is built on a modern, CPU-conscious toolchain. Key libraries and too
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Frontend UI only (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Admin UI bundler |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Caching build orchestrator (wires all `npm run build` / `verify` steps) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE scan (`@b2bc-devkit/trivy-scan` wrapper) |
 | [Tauri](https://tauri.app/) | 2.x | Desktop shell for the admin dashboard (replaces Electron) |

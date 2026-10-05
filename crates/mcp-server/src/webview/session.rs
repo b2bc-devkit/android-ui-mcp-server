@@ -94,15 +94,15 @@ impl WebViewSession {
                         serial,
                         &format!("cat /proc/{pid}/cmdline 2>/dev/null | tr '\\0' ' '"),
                     );
-                    if cmd.success {
-                        if let Some(out) = &cmd.output {
-                            let resolved = out.split_whitespace().next().unwrap_or("").to_string();
-                            if resolved.contains('.') {
-                                log::debug!(
-                                    "[webview_session::list_webviews] resolved package: {resolved:?} (pid={pid})"
-                                );
-                                package_name = resolved;
-                            }
+                    if cmd.success
+                        && let Some(out) = &cmd.output
+                    {
+                        let resolved = out.split_whitespace().next().unwrap_or("").to_string();
+                        if resolved.contains('.') {
+                            log::debug!(
+                                "[webview_session::list_webviews] resolved package: {resolved:?} (pid={pid})"
+                            );
+                            package_name = resolved;
                         }
                     }
                 }
@@ -483,10 +483,10 @@ fn parse_local_url(url: &str) -> Result<(u16, String), String> {
 fn extract_content_length(headers: &str) -> Option<usize> {
     log::trace!("[webview_session::extract_content_length] entered");
     for line in headers.lines() {
-        if let Some((key, val)) = line.split_once(':') {
-            if key.trim().eq_ignore_ascii_case("content-length") {
-                return val.trim().parse().ok();
-            }
+        if let Some((key, val)) = line.split_once(':')
+            && key.trim().eq_ignore_ascii_case("content-length")
+        {
+            return val.trim().parse().ok();
         }
     }
     None

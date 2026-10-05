@@ -115,20 +115,16 @@ where
                 };
                 let track_activity = !tool_name.is_empty() && agent_id_opt.is_some();
 
-                if track_activity {
-                    if let Some(ref agent_id) = agent_id_opt {
-                        diagnostics
-                            .update_agent_activity(agent_id, Some(tool_name))
-                            .await;
-                    }
+                if track_activity && let Some(ref agent_id) = agent_id_opt {
+                    diagnostics
+                        .update_agent_activity(agent_id, Some(tool_name))
+                        .await;
                 }
 
                 let response = handle_tools_call(&id, &request, &registry).await;
 
-                if track_activity {
-                    if let Some(ref agent_id) = agent_id_opt {
-                        diagnostics.update_agent_activity(agent_id, None).await;
-                    }
+                if track_activity && let Some(ref agent_id) = agent_id_opt {
+                    diagnostics.update_agent_activity(agent_id, None).await;
                 }
                 response
             }

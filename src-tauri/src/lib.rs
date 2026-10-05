@@ -86,13 +86,13 @@ fn create_main_window(
     let window = tauri::WebviewWindowBuilder::from_config(app, window_cfg)?.build()?;
     let app_handle = app.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            if !app_handle.state::<AppRuntime>().is_shutting_down() {
-                log::info!("[APP] window close requested → hiding to tray");
-                api.prevent_close();
-                if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-                    let _ = window.hide();
-                }
+        if let WindowEvent::CloseRequested { api, .. } = event
+            && !app_handle.state::<AppRuntime>().is_shutting_down()
+        {
+            log::info!("[APP] window close requested → hiding to tray");
+            api.prevent_close();
+            if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                let _ = window.hide();
             }
         }
     });

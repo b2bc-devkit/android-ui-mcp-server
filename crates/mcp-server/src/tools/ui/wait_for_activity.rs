@@ -106,18 +106,18 @@ fn wait_for_activity_blocking(
 
     loop {
         let result = bridge.get_current_activity(serial);
-        if result.success {
-            if let Some(output) = &result.output {
-                last_output = Some(output.clone());
-                if output.contains(activity) {
-                    let mut data = serde_json::Map::new();
-                    data.insert("success".into(), json!(true));
-                    data.insert("found".into(), json!(true));
-                    data.insert("activity".into(), json!(activity));
-                    data.insert("output".into(), json!(output));
-                    log::trace!("[ui_wait_for_activity] completed successfully");
-                    return ToolResult::ok(data);
-                }
+        if result.success
+            && let Some(output) = &result.output
+        {
+            last_output = Some(output.clone());
+            if output.contains(activity) {
+                let mut data = serde_json::Map::new();
+                data.insert("success".into(), json!(true));
+                data.insert("found".into(), json!(true));
+                data.insert("activity".into(), json!(activity));
+                data.insert("output".into(), json!(output));
+                log::trace!("[ui_wait_for_activity] completed successfully");
+                return ToolResult::ok(data);
             }
         }
 

@@ -111,10 +111,10 @@ fn shell_tree(adb: &AdbManager, serial: &str) -> UiNode {
             .find("<?xml")
             .or_else(|| dump.find("<hierarchy"))
             .unwrap_or(0);
-        if let Ok(root) = parse_ui_hierarchy(&dump[start..]) {
-            if count_nodes(&root) > 0 {
-                return root;
-            }
+        if let Ok(root) = parse_ui_hierarchy(&dump[start..])
+            && count_nodes(&root) > 0
+        {
+            return root;
         }
         std::thread::sleep(Duration::from_millis(800));
     }

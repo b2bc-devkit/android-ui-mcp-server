@@ -1058,16 +1058,16 @@ pub async fn start_live_preview_inner(
         // copy is unavoidable at this boundary — `InvokeResponseBody::Raw`
         // only takes an owned `Vec<u8>`, and a `Vec`-backed packet would be
         // cloned per subscriber by the broadcast anyway.
-        if let Some(config) = cached_config {
-            if !send(Vec::from(config.data)) {
-                log::info!(
-                    "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
-                );
-                log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
-                let _ = scrcpy.stop(&serial_for_stop).await;
-                diagnostics.sync_scrcpy_status().await;
-                return;
-            }
+        if let Some(config) = cached_config
+            && !send(Vec::from(config.data))
+        {
+            log::info!(
+                "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
+            );
+            log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
+            let _ = scrcpy.stop(&serial_for_stop).await;
+            diagnostics.sync_scrcpy_status().await;
+            return;
         }
         loop {
             tokio::select! {
@@ -1079,7 +1079,7 @@ pub async fn start_live_preview_inner(
                 recv = rx.recv() => match recv {
                     Ok(packet) => {
                         frame_count += 1;
-                        if frame_count <= 5 || frame_count % 100 == 0 {
+                        if frame_count <= 5 || frame_count.is_multiple_of(100) {
                             log::debug!(
                                 "[start_live_preview] forwarding frame #{frame_count} for {serial_for_stop:?} ({} bytes)",
                                 packet.data.len()

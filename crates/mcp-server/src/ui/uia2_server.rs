@@ -378,10 +378,10 @@ impl UiAutomatorServers {
             if changed {
                 self.changed.notify_one();
             }
-            if result.is_ok() {
-                if let Ok(adb) = AdbManager::new() {
-                    stop_device_server(&adb, serial, port);
-                }
+            if result.is_ok()
+                && let Ok(adb) = AdbManager::new()
+            {
+                stop_device_server(&adb, serial, port);
             }
             return;
         }

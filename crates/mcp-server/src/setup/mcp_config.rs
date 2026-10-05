@@ -227,18 +227,18 @@ pub fn apply_setup(
         let path = PathBuf::from(&config_path);
 
         // Ensure parent directory exists
-        if let Some(parent) = path.parent() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                log::error!("apply_setup: failed to create config directory for {client_id}: {e}");
-                results.push(SetupResult {
-                    id: client_id.clone(),
-                    ok: false,
-                    created: false,
-                    config_path: Some(config_path),
-                    error: Some(format!("Failed to create config directory: {e}")),
-                });
-                continue;
-            }
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            log::error!("apply_setup: failed to create config directory for {client_id}: {e}");
+            results.push(SetupResult {
+                id: client_id.clone(),
+                ok: false,
+                created: false,
+                config_path: Some(config_path),
+                error: Some(format!("Failed to create config directory: {e}")),
+            });
+            continue;
         }
 
         // Codex uses TOML format (config.toml); all other clients use JSON.

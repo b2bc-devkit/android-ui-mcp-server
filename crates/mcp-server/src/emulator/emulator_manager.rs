@@ -113,16 +113,13 @@ fn sdk_root() -> Option<PathBuf> {
 
     // 3. Derive from adb location — if adb is in PATH, the SDK root is its
     //    grandparent (platform-tools is a direct child of the SDK root).
-    if let Ok(adb_path) = which::which("adb") {
-        if let Some(platform_tools) = adb_path.parent() {
-            if platform_tools.file_name().and_then(|n| n.to_str()) == Some("platform-tools") {
-                if let Some(sdk) = platform_tools.parent() {
-                    if sdk.is_dir() {
-                        return Some(sdk.to_path_buf());
-                    }
-                }
-            }
-        }
+    if let Ok(adb_path) = which::which("adb")
+        && let Some(platform_tools) = adb_path.parent()
+        && platform_tools.file_name().and_then(|n| n.to_str()) == Some("platform-tools")
+        && let Some(sdk) = platform_tools.parent()
+        && sdk.is_dir()
+    {
+        return Some(sdk.to_path_buf());
     }
 
     None
@@ -1077,10 +1074,10 @@ fn parse_device_profiles(output: &str) -> Vec<DeviceProfile> {
 fn extract_quoted_or_numeric(line: &str) -> Option<String> {
     log::trace!("[emulator_manager::extract_quoted_or_numeric] entered with line={line:?}");
     // Try to find a quoted string: "..."
-    if let Some(start) = line.find('"') {
-        if let Some(end) = line[start + 1..].find('"') {
-            return Some(line[start + 1..start + 1 + end].to_string());
-        }
+    if let Some(start) = line.find('"')
+        && let Some(end) = line[start + 1..].find('"')
+    {
+        return Some(line[start + 1..start + 1 + end].to_string());
     }
     // Fall back to the numeric id: "id: 0 or ..."
     let after_id = line.strip_prefix("id:")?.trim();

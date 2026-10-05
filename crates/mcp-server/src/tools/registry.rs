@@ -247,12 +247,12 @@ impl ToolRegistry {
 
         // For state-mutating tools, acquire a per-device lock to serialize
         // concurrent calls from multiple AI agents on the same device.
-        if STATE_MUTATING_TOOLS.contains(name) {
-            if let Some(serial) = args.get("serial").and_then(|s| s.as_str()) {
-                let lock = self.get_device_lock(serial);
-                let _guard = lock.lock().await;
-                return Ok(tool.execute(args).await);
-            }
+        if STATE_MUTATING_TOOLS.contains(name)
+            && let Some(serial) = args.get("serial").and_then(|s| s.as_str())
+        {
+            let lock = self.get_device_lock(serial);
+            let _guard = lock.lock().await;
+            return Ok(tool.execute(args).await);
         }
 
         Ok(tool.execute(args).await)

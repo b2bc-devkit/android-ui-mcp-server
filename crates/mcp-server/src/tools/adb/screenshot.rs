@@ -93,11 +93,11 @@ impl McpTool for ScreenshotTool {
         let base64_data = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
         // 2. Optionally save to the user-specified output path.
-        if let Some(out) = output_path.filter(|o| !o.is_empty()) {
-            if let Err(e) = std::fs::write(out, &bytes) {
-                log::error!("[adb_screenshot] Failed to write screenshot to {out}: {e}");
-                return ToolResult::err(format!("Failed to write screenshot to {out}: {e}"));
-            }
+        if let Some(out) = output_path.filter(|o| !o.is_empty())
+            && let Err(e) = std::fs::write(out, &bytes)
+        {
+            log::error!("[adb_screenshot] Failed to write screenshot to {out}: {e}");
+            return ToolResult::err(format!("Failed to write screenshot to {out}: {e}"));
         }
 
         // 6. Query device density for coordinate-system context.

@@ -105,17 +105,17 @@ pub fn create_shortcuts(
 
 pub fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
     let desktop_link = desktop_dir(scope).join("Android UI MCP Server.lnk");
-    if let Err(error) = std::fs::remove_file(&desktop_link) {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            return Err(format!("Failed to remove Desktop shortcut: {error}"));
-        }
+    if let Err(error) = std::fs::remove_file(&desktop_link)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(format!("Failed to remove Desktop shortcut: {error}"));
     }
 
     let start_menu = start_menu_dir(scope).join("Android UI MCP Server");
-    if let Err(error) = std::fs::remove_dir_all(&start_menu) {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            return Err(format!("Failed to remove Start Menu shortcuts: {error}"));
-        }
+    if let Err(error) = std::fs::remove_dir_all(&start_menu)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(format!("Failed to remove Start Menu shortcuts: {error}"));
     }
     Ok(())
 }

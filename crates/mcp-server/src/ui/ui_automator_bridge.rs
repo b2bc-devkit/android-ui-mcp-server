@@ -309,10 +309,10 @@ impl UiAutomatorBridge {
     /// Falls back to 1080x1920 if the query fails.
     fn get_screen_size(&self, serial: Option<&str>) -> (i32, i32) {
         let result = self.manager.shell(serial, "wm size");
-        if let Some(output) = &result.output {
-            if let Some((w, h)) = parse_screen_size(output) {
-                return (w as i32, h as i32);
-            }
+        if let Some(output) = &result.output
+            && let Some((w, h)) = parse_screen_size(output)
+        {
+            return (w as i32, h as i32);
         }
         (1080, 1920)
     }

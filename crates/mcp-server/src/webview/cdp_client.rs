@@ -114,32 +114,32 @@ impl CdpClient {
                             "[cdp_client::connect] received WebSocket text message ({} bytes)",
                             text.len()
                         );
-                        if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                            if let Some(id) = value.get("id").and_then(serde_json::Value::as_u64) {
-                                let mut pending = pending_read.lock().await;
-                                if let Some(tx) = pending.remove(&id) {
-                                    if let Some(error) = value.get("error") {
-                                        log::debug!(
-                                            "[cdp_client::connect] CDP response id={id} has error: {error}"
-                                        );
-                                        let _ = tx.send(Err(error.to_string()));
-                                    } else {
-                                        let result =
-                                            value.get("result").cloned().unwrap_or(Value::Null);
-                                        log::trace!(
-                                            "[cdp_client::connect] CDP response id={id} received successfully"
-                                        );
-                                        let _ = tx.send(Ok(result));
-                                    }
-                                } else {
-                                    log::warn!(
-                                        "[cdp_client::connect] CDP response id={id} has no pending sender"
+                        if let Ok(value) = serde_json::from_str::<Value>(&text)
+                            && let Some(id) = value.get("id").and_then(serde_json::Value::as_u64)
+                        {
+                            let mut pending = pending_read.lock().await;
+                            if let Some(tx) = pending.remove(&id) {
+                                if let Some(error) = value.get("error") {
+                                    log::debug!(
+                                        "[cdp_client::connect] CDP response id={id} has error: {error}"
                                     );
+                                    let _ = tx.send(Err(error.to_string()));
+                                } else {
+                                    let result =
+                                        value.get("result").cloned().unwrap_or(Value::Null);
+                                    log::trace!(
+                                        "[cdp_client::connect] CDP response id={id} received successfully"
+                                    );
+                                    let _ = tx.send(Ok(result));
                                 }
+                            } else {
+                                log::warn!(
+                                    "[cdp_client::connect] CDP response id={id} has no pending sender"
+                                );
                             }
-                            // CDP events (no "id" field) are ignored for now —
-                            // they'll be forwarded to event handlers when needed
                         }
+                        // CDP events (no "id" field) are ignored for now —
+                        // they'll be forwarded to event handlers when needed
                     }
                     Ok(Message::Close(_)) => {
                         log::info!("[cdp_client::connect] WebSocket closed by server");

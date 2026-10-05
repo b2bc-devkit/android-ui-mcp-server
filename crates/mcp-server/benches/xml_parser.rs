@@ -32,7 +32,7 @@ fn realistic_hierarchy() -> String {
         );
         for row in 0..24 {
             let class = CLASSES[index % CLASSES.len()];
-            let clickable = index % 3 == 0;
+            let clickable = index.is_multiple_of(3);
             let _ = write!(
                 xml,
                 r#"<node index="{row}" text="Item {index} &amp; details" resource-id="com.example:id/row_{index}" class="{class}" package="com.example" content-desc="Row {index}" checkable="false" checked="false" clickable="{clickable}" enabled="true" focusable="{clickable}" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[ {} , {} ][ {} , {} ]" />"#,

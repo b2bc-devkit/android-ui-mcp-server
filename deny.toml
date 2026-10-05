@@ -11,26 +11,24 @@ wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
 # `multiple-versions = "deny"` makes any duplicate a build-blocking error.
-# The skips below are transitive duplicates from upstream crates (tauri 2.11.5,
+# The skips below are transitive duplicates from upstream crates (tauri 2.12.1,
 # adb_client 3.2, env_logger 0.11) that we cannot fix without patching their
 # internal dependencies. We already use the latest versions of our own direct
 # deps and `cargo update` reports nothing left to update. Each group is
 # annotated with its root cause. Remove a skip entry when the named upstream
 # crate publishes a release that consolidates the duplicate.
 #
-# === Group 1: tauri-build 2.6.3 -> cargo_toml 0.22.3 -> toml 0.9.12 ===
-#   toml 0.9.x pulls winnow 0.7.x; our own `toml = "1.1"` pulls winnow 1.0.x.
-#   winnow 0.5.x is additionally pulled by gtk 0.18's proc-macro-crate chain
+# === Group 1: toml family duplicates ===
+#   toml 0.8.x and toml_edit/toml_datetime older lines are still pulled by
+#   transitive deps (proc-macro-crate chains); our own `toml = "1.1"` pulls
+#   winnow 1.0.x. winnow 0.5.x comes from gtk 0.18's proc-macro-crate chain
 #   (Linux tray-icon path).
 skip = [
     { name = "winnow", version = "0.5.40" },
-    { name = "winnow", version = "0.7.15" },
     { name = "toml", version = "0.8.2" },
-    { name = "toml", version = "0.9.12" },
     { name = "toml_edit", version = "0.19.15" },
     { name = "toml_edit", version = "0.20.2" },
     { name = "toml_datetime", version = "0.6.3" },
-    { name = "toml_datetime", version = "0.7.5" },
     { name = "serde_spanned", version = "0.6.9" },
     { name = "proc-macro-crate", version = "1.3.1" },
     { name = "proc-macro-crate", version = "2.0.2" },
@@ -42,7 +40,7 @@ skip = [
     { name = "hashbrown", version = "0.12.3" },
     { name = "indexmap", version = "1.9.3" },
     { name = "png", version = "0.17.16" },
-    # === Group 3: tao 0.35.3 / wry 0.55.1 (Tauri windowing, Android NDK) ===
+    # === Group 3: tao / wry (Tauri windowing, Android NDK) ===
     { name = "jni", version = "0.21.1" },
     { name = "jni-sys", version = "0.3.1" },
     { name = "thiserror", version = "1.0.69" },
@@ -73,14 +71,6 @@ skip = [
     # === Group 5c: image -> exr 1.74 -> miniz_oxide 0.8; flate2 1.1.10 -> miniz_oxide 0.9 ===
     { name = "miniz_oxide", version = "0.8.9" },
     # === Group 6: windows-* family (Tauri Windows support) ===
-    { name = "windows", version = "0.61.3" },
-    { name = "windows-core", version = "0.61.2" },
-    { name = "windows-collections", version = "0.2.0" },
-    { name = "windows-future", version = "0.2.1" },
-    { name = "windows-link", version = "0.1.3" },
-    { name = "windows-numerics", version = "0.2.0" },
-    { name = "windows-result", version = "0.3.4" },
-    { name = "windows-strings", version = "0.4.2" },
     { name = "windows-sys", version = "0.45.0" },
     { name = "windows-sys", version = "0.52.0" },
     { name = "windows-sys", version = "0.59.0" },
@@ -88,7 +78,6 @@ skip = [
     { name = "windows-targets", version = "0.42.2" },
     { name = "windows-targets", version = "0.52.6" },
     { name = "windows-targets", version = "0.53.5" },
-    { name = "windows-threading", version = "0.1.0" },
     { name = "windows_aarch64_gnullvm", version = "0.42.2" },
     { name = "windows_aarch64_gnullvm", version = "0.52.6" },
     { name = "windows_aarch64_gnullvm", version = "0.53.1" },

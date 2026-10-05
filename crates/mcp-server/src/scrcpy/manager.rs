@@ -358,10 +358,10 @@ impl ScrcpySession {
         if let Err(e) = video_stream.set_nodelay(true) {
             log::warn!("[SCRCPY] [{serial}] failed to set TCP_NODELAY on video socket: {e}");
         }
-        if let Some(control) = &control_stream {
-            if let Err(e) = control.set_nodelay(true) {
-                log::warn!("[SCRCPY] [{serial}] failed to set TCP_NODELAY on control socket: {e}");
-            }
+        if let Some(control) = &control_stream
+            && let Err(e) = control.set_nodelay(true)
+        {
+            log::warn!("[SCRCPY] [{serial}] failed to set TCP_NODELAY on control socket: {e}");
         }
 
         // 7c. Read the 12-byte codec meta header (send_codec_meta=true):
@@ -814,7 +814,7 @@ async fn read_video_stream(
                     Ok(packet) => {
                         packet_count += 1;
                         total_bytes += packet.data.len() as u64;
-                        if packet_count <= 5 || packet_count % 100 == 0 {
+                        if packet_count <= 5 || packet_count.is_multiple_of(100) {
                             log::debug!(
                                 "[SCRCPY] [{serial}] video packet #{packet_count}: {} bytes (kind={}, keyframe={})",
                                 packet.data.len() - 2,

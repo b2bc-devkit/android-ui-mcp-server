@@ -5,7 +5,7 @@ description = "Custom Tauri-based installer for Android UI MCP Server"
 authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]
 license = "MIT"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 homepage = "https://github.com/marcin-uliasz/android-ui-mcp-server"
 repository = "https://github.com/marcin-uliasz/android-ui-mcp-server"
 

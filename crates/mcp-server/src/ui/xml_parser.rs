@@ -29,11 +29,11 @@ impl Attributes {
         }
     }
 
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.0.len()
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
@@ -382,10 +382,10 @@ pub fn find_by_text<'a>(root: &'a UiNode, text: &str) -> Vec<&'a UiNode> {
 }
 
 fn collect_by_text<'a>(node: &'a UiNode, text: &str, results: &mut Vec<&'a UiNode>) {
-    if let Some(node_text) = node.text() {
-        if node_text.contains(text) {
-            results.push(node);
-        }
+    if let Some(node_text) = node.text()
+        && node_text.contains(text)
+    {
+        results.push(node);
     }
     for child in &node.children {
         collect_by_text(child, text, results);

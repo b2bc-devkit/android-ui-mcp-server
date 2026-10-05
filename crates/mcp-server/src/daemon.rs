@@ -176,14 +176,14 @@ pub fn discovery_file_path() -> Option<PathBuf> {
 /// if needed. Returns the path written to, or `None` on failure.
 fn write_discovery_file(auth: &HostAuth) -> Option<PathBuf> {
     let path = discovery_file_path()?;
-    if let Some(parent) = path.parent() {
-        if let Err(error) = std::fs::create_dir_all(parent) {
-            log::warn!(
-                "Could not create discovery dir \"{}\": {error}",
-                parent.display()
-            );
-            return None;
-        }
+    if let Some(parent) = path.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        log::warn!(
+            "Could not create discovery dir \"{}\": {error}",
+            parent.display()
+        );
+        return None;
     }
     let mut json = match serde_json::to_vec(auth) {
         Ok(bytes) => bytes,
@@ -219,10 +219,10 @@ fn write_discovery_file(auth: &HostAuth) -> Option<PathBuf> {
 
 /// Remove the discovery metadata file (called on graceful shutdown).
 pub fn remove_discovery_file() {
-    if let Some(path) = discovery_file_path() {
-        if path.exists() {
-            let _ = std::fs::remove_file(&path);
-        }
+    if let Some(path) = discovery_file_path()
+        && path.exists()
+    {
+        let _ = std::fs::remove_file(&path);
     }
 }
 
@@ -429,11 +429,10 @@ pub async fn run_mcp_tcp_listener(
                 break;
             }
             joined = sessions.join_next(), if !sessions.is_empty() => {
-                if let Some(Err(e)) = joined {
-                    if !e.is_cancelled() {
+                if let Some(Err(e)) = joined
+                    && !e.is_cancelled() {
                         log::warn!("[DAEMON] TCP MCP session task failed: {e}");
                     }
-                }
                 continue;
             }
             accepted = listener.accept() => match accepted {

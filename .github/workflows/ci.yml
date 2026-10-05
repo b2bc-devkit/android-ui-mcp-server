@@ -145,7 +145,7 @@ jobs:
     name: Build & Lint (Windows)
     runs-on: windows-2025-vs2026
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.windows == 'true' }}
+    if: ${{ always() && (github.event_name == 'push' || needs.changes.outputs.windows == 'true') }}
 
     steps:
       - name: Checkout

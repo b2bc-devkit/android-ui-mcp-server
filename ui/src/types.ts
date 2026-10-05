@@ -66,6 +66,25 @@ export interface ActiveSession {
   adbPath?: string;
   /** Whether the device is an Android emulator (detected via serial/metadata/getprop). */
   isEmulator?: boolean;
+  /** Persistent UiAutomator2 server status (absent until tracked). */
+  uiAutomator?: UiAutomatorStatus;
+}
+
+/** Lifecycle state of the on-device UiAutomator2 server. */
+export type UiAutomatorState =
+  | 'stopped'
+  | 'installing'
+  | 'starting'
+  | 'running'
+  | 'error'
+  | 'disabled';
+
+/** Per-device UiAutomator2 server status reported by the backend. */
+export interface UiAutomatorStatus {
+  state: UiAutomatorState;
+  version?: string;
+  localPort?: number;
+  message?: string;
 }
 
 /** A single Android Virtual Device as reported by the backend emulator cache. */

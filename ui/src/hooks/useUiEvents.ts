@@ -66,7 +66,7 @@ export function detectRevisionGap(
 }
 
 export function useUiEvents(
-  onSnapshot: (snapshot: Snapshot) => void,
+  onSnapshot: (snapshot: Snapshot, hasLogs: boolean) => void,
   onLogLine: (line: string) => void,
   _onError: (message: string) => void,
 ): {
@@ -112,7 +112,10 @@ export function useUiEvents(
         .then((payload) => {
           if (!active) return;
           debugLog('[useUiEvents] bootstrap resync received');
-          onSnapshotRef.current(normalizeSnapshot(payload.diagnostics));
+          onSnapshotRef.current(
+            normalizeSnapshot(payload.diagnostics),
+            Array.isArray(payload.diagnostics?.logs),
+          );
         })
         .catch((error: unknown) => {
           console.error(`[useUiEvents] bootstrap resync failed:`, error);
@@ -136,7 +139,9 @@ export function useUiEvents(
       lastRevision = nextRevision;
       switch (event.type) {
         case 'snapshot': {
-          onSnapshotRef.current(normalizeSnapshot(event.data.snapshot));
+          // Pushed snapshots omit `logs` (lines stream via `log` events).
+          const raw = event.data.snapshot;
+          onSnapshotRef.current(normalizeSnapshot(raw), Array.isArray(raw?.logs));
           break;
         }
         case 'adbRuntime':

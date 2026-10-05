@@ -12,6 +12,7 @@ import { memo } from 'react';
 import type { ActiveSession, AdbRuntime } from '../types.js';
 import { AdbInfoPopover } from './AdbInfoPopover.js';
 import { SessionRow } from './SessionRow.js';
+import { UiAutomatorPopover } from './UiAutomatorPopover.js';
 import { CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
 /**
@@ -75,12 +76,15 @@ export const SessionsList = memo(({
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       extra={
-        <AdbInfoPopover
-          t={t}
-          adbRuntime={adbRuntime}
-          widgetTitle={adbWidgetTitle}
-          widgetText={adbWidgetText}
-        />
+        <span className="sessions-header-widgets">
+          <AdbInfoPopover
+            t={t}
+            adbRuntime={adbRuntime}
+            widgetTitle={adbWidgetTitle}
+            widgetText={adbWidgetText}
+          />
+          <UiAutomatorPopover t={t} activeSessions={activeSessions} />
+        </span>
       }
       t={t}
     >

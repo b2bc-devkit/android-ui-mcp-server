@@ -1,23 +1,90 @@
 //! XML parser for UIAutomator2 hierarchy dumps.
 //!
 //! Replaces `src/ui/xmlParser.ts`. Parses the XML output from
-//! `uiautomator dump` into a tree of `UiNode` structs.
+//! `uiautomator dump` (or the UiAutomator2 server's `/source`) into a tree of
+//! `UiNode` structs.
 
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// Node attributes in document order. A flat vector beats a map here: a node
+/// carries ~15–25 short attributes and lookups are rare compared to parsing.
+/// Serializes as a JSON object.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attributes(Vec<(Box<str>, Box<str>)>);
+
+impl Attributes {
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.0.iter().find(|(k, _)| &**k == name).map(|(_, v)| &**v)
+    }
+
+    pub fn insert(&mut self, name: impl Into<Box<str>>, value: impl Into<Box<str>>) {
+        let name = name.into();
+        let value = value.into();
+        if let Some(slot) = self.0.iter_mut().find(|(k, _)| *k == name) {
+            slot.1 = value;
+        } else {
+            self.0.push((name, value));
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(k, v)| (&**k, &**v))
+    }
+}
+
+impl Serialize for Attributes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (k, v) in &self.0 {
+            map.serialize_entry(&**k, &**v)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Attributes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct AttributesVisitor;
+        impl<'de> Visitor<'de> for AttributesVisitor {
+            type Value = Attributes;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a map of string attributes")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
+                let mut attrs = Attributes(Vec::with_capacity(access.size_hint().unwrap_or(0)));
+                while let Some((k, v)) = access.next_entry::<String, String>()? {
+                    attrs.insert(k, v);
+                }
+                Ok(attrs)
+            }
+        }
+        deserializer.deserialize_map(AttributesVisitor)
+    }
+}
 
 /// A single node in the UI hierarchy (maps to an XML element).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct UiNode {
     pub tag: String,
     #[serde(default)]
-    pub attributes: serde_json::Map<String, serde_json::Value>,
+    pub attributes: Attributes,
     #[serde(default)]
     pub children: Vec<Self>,
 }
 
 impl UiNode {
     pub fn get_attr(&self, name: &str) -> Option<&str> {
-        self.attributes.get(name).and_then(|v| v.as_str())
+        self.attributes.get(name)
     }
 
     pub fn text(&self) -> Option<&str> {
@@ -49,30 +116,97 @@ impl UiNode {
     }
 }
 
-/// Parse `[x1,y1][x2,y2]` bounds string. Tolerates whitespace within and
-/// around the brackets (some Android devices emit `[ 10 , 20 ][ 110 , 220 ]`).
+/// Parse `[x1,y1][x2,y2]` bounds string. Tolerates whitespace anywhere
+/// (some Android devices emit `[ 10 , 20 ][ 110 , 220 ]`). Allocation-free.
 pub fn parse_bounds(s: &str) -> Option<(i32, i32, i32, i32)> {
-    let s = s.trim();
-    // Format: [x1,y1][x2,y2] (whitespace tolerated inside brackets)
-    let inner = s.strip_prefix('[')?.strip_suffix(']')?;
-    // Now we have "x1,y1][x2,y2" (possibly with surrounding whitespace).
-    // Remove all whitespace so the `][` split works regardless of spacing.
-    let inner: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
-    let parts: Vec<&str> = inner.split("][").collect();
-    if parts.len() != 2 {
+    fn expect(it: &mut impl Iterator<Item = u8>, want: u8) -> Option<()> {
+        (it.next()? == want).then_some(())
+    }
+    fn number(it: &mut std::iter::Peekable<impl Iterator<Item = u8>>) -> Option<i32> {
+        let negative = match it.peek()? {
+            b'-' => {
+                it.next();
+                true
+            }
+            b'+' => {
+                it.next();
+                false
+            }
+            _ => false,
+        };
+        let mut value: i64 = 0;
+        let mut digits = 0;
+        while let Some(&b) = it.peek() {
+            if !b.is_ascii_digit() {
+                break;
+            }
+            it.next();
+            value = value.checked_mul(10)?.checked_add(i64::from(b - b'0'))?;
+            digits += 1;
+        }
+        if digits == 0 {
+            return None;
+        }
+        i32::try_from(if negative { -value } else { value }).ok()
+    }
+
+    let mut it = s.bytes().filter(|b| !b.is_ascii_whitespace()).peekable();
+    let mut v = [0i32; 4];
+    for pair in 0..2 {
+        expect(&mut it, b'[')?;
+        v[pair * 2] = number(&mut it)?;
+        expect(&mut it, b',')?;
+        v[pair * 2 + 1] = number(&mut it)?;
+        expect(&mut it, b']')?;
+    }
+    if it.next().is_some() {
         return None;
     }
-    let p1: Vec<i32> = parts[0].split(',').filter_map(|s| s.parse().ok()).collect();
-    let p2: Vec<i32> = parts[1].split(',').filter_map(|s| s.parse().ok()).collect();
-    if p1.len() == 2 && p2.len() == 2 {
-        Some((p1[0], p1[1], p2[0], p2[1]))
-    } else {
-        None
-    }
+    Some(v.into())
 }
 
 /// Parse UIAutomator XML dump into a tree of UiNode.
 pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
+    parse_hierarchy(xml, false)
+}
+
+/// Parse the UiAutomator2 server's `/source` XML.
+///
+/// Its element names are the view class names (`<android.widget.Button …>`). Every element below the
+/// root is renamed to `node` (keeping the class in `class`) so the result is
+/// shaped exactly like a `uiautomator dump` tree.
+pub fn parse_server_hierarchy(xml: &str) -> Result<UiNode, String> {
+    parse_hierarchy(xml, true)
+}
+
+fn element_to_node(e: &quick_xml::events::BytesStart<'_>, normalize_tag: bool) -> UiNode {
+    let name = e.name();
+    let raw_tag: &str = name.as_ref();
+    let mut attributes = Attributes(Vec::with_capacity(24));
+    for attr in e.attributes().flatten() {
+        let key: &str = attr.key.as_ref();
+        // Values are stored decoded (`&amp;` → `&`, `&#10;` → `\n`) so text
+        // matching works on what the user sees on screen.
+        #[allow(deprecated)]
+        let value = attr.unescape_value().unwrap_or_else(|_| attr.value.clone());
+        attributes.0.push((key.into(), value.into()));
+    }
+    let tag = if normalize_tag && raw_tag != "hierarchy" {
+        if attributes.get("class").is_none() {
+            attributes.0.push(("class".into(), raw_tag.into()));
+        }
+        "node".to_string()
+    } else {
+        raw_tag.to_string()
+    };
+    UiNode {
+        tag,
+        attributes,
+        children: Vec::new(),
+    }
+}
+
+fn parse_hierarchy(xml: &str, normalize_tags: bool) -> Result<UiNode, String> {
     use quick_xml::Reader;
     use quick_xml::events::Event;
 
@@ -84,24 +218,11 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
 
     let mut stack: Vec<UiNode> = Vec::new();
     let mut root: Option<UiNode> = None;
-    let mut buf = Vec::new();
 
     loop {
-        match reader.read_event_into(&mut buf) {
+        match reader.read_event() {
             Ok(Event::Start(e)) => {
-                let tag = e.name().as_ref().to_string();
-                let mut attributes = serde_json::Map::new();
-                for attr in e.attributes().flatten() {
-                    let key = attr.key.as_ref().to_string();
-                    let val = attr.value.to_string();
-                    attributes.insert(key, serde_json::Value::String(val));
-                }
-                let node = UiNode {
-                    tag,
-                    attributes,
-                    children: Vec::new(),
-                };
-                stack.push(node);
+                stack.push(element_to_node(&e, normalize_tags));
             }
             Ok(Event::End(_)) => {
                 if let Some(node) = stack.pop() {
@@ -113,18 +234,7 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
                 }
             }
             Ok(Event::Empty(e)) => {
-                let tag = e.name().as_ref().to_string();
-                let mut attributes = serde_json::Map::new();
-                for attr in e.attributes().flatten() {
-                    let key = attr.key.as_ref().to_string();
-                    let val = attr.value.to_string();
-                    attributes.insert(key, serde_json::Value::String(val));
-                }
-                let node = UiNode {
-                    tag,
-                    attributes,
-                    children: Vec::new(),
-                };
+                let node = element_to_node(&e, normalize_tags);
                 if let Some(parent) = stack.last_mut() {
                     parent.children.push(node);
                 } else {
@@ -135,96 +245,117 @@ pub fn parse_ui_hierarchy(xml: &str) -> Result<UiNode, String> {
             Err(e) => return Err(format!("XML parse error: {e}")),
             _ => {}
         }
-        buf.clear();
     }
 
     root.ok_or_else(|| "Empty XML document".to_string())
 }
 
+/// Simplified XPath predicate, parsed once per query.
+enum Predicate<'q> {
+    Equals { attr: &'q str, value: &'q str },
+    Contains { attr: &'q str, value: &'q str },
+    Unsupported,
+}
+
+impl<'q> Predicate<'q> {
+    fn parse(predicate: &'q str) -> Self {
+        let pred = predicate.trim();
+        if let Some(rest) = pred
+            .strip_prefix("contains(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            return rest.split_once(',').map_or(Self::Unsupported, |(a, v)| {
+                let attr = a.trim().strip_prefix('@').unwrap_or(a).trim();
+                let value = v.trim().trim_matches('\'').trim_matches('"');
+                Self::Contains { attr, value }
+            });
+        }
+        if let Some((attr, value)) = pred.strip_prefix('@').and_then(|r| r.split_once('=')) {
+            return Self::Equals {
+                attr: attr.trim(),
+                value: value.trim().trim_matches('\'').trim_matches('"'),
+            };
+        }
+        Self::Unsupported
+    }
+
+    fn matches(&self, node: &UiNode) -> bool {
+        match self {
+            Self::Equals { attr, value } => node.get_attr(attr) == Some(*value),
+            Self::Contains { attr, value } => {
+                node.get_attr(attr).is_some_and(|v| v.contains(value))
+            }
+            Self::Unsupported => false,
+        }
+    }
+}
+
+/// `//tag[predicate]` query compiled once before walking the tree.
+struct XPathQuery<'q> {
+    tag_lower: String,
+    ascii: bool,
+    predicate: Option<Predicate<'q>>,
+}
+
+impl<'q> XPathQuery<'q> {
+    fn compile(xpath: &'q str) -> Option<Self> {
+        if !xpath.contains("//") {
+            return None;
+        }
+        let after_slashes = xpath.strip_prefix("//").unwrap_or(xpath);
+        let (tag, predicate) = match after_slashes.split_once('[') {
+            Some((t, p)) => (t.trim(), Some(Predicate::parse(p.trim_end_matches(']')))),
+            None => (after_slashes.trim(), None),
+        };
+        if tag.is_empty() {
+            return None;
+        }
+        let tag_lower = tag.to_lowercase();
+        Some(Self {
+            ascii: tag_lower.is_ascii(),
+            tag_lower,
+            predicate,
+        })
+    }
+
+    /// Tag match is case-insensitive (Android class names vary in case);
+    /// predicate values stay case-sensitive.
+    fn tag_matches(&self, node: &UiNode) -> bool {
+        let class = node.class().unwrap_or("");
+        if self.ascii {
+            let want = self.tag_lower.as_bytes();
+            let class = class.as_bytes();
+            (class.len() >= want.len()
+                && class[class.len() - want.len()..].eq_ignore_ascii_case(want))
+                || node.tag.as_bytes().eq_ignore_ascii_case(want)
+        } else {
+            class.to_lowercase().ends_with(&self.tag_lower)
+                || node.tag.to_lowercase() == self.tag_lower
+        }
+    }
+
+    fn matches(&self, node: &UiNode) -> bool {
+        self.tag_matches(node) && self.predicate.as_ref().is_none_or(|p| p.matches(node))
+    }
+}
+
 /// Find all nodes matching an XPath-like query.
-/// For now, supports simple tag name and attribute matching.
-/// Full XPath support via sxd-xpath is available but requires DOM conversion.
+/// Supports `//tag`, `//tag[@attr='value']` and `//tag[contains(@attr,'value')]`.
 pub fn find_by_xpath<'a>(root: &'a UiNode, xpath: &str) -> Vec<&'a UiNode> {
-    // Simple implementation: search by tag name or //tag[@attr='value']
     let mut results = Vec::new();
-    collect_matching(root, xpath, &mut results);
+    if let Some(query) = XPathQuery::compile(xpath) {
+        collect_matching(root, &query, &mut results);
+    }
     results
 }
 
-fn collect_matching<'a>(node: &'a UiNode, xpath: &str, results: &mut Vec<&'a UiNode>) {
-    // Simplified XPath support: //tag, //tag[@attr='value'], //tag[contains(@attr,'value')]
-    // Full XPath would require sxd-xpath; this covers the common cases used by MCP tools.
-    // Note: tag matching is case-insensitive (Android class names vary in case),
-    // but predicate values are case-sensitive (text content matters).
-    if !xpath.contains("//") {
-        for child in &node.children {
-            collect_matching(child, xpath, results);
-        }
-        return;
+fn collect_matching<'a>(node: &'a UiNode, query: &XPathQuery<'_>, results: &mut Vec<&'a UiNode>) {
+    if query.matches(node) {
+        results.push(node);
     }
-
-    let after_slashes = xpath.strip_prefix("//").unwrap_or(xpath);
-    // Split tag from predicate using the ORIGINAL xpath (preserve case in predicate).
-    let (tag_part_orig, predicate) = match after_slashes.split_once('[') {
-        Some((t, p)) => (t.trim(), Some(p.trim_end_matches(']'))),
-        None => (after_slashes.trim(), None),
-    };
-    let tag_part_lower = tag_part_orig.to_lowercase();
-    let node_class = node.class().unwrap_or("").to_lowercase();
-
-    if !tag_part_lower.is_empty()
-        && (node_class.ends_with(&tag_part_lower) || node.tag.to_lowercase() == tag_part_lower)
-    {
-        // If there's a predicate, check it; otherwise accept the node.
-        if let Some(pred) = predicate {
-            if matches_predicate(node, pred) {
-                results.push(node);
-            }
-        } else {
-            results.push(node);
-        }
-    }
-
     for child in &node.children {
-        collect_matching(child, xpath, results);
+        collect_matching(child, query, results);
     }
-}
-
-/// Check if a node matches a simplified XPath predicate like `@attr='value'`
-/// or `contains(@attr,'value')`. Returns false for unsupported predicates.
-fn matches_predicate(node: &UiNode, predicate: &str) -> bool {
-    let pred = predicate.trim();
-    // contains(@attr,'value')
-    if let Some(rest) = pred
-        .strip_prefix("contains(")
-        .and_then(|s| s.strip_suffix(')'))
-    {
-        // rest = "@attr,'value'"
-        if let Some((attr_part, val_part)) = rest.split_once(',') {
-            let attr = attr_part
-                .trim()
-                .strip_prefix('@')
-                .unwrap_or(attr_part)
-                .trim();
-            let val = val_part.trim().trim_matches('\'').trim_matches('"');
-            if let Some(node_val) = node.get_attr(attr) {
-                return node_val.contains(val);
-            }
-        }
-        return false;
-    }
-    // @attr='value' or @attr="value"
-    if let Some(rest) = pred.strip_prefix('@') {
-        if let Some((attr, val)) = rest.split_once('=') {
-            let attr = attr.trim();
-            let val = val.trim().trim_matches('\'').trim_matches('"');
-            if let Some(node_val) = node.get_attr(attr) {
-                return node_val == val;
-            }
-        }
-    }
-    // Unsupported predicate — don't match to avoid false positives.
-    false
 }
 
 /// Find all clickable elements in the tree.
@@ -264,12 +395,11 @@ fn collect_by_text<'a>(node: &'a UiNode, text: &str, results: &mut Vec<&'a UiNod
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn attr_node(tag: &str, attrs: &[(&str, &str)]) -> UiNode {
-        let mut attributes = serde_json::Map::new();
+        let mut attributes = Attributes::default();
         for (k, v) in attrs {
-            attributes.insert((*k).to_string(), json!(v));
+            attributes.insert(*k, *v);
         }
         UiNode {
             tag: tag.to_string(),
@@ -481,5 +611,61 @@ mod tests {
     fn find_by_xpath_returns_empty_for_no_match() {
         let root = attr_node("root", &[]);
         assert!(find_by_xpath(&root, "//Nonexistent").is_empty());
+    }
+
+    #[test]
+    fn parse_decodes_attribute_entities() {
+        let xml = r#"<hierarchy><node text="A &amp; B &quot;q&quot;&#10;x" content-desc="&lt;tag&gt;" /></hierarchy>"#;
+        let root = parse_ui_hierarchy(xml).unwrap();
+        let node = &root.children[0];
+        assert_eq!(node.get_attr("text"), Some("A & B \"q\"\nx"));
+        assert_eq!(node.get_attr("content-desc"), Some("<tag>"));
+        assert_eq!(find_by_text(&root, "A & B").len(), 1);
+    }
+
+    #[test]
+    fn parse_server_hierarchy_normalizes_class_tags() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0" width="1080" height="2400">
+  <android.widget.FrameLayout index="0" class="android.widget.FrameLayout" bounds="[0,0][1080,2400]">
+    <android.widget.Button index="0" text="OK" clickable="true" bounds="[10,10][110,60]" />
+  </android.widget.FrameLayout>
+</hierarchy>"#;
+        let root = parse_server_hierarchy(xml).unwrap();
+        assert_eq!(root.tag, "hierarchy");
+        let frame = &root.children[0];
+        assert_eq!(frame.tag, "node");
+        assert_eq!(frame.class(), Some("android.widget.FrameLayout"));
+        let button = &frame.children[0];
+        assert_eq!(button.tag, "node");
+        assert_eq!(button.class(), Some("android.widget.Button"));
+        assert_eq!(find_by_xpath(&root, "//node[@text='OK']").len(), 1);
+        assert_eq!(find_by_xpath(&root, "//Button").len(), 1);
+    }
+
+    #[test]
+    fn attributes_serialize_as_object_and_roundtrip() {
+        let node = attr_node("node", &[("text", "Hi"), ("bounds", "[0,0][1,1]")]);
+        let json = serde_json::to_value(&node).unwrap();
+        assert_eq!(json["attributes"]["text"], "Hi");
+        assert_eq!(json["attributes"]["bounds"], "[0,0][1,1]");
+        let back: UiNode = serde_json::from_value(json).unwrap();
+        assert_eq!(back.get_attr("text"), Some("Hi"));
+        assert_eq!(back.get_attr("bounds"), Some("[0,0][1,1]"));
+        assert_eq!(back.attributes.len(), 2);
+    }
+
+    #[test]
+    fn find_by_xpath_without_double_slash_matches_nothing() {
+        let root = attr_node("node", &[("class", "android.widget.Button")]);
+        assert!(find_by_xpath(&root, "Button").is_empty());
+        assert!(find_by_xpath(&root, "//").is_empty());
+    }
+
+    #[test]
+    fn parse_bounds_rejects_trailing_garbage_and_overflow() {
+        assert_eq!(parse_bounds("[0,0][1,1]x"), None);
+        assert_eq!(parse_bounds("[0,0][1,99999999999]"), None);
+        assert_eq!(parse_bounds("[+1,2][3,4]"), Some((1, 2, 3, 4)));
     }
 }

@@ -44,6 +44,16 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await page.mouse.move(0, 0);
   await popover.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
 
+  // UiAutomator server widget sits next to the ADB widget.
+  const uiaWidget = sessionsCard.locator('.ant-card-extra .uia-status-widget');
+  await expect(uiaWidget).toHaveCount(1);
+  await expect(uiaWidget).toContainText('UiAutomator');
+  await uiaWidget.hover();
+  const uiaPopover = page.locator('.ant-popover:visible', { hasText: 'UiAutomator server' });
+  await expect(uiaPopover.locator('.ant-popover-title')).toHaveText('UiAutomator server');
+  await page.mouse.move(0, 0);
+  await uiaPopover.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
+
   // Diagnostics channel badge connects over the native UI event channel.
   const badge = page.locator('.ant-badge', { hasText: 'IPC channel:' });
   await expect(badge).toHaveCount(1);

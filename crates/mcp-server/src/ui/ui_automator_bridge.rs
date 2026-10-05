@@ -4,8 +4,9 @@
 //! key events, UI tree dump, and wait operations via ADB shell commands.
 
 use crate::adb::{AdbManager, AdbResult};
+use crate::ui::uia2_server;
 use crate::ui::xml_parser::{
-    UiNode, find_by_text, find_by_xpath, find_clickable, parse_ui_hierarchy,
+    UiNode, find_by_text, find_by_xpath, find_clickable, parse_server_hierarchy, parse_ui_hierarchy,
 };
 use std::time::{Duration, Instant};
 
@@ -25,7 +26,16 @@ impl UiAutomatorBridge {
     }
 
     /// Dump the UI hierarchy XML from the device.
+    ///
+    /// Served by the persistent UiAutomator2 server when it is running for
+    /// the device; otherwise falls back to `uiautomator dump`.
     pub fn dump_ui(&self, serial: Option<&str>) -> Result<UiNode, String> {
+        if let Some(xml) = uia2_server::servers().page_source(serial) {
+            match parse_server_hierarchy(&xml) {
+                Ok(root) => return Ok(root),
+                Err(e) => log::warn!("[UIA2] invalid source XML, using shell dump: {e}"),
+            }
+        }
         // Push dump to /sdcard/window_dump.xml, then read it
         let dump_result = self.manager.shell(
             serial,

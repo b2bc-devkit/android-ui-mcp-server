@@ -20,6 +20,7 @@ import {
   WifiOutlined,
 } from '@ant-design/icons';
 import { Collapse, Descriptions, Space, Tag } from 'antd';
+import { formatUiAutomatorStatus } from '../utils/uiAutomator.js';
 import type { MenuProps } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
@@ -115,6 +116,11 @@ export function SessionRow({
         key: 'adbPath',
         label: t('sessionDetailAdbPath'),
         children: session.adbPath || '—',
+      },
+      {
+        key: 'uiAutomator',
+        label: t('sessionDetailUiAutomator'),
+        children: session.uiAutomator ? formatUiAutomatorStatus(t, session.uiAutomator) : '—',
       },
     ],
     [t, session, transportLabel, sourceLabel],

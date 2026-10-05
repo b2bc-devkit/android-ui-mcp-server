@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { appendCappedLines, LOG_LINE_LIMIT, pendingLinesAfterSnapshot } from './useLogBuffer.js';
+import {
+  appendCappedLines,
+  LOG_LINE_LIMIT,
+  longestPrefixAtTail,
+  pendingLinesAfterSnapshot,
+} from './useLogBuffer.js';
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => `l${from + i}`);
@@ -46,5 +51,51 @@ describe('pendingLinesAfterSnapshot', () => {
 
   it('keeps everything when the snapshot has no logs', () => {
     expect(pendingLinesAfterSnapshot([], ['a'], [])).toEqual(['a']);
+  });
+});
+
+/** Quadratic reference implementation of {@link longestPrefixAtTail}. */
+function naivePrefixAtTail(pattern: readonly string[], text: readonly string[]): number {
+  for (let k = Math.min(pattern.length, text.length); k > 0; k--) {
+    const offset = text.length - k;
+    let ok = true;
+    for (let i = 0; i < k; i++) {
+      if (text[offset + i] !== pattern[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return k;
+  }
+  return 0;
+}
+
+describe('longestPrefixAtTail', () => {
+  it('handles duplicate lines and partial overlaps', () => {
+    expect(longestPrefixAtTail(['a', 'a', 'b'], ['x', 'a', 'a'])).toBe(2);
+    expect(longestPrefixAtTail(['a', 'b', 'a', 'b', 'c'], ['a', 'b', 'a', 'b', 'a', 'b'])).toBe(4);
+    expect(longestPrefixAtTail(['a', 'a'], ['a', 'a', 'a'])).toBe(2);
+    expect(longestPrefixAtTail(['b'], ['a'])).toBe(0);
+    expect(longestPrefixAtTail([], ['a'])).toBe(0);
+  });
+
+  it('matches the quadratic reference on random inputs', () => {
+    let seed = 42;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const gen = (n: number) => Array.from({ length: n }, () => `l${Math.floor(rnd() * 3)}`);
+    for (let iter = 0; iter < 2000; iter++) {
+      const text = gen(Math.floor(rnd() * 12));
+      const pattern = gen(Math.floor(rnd() * 12));
+      expect(longestPrefixAtTail(pattern, text)).toBe(naivePrefixAtTail(pattern, text));
+    }
+  });
+
+  it('stays linear on a full 1000-line buffer', () => {
+    const text = Array.from({ length: LOG_LINE_LIMIT }, () => 'same');
+    const pattern = [...text.slice(0, 999), 'other'];
+    expect(longestPrefixAtTail(pattern, text)).toBe(naivePrefixAtTail(pattern, text));
   });
 });

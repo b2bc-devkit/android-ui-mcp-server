@@ -26,7 +26,8 @@
 
 /* ─── ADB version widget (sessions header extra) ────────────────────────── */
 
-.adb-version-widget {
+.adb-version-widget,
+.uia-status-widget {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -54,6 +55,45 @@
 .adb-version-widget.missing {
   border-color: rgba(229, 87, 101, 0.5);
   color: var(--status-error);
+}
+
+.sessions-header-widgets {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uia-status-widget.ok {
+  border-color: rgba(87, 150, 92, 0.5);
+  color: #7ec184;
+}
+
+.uia-status-widget.busy {
+  border-color: rgba(214, 170, 72, 0.5);
+  color: var(--status-warning, #d6aa48);
+}
+
+.uia-status-widget.error {
+  border-color: rgba(229, 87, 101, 0.5);
+  color: var(--status-error);
+}
+
+.uia-status-widget.idle {
+  opacity: 0.75;
+}
+
+.uia-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+}
+
+.uia-details-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .adb-info-icon {

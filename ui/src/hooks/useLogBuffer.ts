@@ -63,18 +63,37 @@ export function pendingLinesAfterSnapshot(
   if (pending.length === 0) return [];
   const frontend = new Set(frontendLines);
   const server = pending.filter((line) => !frontend.has(line));
-  for (let k = Math.min(server.length, serverLogs.length); k > 0; k--) {
-    const offset = serverLogs.length - k;
-    let matches = true;
-    for (let i = 0; i < k; i++) {
-      if (serverLogs[offset + i] !== server[i]) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) return server.slice(k);
+  const matched = longestPrefixAtTail(server, serverLogs);
+  return matched === 0 ? server : server.slice(matched);
+}
+
+/**
+ * Length of the longest prefix of `pattern` that is a suffix of `text`
+ * (KMP failure function, O(pattern + text)).
+ *
+ * @param pattern - Lines whose prefix is searched for.
+ * @param text - Lines whose tail must match.
+ * @returns The matched prefix length.
+ */
+export function longestPrefixAtTail(
+  pattern: readonly string[],
+  text: readonly string[],
+): number {
+  const m = pattern.length;
+  if (m === 0 || text.length === 0) return 0;
+  const failure = new Int32Array(m);
+  for (let i = 1, k = 0; i < m; i++) {
+    while (k > 0 && pattern[i] !== pattern[k]) k = failure[k - 1];
+    if (pattern[i] === pattern[k]) k++;
+    failure[i] = k;
   }
-  return server;
+  // Only the last `m` lines of `text` can contribute to the match.
+  let k = 0;
+  for (let i = Math.max(0, text.length - m); i < text.length; i++) {
+    while (k > 0 && (k === m || text[i] !== pattern[k])) k = failure[k - 1];
+    if (text[i] === pattern[k]) k++;
+  }
+  return k;
 }
 
 /**

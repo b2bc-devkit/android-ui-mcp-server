@@ -163,8 +163,8 @@ export function App() {
 
   // ── Native UI event channel ──────────────────────────────────────────
   const { channelState, eventBusRef, transportRef } = useUiEvents(
-    (next) => {
-      replaceServerLogs(next.logs);
+    (next, hasLogs) => {
+      if (hasLogs) replaceServerLogs(next.logs);
       setSnapshot({ ...next, logs: EMPTY_SNAPSHOT.logs });
     },
     appendLog,

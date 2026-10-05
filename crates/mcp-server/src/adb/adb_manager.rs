@@ -48,6 +48,12 @@ impl AdbResult {
     }
 }
 
+/// Take ownership of valid UTF-8 output without copying; only invalid
+/// sequences pay for a lossy re-encode.
+fn bytes_to_string(output: Vec<u8>) -> String {
+    String::from_utf8(output).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
 /// ADB manager — connection to the local ADB server.
 pub struct AdbManager {
     server: Mutex<ADBServer>,
@@ -127,12 +133,23 @@ impl AdbManager {
         let mut output = Vec::new();
         let output_ref: &mut dyn std::io::Write = &mut output;
         match device.shell_command(&command, Some(output_ref), None) {
-            Ok(_) => {
-                let text = String::from_utf8_lossy(&output).to_string();
-                AdbResult::ok(text)
-            }
+            Ok(_) => AdbResult::ok(bytes_to_string(output)),
             Err(e) => AdbResult::err(format!("shell: {e}")),
         }
+    }
+
+    /// Execute a shell command and return its raw stdout bytes.
+    ///
+    /// Binary-safe on devices supporting the shell v2 protocol (no PTY, so
+    /// no LF to CRLF translation); callers must validate the payload.
+    pub fn shell_bytes(&self, serial: Option<&str>, command: &str) -> Result<Vec<u8>, String> {
+        let mut device = Self::make_device(serial);
+        let mut output = Vec::new();
+        let output_ref: &mut dyn std::io::Write = &mut output;
+        device
+            .shell_command(&command, Some(output_ref), None)
+            .map_err(|e| format!("shell: {e}"))?;
+        Ok(output)
     }
 
     /// Push a file to the device.

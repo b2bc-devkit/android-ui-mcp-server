@@ -63,80 +63,34 @@ impl McpTool for ScreenshotTool {
             }
         };
 
-        // 1. Capture the screenshot on the device.
-        let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
-        log::debug!("[adb_screenshot] capturing screenshot to remote path: {remote_path}");
-        let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
-        if !capture.success {
-            log::error!("[adb_screenshot] screencap failed: {:?}", capture.error);
-            // Clean up the remote file best-effort even on capture failure.
-            let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
-            return ToolResult {
-                success: false,
-                error: capture.error,
-                data: {
-                    let mut d = serde_json::Map::new();
-                    if let Some(s) = serial {
-                        d.insert("serial".into(), json!(s));
-                    }
-                    d
-                },
-            };
-        }
-
-        // 2. Pull the screenshot to a local temp file.
-        let local_tmp =
-            std::env::temp_dir().join(format!("adb_screenshot_{}.png", uuid::Uuid::new_v4()));
-        let local_tmp_str = local_tmp.to_string_lossy().to_string();
-        log::debug!("[adb_screenshot] pulling screenshot to local temp: {local_tmp_str}");
-        let pull = manager.pull(serial, &remote_path, &local_tmp_str);
-        if !pull.success {
-            log::error!("[adb_screenshot] pull failed: {:?}", pull.error);
-            // Clean up the remote file best-effort.
-            let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
-            return ToolResult {
-                success: false,
-                error: pull.error,
-                data: {
-                    let mut d = serde_json::Map::new();
-                    if let Some(s) = serial {
-                        d.insert("serial".into(), json!(s));
-                    }
-                    d
-                },
-            };
-        }
-
-        // 3. Read the file and encode as base64.
-        let bytes = match std::fs::read(&local_tmp) {
-            Ok(b) => {
-                log::debug!("[adb_screenshot] read {} bytes from temp file", b.len());
+        // 1. Stream the PNG straight into memory (one ADB round trip); fall
+        //    back to the remote-file + pull route when the stream is not a
+        //    complete PNG (e.g. shell v1 devices that mangle binary output).
+        let bytes = match manager.shell_bytes(serial, "screencap -p") {
+            Ok(b) if is_complete_png(&b) => {
+                log::debug!("[adb_screenshot] captured {} bytes in memory", b.len());
                 b
             }
-            Err(e) => {
-                let _ = std::fs::remove_file(&local_tmp);
-                let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
-                log::error!("[adb_screenshot] Failed to read pulled screenshot: {e}");
-                return ToolResult::err(format!("Failed to read pulled screenshot: {e}"));
+            other => {
+                log::debug!(
+                    "[adb_screenshot] in-memory capture unusable ({}), using file fallback",
+                    other.map_or_else(|e| e, |b| format!("{} bytes, not a PNG", b.len()))
+                );
+                match capture_via_file(&manager, serial) {
+                    Ok(b) => b,
+                    Err(error) => return failure(error, serial),
+                }
             }
         };
         let base64_data = base64::engine::general_purpose::STANDARD.encode(&bytes);
 
-        // 4. Optionally copy to the user-specified output path.
-        if let Some(out) = output_path {
-            if !out.is_empty() {
-                if let Err(e) = std::fs::copy(&local_tmp, out) {
-                    let _ = std::fs::remove_file(&local_tmp);
-                    let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
-                    log::error!("[adb_screenshot] Failed to copy screenshot to {out}: {e}");
-                    return ToolResult::err(format!("Failed to copy screenshot to {out}: {e}"));
-                }
+        // 2. Optionally save to the user-specified output path.
+        if let Some(out) = output_path.filter(|o| !o.is_empty()) {
+            if let Err(e) = std::fs::write(out, &bytes) {
+                log::error!("[adb_screenshot] Failed to write screenshot to {out}: {e}");
+                return ToolResult::err(format!("Failed to write screenshot to {out}: {e}"));
             }
         }
-
-        // 5. Clean up local temp + remote file.
-        let _ = std::fs::remove_file(&local_tmp);
-        let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
 
         // 6. Query device density for coordinate-system context.
         let mut density: Option<String> = None;
@@ -188,5 +142,76 @@ impl McpTool for ScreenshotTool {
 
         log::trace!("[adb_screenshot] completed successfully");
         ToolResult::ok(data)
+    }
+}
+
+const PNG_SIGNATURE: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+const PNG_IEND: &[u8] = &[0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82];
+
+/// A PNG with its signature intact and a trailing `IEND` chunk.
+fn is_complete_png(bytes: &[u8]) -> bool {
+    bytes.len() > PNG_SIGNATURE.len() + PNG_IEND.len()
+        && bytes.starts_with(PNG_SIGNATURE)
+        && bytes.ends_with(PNG_IEND)
+}
+
+fn failure(error: Option<String>, serial: Option<&str>) -> ToolResult {
+    let mut data = serde_json::Map::new();
+    if let Some(s) = serial {
+        data.insert("serial".into(), json!(s));
+    }
+    ToolResult {
+        success: false,
+        error,
+        data,
+    }
+}
+
+/// Legacy capture: `screencap` to a remote file, pull it to a local temp
+/// file and read it back. Both temp files are always removed.
+fn capture_via_file(manager: &AdbManager, serial: Option<&str>) -> Result<Vec<u8>, Option<String>> {
+    let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+    let cleanup_remote = || {
+        let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
+    };
+    let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
+    if !capture.success {
+        log::error!("[adb_screenshot] screencap failed: {:?}", capture.error);
+        cleanup_remote();
+        return Err(capture.error);
+    }
+    let local_tmp =
+        std::env::temp_dir().join(format!("adb_screenshot_{}.png", uuid::Uuid::new_v4()));
+    let pull = manager.pull(serial, &remote_path, &local_tmp.to_string_lossy());
+    cleanup_remote();
+    if !pull.success {
+        log::error!("[adb_screenshot] pull failed: {:?}", pull.error);
+        let _ = std::fs::remove_file(&local_tmp);
+        return Err(pull.error);
+    }
+    let read = std::fs::read(&local_tmp);
+    let _ = std::fs::remove_file(&local_tmp);
+    read.map_err(|e| {
+        log::error!("[adb_screenshot] Failed to read pulled screenshot: {e}");
+        Some(format!("Failed to read pulled screenshot: {e}"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn png_validation_requires_signature_and_iend() {
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDRdata");
+        png.extend_from_slice(PNG_IEND);
+        assert!(is_complete_png(&png));
+        assert!(!is_complete_png(&png[..png.len() - 1]));
+        let mut crlf = png.clone();
+        crlf[4] = 0x0A;
+        assert!(!is_complete_png(&crlf));
+        assert!(!is_complete_png(b""));
     }
 }

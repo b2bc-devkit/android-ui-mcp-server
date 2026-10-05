@@ -68,6 +68,9 @@ pub struct ActiveSession {
     pub adb_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_emulator: Option<bool>,
+    /// Persistent UiAutomator2 server status for this device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ui_automator: Option<crate::ui::UiAutomatorStatus>,
 }
 
 /// An active MCP tool with realtime state.
@@ -130,7 +133,10 @@ pub struct Snapshot {
     pub status_message: String,
     pub elapsed_ms: u64,
     pub timeout_ms: u64,
-    pub logs: Vec<String>,
+    /// Full log ring — only in bootstrap/resync snapshots; pushed snapshot
+    /// events omit it because lines stream via `AppEvent::Log`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logs: Option<Vec<String>>,
     pub highlight_connect_manual: bool,
     pub show_connect_step: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,14 +257,14 @@ impl Clone for Diagnostics {
 /// Clone `inner` state into a published `Snapshot`. Shared by
 /// `build_snapshot` (invoke path) and `emit_snapshot` (event path), which
 /// calls it while holding the read lock it already took for change detection.
-fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
+fn snapshot_from_inner(inner: &DiagnosticsInner, include_logs: bool) -> Snapshot {
     Snapshot {
         phase: inner.phase.clone(),
         status_level: inner.status_level.clone(),
         status_message: inner.status_message.clone(),
         elapsed_ms: inner.start.elapsed().as_millis() as u64,
         timeout_ms: 0,
-        logs: inner.logs.iter().cloned().collect(),
+        logs: include_logs.then(|| inner.logs.iter().cloned().collect()),
         highlight_connect_manual: false,
         show_connect_step: inner.transport.as_deref() == Some("wifi")
             && inner.pairing_method.is_some()
@@ -564,7 +570,7 @@ impl Diagnostics {
             *last = Some(comparison_key);
         }
 
-        let snapshot = snapshot_from_inner(&inner);
+        let snapshot = snapshot_from_inner(&inner, false);
         drop(inner);
 
         self.publish(AppEvent::Snapshot {
@@ -654,6 +660,28 @@ impl Diagnostics {
             inner.active_sessions = sessions;
         }
         self.emit_snapshot().await;
+    }
+
+    /// Copy the latest UiAutomator2 server statuses into the active
+    /// sessions, publishing a snapshot only when one changed.
+    pub async fn sync_ui_automator_status(&self) {
+        let servers = crate::ui::uia2_server::servers();
+        let changed = {
+            let mut inner = self.inner.write().await;
+            let mut changed = false;
+            for session in &mut inner.active_sessions {
+                let next = session.serial.as_deref().and_then(|s| servers.status(s));
+                if session.ui_automator != next {
+                    session.ui_automator = next;
+                    changed = true;
+                }
+            }
+            drop(inner);
+            changed
+        };
+        if changed {
+            self.emit_snapshot().await;
+        }
     }
 
     /// Replace the list of active tools.
@@ -797,7 +825,7 @@ impl Diagnostics {
     /// Build the current diagnostic snapshot.
     pub async fn build_snapshot(&self) -> Snapshot {
         let inner = self.inner.read().await;
-        snapshot_from_inner(&inner)
+        snapshot_from_inner(&inner, true)
     }
 
     /// Build the ADB runtime payload used by `/bootstrap`.
@@ -980,48 +1008,33 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     let manual = diagnostics.manual_disconnects.read().await.clone();
     let result = tokio::task::spawn_blocking(move || {
         let manager = AdbManager::new()?;
-        // Try listing devices first — this is the most reliable signal that
-        // the ADB server is running. `version()` can occasionally fail even
-        // when the server is healthy (protocol quirks, transient I/O), so we
-        // use `list_devices()` success as the primary installed signal and
-        // fall back to `get_adb_info()` for the version string.
-        let devices = match manager.list_devices() {
-            Ok(d) => d,
+        // `list_devices()` success is the primary "ADB installed" signal;
+        // `version()` can fail transiently even when the server is healthy.
+        let (installed, version, devices) = match manager.list_devices() {
+            Ok(devices) => {
+                let (_, version, _) = manager.get_adb_info();
+                (true, version, devices)
+            }
             Err(e) => {
                 log::warn!("[ADB] list_devices failed: {e}");
-                // Try version() as a fallback — if even that fails, ADB is
-                // genuinely not running.
                 let (installed, version, _) = manager.get_adb_info();
-                return Ok::<_, String>((installed, version, Vec::new()));
+                (installed, version, Vec::new())
             }
         };
-        // Devices listed successfully → ADB is installed. Get version for
-        // display purposes (best-effort — doesn't affect installed status).
-        let (_, version, _) = manager.get_adb_info();
-        Ok((true, version, devices))
+        let (adb_path, adb_pid) = cached_adb_host_info(installed);
+        Ok::<_, String>((installed, version, devices, adb_path, adb_pid))
     })
     .await;
-    // PATH lookup and the process scan are blocking; keep them off the async
-    // worker threads.
-    let result = match result {
-        Ok(Ok((installed, version, devices))) => {
-            let host_info = tokio::task::spawn_blocking(move || {
-                if installed {
-                    (detect_adb_path(), detect_adb_pid())
-                } else {
-                    (None, None)
-                }
-            })
-            .await;
-            host_info
-                .map(|(adb_path, adb_pid)| Ok((installed, version, devices, adb_path, adb_pid)))
-        }
-        Ok(Err(e)) => Ok(Err(e)),
-        Err(e) => Err(e),
-    };
 
     match result {
         Ok(Ok((installed, version, devices, adb_path, adb_pid))) => {
+            let uia2 = crate::ui::uia2_server::servers();
+            let online: Vec<String> = devices
+                .iter()
+                .filter(|d| d.state == "device" && !manual.contains(&d.serial))
+                .map(|d| d.serial.clone())
+                .collect();
+            uia2.reconcile(&online);
             let sessions: Vec<ActiveSession> = devices
                 .into_iter()
                 .filter(|d| !manual.contains(&d.serial))
@@ -1059,6 +1072,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                         device: d.device,
                         adb_path: None,
                         is_emulator: Some(emulator),
+                        ui_automator: uia2.status(&d.serial),
                     }
                 })
                 .collect();
@@ -1110,6 +1124,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                 "[ADB] refresh failed: {e}"
             );
             let msg = e.clone();
+            crate::ui::uia2_server::servers().reconcile(&[]);
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
             diagnostics.emit_adb_runtime_update().await;
@@ -1117,6 +1132,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
         Err(e) => {
             log::error!("[ADB] refresh task panicked: {e}");
             let msg = e.to_string();
+            crate::ui::uia2_server::servers().reconcile(&[]);
             diagnostics.set_active_sessions(Vec::new()).await;
             diagnostics.set_adb_info(false, None, Some(msg), None).await;
             diagnostics.emit_adb_runtime_update().await;
@@ -1233,8 +1249,68 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
                 refresh_active_sessions(&diagnostics).await;
                 diagnostics.emit_snapshot().await;
             }
+            // UiAutomator2 server lifecycle transitions (install/start/error).
+            () = crate::ui::uia2_server::servers().changed().notified() => {
+                diagnostics.sync_ui_automator_status().await;
+            }
         }
     }
+}
+
+/// Cached ADB binary path + server PID; the full process scan only reruns
+/// when the cached PID is gone (ADB restarted) or after a negative result
+/// expires.
+struct AdbHostInfo {
+    path: Option<String>,
+    pid: Option<i64>,
+    checked: Instant,
+}
+
+static ADB_HOST_INFO: parking_lot::Mutex<Option<AdbHostInfo>> = parking_lot::Mutex::new(None);
+const ADB_HOST_INFO_RETRY: Duration = Duration::from_secs(60);
+
+fn cached_adb_host_info(installed: bool) -> (Option<String>, Option<i64>) {
+    let mut cache = ADB_HOST_INFO.lock();
+    if !installed {
+        *cache = None;
+        return (None, None);
+    }
+    if let Some(info) = cache.as_ref() {
+        let fresh = info.pid.map_or_else(
+            || info.checked.elapsed() < ADB_HOST_INFO_RETRY,
+            adb_process_alive,
+        );
+        if fresh {
+            return (info.path.clone(), info.pid);
+        }
+    }
+    let info = AdbHostInfo {
+        path: detect_adb_path(),
+        pid: detect_adb_pid(),
+        checked: Instant::now(),
+    };
+    let result = (info.path.clone(), info.pid);
+    *cache = Some(info);
+    result
+}
+
+/// Whether `pid` still exists and is an `adb` process (guards PID reuse).
+fn adb_process_alive(pid: i64) -> bool {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let Ok(raw) = u32::try_from(pid) else {
+        return false;
+    };
+    let pid = Pid::from_u32(raw);
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    sys.process(pid).is_some_and(|p| {
+        let name = p.name().to_string_lossy().to_ascii_lowercase();
+        name == "adb" || name == "adb.exe"
+    })
 }
 
 /// Detect the path to the `adb` binary.

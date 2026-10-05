@@ -11,6 +11,7 @@ import type React from 'react';
 import { memo } from 'react';
 import type { ActiveSession, AdbRuntime } from '../types.js';
 import { AdbInfoPopover } from './AdbInfoPopover.js';
+import { ScrcpyPopover } from './ScrcpyPopover.js';
 import { SessionRow } from './SessionRow.js';
 import { UiAutomatorPopover } from './UiAutomatorPopover.js';
 import { CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
@@ -91,6 +92,7 @@ export const SessionsList = memo(({
             activeSessions={activeSessions}
             uiAutomatorEnabled={uiAutomatorEnabled}
           />
+          <ScrcpyPopover t={t} activeSessions={activeSessions} />
         </span>
       }
       t={t}

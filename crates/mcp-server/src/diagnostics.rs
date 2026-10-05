@@ -71,6 +71,9 @@ pub struct ActiveSession {
     /// Persistent UiAutomator2 server status for this device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_automator: Option<crate::ui::UiAutomatorStatus>,
+    /// Active scrcpy live-preview session on this device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrcpy: Option<crate::scrcpy::ScrcpySessionStatus>,
 }
 
 /// An active MCP tool with realtime state.
@@ -698,6 +701,28 @@ impl Diagnostics {
         }
     }
 
+    /// Copy the latest scrcpy live-preview session statuses into the snapshot
+    /// state, publishing a snapshot only when something changed.
+    pub async fn sync_scrcpy_status(&self) {
+        let scrcpy = crate::scrcpy::scrcpy();
+        let changed = {
+            let mut inner = self.inner.write().await;
+            let mut changed = false;
+            for session in &mut inner.active_sessions {
+                let next = session.serial.as_deref().and_then(|s| scrcpy.status(s));
+                if session.scrcpy != next {
+                    session.scrcpy = next;
+                    changed = true;
+                }
+            }
+            drop(inner);
+            changed
+        };
+        if changed {
+            self.emit_snapshot().await;
+        }
+    }
+
     /// Replace the list of active tools.
     pub async fn set_active_tools(&self, tools: Vec<ActiveTool>) {
         {
@@ -1087,6 +1112,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                         adb_path: None,
                         is_emulator: Some(emulator),
                         ui_automator: uia2.status(&d.serial),
+                        scrcpy: crate::scrcpy::scrcpy().status(&d.serial),
                     }
                 })
                 .collect();

@@ -32,6 +32,7 @@ use crate::scrcpy::protocol::{
 use crate::scrcpy::server_binary::{
     SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION, read_server_binary,
 };
+use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -913,9 +914,25 @@ fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
     None
 }
 
+/// Serializable per-device scrcpy session status, published inside the
+/// diagnostics [`Snapshot`](crate::diagnostics::Snapshot) so the admin UI can
+/// show which devices have a streaming live-preview session.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrcpySessionStatus {
+    /// Physical video size reported by the device at session start.
+    pub width: u32,
+    pub height: u32,
+    /// Version of the scrcpy server pushed to the device.
+    pub version: String,
+}
+
 /// Registry of active Live Preview sessions, keyed by device serial.
 pub struct ScrcpySessionManager {
     sessions: Arc<Mutex<HashMap<String, Arc<ScrcpySession>>>>,
+    /// Serial → status mirror of `sessions`, readable without `await`
+    /// (diagnostics builds `ActiveSession` entries on a blocking thread).
+    statuses: Arc<parking_lot::Mutex<HashMap<String, ScrcpySessionStatus>>>,
 }
 
 impl Default for ScrcpySessionManager {
@@ -929,7 +946,14 @@ impl ScrcpySessionManager {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::new] entered");
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            statuses: Arc::new(parking_lot::Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Synchronous snapshot of the session status for one serial — `None`
+    /// when no live-preview session is active for the device.
+    pub fn status(&self, serial: &str) -> Option<ScrcpySessionStatus> {
+        self.statuses.lock().get(serial).cloned()
     }
 
     pub async fn start(&self, serial: &str) -> Result<(), String> {
@@ -959,6 +983,14 @@ impl ScrcpySessionManager {
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
         );
+        self.statuses.lock().insert(
+            serial.to_string(),
+            ScrcpySessionStatus {
+                width: session.video_width,
+                height: session.video_height,
+                version: SCRCPY_SERVER_VERSION.to_string(),
+            },
+        );
         self.sessions
             .lock()
             .await
@@ -972,6 +1004,7 @@ impl ScrcpySessionManager {
     pub async fn stop(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop] entered with serial={serial:?}");
         let session = self.sessions.lock().await.remove(serial);
+        self.statuses.lock().remove(serial);
         if let Some(session) = session {
             session.stop().await?;
         } else {
@@ -1113,6 +1146,7 @@ impl ScrcpySessionManager {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop_all] entered");
         let sessions: Vec<(String, Arc<ScrcpySession>)> =
             self.sessions.lock().await.drain().collect();
+        self.statuses.lock().clear();
         log::info!(
             "[scrcpy_manager::ScrcpySessionManager::stop_all] stopping {} session(s)",
             sessions.len()

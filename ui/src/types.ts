@@ -68,6 +68,18 @@ export interface ActiveSession {
   isEmulator?: boolean;
   /** Persistent UiAutomator2 server status (absent until tracked). */
   uiAutomator?: UiAutomatorStatus;
+  /** Active scrcpy live-preview session on this device. */
+  scrcpy?: ScrcpySessionStatus;
+}
+
+/** Active scrcpy live-preview session status reported by the backend. */
+export interface ScrcpySessionStatus {
+  /** Physical video width reported by the device. */
+  width: number;
+  /** Physical video height reported by the device. */
+  height: number;
+  /** Version of the scrcpy server pushed to the device. */
+  version: string;
 }
 
 /** Lifecycle state of the on-device UiAutomator2 server. */

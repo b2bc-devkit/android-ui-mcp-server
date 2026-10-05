@@ -20,6 +20,7 @@ import {
   WifiOutlined,
 } from '@ant-design/icons';
 import { Collapse, Descriptions, Space, Tag } from 'antd';
+import { formatScrcpyStatus } from '../utils/scrcpy.js';
 import { formatUiAutomatorStatus } from '../utils/uiAutomator.js';
 import type { MenuProps } from 'antd';
 import type React from 'react';
@@ -121,6 +122,13 @@ export function SessionRow({
         key: 'uiAutomator',
         label: t('sessionDetailUiAutomator'),
         children: session.uiAutomator ? formatUiAutomatorStatus(t, session.uiAutomator) : '—',
+      },
+      {
+        key: 'scrcpy',
+        label: t('scrcpy'),
+        children: session.scrcpy
+          ? `${t('livePreviewConnected')} • ${formatScrcpyStatus(session.scrcpy)}`
+          : '—',
       },
     ],
     [t, session, transportLabel, sourceLabel],

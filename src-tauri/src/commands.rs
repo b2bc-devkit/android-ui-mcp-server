@@ -30,7 +30,7 @@ pub struct AppRuntime {
     mcp_host: Arc<Mutex<Option<McpHost>>>,
     pub emulators: EmulatorCache,
     #[allow(dead_code)]
-    pub scrcpy: Arc<ScrcpySessionManager>,
+    pub scrcpy: &'static ScrcpySessionManager,
     #[allow(dead_code)]
     pub app_handle: tauri::AppHandle,
     shutting_down: Arc<std::sync::atomic::AtomicBool>,
@@ -72,7 +72,7 @@ impl AppRuntime {
             registry,
             mcp_host: Arc::new(Mutex::new(None)),
             emulators,
-            scrcpy: Arc::new(ScrcpySessionManager::new()),
+            scrcpy: mcp_server::scrcpy::scrcpy(),
             app_handle,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             cancel,
@@ -1028,6 +1028,7 @@ pub async fn start_live_preview_inner(
     log::debug!("[start_live_preview] calling scrcpy.start for serial={serial:?}");
     state.scrcpy.start(serial).await?;
     log::debug!("[start_live_preview] scrcpy.start returned for serial={serial:?}");
+    state.diagnostics.sync_scrcpy_status().await;
     let session = state
         .scrcpy
         .get(serial)
@@ -1044,7 +1045,8 @@ pub async fn start_live_preview_inner(
     );
     let (mut rx, cached_config) = session.subscribe_video();
     let serial_for_stop = serial.to_string();
-    let scrcpy = state.scrcpy.clone();
+    let scrcpy = state.scrcpy;
+    let diagnostics = state.diagnostics.clone();
     let task = tauri::async_runtime::spawn(async move {
         let mut frame_count: u64 = 0;
         // A late subscriber doesn't get the codec-config packet that was
@@ -1063,6 +1065,7 @@ pub async fn start_live_preview_inner(
                 );
                 log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
                 let _ = scrcpy.stop(&serial_for_stop).await;
+                diagnostics.sync_scrcpy_status().await;
                 return;
             }
         }
@@ -1100,6 +1103,7 @@ pub async fn start_live_preview_inner(
         // Stop the session when the channel closes or cancellation fires.
         log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
         let _ = scrcpy.stop(&serial_for_stop).await;
+        diagnostics.sync_scrcpy_status().await;
     });
     state.event_tasks.lock().await.push(task);
     log::info!(
@@ -1117,7 +1121,9 @@ pub async fn stop_live_preview(state: State<'_, AppRuntime>, serial: String) -> 
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
-    state.scrcpy.stop(&serial).await
+    let result = state.scrcpy.stop(&serial).await;
+    state.diagnostics.sync_scrcpy_status().await;
+    result
 }
 
 /// Inject a touch event into the active scrcpy session. Used for live preview

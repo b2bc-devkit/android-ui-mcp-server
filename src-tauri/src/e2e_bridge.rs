@@ -276,7 +276,7 @@ async fn dispatch(
 /// validate `serial`, run the session-manager call, return `null` on success.
 async fn scrcpy_call<F, Fut>(runtime: &AppRuntime, args: &Value, call: F) -> Result<Value, String>
 where
-    F: FnOnce(Arc<mcp_server::scrcpy::ScrcpySessionManager>, String) -> Fut,
+    F: FnOnce(&'static mcp_server::scrcpy::ScrcpySessionManager, String) -> Fut,
     Fut: std::future::Future<Output = Result<(), String>>,
 {
     let serial = args
@@ -287,7 +287,7 @@ where
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
-    call(runtime.scrcpy.clone(), serial).await?;
+    call(runtime.scrcpy, serial).await?;
     Ok(Value::Null)
 }
 

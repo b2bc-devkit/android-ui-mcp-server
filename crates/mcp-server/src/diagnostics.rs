@@ -149,6 +149,8 @@ pub struct Snapshot {
     pub active_tools: Vec<ActiveTool>,
     pub ai_agents: Vec<AiAgent>,
     pub tool_progress: Vec<ToolProgressEntry>,
+    /// Runtime toggle for the persistent UiAutomator2 server feature.
+    pub ui_automator_enabled: bool,
 }
 
 /// ADB runtime info returned in the bootstrap payload.
@@ -196,6 +198,10 @@ struct DiagnosticsInner {
     adb_pid: Option<i64>,
     adb_host: String,
     adb_port: u16,
+    /// Runtime toggle for the persistent UiAutomator2 server feature —
+    /// mirrored from `uia2_server::servers().is_enabled()` so it participates
+    /// in the change-detection key.
+    ui_automator_enabled: bool,
     /// Volatile — feeds `Snapshot::elapsed_ms`, which advances every tick;
     /// excluded from the change-detection key.
     #[serde(skip)]
@@ -276,6 +282,7 @@ fn snapshot_from_inner(inner: &DiagnosticsInner, include_logs: bool) -> Snapshot
         active_tools: inner.active_tools.clone(),
         ai_agents: inner.ai_agents.clone(),
         tool_progress: inner.tool_progress.clone(),
+        ui_automator_enabled: inner.ui_automator_enabled,
     }
 }
 
@@ -336,6 +343,7 @@ impl Diagnostics {
             adb_pid: None,
             adb_host: String::from("127.0.0.1"),
             adb_port: 5037,
+            ui_automator_enabled: crate::ui::uia2_server::servers().is_enabled(),
             start: Instant::now(),
         };
         Self {
@@ -662,13 +670,19 @@ impl Diagnostics {
         self.emit_snapshot().await;
     }
 
-    /// Copy the latest UiAutomator2 server statuses into the active
-    /// sessions, publishing a snapshot only when one changed.
+    /// Copy the latest UiAutomator2 server statuses and the runtime
+    /// enable/disable flag into the snapshot state, publishing a snapshot
+    /// only when something changed.
     pub async fn sync_ui_automator_status(&self) {
         let servers = crate::ui::uia2_server::servers();
         let changed = {
             let mut inner = self.inner.write().await;
             let mut changed = false;
+            let enabled = servers.is_enabled();
+            if inner.ui_automator_enabled != enabled {
+                inner.ui_automator_enabled = enabled;
+                changed = true;
+            }
             for session in &mut inner.active_sessions {
                 let next = session.serial.as_deref().and_then(|s| servers.status(s));
                 if session.ui_automator != next {

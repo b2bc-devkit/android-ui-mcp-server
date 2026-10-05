@@ -223,6 +223,17 @@ impl AdbManager {
         }
     }
 
+    /// Remove a previously applied forward rule by its local endpoint
+    /// (`adb forward --remove <local>`).
+    pub fn forward_remove(&self, serial: Option<&str>, local: &str) -> AdbResult {
+        let mut device = Self::make_device(serial);
+
+        match device.forward_remove(local.to_string()) {
+            Ok(()) => AdbResult::ok(format!("Removed forward {local}")),
+            Err(e) => AdbResult::err(format!("forward_remove: {e}")),
+        }
+    }
+
     /// Reverse forward — device port to local port.
     pub fn reverse_port(&self, serial: Option<&str>, remote: &str, local: &str) -> AdbResult {
         let mut device = Self::make_device(serial);

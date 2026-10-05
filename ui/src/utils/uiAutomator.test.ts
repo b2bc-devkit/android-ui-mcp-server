@@ -23,7 +23,14 @@ describe('uiAutomatorDevices', () => {
       session({ serial: 'c', disconnectedManually: true }),
       session({ id: 'pending' }),
     ]);
-    expect(devices).toEqual([{ id: 'a', label: 'Pixel (a)', status: { state: 'stopped' } }]);
+    expect(devices).toEqual([
+      { id: 'a', serial: 'a', label: 'Pixel (a)', status: { state: 'stopped' } },
+    ]);
+  });
+
+  it('exposes the device serial for the restart command', () => {
+    const devices = uiAutomatorDevices([session({ serial: 'emulator-5554' })]);
+    expect(devices[0].serial).toBe('emulator-5554');
   });
 });
 

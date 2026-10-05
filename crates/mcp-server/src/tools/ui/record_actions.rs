@@ -47,6 +47,8 @@ impl McpTool for RecordActionsTool {
             success: true,
             error: None,
             data,
+
+            ..Default::default()
         }
     }
 }

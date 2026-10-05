@@ -564,6 +564,7 @@ export function App() {
           adbRuntime={adbRuntime}
           adbWidgetTitle={adbWidgetTitle}
           adbWidgetText={adbWidgetText}
+          uiAutomatorEnabled={snapshot.uiAutomatorEnabled}
         />
       </DockSection>
     ),

@@ -74,6 +74,8 @@ impl McpTool for GetAppInfoTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

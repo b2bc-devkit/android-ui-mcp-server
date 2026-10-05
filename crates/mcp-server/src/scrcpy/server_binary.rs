@@ -27,11 +27,19 @@ pub fn server_jar_download_url() -> String {
     )
 }
 
+/// SHA-256 of `scrcpy-server-v3.1`, from the release's `SHA256SUMS.txt`.
+const SCRCPY_SERVER_SHA256: &str =
+    "958f0944a62f23b1f33a16e9eb14844c1a04b882ca175a738c16d23cb22b86c0";
+
 /// Ensure the scrcpy server jar is downloaded and cached locally.
 /// Returns the absolute local path to the jar.
 pub fn ensure_server_binary() -> Result<PathBuf, String> {
     let dest = server_jar_path();
-    crate::runtime_assets::download_cached(&dest, &server_jar_download_url())?;
+    crate::runtime_assets::download_cached(
+        &dest,
+        &server_jar_download_url(),
+        Some(SCRCPY_SERVER_SHA256),
+    )?;
     Ok(dest)
 }
 

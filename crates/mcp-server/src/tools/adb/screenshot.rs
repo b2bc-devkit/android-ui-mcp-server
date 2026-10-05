@@ -63,20 +63,28 @@ impl McpTool for ScreenshotTool {
             }
         };
 
-        // 1. Stream the PNG straight into memory (one ADB round trip); fall
-        //    back to the remote-file + pull route when the stream is not a
-        //    complete PNG (e.g. shell v1 devices that mangle binary output).
-        let bytes = match manager.shell_bytes(serial, "screencap -p") {
-            Ok(b) if is_complete_png(&b) => {
-                log::debug!("[adb_screenshot] captured {} bytes in memory", b.len());
+        // 1. Prefer the persistent UiAutomator2 server
+        //    (`GET /session/:id/screenshot` — one local HTTP call). Otherwise
+        //    stream `screencap -p` straight into memory (one ADB round trip),
+        //    falling back to the remote-file + pull route when the stream is
+        //    not a complete PNG (e.g. shell v1 devices that mangle binary
+        //    output).
+        let bytes = match crate::ui::uia2_server::servers().screenshot(serial) {
+            Some(b) if is_complete_png(&b) => {
+                log::debug!(
+                    "[adb_screenshot] captured {} bytes via UiAutomator2 server",
+                    b.len()
+                );
                 b
             }
             other => {
-                log::debug!(
-                    "[adb_screenshot] in-memory capture unusable ({}), using file fallback",
-                    other.map_or_else(|e| e, |b| format!("{} bytes, not a PNG", b.len()))
-                );
-                match capture_via_file(&manager, serial) {
+                if let Some(b) = &other {
+                    log::debug!(
+                        "[adb_screenshot] server screenshot invalid ({} bytes), using screencap",
+                        b.len()
+                    );
+                }
+                match screencap_or_file(&manager, serial) {
                     Ok(b) => b,
                     Err(error) => return failure(error, serial),
                 }
@@ -164,6 +172,28 @@ fn failure(error: Option<String>, serial: Option<&str>) -> ToolResult {
         success: false,
         error,
         data,
+        ..Default::default()
+    }
+}
+
+/// `screencap -p` streamed into memory; falls back to the remote-file +
+/// pull route when the stream is not a complete PNG.
+fn screencap_or_file(
+    manager: &AdbManager,
+    serial: Option<&str>,
+) -> Result<Vec<u8>, Option<String>> {
+    match manager.shell_bytes(serial, "screencap -p") {
+        Ok(b) if is_complete_png(&b) => {
+            log::debug!("[adb_screenshot] captured {} bytes in memory", b.len());
+            Ok(b)
+        }
+        other => {
+            log::debug!(
+                "[adb_screenshot] in-memory capture unusable ({}), using file fallback",
+                other.map_or_else(|e| e, |b| format!("{} bytes, not a PNG", b.len()))
+            );
+            capture_via_file(manager, serial)
+        }
     }
 }
 

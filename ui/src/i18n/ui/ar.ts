@@ -229,6 +229,8 @@ export const ar = {
   uiAutomatorStateRunning: 'قيد التشغيل',
   uiAutomatorStateError: 'خطأ',
   uiAutomatorStateDisabled: 'معطّل',
+  uiAutomatorEnabled: '???????',
+  uiAutomatorRestart: '????? ???????',
   statusOk: 'موافق',
   notAvailable: '—',
   unitMegabytes: 'ميجابايت',

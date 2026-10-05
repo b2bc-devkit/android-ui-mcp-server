@@ -1,3 +1,4 @@
+import { longestPrefixMatch } from '../hooks/useLogBuffer.js';
 import { type ParsedLogEntry, SETUP_PHASES } from '../types.js';
 import { escapeRegex } from './formatHelpers.js';
 
@@ -549,8 +550,15 @@ export interface ParsedLogsCache {
  * Incremental variant of {@link parseLogs}. `logs` is always `cache.logs`
  * with `d` head lines dropped (the 1000-line cap drains oldest first) and new
  * lines appended, so the unchanged prefix is reused verbatim and only the
- * appended lines pay the regex/`toLocale*`/translation cost. Falls back to a
- * full parse when no overlap exists (e.g. `replaceServerLogs` reordering).
+ * appended lines pay the regex/`toLocale*`/translation cost.
+ *
+ * The overlap is located with {@link longestPrefixMatch} — the longest
+ * prefix of `logs` occurring anywhere in `cache.logs` — instead of the first
+ * index where `logs[0]` appears. Log lines repeat (polling, retries), so the
+ * naive first-match search can lock onto an earlier duplicate right after a
+ * ring-buffer shift and lose almost the whole reusable region.
+ * Falls back to a full parse when no overlap exists (e.g.
+ * `replaceServerLogs` reordering).
  *
  * @param cache - Previous `{ logs, parsed }` pair.
  * @param logs - Current raw log lines.
@@ -568,20 +576,7 @@ export const parseLogsIncremental = (
 ): ParsedLogsCache => {
   if (cache.logs === logs) return cache;
 
-  // Find `drop`: index in the previous lines where `logs[0]` appears. `0`
-  // covers the pure-append case (below the cap); `cache.logs.length` means
-  // no shared prefix at all.
-  let drop = 0;
-  if (logs.length === 0) {
-    drop = cache.logs.length;
-  } else {
-    while (drop < cache.logs.length && cache.logs[drop] !== logs[0]) drop++;
-  }
-  // `kept`: how many entries after `drop` still align 1:1 with `logs` —
-  // string-equality scan (cheap) before any regex/Date work (expensive).
-  let kept = 0;
-  const maxKept = Math.min(logs.length, cache.logs.length - drop);
-  while (kept < maxKept && cache.logs[drop + kept] === logs[kept]) kept++;
+  const { start: drop, length: kept } = longestPrefixMatch(logs, cache.logs);
 
   const head = cache.parsed.slice(drop, drop + kept);
   // `id` embeds the line index, so re-number it when head lines were dropped.

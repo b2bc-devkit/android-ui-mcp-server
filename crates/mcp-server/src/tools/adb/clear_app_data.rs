@@ -74,6 +74,8 @@ impl McpTool for ClearAppDataTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

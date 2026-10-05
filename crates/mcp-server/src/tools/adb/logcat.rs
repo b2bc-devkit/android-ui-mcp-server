@@ -92,6 +92,8 @@ impl McpTool for LogcatTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

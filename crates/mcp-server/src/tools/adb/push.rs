@@ -79,6 +79,8 @@ impl McpTool for PushTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

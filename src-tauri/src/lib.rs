@@ -156,7 +156,10 @@ fn request_quit(app: &tauri::AppHandle) {
         // the on-device scrcpy server process). We do NOT kill the global
         // ADB server — only resources this app started.
         runtime.stop_scrcpy_sessions().await;
-        log::info!("[APP] stopped event tasks + scrcpy sessions");
+        // Stop the per-device UiAutomator2 servers (force-stop the
+        // instrumentation and release `adb forward` rules).
+        runtime.stop_uiautomator_servers().await;
+        log::info!("[APP] stopped event tasks + scrcpy + uiautomator sessions");
         // Stop the MCP listener: request_shutdown cancels its accept loop
         // immediately (CancellationToken) and stop_mcp_host awaits the task.
         log::debug!("[app::request_quit] stopping MCP host");

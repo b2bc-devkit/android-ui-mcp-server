@@ -116,6 +116,16 @@ impl AppRuntime {
         self.scrcpy.stop_all().await;
     }
 
+    /// Stop every per-device UiAutomator2 server: force-stops the on-device
+    /// instrumentation and releases the `adb forward` rules. Best-effort —
+    /// called during shutdown next to [`stop_scrcpy_sessions`].
+    pub async fn stop_uiautomator_servers(&self) {
+        let _ = tokio::task::spawn_blocking(|| {
+            mcp_server::ui::uia2_server::servers().stop_all();
+        })
+        .await;
+    }
+
     /// Start the MCP TCP listener if it is not already running.
     ///
     /// Each start creates a *fresh* `DaemonLifecycle` (the old shutdown flag
@@ -443,6 +453,9 @@ pub async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String
         tauri::async_runtime::spawn(async move {
             // Stop all active scrcpy sessions (closes ADB reverse tunnels).
             runtime.stop_scrcpy_sessions().await;
+            // Stop per-device UiAutomator2 servers (force-stop the
+            // instrumentation, release `adb forward` rules).
+            runtime.stop_uiautomator_servers().await;
             // Stop the MCP listener (cancels its accept loop via the
             // lifecycle's CancellationToken and awaits task exit).
             runtime.stop_mcp_host().await;
@@ -926,6 +939,28 @@ pub async fn ui_command_inner(
                 return Err(result.error.unwrap_or_else(|| "connect failed".to_string()));
             }
             Ok(serde_json::json!({ "success": true, "message": "Connected" }))
+        }
+        "uiautomator.status" => {
+            let servers = mcp_server::ui::uia2_server::servers();
+            Ok(serde_json::json!({ "success": true, "enabled": servers.is_enabled() }))
+        }
+        "uiautomator.setEnabled" => {
+            let enabled = payload
+                .get("enabled")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or("enabled is required")?;
+            // `set_enabled` publishes the change via `servers().changed()` →
+            // `sync_ui_automator_status` → Snapshot event.
+            mcp_server::ui::uia2_server::servers().set_enabled(enabled);
+            Ok(serde_json::json!({ "success": true, "enabled": enabled }))
+        }
+        "uiautomator.restart" => {
+            let serial = text(&payload, "serial")?;
+            if !is_valid_serial(&serial) {
+                return Err("Invalid serial format".to_string());
+            }
+            mcp_server::ui::uia2_server::servers().restart(&serial)?;
+            Ok(serde_json::json!({ "success": true }))
         }
         _ => Err(format!(
             "Unsupported native UI operation: {}",

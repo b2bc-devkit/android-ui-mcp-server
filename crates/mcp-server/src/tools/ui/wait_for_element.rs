@@ -96,6 +96,8 @@ impl McpTool for WaitForElementTool {
                     success: false,
                     error: Some(e),
                     data,
+
+                    ..Default::default()
                 }
             }
             Err(e) => ToolResult::err(format!("Wait task failed: {e}")),

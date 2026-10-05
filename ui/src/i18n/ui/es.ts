@@ -237,6 +237,8 @@ export const es = {
   uiAutomatorStateRunning: 'en ejecución',
   uiAutomatorStateError: 'error',
   uiAutomatorStateDisabled: 'desactivado',
+  uiAutomatorEnabled: 'Activado',
+  uiAutomatorRestart: 'Reiniciar',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'MB',

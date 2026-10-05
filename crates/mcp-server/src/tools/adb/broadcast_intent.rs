@@ -108,6 +108,8 @@ impl McpTool for BroadcastIntentTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

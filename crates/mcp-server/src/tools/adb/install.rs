@@ -82,6 +82,8 @@ impl McpTool for InstallTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

@@ -98,6 +98,8 @@ impl McpTool for SetPermissionTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

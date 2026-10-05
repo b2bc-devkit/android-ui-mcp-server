@@ -78,6 +78,8 @@ impl McpTool for PressKeyTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

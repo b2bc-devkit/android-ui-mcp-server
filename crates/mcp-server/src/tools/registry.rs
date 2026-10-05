@@ -74,13 +74,39 @@ pub struct ToolDefinition {
 }
 
 /// Result of a tool execution — serialized as JSON and returned to the MCP client.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct ToolResult {
     pub success: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(flatten)]
     pub data: serde_json::Map<String, Value>,
+    /// Pre-serialized JSON fragments merged into the object after `data`.
+    /// Lets tools hand a large payload (e.g. the UI tree) to the wire
+    /// without materializing a `serde_json::Value` DOM first — the value is
+    /// serialized exactly once, into `RawValue`'s buffer.
+    #[serde(skip)]
+    pub raw: Vec<(String, Box<serde_json::value::RawValue>)>,
+}
+
+impl Serialize for ToolResult {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = s.serialize_map(Some(
+            1 + usize::from(self.error.is_some()) + self.data.len() + self.raw.len(),
+        ))?;
+        map.serialize_entry("success", &self.success)?;
+        if let Some(error) = &self.error {
+            map.serialize_entry("error", error)?;
+        }
+        for (key, value) in &self.data {
+            map.serialize_entry(key, value)?;
+        }
+        for (key, value) in &self.raw {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
 }
 
 impl ToolResult {
@@ -89,6 +115,7 @@ impl ToolResult {
             success: true,
             error: None,
             data,
+            raw: Vec::new(),
         }
     }
 
@@ -97,7 +124,23 @@ impl ToolResult {
             success: false,
             error: Some(msg.into()),
             data: serde_json::Map::new(),
+            raw: Vec::new(),
         }
+    }
+
+    /// Attach `value` under `key` as pre-serialized JSON — serialized once
+    /// into a `RawValue` buffer instead of the `Value` DOM that
+    /// `data.insert(key, serde_json::to_value(v))` would build and re-walk
+    /// on serialization.
+    pub fn insert_raw(
+        &mut self,
+        key: impl Into<String>,
+        value: &impl Serialize,
+    ) -> Result<(), String> {
+        let raw =
+            serde_json::value::to_raw_value(value).map_err(|e| format!("serialize result: {e}"))?;
+        self.raw.push((key.into(), raw));
+        Ok(())
     }
 }
 

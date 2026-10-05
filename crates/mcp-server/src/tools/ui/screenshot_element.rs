@@ -15,6 +15,11 @@ impl ScreenshotElementTool {
 /// Capture a full-device screenshot and return it as an `image::DynamicImage`.
 fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
     use crate::adb::AdbManager;
+    if let Some(bytes) = crate::ui::uia2_server::servers().screenshot(serial) {
+        if let Ok(img) = image::load_from_memory(&bytes) {
+            return Ok(img);
+        }
+    }
     let manager = AdbManager::new()?;
 
     let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());

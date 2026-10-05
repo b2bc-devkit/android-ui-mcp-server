@@ -78,6 +78,8 @@ impl McpTool for InputTextTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

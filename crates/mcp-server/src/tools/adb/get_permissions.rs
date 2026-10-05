@@ -136,6 +136,8 @@ impl McpTool for GetPermissionsTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

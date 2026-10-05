@@ -239,6 +239,8 @@ export const de = {
   uiAutomatorStateRunning: 'läuft',
   uiAutomatorStateError: 'Fehler',
   uiAutomatorStateDisabled: 'deaktiviert',
+  uiAutomatorEnabled: 'Aktiviert',
+  uiAutomatorRestart: 'Neu starten',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'MB',

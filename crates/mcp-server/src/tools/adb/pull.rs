@@ -79,6 +79,8 @@ impl McpTool for PullTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

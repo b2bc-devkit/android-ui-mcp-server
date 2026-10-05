@@ -77,6 +77,8 @@ impl McpTool for GetDeviceInfoTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

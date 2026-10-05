@@ -75,6 +75,8 @@ impl McpTool for DismissDialogTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

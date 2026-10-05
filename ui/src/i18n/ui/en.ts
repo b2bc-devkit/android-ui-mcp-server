@@ -49,6 +49,8 @@ export const en = {
   uiAutomatorStateRunning: 'running',
   uiAutomatorStateError: 'error',
   uiAutomatorStateDisabled: 'disabled',
+  uiAutomatorEnabled: 'Enabled',
+  uiAutomatorRestart: 'Restart',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'MB',

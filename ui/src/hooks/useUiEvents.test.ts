@@ -22,6 +22,7 @@ function snapshotEvent(revision: number): UiEvent {
         activeTools: [],
         aiAgents: [],
         toolProgress: [],
+        uiAutomatorEnabled: true,
       },
     },
   };

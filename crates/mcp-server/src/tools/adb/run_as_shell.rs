@@ -84,6 +84,8 @@ impl McpTool for RunAsShellTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

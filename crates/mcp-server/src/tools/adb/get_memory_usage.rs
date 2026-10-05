@@ -74,6 +74,8 @@ impl McpTool for GetMemoryUsageTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

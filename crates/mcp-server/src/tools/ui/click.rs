@@ -95,6 +95,8 @@ impl McpTool for ClickTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

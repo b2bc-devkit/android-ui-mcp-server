@@ -101,6 +101,8 @@ impl McpTool for SwipeTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

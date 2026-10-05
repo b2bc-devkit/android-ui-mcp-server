@@ -75,6 +75,8 @@ impl McpTool for WifiConnectTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

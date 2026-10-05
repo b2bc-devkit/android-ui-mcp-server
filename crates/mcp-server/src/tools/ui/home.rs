@@ -69,6 +69,8 @@ impl McpTool for HomeTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

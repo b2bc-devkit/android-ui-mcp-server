@@ -141,6 +141,8 @@ impl McpTool for ShellTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

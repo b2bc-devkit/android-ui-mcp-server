@@ -87,6 +87,8 @@ impl McpTool for ScrollToTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

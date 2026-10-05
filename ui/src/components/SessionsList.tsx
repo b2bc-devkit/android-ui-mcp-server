@@ -43,6 +43,8 @@ export interface SessionsListProps {
   adbWidgetTitle: string;
   /** Visible text for the ADB version widget. */
   adbWidgetText: string;
+  /** Whether the persistent UiAutomator2 server feature is enabled. */
+  uiAutomatorEnabled: boolean;
 }
 
 /**
@@ -64,6 +66,7 @@ export const SessionsList = memo(({
   adbRuntime,
   adbWidgetTitle,
   adbWidgetText,
+  uiAutomatorEnabled,
 }: SessionsListProps): React.ReactElement => {
   return (
     <CollapsibleSection
@@ -83,7 +86,11 @@ export const SessionsList = memo(({
             widgetTitle={adbWidgetTitle}
             widgetText={adbWidgetText}
           />
-          <UiAutomatorPopover t={t} activeSessions={activeSessions} />
+          <UiAutomatorPopover
+            t={t}
+            activeSessions={activeSessions}
+            uiAutomatorEnabled={uiAutomatorEnabled}
+          />
         </span>
       }
       t={t}

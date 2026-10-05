@@ -75,6 +75,8 @@ impl McpTool for HotReloadTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

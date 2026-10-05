@@ -105,6 +105,8 @@ impl McpTool for StartActivityTool {
                 success: false,
                 error: result.error,
                 data: data_map,
+
+                ..Default::default()
             }
         }
     }

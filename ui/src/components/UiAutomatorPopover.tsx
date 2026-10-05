@@ -1,18 +1,22 @@
 /**
  * `UiAutomatorPopover` — aggregate status of the persistent on-device
  * UiAutomator2 servers, shown next to the ADB widget in the "Connected
- * Devices" header, with a hover popover listing per-device state.
+ * Devices" header, with a hover popover listing per-device state plus the
+ * runtime enable/disable switch and per-device restart button.
  */
 
-import { RobotOutlined } from '@ant-design/icons';
-import { Popover, Tag, Typography } from 'antd';
+import { ReloadOutlined, RobotOutlined } from '@ant-design/icons';
+import { Button, Popover, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
 import type { ActiveSession, UiAutomatorState } from '../types.js';
+import { debugLog } from '../utils/debugLog.js';
 import {
   aggregateUiAutomatorTone,
   uiAutomatorDevices,
   uiAutomatorStateLabel,
+  type UiAutomatorDevice,
 } from '../utils/uiAutomator.js';
 
 /**
@@ -23,6 +27,8 @@ export interface UiAutomatorPopoverProps {
   t: (key: string) => string;
   /** Active sessions carrying per-device server status. */
   activeSessions: ActiveSession[];
+  /** Whether the persistent server feature is enabled (runtime toggle). */
+  uiAutomatorEnabled: boolean;
 }
 
 const TAG_COLORS: Record<UiAutomatorState, string> = {
@@ -34,6 +40,58 @@ const TAG_COLORS: Record<UiAutomatorState, string> = {
   disabled: 'default',
 };
 
+interface DeviceRowProps {
+  t: (key: string) => string;
+  device: UiAutomatorDevice;
+  enabled: boolean;
+  busy: string | null;
+  onRestart: (deviceId: string, serial: string) => void;
+}
+
+/** One per-device status row inside the popover. */
+const DeviceRow = memo(
+  ({ t, device: d, enabled, busy, onRestart }: DeviceRowProps): React.ReactElement => {
+    const handleRestart = useCallback(() => {
+      void onRestart(d.id, d.serial ?? d.id);
+    }, [d.id, d.serial, onRestart]);
+    return (
+      <div className="uia-details-row" data-state={d.status.state}>
+        <Typography.Text>{d.label}</Typography.Text>
+        <Tag color={TAG_COLORS[d.status.state]}>
+          {uiAutomatorStateLabel(t, d.status.state)}
+        </Tag>
+        {d.status.version && (
+          <Typography.Text type="secondary">
+            {t('uiAutomatorVersion')}: {d.status.version}
+          </Typography.Text>
+        )}
+        {d.status.localPort != null && (
+          <Typography.Text type="secondary">
+            {t('adbPort')}: {d.status.localPort}
+          </Typography.Text>
+        )}
+        {d.status.message && (
+          <Typography.Text type="danger">{d.status.message}</Typography.Text>
+        )}
+        {enabled && d.serial && (
+          <Button
+            size="small"
+            icon={<ReloadOutlined />}
+            disabled={
+              busy !== null ||
+              d.status.state === 'installing' ||
+              d.status.state === 'starting'
+            }
+            onClick={handleRestart}
+          >
+            {t('uiAutomatorRestart')}
+          </Button>
+        )}
+      </div>
+    );
+  },
+);
+
 /**
  * Renders the UiAutomator server widget + per-device popover.
  *
@@ -43,10 +101,44 @@ const TAG_COLORS: Record<UiAutomatorState, string> = {
 export const UiAutomatorPopover = memo(({
   t,
   activeSessions,
+  uiAutomatorEnabled,
 }: UiAutomatorPopoverProps): React.ReactElement => {
   const devices = useMemo(() => uiAutomatorDevices(activeSessions), [activeSessions]);
   const tone = aggregateUiAutomatorTone(devices);
   const running = devices.filter((d) => d.status.state === 'running').length;
+  // In-flight ui_command: 'toggle' for the switch, `restart:<id>` per device.
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const setEnabled = useCallback(async (enabled: boolean): Promise<void> => {
+    setBusy('toggle');
+    try {
+      await nativeClient.command('uiautomator.setEnabled', { enabled });
+    } catch (error) {
+      debugLog(`[UiAutomatorPopover] setEnabled failed: ${String(error)}`);
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  const restart = useCallback(async (deviceId: string, serial: string): Promise<void> => {
+    const key = `restart:${deviceId}`;
+    setBusy(key);
+    try {
+      await nativeClient.command('uiautomator.restart', { serial });
+    } catch (error) {
+      debugLog(`[UiAutomatorPopover] restart failed: ${String(error)}`);
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  const handleToggle = useCallback(
+    (checked: boolean) => {
+      void setEnabled(checked);
+    },
+    [setEnabled],
+  );
+
   const text =
     devices.length === 0
       ? `${t('uiAutomator')}: —`
@@ -58,33 +150,31 @@ export const UiAutomatorPopover = memo(({
       placement="bottomLeft"
       title={t('uiAutomatorDetails')}
       content={
-        devices.length === 0 ? (
-          <Typography.Text type="secondary">{t('uiAutomatorNoDevices')}</Typography.Text>
-        ) : (
-          <div className="uia-details">
-            {devices.map((d) => (
-              <div key={d.id} className="uia-details-row" data-state={d.status.state}>
-                <Typography.Text>{d.label}</Typography.Text>
-                <Tag color={TAG_COLORS[d.status.state]}>
-                  {uiAutomatorStateLabel(t, d.status.state)}
-                </Tag>
-                {d.status.version && (
-                  <Typography.Text type="secondary">
-                    {t('uiAutomatorVersion')}: {d.status.version}
-                  </Typography.Text>
-                )}
-                {d.status.localPort != null && (
-                  <Typography.Text type="secondary">
-                    {t('adbPort')}: {d.status.localPort}
-                  </Typography.Text>
-                )}
-                {d.status.message && (
-                  <Typography.Text type="danger">{d.status.message}</Typography.Text>
-                )}
-              </div>
-            ))}
+        <div className="uia-details">
+          <div className="uia-details-row uia-controls">
+            <Typography.Text>{t('uiAutomatorEnabled')}</Typography.Text>
+            <Switch
+              size="small"
+              checked={uiAutomatorEnabled}
+              loading={busy === 'toggle'}
+              onChange={handleToggle}
+            />
           </div>
-        )
+          {devices.length === 0 ? (
+            <Typography.Text type="secondary">{t('uiAutomatorNoDevices')}</Typography.Text>
+          ) : (
+            devices.map((d) => (
+              <DeviceRow
+                key={d.id}
+                t={t}
+                device={d}
+                enabled={uiAutomatorEnabled}
+                busy={busy}
+                onRestart={restart}
+              />
+            ))
+          )}
+        </div>
       }
     >
       <span className={`uia-status-widget ${tone}`} title={text}>

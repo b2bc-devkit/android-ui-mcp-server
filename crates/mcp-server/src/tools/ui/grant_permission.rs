@@ -104,6 +104,8 @@ impl McpTool for GrantPermissionTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

@@ -47,6 +47,8 @@ export function formatUiAutomatorStatus(
 /** A device eligible for a UiAutomator2 server (online, with a serial). */
 export interface UiAutomatorDevice {
   id: string;
+  /** ADB serial used to address the device (restart target). */
+  serial?: string;
   label: string;
   status: UiAutomatorStatus;
 }
@@ -62,6 +64,7 @@ export function uiAutomatorDevices(sessions: readonly ActiveSession[]): UiAutoma
     .filter((s) => Boolean(s.serial) && s.online !== false && s.disconnectedManually !== true)
     .map((s) => ({
       id: s.id,
+      serial: s.serial ?? s.id,
       label: s.model ? `${s.model} (${s.serial})` : (s.serial ?? s.id),
       status: s.uiAutomator ?? { state: 'stopped' },
     }));

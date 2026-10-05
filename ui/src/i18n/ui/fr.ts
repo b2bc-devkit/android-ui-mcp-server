@@ -240,6 +240,8 @@ export const fr = {
   uiAutomatorStateRunning: 'en cours',
   uiAutomatorStateError: 'erreur',
   uiAutomatorStateDisabled: 'désactivé',
+  uiAutomatorEnabled: 'Activé',
+  uiAutomatorRestart: 'Redémarrer',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'Mo',

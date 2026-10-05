@@ -168,6 +168,8 @@ export interface Snapshot {
   activeTools: ActiveTool[];
   aiAgents: AiAgent[];
   toolProgress?: ToolProgressEntry[];
+  /** Runtime toggle for the persistent UiAutomator2 server feature. */
+  uiAutomatorEnabled: boolean;
 }
 
 /** Bootstrap payload received on initial page load. */
@@ -235,4 +237,5 @@ export const EMPTY_SNAPSHOT: Snapshot = {
   activeTools: [],
   aiAgents: [],
   toolProgress: [],
+  uiAutomatorEnabled: true,
 };

@@ -223,6 +223,8 @@ export const zh = {
   uiAutomatorStateRunning: '运行中',
   uiAutomatorStateError: '错误',
   uiAutomatorStateDisabled: '已禁用',
+  uiAutomatorEnabled: '???',
+  uiAutomatorRestart: '??',
   statusOk: '正常',
   notAvailable: '—',
   unitMegabytes: 'MB',

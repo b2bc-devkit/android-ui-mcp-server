@@ -3,6 +3,7 @@ import {
   appendCappedLines,
   LOG_LINE_LIMIT,
   longestPrefixAtTail,
+  longestPrefixMatch,
   pendingLinesAfterSnapshot,
 } from './useLogBuffer.js';
 
@@ -97,5 +98,29 @@ describe('longestPrefixAtTail', () => {
     const text = Array.from({ length: LOG_LINE_LIMIT }, () => 'same');
     const pattern = [...text.slice(0, 999), 'other'];
     expect(longestPrefixAtTail(pattern, text)).toBe(naivePrefixAtTail(pattern, text));
+  });
+});
+
+describe('longestPrefixMatch', () => {
+  it('finds the longest prefix anchored past an earlier duplicate', () => {
+    // The naive first-match search would lock onto index 1 (length 1).
+    expect(longestPrefixMatch(['l2', 'l3', 'l4'], ['l1', 'l2', 'l1', 'l2', 'l3'])).toEqual({
+      start: 3,
+      length: 2,
+    });
+  });
+
+  it('prefers the rightmost of equal-length matches', () => {
+    expect(longestPrefixMatch(['a'], ['a', 'x', 'a'])).toEqual({ start: 2, length: 1 });
+  });
+
+  it('returns length 0 when nothing matches', () => {
+    expect(longestPrefixMatch(['z'], ['a', 'b'])).toEqual({ start: 0, length: 0 });
+    expect(longestPrefixMatch([], ['a'])).toEqual({ start: 0, length: 0 });
+    expect(longestPrefixMatch(['a'], [])).toEqual({ start: 0, length: 0 });
+  });
+
+  it('returns a full-length match on identical inputs', () => {
+    expect(longestPrefixMatch(['a', 'b'], ['a', 'b'])).toEqual({ start: 0, length: 2 });
   });
 });

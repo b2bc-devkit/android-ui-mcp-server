@@ -69,6 +69,8 @@ impl McpTool for RecentAppsTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

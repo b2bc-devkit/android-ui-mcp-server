@@ -67,6 +67,18 @@ export function pendingLinesAfterSnapshot(
   return matched === 0 ? server : server.slice(matched);
 }
 
+/** KMP failure function for `pattern`. */
+function kmpFailure(pattern: readonly string[]): Int32Array {
+  const m = pattern.length;
+  const failure = new Int32Array(m);
+  for (let i = 1, k = 0; i < m; i++) {
+    while (k > 0 && pattern[i] !== pattern[k]) k = failure[k - 1];
+    if (pattern[i] === pattern[k]) k++;
+    failure[i] = k;
+  }
+  return failure;
+}
+
 /**
  * Length of the longest prefix of `pattern` that is a suffix of `text`
  * (KMP failure function, O(pattern + text)).
@@ -81,12 +93,7 @@ export function longestPrefixAtTail(
 ): number {
   const m = pattern.length;
   if (m === 0 || text.length === 0) return 0;
-  const failure = new Int32Array(m);
-  for (let i = 1, k = 0; i < m; i++) {
-    while (k > 0 && pattern[i] !== pattern[k]) k = failure[k - 1];
-    if (pattern[i] === pattern[k]) k++;
-    failure[i] = k;
-  }
+  const failure = kmpFailure(pattern);
   // Only the last `m` lines of `text` can contribute to the match.
   let k = 0;
   for (let i = Math.max(0, text.length - m); i < text.length; i++) {
@@ -94,6 +101,35 @@ export function longestPrefixAtTail(
     if (text[i] === pattern[k]) k++;
   }
   return k;
+}
+
+/**
+ * Longest prefix of `pattern` occurring anywhere in `text` (KMP,
+ * O(pattern + text)). Returns the rightmost longest match — for ring-buffer
+ * resyncs the reused region is anchored at the tail, so a later `start`
+ * means more head lines were dropped.
+ *
+ * @param pattern - Lines whose prefix is searched for.
+ * @param text - Lines scanned for the match.
+ * @returns `{ start, length }` of the match; `length: 0` when no prefix occurs.
+ */
+export function longestPrefixMatch(
+  pattern: readonly string[],
+  text: readonly string[],
+): { start: number; length: number } {
+  const m = pattern.length;
+  if (m === 0 || text.length === 0) return { start: 0, length: 0 };
+  const failure = kmpFailure(pattern);
+  let best = { start: 0, length: 0 };
+  let k = 0;
+  for (let i = 0; i < text.length; i++) {
+    while (k > 0 && (k === m || text[i] !== pattern[k])) k = failure[k - 1];
+    if (text[i] === pattern[k]) k++;
+    if (k > 0 && (k > best.length || (k === best.length && i - k + 1 > best.start))) {
+      best = { start: i - k + 1, length: k };
+    }
+  }
+  return best;
 }
 
 /**

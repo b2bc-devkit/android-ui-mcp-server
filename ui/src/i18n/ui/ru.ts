@@ -234,6 +234,8 @@ export const ru = {
   uiAutomatorStateRunning: 'работает',
   uiAutomatorStateError: 'ошибка',
   uiAutomatorStateDisabled: 'отключён',
+  uiAutomatorEnabled: '???????',
+  uiAutomatorRestart: '?????????????',
   statusOk: 'ок',
   notAvailable: '—',
   unitMegabytes: 'МБ',

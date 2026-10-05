@@ -85,6 +85,8 @@ impl McpTool for ReversePortTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

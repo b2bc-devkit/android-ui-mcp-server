@@ -92,6 +92,8 @@ impl McpTool for GetCurrentActivityTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

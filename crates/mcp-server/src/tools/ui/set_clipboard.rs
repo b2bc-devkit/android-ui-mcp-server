@@ -78,6 +78,8 @@ impl McpTool for SetClipboardTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

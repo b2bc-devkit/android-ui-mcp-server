@@ -228,6 +228,8 @@ export const ko = {
   uiAutomatorStateRunning: '실행 중',
   uiAutomatorStateError: '오류',
   uiAutomatorStateDisabled: '비활성화됨',
+  uiAutomatorEnabled: '????',
+  uiAutomatorRestart: '?? ??',
   statusOk: '정상',
   notAvailable: '—',
   unitMegabytes: 'MB',

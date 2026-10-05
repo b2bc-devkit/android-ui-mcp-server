@@ -78,6 +78,8 @@ impl McpTool for LaunchAppTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

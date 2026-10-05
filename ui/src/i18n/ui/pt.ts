@@ -234,6 +234,8 @@ export const pt = {
   uiAutomatorStateRunning: 'em execução',
   uiAutomatorStateError: 'erro',
   uiAutomatorStateDisabled: 'desativado',
+  uiAutomatorEnabled: 'Ativado',
+  uiAutomatorRestart: 'Reiniciar',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'MB',

@@ -229,6 +229,8 @@ export const hi = {
   uiAutomatorStateRunning: 'चल रहा है',
   uiAutomatorStateError: 'त्रुटि',
   uiAutomatorStateDisabled: 'अक्षम',
+  uiAutomatorEnabled: '?????',
+  uiAutomatorRestart: '???? ????',
   statusOk: 'ठीक',
   notAvailable: '—',
   unitMegabytes: 'मेगाबाइट',

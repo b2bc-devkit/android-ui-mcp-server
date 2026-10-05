@@ -18,14 +18,57 @@ fn home_dir() -> PathBuf {
     PathBuf::from(".")
 }
 
+/// SHA-256 of `path` as a lowercase hex string.
+fn sha256_hex(path: &Path) -> Result<String, String> {
+    use sha2::Digest;
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+    let digest = sha2::Sha256::digest(&bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(out, "{b:02x}");
+    }
+    Ok(out)
+}
+
+/// Whether `path` exists and — when `expected` is set — matches the given
+/// lowercase SHA-256 hex digest.
+fn file_matches(path: &Path, expected: Option<&str>) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    expected.is_none_or(|expected| {
+        sha256_hex(path).is_ok_and(|hash| hash.eq_ignore_ascii_case(expected))
+    })
+}
+
 /// Download `url` to `dest` unless it is already cached.
 ///
 /// The body is written to a PID-suffixed temp file and renamed into place,
 /// so concurrent processes never observe a partial file; if another process
 /// wins the race, its copy is reused.
-pub fn download_cached(dest: &Path, url: &str) -> Result<(), String> {
-    if dest.exists() {
+///
+/// `expected_sha256` (lowercase hex, as published next to the release
+/// asset) is verified against the cached copy and against every fresh
+/// download: a corrupt cached copy is re-downloaded once, and a checksum
+/// mismatch after download is an error.
+pub fn download_cached(
+    dest: &Path,
+    url: &str,
+    expected_sha256: Option<&str>,
+) -> Result<(), String> {
+    if file_matches(dest, expected_sha256) {
         return Ok(());
+    }
+    if dest.exists() {
+        // Present but failed the checksum — drop the corrupt copy before
+        // re-downloading.
+        log::warn!(
+            "Cached {} failed checksum verification — re-downloading",
+            dest.display()
+        );
+        let _ = std::fs::remove_file(dest);
     }
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir)
@@ -53,6 +96,10 @@ pub fn download_cached(dest: &Path, url: &str) -> Result<(), String> {
             .map_err(|e| format!("Failed to read response body: {e}"))?;
         std::fs::write(&tmp, &bytes)
             .map_err(|e| format!("Failed to write {}: {e}", tmp.display()))?;
+        if expected_sha256.is_some() && !file_matches(&tmp, expected_sha256) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("Checksum mismatch for {url}"));
+        }
         std::fs::rename(&tmp, dest).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("Failed to rename temp file: {e}")
@@ -64,7 +111,7 @@ pub fn download_cached(dest: &Path, url: &str) -> Result<(), String> {
             log::info!("Cached {}", dest.display());
             Ok(())
         }
-        Err(_) if dest.exists() => {
+        Err(_) if file_matches(dest, expected_sha256) => {
             log::info!("{} cached by concurrent process", dest.display());
             Ok(())
         }

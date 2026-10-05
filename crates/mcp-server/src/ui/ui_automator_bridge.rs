@@ -58,12 +58,19 @@ impl UiAutomatorBridge {
         }
     }
 
-    /// Tap at coordinates.
+    /// Tap at coordinates. Goes through the persistent UiAutomator2 server
+    /// (`POST /session/:id/actions`) when it is running for the device —
+    /// one local HTTP call instead of a spawned `input` process — and falls
+    /// back to `input tap` otherwise.
     pub fn tap(&self, serial: Option<&str>, x: i32, y: i32) -> AdbResult {
+        if uia2_server::servers().tap(serial, x, y).is_some() {
+            return AdbResult::ok(format!("Tapped ({x}, {y})"));
+        }
         self.manager.shell(serial, &format!("input tap {x} {y}"))
     }
 
-    /// Swipe from one point to another.
+    /// Swipe from one point to another. Uses the UiAutomator2 server's W3C
+    /// actions endpoint when running, `input swipe` otherwise.
     pub fn swipe(
         &self,
         serial: Option<&str>,
@@ -73,6 +80,12 @@ impl UiAutomatorBridge {
         y2: i32,
         duration_ms: u32,
     ) -> AdbResult {
+        if uia2_server::servers()
+            .swipe(serial, x1, y1, x2, y2, duration_ms)
+            .is_some()
+        {
+            return AdbResult::ok(format!("Swiped ({x1}, {y1}) → ({x2}, {y2})"));
+        }
         self.manager.shell(
             serial,
             &format!("input swipe {x1} {y1} {x2} {y2} {duration_ms}"),

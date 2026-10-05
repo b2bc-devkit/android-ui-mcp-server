@@ -82,6 +82,8 @@ impl McpTool for ForwardPortTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

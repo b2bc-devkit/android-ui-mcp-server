@@ -49,6 +49,8 @@ export const pl = {
   uiAutomatorStateRunning: 'działa',
   uiAutomatorStateError: 'błąd',
   uiAutomatorStateDisabled: 'wyłączony',
+  uiAutomatorEnabled: 'Włączony',
+  uiAutomatorRestart: 'Uruchom ponownie',
   statusOk: 'ok',
   notAvailable: '—',
   unitMegabytes: 'MB',

@@ -68,6 +68,7 @@ describe('nativeClient', () => {
         activeTools: [],
         aiAgents: [],
         toolProgress: [],
+        uiAutomatorEnabled: true,
       },
     };
     setInvokeHandler('get_bootstrap', () => fakePayload);

@@ -81,6 +81,8 @@ impl McpTool for WaitForActivityTool {
                 success: false,
                 error: Some(format!("spawn_blocking join error: {e}")),
                 data,
+
+                ..Default::default()
             }
         });
 
@@ -132,6 +134,8 @@ fn wait_for_activity_blocking(
                     "Activity '{activity}' not found within {timeout_ms}ms"
                 )),
                 data,
+
+                ..Default::default()
             };
         }
 

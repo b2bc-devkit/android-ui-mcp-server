@@ -90,6 +90,8 @@ impl McpTool for UninstallTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

@@ -104,6 +104,24 @@ describe('logHelpers.parseLogsIncremental', () => {
     expect(result.parsed.map((entry) => entry.raw)).toEqual(next);
   });
 
+  it('reuses the longest overlap after a ring shift with duplicated lines', () => {
+    const prev = [line(0), line(1), line(0), line(1), line(2)];
+    const parsed = parseLogs(prev, 'en-US', t, fmt);
+    // Marker mutations prove these cache entries are reused, not re-parsed.
+    parsed[3].message = 'REUSED-1';
+    parsed[4].message = 'REUSED-2';
+    const cache: ParsedLogsCache = { logs: prev, parsed };
+    // Ring shift drops 3 head lines, one new line appended.
+    const next = [...prev.slice(3), line(3)];
+    const result = parseLogsIncremental(cache, next, 'en-US', t, fmt);
+
+    expect(result.parsed.map((entry) => entry.raw)).toEqual(next);
+    // `next[0]` === `line(1)` also occurs at cache index 1 — the old
+    // first-match search picked it and re-parsed almost everything.
+    expect(result.parsed[0].message).toBe('REUSED-1');
+    expect(result.parsed[1].message).toBe('REUSED-2');
+  });
+
   it('clears parsed entries when logs are emptied', () => {
     const prev = [line(0)];
     const cache: ParsedLogsCache = {

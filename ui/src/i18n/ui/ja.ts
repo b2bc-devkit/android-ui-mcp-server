@@ -232,6 +232,8 @@ export const ja = {
   uiAutomatorStateRunning: '実行中',
   uiAutomatorStateError: 'エラー',
   uiAutomatorStateDisabled: '無効',
+  uiAutomatorEnabled: '??',
+  uiAutomatorRestart: '???',
   statusOk: 'OK',
   notAvailable: '—',
   unitMegabytes: 'MB',

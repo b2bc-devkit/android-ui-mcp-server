@@ -74,6 +74,8 @@ impl McpTool for WifiDisconnectTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

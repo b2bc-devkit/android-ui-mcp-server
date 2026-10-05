@@ -186,6 +186,8 @@ impl McpTool for PlayActionsTool {
                 success: false,
                 error: Some("One or more actions failed".to_string()),
                 data,
+
+                ..Default::default()
             }
         }
     }

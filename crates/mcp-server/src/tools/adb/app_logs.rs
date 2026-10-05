@@ -110,6 +110,8 @@ impl McpTool for AppLogsTool {
                 success: false,
                 error: result.error,
                 data,
+
+                ..Default::default()
             }
         }
     }

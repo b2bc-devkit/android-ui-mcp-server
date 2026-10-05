@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # 国际化（12 种语言）
 │   ├── index.ts          #   包聚合器，t()，detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption 类型
-│   └── ui/               #   UI 字符串（约 160 个键 × 12 种语言，en = 真相来源）
+│   └── ui/               #   UI 字符串（约 300 个键 × 12 种语言，en = 真相来源）
 ├── hooks/                # React hooks（每个状态/逻辑在单独文件中）
-│   └── useSocket.ts      #   订阅 Channel<UiEvent> + 间隙检测 → 重新同步
+│   └── useUiEvents.ts      #   订阅 Channel<UiEvent> + 间隙检测 → 重新同步
 ├── components/           # UI 组件（一个文件 = 一个组件）
 │   └── LivePreviewSection.tsx # 原生 Channel<Vec<u8>> 实时预览（无 WebSocket）
 └── utils/                # 纯辅助函数（无 React 依赖）
@@ -56,6 +56,18 @@ ui/src/
 ## Tauri Desktop App
 
 管理面板运行在 **Tauri v2** 桌面应用中。Tauri 应用就是后端 — 它启动 MCP TCP 监听器，拥有所有共享状态（`AppRuntime`），并通过 Tauri 的原生 WebView 提供 React 前端。AI 客户端启动 `android-mcp-proxy`（一个微小的 stdio ↔ TCP 桥接），通过认证的 localhost TCP 连接到 Tauri 应用的 MCP 监听器。详情请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+## 持久化 UiAutomator2 服务器
+
+对于每台已连接设备，后端在插桩(instrumentation)下持续运行一个持久化的 [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server)（v10.6.6）。`ui_*` 工具（UI 树、点按/滑动手势、截图）在服务器运行时由其处理，否则透明回退到普通的 `adb shell` 命令。
+
+- 两个服务器 APK 仅从 GitHub Releases 下载一次到 `~/.android-mcp-server/`，按固定的 SHA-256 摘要（与 scrcpy 服务器 JAR 相同方式）校验，仅在缺失或过旧时安装。
+- 每台设备的状态（`stopped / installing / starting / running / error / disabled`）、服务器版本和本地转发端口显示在管理 UI 中 —— 位于 **已连接的设备** 头部小部件（ADB 与 scrcpy 小部件旁）以及每个会话的详情中。
+- 该功能可在运行时切换（小部件弹层中的全局开关 / 按设备重启），也可在启动时通过 `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1` 禁用。
+
+## 实时预览（scrcpy）
+
+管理 UI 可以使用 scrcpy v3.1 协议镜像设备屏幕：服务器 JAR 按会话推送，通过 ADB reverse 隧道流式传输 H.264（最高 768 px / 30 fps / 4 Mbps），前端用 WebCodecs（`@yume-chan/scrcpy-decoder-webcodecs`）解码。触摸输入通过 scrcpy 控制 socket 回注到设备。每台设备的流式传输状态显示在 **已连接的设备** 头部的 scrcpy 小部件中。
 
 ## 构建
 
@@ -108,6 +120,9 @@ npm run profile:dhat       # 堆性能分析（feature dhat-heap）
 cargo test -p mcp-server    # Rust 单元测试
 cargo test -p mcp-common    # 共享 crate 测试
 npm run test:e2e            # build:rust（Wireit）+ Playwright e2e 测试
+cargo run -p mcp-server --example uia2_live
+                            # 在已连接的设备/模拟器上
+                            # 进行 UiAutomator2 实时端到端验证（第一个参数为 serial）
 ```
 
 详情见 [AGENTS.md](AGENTS.md)。
@@ -136,7 +151,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [Rust](https://www.rust-lang.org/) | stable | 后端（82 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接所有 `npm run build` / `verify` 步骤） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
 | [Tauri](https://tauri.app/) | 2.x | 管理仪表板的桌面外壳（替代 Electron） |

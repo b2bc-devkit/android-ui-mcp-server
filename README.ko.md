@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # 국제화 (12개 언어)
 │   ├── index.ts          #   번들 집계, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption 타입
-│   └── ui/               #   UI 문자열 (~160개 키 × 12개 언어, en = 원본)
+│   └── ui/               #   UI 문자열 (~300개 키 × 12개 언어, en = 원본)
 ├── hooks/                # React 훅 (각 상태/로직이 별도 파일)
-│   └── useSocket.ts      #   Channel<UiEvent> + 갭 감지 → 재동기화
+│   └── useUiEvents.ts      #   Channel<UiEvent> + 갭 감지 → 재동기화
 ├── components/           # UI 컴포넌트 (하나의 파일 = 하나의 컴포넌트)
 │   └── LivePreviewSection.tsx # 네이티브 Channel<Vec<u8>> 라이브 미리보기 (WebSocket 없음)
 └── utils/                # 순수 헬퍼 함수 (React 의존성 없음)
@@ -56,6 +56,18 @@ ui/src/
 ## Tauri Desktop App
 
 관리 패널은 **Tauri v2** 데스크톱 앱에서 실행됩니다. Tauri 앱이 백엔드 그 자체입니다 — MCP TCP 리스너를 시작하고, 모든 공유 상태(`AppRuntime`)를 소유하며, Tauri의 네이티브 WebView를 통해 React 프론트엔드를 제공합니다. AI 클라이언트는 `android-mcp-proxy`(작은 stdio ↔ TCP 브리지)를 시작하여 인증된 localhost TCP를 통해 Tauri 앱의 MCP 리스너에 연결합니다. 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)를 참조하세요.
+
+## 영구 UiAutomator2 서버
+
+연결된 각 디바이스에 대해 백엔드는 인스트루멘테이션 하에서 영구적인 [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server)(v10.6.6)를 계속 실행합니다. `ui_*` 도구(UI 트리, 탭/스와이프 액션, 스크린샷)는 서버가 실행 중일 때 이를 통해 처리되며, 그렇지 않으면 일반 `adb shell` 명령으로 투명하게 폴백합니다.
+
+- 두 서버 APK는 GitHub Releases에서 `~/.android-mcp-server/`로 한 번만 다운로드되고, 고정된 SHA-256 다이제스트(scrcpy 서버 JAR와 동일)로 검증된 뒤, 없거나 오래된 경우에만 설치됩니다.
+- 디바이스별 상태(`stopped / installing / starting / running / error / disabled`), 서버 버전, 로컬 포워드 포트는 관리 UI에 표시됩니다 — **연결된 기기** 헤더 위젯(ADB 및 scrcpy 위젯 옆)과 각 세션의 세부 정보에서.
+- 이 기능은 런타임에 전환(위젯 팝오버의 전역 스위치 / 디바이스별 재시작)하거나 시작 시 `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1`로 비활성화할 수 있습니다.
+
+## 라이브 미리보기 (scrcpy)
+
+관리 UI는 scrcpy v3.1 프로토콜로 디바이스 화면을 미러링할 수 있습니다. 서버 JAR는 세션마다 푸시되고 ADB reverse 터널을 통해 H.264(최대 768 px / 30 fps / 4 Mbps)를 스트리밍하며, 프론트엔드에서 WebCodecs(`@yume-chan/scrcpy-decoder-webcodecs`)로 디코딩됩니다. 터치 입력은 scrcpy 컨트롤 소켓을 통해 디바이스로 다시 주입됩니다. 디바이스별 스트리밍 상태는 **연결된 기기** 헤더의 scrcpy 위젯에 표시됩니다.
 
 ## 빌드
 
@@ -108,6 +120,9 @@ npm run profile:dhat       # 힙 프로파일링 (feature dhat-heap)
 cargo test -p mcp-server    # Rust 유닛 테스트
 cargo test -p mcp-common    # 공유 크레이트 테스트
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e 테스트
+cargo run -p mcp-server --example uia2_live
+                            # 연결된 디바이스/에뮬레이터에서
+                            # UiAutomator2 라이브 E2E 검증 (첫 번째 인자는 serial)
 ```
 
 자세한 내용은 [AGENTS.md](AGENTS.md)를 참조하세요.
@@ -131,7 +146,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (모든 `npm run build` / `verify` 단계 연결) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
 | [Tauri](https://tauri.app/) | 2.x | 관리 대시보드용 데스크톱 셸 (Electron 대체) |

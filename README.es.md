@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # Internacionalización (12 idiomas)
 │   ├── index.ts          #   Agregador de bundles, t(), detectLocale()
 │   ├── types.ts          #   Tipos Locale, LocaleOption
-│   └── ui/               #   Cadenas de UI (~160 claves × 12 idiomas, en = fuente de verdad)
+│   └── ui/               #   Cadenas de UI (~300 claves × 12 idiomas, en = fuente de verdad)
 ├── hooks/                # Hooks de React (cada estado/lógica en un archivo separado)
-│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
+│   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Componentes de UI (un archivo = un componente)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Funciones auxiliares puras (sin dependencia de React)
@@ -52,6 +52,18 @@ ui/src/
 ### App de escritorio Tauri
 
 El panel de administración se ejecuta en una aplicación de escritorio **Tauri v2**. La aplicación Tauri ES el backend — inicia el listener TCP de MCP, posee todo el estado compartido (`AppRuntime`) y sirve el frontend de React mediante el WebView nativo de Tauri. Los clientes de IA inician `android-mcp-proxy` (un pequeño puente stdio ↔ TCP) que se conecta al listener MCP de la aplicación Tauri mediante TCP localhost autenticado. Ver [ARCHITECTURE.md](ARCHITECTURE.md) para detalles.
+
+## Servidor UiAutomator2 persistente
+
+Para cada dispositivo conectado, el backend mantiene vivo un [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) persistente bajo instrumentación. Las herramientas `ui_*` (árbol de UI, acciones tap/swipe, capturas de pantalla) son atendidas por él cuando está en ejecución y, en caso contrario, recurren de forma transparente a los comandos `adb shell` habituales.
+
+- Los dos APK del servidor se descargan una sola vez desde GitHub Releases a `~/.android-mcp-server/`, se verifican con resúmenes SHA-256 fijados (igual que el JAR del servidor scrcpy) y se instalan solo si faltan o están desactualizados.
+- El estado por dispositivo (`stopped / installing / starting / running / error / disabled`), la versión del servidor y el puerto local de reenvío se muestran en la UI de administración: en los widgets del encabezado **Dispositivos conectados** (junto a los widgets de ADB y scrcpy) y en los detalles de cada sesión.
+- La función puede activarse o desactivarse en tiempo de ejecución (interruptor global / reinicio por dispositivo en el popover del widget) o deshabilitarse al inicio mediante `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1`.
+
+## Vista previa en vivo (scrcpy)
+
+La UI de administración puede reflejar la pantalla de un dispositivo con el protocolo scrcpy v3.1: el JAR del servidor se envía por sesión y transmite H.264 (hasta 768 px / 30 fps / 4 Mbps) a través de un túnel ADB reverse, decodificado en el frontend con WebCodecs (`@yume-chan/scrcpy-decoder-webcodecs`). La entrada táctil se inyecta de vuelta por el socket de control de scrcpy. El estado de transmisión por dispositivo se muestra en el widget scrcpy del encabezado **Dispositivos conectados**.
 
 ## Build
 
@@ -104,6 +116,9 @@ npm run profile:dhat       # perfilado de heap (feature dhat-heap)
 cargo test -p mcp-server    # pruebas unitarias de Rust
 cargo test -p mcp-common    # pruebas del crate compartido
 npm run test:e2e            # build:rust (Wireit) + pruebas e2e de Playwright
+cargo run -p mcp-server --example uia2_live
+                            # verificación end-to-end en vivo de UiAutomator2 en un
+                            # dispositivo/emulador conectado (serial como primer argumento)
 ```
 
 Ver [AGENTS.md](AGENTS.md) para más detalles.
@@ -127,7 +142,7 @@ El proyecto está construido sobre una cadena de herramientas moderna y conscien
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 herramientas MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Solo UI frontend (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler de la UI de administración |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Orquestador de build con caché (conecta todos los pasos de `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Escaneo de CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Shell de escritorio para el panel de administración (reemplaza Electron) |

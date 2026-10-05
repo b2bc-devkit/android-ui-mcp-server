@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # Интернационализация (12 языков)
 │   ├── index.ts          #   Агрегатор бандлов, t(), detectLocale()
 │   ├── types.ts          #   Типы Locale, LocaleOption
-│   └── ui/               #   UI-строки (~160 ключей × 12 языков, en = источник истины)
+│   └── ui/               #   UI-строки (~300 ключей × 12 языков, en = источник истины)
 ├── hooks/                # React-хуки (каждый state/logic в отдельном файле)
-│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
+│   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # UI-компоненты (один файл = один компонент)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Чистые вспомогательные функции (без зависимости от React)
@@ -52,6 +52,18 @@ ui/src/
 ### Tauri десктоп-приложение
 
 Админ-панель работает в десктоп-приложении **Tauri v2**. Приложение Tauri и есть бэкенд — оно запускает MCP TCP-листенер, владеет всем общим состоянием (`AppRuntime`) и обслуживает React-фронтенд через нативный WebView Tauri. AI-клиенты запускают `android-mcp-proxy` (небольшой мост stdio ↔ TCP), который подключается к MCP-листенеру приложения Tauri через аутентифицированный localhost TCP. См. [ARCHITECTURE.md](ARCHITECTURE.md) для подробностей.
+
+## Постоянный сервер UiAutomator2
+
+Для каждого подключённого устройства backend держит постоянно запущенный под инструментацией [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6). Инструменты `ui_*` (дерево UI, действия tap/swipe, скриншоты) обслуживаются им, пока он работает, и прозрачно откатываются на обычные команды `adb shell`, когда он недоступен.
+
+- Оба APK сервера скачиваются один раз из GitHub Releases в `~/.android-mcp-server/`, проверяются по закреплённым дайджестам SHA-256 (как и JAR сервера scrcpy) и устанавливаются только при отсутствии или устаревании.
+- Состояние по каждому устройству (`stopped / installing / starting / running / error / disabled`), версия сервера и локальный порт форварда отображаются в админ-панели — в виджетах заголовка **Подключённые устройства** (рядом с виджетами ADB и scrcpy) и в деталях каждой сессии.
+- Функцию можно переключать во время работы (глобальный переключатель / перезапуск по устройству в поповере виджета) или отключить при старте через `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1`.
+
+## Живой просмотр (scrcpy)
+
+Админ-панель может отображать экран устройства по протоколу scrcpy v3.1: JAR сервера пушится на каждую сессию и стримит H.264 (до 768 px / 30 fps / 4 Мбит/с) через туннель ADB reverse, декодируемый во фронтенде через WebCodecs (`@yume-chan/scrcpy-decoder-webcodecs`). Касания инъецируются обратно через control-сокет scrcpy. Состояние трансляции по каждому устройству показывает виджет scrcpy в заголовке **Подключённые устройства**.
 
 ## Сборка
 
@@ -104,6 +116,9 @@ npm run profile:dhat       # профилирование кучи (фича dha
 cargo test -p mcp-server    # unit-тесты Rust
 cargo test -p mcp-common    # тесты общего крейта
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e-тесты
+cargo run -p mcp-server --example uia2_live
+                            # живая end-to-end проверка UiAutomator2 на подключённом
+                            # устройстве/эмуляторе (serial как первый аргумент)
 ```
 
 Подробнее см. [AGENTS.md](AGENTS.md).
@@ -127,7 +142,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [Rust](https://www.rust-lang.org/) | stable | Бэкенд (82 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает все шаги `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Сканирование CVE HIGH/CRITICAL (обёртка `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Десктоп-оболочка для админ-панели (заменяет Electron) |

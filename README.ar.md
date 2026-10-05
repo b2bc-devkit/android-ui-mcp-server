@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # التدويل (12 لغة)
 │   ├── index.ts          #   مجمّع الحزم، t()، detectLocale()
 │   ├── types.ts          #   أنواع Locale, LocaleOption
-│   └── ui/               #   سلاسل واجهة المستخدم (~160 مفتاح × 12 لغة، en = المصدر المرجعي)
+│   └── ui/               #   سلاسل واجهة المستخدم (~300 مفتاح × 12 لغة، en = المصدر المرجعي)
 ├── hooks/                # خطّافات React (كل حالة/منطق في ملف منفصل)
-│   └── useSocket.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
+│   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # مكوّنات واجهة المستخدم (ملف واحد = مكوّن واحد)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # دوال مساعدة نقية (بدون اعتماد على React)
@@ -52,6 +52,18 @@ ui/src/
 ### تطبيق Tauri لسطح المكتب
 
 تعمل لوحة الإدارة في تطبيق **Tauri v2** لسطح المكتب. تطبيق Tauri هو الخلفية — يبدأ مستمع MCP TCP، ويمتلك كل الحالة المشتركة (`AppRuntime`)، ويقدم واجهة React الأمامية عبر WebView الأصلي لـ Tauri. يقوم عملاء الذكاء الاصطناعي بتشغيل `android-mcp-proxy` (جسر صغير بين stdio ↔ TCP) الذي يتصل بمستمع MCP الخاص بتطبيق Tauri عبر TCP محلي مصدّق. راجع [ARCHITECTURE.md](ARCHITECTURE.md) للتفاصيل.
+
+## خادم UiAutomator2 الدائم
+
+يحتفظ الـ backend بخادم [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) دائمًا يعمل تحت instrumentation لكل جهاز متصل. تُخدَّم أدوات `ui_*` (شجرة UI، إجراءات tap/swipe، لقطات الشاشة) عبره ما دام يعمل، وتعود بشكل شفاف إلى أوامر `adb shell` العادية عند غيابه.
+
+- يتم تنزيل ملفَي APK للخادم مرة واحدة من GitHub Releases إلى `~/.android-mcp-server/` والتحقق منهما مقابل بصمات SHA-256 مثبتة (مثل ملف JAR لخادم scrcpy)، ولا يُثبَّتان إلا عند غيابهما أو قِدَمهما.
+- تظهر حالة كل جهاز (`stopped / installing / starting / running / error / disabled`) وإصدار الخادم ومنفذ إعادة التوجيه المحلي في واجهة الإدارة — في عناصر ترويسة **الأجهزة المتصلة** (بجوار عنصرَي ADB وscrcpy) وفي تفاصيل كل جلسة.
+- يمكن تبديل الميزة أثناء التشغيل (مفتاح عام / إعادة تشغيل لكل جهاز في نافذة العنصر المنبثقة) أو تعطيلها عند بدء التشغيل عبر `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1`.
+
+## المعاينة الحية (scrcpy)
+
+يمكن لواجهة الإدارة عكس شاشة الجهاز باستخدام بروتوكول scrcpy v3.1: يُدفَع ملف JAR للخادم في كل جلسة ويبث H.264 (حتى 768 px / 30 fps / 4 ميغابت/ث) عبر نفق ADB reverse، ويُفَكّ ترميزه في الواجهة الأمامية باستخدام WebCodecs (`@yume-chan/scrcpy-decoder-webcodecs`). تُحقَن إدخالات اللمس عائدةً عبر مقبس التحكم في scrcpy. تظهر حالة البث لكل جهاز في عنصر scrcpy ضمن ترويسة **الأجهزة المتصلة**.
 
 ## البناء
 
@@ -104,6 +116,9 @@ npm run profile:dhat       # تنميط الكومة (feature dhat-heap)
 cargo test -p mcp-server    # اختبارات وحدة Rust
 cargo test -p mcp-common    # اختبارات crate المشتركة
 npm run test:e2e            # build:rust (Wireit) + اختبارات e2e عبر Playwright
+cargo run -p mcp-server --example uia2_live
+                            # التحقق المباشر من UiAutomator2 من الطرف إلى الطرف على
+                            # جهاز/محاكي متصل (serial كأول وسيط)
 ```
 
 انظر [AGENTS.md](AGENTS.md) للاطلاع على التفاصيل.
@@ -132,7 +147,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط جميع خطوات `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |

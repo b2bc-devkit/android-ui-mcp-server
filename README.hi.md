@@ -41,9 +41,9 @@ ui/src/
 ├── i18n/                 # अंतर्राष्ट्रीयकरण (12 भाषाएँ)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
-│   └── ui/               #   UI strings (~160 keys × 12 भाषाएँ, en = source of truth)
+│   └── ui/               #   UI strings (~300 keys × 12 भाषाएँ, en = source of truth)
 ├── hooks/                # React hooks (प्रत्येक state/logic एक अलग file में)
-│   └── useSocket.ts      #   Channel<UiEvent> + gap detection → resync को subscribe करता है
+│   └── useUiEvents.ts      #   Channel<UiEvent> + gap detection → resync को subscribe करता है
 ├── components/           # UI components (एक file = एक component)
 │   └── LivePreviewSection.tsx # Native Channel<Vec<u8>> live preview (no WebSocket)
 └── utils/                # Pure helper functions (कोई React dependency नहीं)
@@ -56,6 +56,18 @@ Admin panel एक **Tauri v2** desktop app में चलता है। Tau
 ## Tauri Desktop App
 
 Admin panel एक **Tauri v2** desktop app में चलता है। Tauri app ही backend है — यह MCP TCP listener शुरू करता है, सभी shared state (`AppRuntime`) का स्वामी है, और React frontend को Tauri के native WebView के माध्यम से serve करता है। AI clients `android-mcp-proxy` (एक छोटा stdio ↔ TCP bridge) spawn करते हैं जो Tauri app के MCP listener से authenticated localhost TCP के माध्यम से जुड़ता है। विवरण के लिए [ARCHITECTURE.md](ARCHITECTURE.md) देखें।
+
+## स्थायी UiAutomator2 सर्वर
+
+हर कनेक्ट किए गए डिवाइस के लिए बैकएंड इंस्ट्रूमेंटेशन के तहत एक स्थायी [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) चालू रखता है। `ui_*` टूल (UI ट्री, tap/swipe क्रियाएँ, स्क्रीनशॉट) सर्वर के चलते उससे सेवा होते हैं और अन्यथा सामान्य `adb shell` कमांड पर पारदर्शी रूप से वापस जाते हैं।
+
+- दोनों सर्वर APK GitHub Releases से `~/.android-mcp-server/` में एक बार डाउनलोड होते हैं, पिन किए गए SHA-256 डाइजेस्ट (scrcpy सर्वर JAR की तरह) से सत्यापित होते हैं, और केवल अनुपस्थित या पुराने होने पर इंस्टॉल होते हैं।
+- प्रत्येक डिवाइस की स्थिति (`stopped / installing / starting / running / error / disabled`), सर्वर संस्करण और लोकल फ़ॉरवर्ड पोर्ट एडमिन UI में दिखाया जाता है — **कनेक्टेड डिवाइस** हेडर विजेट (ADB और scrcpy विजेट के साथ) तथा प्रत्येक सत्र के विवरण में।
+- इस सुविधा को रनटाइम पर टॉगल किया जा सकता है (विजेट पॉपओवर में ग्लोबल स्विच / प्रति-डिवाइस पुनः आरंभ) या स्टार्टअप पर `ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER=1` से अक्षम किया जा सकता है।
+
+## लाइव पूर्वावलोकन (scrcpy)
+
+एडमिन UI किसी डिवाइस की स्क्रीन को scrcpy v3.1 प्रोटोकॉल से मिरर कर सकती है: सर्वर JAR प्रत्येक सत्र में पुश होता है और ADB रिवर्स टनल के माध्यम से H.264 (अधिकतम 768 px / 30 fps / 4 Mbps) स्ट्रीम करता है, जिसे फ़्रंटएंड में WebCodecs (`@yume-chan/scrcpy-decoder-webcodecs`) से डिकोड किया जाता है। टच इनपुट scrcpy कंट्रोल सॉकेट से वापस इंजेक्ट होता है। प्रत्येक डिवाइस की स्ट्रीमिंग स्थिति **कनेक्टेड डिवाइस** हेडर के scrcpy विजेट में दिखाई जाती है।
 
 ## Build
 
@@ -108,6 +120,9 @@ npm run profile:dhat       # heap profiling (feature dhat-heap)
 cargo test -p mcp-server    # Rust unit tests
 cargo test -p mcp-common    # shared crate tests
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
+cargo run -p mcp-server --example uia2_live
+                            # कनेक्ट किए गए डिवाइस/एमुलेटर पर
+                            # UiAutomator2 लाइव एंड-टू-एंड सत्यापन (पहला तर्क serial)
 ```
 
 विवरण के लिए [AGENTS.md](AGENTS.md) देखें।
@@ -131,7 +146,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
-| [Oxlint](https://oxc.rs/) | 1.75 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (सभी `npm run build` / `verify` चरण जोड़ता है) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
 | [Tauri](https://tauri.app/) | 2.x | एडमिन डैशबर्ड के लिए डेस्कटॉप शेल (Electron का विकल्प) |

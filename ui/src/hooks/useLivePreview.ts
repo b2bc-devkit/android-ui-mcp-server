@@ -103,6 +103,13 @@ export function useLivePreview({
   /// first frame, so we don't log/spam on every subsequent frame. Using a ref
   /// (not state) avoids stale-closure issues in the `handleFrame` callback.
   const firstFrameSeenRef = useRef(false);
+  /// Monotonic token identifying the latest `startPreview` call. `teardown`
+  /// and every new start bump it, so a pending `startLivePreview` promise
+  /// resolving after the user pressed Stop (or started another preview) can
+  /// detect it is stale and skip touching state. Without this, a slow start
+  /// that resolves after Stop would resurrect the 'connecting' state, and a
+  /// late rejection would tear down the *new* session.
+  const startGenerationRef = useRef(0);
   const decoderRef = useRef<WebCodecsVideoDecoder | null>(null);
   const writerRef = useRef<ReturnType<WebCodecsVideoDecoder['writable']['getWriter']> | null>(
     null,
@@ -122,6 +129,8 @@ export function useLivePreview({
   const teardown = useCallback(() => {
     const serial = activeSerialRef.current;
     debugLog('[useLivePreview] teardown: stopping preview', { serial });
+    // Invalidate any pending startLivePreview promise (see startGenerationRef).
+    startGenerationRef.current += 1;
     activeSerialRef.current = null;
     firstFrameSeenRef.current = false;
     if (serial) {
@@ -309,18 +318,24 @@ export function useLivePreview({
     writerRef.current = decoder.writable.getWriter();
 
     activeSerialRef.current = selectedSerial;
+    const generation = startGenerationRef.current;
     void nativeClient
       .startLivePreview(selectedSerial, handleFrame)
       .then(() => {
+        if (startGenerationRef.current !== generation) return; // superseded
         debugLog('[useLivePreview] start_live_preview invoked, connecting: ', selectedSerial);
         setConnectionState('connecting');
         setErrorMessage(t('livePreviewConnecting'));
       })
       .catch((error: unknown) => {
         console.error('[useLivePreview] failed to start live preview: ', error);
+        if (startGenerationRef.current !== generation) return; // superseded
+        // Tear down first — teardown resets state to 'idle', so the error
+        // state must be applied after it, otherwise the failure would render
+        // as 'idle' with a stale errorMessage.
+        teardown();
         setConnectionState('error');
         setErrorMessage(error instanceof Error ? error.message : String(error));
-        teardown();
       });
   }, [selectedSerial, t, teardown, handleFrame]);
 

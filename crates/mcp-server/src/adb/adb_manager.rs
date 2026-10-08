@@ -244,6 +244,22 @@ impl AdbManager {
         }
     }
 
+    /// Remove a previously applied reverse rule by its remote endpoint
+    /// (`adb reverse --remove <remote>`).
+    ///
+    /// `reverse` is a HOST-side adb command (handled by the ADB server), so it
+    /// must go through `adb_client`'s `reverse_remove`, not `shell()` —
+    /// `shell()` would run `reverse` as a command *on the device*, where it
+    /// does not exist.
+    pub fn reverse_remove(&self, serial: Option<&str>, remote: &str) -> AdbResult {
+        let mut device = Self::make_device(serial);
+
+        match device.reverse_remove(remote.to_string()) {
+            Ok(()) => AdbResult::ok(format!("Removed reverse {remote}")),
+            Err(e) => AdbResult::err(format!("reverse_remove: {e}")),
+        }
+    }
+
     /// Connect to a device over WiFi.
     pub fn remote_connect(&self, host: &str, port: u16) -> AdbResult {
         // Validate host — only allow IPv4 characters (digits, dots, dashes)

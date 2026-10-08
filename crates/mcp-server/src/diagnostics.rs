@@ -988,6 +988,21 @@ struct CompositeLogger {
     diagnostics: Arc<Diagnostics>,
 }
 
+/// Third-party crate targets whose TRACE records are pure noise in the
+/// diagnostics log view. They still reach stderr via `env_logger`.
+const NOISY_TRACE_TARGETS: &[&str] = &[
+    "adb_client",
+    "rustls",
+    "mio",
+    "hyper",
+    "hyper_util",
+    "reqwest",
+    "want",
+    "tao",
+    "wry",
+    "polling",
+];
+
 impl Log for CompositeLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         self.env_logger.enabled(metadata)
@@ -1006,6 +1021,19 @@ impl Log for CompositeLogger {
             return;
         }
         self.env_logger.log(record);
+        // TRACE chatter from third-party crates floods the diagnostics log
+        // view (adb_client logs a connect/disconnect pair on every ADB call,
+        // rustls dumps multi-hundred-line TLS handshakes, mio/hyper log poller
+        // registrations). Keep full fidelity on stderr, but drop dependency
+        // TRACE records from the UI stream so real messages are not pushed
+        // out of the ring buffer.
+        if record.level() == log::Level::Trace
+            && NOISY_TRACE_TARGETS
+                .iter()
+                .any(|t| record.target().starts_with(t))
+        {
+            return;
+        }
         let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let line = format!("[{timestamp}] [{}] {}", record.level(), record.args());
         // `Log::log` is synchronous, so we must use `try_send` (never blocks).

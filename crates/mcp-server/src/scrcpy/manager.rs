@@ -35,6 +35,7 @@ use crate::scrcpy::server_binary::{
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{Mutex, broadcast};
@@ -94,6 +95,34 @@ const SCRCPY_MAX_FPS: u32 = 30;
 const DEVICE_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 /// Polling interval for the readiness checks in [`wait_for_device_ready`].
 const DEVICE_READY_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Time to wait for the scrcpy server to connect back over the ADB reverse
+/// tunnel. On a freshly booted emulator `app_process` startup can take well
+/// over 10 s, so keep this generous — a longer wait only delays the error
+/// when the server truly failed to launch.
+const VIDEO_SOCKET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Time to wait for the control socket once the video socket is connected.
+const CONTROL_SOCKET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Time to wait for the 12-byte codec-meta header on the video socket.
+const CODEC_META_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Best-effort teardown after a failed [`ScrcpySession::start`]: kill the
+/// on-device scrcpy server process (it may still be starting and would linger
+/// as a zombie otherwise) and remove the `localabstract:scrcpy` reverse
+/// tunnel. All ADB I/O is blocking, so it runs inside `spawn_blocking`.
+async fn cleanup_failed_start(serial: &str) {
+    let serial_owned = serial.to_string();
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Ok(manager) = AdbManager::new() {
+            let _ = manager.shell(
+                Some(&serial_owned),
+                "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+            );
+            let _ = manager.reverse_remove(Some(&serial_owned), "localabstract:scrcpy");
+        }
+    })
+    .await;
+}
 
 /// Block until `serial` is fully usable (ADB state `device` and
 /// `sys.boot_completed=1`) or [`DEVICE_READY_TIMEOUT`] elapses.
@@ -348,13 +377,10 @@ impl ScrcpySession {
         // 6. Accept the video socket (first connection from the scrcpy server).
         // Give the server a moment to start and connect.
         log::info!(
-            "[SCRCPY] [{serial}] waiting for video socket on port {local_port} (10s timeout)..."
+            "[SCRCPY] [{serial}] waiting for video socket on port {local_port} ({}s timeout)...",
+            VIDEO_SOCKET_TIMEOUT.as_secs()
         );
-        let video_stream = match tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            listener.accept(),
-        )
-        .await
+        let video_stream = match tokio::time::timeout(VIDEO_SOCKET_TIMEOUT, listener.accept()).await
         {
             Ok(Ok((stream, addr))) => {
                 log::info!("[SCRCPY] [{serial}] video socket accepted from {addr}");
@@ -362,31 +388,29 @@ impl ScrcpySession {
             }
             Ok(Err(e)) => {
                 log::error!("[SCRCPY] [{serial}] failed to accept video socket: {e}");
+                cleanup_failed_start(serial).await;
                 return Err(format!("Failed to accept video socket: {e}"));
             }
             Err(_) => {
                 log::error!(
-                    "[SCRCPY] [{serial}] TIMEOUT waiting for video socket (10s) — server may not have started"
+                    "[SCRCPY] [{serial}] TIMEOUT waiting for video socket ({}s) — server may not have started",
+                    VIDEO_SOCKET_TIMEOUT.as_secs()
                 );
-                // Clean up the reverse tunnel (blocking).
-                let serial_owned = serial.to_string();
-                let _ = tokio::task::spawn_blocking(move || {
-                    if let Ok(manager) = AdbManager::new() {
-                        let _ = manager
-                            .shell(Some(&serial_owned), "reverse --remove localabstract:scrcpy");
-                    }
-                })
-                .await;
-                return Err("Timeout waiting for scrcpy video socket (10s)".to_string());
+                cleanup_failed_start(serial).await;
+                return Err(format!(
+                    "Timeout waiting for scrcpy video socket ({}s)",
+                    VIDEO_SOCKET_TIMEOUT.as_secs()
+                ));
             }
         };
 
         log::info!(
-            "[SCRCPY] [{serial}] video socket connected, waiting for control socket (5s)..."
+            "[SCRCPY] [{serial}] video socket connected, waiting for control socket ({}s)...",
+            CONTROL_SOCKET_TIMEOUT.as_secs()
         );
         // 7. Accept the control socket (second connection).
         let control_stream: Option<TcpStream> = match tokio::time::timeout(
-            std::time::Duration::from_secs(5),
+            CONTROL_SOCKET_TIMEOUT,
             listener.accept(),
         )
         .await
@@ -427,7 +451,7 @@ impl ScrcpySession {
         // start error — without it we don't know the authoritative video size.
         let mut codec_meta_buf = [0u8; 12];
         let codec_meta = match tokio::time::timeout(
-            std::time::Duration::from_secs(5),
+            CODEC_META_TIMEOUT,
             video_stream.read_exact(&mut codec_meta_buf),
         )
         .await
@@ -444,11 +468,19 @@ impl ScrcpySession {
             }
             Ok(Err(e)) => {
                 log::error!("[SCRCPY] [{serial}] failed to read codec meta: {e}");
+                cleanup_failed_start(serial).await;
                 return Err(format!("Failed to read scrcpy codec meta: {e}"));
             }
             Err(_) => {
-                log::error!("[SCRCPY] [{serial}] TIMEOUT reading codec meta (5s)");
-                return Err("Timeout reading scrcpy codec meta (5s)".to_string());
+                log::error!(
+                    "[SCRCPY] [{serial}] TIMEOUT reading codec meta ({}s)",
+                    CODEC_META_TIMEOUT.as_secs()
+                );
+                cleanup_failed_start(serial).await;
+                return Err(format!(
+                    "Timeout reading scrcpy codec meta ({}s)",
+                    CODEC_META_TIMEOUT.as_secs()
+                ));
             }
         };
 
@@ -732,17 +764,22 @@ impl ScrcpySession {
             let mut guard = self.control.lock().await;
             *guard = None;
         }
-        // Kill the scrcpy-server process on the device and remove the ADB reverse tunnel.
-        let manager = AdbManager::new();
-        if let Ok(m) = manager {
-            // Kill the scrcpy server process by its class name to avoid
-            // leaving zombie processes on the device.
-            let _ = m.shell(
-                Some(&self.serial),
-                "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
-            );
-            let _ = m.shell(Some(&self.serial), "reverse --remove localabstract:scrcpy");
-        }
+        // Kill the scrcpy-server process on the device and remove the ADB
+        // reverse tunnel. All ADB I/O is blocking — offload it to a blocking
+        // thread so the tokio worker stays free.
+        let serial = self.serial.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Ok(manager) = AdbManager::new() {
+                // Kill the scrcpy server process by its class name to avoid
+                // leaving zombie processes on the device.
+                let _ = manager.shell(
+                    Some(&serial),
+                    "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+                );
+                let _ = manager.reverse_remove(Some(&serial), "localabstract:scrcpy");
+            }
+        })
+        .await;
         log::info!("Scrcpy session stopped for {}", self.serial);
         Ok(())
     }
@@ -988,6 +1025,16 @@ pub struct ScrcpySessionStatus {
 /// Registry of active Live Preview sessions, keyed by device serial.
 pub struct ScrcpySessionManager {
     sessions: Arc<Mutex<HashMap<String, Arc<ScrcpySession>>>>,
+    /// Per-serial locks serializing `start`/`stop`: a second `start` while one
+    /// is still in flight would launch a duplicate scrcpy server process and
+    /// overwrite the single `localabstract:scrcpy` reverse tunnel on the
+    /// device, guaranteeing the first attempt times out waiting for its video
+    /// socket. Holding this lock for the whole start makes a concurrent call
+    /// reuse the session (or retry cleanly) instead of racing it.
+    start_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    /// Set by `stop_all` so an in-flight `start` cannot register a session
+    /// after shutdown has drained the map.
+    shutdown: AtomicBool,
     /// Serial → status mirror of `sessions`, readable without `await`
     /// (diagnostics builds `ActiveSession` entries on a blocking thread).
     statuses: Arc<parking_lot::Mutex<HashMap<String, ScrcpySessionStatus>>>,
@@ -1004,6 +1051,8 @@ impl ScrcpySessionManager {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::new] entered");
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            start_locks: Arc::new(Mutex::new(HashMap::new())),
+            shutdown: AtomicBool::new(false),
             statuses: Arc::new(parking_lot::Mutex::new(HashMap::new())),
         }
     }
@@ -1014,8 +1063,21 @@ impl ScrcpySessionManager {
         self.statuses.lock().get(serial).cloned()
     }
 
+    /// The per-serial lock that serializes `start`/`stop` for one device.
+    async fn serial_lock(&self, serial: &str) -> Arc<Mutex<()>> {
+        self.start_locks
+            .lock()
+            .await
+            .entry(serial.to_string())
+            .or_default()
+            .clone()
+    }
+
     pub async fn start(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
+        // Serialize against concurrent start/stop for this serial.
+        let serial_lock = self.serial_lock(serial).await;
+        let _guard = serial_lock.lock().await;
         // Check if a session already exists for this serial.
         {
             let sessions = self.sessions.lock().await;
@@ -1027,6 +1089,9 @@ impl ScrcpySessionManager {
                 );
                 return Ok(());
             }
+        }
+        if self.shutdown.load(Ordering::SeqCst) {
+            return Err("Scrcpy session manager is shutting down".to_string());
         }
         let manager = AdbManager::new().map_err(|e| {
             log::error!(
@@ -1061,6 +1126,12 @@ impl ScrcpySessionManager {
 
     pub async fn stop(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop] entered with serial={serial:?}");
+        // Serialize against an in-flight `start`: a stop issued while a session
+        // is still starting waits for it and then removes the freshly
+        // registered session, instead of silently no-oping and leaving the
+        // preview running after the user asked to stop it.
+        let serial_lock = self.serial_lock(serial).await;
+        let _guard = serial_lock.lock().await;
         let session = self.sessions.lock().await.remove(serial);
         self.statuses.lock().remove(serial);
         if let Some(session) = session {
@@ -1202,6 +1273,19 @@ impl ScrcpySessionManager {
     /// once all sessions have been stopped (or errored, which is logged).
     pub async fn stop_all(&self) {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop_all] entered");
+        // Reject new sessions, then hold every per-serial lock so an in-flight
+        // `start` finishes (or fails) before we drain — otherwise a session
+        // could be registered after the drain and leak its device process.
+        self.shutdown.store(true, Ordering::SeqCst);
+        let locks: Vec<Arc<Mutex<()>>> = self.start_locks.lock().await.values().cloned().collect();
+        let mut guards: Vec<tokio::sync::OwnedMutexGuard<()>> = Vec::with_capacity(locks.len());
+        for lock in locks {
+            guards.push(lock.lock_owned().await);
+        }
+        log::debug!(
+            "[scrcpy_manager::ScrcpySessionManager::stop_all] holding {} per-serial lock(s)",
+            guards.len()
+        );
         let sessions: Vec<(String, Arc<ScrcpySession>)> =
             self.sessions.lock().await.drain().collect();
         self.statuses.lock().clear();

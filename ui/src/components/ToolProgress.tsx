@@ -5,8 +5,6 @@
  * auto-scroll toggle (same pattern as the Diagnostics console). Returns
  * `null` when there are no entries.
  */
-
-import { HistoryOutlined } from '@ant-design/icons';
 import { Divider, Space, Switch, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo } from 'react';
@@ -14,7 +12,7 @@ import type SimpleBarCore from 'simplebar-core';
 import SimpleBar from 'simplebar-react';
 import type { ToolProgressEntry } from '../types.js';
 import { ToolProgressEntryItem } from './ToolProgressEntry.js';
-import { CollapsibleSection, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const AUTO_SCROLL_BAR_STYLE: React.CSSProperties = {
@@ -93,7 +91,7 @@ export const ToolProgress = memo(({
     <CollapsibleSection
       className="stacked-section tool-calls-history-card"
       title={
-        <SectionTitle icon={<HistoryOutlined />} iconTone="history">
+        <SectionTitle icon={<Codicon name="history" />} iconTone="history">
           {t('toolCallsHistory')}
         </SectionTitle>
       }

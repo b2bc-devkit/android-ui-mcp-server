@@ -5,8 +5,6 @@
  * {@link SessionRow} per session plus the {@link AdbInfoPopover} widget in
  * the section header.
  */
-
-import { ApiOutlined } from '@ant-design/icons';
 import type React from 'react';
 import { memo } from 'react';
 import type { ActiveSession, AdbRuntime } from '../types.js';
@@ -14,7 +12,7 @@ import { AdbInfoPopover } from './AdbInfoPopover.js';
 import { ScrcpyPopover } from './ScrcpyPopover.js';
 import { SessionRow } from './SessionRow.js';
 import { UiAutomatorPopover } from './UiAutomatorPopover.js';
-import { CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
 /**
  * Props for the {@link SessionsList} component.
@@ -73,7 +71,7 @@ export const SessionsList = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<ApiOutlined />} iconTone="sessions">
+        <SectionTitle icon={<Codicon name="plug" />} iconTone="sessions">
           {t('activeSessions')}
         </SectionTitle>
       }

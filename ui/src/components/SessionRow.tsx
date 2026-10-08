@@ -8,17 +8,6 @@
  * kebab menu with kill / kill-without-reconnect). An expandable details
  * {@link Collapse} panel sits below the row.
  */
-
-import {
-  CloseCircleOutlined,
-  CloseSquareOutlined,
-  DesktopOutlined,
-  DisconnectOutlined,
-  InfoCircleOutlined,
-  LinkOutlined,
-  MobileOutlined,
-  WifiOutlined,
-} from '@ant-design/icons';
 import { Collapse, Descriptions, Space, Tag } from 'antd';
 import { formatScrcpyStatus } from '../utils/scrcpy.js';
 import { formatUiAutomatorStatus } from '../utils/uiAutomator.js';
@@ -27,7 +16,7 @@ import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { ActiveSession } from '../types.js';
 import { formatSessionDescription } from '../utils/sessionHelpers.js';
-import { IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
+import { Codicon, IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
 
 /**
  * Props for the {@link SessionRow} component.
@@ -140,7 +129,7 @@ export function SessionRow({
         key: 'details',
         label: (
           <Space size={4}>
-            <InfoCircleOutlined />
+            <Codicon name="info" />
             {t('sessionDetails')}
           </Space>
         ),
@@ -182,13 +171,13 @@ export function SessionRow({
       {
         key: 'kill',
         label: t('killSession'),
-        icon: <CloseCircleOutlined />,
+        icon: <Codicon name="error" />,
         danger: true,
       },
       {
         key: 'kill-nr',
         label: t('killAndNoReconnect'),
-        icon: <CloseSquareOutlined />,
+        icon: <Codicon name="chrome-close" />,
         danger: true,
       },
     ],
@@ -203,14 +192,14 @@ export function SessionRow({
     [onKillClick, onKillAndNoReconnectClick],
   );
 
-  const TransportIcon = isEmu ? MobileOutlined : isWifi ? WifiOutlined : DesktopOutlined;
+  const transportIcon = isEmu ? 'device-mobile' : isWifi ? 'radio-tower' : 'device-desktop';
   const busy = sessionActionInFlight !== null;
 
   return (
     <div className="session-row-wrap">
       <ListRow
         className="session-row"
-        icon={<TransportIcon />}
+        icon={<Codicon name={transportIcon} />}
         title={
           <>
             {session.label}
@@ -228,7 +217,7 @@ export function SessionRow({
           <>
             <IconButton
               tone="accent"
-              icon={<LinkOutlined />}
+              icon={<Codicon name="link" />}
               onClick={onReconnectClick}
               loading={sessionActionInFlight === reconnectKey}
               disabled={busy}
@@ -236,7 +225,7 @@ export function SessionRow({
             />
             <IconButton
               tone="danger"
-              icon={<DisconnectOutlined />}
+              icon={<Codicon name="debug-disconnect" />}
               onClick={onDisconnectClick}
               loading={sessionActionInFlight === disconnectKey}
               disabled={busy}

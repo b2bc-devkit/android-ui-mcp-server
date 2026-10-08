@@ -6,20 +6,11 @@
  * Row layout: device icon, name + status dot, target/ABI subtitle, then
  * right-aligned actions (start/stop, preview, kebab menu with rename/delete).
  */
-
-import {
-  DeleteOutlined,
-  EditOutlined,
-  EyeOutlined,
-  MobileOutlined,
-  PlayCircleOutlined,
-  StopOutlined,
-} from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { EmulatorAvd } from '../hooks/useEmulators.js';
-import { IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
+import { Codicon, IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
 
 /**
  * Props for the {@link EmulatorRow} component.
@@ -74,18 +65,18 @@ export function EmulatorRow({
   const menuItems = useMemo<NonNullable<MenuProps['items']>>(() => {
     const items: NonNullable<MenuProps['items']> = [];
     if (avd.running && avd.serial && onPreviewDevice) {
-      items.push({ key: 'preview', label: t('emulatorsPreview'), icon: <EyeOutlined /> });
+      items.push({ key: 'preview', label: t('emulatorsPreview'), icon: <Codicon name="eye" /> });
     }
     items.push({
       key: 'rename',
       label: t('emulatorsRename'),
-      icon: <EditOutlined />,
+      icon: <Codicon name="pencil" />,
       disabled: avd.running,
     });
     items.push({
       key: 'delete',
       label: t('emulatorsDelete'),
-      icon: <DeleteOutlined />,
+      icon: <Codicon name="trash" />,
       danger: true,
       disabled: avd.running,
     });
@@ -106,7 +97,7 @@ export function EmulatorRow({
   return (
     <ListRow
       className="device-row emulator-card"
-      icon={<MobileOutlined />}
+      icon={<Codicon name="device-mobile" />}
       title={
         <>
           {avd.name}
@@ -126,7 +117,7 @@ export function EmulatorRow({
           {avd.running ? (
             <IconButton
               tone="danger"
-              icon={<StopOutlined />}
+              icon={<Codicon name="debug-stop" />}
               onClick={onStopClick}
               loading={actionInFlight === `stop:${avd.name}`}
               disabled={busy}
@@ -135,7 +126,7 @@ export function EmulatorRow({
           ) : (
             <IconButton
               tone="success"
-              icon={<PlayCircleOutlined />}
+              icon={<Codicon name="play-circle" />}
               onClick={onStartClick}
               loading={actionInFlight === `start:${avd.name}`}
               disabled={busy}
@@ -144,7 +135,7 @@ export function EmulatorRow({
           )}
           {avd.running && avd.serial && onPreviewDevice ? (
             <IconButton
-              icon={<EyeOutlined />}
+              icon={<Codicon name="eye" />}
               onClick={onPreviewClick}
               disabled={busy}
               title={t('emulatorsPreview')}

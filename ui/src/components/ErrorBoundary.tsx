@@ -70,9 +70,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             justifyContent: 'center',
             minHeight: '100vh',
             padding: '2rem',
-            fontFamily: 'system-ui, -apple-system, sans-serif',
-            background: '#1a1a2e',
-            color: '#e0e0e0',
+            fontFamily: 'Inter, system-ui, sans-serif',
+            background: '#141414',
+            color: 'rgba(255,255,255,0.9)',
           }}
         >
           <h1 style={{ marginBottom: '0.5rem' }}>Something went wrong</h1>
@@ -85,10 +85,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 maxWidth: '600px',
                 overflow: 'auto',
                 padding: '1rem',
-                background: '#16213e',
+                background: '#1f1f1f',
                 borderRadius: '8px',
                 fontSize: '0.85rem',
-                color: '#ff6b6b',
+                color: '#f53b3a',
               }}
             >
               {this.state.error.message}
@@ -101,7 +101,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               marginTop: '1.5rem',
               padding: '0.6rem 1.5rem',
               borderRadius: '6px',
-              background: '#4361ee',
+              background: '#4489ff',
               color: '#fff',
               cursor: 'pointer',
               fontSize: '1rem',

@@ -10,11 +10,9 @@
  * (see `main.tsx`) so that `App.useApp()` can access the static
  * `notification` and `modal` instances.
  */
-
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { App } from 'antd';
 import { useCallback, useRef } from 'react';
-import { AppButton } from '../components/ui/index.js';
+import { AppButton, Codicon } from '../components/ui/index.js';
 
 type NotificationInstance = ReturnType<typeof App.useApp>['notification'];
 
@@ -44,7 +42,7 @@ function DetailsButton({
       size="small"
       type="primary"
       danger
-      icon={<InfoCircleOutlined />}
+      icon={<Codicon name="info" />}
       onClick={handleClick}
     >
       {detailsLabel}
@@ -106,7 +104,7 @@ export function useErrorToast() {
             padding: 12,
             background: 'rgba(0,0,0,0.25)',
             borderRadius: 6,
-            fontSize: 12,
+            fontSize: 13,
             lineHeight: 1.5,
             overflowX: 'auto',
             whiteSpace: 'pre-wrap',

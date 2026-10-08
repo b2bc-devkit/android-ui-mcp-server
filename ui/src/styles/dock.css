@@ -27,7 +27,7 @@
   margin: 6px;
   border: 1px dashed var(--border-divider);
   border-radius: 6px;
-  background: rgba(53, 116, 240, 0.08);
+  background: rgba(73, 176, 255, 0.08);
   transition:
     background 0.12s ease,
     border-color 0.12s ease;
@@ -50,8 +50,8 @@
 }
 
 .dock-zone.is-target {
-  border-color: var(--accent);
-  background: rgba(53, 116, 240, 0.22);
+  border-color: var(--accent-text);
+  background: rgba(73, 176, 255, 0.22);
 }
 
 /* ─── Horizontal dock rows (top/bottom zones) ───────────────────────────── */
@@ -59,7 +59,7 @@
 .dock-panel-edge {
   height: 100%;
   overflow: hidden;
-  background: var(--bg-panel);
+  background: var(--bg-header);
 }
 
 .dock-row {
@@ -96,7 +96,7 @@
    unique to the actual left zone for selectors/tests). */
 .dock-panel-right {
   height: 100%;
-  background: var(--bg-panel);
+  background: var(--bg-header);
   overflow: hidden;
 }
 
@@ -138,7 +138,7 @@
   align-items: center;
   gap: 2px;
   padding: 4px 0;
-  background: var(--bg-panel);
+  background: var(--bg-header);
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -154,7 +154,7 @@
 .dock-strip-btn.icon-btn {
   width: 24px;
   height: 24px;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--text-secondary);
 }
 

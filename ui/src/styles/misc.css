@@ -9,7 +9,7 @@
   background: none;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-align: left;
   width: 100%;
   display: block;
@@ -20,7 +20,7 @@
 }
 
 .info-readme {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -37,7 +37,7 @@
   border: 1px solid var(--border-secondary);
   background: var(--bg-canvas);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   max-width: 300px;
@@ -48,12 +48,12 @@
 }
 
 .adb-version-widget.ok {
-  border-color: rgba(87, 150, 92, 0.5);
-  color: #7ec184;
+  border-color: rgba(0, 236, 126, 0.4);
+  color: var(--status-success);
 }
 
 .adb-version-widget.missing {
-  border-color: rgba(229, 87, 101, 0.5);
+  border-color: rgba(245, 59, 58, 0.45);
   color: var(--status-error);
 }
 
@@ -64,17 +64,17 @@
 }
 
 .uia-status-widget.ok {
-  border-color: rgba(87, 150, 92, 0.5);
-  color: #7ec184;
+  border-color: rgba(0, 236, 126, 0.4);
+  color: var(--status-success);
 }
 
 .uia-status-widget.busy {
-  border-color: rgba(214, 170, 72, 0.5);
-  color: var(--status-warning, #d6aa48);
+  border-color: rgba(245, 142, 58, 0.4);
+  color: var(--status-warning);
 }
 
 .uia-status-widget.error {
-  border-color: rgba(229, 87, 101, 0.5);
+  border-color: rgba(245, 59, 58, 0.45);
   color: var(--status-error);
 }
 
@@ -97,7 +97,7 @@
 }
 
 .adb-info-icon {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.7;
   flex-shrink: 0;
 }
@@ -105,7 +105,7 @@
 /* ─── Section title icons — single muted accent ─────────────────────────── */
 
 .section-title-icon {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1;
-  color: var(--status-info);
+  color: var(--text-secondary);
 }

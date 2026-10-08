@@ -4,12 +4,11 @@
  * connected device; the active tab shows the accent ink bar. With no devices
  * a single static "Live Preview" tab is shown.
  */
-
-import { MobileOutlined } from '@ant-design/icons';
 import { Tabs, type TabsProps } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
+import { Codicon } from './ui/index.js';
 
 const PLACEHOLDER_TAB_KEY = '__live-preview__';
 
@@ -46,7 +45,7 @@ export function DeviceTabBar({
         : devices.map((device) => ({
             key: device.serial,
             label: device.label,
-            icon: <MobileOutlined />,
+            icon: <Codicon name="device-mobile" />,
           })),
     [devices, t],
   );

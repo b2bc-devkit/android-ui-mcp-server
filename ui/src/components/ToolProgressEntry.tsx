@@ -5,14 +5,12 @@
  * countdown and collapse to a single row once the retention window elapses
  * (re-expandable by the user).
  */
-
-import { CaretDownOutlined, CaretRightOutlined, SyncOutlined } from '@ant-design/icons';
 import { Progress, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useNowUntil } from '../hooks/useNowUntil.js';
 import type { ToolProgressEntry } from '../types.js';
-import { JsonPayload } from './ui/index.js';
+import { Codicon, JsonPayload } from './ui/index.js';
 
 /** Retention window (ms) for completed tool progress entries in the UI. */
 const TOOL_PROGRESS_RETENTION_MS_UI = 15000;
@@ -20,7 +18,7 @@ const TOOL_PROGRESS_RETENTION_MS_UI = 15000;
 /** Stable style for the countdown format text inside Progress. */
 const COUNTDOWN_FORMAT_STYLE: React.CSSProperties = { fontSize: 9 };
 const FONT_SIZE_10_STYLE: React.CSSProperties = { fontSize: 10 };
-const FONT_SIZE_12_STYLE: React.CSSProperties = { fontSize: 12 };
+const FONT_SIZE_12_STYLE: React.CSSProperties = { fontSize: 13 };
 const CARET_RIGHT_MUTED_STYLE: React.CSSProperties = {
   fontSize: 10,
   color: 'var(--text-muted)',
@@ -122,7 +120,7 @@ export function ToolProgressEntryItem({
           <Typography.Text type="secondary" style={FONT_SIZE_10_STYLE}>
             {ts.date} {ts.time}
           </Typography.Text>
-          <CaretRightOutlined style={CARET_RIGHT_MUTED_STYLE} />
+          <Codicon name="chevron-right" style={CARET_RIGHT_MUTED_STYLE} />
         </Space>
       </button>
     );
@@ -138,7 +136,7 @@ export function ToolProgressEntryItem({
         {isCompleted ? (
           <Tag color="green">{t('ran')}</Tag>
         ) : (
-          <Tag color="processing" icon={<SyncOutlined spin />}>
+          <Tag color="processing" icon={<Codicon name="sync" spin />}>
             {t('running')}
           </Tag>
         )}
@@ -151,12 +149,12 @@ export function ToolProgressEntryItem({
             percent={countdownPct}
             size={28}
             format={countdownFormat}
-            strokeColor="#f59e0b"
+            strokeColor="#f58e3a"
             trailColor="rgba(200,200,200,0.15)"
           />
         )}
         {isCollapsed && isManuallyExpanded ? (
-          <CaretDownOutlined style={CARET_DOWN_COLLAPSE_STYLE} onClick={onCollapseClick} />
+          <Codicon name="chevron-down" style={CARET_DOWN_COLLAPSE_STYLE} onClick={onCollapseClick} />
         ) : null}
       </Space>
       {hasTransfer ? (

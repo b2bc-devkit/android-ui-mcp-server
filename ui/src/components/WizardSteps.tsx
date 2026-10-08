@@ -12,13 +12,6 @@
  *   - {@link ManualPairStep} — IP/port/pairing-code form
  *   - {@link ConnectEndpointStep} — device IP:PORT + discovery alerts
  */
-
-import {
-  KeyOutlined,
-  LinkOutlined,
-  PlayCircleOutlined,
-  UsbOutlined,
-} from '@ant-design/icons';
 import {
   Alert,
   Col,
@@ -35,7 +28,7 @@ import {
 } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
-import { AppButton, EmptyText } from './ui/index.js';
+import { Codicon, AppButton, EmptyText } from './ui/index.js';
 import { WizardStepCard } from './WizardStepCard.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
@@ -145,7 +138,7 @@ export function EmulatorStep({
           />
           <AppButton
             type="primary"
-            icon={<PlayCircleOutlined />}
+            icon={<Codicon name="play-circle" />}
             onClick={onConnectEmulator}
             disabled={!selectedEmulator || emulatorConnectInFlight}
             loading={emulatorConnectInFlight}
@@ -222,7 +215,7 @@ export function UsbConnectStep({
         <AppButton
           type="primary"
           className="connect-action-btn"
-          icon={<UsbOutlined />}
+          icon={<Codicon name="vm-connect" />}
           onClick={onSubmitUsbConnect}
           disabled={disabled}
         >
@@ -367,7 +360,7 @@ export function ManualPairStep({
       <Divider style={DIVIDER_MARGIN_STYLE} />
       <AppButton
         type="primary"
-        icon={<KeyOutlined />}
+        icon={<Codicon name="key" />}
         onClick={onSubmitManualPair}
         disabled={disabled}
       >
@@ -458,7 +451,7 @@ export function ConnectEndpointStep({
       <AppButton
         type="primary"
         className="connect-action-btn"
-        icon={<LinkOutlined />}
+        icon={<Codicon name="link" />}
         onClick={onSubmitConnect}
         disabled={disabled}
       >

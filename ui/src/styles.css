@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Android UI MCP Server — IntelliJ "New UI" (Android Studio) design system.
-   Docked tool-window layout, JetBrains dark/light tokens, compact density.
+   Android UI MCP Server — Devin IDE (Windsurf) design system.
+   Docked tool-window layout, Devin dark/light tokens, compact density.
 
    The stylesheet is split into logical files under `styles/`. Import order
    matters: tokens first (they define the CSS variables), then base chrome,

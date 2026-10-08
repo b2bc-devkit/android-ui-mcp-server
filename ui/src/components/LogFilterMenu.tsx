@@ -3,13 +3,11 @@
  * console toolbar. Each log level (trace/debug/info/warn/error) is a
  * checkbox item so levels can be toggled independently.
  */
-
-import { DownOutlined } from '@ant-design/icons';
 import type { CheckboxChangeEvent, MenuProps } from 'antd';
 import { Checkbox, Dropdown } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
-import { AppButton } from './ui/index.js';
+import { Codicon, AppButton } from './ui/index.js';
 
 const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
 
@@ -122,7 +120,7 @@ export function LogFilterMenu({
 
   return (
     <Dropdown menu={menu} trigger={CLICK_TRIGGER} placement="bottomLeft">
-      <AppButton size="small" icon={<DownOutlined />} iconPosition="end">
+      <AppButton size="small" icon={<Codicon name="chevron-down" />} iconPosition="end">
         {t('logFilter')} ({activeCount}/5)
       </AppButton>
     </Dropdown>

@@ -9,7 +9,7 @@
  *
  * Usage:
  * ```tsx
- * <AppButton type="primary" danger icon={<PoweroffOutlined />} onClick={onStop}>
+ * <AppButton type="primary" danger icon={<Codicon name="stop-circle" />} onClick={onStop}>
  *   Stop Server
  * </AppButton>
  * ```

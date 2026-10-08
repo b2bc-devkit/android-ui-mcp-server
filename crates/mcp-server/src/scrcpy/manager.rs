@@ -86,6 +86,59 @@ const SCRCPY_MAX_SIZE: u32 = 768;
 /// 30 fps is a good balance between smoothness and latency.
 const SCRCPY_MAX_FPS: u32 = 30;
 
+/// Max time to wait for the target device to become usable before giving up
+/// on session start: ADB state `device` AND `sys.boot_completed=1`.
+/// Starting a preview while an emulator is still booting would otherwise
+/// fail the JAR push with `device offline` — and even once ADB reports
+/// `device`, `app_process`/`wm` are only usable after boot completes.
+const DEVICE_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+/// Polling interval for the readiness checks in [`wait_for_device_ready`].
+const DEVICE_READY_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Block until `serial` is fully usable (ADB state `device` and
+/// `sys.boot_completed=1`) or [`DEVICE_READY_TIMEOUT`] elapses.
+/// `adb_client` does synchronous TCP I/O, so each poll runs inside
+/// `spawn_blocking` to keep the tokio worker free.
+async fn wait_for_device_ready(serial: &str) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + DEVICE_READY_TIMEOUT;
+    let mut logged_wait = false;
+    loop {
+        let serial_owned = serial.to_string();
+        let ready = tokio::task::spawn_blocking(move || -> bool {
+            let Ok(manager) = AdbManager::new() else {
+                return false;
+            };
+            let Ok(devices) = manager.list_devices() else {
+                return false;
+            };
+            let Some(device) = devices.iter().find(|d| d.serial == serial_owned) else {
+                return false;
+            };
+            if device.state != "device" {
+                return false;
+            }
+            let boot = manager.shell(Some(&serial_owned), "getprop sys.boot_completed");
+            boot.success && boot.output.as_deref().map(str::trim) == Some("1")
+        })
+        .await
+        .map_err(|e| format!("device readiness check failed: {e}"))?;
+        if ready {
+            return Ok(());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(format!(
+                "device {serial} did not become ready within {}s",
+                DEVICE_READY_TIMEOUT.as_secs()
+            ));
+        }
+        if !logged_wait {
+            log::debug!("[SCRCPY] [{serial}] device not ready yet — waiting");
+            logged_wait = true;
+        }
+        tokio::time::sleep(DEVICE_READY_POLL).await;
+    }
+}
+
 /// A single active scrcpy session for one device serial.
 pub struct ScrcpySession {
     pub serial: String,
@@ -128,6 +181,11 @@ impl ScrcpySession {
     /// 6. Spawn a task to read video packets and broadcast them.
     pub async fn start(_manager: &AdbManager, serial: &str) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session");
+
+        // A preview requested while the emulator is still booting: wait for
+        // the device to be fully usable instead of failing the JAR push with
+        // `device offline`.
+        wait_for_device_ready(serial).await?;
 
         // All ADB operations (push, shell, reverse) use the `adb_client` crate
         // which performs blocking TCP I/O. Calling them directly from an async

@@ -99,7 +99,9 @@ export function useUiEvents(
     let active = true;
     // Last revision seen on the bus — used to detect gaps (missed events).
     // On a gap, we re-fetch the full bootstrap to resync. Initialized to -1
-    // so the first event (revision 0) is not treated as a gap.
+    // so the first event is never treated as a gap: the backend stamps the
+    // initial snapshot/adbRuntime with the bus's current revision, which
+    // becomes the baseline for subsequent broadcasts.
     let lastRevision = -1;
     let resyncing = false;
 

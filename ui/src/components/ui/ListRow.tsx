@@ -27,7 +27,7 @@ export interface ListRowProps {
 }
 
 /**
- * Renders a dense JetBrains-style list row.
+ * Renders a dense Devin-style list row.
  *
  * @param props - The {@link ListRowProps} for the component.
  * @returns The row element.

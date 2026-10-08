@@ -12,8 +12,6 @@
  * {@link RenameEmulatorModal}, and the create flow in
  * {@link CreateEmulatorWizard}.
  */
-
-import { MobileOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Card, Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -23,7 +21,7 @@ import type { UiEventBus } from '../hooks/useUiEvents.js';
 import { CreateEmulatorWizard } from './CreateEmulatorWizard.js';
 import { EmulatorRow } from './EmulatorRow.js';
 import { RenameEmulatorModal } from './RenameEmulatorModal.js';
-import { CollapsibleSection, EmptyText, IconButton, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, EmptyText, IconButton, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const SKELETON_PARAGRAPH_2: { rows: number; width: string[] } = { rows: 2, width: ['40%', '70%'] };
@@ -111,7 +109,7 @@ export const EmulatorsSection = memo(({
   return (
     <CollapsibleSection
       className="stacked-section emulators-section"
-      title={<SectionTitle icon={<MobileOutlined />} iconTone="emulators">{t('emulatorsTitle')}</SectionTitle>}
+      title={<SectionTitle icon={<Codicon name="device-mobile" />} iconTone="emulators">{t('emulatorsTitle')}</SectionTitle>}
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       t={t}
@@ -119,13 +117,13 @@ export const EmulatorsSection = memo(({
         <>
           <IconButton
             tone="accent"
-            icon={<PlusOutlined />}
+            icon={<Codicon name="add" />}
             onClick={onCreateClick}
             disabled={sdkMissing}
             title={t('emulatorsCreate')}
           />
           <IconButton
-            icon={<ReloadOutlined />}
+            icon={<Codicon name="refresh" />}
             onClick={onRefreshClick}
             loading={loading}
             title={t('emulatorsRefresh')}

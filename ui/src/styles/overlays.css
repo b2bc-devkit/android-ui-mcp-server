@@ -1,4 +1,4 @@
-/* ─── SimpleBar overrides — thin JetBrains scrollbars ───────────────────── */
+/* ─── SimpleBar overrides — thin Devin-style scrollbars ─────────────────── */
 
 .simplebar-track.simplebar-vertical {
   background: transparent;
@@ -25,8 +25,8 @@
 .ant-notification .ant-notification-notice {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-secondary);
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .ant-notification .ant-notification-notice-message,
@@ -38,7 +38,7 @@
   background: var(--bg-tooltip) !important;
   border: 1px solid var(--border-secondary);
   color: var(--text-primary) !important;
-  font-size: 11px;
+  font-size: 12px;
   border-radius: 2px;
   min-height: 0;
   padding: 3px 6px;

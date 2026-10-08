@@ -20,7 +20,7 @@ const MarkdownRenderer = lazy(() =>
 );
 
 const LAST_CALL_LABEL_STYLE: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   textTransform: 'uppercase',
   letterSpacing: 1,
 };
@@ -29,7 +29,7 @@ const JSON_PRE_STYLE: React.CSSProperties = {
   padding: 8,
   background: 'rgba(0,0,0,0.25)',
   borderRadius: 4,
-  fontSize: 11,
+  fontSize: 12,
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
 };

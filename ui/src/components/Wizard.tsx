@@ -9,13 +9,11 @@
  * {@link ConnectEndpointStep}) is shown. When `wizardLocked` is true a
  * read-only overlay covers the steps.
  */
-
-import { ApiOutlined } from '@ant-design/icons';
 import { Space, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useState } from 'react';
 import type { PairingMethodChoice, TransportChoice } from '../types.js';
-import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import {
   ConnectEndpointStep,
   ConnectTargetStep,
@@ -181,7 +179,7 @@ export const Wizard = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<ApiOutlined />} iconTone="wizard">
+        <SectionTitle icon={<Codicon name="plug" />} iconTone="wizard">
           {t('connectToDevice')}
         </SectionTitle>
       }

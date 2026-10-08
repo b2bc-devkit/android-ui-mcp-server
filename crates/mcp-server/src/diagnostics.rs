@@ -232,8 +232,12 @@ pub struct Diagnostics {
     /// Transport-neutral event bus. Subscribers (Tauri adapter, tests) call
     /// `subscribe()` to get a `broadcast::Receiver<AppEvent>`.
     event_tx: broadcast::Sender<AppEvent>,
-    /// Monotonic revision counter — increments on every published event.
-    revision: AtomicU64,
+    /// Monotonic revision counter — increments on every published
+    /// revision-carrying event. `Arc`-shared so `Diagnostics` clones all
+    /// publish on the same sequence; per-clone counters would interleave
+    /// independent numbering on the same bus and confuse the frontend's
+    /// gap detection.
+    revision: Arc<AtomicU64>,
     /// Last serialized snapshot — used by the broadcaster to skip redundant
     /// publishes when nothing changed.
     last_snapshot_json: Arc<Mutex<Option<String>>>,
@@ -255,7 +259,7 @@ impl Clone for Diagnostics {
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
             event_tx: self.event_tx.clone(),
-            revision: AtomicU64::new(self.revision.load(Ordering::SeqCst)),
+            revision: Arc::clone(&self.revision),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
             last_adb_runtime: Arc::clone(&self.last_adb_runtime),
             device_change_tx: self.device_change_tx.clone(),
@@ -356,7 +360,7 @@ impl Diagnostics {
             started: AtomicBool::new(false),
             manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
             event_tx,
-            revision: AtomicU64::new(0),
+            revision: Arc::new(AtomicU64::new(0)),
             last_snapshot_json: Arc::new(Mutex::new(None)),
             last_adb_runtime: Arc::new(Mutex::new(None)),
             device_change_tx,
@@ -380,6 +384,15 @@ impl Diagnostics {
     /// frontend `Channel<UiEvent>` and forwards events.
     pub fn subscribe(&self) -> broadcast::Receiver<AppEvent> {
         self.event_tx.subscribe()
+    }
+
+    /// Current revision counter value — the revision assigned to the most
+    /// recently published revision-carrying event. Adapters stamp synthetic
+    /// baseline/resync events with it so a freshly attached (or resynced)
+    /// stream continues contiguously instead of tripping the frontend's
+    /// gap detection.
+    pub fn current_revision(&self) -> u64 {
+        self.revision.load(Ordering::SeqCst)
     }
 
     /// Publish an event on the bus. For events that carry a `revision`
@@ -981,6 +994,17 @@ impl Log for CompositeLogger {
     }
 
     fn log(&self, record: &log::Record<'_>) {
+        // `tauri-plugin-updater` logs every failed update check at ERROR.
+        // Update checks are non-fatal by design — `check_for_updates` logs
+        // the failure itself (warn, treated as up-to-date) and
+        // `install_update` reports its own errors — so the plugin's internal
+        // error records are redundant noise (e.g. while no GitHub release
+        // exists yet and the endpoint 404s on every launch).
+        if record.level() == log::Level::Error
+            && record.target().starts_with("tauri_plugin_updater")
+        {
+            return;
+        }
         self.env_logger.log(record);
         let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let line = format!("[{timestamp}] [{}] {}", record.level(), record.args());

@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Declared so the WebView doesn't auto-request /favicon.ico and fall
+         back through the asset-404 chain on every load. -->
+    <link rel="icon" type="image/png" href="../assets/icons/android-ui-mcp-server-64.png" />
     <title>Android UI MCP Server - Startup Setup</title>
     <script>
       const tauriEmit = (event, payload) => {
@@ -14,7 +17,7 @@
         tauriEmit('frontend-error', details);
         const root = document.getElementById('root');
         if (!root || root.childElementCount > 0) return;
-        root.innerHTML = `<main style="min-height:100vh;padding:32px;background:#0f172a;color:#e2e8f0;font-family:system-ui"><h1>Android UI MCP Server</h1><p>Nie udało się załadować interfejsu.</p><pre style="white-space:pre-wrap;color:#fca5a5">${String(JSON.stringify(details, null, 2))}</pre></main>`;
+        root.innerHTML = `<main style="min-height:100vh;padding:32px;background:#141414;color:rgba(255,255,255,0.9);font-family:Inter,system-ui,sans-serif"><h1>Android UI MCP Server</h1><p>Nie udało się załadować interfejsu.</p><pre style="white-space:pre-wrap;color:#f53b3a">${String(JSON.stringify(details, null, 2))}</pre></main>`;
       };
       window.addEventListener('error', (event) => {
         reportFrontendError({ type: 'error', message: event.message, error: event.error?.message, stack: event.error?.stack });

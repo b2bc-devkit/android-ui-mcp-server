@@ -4,22 +4,9 @@
  * Screenshot, Rotate, Screen on/off), mirroring the Android Studio
  * "Running Devices" side toolbar.
  */
-
-import {
-  ArrowLeftOutlined,
-  CameraOutlined,
-  CaretDownOutlined,
-  CaretUpOutlined,
-  DesktopOutlined,
-  HomeOutlined,
-  MobileOutlined,
-  PoweroffOutlined,
-  ReloadOutlined,
-  UnorderedListOutlined,
-} from '@ant-design/icons';
 import type React from 'react';
 import type { LivePreviewActions } from '../hooks/useLivePreview.js';
-import { IconButton } from './ui/index.js';
+import { Codicon, IconButton } from './ui/index.js';
 
 /**
  * Props for the {@link HardwareControls} component.
@@ -45,16 +32,16 @@ export function HardwareControls({
   disabled,
 }: HardwareControlsProps): React.ReactElement {
   const buttons: { key: string; title: string; icon: React.ReactNode; onClick: () => void }[] = [
-    { key: 'back', title: t('livePreviewBtnBack'), icon: <ArrowLeftOutlined />, onClick: actions.back },
-    { key: 'home', title: t('livePreviewBtnHome'), icon: <HomeOutlined />, onClick: actions.home },
-    { key: 'recent', title: t('livePreviewBtnRecent'), icon: <UnorderedListOutlined />, onClick: actions.recent },
-    { key: 'power', title: t('livePreviewBtnPower'), icon: <PoweroffOutlined />, onClick: actions.power },
-    { key: 'vol-up', title: t('livePreviewBtnVolumeUp'), icon: <CaretUpOutlined />, onClick: actions.volumeUp },
-    { key: 'vol-down', title: t('livePreviewBtnVolumeDown'), icon: <CaretDownOutlined />, onClick: actions.volumeDown },
-    { key: 'screenshot', title: t('livePreviewBtnScreenshot'), icon: <CameraOutlined />, onClick: actions.screenshot },
-    { key: 'rotate', title: t('livePreviewBtnRotate'), icon: <ReloadOutlined />, onClick: actions.rotate },
-    { key: 'screen-on', title: t('livePreviewBtnScreenOn'), icon: <DesktopOutlined />, onClick: actions.screenOn },
-    { key: 'screen-off', title: t('livePreviewBtnScreenOff'), icon: <MobileOutlined />, onClick: actions.screenOff },
+    { key: 'back', title: t('livePreviewBtnBack'), icon: <Codicon name="arrow-left" />, onClick: actions.back },
+    { key: 'home', title: t('livePreviewBtnHome'), icon: <Codicon name="home" />, onClick: actions.home },
+    { key: 'recent', title: t('livePreviewBtnRecent'), icon: <Codicon name="list-unordered" />, onClick: actions.recent },
+    { key: 'power', title: t('livePreviewBtnPower'), icon: <Codicon name="stop-circle" />, onClick: actions.power },
+    { key: 'vol-up', title: t('livePreviewBtnVolumeUp'), icon: <Codicon name="chevron-up" />, onClick: actions.volumeUp },
+    { key: 'vol-down', title: t('livePreviewBtnVolumeDown'), icon: <Codicon name="chevron-down" />, onClick: actions.volumeDown },
+    { key: 'screenshot', title: t('livePreviewBtnScreenshot'), icon: <Codicon name="device-camera" />, onClick: actions.screenshot },
+    { key: 'rotate', title: t('livePreviewBtnRotate'), icon: <Codicon name="refresh" />, onClick: actions.rotate },
+    { key: 'screen-on', title: t('livePreviewBtnScreenOn'), icon: <Codicon name="device-desktop" />, onClick: actions.screenOn },
+    { key: 'screen-off', title: t('livePreviewBtnScreenOff'), icon: <Codicon name="device-mobile" />, onClick: actions.screenOff },
   ];
 
   return (

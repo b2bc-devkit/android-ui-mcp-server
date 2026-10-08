@@ -6,12 +6,10 @@
  * was paired via WiFi before). When no WiFi session is present, the section is
  * hidden entirely.
  */
-
-import { LinkOutlined, WifiOutlined } from '@ant-design/icons';
 import { Col, Input, Row, Space, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback } from 'react';
-import { AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
+import { Codicon, AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const ROW_GUTTER: [number, number] = [10, 10];
@@ -67,7 +65,7 @@ export const WifiQuickConnectSection = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<WifiOutlined />} iconTone="wifi-quick">
+        <SectionTitle icon={<Codicon name="radio-tower" />} iconTone="wifi-quick">
           {t('wifiQuickConnectSection')}
         </SectionTitle>
       }
@@ -95,7 +93,7 @@ export const WifiQuickConnectSection = memo(({
         </Row>
         <AppButton
           type="primary"
-          icon={<LinkOutlined />}
+          icon={<Codicon name="link" />}
           onClick={onQuickReconnectEndpoint}
           loading={sessionActionInFlight === 'quick-reconnect-endpoint'}
           disabled={sessionActionInFlight !== null}

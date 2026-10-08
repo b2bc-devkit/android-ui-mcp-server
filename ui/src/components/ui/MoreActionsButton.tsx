@@ -5,13 +5,12 @@
  * actions (rename, delete, kill, …) live behind a consistent affordance
  * instead of crowding the row with buttons.
  */
-
-import { MoreOutlined } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { Dropdown } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
 import { IconButton } from './IconButton.js';
+import { Codicon } from './Codicon.js';
 
 const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
 const NOOP = (): void => {};
@@ -50,7 +49,7 @@ export function MoreActionsButton({
   return (
     <Dropdown menu={menu} trigger={CLICK_TRIGGER} disabled={disabled}>
       <IconButton
-        icon={<MoreOutlined />}
+        icon={<Codicon name="ellipsis" />}
         onClick={NOOP}
         title={title}
         disabled={disabled}

@@ -1,16 +1,21 @@
 :root {
-  --bg: #0b1220;
-  --surface: #131f33;
-  --surface-hover: #1a2942;
-  --border: #1e293b;
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-hover: #0ea5e9;
-  --success: #22c55e;
-  --error: #ef4444;
-  --warning: #f59e0b;
-  --radius: 8px;
+  color-scheme: dark;
+  font-size: 13px;
+  --bg: #141414;
+  --surface: #1f1f1f;
+  --surface-hover: #2a2a2a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-divider: rgba(255, 255, 255, 0.04);
+  --text: rgba(255, 255, 255, 0.9);
+  --text-muted: rgba(255, 255, 255, 0.52);
+  --accent: #4489ff;
+  --accent-hover: #3f7eeb;
+  --success: #00ec7e;
+  --error: #f53b3a;
+  --warning: #f58e3a;
+  --radius: 6px;
+  --scroll-thumb: rgba(255, 255, 255, 0.08);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.1);
 }
 
 * {
@@ -20,11 +25,61 @@
 }
 
 body {
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: Inter, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  font-size: 13px;
   background: var(--bg);
   color: var(--text);
   height: 100vh;
   overflow: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+/* SimpleBar — thin Devin-style scrollbars */
+.simplebar-track.simplebar-vertical {
+  background: transparent;
+  width: 8px;
+}
+.simplebar-track.simplebar-horizontal {
+  background: transparent;
+  height: 8px;
+}
+.simplebar-scrollbar::before {
+  background: var(--scroll-thumb);
+  border-radius: 4px;
+}
+.simplebar-scrollbar.simplebar-visible::before {
+  opacity: 1;
+}
+.simplebar-track.simplebar-vertical .simplebar-scrollbar::before {
+  top: 0;
+  bottom: 0;
+}
+.simplebar-track.simplebar-horizontal .simplebar-scrollbar::before {
+  left: 0;
+  right: 0;
+}
+
+/* Codicons inherit the surrounding font-size like in the main app. */
+span.codicon[class*='codicon-'] {
+  font-size: inherit;
+  vertical-align: middle;
 }
 
 #root {
@@ -78,15 +133,15 @@ body {
   justify-content: space-between;
   align-items: center;
   padding-top: 16px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-divider);
 }
 
 /* Buttons */
 .btn {
-  padding: 10px 24px;
+  padding: 8px 20px;
   border: none;
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -95,7 +150,7 @@ body {
 
 .btn-primary {
   background: var(--accent);
-  color: #0b1220;
+  color: #fff;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -119,7 +174,7 @@ body {
 
 /* Welcome step */
 .welcome-text {
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--text-muted);
 }
@@ -130,7 +185,7 @@ body {
 
 .welcome-list {
   padding-left: 20px;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 2;
   color: var(--text-muted);
 }
@@ -177,7 +232,7 @@ body {
 }
 
 .mcp-client-label {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .mcp-client-status {
@@ -219,7 +274,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .scope-option small {
@@ -245,13 +300,13 @@ body {
 
 .path-input {
   flex: 1;
-  padding: 10px 14px;
-  background: var(--surface);
+  padding: 8px 12px;
+  background: var(--surface-hover);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
-  font-size: 14px;
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 13px;
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
 }
 
 .path-input:focus {
@@ -282,17 +337,17 @@ body {
 }
 
 .progress-text {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-muted);
   text-align: center;
 }
 
 .progress-log {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-divider);
   border-radius: var(--radius);
   padding: 12px 16px;
-  font-family: "Cascadia Code", "Consolas", monospace;
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
   font-size: 12px;
   color: var(--text-muted);
   white-space: pre-wrap;
@@ -306,13 +361,9 @@ body {
   color: var(--error);
 }
 
-.progress-log-line.success {
-  color: var(--success);
-}
-
 .install-error {
   color: var(--error);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 /* Finish step */
@@ -328,10 +379,11 @@ body {
 
 .finish-icon {
   font-size: 48px;
+  color: var(--success);
 }
 
 .finish-text {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--text-muted);
   line-height: 1.6;
 }
@@ -340,7 +392,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 /* Step indicator */
@@ -378,18 +430,17 @@ body {
 }
 
 .adb-check-status.found {
-  background: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.3);
+  background: rgba(0, 236, 126, 0.08);
+  border: 1px solid rgba(0, 236, 126, 0.25);
 }
 
 .adb-check-status.missing {
-  background: rgba(251, 191, 36, 0.1);
-  border: 1px solid rgba(251, 191, 36, 0.3);
+  background: rgba(245, 142, 58, 0.08);
+  border: 1px solid rgba(245, 142, 58, 0.25);
 }
 
 .adb-check-icon {
-  font-size: 24px;
-  font-weight: bold;
+  font-size: 16px;
   width: 32px;
   height: 32px;
   display: flex;
@@ -401,12 +452,12 @@ body {
 
 .adb-check-status.found .adb-check-icon {
   background: var(--success);
-  color: #fff;
+  color: #141414;
 }
 
 .adb-check-status.missing .adb-check-icon {
-  background: var(--warning, #f59e0b);
-  color: #fff;
+  background: var(--warning);
+  color: #141414;
 }
 
 .adb-check-title {

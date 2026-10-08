@@ -5,17 +5,15 @@
  * name plus status tags; expanding a row reveals
  * {@link ToolEntryContent} (Markdown doc, last call payload, call history).
  */
-
-import { CaretRightOutlined, ToolOutlined } from '@ant-design/icons';
 import { Collapse, Skeleton, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo } from 'react';
 import type { ActiveTool } from '../types.js';
 import { ToolEntryContent } from './ToolEntryContent.js';
-import { CollapsibleSection, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
-const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 12 };
+const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 13 };
 const EMPTY_TOOLS_STYLE: React.CSSProperties = { width: '100%', padding: '12px 0' };
 const TOOL_LABEL_STYLE: React.CSSProperties = {
   display: 'flex',
@@ -37,7 +35,7 @@ const SKELETON_TITLE_50: { width: string } = { width: '50%' };
 
 /** Expand icon for the main tools Collapse (fontSize 12). */
 function renderMainExpandIcon({ isActive }: { isActive?: boolean }) {
-  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={MAIN_EXPAND_ICON_STYLE} />;
+  return <Codicon name="chevron-right" rotate={isActive ? 90 : 0} style={MAIN_EXPAND_ICON_STYLE} />;
 }
 
 /**
@@ -117,7 +115,7 @@ export const ToolsList = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<ToolOutlined />} iconTone="tools">
+        <SectionTitle icon={<Codicon name="tools" />} iconTone="tools">
           {t('tools')}
         </SectionTitle>
       }

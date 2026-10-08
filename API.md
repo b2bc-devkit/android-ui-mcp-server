@@ -65,7 +65,8 @@ async fn subscribe_ui_events(
 **Frontend method:** `nativeClient.subscribeUiEvents(onEvent)`
 
 Subscribes to the single push event stream. The backend immediately sends an
-initial `snapshot` and `adbRuntime` event (revision `0`) so the frontend has
+initial `snapshot` and `adbRuntime` event (stamped with the bus's current
+revision, so the forwarded stream continues contiguously) so the frontend has
 data before any subsequent `AppEvent` fires, then forwards every event from the
 transport-neutral event bus. See [Events](#events-channeluievent).
 
@@ -369,7 +370,7 @@ type UiEvent =
 
 Full diagnostic snapshot. Emitted every ~2 seconds by the broadcaster, on
 demand after a lag recovery, and as the initial event on subscription
-(revision `0`).
+(stamped with the bus's current revision).
 
 ```json
 {
@@ -490,9 +491,9 @@ System image install progress (streamed from `sdkmanager`).
 The `snapshot`, `adbRuntime`, and `serverState` variants carry a `revision`
 field — a monotonic counter incremented by the `Diagnostics` event bus on each
 publish. The frontend tracks the last-seen revision and detects gaps (e.g.
-when the broadcast channel reports a `Lagged` error). On a gap, the backend
-automatically re-sends a fresh `snapshot` + `adbRuntime` with revision `0`,
-which the frontend treats as a resync trigger.
+when the broadcast channel reports a `Lagged` error). On a lag, the backend
+automatically re-sends a fresh `snapshot` + `adbRuntime` stamped with the
+current revision, which resyncs the frontend without tripping gap detection.
 
 ---
 

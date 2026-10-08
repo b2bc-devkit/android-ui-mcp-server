@@ -13,13 +13,6 @@
  * All state/IPC lives in {@link useCreateEmulator}; step markup lives in
  * {@link CreateWizardSteps}.
  */
-
-import {
-  ArrowLeftOutlined,
-  ArrowRightOutlined,
-  CheckOutlined,
-  CloseOutlined,
-} from '@ant-design/icons';
 import { Modal, Space, Steps, Typography } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
@@ -34,7 +27,7 @@ import {
   StepReview,
   StepSystemImage,
 } from './CreateWizardSteps.js';
-import { AppButton } from './ui/index.js';
+import { Codicon, AppButton } from './ui/index.js';
 
 const MARGIN_BOTTOM_24_STYLE: React.CSSProperties = { marginBottom: 24 };
 const NAV_STYLE: React.CSSProperties = {
@@ -194,13 +187,13 @@ export function CreateEmulatorWizard({
 
       {/* Navigation buttons */}
       <div style={NAV_STYLE}>
-        <AppButton icon={<CloseOutlined />} onClick={onClose} disabled={creating || installing}>
+        <AppButton icon={<Codicon name="close" />} onClick={onClose} disabled={creating || installing}>
           {t('emulatorsCreateCancel')}
         </AppButton>
         <Space>
           {step > 0 && (
             <AppButton
-              icon={<ArrowLeftOutlined />}
+              icon={<Codicon name="arrow-left" />}
               onClick={handleBack}
               disabled={creating || installing}
             >
@@ -210,7 +203,7 @@ export function CreateEmulatorWizard({
           {step < 3 && (
             <AppButton
               type="primary"
-              icon={<ArrowRightOutlined />}
+              icon={<Codicon name="arrow-right" />}
               onClick={handleNext}
               disabled={
                 (step === 0 && !selectedImage) ||
@@ -227,7 +220,7 @@ export function CreateEmulatorWizard({
           {step === 3 && (
             <AppButton
               type="primary"
-              icon={<CheckOutlined />}
+              icon={<Codicon name="check" />}
               onClick={handleCreate}
               disabled={!canCreate}
               loading={creating}

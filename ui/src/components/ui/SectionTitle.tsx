@@ -14,7 +14,7 @@ import { cloneElement, isValidElement } from 'react';
  * Props for the {@link SectionTitle} component.
  */
 export interface SectionTitleProps {
-  /** Icon element (e.g. `<MobileOutlined />`) rendered before the title. */
+  /** Icon element (e.g. `<Codicon name="device-mobile" />`) rendered before the title. */
   icon: React.ReactNode;
   /** Optional accent tone — becomes `section-title-icon-<tone>` on the icon. */
   iconTone?: string;

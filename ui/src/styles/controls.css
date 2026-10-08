@@ -1,12 +1,12 @@
-/* ─── Compact JetBrains controls ────────────────────────────────────────── */
+/* ─── Compact Devin IDE controls ────────────────────────────────────────── */
 
-/* Buttons: 24–26px, 4px radius, bordered, no glow. */
+/* Buttons: 26px, 6px radius, bordered, no glow. */
 .app-btn.ant-btn,
 .ant-btn {
-  height: 24px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
+  height: 26px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 18px;
   background: var(--btn-bg);
@@ -25,7 +25,7 @@
 
 .app-btn.ant-btn:focus-visible,
 .ant-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 1px;
 }
 
@@ -52,7 +52,7 @@
 
 .ant-btn-dangerous:hover,
 .app-btn.ant-btn-dangerous:hover {
-  background: rgba(229, 87, 101, 0.12) !important;
+  background: rgba(245, 59, 58, 0.12) !important;
   border-color: var(--status-error) !important;
   color: var(--status-error) !important;
 }
@@ -65,8 +65,8 @@
 }
 
 .ant-btn-dangerous.ant-btn-primary:hover {
-  background: #e86573 !important;
-  border-color: #e86573 !important;
+  background: #e03534 !important;
+  border-color: #e03534 !important;
   color: #ffffff !important;
 }
 
@@ -91,7 +91,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 16px;
   box-shadow: none;
   transition:
     background 0.12s ease,
@@ -134,11 +134,11 @@
 .ant-select .ant-select-selector,
 .ant-input-number,
 .ant-picker {
-  background: var(--bg-canvas) !important;
-  border: 1px solid var(--border-secondary) !important;
-  border-radius: 4px !important;
+  background: var(--input-bg) !important;
+  border: 1px solid var(--border-divider) !important;
+  border-radius: 6px !important;
   color: var(--text-primary) !important;
-  font-size: 12px !important;
+  font-size: 13px !important;
   min-height: 26px;
   box-shadow: none !important;
 }
@@ -146,15 +146,15 @@
 .ant-input:hover,
 .ant-select .ant-select-selector:hover,
 .ant-input-affix-wrapper:hover {
-  border-color: var(--text-muted) !important;
+  border-color: var(--border-secondary) !important;
 }
 
 .ant-input:focus,
 .ant-input-focused,
 .ant-select-focused .ant-select-selector,
 .ant-select .ant-select-selector:focus-within {
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 2px rgba(53, 116, 240, 0.25) !important;
+  border-color: var(--accent-text) !important;
+  box-shadow: 0 0 0 2px var(--focus-ring) !important;
 }
 
 .ant-input::placeholder,
@@ -174,10 +174,10 @@
 
 .ant-select-dropdown {
   background: var(--bg-panel) !important;
-  border: 1px solid var(--border-secondary) !important;
-  border-radius: 4px !important;
-  padding: 2px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  border: 1px solid var(--border-divider) !important;
+  border-radius: 8px !important;
+  padding: 4px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
 }
 
 /* Select options — 26px rows matching the 26px trigger height, text
@@ -185,8 +185,8 @@
    nested div, so line-height alone does not center reliably). */
 .ant-select-item {
   color: var(--text-primary) !important;
-  font-size: 12px;
-  border-radius: 2px;
+  font-size: 13px;
+  border-radius: 4px;
   min-height: 26px;
   padding: 0 8px !important;
   display: flex;
@@ -209,12 +209,12 @@
   color: var(--text-primary) !important;
 }
 
-/* Tags — 2px radius chips. */
+/* Tags — 3px radius chips. */
 .ant-tag {
-  border-radius: 2px;
-  font-size: 11px;
+  border-radius: 3px;
+  font-size: 12px;
   line-height: 16px;
-  padding: 0 5px;
+  padding: 0 6px;
   margin-inline-end: 0;
   border: 1px solid var(--border-secondary);
   background: var(--bg-header);
@@ -223,30 +223,30 @@
 
 .ant-tag-success,
 .ant-tag-green {
-  background: rgba(87, 150, 92, 0.16) !important;
-  border-color: rgba(87, 150, 92, 0.5) !important;
-  color: #7ec184 !important;
+  background: rgba(0, 236, 126, 0.08) !important;
+  border-color: rgba(0, 236, 126, 0.4) !important;
+  color: var(--status-success) !important;
 }
 
 .ant-tag-processing,
 .ant-tag-blue {
-  background: rgba(53, 116, 240, 0.16) !important;
-  border-color: rgba(53, 116, 240, 0.5) !important;
-  color: #7aa5f5 !important;
+  background: rgba(73, 176, 255, 0.12) !important;
+  border-color: rgba(73, 176, 255, 0.4) !important;
+  color: var(--status-info) !important;
 }
 
 .ant-tag-error,
 .ant-tag-red {
-  background: rgba(229, 87, 101, 0.14) !important;
-  border-color: rgba(229, 87, 101, 0.5) !important;
-  color: #ef8b95 !important;
+  background: rgba(245, 59, 58, 0.12) !important;
+  border-color: rgba(245, 59, 58, 0.45) !important;
+  color: var(--status-error) !important;
 }
 
 .ant-tag-warning,
 .ant-tag-orange,
 .ant-tag-gold {
-  background: rgba(229, 168, 75, 0.14) !important;
-  border-color: rgba(229, 168, 75, 0.5) !important;
+  background: rgba(245, 142, 58, 0.1) !important;
+  border-color: rgba(245, 142, 58, 0.4) !important;
   color: var(--status-warning) !important;
 }
 
@@ -254,9 +254,9 @@
 .ant-tag-magenta,
 .ant-tag-geekblue,
 .ant-tag-cyan {
-  background: rgba(140, 160, 201, 0.14) !important;
-  border-color: rgba(140, 160, 201, 0.45) !important;
-  color: var(--status-info) !important;
+  background: rgba(149, 108, 222, 0.12) !important;
+  border-color: rgba(149, 108, 222, 0.45) !important;
+  color: var(--status-purple) !important;
 }
 
 /* Badge */
@@ -266,7 +266,7 @@
 }
 
 .ant-badge .ant-badge-status-text {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -291,8 +291,8 @@
 .ant-checkbox .ant-checkbox-inner {
   width: 14px;
   height: 14px;
-  border-radius: 2px;
-  background: var(--bg-canvas);
+  border-radius: 3px;
+  background: var(--bg-hover-subtle);
   border-color: var(--border-secondary);
 }
 
@@ -302,17 +302,17 @@
 }
 
 .ant-checkbox-wrapper {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 /* Radio button groups (wizard choices) — segmented control. */
 .choice-group {
   display: inline-flex;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
   border: 1px solid var(--border-secondary);
-  background: var(--bg-canvas);
+  background: var(--input-bg);
 }
 
 .choice-group .ant-radio-button-wrapper {
@@ -325,7 +325,7 @@
   min-height: 26px;
   line-height: 24px;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   height: 26px;
 }
 
@@ -343,7 +343,7 @@
   background: var(--bg-header) !important;
 }
 
-/* Collapse (tools tree, session details) — JetBrains tree rows. */
+/* Collapse (tools tree, session details) — Devin tree rows. */
 .ant-collapse {
   background: transparent !important;
   border: none !important;
@@ -363,7 +363,7 @@
   padding: 4px 8px !important;
   min-height: 24px;
   align-items: center !important;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-primary);
   border-radius: 0 !important;
 }
@@ -390,7 +390,7 @@
 /* Descriptions (session details, ADB details popover) */
 .ant-descriptions .ant-descriptions-item-label,
 .ant-descriptions .ant-descriptions-item-content {
-  font-size: 11px;
+  font-size: 12px;
   padding-bottom: 4px !important;
 }
 
@@ -405,7 +405,7 @@
   border-left: 2px solid var(--border-secondary) !important;
   background: var(--bg-header) !important;
   padding: 6px 8px !important;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ant-alert .ant-alert-message,
@@ -446,13 +446,13 @@
   border-left-color: var(--status-warning) !important;
 }
 
-/* Dropdown / popover / modal — JetBrains floating chrome. */
+/* Dropdown / popover / modal — Devin floating chrome. */
 .ant-dropdown .ant-dropdown-menu,
 .ant-popover .ant-popover-inner {
   background: var(--bg-panel) !important;
-  border: 1px solid var(--border-secondary);
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border-divider);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   padding: 4px;
 }
 
@@ -461,9 +461,9 @@
    centered regardless of content shape. */
 .ant-dropdown .ant-dropdown-menu-item,
 .ant-dropdown .ant-dropdown-menu-submenu-title {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-primary);
-  border-radius: 2px;
+  border-radius: 4px;
   min-height: 26px;
   padding: 0 8px;
   display: flex;
@@ -472,12 +472,12 @@
 }
 
 .ant-dropdown .ant-dropdown-menu-item:hover {
-  background: var(--bg-hover) !important;
+  background: var(--bg-hover-subtle) !important;
 }
 
 .ant-popover .ant-popover-title {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   border-bottom: 1px solid var(--border-divider);
   padding: 6px 8px;
@@ -486,7 +486,7 @@
 
 .ant-popover .ant-popover-inner-content {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   padding: 6px 8px;
 }
 
@@ -497,9 +497,9 @@
 
 .ant-modal .ant-modal-content {
   background: var(--bg-panel) !important;
-  border: 1px solid var(--border-secondary);
-  border-radius: 4px;
-  padding: 12px;
+  border: 1px solid var(--border-divider);
+  border-radius: 8px;
+  padding: 16px;
 }
 
 .ant-modal .ant-modal-title {
@@ -510,7 +510,7 @@
 
 .ant-modal .ant-modal-body {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ant-modal .ant-modal-close {
@@ -539,7 +539,7 @@
 
 .ant-typography {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ant-typography-secondary {
@@ -548,7 +548,7 @@
 
 .ant-typography code,
 .ant-typography pre {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: var(--md-code-inline-bg);
   border: none;
   border-radius: 2px;
@@ -571,7 +571,7 @@
 }
 
 .ant-card .ant-card-head-title {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-primary);
 }
 

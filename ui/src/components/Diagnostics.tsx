@@ -5,13 +5,6 @@
  * {@link LogFilterMenu} (per-level log filter), the auto-scroll switch,
  * copy/clear actions, and the lazy-loaded xterm console.
  */
-
-import {
-  CheckCircleFilled,
-  CopyOutlined,
-  DeleteOutlined,
-  SyncOutlined,
-} from '@ant-design/icons';
 import { Flex, Space, Spin, Switch, Typography } from 'antd';
 import type React from 'react';
 import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
@@ -22,7 +15,7 @@ import {
   LogFilterMenu,
   type LogLevelFilterState,
 } from './LogFilterMenu.js';
-import { AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
+import { Codicon, AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
 
 // The xterm console pulls in @xterm/* — lazy-load it so it stays out of the
 // initial bundle. The fallback keeps the same box height so the layout does
@@ -149,7 +142,7 @@ export const Diagnostics = memo(({
       title={
         <SectionTitle
           icon={
-            isFinished ? <CheckCircleFilled /> : <SyncOutlined spin />
+            isFinished ? <Codicon name="pass-filled" /> : <Codicon name="sync" spin />
           }
           iconTone={isFinished ? 'success' : 'sync'}
         >
@@ -183,10 +176,10 @@ export const Diagnostics = memo(({
           <LogFilterMenu t={t} filter={logFilter} onToggle={onToggleLevel} />
         </Space>
         <Space size={4}>
-          <AppButton size="small" icon={<CopyOutlined />} onClick={onCopyLogClick}>
+          <AppButton size="small" icon={<Codicon name="copy" />} onClick={onCopyLogClick}>
             {t('copyLog')}
           </AppButton>
-          <AppButton size="small" danger icon={<DeleteOutlined />} onClick={onClearLogClick}>
+          <AppButton size="small" danger icon={<Codicon name="trash" />} onClick={onClearLogClick}>
             {t('clearLog')}
           </AppButton>
         </Space>

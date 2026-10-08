@@ -365,15 +365,19 @@ pub async fn subscribe_ui_events_inner(
     let cancel = state.cancellation_token();
 
     // Send an initial snapshot + adb runtime so the frontend has data
-    // immediately (before any AppEvent fires).
+    // immediately (before any AppEvent fires). They are stamped with the
+    // bus's current revision — not 0 — so the stream continues contiguously
+    // with the events buffered in `rx` (the global counter has usually
+    // already advanced by the time the lazily created window subscribes).
+    let base_revision = diagnostics.current_revision();
     let snap = diagnostics.build_snapshot().await;
     let _ = send(UiEvent::Snapshot {
-        revision: 0,
+        revision: base_revision,
         snapshot: snap,
     });
     let adb = diagnostics.build_adb_runtime().await;
     let _ = send(UiEvent::AdbRuntime {
-        revision: 0,
+        revision: base_revision,
         runtime: adb,
     });
 
@@ -409,18 +413,21 @@ pub async fn subscribe_ui_events_inner(
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                         // The subscriber lagged behind (slow consumer / hidden
-                        // window). Re-fetch a fresh bootstrap snapshot so the
-                        // frontend can resync. The revision counter is
-                        // monotonic, so the frontend can detect gaps and
-                        // trigger a reload.
+                        // window). Push a fresh bootstrap snapshot so the
+                        // frontend resyncs. Stamping it with the current
+                        // revision keeps the stream contiguous — buffered
+                        // events carry lower revisions (processed, no gap) and
+                        // the next broadcast continues at current + 1, so no
+                        // redundant gap-triggered bootstrap fetch fires.
+                        let resync_revision = diagnostics.current_revision();
                         let snap = diagnostics.build_snapshot().await;
                         let _ = send(UiEvent::Snapshot {
-                            revision: 0,
+                            revision: resync_revision,
                             snapshot: snap,
                         });
                         let adb = diagnostics.build_adb_runtime().await;
                         let _ = send(UiEvent::AdbRuntime {
-                            revision: 0,
+                            revision: resync_revision,
                             runtime: adb,
                         });
                     }

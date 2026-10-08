@@ -10,7 +10,7 @@ import { formatJson } from '../../utils/formatHelpers.js';
 import { ScrollArea } from './ScrollArea.js';
 
 const LABEL_STYLE: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   textTransform: 'uppercase',
   letterSpacing: 1,
 };
@@ -19,7 +19,7 @@ const PRE_STYLE: React.CSSProperties = {
   padding: 8,
   background: 'rgba(0,0,0,0.25)',
   borderRadius: 4,
-  fontSize: 11,
+  fontSize: 12,
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
 };

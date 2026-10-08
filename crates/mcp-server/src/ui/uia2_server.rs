@@ -37,6 +37,12 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(30);
 const BASE_BACKOFF: Duration = Duration::from_secs(5);
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
+/// Max time to wait for `sys.boot_completed=1` once a device reaches the
+/// `device` state — emulators report `device` as soon as adbd is up, long
+/// before the package/activity services exist (`pm`/`am` fail with
+/// "Can't find service: package" until then).
+const BOOT_READY_TIMEOUT: Duration = Duration::from_secs(120);
+const BOOT_READY_POLL: Duration = Duration::from_secs(1);
 
 /// Lifecycle state of a device's UiAutomator2 server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -454,6 +460,10 @@ impl UiAutomatorServers {
             .map(|e| (e.port, e.session_id.clone()))
             .unwrap_or_default();
         let adb = AdbManager::new()?;
+        // ADB reports state `device` long before `pm`/`am` services exist on
+        // a booting emulator — wait for boot completion so the provisioning
+        // below doesn't race Android's service startup.
+        wait_for_boot(&adb, serial)?;
         let port = match port {
             Some(p) => p,
             None => free_local_port()?,
@@ -630,6 +640,26 @@ impl UiAutomatorServers {
         if changed {
             self.changed.notify_one();
         }
+    }
+}
+
+/// Block until the device reports `sys.boot_completed=1` or
+/// [`BOOT_READY_TIMEOUT`] elapses. Runs on the worker's blocking thread —
+/// `adb_client` is synchronous I/O.
+fn wait_for_boot(adb: &AdbManager, serial: &str) -> Result<(), String> {
+    let deadline = Instant::now() + BOOT_READY_TIMEOUT;
+    loop {
+        let r = adb.shell(Some(serial), "getprop sys.boot_completed");
+        if r.success && r.output.as_deref().map(str::trim) == Some("1") {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "device did not finish booting within {}s",
+                BOOT_READY_TIMEOUT.as_secs()
+            ));
+        }
+        std::thread::sleep(BOOT_READY_POLL);
     }
 }
 

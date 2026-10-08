@@ -7,20 +7,9 @@
  * drag handle). `DockContext` carries the drag lifecycle callbacks provided
  * by `App` (`useDockLayout`).
  */
-
-import {
-  ApiOutlined,
-  HistoryOutlined,
-  InfoCircleOutlined,
-  MobileOutlined,
-  RobotOutlined,
-  SettingOutlined,
-  SyncOutlined,
-  ToolOutlined,
-  WifiOutlined,
-} from '@ant-design/icons';
 import type React from 'react';
 import { createContext, useContext } from 'react';
+import { Codicon } from './ui/Codicon.js';
 
 /** A dock edge zone (`center` = the main content area). */
 export type DockZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
@@ -65,17 +54,17 @@ export function useDock(): DockHandlers | null {
  * components' `icon={…}` props.
  */
 export const SECTION_ICONS: Record<string, React.ReactNode> = {
-  sessions: <ApiOutlined />,
-  wifiQuickConnect: <WifiOutlined />,
-  emulators: <MobileOutlined />,
-  wizard: <ApiOutlined />,
-  agents: <RobotOutlined />,
-  tools: <ToolOutlined />,
-  toolProgress: <HistoryOutlined />,
-  setup: <SettingOutlined />,
-  about: <InfoCircleOutlined />,
-  livePreview: <MobileOutlined />,
-  diagnostics: <SyncOutlined />,
+  sessions: <Codicon name="plug" />,
+  wifiQuickConnect: <Codicon name="radio-tower" />,
+  emulators: <Codicon name="device-mobile" />,
+  wizard: <Codicon name="plug" />,
+  agents: <Codicon name="robot" />,
+  tools: <Codicon name="tools" />,
+  toolProgress: <Codicon name="history" />,
+  setup: <Codicon name="gear" />,
+  about: <Codicon name="info" />,
+  livePreview: <Codicon name="device-mobile" />,
+  diagnostics: <Codicon name="sync" />,
 };
 
 /**

@@ -2,11 +2,6 @@
  * `CreateWizardSteps` — the four step bodies of the "Create Emulator" modal:
  * system image table → device profile select → name input → review summary.
  */
-
-import {
-  CheckCircleOutlined,
-  DownloadOutlined,
-} from '@ant-design/icons';
 import {
   Alert,
   Card,
@@ -23,7 +18,7 @@ import {
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { SystemImage } from '../hooks/useCreateEmulator.js';
-import { EmptyText } from './ui/index.js';
+import { Codicon, EmptyText } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const FIRST_WORD_RE = /^\S+/;
@@ -31,13 +26,13 @@ const FIRST_WORD_RE = /^\S+/;
 const MARGIN_TOP_8_STYLE: React.CSSProperties = { marginTop: 8 };
 const MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
 const NAME_HINT_STYLE: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   display: 'block',
   marginTop: 4,
 };
 const INSTALL_PROGRESS_STYLE: React.CSSProperties = {
   fontFamily: 'monospace',
-  fontSize: 12,
+  fontSize: 13,
   whiteSpace: 'pre-wrap',
 };
 const TABLE_SCROLL_Y: { y: string } = { y: '50vh' };
@@ -96,11 +91,11 @@ export function StepSystemImage({
         width: 160,
         render: (installed: boolean) =>
           installed ? (
-            <Tag color="success" icon={<CheckCircleOutlined />}>
+            <Tag color="success" icon={<Codicon name="pass" />}>
               {t('emulatorsCreateImageInstalled')}
             </Tag>
           ) : (
-            <Tag color="warning" icon={<DownloadOutlined />}>
+            <Tag color="warning" icon={<Codicon name="cloud-download" />}>
               {t('emulatorsCreateImageDownload')}
             </Tag>
           ),

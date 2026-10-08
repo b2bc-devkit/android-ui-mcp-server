@@ -16,14 +16,14 @@
   position: relative;
 }
 
-/* Top bar — Android Studio main toolbar strip. */
+/* Top bar — Devin IDE title-bar strip. */
 .topbar {
   display: flex;
   align-items: center;
   gap: 8px;
   height: 36px;
   padding: 0 8px;
-  background: var(--bg-panel);
+  background: var(--bg-header);
   border-bottom: 1px solid var(--border-divider);
   flex: none;
   user-select: none;
@@ -43,7 +43,7 @@
 }
 
 .topbar-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -59,7 +59,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -76,7 +76,7 @@
 
 .pane-left {
   height: 100%;
-  background: var(--bg-panel);
+  background: var(--bg-header);
   overflow: hidden;
 }
 

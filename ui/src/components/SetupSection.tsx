@@ -5,14 +5,12 @@
  * lets the user add the packaged Android UI MCP Server to the selected
  * clients' MCP configs. Each client renders as a {@link SetupClientCard}.
  */
-
-import { PlusCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import { Card, Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
 import { useSetupClients } from '../hooks/useSetupClients.js';
 import { SetupClientCard } from './SetupClientCard.js';
-import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
+import { Codicon, AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const SKELETON_AVATAR = { size: 'small', shape: 'square' } as const;
@@ -69,7 +67,7 @@ export const SetupSection = memo(({
     <CollapsibleSection
       className="stacked-section setup-section"
       title={
-        <SectionTitle icon={<SettingOutlined />} iconTone="setup">
+        <SectionTitle icon={<Codicon name="gear" />} iconTone="setup">
           {t('setupTitle') || 'Setup Android MCP Server'}
         </SectionTitle>
       }
@@ -131,7 +129,7 @@ export const SetupSection = memo(({
       <div className="setup-actions">
         <AppButton
           type="primary"
-          icon={<PlusCircleOutlined />}
+          icon={<Codicon name="add" />}
           loading={applying}
           disabled={loading || clients.length === 0}
           onClick={handleApply}
@@ -139,7 +137,7 @@ export const SetupSection = memo(({
           {t('setupAddToSelected') || 'Add to selected'}
         </AppButton>
         <AppButton
-          icon={<ReloadOutlined />}
+          icon={<Codicon name="refresh" />}
           onClick={fetchClients}
           loading={loading}
           disabled={loading}

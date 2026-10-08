@@ -4,12 +4,10 @@
  * Renders the project README.md (fetched from the server's /readme
  * endpoint) as Markdown in a dedicated collapsible card.
  */
-
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import { lazy, memo, Suspense } from 'react';
-import { CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import { UpdateChecker } from './UpdateChecker.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
@@ -56,7 +54,7 @@ export const AboutSection = memo(({
     <CollapsibleSection
       className="stacked-section about-section"
       title={
-        <SectionTitle icon={<InfoCircleOutlined />} iconTone="about">
+        <SectionTitle icon={<Codicon name="info" />} iconTone="about">
           {t('aboutApp')}
         </SectionTitle>
       }

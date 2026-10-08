@@ -3,14 +3,13 @@
  * Diagnostics (Logcat) tool window: status-level tag, IPC channel badge,
  * current phase, elapsed time, and the localized status message.
  */
-
-import { ClockCircleOutlined } from '@ant-design/icons';
 import { Badge, Tag, Typography } from 'antd';
 import type React from 'react';
 import { memo } from 'react';
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds.js';
 import type { SetupStatusLevel } from '../types.js';
 import { levelColor } from '../utils/phaseHelpers.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link DiagnosticsStatusBar} component.
@@ -50,7 +49,7 @@ const ElapsedTime = memo(({
   const elapsedSec = useElapsedSeconds(elapsedMs);
   return (
     <Typography.Text type="secondary" className="diagnostics-elapsed">
-      <ClockCircleOutlined /> {t('time')}: {elapsedSec}s
+      <Codicon name="history" /> {t('time')}: {elapsedSec}s
     </Typography.Text>
   );
 });

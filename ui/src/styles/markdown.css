@@ -1,7 +1,7 @@
 /* ─── Markdown renderer ─────────────────────────────────────────────────── */
 
 .md-renderer {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   word-wrap: break-word;
   color: var(--text-primary);
@@ -28,7 +28,7 @@
   font-size: 13px;
 }
 .md-renderer .md-h4.ant-typography {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .md-renderer .md-h1.ant-typography:first-child,
@@ -49,7 +49,7 @@
 .md-renderer .md-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
   border: none;
 }
 
@@ -88,17 +88,17 @@
   background: var(--md-code-bg);
   padding: 8px 10px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   margin: 0;
   border: 1px solid var(--md-border);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .md-renderer .md-pre .md-code {
   background: none;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: inherit;
 }
 
@@ -107,9 +107,9 @@
 .md-renderer .md-td .md-code {
   background: var(--md-code-inline-bg);
   padding: 1px 4px;
-  border-radius: 2px;
-  font-size: 11px;
-  font-family: "JetBrains Mono", ui-monospace, monospace;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .md-renderer .md-link.ant-typography {

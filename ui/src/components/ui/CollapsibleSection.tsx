@@ -11,13 +11,12 @@
  * Card slots carry the `tool-window-*` class names and the root keeps
  * `section-card` / `is-collapsed`, which styles and e2e selectors rely on.
  */
-
-import { CaretRightOutlined } from '@ant-design/icons';
 import { Card } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useDock, useDockId } from '../dock.js';
 import { IconButton } from './IconButton.js';
+import { Codicon } from './Codicon.js';
 
 // Card's own title slot gets `tool-window-title-wrap` so the `.tool-window-title`
 // class is carried only by the inner draggable span (e2e targets exactly one
@@ -109,7 +108,7 @@ export function CollapsibleSection({
         <>
           <IconButton
             className="section-collapse-btn"
-            icon={<CaretRightOutlined rotate={collapsed ? 0 : 90} />}
+            icon={<Codicon name="chevron-right" rotate={collapsed ? 0 : 90} />}
             onClick={onToggle}
             title={toggleLabel}
           />

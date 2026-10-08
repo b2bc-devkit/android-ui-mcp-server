@@ -13,12 +13,6 @@
  * composed from {@link DeviceTabBar}, {@link HardwareControls}, and the
  * shared UI primitives.
  */
-
-import {
-  MobileOutlined,
-  PlayCircleOutlined,
-  StopOutlined,
-} from '@ant-design/icons';
 import { Select, Typography } from 'antd';
 import type React from 'react';
 import { memo, useMemo } from 'react';
@@ -26,7 +20,7 @@ import { useLivePreview } from '../hooks/useLivePreview.js';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
 import { DeviceTabBar } from './DeviceTabBar.js';
 import { HardwareControls } from './HardwareControls.js';
-import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
+import { Codicon, AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
 const DEVICE_SELECT_STYLE: React.CSSProperties = { flex: 1, minWidth: 0, maxWidth: 320 };
 
@@ -105,7 +99,7 @@ export const LivePreviewSection = memo(({
     <CollapsibleSection
       className="is-fill live-preview-section"
       title={
-        <SectionTitle icon={<MobileOutlined />} iconTone="livepreview">
+        <SectionTitle icon={<Codicon name="device-mobile" />} iconTone="livepreview">
           {t('livePreviewTitle')}
         </SectionTitle>
       }
@@ -142,13 +136,13 @@ export const LivePreviewSection = memo(({
               notFoundContent={t('livePreviewNoDevices')}
             />
             {connectionState === 'connected' || connectionState === 'connecting' ? (
-              <AppButton danger icon={<StopOutlined />} onClick={stopPreview}>
+              <AppButton danger icon={<Codicon name="debug-stop" />} onClick={stopPreview}>
                 {t('livePreviewStop')}
               </AppButton>
             ) : (
               <AppButton
                 type="primary"
-                icon={<PlayCircleOutlined />}
+                icon={<Codicon name="play-circle" />}
                 onClick={startPreview}
                 disabled={!selectedSerial}
               >

@@ -1,7 +1,7 @@
 /**
  * `ScrollArea` — the shared horizontal/vertical scroll container.
  *
- * Wraps `simplebar-react` with the app's default chrome: thin JetBrains
+ * Wraps `simplebar-react` with the app's default chrome: thin Devin-style
  * scrollbars, `forceVisible="x"` so the horizontal track is always present
  * when content overflows, and `autoHide={false}` for a stable layout.
  */

@@ -34,24 +34,24 @@ function clearTerminal(terminal: Terminal): void {
 
 /** ANSI true-color (24-bit) codes for log level text in dark mode. */
 const LEVEL_FG_DARK: Record<string, string> = {
-  INFO: '\x1b[38;2;96;165;250m',
-  WARN: '\x1b[38;2;251;191;36m',
-  WARNING: '\x1b[38;2;251;191;36m',
-  ERROR: '\x1b[38;2;248;113;113m',
-  FATAL: '\x1b[38;2;192;132;252m',
-  TERMINAL: '\x1b[38;2;34;211;238m',
-  DEBUG: '\x1b[38;2;74;222;128m',
+  INFO: '\x1b[38;2;73;176;255m',
+  WARN: '\x1b[38;2;245;142;58m',
+  WARNING: '\x1b[38;2;245;142;58m',
+  ERROR: '\x1b[38;2;245;59;58m',
+  FATAL: '\x1b[38;2;149;108;222m',
+  TERMINAL: '\x1b[38;2;57;197;207m',
+  DEBUG: '\x1b[38;2;0;236;126m',
 };
 
 /** ANSI true-color (24-bit) codes for log level text in light mode. */
 const LEVEL_FG_LIGHT: Record<string, string> = {
-  INFO: '\x1b[38;2;29;78;216m',
-  WARN: '\x1b[38;2;180;83;9m',
-  WARNING: '\x1b[38;2;180;83;9m',
-  ERROR: '\x1b[38;2;185;28;28m',
-  FATAL: '\x1b[38;2;109;40;217m',
-  TERMINAL: '\x1b[38;2;3;105;120m',
-  DEBUG: '\x1b[38;2;21;128;61m',
+  INFO: '\x1b[38;2;49;124;255m',
+  WARN: '\x1b[38;2;245;142;58m',
+  WARNING: '\x1b[38;2;245;142;58m',
+  ERROR: '\x1b[38;2;209;36;47m',
+  FATAL: '\x1b[38;2;149;108;222m',
+  TERMINAL: '\x1b[38;2;27;124;131m',
+  DEBUG: '\x1b[38;2;0;165;88m',
 };
 
 /**
@@ -98,9 +98,8 @@ export function XtermConsole({
 
     const terminal = new Terminal({
       scrollback: 10000,
-      fontFamily:
-        '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: 11,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontSize: 12,
       lineHeight: 1.35,
       cursorBlink: false,
       cursorStyle: 'block',
@@ -199,8 +198,8 @@ export function XtermConsole({
 
     const isDark = themeMode === 'dark';
     const levelFg = isDark ? LEVEL_FG_DARK : LEVEL_FG_LIGHT;
-    const defaultFg = isDark ? '\x1b[38;2;148;163;184m' : '\x1b[38;2;71;85;105m';
-    const timeColor = isDark ? '\x1b[38;2;148;163;184m' : '\x1b[38;2;100;116;139m';
+    const defaultFg = isDark ? '\x1b[38;2;142;142;142m' : '\x1b[38;2;125;125;125m';
+    const timeColor = isDark ? '\x1b[38;2;114;114;114m' : '\x1b[38;2;161;161;161m';
 
     const formatLine = (entry: ParsedLogEntry): string => {
       const time = `${timeColor}${entry.localizedTime}\x1b[0m`;
@@ -243,24 +242,47 @@ export function XtermConsole({
  */
 function buildTheme(themeMode: ThemeMode) {
   const isDark = themeMode === 'dark';
-  return {
-    background: isDark ? '#020617' : '#f8fafc',
-    foreground: isDark ? '#e2e8f0' : '#1e293b',
-    black: isDark ? '#0f172a' : '#020617',
-    red: '#ef4444',
-    green: '#22c55e',
-    yellow: '#eab308',
-    blue: '#3b82f6',
-    magenta: '#a855f7',
-    cyan: '#06b6d4',
-    white: isDark ? '#f8fafc' : '#e2e8f0',
-    brightBlack: '#334155',
-    brightRed: '#f87171',
-    brightGreen: '#4ade80',
-    brightYellow: '#facc15',
-    brightBlue: '#60a5fa',
-    brightMagenta: '#c084fc',
-    brightCyan: '#22d3ee',
-    brightWhite: '#ffffff',
-  };
+  return isDark
+    ? {
+        background: '#141414',
+        foreground: 'rgba(255,255,255,0.9)',
+        cursor: '#ffffff',
+        black: '#484f58',
+        red: '#ff7b72',
+        green: '#3fb950',
+        yellow: '#d29922',
+        blue: '#58a6ff',
+        magenta: '#bc8cff',
+        cyan: '#39c5cf',
+        white: '#b1bac4',
+        brightBlack: '#6e7681',
+        brightRed: '#ffa198',
+        brightGreen: '#56d364',
+        brightYellow: '#e3b341',
+        brightBlue: '#79c0ff',
+        brightMagenta: '#d2a8ff',
+        brightCyan: '#56d4dd',
+        brightWhite: '#ffffff',
+      }
+    : {
+        background: '#fcfcfc',
+        foreground: '#191919',
+        cursor: '#000000',
+        black: '#24292f',
+        red: '#cf222e',
+        green: '#116329',
+        yellow: '#4d2d00',
+        blue: '#0969da',
+        magenta: '#8250df',
+        cyan: '#1b7c83',
+        white: '#6e7781',
+        brightBlack: '#57606a',
+        brightRed: '#a40e26',
+        brightGreen: '#1a7f37',
+        brightYellow: '#633c01',
+        brightBlue: '#218bff',
+        brightMagenta: '#a475f9',
+        brightCyan: '#3192aa',
+        brightWhite: '#8c959f',
+      };
 }

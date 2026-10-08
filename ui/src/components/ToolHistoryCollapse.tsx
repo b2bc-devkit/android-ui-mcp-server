@@ -3,24 +3,22 @@
  * an expanded tool entry. Each record shows success/failure, timestamp,
  * duration, agent label, and expandable request/response payloads.
  */
-
-import { CaretRightOutlined } from '@ant-design/icons';
 import { Collapse, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
 import type { ActiveTool } from '../types.js';
-import { JsonPayload } from './ui/index.js';
+import { Codicon, JsonPayload } from './ui/index.js';
 
-const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 11 };
-const FONT_SIZE_11_STYLE: React.CSSProperties = { fontSize: 11 };
+const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 12 };
+const FONT_SIZE_11_STYLE: React.CSSProperties = { fontSize: 12 };
 const LAST_CALL_LABEL_STYLE: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   textTransform: 'uppercase',
   letterSpacing: 1,
 };
 const HISTORY_COLLAPSE_STYLE: React.CSSProperties = { marginTop: 4 };
 const HISTORY_TAG_STYLE: React.CSSProperties = { margin: 0, fontSize: 10 };
-const AGENT_LABEL_STYLE: React.CSSProperties = { fontSize: 11, marginLeft: 'auto' };
+const AGENT_LABEL_STYLE: React.CSSProperties = { fontSize: 12, marginLeft: 'auto' };
 const HISTORY_LABEL_STYLE: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6 };
 const HISTORY_NODE_MARGIN_STYLE: React.CSSProperties = { marginTop: 8 };
 const PAYLOAD_STACKED_STYLE: React.CSSProperties = { marginTop: 8 };
@@ -28,7 +26,7 @@ const PAYLOAD_FIRST_STYLE: React.CSSProperties = { marginTop: 0 };
 
 /** Expand icon for the history Collapse (fontSize 11). */
 function renderExpandIcon({ isActive }: { isActive?: boolean }) {
-  return <CaretRightOutlined rotate={isActive ? 90 : 0} style={HISTORY_EXPAND_ICON_STYLE} />;
+  return <Codicon name="chevron-right" rotate={isActive ? 90 : 0} style={HISTORY_EXPAND_ICON_STYLE} />;
 }
 
 /**

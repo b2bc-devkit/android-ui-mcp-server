@@ -1,28 +1,17 @@
 /**
- * Header component for the admin UI — the IntelliJ New UI top bar.
+ * Header component for the admin UI — the Devin IDE-style top bar.
  *
- * A fixed 36px strip (`#2B2D30`, `1px` bottom divider) that doubles as the
+ * A fixed 36px strip (`#191919`, `1px` bottom divider) that doubles as the
  * Tauri window drag region (`data-tauri-drag-region`). Left: app icon + title.
  * Right: IPC channel status indicator, compact MCP controls (stop / close to
  * tray), the language selector and the theme selector.
  */
-
-import {
-  BgColorsOutlined,
-  GlobalOutlined,
-  LoadingOutlined,
-  MinusOutlined,
-  MoonOutlined,
-  PoweroffOutlined,
-  SunOutlined,
-  VerticalLeftOutlined,
-} from '@ant-design/icons';
 import { Image, Select, Space, Tooltip } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
 import type { ChannelState, ThemeMode } from '../types.js';
-import { AppButton, IconButton, StatusDot, type StatusDotStatus } from './ui/index.js';
+import { Codicon, AppButton, IconButton, StatusDot, type StatusDotStatus } from './ui/index.js';
 
 const LOCALE_SELECT_STYLE: React.CSSProperties = { minWidth: 120 };
 const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 88 };
@@ -130,7 +119,7 @@ export function Header({
         value: 'dark',
         label: (
           <Space size={6}>
-            <MoonOutlined />
+            <Codicon name="circle-large-filled" />
             <span>{t('dark')}</span>
           </Space>
         ),
@@ -139,7 +128,7 @@ export function Header({
         value: 'light',
         label: (
           <Space size={6}>
-            <SunOutlined />
+            <Codicon name="circle-large-outline" />
             <span>{t('light')}</span>
           </Space>
         ),
@@ -155,7 +144,7 @@ export function Header({
     <header className="topbar top-meta-card" data-tauri-drag-region>
       <div className="topbar-brand">
         <IconButton
-          icon={<VerticalLeftOutlined />}
+          icon={<Codicon name="layout-sidebar-left" />}
           onClick={onToggleLeftPane}
           title={leftPaneCollapsed ? 'Show tool window' : 'Hide tool window'}
           className={leftPaneCollapsed ? '' : 'is-active'}
@@ -178,7 +167,7 @@ export function Header({
         <AppButton
           className="mcp-shutdown-btn"
           danger
-          icon={shuttingDown ? <LoadingOutlined /> : <PoweroffOutlined />}
+          icon={shuttingDown ? <Codicon name="loading" spin /> : <Codicon name="stop-circle" />}
           loading={shuttingDown}
           onClick={onShutdownServerClick}
         >
@@ -186,14 +175,14 @@ export function Header({
         </AppButton>
         <AppButton
           className="mcp-close-to-tray-btn"
-          icon={<MinusOutlined />}
+          icon={<Codicon name="dash" />}
           onClick={onCloseToTrayClick}
         >
           {t('closeToTray')}
         </AppButton>
 
         <span className="top-control top-control-language">
-          <GlobalOutlined className="header-selector-icon" />
+          <Codicon name="globe" className="header-selector-icon" />
           <Select
             size="small"
             value={activeLocale}
@@ -207,7 +196,7 @@ export function Header({
         </span>
 
         <span className="top-control top-control-theme">
-          <BgColorsOutlined className="header-selector-icon" />
+          <Codicon name="symbol-color" className="header-selector-icon" />
           <Select
             size="small"
             value={themeMode}

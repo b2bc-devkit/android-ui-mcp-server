@@ -1,5 +1,5 @@
 /**
- * `IconButton` — compact icon-only button in the JetBrains New UI style.
+ * `IconButton` — compact icon-only button in the Devin IDE style.
  *
  * An antd text `Button` styled as a 22px square, borderless hit target with a `var(--bg-hover)` hover state —
  * the same shape used for tool-window toolbar actions and dense row actions
@@ -40,7 +40,7 @@ export interface IconButtonProps
 }
 
 /**
- * Renders a JetBrains-style icon-only toolbar button.
+ * Renders a Devin-style icon-only toolbar button.
  *
  * @param props - The {@link IconButtonProps} for the component.
  * @returns The icon button element.

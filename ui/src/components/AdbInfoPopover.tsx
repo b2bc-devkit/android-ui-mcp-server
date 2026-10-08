@@ -3,12 +3,11 @@
  * tool-window header, with a hover popover listing the detected `adb` binary
  * details (version, path, pid, host, port).
  */
-
-import { InfoCircleOutlined } from '@ant-design/icons';
 import { Descriptions, Popover, Typography } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
 import type { AdbRuntime } from '../types.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link AdbInfoPopover} component.
@@ -83,7 +82,7 @@ export function AdbInfoPopover({
         title={widgetTitle}
       >
         {widgetText}
-        <InfoCircleOutlined className="adb-info-icon" />
+        <Codicon name="info" className="adb-info-icon" />
       </span>
     </Popover>
   );

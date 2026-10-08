@@ -4,6 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
+import '@vscode/codicons/dist/codicon.css';
 
 const logoUrl = new URL('./assets/logo.png', import.meta.url).href;
 
@@ -385,7 +386,7 @@ function AdbCheckStep({
 
       {adbCheck?.found ? (
         <div className="adb-check-status found">
-          <div className="adb-check-icon">✓</div>
+          <div className="adb-check-icon"><span className="codicon codicon-check" /></div>
           <div>
             <div className="adb-check-title">ADB found on your system</div>
             <div className="adb-check-detail">{adbCheck.path}</div>
@@ -393,7 +394,7 @@ function AdbCheckStep({
         </div>
       ) : (
         <div className="adb-check-status missing">
-          <div className="adb-check-icon">!</div>
+          <div className="adb-check-icon"><span className="codicon codicon-warning" /></div>
           <div>
             <div className="adb-check-title">ADB not found</div>
             <div className="adb-check-detail">
@@ -562,7 +563,7 @@ function ProgressStep({ progress, logLines, error }: { progress: ProgressEvent |
 function FinishStep({ launchOnFinish, onToggleLaunch }: { launchOnFinish: boolean; onToggleLaunch: (value: boolean) => void }) {
   return (
     <div className="finish-container">
-      <div className="finish-icon">✓</div>
+      <div className="finish-icon"><span className="codicon codicon-pass-filled" /></div>
       <div className="finish-text"><strong>Android UI MCP Server</strong> has been installed successfully.</div>
       <label className="finish-checkbox">
         <input type="checkbox" checked={launchOnFinish} onChange={(event) => onToggleLaunch(event.target.checked)} />

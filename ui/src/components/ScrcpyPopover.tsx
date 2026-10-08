@@ -4,13 +4,12 @@
  * Devices" header, with a hover popover listing per-device state, video
  * resolution and server version.
  */
-
-import { VideoCameraOutlined } from '@ant-design/icons';
 import { Popover, Tag, Typography } from 'antd';
 import type React from 'react';
 import { memo, useMemo } from 'react';
 import type { ActiveSession } from '../types.js';
 import { aggregateScrcpyTone, scrcpyDevices } from '../utils/scrcpy.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link ScrcpyPopover} component.
@@ -74,7 +73,7 @@ export const ScrcpyPopover = memo(({
       }
     >
       <span className={`uia-status-widget ${tone}`} title={text}>
-        <VideoCameraOutlined className="adb-info-icon" />
+        <Codicon name="device-camera-video" className="adb-info-icon" />
         {text}
       </span>
     </Popover>

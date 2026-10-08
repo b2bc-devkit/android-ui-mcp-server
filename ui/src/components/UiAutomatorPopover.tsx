@@ -4,8 +4,6 @@
  * Devices" header, with a hover popover listing per-device state plus the
  * runtime enable/disable switch and per-device restart button.
  */
-
-import { ReloadOutlined, RobotOutlined } from '@ant-design/icons';
 import { Button, Popover, Switch, Tag, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -18,6 +16,7 @@ import {
   uiAutomatorStateLabel,
   type UiAutomatorDevice,
 } from '../utils/uiAutomator.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link UiAutomatorPopover} component.
@@ -76,7 +75,7 @@ const DeviceRow = memo(
         {enabled && d.serial && (
           <Button
             size="small"
-            icon={<ReloadOutlined />}
+            icon={<Codicon name="refresh" />}
             disabled={
               busy !== null ||
               d.status.state === 'installing' ||
@@ -178,7 +177,7 @@ export const UiAutomatorPopover = memo(({
       }
     >
       <span className={`uia-status-widget ${tone}`} title={text}>
-        <RobotOutlined className="adb-info-icon" />
+        <Codicon name="robot" className="adb-info-icon" />
         {text}
       </span>
     </Popover>

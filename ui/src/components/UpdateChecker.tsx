@@ -11,13 +11,11 @@
  * The check is also triggered automatically once on mount (silent — only
  * shows a badge if an update is available).
  */
-
-import { CheckCircleOutlined, DownloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { nativeClient, type UpdateInfo } from '../nativeClient.js';
-import { AppButton } from './ui/index.js';
+import { Codicon, AppButton } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const NO_MARGIN_BOTTOM_STYLE: React.CSSProperties = { marginBottom: 0 };
@@ -108,7 +106,7 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
           {t('currentVersion')}: {currentVersion}
         </Typography.Text>
         <AppButton
-          icon={<SyncOutlined spin={state === 'checking'} />}
+          icon={<Codicon name="sync" spin={state === 'checking'} />}
           size="small"
           onClick={check}
           disabled={state === 'checking' || state === 'installing'}
@@ -134,7 +132,7 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
                 </Typography.Paragraph>
               ) : null}
               <AppButton
-                icon={<DownloadOutlined />}
+                icon={<Codicon name="cloud-download" />}
                 type="primary"
                 size="small"
                 onClick={install}
@@ -147,14 +145,14 @@ export function UpdateChecker({ currentVersion, t }: UpdateCheckerProps): React.
       )}
 
       {state === 'up-to-date' && (
-        <Alert type="success" showIcon icon={<CheckCircleOutlined />} message={t('upToDate')} />
+        <Alert type="success" showIcon icon={<Codicon name="pass" />} message={t('upToDate')} />
       )}
 
       {state === 'installed' && (
         <Alert
           type="success"
           showIcon
-          icon={<CheckCircleOutlined />}
+          icon={<Codicon name="pass" />}
           message={t('updateInstalled')}
         />
       )}

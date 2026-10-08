@@ -5,13 +5,11 @@
  * status badges (in-use/idle), active invocation counts, and the active
  * tools per agent.
  */
-
-import { DisconnectOutlined, RobotOutlined } from '@ant-design/icons';
 import { Alert, Space, Tag, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback } from 'react';
 import type { AiAgent } from '../types.js';
-import { AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
+import { Codicon, AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const DESCRIPTION_SPACE_SIZE: [number, number] = [6, 6];
@@ -52,7 +50,7 @@ export const AgentsList = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<RobotOutlined />} iconTone="agents">
+        <SectionTitle icon={<Codicon name="robot" />} iconTone="agents">
           {t('aiAgents')}
         </SectionTitle>
       }
@@ -132,7 +130,7 @@ function AgentAlert({
         <AppButton
           size="small"
           danger
-          icon={<DisconnectOutlined />}
+          icon={<Codicon name="debug-disconnect" />}
           onClick={handleDisconnect}
           loading={sessionActionInFlight === actionKey}
           disabled={sessionActionInFlight !== null}

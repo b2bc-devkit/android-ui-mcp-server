@@ -53,8 +53,8 @@ env_logger = "0.11"
 futures-util = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rand = "0.10"
-sha2 = "0.10"
-sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+sha2 = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 # HTTP client (scrcpy server jar download + ADB platform-tools)
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "blocking", "stream"] }
@@ -66,7 +66,7 @@ dhat = { version = "=0.3.3", optional = true }
 
 [dev-dependencies]
 criterion = "=0.8.2"
-gungraun = "0.19"
+gungraun = "0.20"
 
 [features]
 dhat-heap = ["dep:dhat"]

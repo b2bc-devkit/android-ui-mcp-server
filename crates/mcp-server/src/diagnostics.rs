@@ -1382,7 +1382,9 @@ fn adb_process_alive(pid: i64) -> bool {
         return false;
     };
     let pid = Pid::from_u32(raw);
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else {
+        return false;
+    };
     sys.refresh_processes_specifics(
         ProcessesToUpdate::Some(&[pid]),
         true,
@@ -1433,10 +1435,12 @@ fn detect_adb_pid() -> Option<i64> {
 
     // Only the process list with names + executable paths is needed; skip
     // CPU/memory/disk/environ/cmd collection, which dominates scan cost.
-    let sys = System::new_with_specifics(
+    let Ok(sys) = System::new_with_specifics(
         RefreshKind::nothing()
             .with_processes(ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet)),
-    );
+    ) else {
+        return None;
+    };
 
     // Look for a process named "adb" or "adb.exe"
     for process in sys.processes().values() {

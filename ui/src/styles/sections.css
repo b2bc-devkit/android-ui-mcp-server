@@ -35,17 +35,28 @@
   border-bottom-color: transparent;
 }
 
-/* Card's own head-title slot wraps the draggable `.tool-window-title` span. */
+/* Card's own head-title slot wraps the draggable `.tool-window-title` span.
+   flex-basis: auto keeps the title (and its collapse chevron) visible when a
+   wide extra (e.g. the sessions status widgets) exceeds the pane width —
+   antd's default flex:1 gives it basis 0, so the extra could squeeze it to
+   zero and cover the chevron. */
+.section-card.ant-card > .tool-window-header > .ant-card-head-wrapper {
+  min-width: 0;
+}
+
 .section-card.ant-card .tool-window-title-wrap {
   padding: 0;
   min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
 }
 
 .section-card.ant-card .tool-window-title {
   padding: 0;
-  font-size: 13px;
+  /* Devin pane-header titles: bodyFontSize-small (12px), weight 600. */
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-primary);
   display: inline-flex;
@@ -63,12 +74,16 @@
   text-overflow: ellipsis;
 }
 
+/* Header actions share the row's space with the title: they may shrink and
+   clip (overflow hidden) instead of pushing the title to zero width. */
 .section-card.ant-card .tool-window-actions {
   margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
 }
 
@@ -125,7 +140,6 @@
 
 .ant-btn.icon-btn.section-collapse-btn {
   color: var(--text-muted);
-  font-size: 12px;
 }
 
 .ant-btn.icon-btn.section-collapse-btn:not(:disabled):hover,

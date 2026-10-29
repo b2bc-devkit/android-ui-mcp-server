@@ -21,9 +21,8 @@
 //! the frontend.
 
 use crate::commands::{
-    AppRuntime, UiEvent, UiRequest, check_for_updates, install_update, is_valid_serial,
-    request_app_shutdown_inner, start_live_preview_inner, subscribe_ui_events_inner,
-    ui_command_inner,
+    AppRuntime, UiEvent, UiRequest, is_valid_serial, request_app_shutdown_inner,
+    start_live_preview_inner, subscribe_ui_events_inner, ui_command_inner,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -261,13 +260,6 @@ async fn dispatch(
             runtime.scrcpy.inject_touch(serial, touch).await?;
             Ok(Value::Null)
         }
-        "check_for_updates" => {
-            let info = check_for_updates(runtime.app_handle.clone()).await?;
-            serde_json::to_value(info).map_err(|error| error.to_string())
-        }
-        "install_update" => install_update(runtime.app_handle.clone())
-            .await
-            .map(|()| Value::Null),
         _ => Err(format!("unsupported e2e bridge command: {cmd}")),
     }
 }

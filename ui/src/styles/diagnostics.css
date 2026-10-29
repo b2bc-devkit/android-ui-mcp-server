@@ -28,7 +28,8 @@
   flex: 1;
   min-height: 120px;
   border: none;
-  background: var(--bg-canvas);
+  /* Matches the xterm theme's terminal.background (#191A1B / #FAFAFD). */
+  background: var(--bg-header);
   padding: 4px 0 4px 6px;
   overflow: hidden;
 }
@@ -36,7 +37,7 @@
 .xterm-console-placeholder {
   flex: 1;
   min-height: 120px;
-  background: var(--bg-canvas);
+  background: var(--bg-header);
 }
 
 .xterm-console .xterm {
@@ -48,7 +49,7 @@
 }
 
 .xterm-console .xterm-viewport::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
 
 /* Log level filter checkboxes — colors match console output. */

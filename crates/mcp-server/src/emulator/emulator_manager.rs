@@ -8,10 +8,11 @@
 #![allow(clippy::manual_let_else, clippy::map_unwrap_or)]
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 use tokio::process::Command;
 use tokio::sync::broadcast;
 
@@ -200,34 +201,50 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     let sdk = sdk_root();
     log::trace!("[EMULATOR] sdk_root() = {sdk:?}");
 
-    let avdmanager = if let Some(p) = avdmanager_path() {
-        log::trace!("[EMULATOR] avdmanager found at: {}", p.display());
-        p
+    // `avdmanager` is a Java tool (~1.5–3 s per spawn) while the AVD set
+    // only changes on create/delete/rename — diff the AVD directory first
+    // and only respawn `avdmanager` when the on-disk state changed.
+    let signature = avd_dir_signature();
+    let mut avds = if let Some(cached) = cached_avd_list(signature.as_ref()) {
+        log::trace!("[EMULATOR] AVD dir unchanged — reusing cached avdmanager output");
+        cached
     } else {
-        log::warn!(
-            "[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH."
-        );
-        if let Some(sdk) = &sdk {
+        let avdmanager = if let Some(p) = avdmanager_path() {
+            log::trace!("[EMULATOR] avdmanager found at: {}", p.display());
+            p
+        } else {
             log::warn!(
-                "[EMULATOR] SDK root exists but cmdline-tools/latest/bin/avdmanager.bat not found at: {}",
-                sdk.join("cmdline-tools")
-                    .join("latest")
-                    .join("bin")
-                    .display()
+                "[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH."
             );
+            if let Some(sdk) = &sdk {
+                log::warn!(
+                    "[EMULATOR] SDK root exists but cmdline-tools/latest/bin/avdmanager.bat not found at: {}",
+                    sdk.join("cmdline-tools")
+                        .join("latest")
+                        .join("bin")
+                        .display()
+                );
+            }
+            return Err("avdmanager not found. Set ANDROID_HOME.".to_string());
+        };
+
+        let output = silent_command(&avdmanager)
+            .args(["list", "avd"])
+            .envs(build_command_env())
+            .output()
+            .await
+            .map_err(|e| format!("Failed to run avdmanager: {e}"))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let parsed = parse_avd_list(&stdout);
+        if let Some(sig) = signature {
+            *AVD_LIST_CACHE.lock() = Some(AvdListCache {
+                signature: sig,
+                avds: parsed.clone(),
+            });
         }
-        return Err("avdmanager not found. Set ANDROID_HOME.".to_string());
+        parsed
     };
-
-    let output = silent_command(&avdmanager)
-        .args(["list", "avd"])
-        .envs(build_command_env())
-        .output()
-        .await
-        .map_err(|e| format!("Failed to run avdmanager: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut avds = parse_avd_list(&stdout);
 
     // Cross-reference with running emulator instances via `adb devices` +
     // `adb emu avd name` to populate the `serial` and `running` fields.
@@ -315,6 +332,107 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
     avds
 }
 
+/// Memoized `adb emu avd name` results keyed by serial — see
+/// `query_emu_avd_name`. Entries are pruned when a serial disappears from
+/// `adb devices` (serials may be recycled by a different AVD on next boot).
+static EMU_AVD_NAMES: LazyLock<parking_lot::Mutex<HashMap<String, String>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+/// Filesystem signature of one AVD `.ini` file + its `config.ini` target —
+/// (ini name, ini mtime ns, ini len, config mtime ns, config len).
+type AvdFileSignature = (String, u128, u64, u128, u64);
+
+/// Cached `avdmanager list avd` output, valid while the AVD directory's
+/// filesystem signature is unchanged.
+struct AvdListCache {
+    signature: Vec<AvdFileSignature>,
+    avds: Vec<EmulatorAvd>,
+}
+
+/// `avdmanager` is a Java tool (~1.5–3 s per spawn) while the AVD set only
+/// changes on create/delete/rename — so `list_avds` diffs the AVD
+/// directory (a few stat calls) and only respawns `avdmanager` when the
+/// on-disk state actually changed.
+static AVD_LIST_CACHE: LazyLock<parking_lot::Mutex<Option<AvdListCache>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+/// Directory holding AVD `.ini` files — mirrors the Android tools lookup:
+/// `$ANDROID_AVD_HOME` → `$ANDROID_SDK_HOME/.android/avd` → `~/.android/avd`.
+fn avd_home_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("ANDROID_AVD_HOME") {
+        return Some(PathBuf::from(dir));
+    }
+    if let Some(sdk_home) = std::env::var_os("ANDROID_SDK_HOME") {
+        return Some(PathBuf::from(sdk_home).join(".android").join("avd"));
+    }
+    let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(home_var).map(|h| PathBuf::from(h).join(".android").join("avd"))
+}
+
+fn file_mtime_nanos(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos())
+}
+
+/// Filesystem signature of the AVD directory — a few stat/read calls that
+/// detect create/delete/rename and `config.ini` edits without respawning
+/// the Java-based `avdmanager`. Returns `None` when the dir can't be
+/// resolved or listed (the caller then skips the cache entirely).
+fn avd_dir_signature() -> Option<Vec<AvdFileSignature>> {
+    let dir = avd_home_dir()?;
+    let entries = std::fs::read_dir(&dir).ok()?;
+    let mut sig = Vec::new();
+    for entry in entries.flatten() {
+        let ini = entry.path();
+        if ini.extension().and_then(|e| e.to_str()) != Some("ini") {
+            continue;
+        }
+        let name = match ini.file_stem() {
+            Some(s) => s.to_string_lossy().to_string(),
+            None => continue,
+        };
+        let meta = entry.metadata().ok();
+        let ini_mtime = meta.as_ref().map_or(0, file_mtime_nanos);
+        let ini_len = meta.as_ref().map_or(0, std::fs::Metadata::len);
+        // `X.ini` records the AVD dir via `path=` — it may point outside
+        // the AVD home, so resolve the config.ini location per-file.
+        let cfg = std::fs::read_to_string(&ini)
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix("path=").map(str::trim).map(PathBuf::from))
+            })
+            .and_then(|avd_dir| std::fs::metadata(avd_dir.join("config.ini")).ok());
+        sig.push((
+            name,
+            ini_mtime,
+            ini_len,
+            cfg.as_ref().map_or(0, file_mtime_nanos),
+            cfg.as_ref().map_or(0, std::fs::Metadata::len),
+        ));
+    }
+    sig.sort();
+    Some(sig)
+}
+
+/// Clone of the cached `avdmanager` output (running/serial cleared) when
+/// the AVD directory signature is unchanged; `None` on miss.
+fn cached_avd_list(signature: Option<&Vec<AvdFileSignature>>) -> Option<Vec<EmulatorAvd>> {
+    let sig = signature?;
+    let mut avds = AVD_LIST_CACHE
+        .lock()
+        .as_ref()
+        .filter(|cache| cache.signature == *sig)
+        .map(|cache| cache.avds.clone())?;
+    for avd in &mut avds {
+        avd.running = false;
+        avd.serial = None;
+    }
+    Some(avds)
+}
+
 /// Query the AVD name of a running emulator via `adb -s <serial> emu avd name`.
 ///
 /// `adb emu` is an emulator console command (not a shell command), so it must
@@ -324,9 +442,16 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
 ///
 /// Returns the AVD name (first non-empty, non-protocol line), or `None` if
 /// the command fails or the emulator console isn't ready yet.
+///
+/// Results are memoized in `EMU_AVD_NAMES` — an emulator's AVD name is
+/// fixed for the lifetime of its process, so re-querying on every 30 s
+/// refresh just respawns `adb` needlessly.
 fn query_emu_avd_name(serial: &str) -> Option<String> {
+    if let Some(name) = EMU_AVD_NAMES.lock().get(serial) {
+        return Some(name.clone());
+    }
     let adb_path = which::which("adb").ok()?;
-    let output = std::process::Command::new(adb_path)
+    let output = mcp_common::process::silent_command(&adb_path)
         .args(["-s", serial, "emu", "avd", "name"])
         .output()
         .ok()?;
@@ -346,7 +471,14 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))?
         .to_string();
-    if name.is_empty() { None } else { Some(name) }
+    if name.is_empty() {
+        None
+    } else {
+        EMU_AVD_NAMES
+            .lock()
+            .insert(serial.to_string(), name.clone());
+        Some(name)
+    }
 }
 
 /// Discover running emulator serials and their AVD names.
@@ -357,6 +489,11 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
 fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
     let manager = AdbManager::new()?;
     let devices = manager.list_devices()?;
+    // Drop cached AVD names for serials that went away — a recycled serial
+    // may belong to a different AVD after the next boot.
+    EMU_AVD_NAMES
+        .lock()
+        .retain(|serial, _| devices.iter().any(|d| &d.serial == serial));
     log::trace!(
         "[EMULATOR] running_emulator_serials: {} device(s) from adb: {:?}",
         devices.len(),
@@ -1163,6 +1300,24 @@ fn parse_java_major_version(version_output: &str) -> Option<u32> {
     Some(major)
 }
 
+/// Cached `find_java_17_plus` result — detection runs `java -version` per
+/// candidate (~100 ms each) and `build_command_env` calls it on every
+/// 30 s refresh plus every SDK command. A resolved home is revalidated
+/// with a cheap filesystem stat; a negative result expires after
+/// `JAVA_HOME_NEGATIVE_TTL` so a JDK installed while the app runs is
+/// picked up on the next refresh.
+static JAVA_HOME_CACHE: LazyLock<parking_lot::Mutex<Option<JavaHomeCache>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+struct JavaHomeCache {
+    home: Option<PathBuf>,
+    /// When the negative result was stored (unused for positive hits).
+    negative_at: Instant,
+}
+
+/// How long "no Java 17+ found" stays cached before re-detecting.
+const JAVA_HOME_NEGATIVE_TTL: Duration = Duration::from_secs(60);
+
 /// Find a Java 17+ installation suitable for avdmanager/sdkmanager.
 ///
 /// Search order (mirrors `emulatorManager.ts`):
@@ -1171,13 +1326,43 @@ fn parse_java_major_version(version_output: &str) -> Option<u32> {
 /// 3. Android Studio's bundled JBR (per-OS locations)
 /// 4. Common JDK install directories (scoop, Eclipse Adoptium, Corretto, etc.)
 pub fn find_java_17_plus() -> Option<PathBuf> {
-    log::trace!("[emulator_manager::find_java_17_plus] entered");
+    {
+        let cache = JAVA_HOME_CACHE.lock();
+        if let Some(cached) = cache.as_ref() {
+            match &cached.home {
+                Some(home) => {
+                    let exe = if cfg!(windows) { "java.exe" } else { "java" };
+                    if home.join("bin").join(exe).exists() {
+                        return Some(home.clone());
+                    }
+                    // Resolved home vanished (JDK removed) — re-detect below.
+                }
+                None => {
+                    if cached.negative_at.elapsed() < JAVA_HOME_NEGATIVE_TTL {
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    let home = detect_java_17_plus();
+    *JAVA_HOME_CACHE.lock() = Some(JavaHomeCache {
+        home: home.clone(),
+        negative_at: Instant::now(),
+    });
+    home
+}
+
+/// The actual detection behind `find_java_17_plus` — see its doc comment
+/// for the search order.
+fn detect_java_17_plus() -> Option<PathBuf> {
+    log::trace!("[emulator_manager::detect_java_17_plus] entered");
     // 1. Check JAVA_HOME.
     if let Some(home) = std::env::var_os("JAVA_HOME") {
         let home_str = home.to_string_lossy();
-        log::debug!("[emulator_manager::find_java_17_plus] checking JAVA_HOME: {home_str}");
+        log::debug!("[emulator_manager::detect_java_17_plus] checking JAVA_HOME: {home_str}");
         if check_java_version(Some(&home_str)) {
-            log::debug!("[emulator_manager::find_java_17_plus] using JAVA_HOME: {home_str}");
+            log::debug!("[emulator_manager::detect_java_17_plus] using JAVA_HOME: {home_str}");
             return Some(PathBuf::from(home));
         }
     }
@@ -1185,7 +1370,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
     // 2. Check java from PATH.
     if let Some(home) = resolve_java_home_from_path() {
         log::debug!(
-            "[emulator_manager::find_java_17_plus] using java from PATH: {}",
+            "[emulator_manager::detect_java_17_plus] using java from PATH: {}",
             home.display()
         );
         return Some(home);
@@ -1235,7 +1420,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
     for jbr in &jbr_candidates {
         if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {
             log::debug!(
-                "[emulator_manager::find_java_17_plus] using Android Studio JBR: {}",
+                "[emulator_manager::detect_java_17_plus] using Android Studio JBR: {}",
                 jbr.display()
             );
             return Some(jbr.clone());
@@ -1301,7 +1486,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
                     if candidate.exists() && check_java_version(Some(&candidate.to_string_lossy()))
                     {
                         log::debug!(
-                            "[emulator_manager::find_java_17_plus] using JDK: {}",
+                            "[emulator_manager::detect_java_17_plus] using JDK: {}",
                             candidate.display()
                         );
                         return Some(candidate);
@@ -1311,7 +1496,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
         }
     }
 
-    log::debug!("[emulator_manager::find_java_17_plus] no Java 17+ found");
+    log::debug!("[emulator_manager::detect_java_17_plus] no Java 17+ found");
     None
 }
 

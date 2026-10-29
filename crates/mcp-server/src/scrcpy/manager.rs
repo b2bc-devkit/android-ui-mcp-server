@@ -35,7 +35,7 @@ use crate::scrcpy::server_binary::{
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{Mutex, broadcast};
@@ -171,17 +171,17 @@ async fn wait_for_device_ready(serial: &str) -> Result<(), String> {
 /// A single active scrcpy session for one device serial.
 pub struct ScrcpySession {
     pub serial: String,
-    /// Physical device screen size (from `wm size`).
-    pub video_width: u32,
-    pub video_height: u32,
+    /// Physical device screen size (from `wm size`); swapped on rotation.
+    pub video_width: AtomicU32,
+    pub video_height: AtomicU32,
     /// Scaled video size — the actual dimensions of the H.264 stream after
     /// the scrcpy server applies `max_size` scaling and `round8()` rounding.
     /// Touch injection coordinates and the Position screenSize field MUST
     /// use these dimensions, not the physical screen size, because the
     /// scrcpy server's PositionMapper silently drops events whose screenSize
     /// doesn't match the actual video size.
-    scaled_width: u32,
-    scaled_height: u32,
+    scaled_width: AtomicU32,
+    scaled_height: AtomicU32,
     /// Broadcast channel for video packets — subscribers receive raw H.264 bytes.
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
     /// Buffered receiver created at session start. The first `subscribe_video`
@@ -529,10 +529,10 @@ impl ScrcpySession {
 
         Ok(Self {
             serial: serial.to_string(),
-            video_width: width,
-            video_height: height,
-            scaled_width,
-            scaled_height,
+            video_width: AtomicU32::new(width),
+            video_height: AtomicU32::new(height),
+            scaled_width: AtomicU32::new(scaled_width),
+            scaled_height: AtomicU32::new(scaled_height),
             video_tx,
             initial_video_rx: parking_lot::Mutex::new(Some(initial_rx)),
             last_config,
@@ -583,8 +583,10 @@ impl ScrcpySession {
     /// drops events that don't match.
     pub async fn inject_touch(&self, input: LivePreviewTouchInput) -> Result<(), String> {
         let action = input.action.to_scrcpy_action();
-        let pointer_x = (input.x.clamp(0.0, 1.0) * self.scaled_width as f32) as u32;
-        let pointer_y = (input.y.clamp(0.0, 1.0) * self.scaled_height as f32) as u32;
+        let scaled_w = self.scaled_width.load(Ordering::Relaxed);
+        let scaled_h = self.scaled_height.load(Ordering::Relaxed);
+        let pointer_x = (input.x.clamp(0.0, 1.0) * scaled_w as f32) as u32;
+        let pointer_y = (input.y.clamp(0.0, 1.0) * scaled_h as f32) as u32;
         let pressure: u16 = match input.action {
             TouchAction::Down | TouchAction::Move => 0xFFFF,
             TouchAction::Up | TouchAction::Cancel => 0,
@@ -594,8 +596,8 @@ impl ScrcpySession {
             POINTER_ID_GENERIC_FINGER,
             pointer_x,
             pointer_y,
-            self.scaled_width,
-            self.scaled_height,
+            scaled_w,
+            scaled_h,
             pressure,
             1,                                // actionButton = primary
             if pressure > 0 { 1 } else { 0 }, // buttons = primary if pressed
@@ -669,6 +671,16 @@ impl ScrcpySession {
             self.serial
         );
         self.inject_keycode_press(KEYCODE_SYSRQ).await
+    }
+
+    /// Update the cached display size after a `wm size` rotation so touch
+    /// coordinates keep matching the restarted encoder's video size.
+    pub fn set_display_size(&self, width: u32, height: u32) {
+        let (scaled_w, scaled_h) = compute_scaled_video_size(width, height, SCRCPY_MAX_SIZE);
+        self.video_width.store(width, Ordering::Relaxed);
+        self.video_height.store(height, Ordering::Relaxed);
+        self.scaled_width.store(scaled_w, Ordering::Relaxed);
+        self.scaled_height.store(scaled_h, Ordering::Relaxed);
     }
 
     /// Rotate the device screen (toggles between portrait and landscape).
@@ -990,23 +1002,31 @@ fn compute_scaled_video_size(width: u32, height: u32, max_size: u32) -> (u32, u3
 }
 
 fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
-    // Parse "Physical size: 1080x1920"
+    // `wm size` prints "Physical size: WxH" plus "Override size: WxH" when a
+    // size override is active — the override is the effective display size.
+    let mut physical = None;
     for line in output.lines() {
-        if line.contains("Physical size:") {
-            let parts: Vec<&str> = line.split(':').collect();
-            if parts.len() == 2 {
-                let dims: Vec<u32> = parts[1]
-                    .trim()
-                    .split('x')
-                    .filter_map(|s| s.trim().parse().ok())
-                    .collect();
-                if dims.len() == 2 {
-                    return Some((dims[0], dims[1]));
-                }
-            }
+        let is_override = line.contains("Override size:");
+        if !is_override && !line.contains("Physical size:") {
+            continue;
         }
+        let Some((_, dims)) = line.split_once(':') else {
+            continue;
+        };
+        let dims: Vec<u32> = dims
+            .trim()
+            .split('x')
+            .filter_map(|s| s.trim().parse().ok())
+            .collect();
+        if dims.len() != 2 {
+            continue;
+        }
+        if is_override {
+            return Some((dims[0], dims[1]));
+        }
+        physical = Some((dims[0], dims[1]));
     }
-    None
+    physical
 }
 
 /// Serializable per-device scrcpy session status, published inside the
@@ -1084,8 +1104,8 @@ impl ScrcpySessionManager {
             if let Some(existing) = sessions.get(serial) {
                 log::info!(
                     "[scrcpy_manager::ScrcpySessionManager::start] reusing existing session for {serial:?} ({}x{})",
-                    existing.video_width,
-                    existing.video_height
+                    existing.video_width.load(Ordering::Relaxed),
+                    existing.video_height.load(Ordering::Relaxed)
                 );
                 return Ok(());
             }
@@ -1109,8 +1129,8 @@ impl ScrcpySessionManager {
         self.statuses.lock().insert(
             serial.to_string(),
             ScrcpySessionStatus {
-                width: session.video_width,
-                height: session.video_height,
+                width: session.video_width.load(Ordering::Relaxed),
+                height: session.video_height.load(Ordering::Relaxed),
                 version: SCRCPY_SERVER_VERSION.to_string(),
             },
         );
@@ -1227,13 +1247,51 @@ impl ScrcpySessionManager {
 
     pub async fn rotate_device(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] rotate_device: serial={serial:?}");
-        // Use `adb emu rotate` (emulator console command) instead of scrcpy's
-        // TYPE_ROTATE_DEVICE, which doesn't work on headless emulators (-no-window)
-        // because there's no display surface for WindowManager to rotate.
-        let serial = serial.to_string();
-        tokio::task::spawn_blocking(move || adb_emu_command(&serial, &["rotate"]))
-            .await
-            .map_err(|e| format!("spawn_blocking: {e}"))?
+        // `adb emu rotate` only flips the sensor orientation: on headless
+        // emulators (-no-window) the display's real size stays portrait, so
+        // Android renders the rotated UI letterboxed inside the same buffer —
+        // the preview keeps portrait dims with black bars instead of rotating.
+        // `wm size WxH` swaps the display size itself, which makes the scrcpy
+        // server restart the encoder at the new dims, so the video stream —
+        // and the whole preview area — actually rotates. Clearing the
+        // rotation settings first removes any leftover logical override
+        // (e.g. from a previous `emu rotate`) so it can't re-letterbox the
+        // content inside the swapped size.
+        let serial_owned = serial.to_string();
+        let session = self.get(serial).await;
+        let (new_w, new_h) = tokio::task::spawn_blocking(move || -> Result<(u32, u32), String> {
+            let manager = AdbManager::new()?;
+            let out = manager.shell(Some(&serial_owned), "wm size");
+            let (w, h) = out
+                .output
+                .as_deref()
+                .and_then(parse_screen_size)
+                .ok_or_else(|| {
+                    format!(
+                        "Cannot read display size: {}",
+                        out.error.unwrap_or_else(|| "no output".to_string())
+                    )
+                })?;
+            let _ = manager.shell(
+                Some(&serial_owned),
+                "settings put system accelerometer_rotation 0",
+            );
+            let _ = manager.shell(Some(&serial_owned), "settings put system user_rotation 0");
+            let set = manager.shell(Some(&serial_owned), &format!("wm size {h}x{w}"));
+            if !set.success {
+                return Err(format!(
+                    "wm size failed: {}",
+                    set.error.unwrap_or_else(|| "unknown error".to_string())
+                ));
+            }
+            Ok((h, w))
+        })
+        .await
+        .map_err(|e| format!("spawn_blocking: {e}"))??;
+        if let Some(session) = session {
+            session.set_display_size(new_w, new_h);
+        }
+        Ok(())
     }
 
     pub async fn screen_on(&self, serial: &str) -> Result<(), String> {
@@ -1305,34 +1363,6 @@ impl ScrcpySessionManager {
 
 // --- ADB helper functions for device-level operations ---
 
-/// Run an `adb -s <serial> emu <args>` command (emulator console command).
-///
-/// `adb emu` is an emulator console command (not a shell command), so it must
-/// be invoked directly via the adb binary, not through `adb_client`'s
-/// `shell_command`. This mirrors the approach used in `emulator_manager.rs`
-/// for `adb emu avd name`.
-fn adb_emu_command(serial: &str, args: &[&str]) -> Result<(), String> {
-    let adb_path = which::which("adb").map_err(|e| format!("adb not found: {e}"))?;
-    let mut full_args = vec!["-s", serial, "emu"];
-    full_args.extend_from_slice(args);
-    log::debug!("[SCRCPY] adb emu command: adb {}", full_args.join(" "));
-    let output = std::process::Command::new(adb_path)
-        .args(&full_args)
-        .output()
-        .map_err(|e| format!("adb emu command failed: {e}"))?;
-    if output.status.success() {
-        log::debug!(
-            "[SCRCPY] adb emu command succeeded: {}",
-            String::from_utf8_lossy(&output.stdout).trim()
-        );
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        log::warn!("[SCRCPY] adb emu command failed: {stderr}");
-        Err(format!("adb emu command failed: {stderr}"))
-    }
-}
-
 /// Send a keyevent to the device via `adb shell input keyevent <keycode>`.
 ///
 /// Uses ADB shell (not scrcpy control messages) because some scrcpy control
@@ -1401,10 +1431,10 @@ mod tests {
         let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
         ScrcpySession {
             serial: "test".to_string(),
-            video_width: 1920,
-            video_height: 1080,
-            scaled_width: 768,
-            scaled_height: 432,
+            video_width: AtomicU32::new(1920),
+            video_height: AtomicU32::new(1080),
+            scaled_width: AtomicU32::new(768),
+            scaled_height: AtomicU32::new(432),
             video_tx,
             initial_video_rx: parking_lot::Mutex::new(Some(initial_rx)),
             last_config: Arc::new(parking_lot::Mutex::new(None)),

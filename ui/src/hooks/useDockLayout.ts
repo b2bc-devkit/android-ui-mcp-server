@@ -10,7 +10,7 @@ import type { DockHandlers, DockLayout, DockZone } from '../components/dock.js';
 const STORAGE_KEY = 'dockLayout.v1';
 const ZONES_STORAGE_KEY = 'dockCollapsedZones.v1';
 
-/** Default layout: all tool windows on the left, preview + logcat centered. */
+/** Default layout: tool windows on the left, preview centered, log right. */
 const DEFAULT_DOCK: DockLayout = {
   sessions: 'left',
   wifiQuickConnect: 'left',
@@ -22,8 +22,14 @@ const DEFAULT_DOCK: DockLayout = {
   setup: 'left',
   about: 'left',
   livePreview: 'center',
-  diagnostics: 'center',
+  diagnostics: 'right',
 };
+
+/** The previous default: the console used to sit in `center`. A persisted
+ * layout matching this exactly means the user never rearranged sections,
+ * so it upgrades to {@link DEFAULT_DOCK} instead of keeping the console
+ * in the center. */
+const LEGACY_DEFAULT_DOCK: DockLayout = { ...DEFAULT_DOCK, diagnostics: 'center' };
 
 const VALID_ZONES = new Set<DockZone>(['left', 'right', 'top', 'bottom', 'center']);
 
@@ -39,7 +45,10 @@ function loadPersistedLayout(): DockLayout {
         merged[id] = zone as DockZone;
       }
     }
-    return merged;
+    const isLegacyDefault = (Object.keys(merged) as (keyof DockLayout)[]).every(
+      (id) => merged[id] === LEGACY_DEFAULT_DOCK[id],
+    );
+    return isLegacyDefault ? { ...DEFAULT_DOCK } : merged;
   } catch {
     return DEFAULT_DOCK;
   }

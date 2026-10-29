@@ -7,80 +7,89 @@
 
 :root {
   color-scheme: dark;
-  font-family: Inter, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  font-family: "Segoe WPC", "Segoe UI", -apple-system, "Helvetica Neue", system-ui, sans-serif;
   font-size: 13px;
 
-  /* ── Devin IDE — dark theme tokens ── */
-  --bg-canvas: #141414; /* --bg-page: editor/panel content */
-  --bg-panel: #1f1f1f; /* --bg-elevated: cards, menus, modals */
-  --bg-header: #191919; /* --bg-wash: side bar / title bar chrome */
-  --border-divider: rgba(255, 255, 255, 0.04); /* --border-secondary */
-  --border-secondary: rgba(255, 255, 255, 0.08); /* --border-primary */
-  --accent: #4489ff; /* --bg-accent-primary: filled buttons, badges */
-  --accent-hover: #3f7eeb;
-  --accent-text: #49b0ff; /* --text-accent-primary: links, focus borders */
-  --bg-hover: #2a2a2a; /* list.hoverBackground */
-  --bg-hover-subtle: rgba(255, 255, 255, 0.05); /* --tint-secondary */
-  --bg-selected: rgba(255, 255, 255, 0.05); /* --tint-secondary */
-  --bg-tooltip: #1f1f1f;
-  --status-success: #00ec7e; /* --text-green */
-  --status-warning: #f58e3a; /* --text-orange */
-  --status-error: #f53b3a; /* --text-red */
-  --status-info: #49b0ff; /* --text-accent-primary */
-  --status-purple: #956cde; /* --text-purple */
-  --text-primary: rgba(255, 255, 255, 0.9);
-  --text-secondary: rgba(255, 255, 255, 0.52);
-  --text-muted: rgba(255, 255, 255, 0.4); /* --text-disabled */
-  --btn-bg: rgba(255, 255, 255, 0.05); /* button.secondaryBackground */
-  --btn-border: rgba(255, 255, 255, 0.08);
-  --input-bg: #2a2a2a; /* input.background */
+  /* ── Devin IDE "Dark 2026" theme tokens ── */
+  --bg-canvas: #121314; /* editor.background: panel content */
+  --bg-panel: #202122; /* menu/notifications.background: cards, modals */
+  --bg-header: #191A1B; /* sideBar/titleBar/statusBar chrome */
+  --border-divider: #2a2b2c; /* sideBar/panel/tab.border */
+  --border-secondary: #333536; /* input/dropdown.border */
+  --accent: #3994bc; /* focusBorder, badges, active borders */
+  --accent-hover: #3a9cc2;
+  --accent-text: #48a0c7; /* textLink.foreground */
+  --bg-hover: #1e1f20; /* list.hoverBackground */
+  --bg-hover-subtle: #1e1f20; /* list.hoverBackground */
+  --bg-selected: #3994bc26; /* list.activeSelectionBackground */
+  --bg-tooltip: #202122; /* editorWidget/notifications.background */
+  --status-success: #86cf86; /* charts.green */
+  --status-warning: #e5ba7d; /* list.warningForeground */
+  --status-error: #f48771; /* errorForeground */
+  --status-info: #57a3f8; /* charts.blue */
+  --status-purple: #ad80d7; /* charts.purple */
+  --text-primary: #bfbfbf; /* foreground */
+  --text-secondary: #8c8c8c; /* icon.foreground / inactive */
+  --text-muted: #666666; /* placeholder/disabled */
+  --btn-bg: rgba(255, 255, 255, 0.06); /* secondary button fill */
+  --btn-border: #333536; /* button.secondaryBorder */
+  --btn-primary-bg: #297aa0; /* button.background */
+  --btn-primary-hover: #2b7da3; /* button.hoverBackground */
+  --input-bg: #191a1b; /* input.background */
   --overlay-bg: rgba(0, 0, 0, 0.5);
-  --overlay-text: rgba(255, 255, 255, 0.9);
-  --scroll-thumb: rgba(255, 255, 255, 0.08);
-  --scroll-thumb-hover: rgba(255, 255, 255, 0.1);
-  --focus-ring: rgba(73, 176, 255, 0.35);
+  --overlay-text: #bfbfbf;
+  --scroll-thumb: #a8a9aa85; /* scrollbarSlider.background */
+  --scroll-thumb-hover: #a8a9aa90; /* scrollbarSlider.hoverBackground */
+  --focus-ring: #3994bcb3; /* focusBorder */
+  --bg-drop-hint: #3994bc14; /* dock drop-zone idle tint */
+  --bg-drop-target: #3994bc38; /* dock drop-zone target tint */
 
   /* Markdown renderer */
   --md-border: var(--border-divider);
   --md-row-alt: rgba(255, 255, 255, 0.02);
   --md-row-hover: var(--bg-hover);
-  --md-code-bg: #141414;
+  --md-code-bg: #121314;
   --md-code-inline-bg: rgba(255, 255, 255, 0.05);
-  --md-link: #49b0ff;
+  --md-link: #48a0c7;
   --md-text-secondary: var(--text-secondary);
   --md-th-bg: var(--bg-header);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #fcfcfc; /* --bg-page */
-  --bg-panel: #ffffff; /* --bg-elevated */
-  --bg-header: #f8f8f8; /* --bg-wash */
-  --border-divider: rgba(0, 0, 0, 0.06); /* --border-secondary */
-  --border-secondary: rgba(0, 0, 0, 0.1); /* --border-primary */
-  --accent: #317cff;
-  --accent-hover: #2d72eb;
-  --accent-text: #317cff;
-  --bg-hover: #f0f0f0; /* list.hoverBackground */
-  --bg-hover-subtle: rgba(0, 0, 0, 0.06);
-  --bg-selected: rgba(0, 0, 0, 0.06);
-  --bg-tooltip: #ffffff;
-  --status-success: #00a558;
-  --status-warning: #f58e3a;
-  --status-error: #f53b3a;
-  --status-info: #317cff;
-  --status-purple: #956cde;
-  --text-primary: #191919;
-  --text-secondary: rgba(25, 25, 25, 0.56);
-  --text-muted: rgba(25, 25, 25, 0.4);
-  --btn-bg: #ffffff;
-  --btn-border: rgba(0, 0, 0, 0.08);
+  /* ── Devin IDE "Light 2026" theme tokens ── */
+  --bg-canvas: #ffffff; /* editor.background */
+  --bg-panel: #ffffff; /* menu/dropdown background */
+  --bg-header: #fafafd; /* sideBar/panel/titleBar/statusBar chrome */
+  --border-divider: #e0e0e3; /* panel/tab borders */
+  --border-secondary: #d8d8d8; /* input/dropdown.border */
+  --accent: #0069cc; /* focusBorder */
+  --accent-hover: #0063c1; /* button.hoverBackground */
+  --accent-text: #0069cc; /* textLink.foreground */
+  --bg-hover: #f1f1f3; /* list.hoverBackground */
+  --bg-hover-subtle: #f1f1f3;
+  --bg-selected: #0069cc1a; /* list.activeSelectionBackground */
+  --bg-tooltip: #fafafd;
+  --status-success: #388a34;
+  --status-warning: #bf8803;
+  --status-error: #ad0707; /* errorForeground */
+  --status-info: #0069cc;
+  --status-purple: #ad80d7;
+  --text-primary: #202020; /* foreground */
+  --text-secondary: rgba(32, 32, 32, 0.6); /* icon.foreground #606060 */
+  --text-muted: rgba(32, 32, 32, 0.45);
+  --btn-bg: rgba(0, 0, 0, 0.04);
+  --btn-border: #d8d8d8;
+  --btn-primary-bg: #0069cc; /* button.background */
+  --btn-primary-hover: #0063c1;
   --input-bg: #ffffff;
   --overlay-bg: rgba(0, 0, 0, 0.35);
-  --overlay-text: #191919;
-  --scroll-thumb: rgba(0, 0, 0, 0.08);
-  --scroll-thumb-hover: rgba(0, 0, 0, 0.12);
-  --focus-ring: rgba(49, 124, 255, 0.3);
+  --overlay-text: #202020;
+  --scroll-thumb: #64646480; /* scrollbarSlider.background */
+  --scroll-thumb-hover: #64646499;
+  --focus-ring: #0069ccb3;
+  --bg-drop-hint: #0069cc14;
+  --bg-drop-target: #0069cc38;
 
   --md-code-bg: #f2f4f8;
   --md-code-inline-bg: rgba(0, 0, 0, 0.06);
@@ -104,27 +113,25 @@ body,
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
-  border-radius: 5px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
-  background-clip: padding-box;
 }
 
-/* Codicons inherit the surrounding font-size like the old antd icons did, so
-   per-context sizes (rows, section titles, icon buttons) keep working. The
-   `span` selector bumps specificity above `.codicon[class*='codicon-']`. */
+/* Codicons default to Devin's base 16px icon size (toolbar hit areas are
+   22px). Contexts that want a different size set font-size on the codicon's
+   container and add a `.codicon` override there. The `span` selector bumps
+   specificity above `.codicon[class*='codicon-']`. */
 span.codicon[class*='codicon-'] {
-  font-size: inherit;
+  font-size: 16px;
   vertical-align: middle;
 }

@@ -163,9 +163,9 @@ export function DockLayout({
         panelRef={rightPanelRef}
         collapsible
         collapsedSize={0}
-        defaultSize={340}
-        minSize={240}
-        maxSize={560}
+        defaultSize={480}
+        minSize={280}
+        maxSize="55%"
         onResize={onRightResize}
       >
         <DockColumn>{rightIds.map((id) => elements[id])}</DockColumn>

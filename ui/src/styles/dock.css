@@ -25,9 +25,9 @@
 
 .dock-zone {
   margin: 6px;
-  border: 1px dashed var(--border-divider);
+  border: 1px dashed var(--border-secondary);
   border-radius: 6px;
-  background: rgba(73, 176, 255, 0.08);
+  background: var(--bg-drop-hint);
   transition:
     background 0.12s ease,
     border-color 0.12s ease;
@@ -50,8 +50,8 @@
 }
 
 .dock-zone.is-target {
-  border-color: var(--accent-text);
-  background: rgba(73, 176, 255, 0.22);
+  border-color: var(--accent);
+  background: var(--bg-drop-target);
 }
 
 /* ─── Horizontal dock rows (top/bottom zones) ───────────────────────────── */
@@ -151,10 +151,11 @@
   border-left: 1px solid var(--border-divider);
 }
 
+/* Devin activityBar uses 18px icons. */
 .dock-strip-btn.icon-btn {
   width: 24px;
   height: 24px;
-  font-size: 16px;
+  font-size: 18px;
   color: var(--text-secondary);
 }
 

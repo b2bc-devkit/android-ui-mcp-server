@@ -22,8 +22,8 @@ export interface LogLevelFilterState {
 
 /** All log levels visible by default. */
 export const DEFAULT_LOG_FILTER: LogLevelFilterState = {
-  trace: false,
-  debug: false,
+  trace: true,
+  debug: true,
   info: true,
   warn: true,
   error: true,

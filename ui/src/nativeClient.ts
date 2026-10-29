@@ -43,13 +43,6 @@ export interface ToolSummary {
   description: string;
 }
 
-export interface UpdateInfo {
-  available: boolean;
-  version: string;
-  publishedAt: string;
-  body: string;
-}
-
 export const nativeClient = {
   command<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
     debugLog(`[nativeClient] invoke ui_command: ${operation}`, payload);
@@ -151,15 +144,5 @@ export const nativeClient = {
 
   screenOff(serial: string): Promise<void> {
     return invoke('screen_off', { serial });
-  },
-
-  checkForUpdates(): Promise<UpdateInfo> {
-    debugLog('[nativeClient] invoke check_for_updates');
-    return invoke<UpdateInfo>('check_for_updates');
-  },
-
-  installUpdate(): Promise<void> {
-    debugLog('[nativeClient] invoke install_update');
-    return invoke('install_update');
   },
 };

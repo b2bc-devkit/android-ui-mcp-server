@@ -23,7 +23,7 @@ async function computedStyle(
   );
 }
 
-test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', async () => {
+test('Devin IDE-style layout: no global scroll, docked panes, design tokens', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
   await page.waitForSelector('.section-card', { timeout: 15_000 });
@@ -44,7 +44,8 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
   await expect(page.locator('.topbar')).toHaveCount(1);
   const topbarBox = await page.locator('.topbar').boundingBox();
   expect(topbarBox?.height).toBe(36);
-  expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe('rgb(57, 59, 64)');
+  // Devin Dark 2026: sideBar/titleBar border #2A2B2C.
+  expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe('rgb(42, 43, 44)');
 
   // Docked panes: left tool column + right split column, separated by a
   // 1px divider (react-resizable-panels separator).
@@ -52,11 +53,11 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
   await expect(page.locator('.pane-right')).toHaveCount(1);
   await expect(page.locator('.pane-separator')).toHaveCount(2);
 
-  // ── Design tokens (computed styles) ───────────────────────────────────
-  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(30, 31, 34)');
-  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgb(43, 45, 48)');
+  // ── Design tokens (computed styles) — Devin Dark 2026 palette ────────
+  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(18, 19, 20)');
+  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgb(25, 26, 27)');
   expect(await computedStyle(page, '.tool-window-header', 'background-color')).toBe(
-    'rgb(38, 40, 43)',
+    'rgb(25, 26, 27)',
   );
   expect(await computedStyle(page, '.tool-window-header', 'height')).toBe('28px');
 
@@ -77,7 +78,7 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
   await toggle.click();
   await expect(sessionsCard).not.toHaveClass(/is-collapsed/);
 
-  // ── Live Preview tool window: tab bar + vertical control strip ────────
+  // ── Live Preview tool window: tab bar + labeled control strip ─────────
   const preview = page.locator('.live-preview-section');
   await expect(preview.locator('.live-preview-tabbar')).toHaveCount(1);
   await expect(preview.locator('.live-preview-controls')).toHaveCount(1);
@@ -145,6 +146,6 @@ test('IntelliJ New UI layout: no global scroll, docked panes, design tokens', as
     })
     .toBeGreaterThan(200);
 
-  await page.screenshot({ path: 'e2e/artifacts/android-studio-ui-check.png', fullPage: false });
+  await page.screenshot({ path: 'e2e/artifacts/devin-ui-check.png', fullPage: false });
   await closeUi(browser);
 });

@@ -48,12 +48,12 @@
 }
 
 .adb-version-widget.ok {
-  border-color: rgba(0, 236, 126, 0.4);
+  border-color: rgba(134, 207, 134, 0.4);
   color: var(--status-success);
 }
 
 .adb-version-widget.missing {
-  border-color: rgba(245, 59, 58, 0.45);
+  border-color: rgba(244, 135, 113, 0.45);
   color: var(--status-error);
 }
 
@@ -61,20 +61,24 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* The widget strip is wider than narrow dock columns — let the parent
+     actions area clip it instead of squeezing the section title. */
+  min-width: 0;
+  overflow: hidden;
 }
 
 .uia-status-widget.ok {
-  border-color: rgba(0, 236, 126, 0.4);
+  border-color: rgba(134, 207, 134, 0.4);
   color: var(--status-success);
 }
 
 .uia-status-widget.busy {
-  border-color: rgba(245, 142, 58, 0.4);
+  border-color: rgba(229, 186, 125, 0.4);
   color: var(--status-warning);
 }
 
 .uia-status-widget.error {
-  border-color: rgba(245, 59, 58, 0.45);
+  border-color: rgba(244, 135, 113, 0.45);
   color: var(--status-error);
 }
 

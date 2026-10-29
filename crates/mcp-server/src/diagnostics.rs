@@ -1009,17 +1009,6 @@ impl Log for CompositeLogger {
     }
 
     fn log(&self, record: &log::Record<'_>) {
-        // `tauri-plugin-updater` logs every failed update check at ERROR.
-        // Update checks are non-fatal by design — `check_for_updates` logs
-        // the failure itself (warn, treated as up-to-date) and
-        // `install_update` reports its own errors — so the plugin's internal
-        // error records are redundant noise (e.g. while no GitHub release
-        // exists yet and the endpoint 404s on every launch).
-        if record.level() == log::Level::Error
-            && record.target().starts_with("tauri_plugin_updater")
-        {
-            return;
-        }
         self.env_logger.log(record);
         // TRACE chatter from third-party crates floods the diagnostics log
         // view (adb_client logs a connect/disconnect pair on every ADB call,

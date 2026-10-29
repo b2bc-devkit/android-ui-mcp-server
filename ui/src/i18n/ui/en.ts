@@ -244,12 +244,6 @@ export const en = {
   expand: 'Expand',
   collapse: 'Collapse',
   currentVersion: 'Current version',
-  checkForUpdates: 'Check for updates',
-  updateAvailable: 'A new version is available',
-  upToDate: 'You are running the latest version.',
-  downloadAndInstall: 'Download & install',
-  updateInstalled: 'Update installed. The app will restart shortly.',
-  updateCheckFailed: 'Failed to check for updates',
   livePreviewTitle: 'Live Preview',
   livePreviewSelectDevice: 'Select device',
   livePreviewNoDevices:

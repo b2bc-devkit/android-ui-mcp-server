@@ -1,12 +1,11 @@
 /**
- * `HardwareControls` — the vertical hardware-button strip on the right edge
- * of the Live Preview tool window (Back, Home, Recents, Power, Volume,
- * Screenshot, Rotate, Screen on/off), mirroring the Android Studio
- * "Running Devices" side toolbar.
+ * `HardwareControls` — the labeled hardware-button strip below the Live
+ * Preview viewport (Back, Home, Recents, Power, Volume, Screenshot, Rotate,
+ * Screen on/off), mirroring the Android Studio "Running Devices" toolbar.
  */
 import type React from 'react';
 import type { LivePreviewActions } from '../hooks/useLivePreview.js';
-import { Codicon, IconButton } from './ui/index.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link HardwareControls} component.
@@ -21,7 +20,7 @@ export interface HardwareControlsProps {
 }
 
 /**
- * Renders the vertical hardware control strip.
+ * Renders the horizontal hardware control strip with icon-over-label buttons.
  *
  * @param props - The {@link HardwareControlsProps} for the component.
  * @returns The control strip element.
@@ -47,15 +46,18 @@ export function HardwareControls({
   return (
     <div className="live-preview-controls">
       {buttons.map((btn) => (
-        <IconButton
+        <button
           key={btn.key}
+          type="button"
           className="live-preview-ctrl-btn"
-          icon={btn.icon}
           onClick={btn.onClick}
-          title={btn.title}
-          tooltipPlacement="left"
           disabled={disabled}
-        />
+          title={btn.title}
+          aria-label={btn.title}
+        >
+          {btn.icon}
+          <span className="live-preview-ctrl-label">{btn.title}</span>
+        </button>
       ))}
     </div>
   );

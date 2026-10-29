@@ -1,7 +1,7 @@
 /**
  * Header component for the admin UI — the Devin IDE-style top bar.
  *
- * A fixed 36px strip (`#191919`, `1px` bottom divider) that doubles as the
+ * A fixed 36px strip (`#191A1B`, `1px` bottom divider) that doubles as the
  * Tauri window drag region (`data-tauri-drag-region`). Left: app icon + title.
  * Right: IPC channel status indicator, compact MCP controls (stop / close to
  * tray), the language selector and the theme selector.

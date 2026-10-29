@@ -8,7 +8,6 @@ import { Skeleton, Space, Typography } from 'antd';
 import type React from 'react';
 import { lazy, memo, Suspense } from 'react';
 import { Codicon, CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
-import { UpdateChecker } from './UpdateChecker.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 // react-markdown + remark-gfm are heavy — lazy-load the renderer so it stays
@@ -33,7 +32,7 @@ export interface AboutSectionProps {
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
   onToggleCollapse: () => void;
-  /** Current app version (from bootstrap) — used by the update checker. */
+  /** Current app version (from bootstrap). */
   appVersion?: string;
 }
 
@@ -63,7 +62,11 @@ export const AboutSection = memo(({
       t={t}
     >
       <Space direction="vertical" size="middle" style={FULL_WIDTH_STYLE}>
-        {appVersion ? <UpdateChecker currentVersion={appVersion} t={t} /> : null}
+        {appVersion ? (
+          <Typography.Text type="secondary">
+            {t('currentVersion')}: {appVersion}
+          </Typography.Text>
+        ) : null}
         {readme === null ? (
           <Skeleton active paragraph={SKELETON_PARAGRAPH_CONFIG} />
         ) : readme ? (

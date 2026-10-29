@@ -32,6 +32,7 @@ pub mod detect;
 pub mod mcp_clients;
 #[cfg(windows)]
 pub mod privilege;
+pub mod process;
 pub mod project_info;
 #[cfg(windows)]
 pub mod registry;

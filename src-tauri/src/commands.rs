@@ -12,7 +12,6 @@ use tauri::{
     State,
     ipc::{Channel, InvokeResponseBody},
 };
-use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
@@ -1042,8 +1041,12 @@ pub async fn start_live_preview_inner(
         .await
         .ok_or_else(|| "Scrcpy session not found after start".to_string())?;
     let info = LivePreviewInfo {
-        width: session.video_width,
-        height: session.video_height,
+        width: session
+            .video_width
+            .load(std::sync::atomic::Ordering::Relaxed),
+        height: session
+            .video_height
+            .load(std::sync::atomic::Ordering::Relaxed),
     };
     log::info!(
         "[start_live_preview] session ready for {serial:?}: {}x{}, subscribing to video stream",
@@ -1269,105 +1272,6 @@ pub struct TouchInput {
     pub action: String,
     pub x: f32,
     pub y: f32,
-}
-
-// ---------------------------------------------------------------------------
-// Auto-update (tauri-plugin-updater)
-// ---------------------------------------------------------------------------
-
-/// Result of `check_for_updates`. `available=false` means the app is up to
-/// date; otherwise `version` + `published_at` + `body` describe the newest
-/// release found on GitHub Releases.
-#[derive(Clone, Serialize)]
-pub struct UpdateInfo {
-    pub available: bool,
-    pub version: String,
-    pub published_at: String,
-    pub body: String,
-}
-
-/// Check GitHub Releases for a newer version of the app.
-///
-/// Uses `tauri-plugin-updater` which reads the `plugins.updater` section of
-/// `tauri.conf.json` (endpoints + pubkey). Returns `available=false` when the
-/// current version matches the latest release **or** when the endpoint is
-/// unreachable (e.g. no releases published yet, network error). This keeps
-/// the update check non-fatal — the user can retry manually.
-#[tauri::command]
-pub async fn check_for_updates(app: tauri::AppHandle) -> Result<UpdateInfo, String> {
-    log::trace!("[cmd::check_for_updates] called");
-    let updater = app.updater().map_err(|e| {
-        log::error!("[cmd::check_for_updates] failed: updater plugin not available: {e}");
-        format!("updater plugin not available: {e}")
-    })?;
-    match updater.check().await {
-        Ok(Some(update)) => {
-            log::info!(
-                "[cmd::check_for_updates] update available: v{}",
-                update.version
-            );
-            Ok(UpdateInfo {
-                available: true,
-                version: update.version.clone(),
-                published_at: update.date.map_or_else(String::new, |d| d.to_string()),
-                body: update.body.unwrap_or_default(),
-            })
-        }
-        Ok(None) => {
-            log::debug!("[cmd::check_for_updates] result: up to date (no update available)");
-            Ok(UpdateInfo {
-                available: false,
-                version: String::new(),
-                published_at: String::new(),
-                body: String::new(),
-            })
-        }
-        Err(e) => {
-            // Non-fatal: endpoint may be unreachable (no releases yet, network
-            // issue, 404, etc.). Log and return "up to date" so the UI doesn't
-            // show an error on every mount.
-            log::warn!("Update check failed (treating as up-to-date): {e}");
-            Ok(UpdateInfo {
-                available: false,
-                version: String::new(),
-                published_at: String::new(),
-                body: String::new(),
-            })
-        }
-    }
-}
-
-/// Download and install the latest update (if any). The app exits after the
-/// installer completes — the user is prompted to restart via the UI before
-/// calling this command.
-#[tauri::command]
-pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
-    log::trace!("[cmd::install_update] called");
-    let updater = app.updater().map_err(|e| {
-        log::error!("[cmd::install_update] failed: updater plugin not available: {e}");
-        format!("updater plugin not available: {e}")
-    })?;
-    let update = updater.check().await.map_err(|e| {
-        log::error!("[cmd::install_update] failed to check for updates: {e}");
-        format!("failed to check for updates: {e}")
-    })?;
-    let update = update.ok_or_else(|| {
-        log::error!("[cmd::install_update] failed: no update available");
-        "no update available".to_string()
-    })?;
-    log::info!(
-        "[cmd::install_update] downloading and installing update v{}",
-        update.version
-    );
-    update
-        .download_and_install(|_chunk_len, _total| {}, || {})
-        .await
-        .map_err(|e| {
-            log::error!("[cmd::install_update] failed to install update: {e}");
-            format!("failed to install update: {e}")
-        })?;
-    log::info!("[cmd::install_update] result: update installed successfully");
-    Ok(())
 }
 
 /// Strip the `<!-- LANG_NAV_START -->…<!-- LANG_NAV_END -->` block from a

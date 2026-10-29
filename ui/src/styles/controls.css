@@ -1,11 +1,11 @@
 /* ─── Compact Devin IDE controls ────────────────────────────────────────── */
 
-/* Buttons: 26px, 6px radius, bordered, no glow. */
+/* Buttons: 26px, 4px radius (Devin cornerRadius-small), bordered, no glow. */
 .app-btn.ant-btn,
 .ant-btn {
   height: 26px;
   padding: 2px 10px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
@@ -25,21 +25,23 @@
 
 .app-btn.ant-btn:focus-visible,
 .ant-btn:focus-visible {
-  outline: 2px solid var(--accent-text);
+  outline: 1px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
+/* Filled primary buttons use Devin's darker button blue (#297AA0), not the
+   brighter accent used for borders/badges. */
 .app-btn.ant-btn-primary,
 .ant-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
   color: #ffffff;
 }
 
 .app-btn.ant-btn-primary:hover,
 .ant-btn-primary:hover {
-  background: var(--accent-hover) !important;
-  border-color: var(--accent-hover) !important;
+  background: var(--btn-primary-hover) !important;
+  border-color: var(--btn-primary-hover) !important;
   color: #ffffff !important;
 }
 
@@ -52,7 +54,7 @@
 
 .ant-btn-dangerous:hover,
 .app-btn.ant-btn-dangerous:hover {
-  background: rgba(245, 59, 58, 0.12) !important;
+  background: rgba(244, 135, 113, 0.12) !important;
   border-color: var(--status-error) !important;
   color: var(--status-error) !important;
 }
@@ -65,8 +67,8 @@
 }
 
 .ant-btn-dangerous.ant-btn-primary:hover {
-  background: #e03534 !important;
-  border-color: #e03534 !important;
+  background: #e07863 !important;
+  border-color: #e07863 !important;
   color: #ffffff !important;
 }
 
@@ -128,15 +130,15 @@
   color: var(--text-primary);
 }
 
-/* Inputs / selects — 26px, 4px radius. */
+/* Inputs / selects — 26px, Devin cornerRadius-small, visible input border. */
 .ant-input,
 .ant-input-affix-wrapper,
 .ant-select .ant-select-selector,
 .ant-input-number,
 .ant-picker {
   background: var(--input-bg) !important;
-  border: 1px solid var(--border-divider) !important;
-  border-radius: 6px !important;
+  border: 1px solid var(--border-secondary) !important;
+  border-radius: 4px !important;
   color: var(--text-primary) !important;
   font-size: 13px !important;
   min-height: 26px;
@@ -146,15 +148,15 @@
 .ant-input:hover,
 .ant-select .ant-select-selector:hover,
 .ant-input-affix-wrapper:hover {
-  border-color: var(--border-secondary) !important;
+  border-color: var(--text-muted) !important;
 }
 
 .ant-input:focus,
 .ant-input-focused,
 .ant-select-focused .ant-select-selector,
 .ant-select .ant-select-selector:focus-within {
-  border-color: var(--accent-text) !important;
-  box-shadow: 0 0 0 2px var(--focus-ring) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--focus-ring) !important;
 }
 
 .ant-input::placeholder,
@@ -177,17 +179,17 @@
   border: 1px solid var(--border-divider) !important;
   border-radius: 8px !important;
   padding: 4px !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14) !important;
 }
 
-/* Select options — 26px rows matching the 26px trigger height, text
-   vertically centered via flex alignment (antd renders option content in a
-   nested div, so line-height alone does not center reliably). */
+/* Select options — 28px rows like Devin's context menus, text vertically
+   centered via flex alignment (antd renders option content in a nested div,
+   so line-height alone does not center reliably). */
 .ant-select-item {
   color: var(--text-primary) !important;
   font-size: 13px;
-  border-radius: 4px;
-  min-height: 26px;
+  border-radius: 3px !important;
+  min-height: 28px !important;
   padding: 0 8px !important;
   display: flex;
   align-items: center;
@@ -223,30 +225,30 @@
 
 .ant-tag-success,
 .ant-tag-green {
-  background: rgba(0, 236, 126, 0.08) !important;
-  border-color: rgba(0, 236, 126, 0.4) !important;
+  background: rgba(134, 207, 134, 0.08) !important;
+  border-color: rgba(134, 207, 134, 0.4) !important;
   color: var(--status-success) !important;
 }
 
 .ant-tag-processing,
 .ant-tag-blue {
-  background: rgba(73, 176, 255, 0.12) !important;
-  border-color: rgba(73, 176, 255, 0.4) !important;
+  background: rgba(87, 163, 248, 0.12) !important;
+  border-color: rgba(87, 163, 248, 0.4) !important;
   color: var(--status-info) !important;
 }
 
 .ant-tag-error,
 .ant-tag-red {
-  background: rgba(245, 59, 58, 0.12) !important;
-  border-color: rgba(245, 59, 58, 0.45) !important;
+  background: rgba(244, 135, 113, 0.12) !important;
+  border-color: rgba(244, 135, 113, 0.45) !important;
   color: var(--status-error) !important;
 }
 
 .ant-tag-warning,
 .ant-tag-orange,
 .ant-tag-gold {
-  background: rgba(245, 142, 58, 0.1) !important;
-  border-color: rgba(245, 142, 58, 0.4) !important;
+  background: rgba(229, 186, 125, 0.1) !important;
+  border-color: rgba(229, 186, 125, 0.4) !important;
   color: var(--status-warning) !important;
 }
 
@@ -254,8 +256,8 @@
 .ant-tag-magenta,
 .ant-tag-geekblue,
 .ant-tag-cyan {
-  background: rgba(149, 108, 222, 0.12) !important;
-  border-color: rgba(149, 108, 222, 0.45) !important;
+  background: rgba(173, 128, 215, 0.12) !important;
+  border-color: rgba(173, 128, 215, 0.45) !important;
   color: var(--status-purple) !important;
 }
 
@@ -373,7 +375,6 @@
 }
 
 .ant-collapse > .ant-collapse-item > .ant-collapse-header .ant-collapse-expand-icon {
-  font-size: 10px;
   color: var(--text-muted);
   padding-inline-end: 6px;
 }
@@ -446,25 +447,25 @@
   border-left-color: var(--status-warning) !important;
 }
 
-/* Dropdown / popover / modal — Devin floating chrome. */
+/* Dropdown / popover / modal — Devin floating chrome (soft menu shadow). */
 .ant-dropdown .ant-dropdown-menu,
 .ant-popover .ant-popover-inner {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-divider);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
   padding: 4px;
 }
 
-/* Dropdown menu items — same 26px row height as the trigger and select
-   options; flex alignment keeps the label (and icon/checkbox) vertically
-   centered regardless of content shape. */
+/* Dropdown menu items — 28px rows like Devin's context menus; flex alignment
+   keeps the label (and icon/checkbox) vertically centered regardless of
+   content shape. */
 .ant-dropdown .ant-dropdown-menu-item,
 .ant-dropdown .ant-dropdown-menu-submenu-title {
   font-size: 13px;
   color: var(--text-primary);
-  border-radius: 4px;
-  min-height: 26px;
+  border-radius: 3px !important;
+  min-height: 28px !important;
   padding: 0 8px;
   display: flex;
   align-items: center;
@@ -472,7 +473,7 @@
 }
 
 .ant-dropdown .ant-dropdown-menu-item:hover {
-  background: var(--bg-hover-subtle) !important;
+  background: var(--bg-hover) !important;
 }
 
 .ant-popover .ant-popover-title {
@@ -499,6 +500,7 @@
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-divider);
   border-radius: 8px;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
   padding: 16px;
 }
 

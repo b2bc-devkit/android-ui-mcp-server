@@ -13,7 +13,7 @@ import { ToolEntryContent } from './ToolEntryContent.js';
 import { Codicon, CollapsibleSection, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
-const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 13 };
+const MAIN_EXPAND_ICON_STYLE: React.CSSProperties = {};
 const EMPTY_TOOLS_STYLE: React.CSSProperties = { width: '100%', padding: '12px 0' };
 const TOOL_LABEL_STYLE: React.CSSProperties = {
   display: 'flex',

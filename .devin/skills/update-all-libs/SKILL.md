@@ -35,7 +35,7 @@ After updating, check for any crates that jumped a **major** version (semver-inc
 3. If a crate is pinned in `Cargo.toml` with a single major version (e.g. `tauri = "2"`), `cargo update` will only pull the latest **within that major**. To move to a new major, edit `Cargo.toml` first, then `cargo update -p <crate>`.
 
 Special attention for this repo:
-- **Tauri** (`tauri`, `tauri-build`, `tauri-plugin-single-instance`, `tauri-plugin-updater`) — check for breaking changes in the Tauri 2.x line.
+- **Tauri** (`tauri`, `tauri-build`, `tauri-plugin-single-instance`, `tauri-plugin-notification`) — check for breaking changes in the Tauri 2.x line.
 - `adb_client`, `image`, `imageproc`, `quick-xml`, `reqwest`, `tokio-tungstenite` — commonly have breaking changes.
 - `windows` crate (Windows-only) — feature flags change between majors.
 

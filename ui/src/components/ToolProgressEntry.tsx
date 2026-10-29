@@ -20,11 +20,9 @@ const COUNTDOWN_FORMAT_STYLE: React.CSSProperties = { fontSize: 9 };
 const FONT_SIZE_10_STYLE: React.CSSProperties = { fontSize: 10 };
 const FONT_SIZE_12_STYLE: React.CSSProperties = { fontSize: 13 };
 const CARET_RIGHT_MUTED_STYLE: React.CSSProperties = {
-  fontSize: 10,
   color: 'var(--text-muted)',
 };
 const CARET_DOWN_COLLAPSE_STYLE: React.CSSProperties = {
-  fontSize: 10,
   color: 'var(--text-muted)',
   cursor: 'pointer',
 };
@@ -149,7 +147,7 @@ export function ToolProgressEntryItem({
             percent={countdownPct}
             size={28}
             format={countdownFormat}
-            strokeColor="#f58e3a"
+            strokeColor="#e5ba7d"
             trailColor="rgba(200,200,200,0.15)"
           />
         )}

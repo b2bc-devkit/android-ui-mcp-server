@@ -59,7 +59,7 @@ fn create_lnk(
                 .unwrap_or_default()
         ),
     );
-    let output = std::process::Command::new("powershell")
+    let output = crate::process::silent_command("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .map_err(|e| format!("Failed to run PowerShell for shortcut creation: {e}"))?;

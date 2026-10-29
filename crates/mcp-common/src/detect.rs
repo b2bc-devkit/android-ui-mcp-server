@@ -24,7 +24,7 @@ mod imp {
 
     pub fn kill_running_instances() {
         log::trace!("kill_running_instances()");
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::process::silent_command("taskkill")
             .args(["/F", "/IM", "Android UI MCP Server.exe"])
             .output();
     }

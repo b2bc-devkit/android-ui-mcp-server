@@ -12,6 +12,18 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 
 const ADB_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5037);
 
+/// Last reported ADB-server reachability — the 10 s health poll calls
+/// `get_adb_info` constantly, so the version is only logged on state
+/// transitions instead of every tick.
+enum AdbVersionLog {
+    Unknown,
+    Up(String),
+    Down,
+}
+
+static ADB_VERSION_LOG: std::sync::LazyLock<Mutex<AdbVersionLog>> =
+    std::sync::LazyLock::new(|| Mutex::new(AdbVersionLog::Unknown));
+
 /// A device known to the ADB server.
 #[derive(Clone, Debug)]
 pub struct AdbDevice {
@@ -76,11 +88,24 @@ impl AdbManager {
         let mut server = self.server.lock();
         match server.version() {
             Ok(v) => {
-                log::info!("[ADB] server version: {v}");
-                (true, Some(format!("{v}")), None)
+                let version = format!("{v}");
+                let mut state = ADB_VERSION_LOG.lock();
+                if !matches!(&*state, AdbVersionLog::Up(s) if *s == version) {
+                    log::info!("[ADB] server version: {version}");
+                    *state = AdbVersionLog::Up(version.clone());
+                }
+                drop(state);
+                (true, Some(version), None)
             }
             Err(e) => {
-                log::warn!("[ADB] get_adb_info: version() failed: {e}");
+                let mut state = ADB_VERSION_LOG.lock();
+                if matches!(&*state, AdbVersionLog::Down) {
+                    log::trace!("[ADB] get_adb_info: version() still failing: {e}");
+                } else {
+                    log::warn!("[ADB] get_adb_info: version() failed: {e}");
+                    *state = AdbVersionLog::Down;
+                }
+                drop(state);
                 (false, None, None)
             }
         }

@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import type { ActiveTool } from '../types.js';
 import { Codicon, JsonPayload } from './ui/index.js';
 
-const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = { fontSize: 12 };
+const HISTORY_EXPAND_ICON_STYLE: React.CSSProperties = {};
 const FONT_SIZE_11_STYLE: React.CSSProperties = { fontSize: 12 };
 const LAST_CALL_LABEL_STYLE: React.CSSProperties = {
   fontSize: 12,

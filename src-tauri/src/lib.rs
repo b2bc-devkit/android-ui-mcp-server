@@ -31,10 +31,10 @@ mod e2e_bridge;
 mod embedded;
 
 use commands::{
-    AppRuntime, check_for_updates, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch,
-    inject_back, inject_home, inject_power, inject_screenshot, inject_touch, inject_volume_down,
-    inject_volume_up, install_update, list_tools, request_app_shutdown, rotate_device, screen_off,
-    screen_on, start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
+    AppRuntime, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch, inject_back,
+    inject_home, inject_power, inject_screenshot, inject_touch, inject_volume_down,
+    inject_volume_up, list_tools, request_app_shutdown, rotate_device, screen_off, screen_on,
+    start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
 };
 use tauri::{
     Listener, Manager, WindowEvent,
@@ -255,13 +255,6 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
-        .plugin(
-            tauri_plugin_updater::Builder::new()
-                .target("aarch64-apple-darwin")
-                .target("x86_64-apple-darwin")
-                .target("x86_64-pc-windows-msvc")
-                .build(),
-        )
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             get_bootstrap,
@@ -284,8 +277,6 @@ pub fn run() {
             rotate_device,
             screen_on,
             screen_off,
-            check_for_updates,
-            install_update,
         ])
         .setup(move |app| {
             log::info!("Android UI MCP Server (native Tauri host) starting...");

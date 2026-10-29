@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::{lock_session, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct ScrollIntoViewTool;
+pub(super) struct ScrollIntoViewTool;
 
 impl ScrollIntoViewTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

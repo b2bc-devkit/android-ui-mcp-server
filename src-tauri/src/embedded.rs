@@ -31,7 +31,7 @@ static README_FILES: &[(&str, &str)] = &[
 /// Return the README content for the given locale, falling back to English.
 ///
 /// `locale` is validated by the caller (only alphanumeric + `-` allowed).
-pub fn readme(locale: &str) -> Option<&'static str> {
+pub(crate) fn readme(locale: &str) -> Option<&'static str> {
     README_FILES
         .iter()
         .find(|(code, _)| *code == locale)
@@ -48,7 +48,7 @@ pub fn readme(locale: &str) -> Option<&'static str> {
 ///
 /// Falls back to English (`en`) when the localized doc is unavailable.
 /// Returns `None` when neither the localized nor the English doc exists.
-pub fn tool_doc(locale: &str, name: &str) -> Option<&'static str> {
+pub(crate) fn tool_doc(locale: &str, name: &str) -> Option<&'static str> {
     let primary = TOOL_DOCS
         .get_file(format!("{locale}/{name}.md"))
         .and_then(|f| f.contents_utf8());

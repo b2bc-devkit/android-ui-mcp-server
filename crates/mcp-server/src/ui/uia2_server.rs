@@ -48,11 +48,17 @@ const BOOT_READY_POLL: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UiAutomatorState {
+    /// Server not running.
     Stopped,
+    /// Server APK being installed.
     Installing,
+    /// Instrumentation starting.
     Starting,
+    /// Server running and healthy.
     Running,
+    /// Last start attempt failed.
     Error,
+    /// Feature disabled at runtime.
     Disabled,
 }
 
@@ -60,11 +66,15 @@ pub enum UiAutomatorState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiAutomatorStatus {
+    /// Current lifecycle state.
     pub state: UiAutomatorState,
+    /// Server build version, if running.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// Local port the server is reachable on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_port: Option<u16>,
+    /// Human-readable status message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
 }
@@ -80,6 +90,7 @@ impl UiAutomatorStatus {
     }
 }
 
+#[derive(Debug)]
 struct Entry {
     status: UiAutomatorStatus,
     port: Option<u16>,
@@ -91,6 +102,10 @@ struct Entry {
 }
 
 impl Entry {
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "single feature-toggle flag mirrors UiAutomatorServers::new"
+    )]
     fn new(enabled: bool) -> Self {
         let now = Instant::now();
         Self {
@@ -116,6 +131,7 @@ struct Ready {
 }
 
 /// Registry of per-device UiAutomator2 servers.
+#[derive(Debug)]
 pub struct UiAutomatorServers {
     entries: Mutex<HashMap<String, Entry>>,
     changed: tokio::sync::Notify,
@@ -139,6 +155,11 @@ pub fn backoff(failures: u32) -> Duration {
 }
 
 impl UiAutomatorServers {
+    /// Create a new `UiAutomatorServers` registry.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "runtime feature toggle � a dedicated enum would obscure the boolean semantics"
+    )]
     pub fn new(enabled: bool) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
@@ -166,6 +187,10 @@ impl UiAutomatorServers {
     /// `Disabled` and tears down its instrumentation + forward in the
     /// background; enabling resets `Disabled` entries so the next reconcile
     /// brings them up.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "runtime feature toggle � a dedicated enum would obscure the boolean semantics"
+    )]
     pub fn set_enabled(&'static self, enabled: bool) {
         if self.enabled.swap(enabled, Ordering::SeqCst) == enabled {
             return;
@@ -217,6 +242,13 @@ impl UiAutomatorServers {
     /// release the port forward, then bring it back up immediately.
     /// `Err` when the feature is disabled, the device is not tracked, or a
     /// worker is already busy for it.
+    /// Force a restart of one device's server: stop the instrumentation,
+    /// release the port forward, then bring it back up immediately.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the feature is disabled, the device is not
+    /// tracked, or a worker is already busy for it.
     pub fn restart(&'static self, serial: &str) -> Result<(), String> {
         if !self.is_enabled() {
             return Err("UiAutomator server is disabled".to_string());

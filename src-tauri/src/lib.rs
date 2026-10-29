@@ -1,27 +1,5 @@
 //! Native Tauri host for the Android UI MCP Server.
 
-#![deny(
-    clippy::pedantic,
-    clippy::perf,
-    clippy::complexity,
-    clippy::correctness,
-    clippy::suspicious,
-    clippy::style,
-    clippy::nursery,
-    warnings
-)]
-#![allow(
-    clippy::module_name_repetitions,
-    clippy::must_use_candidate,
-    clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
-    clippy::doc_markdown,
-    clippy::similar_names,
-    clippy::needless_pass_by_value,
-    clippy::future_not_send,
-    linker_messages
-)]
-
 #[global_allocator]
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -250,6 +228,11 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Runs the Tauri desktop application: builds the tray, installs the
+/// single-instance guard, and starts the event loop (never returns).
+///
+/// # Panics
+/// Panics when the Tauri application fails to build or run.
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

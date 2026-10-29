@@ -2,10 +2,10 @@ use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct WifiDisconnectTool;
+pub(super) struct WifiDisconnectTool;
 
 impl WifiDisconnectTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -44,7 +44,7 @@ impl McpTool for WifiDisconnectTool {
             log::error!("[adb_wifi_disconnect] port is required");
             return ToolResult::err("port is required");
         };
-        if port > u16::MAX as u64 {
+        if port > u64::from(u16::MAX) {
             log::error!("[adb_wifi_disconnect] port must be between 0 and 65535");
             return ToolResult::err("port must be between 0 and 65535");
         }
@@ -57,7 +57,7 @@ impl McpTool for WifiDisconnectTool {
             }
         };
 
-        let result = manager.remote_disconnect(host, port as u16);
+        let result = manager.remote_disconnect(host, u16::try_from(port).unwrap_or(u16::MAX));
 
         let mut data = serde_json::Map::new();
         data.insert("success".into(), json!(result.success));

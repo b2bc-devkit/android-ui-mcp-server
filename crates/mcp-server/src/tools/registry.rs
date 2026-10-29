@@ -68,17 +68,23 @@ static STATE_MUTATING_TOOLS: phf::Set<&'static str> = phf::phf_set! {
 /// Static definition of a tool: name, description, and JSON Schema for arguments.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ToolDefinition {
+    /// MCP tool name (e.g. "ui_click").
     pub name: String,
+    /// Human-readable tool description shown to the AI client.
     pub description: String,
+    /// JSON Schema for the tool's arguments.
     pub input_schema: Value,
 }
 
 /// Result of a tool execution — serialized as JSON and returned to the MCP client.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ToolResult {
+    /// Whether the tool execution succeeded.
     pub success: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    /// Error message present only when `success` is false.
     pub error: Option<String>,
+    /// Free-form payload fields flattened into the result JSON.
     #[serde(flatten)]
     pub data: serde_json::Map<String, Value>,
     /// Pre-serialized JSON fragments merged into the object after `data`.
@@ -110,6 +116,7 @@ impl Serialize for ToolResult {
 }
 
 impl ToolResult {
+    /// Create a successful tool result with the given data map.
     pub fn ok(data: serde_json::Map<String, Value>) -> Self {
         Self {
             success: true,
@@ -119,6 +126,7 @@ impl ToolResult {
         }
     }
 
+    /// Create a failed tool result with the given error message.
     pub fn err(msg: impl Into<String>) -> Self {
         Self {
             success: false,
@@ -132,6 +140,10 @@ impl ToolResult {
     /// into a `RawValue` buffer instead of the `Value` DOM that
     /// `data.insert(key, serde_json::to_value(v))` would build and re-walk
     /// on serialization.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `value` cannot be serialized to JSON.
     pub fn insert_raw(
         &mut self,
         key: impl Into<String>,
@@ -193,12 +205,24 @@ pub trait McpTool: Send + Sync {
 /// A registered tool together with its definition, built once at registration
 /// (tool schemas are static).
 struct RegisteredTool {
+    /// The underlying tool implementation.
     tool: Arc<dyn McpTool>,
+    /// The static tool definition (name, description, input_schema).
     definition: Arc<ToolDefinition>,
 }
 
+impl std::fmt::Debug for RegisteredTool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegisteredTool")
+            .field("definition", &self.definition)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Central registry of all MCP tools.
+#[derive(Debug)]
 pub struct ToolRegistry {
+    /// Registered tools keyed by tool name.
     tools: HashMap<String, RegisteredTool, RandomState>,
     /// Definitions snapshot, sorted by tool name.
     definitions: Vec<Arc<ToolDefinition>>,
@@ -215,6 +239,7 @@ impl Default for ToolRegistry {
 }
 
 impl ToolRegistry {
+    /// Create a new tool registry with all 82 MCP tools registered.
     pub fn new() -> Self {
         let mut registry = Self {
             tools: HashMap::default(),
@@ -225,6 +250,7 @@ impl ToolRegistry {
         registry
     }
 
+    /// Return the number of registered tools.
     pub fn tool_count(&self) -> usize {
         self.tools.len()
     }
@@ -234,10 +260,16 @@ impl ToolRegistry {
         self.definitions.clone()
     }
 
+    /// Look up a tool definition by name.
     pub fn definition(&self, name: &str) -> Option<Arc<ToolDefinition>> {
         self.tools.get(name).map(|t| Arc::clone(&t.definition))
     }
 
+    /// Execute a registered tool by name with the given JSON arguments.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no tool with the given name is registered.
     pub async fn execute_tool(&self, name: &str, args: &Value) -> Result<ToolResult> {
         let tool = &self
             .tools
@@ -258,7 +290,7 @@ impl ToolRegistry {
         Ok(tool.execute(args).await)
     }
 
-    /// Get or create a per-device mutex.
+    /// Get or create a per-device mutex for serializing state-mutating tool calls.
     fn get_device_lock(&self, serial: &str) -> Arc<Mutex<()>> {
         let mut locks = self.device_locks.lock();
         if let Some(lock) = locks.get(serial) {
@@ -270,6 +302,7 @@ impl ToolRegistry {
         lock
     }
 
+    /// Register a tool in the registry.
     pub fn register(&mut self, tool: Arc<dyn McpTool>) {
         let definition = Arc::new(tool.definition());
         let name = definition.name.clone();
@@ -289,6 +322,7 @@ impl ToolRegistry {
         }
     }
 
+    /// Register all 82 MCP tools from the adb, ui, and pw submodules.
     fn register_all(&mut self) {
         // ADB tools (22)
         crate::tools::adb::register_all(self);

@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct ClickByTextTool;
+pub(super) struct ClickByTextTool;
 
 impl ClickByTextTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

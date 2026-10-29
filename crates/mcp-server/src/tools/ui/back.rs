@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct BackTool;
+pub(super) struct BackTool;
 
 impl BackTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

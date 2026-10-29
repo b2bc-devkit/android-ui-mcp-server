@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct DismissDialogTool;
+pub(super) struct DismissDialogTool;
 
 impl DismissDialogTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

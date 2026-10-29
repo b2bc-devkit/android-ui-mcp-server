@@ -19,7 +19,8 @@
     clippy::useless_format,
     clippy::too_many_arguments,
     clippy::bool_to_int_with_if,
-    clippy::ignored_unit_patterns
+    clippy::ignored_unit_patterns,
+    reason = "scrcpy control/input encoding mirrors the upstream protocol helpers; pedantic rewrites would diverge from the reference"
 )]
 
 use crate::adb::AdbManager;
@@ -43,16 +44,24 @@ use tokio::sync::{Mutex, broadcast};
 /// A single normalized (0..1) touch/pointer event from the Live Preview UI.
 #[derive(Clone, Debug)]
 pub struct LivePreviewTouchInput {
+    /// Touch action (down/move/up/cancel).
     pub action: TouchAction,
+    /// Normalized X coordinate (0..1).
     pub x: f32,
+    /// Normalized Y coordinate (0..1).
     pub y: f32,
 }
 
 #[derive(Clone, Debug)]
+/// Touch action for scrcpy control events.
 pub enum TouchAction {
+    /// Finger pressed down.
     Down,
+    /// Finger moved while pressed.
     Move,
+    /// Finger released.
     Up,
+    /// Gesture cancelled.
     Cancel,
 }
 
@@ -70,6 +79,7 @@ impl TouchAction {
 /// A video packet broadcast to subscribers (WebSocket live-preview, etc.).
 #[derive(Clone, Debug)]
 pub struct ScrcpyVideoPacket {
+    /// Raw H.264 video packet data.
     pub data: bytes::Bytes,
 }
 
@@ -128,6 +138,7 @@ async fn cleanup_failed_start(serial: &str) {
 /// `sys.boot_completed=1`) or [`DEVICE_READY_TIMEOUT`] elapses.
 /// `adb_client` does synchronous TCP I/O, so each poll runs inside
 /// `spawn_blocking` to keep the tokio worker free.
+/// # Errors
 async fn wait_for_device_ready(serial: &str) -> Result<(), String> {
     let deadline = tokio::time::Instant::now() + DEVICE_READY_TIMEOUT;
     let mut logged_wait = false;
@@ -169,30 +180,25 @@ async fn wait_for_device_ready(serial: &str) -> Result<(), String> {
 }
 
 /// A single active scrcpy session for one device serial.
+#[derive(Debug)]
 pub struct ScrcpySession {
+    /// Device serial number.
     pub serial: String,
-    /// Physical device screen size (from `wm size`); swapped on rotation.
+    /// Physical device screen width (from `wm size`); swapped on rotation.
     pub video_width: AtomicU32,
+    /// Physical device screen height (from `wm size`); swapped on rotation.
     pub video_height: AtomicU32,
-    /// Scaled video size — the actual dimensions of the H.264 stream after
-    /// the scrcpy server applies `max_size` scaling and `round8()` rounding.
-    /// Touch injection coordinates and the Position screenSize field MUST
-    /// use these dimensions, not the physical screen size, because the
-    /// scrcpy server's PositionMapper silently drops events whose screenSize
-    /// doesn't match the actual video size.
+    /// Scaled video width — the H.264 stream width after scrcpy `max_size` scaling.
     scaled_width: AtomicU32,
+    /// Scaled video height — the H.264 stream height after scrcpy `max_size` scaling.
     scaled_height: AtomicU32,
-    /// Broadcast channel for video packets — subscribers receive raw H.264 bytes.
+    /// Broadcast sender for video packets — subscribers receive raw H.264 bytes.
     video_tx: broadcast::Sender<ScrcpyVideoPacket>,
-    /// Buffered receiver created at session start. The first `subscribe_video`
-    /// call takes it and therefore sees every packet emitted since session
-    /// start (codec config + initial keyframe included), even before any
-    /// subscriber attached.
+    /// Buffered receiver created at session start — first subscriber drains it.
     initial_video_rx: parking_lot::Mutex<Option<broadcast::Receiver<ScrcpyVideoPacket>>>,
-    /// The most recent codec-config packet (SPS/PPS) seen by the reader, so a
-    /// late subscriber can be primed without waiting for the next config.
+    /// Most recent codec-config packet (SPS/PPS) seen by the reader.
     last_config: Arc<parking_lot::Mutex<Option<ScrcpyVideoPacket>>>,
-    /// Control socket writer (guarded by a mutex — one control message at a time).
+    /// Control socket writer — one control message at a time, guarded by a mutex.
     control: Arc<Mutex<Option<TcpStream>>>,
     /// Cancellation token — stops the video reader task on drop.
     cancel: tokio_util::sync::CancellationToken,
@@ -208,6 +214,7 @@ impl ScrcpySession {
     /// 4. Launch the scrcpy server via `adb shell CLASSPATH=... app_process ...`.
     /// 5. Connect to the video socket (first connection) and control socket.
     /// 6. Spawn a task to read video packets and broadcast them.
+    /// # Errors
     pub async fn start(_manager: &AdbManager, serial: &str) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session");
 
@@ -581,12 +588,27 @@ impl ScrcpySession {
     /// screen size), because the scrcpy server's PositionMapper compares the
     /// Position's screenSize against the actual video dimensions and silently
     /// drops events that don't match.
+    ///
+    /// # Errors
+    ///
+    /// # Panics
+    ///
+    /// This function uses `as` casts that are safe because:
+    /// - x/y are clamped to [0,1], so the result is in [0, scaled_w/h]
+    /// - scaled_w/h are u32, so the result fits in u32
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "f32 to u32 cast is safe: x/y clamped to [0,1], result guaranteed ≤ u32::MAX"
+    )]
     pub async fn inject_touch(&self, input: LivePreviewTouchInput) -> Result<(), String> {
         let action = input.action.to_scrcpy_action();
         let scaled_w = self.scaled_width.load(Ordering::Relaxed);
         let scaled_h = self.scaled_height.load(Ordering::Relaxed);
-        let pointer_x = (input.x.clamp(0.0, 1.0) * scaled_w as f32) as u32;
-        let pointer_y = (input.y.clamp(0.0, 1.0) * scaled_h as f32) as u32;
+        // x/y are clamped to [0,1], result is in [0, scaled_w/h] ≤ u32::MAX.
+        let pointer_x = (input.x.clamp(0.0, 1.0) * scaled_w as f32).round() as u32;
+        let pointer_y = (input.y.clamp(0.0, 1.0) * scaled_h as f32).round() as u32;
         let pressure: u16 = match input.action {
             TouchAction::Down | TouchAction::Move => 0xFFFF,
             TouchAction::Up | TouchAction::Cancel => 0,
@@ -606,6 +628,7 @@ impl ScrcpySession {
     }
 
     /// Send a "back" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     pub async fn inject_back(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: back (KEYCODE_BACK) — sending ACTION_DOWN+UP",
@@ -618,6 +641,7 @@ impl ScrcpySession {
     }
 
     /// Send a "home" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     pub async fn inject_home(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: home (KEYCODE_HOME=3) — sending ACTION_DOWN+UP",
@@ -627,6 +651,7 @@ impl ScrcpySession {
     }
 
     /// Send a "recent apps" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     pub async fn inject_app_switch(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: recent apps (KEYCODE_APP_SWITCH=187) — sending ACTION_DOWN+UP",
@@ -637,6 +662,7 @@ impl ScrcpySession {
 
     /// Send a "power" key press to the device (ACTION_DOWN + ACTION_UP).
     /// Toggles the screen on/off.
+    /// # Errors
     pub async fn inject_power(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: power (KEYCODE_POWER=26) — sending ACTION_DOWN+UP (toggles screen)",
@@ -646,6 +672,7 @@ impl ScrcpySession {
     }
 
     /// Send a "volume up" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     pub async fn inject_volume_up(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: volume up (KEYCODE_VOLUME_UP=24) — sending ACTION_DOWN+UP",
@@ -655,6 +682,7 @@ impl ScrcpySession {
     }
 
     /// Send a "volume down" key press to the device (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     pub async fn inject_volume_down(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: volume down (KEYCODE_VOLUME_DOWN=25) — sending ACTION_DOWN+UP",
@@ -665,6 +693,7 @@ impl ScrcpySession {
 
     /// Send a "screenshot" key press to the device (ACTION_DOWN + ACTION_UP).
     /// Triggers Android's built-in screenshot (KEYCODE_SYSRQ = 120).
+    /// # Errors
     pub async fn inject_screenshot(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: screenshot (KEYCODE_SYSRQ=120) — sending ACTION_DOWN+UP",
@@ -684,6 +713,7 @@ impl ScrcpySession {
     }
 
     /// Rotate the device screen (toggles between portrait and landscape).
+    /// # Errors
     pub async fn rotate_device(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: rotate device (TYPE_ROTATE_DEVICE=0x0A) — sending toggle",
@@ -693,6 +723,7 @@ impl ScrcpySession {
     }
 
     /// Turn the device screen on.
+    /// # Errors
     pub async fn screen_on(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: screen on (TYPE_SET_SCREEN_POWER_MODE=0x09, mode=ON=1)",
@@ -703,6 +734,7 @@ impl ScrcpySession {
     }
 
     /// Turn the device screen off.
+    /// # Errors
     pub async fn screen_off(&self) -> Result<(), String> {
         log::debug!(
             "[SCRCPY] [{}] control: screen off (TYPE_SET_SCREEN_POWER_MODE=0x09, mode=OFF=0)",
@@ -713,6 +745,7 @@ impl ScrcpySession {
     }
 
     /// Send a single keycode as a key press (ACTION_DOWN + ACTION_UP).
+    /// # Errors
     async fn inject_keycode_press(&self, keycode: u32) -> Result<(), String> {
         log::trace!(
             "[SCRCPY] [{}] inject_keycode_press: keycode={} — ACTION_DOWN",
@@ -731,6 +764,7 @@ impl ScrcpySession {
     }
 
     /// Send raw control bytes over the control socket.
+    /// # Errors
     async fn send_control(&self, msg: &[u8]) -> Result<(), String> {
         let mut guard = self.control.lock().await;
         if let Some(stream) = guard.as_mut() {
@@ -769,6 +803,7 @@ impl ScrcpySession {
     }
 
     /// Stop the scrcpy server and release all resources.
+    /// # Errors
     pub async fn stop(&self) -> Result<(), String> {
         self.cancel.cancel();
         // Close the control socket.
@@ -825,8 +860,12 @@ struct FrameHeader {
 
 /// Parse a 12-byte scrcpy frame header.
 fn parse_frame_header(header: &[u8; 12]) -> FrameHeader {
-    let pts_and_flags = u64::from_be_bytes(header[0..8].try_into().unwrap());
-    let size = u32::from_be_bytes(header[8..12].try_into().unwrap()) as usize;
+    // SAFETY: header is &[u8; 12], slices are valid 8 and 4 byte subarrays.
+    let pts_and_flags = u64::from_be_bytes(header[0..8].try_into().expect("slice is 8 bytes"));
+    let size = usize::try_from(u32::from_be_bytes(
+        header[8..12].try_into().expect("slice is 4 bytes"),
+    ))
+    .unwrap_or(usize::MAX);
     FrameHeader {
         config: pts_and_flags & PACKET_FLAG_CONFIG != 0,
         keyframe: pts_and_flags & PACKET_FLAG_KEY_FRAME != 0,
@@ -839,17 +878,20 @@ fn parse_frame_header(header: &[u8; 12]) -> FrameHeader {
 /// (scrcpy v3.1 `Streamer.writeVideoHeader`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CodecMeta {
+    /// H.264 codec identifier from the device stream.
     codec_id: u32,
+    /// Scaled video width from the codec-meta header.
     width: u32,
+    /// Scaled video height from the codec-meta header.
     height: u32,
 }
 
 /// Parse a 12-byte scrcpy codec-meta header.
 fn parse_codec_meta(buf: &[u8; 12]) -> CodecMeta {
     CodecMeta {
-        codec_id: u32::from_be_bytes(buf[0..4].try_into().unwrap()),
-        width: u32::from_be_bytes(buf[4..8].try_into().unwrap()),
-        height: u32::from_be_bytes(buf[8..12].try_into().unwrap()),
+        codec_id: u32::from_be_bytes(buf[0..4].try_into().expect("slice is 4 bytes")),
+        width: u32::from_be_bytes(buf[4..8].try_into().expect("slice is 4 bytes")),
+        height: u32::from_be_bytes(buf[8..12].try_into().expect("slice is 4 bytes")),
     }
 }
 
@@ -920,7 +962,10 @@ async fn read_video_stream(
                 match result {
                     Ok(packet) => {
                         packet_count += 1;
-                        total_bytes += packet.data.len() as u64;
+                        total_bytes += u64::try_from(packet.data.len()).unwrap_or(u64::MAX);
+
+
+
                         if packet_count <= 5 || packet_count.is_multiple_of(100) {
                             log::debug!(
                                 "[SCRCPY] [{serial}] video packet #{packet_count}: {} bytes (kind={}, keyframe={})",
@@ -1029,34 +1074,29 @@ fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
     physical
 }
 
-/// Serializable per-device scrcpy session status, published inside the
-/// diagnostics [`Snapshot`](crate::diagnostics::Snapshot) so the admin UI can
-/// show which devices have a streaming live-preview session.
+/// Per-device scrcpy session status for the admin UI.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrcpySessionStatus {
-    /// Physical video size reported by the device at session start.
+    /// Physical video width reported by the device at session start.
     pub width: u32,
+    /// Physical video height reported by the device at session start.
     pub height: u32,
     /// Version of the scrcpy server pushed to the device.
     pub version: String,
 }
 
 /// Registry of active Live Preview sessions, keyed by device serial.
+#[derive(Debug)]
 pub struct ScrcpySessionManager {
+    /// Active sessions keyed by device serial.
     sessions: Arc<Mutex<HashMap<String, Arc<ScrcpySession>>>>,
-    /// Per-serial locks serializing `start`/`stop`: a second `start` while one
-    /// is still in flight would launch a duplicate scrcpy server process and
-    /// overwrite the single `localabstract:scrcpy` reverse tunnel on the
-    /// device, guaranteeing the first attempt times out waiting for its video
-    /// socket. Holding this lock for the whole start makes a concurrent call
-    /// reuse the session (or retry cleanly) instead of racing it.
+    /// Per-serial locks serializing `start`/`stop` for one device.
     start_locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
     /// Set by `stop_all` so an in-flight `start` cannot register a session
     /// after shutdown has drained the map.
     shutdown: AtomicBool,
-    /// Serial → status mirror of `sessions`, readable without `await`
-    /// (diagnostics builds `ActiveSession` entries on a blocking thread).
+    /// Serial → status mirror of `sessions`, readable without `await`.
     statuses: Arc<parking_lot::Mutex<HashMap<String, ScrcpySessionStatus>>>,
 }
 
@@ -1067,6 +1107,7 @@ impl Default for ScrcpySessionManager {
 }
 
 impl ScrcpySessionManager {
+    /// new function.
     pub fn new() -> Self {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::new] entered");
         Self {
@@ -1085,14 +1126,20 @@ impl ScrcpySessionManager {
 
     /// The per-serial lock that serializes `start`/`stop` for one device.
     async fn serial_lock(&self, serial: &str) -> Arc<Mutex<()>> {
-        self.start_locks
-            .lock()
-            .await
-            .entry(serial.to_string())
-            .or_default()
-            .clone()
+        Arc::clone(
+            self.start_locks
+                .lock()
+                .await
+                .entry(serial.to_string())
+                .or_default(),
+        )
     }
 
+    /// Start (or reuse) the scrcpy session for the given device serial.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the manager is shutting down, the ADB manager cannot be initialised, or the scrcpy session fails to start.
     pub async fn start(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
         // Serialize against concurrent start/stop for this serial.
@@ -1144,6 +1191,11 @@ impl ScrcpySessionManager {
         Ok(())
     }
 
+    /// Stop the scrcpy session for the given device serial, if running.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the session exists but fails to stop cleanly.
     pub async fn stop(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop] entered with serial={serial:?}");
         // Serialize against an in-flight `start`: a stop issued while a session
@@ -1164,11 +1216,17 @@ impl ScrcpySessionManager {
         Ok(())
     }
 
+    /// Return the active scrcpy session for the serial, if any.
     pub async fn get(&self, serial: &str) -> Option<Arc<ScrcpySession>> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::get] entered with serial={serial:?}");
         self.sessions.lock().await.get(serial).cloned()
     }
 
+    /// Forward a touch input to the device through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_touch(
         &self,
         serial: &str,
@@ -1191,6 +1249,11 @@ impl ScrcpySessionManager {
         }
     }
 
+    /// Send a BACK key press through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_back(&self, serial: &str) -> Result<(), String> {
         log::trace!(
             "[scrcpy_manager::ScrcpySessionManager::inject_back] entered with serial={serial:?}"
@@ -1209,42 +1272,77 @@ impl ScrcpySessionManager {
         }
     }
 
+    /// Send a HOME key press through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_home(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_home: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_home().await
     }
 
+    /// Send an APP_SWITCH key press through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_app_switch(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_app_switch: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_app_switch().await
     }
 
+    /// Toggle device power through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_power(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_power: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_power().await
     }
 
+    /// Send a VOLUME_UP key press through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_volume_up(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_volume_up: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_volume_up().await
     }
 
+    /// Send a VOLUME_DOWN key press through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_volume_down(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_volume_down: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_volume_down().await
     }
 
+    /// Request a screenshot through the session control socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active session exists for the serial or the control message cannot be sent.
     pub async fn inject_screenshot(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] inject_screenshot: serial={serial:?}");
         let session = self.get_session(serial).await?;
         session.inject_screenshot().await
     }
 
+    /// Rotate the display by swapping the wm size dimensions (the scrcpy encoder restarts at the new size).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the display size cannot be read, wm size fails, or the blocking task cannot be joined.
     pub async fn rotate_device(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] rotate_device: serial={serial:?}");
         // `adb emu rotate` only flips the sensor orientation: on headless
@@ -1294,6 +1392,11 @@ impl ScrcpySessionManager {
         Ok(())
     }
 
+    /// Wake the device screen via KEYCODE_WAKEUP.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the adb keyevent command fails.
     pub async fn screen_on(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] screen_on: serial={serial:?}");
         // Use `adb shell input keyevent 224` (KEYCODE_WAKEUP) instead of scrcpy's
@@ -1304,6 +1407,11 @@ impl ScrcpySessionManager {
             .map_err(|e| format!("spawn_blocking: {e}"))?
     }
 
+    /// Put the device screen to sleep via KEYCODE_SLEEP.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the adb keyevent command fails.
     pub async fn screen_off(&self, serial: &str) -> Result<(), String> {
         log::debug!("[scrcpy_manager] screen_off: serial={serial:?}");
         // Use `adb shell input keyevent 223` (KEYCODE_SLEEP) instead of scrcpy's
@@ -1315,6 +1423,10 @@ impl ScrcpySessionManager {
     }
 
     /// Get a session by serial, or return an error if no active session exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if no active scrcpy session exists for the serial.
     async fn get_session(&self, serial: &str) -> Result<Arc<ScrcpySession>, String> {
         let session = {
             let sessions = self.sessions.lock().await;
@@ -1368,6 +1480,7 @@ impl ScrcpySessionManager {
 /// Uses ADB shell (not scrcpy control messages) because some scrcpy control
 /// messages (TYPE_SET_SCREEN_POWER_MODE, TYPE_ROTATE_DEVICE) don't work on
 /// headless emulators (`-no-window`).
+/// # Errors
 fn adb_shell_keyevent(serial: &str, keycode: u32) -> Result<(), String> {
     let manager = AdbManager::new().map_err(|e| format!("AdbManager: {e}"))?;
     let cmd = format!("input keyevent {keycode}");

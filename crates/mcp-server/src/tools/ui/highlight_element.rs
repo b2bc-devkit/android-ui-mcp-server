@@ -3,10 +3,10 @@ use crate::ui::UiAutomatorBridge;
 use crate::ui::xml_parser::find_by_xpath;
 use serde_json::{Value, json};
 
-pub struct HighlightElementTool;
+pub(super) struct HighlightElementTool;
 
 impl HighlightElementTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

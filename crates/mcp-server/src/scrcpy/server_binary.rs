@@ -21,7 +21,7 @@ pub fn server_jar_path() -> PathBuf {
 }
 
 /// Official GitHub release asset URL for the scrcpy server jar.
-pub fn server_jar_download_url() -> String {
+pub(super) fn server_jar_download_url() -> String {
     format!(
         "https://github.com/Genymobile/scrcpy/releases/download/v{SCRCPY_SERVER_VERSION}/scrcpy-server-v{SCRCPY_SERVER_VERSION}"
     )
@@ -33,6 +33,7 @@ const SCRCPY_SERVER_SHA256: &str =
 
 /// Ensure the scrcpy server jar is downloaded and cached locally.
 /// Returns the absolute local path to the jar.
+/// # Errors
 pub fn ensure_server_binary() -> Result<PathBuf, String> {
     let dest = server_jar_path();
     crate::runtime_assets::download_cached(
@@ -44,6 +45,7 @@ pub fn ensure_server_binary() -> Result<PathBuf, String> {
 }
 
 /// Read the cached scrcpy server jar into memory, downloading it first if needed.
+/// # Errors
 pub fn read_server_binary() -> Result<Vec<u8>, String> {
     let path = ensure_server_binary()?;
     std::fs::read(&path).map_err(|e| format!("Failed to read {}: {e}", path.display()))

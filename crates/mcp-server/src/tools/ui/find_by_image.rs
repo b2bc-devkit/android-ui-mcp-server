@@ -5,10 +5,12 @@ use image::GenericImageView;
 use imageproc::template_matching::{MatchTemplateMethod, match_template_parallel};
 use serde_json::{Value, json};
 
-pub struct FindByImageTool;
+/// Find a template image on the device screen using template matching (imageproc).
+pub(super) struct FindByImageTool;
 
 impl FindByImageTool {
-    pub fn new() -> Self {
+    /// Create a new `FindByImageTool`.
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -84,12 +86,11 @@ impl McpTool for FindByImageTool {
             log::error!("[ui_find_by_image] templateBase64 is required");
             return ToolResult::err("templateBase64 is required");
         }
-        let threshold = args
+        let threshold = (args
             .get("threshold")
             .and_then(serde_json::Value::as_f64)
-            .unwrap_or(0.8) as f32;
-        // Clamp threshold to valid range 0..1
-        let threshold = threshold.clamp(0.0, 1.0);
+            .unwrap_or(0.8))
+        .clamp(0.0, 1.0);
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         // Decode the template from base64.
@@ -151,15 +152,15 @@ impl McpTool for FindByImageTool {
         }
 
         // The diffs array has dimensions (sw - tw + 1) x (sh - th + 1).
-        let result_cols = sw - tw + 1;
-        let match_x = (best_idx % result_cols as usize) as i32;
-        let match_y = (best_idx / result_cols as usize) as i32;
+        let result_cols = usize::try_from(sw - tw + 1).unwrap_or(1);
+        let match_x = i32::try_from(best_idx % result_cols).unwrap_or(0);
+        let match_y = i32::try_from(best_idx / result_cols).unwrap_or(0);
 
         // Convert the SSD value to a confidence score in 0..1.
         // A perfect match has value 0. We use an exponential decay based on
         // the per-pixel mean squared error to derive a confidence.
-        let pixel_count = (tw * th) as f32;
-        let mse = best_val / pixel_count;
+        let pixel_count = f64::from(tw) * f64::from(th);
+        let mse = f64::from(best_val) / pixel_count;
         let confidence = (-mse / 100.0).exp(); // exp decay; 1.0 when mse=0
 
         let found = confidence >= threshold;
@@ -173,8 +174,14 @@ impl McpTool for FindByImageTool {
         data.insert("y".into(), json!(match_y));
         data.insert("width".into(), json!(tw));
         data.insert("height".into(), json!(th));
-        data.insert("centerX".into(), json!(match_x + (tw as i32) / 2));
-        data.insert("centerY".into(), json!(match_y + (th as i32) / 2));
+        data.insert(
+            "centerX".into(),
+            json!(match_x + i32::try_from(tw / 2).unwrap_or(0)),
+        );
+        data.insert(
+            "centerY".into(),
+            json!(match_y + i32::try_from(th / 2).unwrap_or(0)),
+        );
         if !found {
             data.insert(
                 "message".into(),

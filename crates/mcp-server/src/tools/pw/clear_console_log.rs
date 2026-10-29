@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct ClearConsoleLogTool;
+pub(super) struct ClearConsoleLogTool;
 
 impl ClearConsoleLogTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

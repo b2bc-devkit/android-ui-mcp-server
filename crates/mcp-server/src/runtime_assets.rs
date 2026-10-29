@@ -53,6 +53,12 @@ fn file_matches(path: &Path, expected: Option<&str>) -> bool {
 /// asset) is verified against the cached copy and against every fresh
 /// download: a corrupt cached copy is re-downloaded once, and a checksum
 /// mismatch after download is an error.
+///
+/// # Errors
+///
+/// Returns an error if the HTTP request fails, the response status is not
+/// successful, the response body cannot be read, any file I/O fails, or the
+/// downloaded file's SHA-256 does not match `expected_sha256`.
 pub fn download_cached(
     dest: &Path,
     url: &str,

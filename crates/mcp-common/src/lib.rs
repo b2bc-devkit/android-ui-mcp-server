@@ -8,36 +8,22 @@
 //! - `privilege` — elevation detection and relaunch
 //! - `mcp_clients` — detect installed AI clients (Claude, Cursor, Windsurf, …)
 
-#![deny(
-    clippy::pedantic,
-    clippy::perf,
-    clippy::complexity,
-    clippy::correctness,
-    clippy::suspicious,
-    clippy::style,
-    clippy::nursery,
-    warnings
-)]
-#![allow(
-    clippy::module_name_repetitions,
-    clippy::must_use_candidate,
-    clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
-    clippy::doc_markdown,
-    clippy::similar_names,
-    clippy::needless_pass_by_value
-)]
-
+/// Detection of existing installations and running processes.
 pub mod detect;
+/// Detection of installed AI MCP clients (Claude, Cursor, Windsurf, ...).
 pub mod mcp_clients;
 #[cfg(windows)]
+/// Elevation detection and UAC relaunch helpers (Windows only).
 pub mod privilege;
 pub mod process;
 pub mod project_info;
 #[cfg(windows)]
+/// Windows uninstall-registry entry management (Windows only).
 pub mod registry;
+/// Install scope selection: per-user vs all-users.
 pub mod scope;
 #[cfg(windows)]
+/// Desktop and Start Menu .lnk shortcut management (Windows only).
 pub mod shortcuts;
 
 pub use detect::{ExistingInstall, find_existing_installations, kill_running_instances};

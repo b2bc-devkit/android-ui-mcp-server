@@ -14,10 +14,10 @@ use serde_json::{Value, json};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-pub struct OcrTool;
+pub(super) struct OcrTool;
 
 impl OcrTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -87,6 +87,12 @@ struct CropRegion {
 }
 
 /// Parse the `region` argument (left/top/right/bottom) into a crop spec.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "f64 region coords -> u32 pixels; values clamped to >=0 and bounded by image dims"
+)]
 fn parse_region(region: &Value, img: &image::DynamicImage) -> Option<CropRegion> {
     let left = region.get("left").and_then(Value::as_f64).unwrap_or(0.0);
     let top = region.get("top").and_then(Value::as_f64).unwrap_or(0.0);
@@ -112,6 +118,7 @@ fn parse_region(region: &Value, img: &image::DynamicImage) -> Option<CropRegion>
 }
 
 /// TSV row from `tesseract ... tsv` output.
+#[derive(Debug)]
 struct TsvRow {
     level: i32,
     text: String,
@@ -224,6 +231,11 @@ impl McpTool for OcrTool {
         })
     }
 
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "intentional f64->i32 truncation for coordinates"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[ui_ocr] called with args: {args:?}");
         let serial = args.get("serial").and_then(Value::as_str);

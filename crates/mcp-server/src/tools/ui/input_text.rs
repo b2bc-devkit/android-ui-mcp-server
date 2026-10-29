@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct InputTextTool;
+pub(super) struct InputTextTool;
 
 impl InputTextTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

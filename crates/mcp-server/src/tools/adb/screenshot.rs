@@ -3,10 +3,10 @@ use crate::tools::{McpTool, ToolResult};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-pub struct ScreenshotTool;
+pub(super) struct ScreenshotTool;
 
 impl ScreenshotTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

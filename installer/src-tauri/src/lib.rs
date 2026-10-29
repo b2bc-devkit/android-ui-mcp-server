@@ -1,24 +1,6 @@
-#![allow(linker_messages)]
-#![deny(
-    clippy::pedantic,
-    clippy::perf,
-    clippy::complexity,
-    clippy::correctness,
-    clippy::suspicious,
-    clippy::style,
-    clippy::nursery,
-    warnings
-)]
 #![allow(
-    clippy::module_name_repetitions,
-    clippy::must_use_candidate,
-    clippy::missing_errors_doc,
-    clippy::missing_panics_doc,
-    clippy::doc_markdown,
-    clippy::similar_names,
-    clippy::needless_pass_by_value,
-    clippy::future_not_send,
-    clippy::struct_excessive_bools
+    linker_messages,
+    reason = "silence benign Windows linker warnings in release builds"
 )]
 
 mod adb;
@@ -74,6 +56,10 @@ fn detect_mcp_clients() -> Vec<mcp_clients::McpClient> {
 }
 
 #[tauri::command]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Tauri command handlers keep a uniform Result<T, String> IPC contract"
+)]
 fn check_adb() -> Result<adb::AdbCheckResult, String> {
     Ok(adb::check_adb())
 }
@@ -115,12 +101,19 @@ fn close_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-#[allow(clippy::unnecessary_wraps)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Tauri command handlers keep a uniform Result<T, String> IPC contract"
+)]
 fn launch_app(install_path: String) -> Result<(), String> {
     install::launch_application(&std::path::PathBuf::from(install_path));
     Ok(())
 }
 
+/// Runs the installer GUI application (never returns).
+///
+/// # Panics
+/// Panics when the Tauri application fails to build or run.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     env_logger::init();

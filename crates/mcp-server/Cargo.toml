@@ -12,6 +12,9 @@ description = "Android UI MCP Server — Rust backend (ADB, UIAutomator2, CDP, s
 name = "mcp_server"
 crate-type = ["lib"]
 
+[lints]
+workspace = true
+
 [dependencies]
 # Async runtime
 tokio = { workspace = true }

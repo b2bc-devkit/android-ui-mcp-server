@@ -3,13 +3,17 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Installation scope: per-user or all-users (machine-wide).
 pub enum InstallScope {
+    /// Install for the current user only.
     #[default]
     CurrentUser,
+    /// Install for all users on the machine.
     AllUsers,
 }
 
 impl InstallScope {
+    /// Returns the default installation directory for this scope.
     pub fn default_install_dir(self) -> PathBuf {
         match self {
             Self::CurrentUser => std::env::var_os("LOCALAPPDATA")
@@ -22,6 +26,7 @@ impl InstallScope {
         }
     }
 
+    /// Returns the CLI value for this scope (e.g. `"current-user"`).
     pub const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
@@ -29,6 +34,7 @@ impl InstallScope {
         }
     }
 
+    /// Parses `--scope <value>` from CLI arguments, defaulting to `CurrentUser`.
     pub fn from_args(args: &[String]) -> Self {
         args.windows(2)
             .find(|pair| pair[0] == "--scope")

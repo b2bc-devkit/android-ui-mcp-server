@@ -15,17 +15,17 @@ use std::sync::Mutex;
 use tauri::{Emitter, Window};
 
 #[derive(Default)]
-pub struct InstallState {
-    pub installing: bool,
+pub(crate) struct InstallState {
+    pub(crate) installing: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct InstallRequest {
-    pub path: String,
-    pub mcp_client_ids: Vec<String>,
-    pub launch_after: bool,
-    pub scope: InstallScope,
+pub(crate) struct InstallRequest {
+    pub(crate) path: String,
+    pub(crate) mcp_client_ids: Vec<String>,
+    pub(crate) launch_after: bool,
+    pub(crate) scope: InstallScope,
 }
 
 #[derive(Clone, Serialize)]
@@ -36,7 +36,7 @@ struct ProgressPayload {
     error: bool,
 }
 
-pub fn run_install(
+pub(crate) fn run_install(
     window: &Window,
     state: &Mutex<InstallState>,
     request: &InstallRequest,
@@ -56,12 +56,12 @@ pub fn run_install(
         state.installing = false;
     }
     if let Err(error) = &result {
-        emit_progress(window, "failed", 0, error, true);
+        emit_error_progress(window, "failed", error);
     }
     result
 }
 
-pub fn requires_elevation(request: &InstallRequest) -> bool {
+pub(crate) fn requires_elevation(request: &InstallRequest) -> bool {
     request.scope == InstallScope::AllUsers || detect::has_per_machine_installation()
 }
 
@@ -88,19 +88,13 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         return Err("Installation path must not contain '..' components.".to_string());
     }
 
-    emit_progress(window, "preparing", 0, "Preparing installation...", false);
+    emit_progress(window, "preparing", 0, "Preparing installation...");
     for message in detect::remove_existing_installations()? {
-        emit_progress(window, "preparing", 0, &message, false);
+        emit_progress(window, "preparing", 0, &message);
     }
     verify_install_dir_writable(&install_dir)?;
 
-    emit_progress(
-        window,
-        "preparing",
-        5,
-        "Locating application package...",
-        false,
-    );
+    emit_progress(window, "preparing", 5, "Locating application package...");
     #[cfg(feature = "offline")]
     let zip_path = extract::get_bundled_zip_path()
         .ok_or_else(|| "Bundled app-package.zip was not found.".to_string())?;
@@ -112,7 +106,6 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
             "downloading",
             5,
             "Downloading application package...",
-            false,
         );
         let temp_zip = std::env::temp_dir().join(format!(
             "android-mcp-app-package-{}.zip",
@@ -126,13 +119,7 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
         return Err(format!("App package not found: {}", zip_path.display()));
     }
 
-    emit_progress(
-        window,
-        "extracting",
-        10,
-        "Extracting application files...",
-        false,
-    );
+    emit_progress(window, "extracting", 10, "Extracting application files...");
     let extract_result = extract::extract_zip(&zip_path, &install_dir, window);
 
     // Always clean up the temp zip file, even if extraction failed.
@@ -140,7 +127,7 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
 
     extract_result?;
 
-    emit_progress(window, "finalizing", 100, "Creating shortcuts...", false);
+    emit_progress(window, "finalizing", 100, "Creating shortcuts...");
     shortcuts::create_shortcuts(&install_dir, request.scope)?;
 
     // Install the uninstaller and write the registry entry BEFORE configuring
@@ -149,30 +136,18 @@ fn run_install_inner(window: &Window, request: &InstallRequest) -> Result<(), St
     // non-uninstallable application.
     install_uninstaller_and_registry(window, &install_dir, request.scope)?;
 
-    emit_progress(
-        window,
-        "configuring",
-        100,
-        "Configuring MCP clients...",
-        false,
-    );
+    emit_progress(window, "configuring", 100, "Configuring MCP clients...");
     if !request.mcp_client_ids.is_empty() {
         setup_runner::run_setup(&install_dir, &request.mcp_client_ids)?;
     }
-    emit_progress(window, "configuring", 100, "MCP clients configured.", false);
+    emit_progress(window, "configuring", 100, "MCP clients configured.");
 
     // Note: The application is NOT launched here. The frontend launches it
     // via the `launch_app` Tauri command when the user clicks "Finish" and
     // only if the "Launch now" checkbox is checked. This gives the user
     // control over whether the app starts.
 
-    emit_progress(
-        window,
-        "done",
-        100,
-        "Installation completed successfully!",
-        false,
-    );
+    emit_progress(window, "done", 100, "Installation completed successfully!");
     Ok(())
 }
 
@@ -182,13 +157,7 @@ fn install_uninstaller_and_registry(
     install_dir: &Path,
     scope: InstallScope,
 ) -> Result<(), String> {
-    emit_progress(
-        window,
-        "finalizing",
-        100,
-        "Installing Rust uninstaller...",
-        false,
-    );
+    emit_progress(window, "finalizing", 100, "Installing Rust uninstaller...");
     #[cfg(windows)]
     {
         let uninstaller_dest = install_dir.join("Uninstall Android UI MCP Server.exe");
@@ -199,13 +168,7 @@ fn install_uninstaller_and_registry(
         .map_err(|e| format!("Failed to install the Rust uninstaller: {e}"))?;
     }
 
-    emit_progress(
-        window,
-        "finalizing",
-        100,
-        "Writing registry entries...",
-        false,
-    );
+    emit_progress(window, "finalizing", 100, "Writing registry entries...");
     registry::write_uninstall_entry(
         install_dir,
         env!("CARGO_PKG_VERSION"),
@@ -233,7 +196,7 @@ fn verify_install_dir_writable(install_dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed to remove installation write probe: {e}"))
 }
 
-pub fn launch_application(install_dir: &Path) {
+pub(crate) fn launch_application(install_dir: &Path) {
     // After the Tauri migration, the installed app is a single Tauri binary
     // (no Electron launcher.cjs). Just spawn the exe directly.
     #[cfg(windows)]
@@ -254,14 +217,31 @@ pub fn launch_application(install_dir: &Path) {
     }
 }
 
-fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str, error: bool) {
-    let _ = window.emit(
-        "install-progress",
+fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str) {
+    emit_payload(
+        window,
         ProgressPayload {
             phase: phase.to_string(),
             percent,
             message: message.to_string(),
-            error,
+            error: false,
         },
     );
+}
+
+/// Emit a progress event flagged as an error so the frontend shows the failure state.
+fn emit_error_progress(window: &Window, phase: &str, message: &str) {
+    emit_payload(
+        window,
+        ProgressPayload {
+            phase: phase.to_string(),
+            percent: 0,
+            message: message.to_string(),
+            error: true,
+        },
+    );
+}
+
+fn emit_payload(window: &Window, payload: ProgressPayload) {
+    let _ = window.emit("install-progress", payload);
 }

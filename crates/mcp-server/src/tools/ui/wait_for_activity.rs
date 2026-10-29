@@ -3,10 +3,10 @@ use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-pub struct WaitForActivityTool;
+pub(super) struct WaitForActivityTool;
 
 impl WaitForActivityTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

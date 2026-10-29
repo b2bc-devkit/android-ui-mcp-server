@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::{lock_session, opt_number, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct PollEvalTool;
+pub(super) struct PollEvalTool;
 
 impl PollEvalTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

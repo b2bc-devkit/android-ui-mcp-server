@@ -19,5 +19,5 @@ fn main() {
     println!("cargo:rerun-if-changed=../README.ru.md");
     println!("cargo:rerun-if-changed=../README.zh.md");
     println!("cargo:rerun-if-changed=../docs/tools");
-    tauri_build::build()
+    tauri_build::build();
 }

@@ -2,9 +2,9 @@ use crate::scope::InstallScope;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
-pub struct ExistingInstall {
-    pub install_dir: PathBuf,
-    pub scope: InstallScope,
+pub(crate) struct ExistingInstall {
+    pub(crate) install_dir: PathBuf,
+    pub(crate) scope: InstallScope,
 }
 
 #[cfg(windows)]
@@ -24,7 +24,7 @@ mod windows_impl {
     /// Windows process creation flag that prevents a console window from appearing.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-    pub fn kill_running_instances() {
+    pub(crate) fn kill_running_instances() {
         // Kill the main app and any uninstaller instances that might be holding file handles.
         for exe in [
             "Android UI MCP Server.exe",
@@ -37,7 +37,7 @@ mod windows_impl {
         }
     }
 
-    pub fn find_existing_installations() -> Vec<ExistingInstall> {
+    pub(crate) fn find_existing_installations() -> Vec<ExistingInstall> {
         let mut found = Vec::new();
         check_registry_view(
             HKEY_CURRENT_USER,
@@ -77,13 +77,13 @@ mod windows_impl {
         found
     }
 
-    pub fn has_per_machine_installation() -> bool {
+    pub(crate) fn has_per_machine_installation() -> bool {
         find_existing_installations()
             .iter()
             .any(|install| install.scope == InstallScope::AllUsers)
     }
 
-    pub fn remove_existing_installations() -> Result<Vec<String>, String> {
+    pub(crate) fn remove_existing_installations() -> Result<Vec<String>, String> {
         let mut messages = vec!["Checking for existing installations...".to_string()];
         kill_running_instances();
         // Give the OS time to release file handles after taskkill.
@@ -206,7 +206,7 @@ mod unix_impl {
     use crate::scope::InstallScope;
     use std::path::{Path, PathBuf};
 
-    pub fn kill_running_instances() {
+    pub(crate) fn kill_running_instances() {
         // On macOS/Linux, kill by process name (pkill).
         for exe in ["Android UI MCP Server", "android-ui-mcp-server"] {
             let _ = std::process::Command::new("pkill")
@@ -215,7 +215,7 @@ mod unix_impl {
         }
     }
 
-    pub fn find_existing_installations() -> Vec<ExistingInstall> {
+    pub(crate) fn find_existing_installations() -> Vec<ExistingInstall> {
         let mut found = Vec::new();
         for (install_dir, scope) in fallback_install_dirs() {
             if install_dir.exists() {
@@ -225,13 +225,13 @@ mod unix_impl {
         found
     }
 
-    pub fn has_per_machine_installation() -> bool {
+    pub(crate) fn has_per_machine_installation() -> bool {
         find_existing_installations()
             .iter()
             .any(|install| install.scope == InstallScope::AllUsers)
     }
 
-    pub fn remove_existing_installations() -> Result<Vec<String>, String> {
+    pub(crate) fn remove_existing_installations() -> Result<Vec<String>, String> {
         let mut messages = vec!["Checking for existing installations...".to_string()];
         kill_running_instances();
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -311,6 +311,6 @@ mod unix_impl {
 }
 
 #[cfg(not(windows))]
-pub use unix_impl::*;
+pub(crate) use unix_impl::*;
 #[cfg(windows)]
-pub use windows_impl::*;
+pub(crate) use windows_impl::*;

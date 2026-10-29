@@ -83,14 +83,23 @@ fn get_config_path(client_id: &str) -> Option<PathBuf> {
     }
 }
 
+/// On-disk format of a client configuration file.
+#[derive(Clone, Copy)]
+enum ConfigFormat {
+    /// JSON (all clients except Codex).
+    Json,
+    /// TOML (Codex `config.toml`).
+    Toml,
+}
+
 /// Read a config file as a JSON Value, handling both TOML (Codex) and JSON formats.
-fn read_config(config_path: &Path, is_toml: bool) -> Result<serde_json::Value, String> {
+fn read_config(config_path: &Path, format: ConfigFormat) -> Result<serde_json::Value, String> {
     if !config_path.exists() {
         return Ok(serde_json::json!({}));
     }
     let content =
         std::fs::read_to_string(config_path).map_err(|e| format!("Failed to read config: {e}"))?;
-    if is_toml {
+    if matches!(format, ConfigFormat::Toml) {
         toml::from_str::<toml::Value>(&content)
             .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| serde_json::json!({})))
             .map_err(|e| format!("Invalid TOML: {e}"))
@@ -100,8 +109,8 @@ fn read_config(config_path: &Path, is_toml: bool) -> Result<serde_json::Value, S
 }
 
 /// Serialize a JSON Value to a config file string, handling both TOML and JSON.
-fn write_config_string(config: &serde_json::Value, is_toml: bool) -> Result<String, String> {
-    if is_toml {
+fn write_config_string(config: &serde_json::Value, format: ConfigFormat) -> Result<String, String> {
+    if matches!(format, ConfigFormat::Toml) {
         let toml_val: toml::Value = serde_json::from_value(config.clone())
             .map_err(|e| format!("Failed to convert to TOML: {e}"))?;
         toml::to_string_pretty(&toml_val).map_err(|e| format!("Failed to serialize TOML: {e}"))
@@ -112,7 +121,7 @@ fn write_config_string(config: &serde_json::Value, is_toml: bool) -> Result<Stri
 
 /// Run the MCP client setup.
 /// Writes the server command into each selected client's config file.
-pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String> {
+pub(crate) fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String> {
     if client_ids.is_empty() {
         log::info!("No MCP clients selected, skipping setup.");
         return Ok(());
@@ -162,15 +171,23 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
 
         // Read existing config or create new
         // Codex uses TOML format (config.toml); all other clients use JSON.
-        let is_toml = client_id == "codex";
+        let format = if client_id == "codex" {
+            ConfigFormat::Toml
+        } else {
+            ConfigFormat::Json
+        };
 
-        let mut config: Value = match read_config(&config_path, is_toml) {
+        let mut config: Value = match read_config(&config_path, format) {
             Ok(v) => v,
             Err(e) => {
                 log::warn!(
                     "Config for {client_id} is invalid ({e}); creating backup and starting fresh."
                 );
-                let backup_ext = if is_toml { "toml.bak" } else { "json.bak" };
+                let backup_ext = if matches!(format, ConfigFormat::Toml) {
+                    "toml.bak"
+                } else {
+                    "json.bak"
+                };
                 let backup_path = config_path.with_extension(backup_ext);
                 if let Err(backup_err) = std::fs::copy(&config_path, &backup_path) {
                     log::error!(
@@ -188,7 +205,7 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
         // all other clients use "mcpServers".
         let servers_key = if client_id == "vscode" || client_id == "vscode-insiders" {
             "servers"
-        } else if is_toml {
+        } else if matches!(format, ConfigFormat::Toml) {
             "mcp_servers"
         } else {
             "mcpServers"
@@ -209,13 +226,17 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
         });
 
         // Write back — TOML for Codex, JSON for all other clients.
-        let output = write_config_string(&config, is_toml)
+        let output = write_config_string(&config, format)
             .map_err(|e| format!("Failed to serialize config for {client_id}: {e}"))?;
         std::fs::write(&config_path, output)
             .map_err(|e| format!("Failed to write config for {client_id}: {e}"))?;
 
         // Remove the backup file if it was created earlier (invalid config case).
-        let backup_ext = if is_toml { "toml.bak" } else { "json.bak" };
+        let backup_ext = if matches!(format, ConfigFormat::Toml) {
+            "toml.bak"
+        } else {
+            "json.bak"
+        };
         let backup_path = config_path.with_extension(backup_ext);
         if backup_path.exists() {
             let _ = std::fs::remove_file(&backup_path);
@@ -230,7 +251,7 @@ pub fn run_setup(install_dir: &Path, client_ids: &[String]) -> Result<(), String
 
 /// Remove the "android-ui-mcp-server" entry from all known MCP client config files.
 /// Called during uninstall to prevent clients from trying to spawn a non-existent server.
-pub fn remove_mcp_configs() {
+pub(crate) fn remove_mcp_configs() {
     const SERVER_NAME: &str = "android-ui-mcp-server";
     let all_clients = [
         "claude-desktop",
@@ -253,8 +274,12 @@ pub fn remove_mcp_configs() {
             continue;
         }
 
-        let is_toml = *client_id == "codex";
-        let mut config: Value = match read_config(&config_path, is_toml) {
+        let format = if *client_id == "codex" {
+            ConfigFormat::Toml
+        } else {
+            ConfigFormat::Json
+        };
+        let mut config: Value = match read_config(&config_path, format) {
             Ok(v) => v,
             Err(e) => {
                 log::warn!(
@@ -267,21 +292,19 @@ pub fn remove_mcp_configs() {
 
         let servers_key = if *client_id == "vscode" || *client_id == "vscode-insiders" {
             "servers"
-        } else if is_toml {
+        } else if matches!(format, ConfigFormat::Toml) {
             "mcp_servers"
         } else {
             "mcpServers"
         };
 
-        let mut changed = false;
-        if let Some(servers) = config.get_mut(servers_key).and_then(|v| v.as_object_mut()) {
-            if servers.remove(SERVER_NAME).is_some() {
-                changed = true;
-            }
-        }
+        let changed = config
+            .get_mut(servers_key)
+            .and_then(serde_json::Value::as_object_mut)
+            .is_some_and(|servers| servers.remove(SERVER_NAME).is_some());
 
         if changed {
-            let output = match write_config_string(&config, is_toml) {
+            let output = match write_config_string(&config, format) {
                 Ok(o) => o,
                 Err(e) => {
                     log::warn!(

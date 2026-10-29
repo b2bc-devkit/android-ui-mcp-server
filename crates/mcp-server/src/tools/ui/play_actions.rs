@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct PlayActionsTool;
+pub(super) struct PlayActionsTool;
 
 impl PlayActionsTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -50,7 +50,15 @@ impl McpTool for PlayActionsTool {
         })
     }
 
-    #[allow(clippy::many_single_char_names, clippy::option_if_let_else)]
+    #[expect(
+        clippy::option_if_let_else,
+        reason = "if-let-else is clearer than map_or_else for the multi-statement fallback"
+    )]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "f64->i32 coordinate casts are safe: values verified finite and within i32 range in the guard"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[ui_play_actions] called with args: {args:?}");
         let Some(actions) = args.get("actions").and_then(serde_json::Value::as_array) else {
@@ -86,19 +94,19 @@ impl McpTool for PlayActionsTool {
                         let r = bridge.click_by_xpath(serial, xpath);
                         json!({ "index": i, "type": "click", "xpath": xpath, "success": r.success, "error": r.error })
                     } else {
-                        let x = action.get("x").and_then(serde_json::Value::as_f64);
-                        let y = action.get("y").and_then(serde_json::Value::as_f64);
-                        match (x, y) {
-                            (Some(x), Some(y))
-                                if x.is_finite()
-                                    && y.is_finite()
-                                    && x <= i32::MAX as f64
-                                    && y <= i32::MAX as f64
-                                    && x >= i32::MIN as f64
-                                    && y >= i32::MIN as f64 =>
+                        let x_val = action.get("x").and_then(serde_json::Value::as_f64);
+                        let y_val = action.get("y").and_then(serde_json::Value::as_f64);
+                        match (x_val, y_val) {
+                            (Some(cx), Some(cy))
+                                if cx.is_finite()
+                                    && cy.is_finite()
+                                    && cx <= f64::from(i32::MAX)
+                                    && cy <= f64::from(i32::MAX)
+                                    && cx >= f64::from(i32::MIN)
+                                    && cy >= f64::from(i32::MIN) =>
                             {
-                                let r = bridge.tap(serial, x as i32, y as i32);
-                                json!({ "index": i, "type": "click", "x": x, "y": y, "success": r.success, "error": r.error })
+                                let r = bridge.tap(serial, cx as i32, cy as i32);
+                                json!({ "index": i, "type": "click", "x": x_val, "y": y_val, "success": r.success, "error": r.error })
                             }
                             (Some(_), Some(_)) => {
                                 json!({ "index": i, "type": "click", "success": false, "error": "x/y must be finite and within i32 range" })
@@ -110,23 +118,33 @@ impl McpTool for PlayActionsTool {
                     }
                 }
                 "swipe" => {
-                    let x1 = action.get("x1").and_then(serde_json::Value::as_f64);
-                    let y1 = action.get("y1").and_then(serde_json::Value::as_f64);
-                    let x2 = action.get("x2").and_then(serde_json::Value::as_f64);
-                    let y2 = action.get("y2").and_then(serde_json::Value::as_f64);
-                    let duration = action
+                    let x1_val = action.get("x1").and_then(serde_json::Value::as_f64);
+                    let y1_val = action.get("y1").and_then(serde_json::Value::as_f64);
+                    let x2_val = action.get("x2").and_then(serde_json::Value::as_f64);
+                    let y2_val = action.get("y2").and_then(serde_json::Value::as_f64);
+                    let duration_ms = action
                         .get("durationMs")
                         .and_then(serde_json::Value::as_u64)
                         .unwrap_or(300)
-                        .min(u32::MAX as u64) as u32;
-                    match (x1, y1, x2, y2) {
-                        (Some(a), Some(b), Some(c), Some(d))
-                            if [a, b, c, d].iter().all(|v| {
-                                v.is_finite() && *v <= i32::MAX as f64 && *v >= i32::MIN as f64
+                        .min(u32::MAX as u64)
+                        .try_into()
+                        .unwrap_or(300);
+                    match (x1_val, y1_val, x2_val, y2_val) {
+                        (Some(px1), Some(py1), Some(px2), Some(py2))
+                            if [px1, py1, px2, py2].iter().all(|v| {
+                                v.is_finite()
+                                    && *v <= f64::from(i32::MAX)
+                                    && *v >= f64::from(i32::MIN)
                             }) =>
                         {
-                            let r = bridge
-                                .swipe(serial, a as i32, b as i32, c as i32, d as i32, duration);
+                            let r = bridge.swipe(
+                                serial,
+                                px1 as i32,
+                                py1 as i32,
+                                px2 as i32,
+                                py2 as i32,
+                                duration_ms,
+                            );
                             json!({ "index": i, "type": "swipe", "success": r.success, "error": r.error })
                         }
                         (Some(_), Some(_), Some(_), Some(_)) => {

@@ -3,29 +3,32 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum InstallScope {
+pub(crate) enum InstallScope {
     #[default]
     CurrentUser,
     AllUsers,
 }
 
 impl InstallScope {
-    pub fn default_install_dir(self) -> PathBuf {
+    pub(crate) fn default_install_dir(self) -> PathBuf {
         match self {
             Self::CurrentUser => current_user_install_dir(),
             Self::AllUsers => all_users_install_dir(),
         }
     }
 
-    #[allow(dead_code)]
-    pub const fn cli_value(self) -> &'static str {
+    #[expect(
+        dead_code,
+        reason = "kept for parity with the mcp-common implementation; unused in the installer"
+    )]
+    pub(crate) const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
             Self::AllUsers => "all-users",
         }
     }
 
-    pub fn from_args(args: &[String]) -> Self {
+    pub(crate) fn from_args(args: &[String]) -> Self {
         args.windows(2)
             .find(|pair| pair[0] == "--scope")
             .and_then(|pair| match pair[1].as_str() {

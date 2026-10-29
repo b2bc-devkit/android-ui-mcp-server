@@ -19,6 +19,12 @@
 //! The host writes its TCP port and authentication metadata to a per-user
 //! app-data file (`android-mcp-host.json`). Proxy processes read this file
 //! and connect. The file is removed on graceful shutdown.
+//!
+//! ## Crate public API
+//!
+//! This module exposes the TCP listener entrypoint, the host lifecycle state,
+//! the authenticated discovery metadata, and the proxy handshake — all used
+//! by the Tauri app's MCP host startup path in [`crate::commands`].
 
 use crate::diagnostics::{AiAgent, Diagnostics};
 use crate::json_rpc::run_json_rpc;
@@ -44,7 +50,7 @@ use tokio_util::sync::CancellationToken;
 /// retained as a lightweight connection counter and shutdown flag. The
 /// `shutdown` [`CancellationToken`] lets the listener wake immediately on
 /// shutdown instead of polling the flag between accepts.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct DaemonLifecycle {
     /// Number of active client connections (TCP).
     active_connections: Arc<AtomicU32>,
@@ -55,7 +61,17 @@ pub struct DaemonLifecycle {
     shutdown: CancellationToken,
 }
 
+/// Shared host lifecycle state — tracks active MCP client connections and
+/// the shutdown signal.
+///
+/// In the Tauri host architecture there is no idle watchdog: the host lives
+/// for the lifetime of the Tauri app (window + tray). `DaemonLifecycle` is
+/// retained as a lightweight connection counter and shutdown flag. The
+/// `shutdown` [`CancellationToken`] lets the listener wake immediately on
+/// shutdown instead of polling the flag between accepts.
 impl DaemonLifecycle {
+    /// Create a new [`DaemonLifecycle`] with zero active connections and no
+    /// shutdown signal.
     pub fn new() -> Self {
         Self {
             active_connections: Arc::new(AtomicU32::new(0)),
@@ -65,11 +81,13 @@ impl DaemonLifecycle {
     }
 
     /// Increment the active connection count.
+    /// Increment the active connection count.
     pub fn connection_started(&self) {
         let count = self.active_connections.fetch_add(1, Ordering::SeqCst) + 1;
         log::debug!("[HOST] Connection started (active={count})");
     }
 
+    /// Decrement the active connection count.
     /// Decrement the active connection count.
     pub fn connection_ended(&self) {
         // Use a compare-exchange loop with saturating subtraction to avoid
@@ -135,10 +153,15 @@ const DISCOVERY_FILE_NAME: &str = "android-mcp-host.json";
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostAuth {
+    /// Protocol version for the proxy ↔ host handshake.
     pub protocol_version: u32,
+    /// Host process id.
     pub pid: u32,
+    /// TCP port the MCP listener is bound to.
     pub port: u16,
+    /// Unique instance identifier for this host process.
     pub instance_id: String,
+    /// Random authentication token for proxy handshakes.
     pub token: String,
 }
 
@@ -387,6 +410,11 @@ impl Drop for ConnectionGuard {
 /// connection to complete the proxy handshake before MCP JSON-RPC traffic is
 /// accepted. When `None`, connections are accepted unauthenticated (legacy
 /// daemon mode).
+///
+/// # Errors
+///
+/// Returns an error if the TCP listener fails to bind or the local address
+/// cannot be determined.
 pub async fn run_mcp_tcp_listener(
     registry: Arc<ToolRegistry>,
     diagnostics: Arc<Diagnostics>,
@@ -448,8 +476,8 @@ pub async fn run_mcp_tcp_listener(
         let conn_id = connection_id;
         log::info!("[DAEMON] TCP MCP connection #{conn_id} from {peer}");
 
-        let registry = registry.clone();
-        let diagnostics = diagnostics.clone();
+        let registry = std::sync::Arc::clone(&registry);
+        let diagnostics = std::sync::Arc::clone(&diagnostics);
         let lifecycle = lifecycle.clone();
         let auth = auth.clone();
 
@@ -516,8 +544,8 @@ where
     // The agent_id is assigned after `initialize` (which carries clientInfo).
     // We use a Mutex to share it between the JSON-RPC handler and the cleanup.
     let agent_id = Arc::new(Mutex::new(None::<String>));
-    let agent_id_for_cleanup = agent_id.clone();
-    let diagnostics_for_cleanup = diagnostics.clone();
+    let agent_id_for_cleanup = std::sync::Arc::clone(&agent_id);
+    let diagnostics_for_cleanup = std::sync::Arc::clone(&diagnostics);
 
     let result = run_json_rpc(
         reader,
@@ -563,7 +591,7 @@ pub async fn register_agent(
         active_invocations: 0,
         active_tools: Vec::new(),
         in_use: false,
-        last_seen_at: chrono::Utc::now().timestamp_millis() as u64,
+        last_seen_at: chrono::Utc::now().timestamp_millis().cast_unsigned(),
     };
     diagnostics.add_ai_agent(agent).await;
     log::info!("[DAEMON] Registered AiAgent '{agent_id}'");

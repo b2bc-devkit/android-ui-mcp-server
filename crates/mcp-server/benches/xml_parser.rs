@@ -1,3 +1,5 @@
+//! Criterion micro-benchmarks for the UI hierarchy XML parser.
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use mcp_server::ui::xml_parser::{find_by_text, find_by_xpath, parse_ui_hierarchy};
 use std::fmt::Write as _;

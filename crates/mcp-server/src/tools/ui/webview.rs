@@ -8,7 +8,8 @@
 #![allow(
     clippy::significant_drop_tightening,
     clippy::match_overlapping_arm,
-    clippy::ignored_unit_patterns
+    clippy::ignored_unit_patterns,
+    reason = "CDP command dispatch arms intentionally overlap and lock guards are held deliberately"
 )]
 
 use crate::tools::pw::helpers::{lock_session, opt_str, require_str};
@@ -16,10 +17,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::webview::WebViewSession;
 use serde_json::{Value, json};
 
-pub struct WebviewTool;
+pub(super) struct WebviewTool;
 
 impl WebviewTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -367,7 +368,8 @@ impl McpTool for WebviewTool {
                 let limit = args
                     .get("limit")
                     .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(100) as usize;
+                    .unwrap_or(100);
+                let limit = usize::try_from(limit).unwrap_or(100);
                 let result = match lock_session().await {
                     Ok(mut guard) => {
                         let session = guard.as_mut().expect("session guard checked");

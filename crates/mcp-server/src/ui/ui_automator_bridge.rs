@@ -10,17 +10,29 @@ use crate::ui::xml_parser::{
 };
 use std::time::{Duration, Instant};
 
+/// UIAutomator2 bridge — high-level UI automation operations.
+///
+/// Replaces `src/ui/uiAutomatorBridge.ts`. Provides tap, swipe, input text,
+/// key events, UI tree dump, and wait operations via ADB shell commands.
+#[derive(Debug)]
 pub struct UiAutomatorBridge {
+    /// ADB manager instance.
     manager: AdbManager,
 }
 
 impl UiAutomatorBridge {
+    /// Create a new `UiAutomatorBridge`, connecting to the default ADB device.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the ADB manager cannot be initialised.
     pub fn new() -> Result<Self, String> {
         Ok(Self {
             manager: AdbManager::new()?,
         })
     }
 
+    /// Create a `UiAutomatorBridge` from an existing `AdbManager`.
     pub const fn from_manager(manager: AdbManager) -> Self {
         Self { manager }
     }
@@ -29,6 +41,22 @@ impl UiAutomatorBridge {
     ///
     /// Served by the persistent UiAutomator2 server when it is running for
     /// the device; otherwise falls back to `uiautomator dump`.
+    /// Dump the UI hierarchy XML from the device.
+    ///
+    /// Served by the persistent UiAutomator2 server when it is running for
+    /// the device; otherwise falls back to `uiautomator dump`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the UI hierarchy cannot be dumped or parsed.
+    /// Dump the UI hierarchy XML from the device.
+    ///
+    /// Served by the persistent UiAutomator2 server when it is running for
+    /// the device; otherwise falls back to `uiautomator dump`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the UI hierarchy cannot be dumped or parsed.
     pub fn dump_ui(&self, serial: Option<&str>) -> Result<UiNode, String> {
         if let Some(xml) = uia2_server::servers().page_source(serial) {
             match parse_server_hierarchy(&xml) {
@@ -214,6 +242,11 @@ impl UiAutomatorBridge {
     }
 
     /// Wait for an element to appear in the UI hierarchy.
+    /// Wait for an element to appear in the UI hierarchy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the element does not appear within `timeout_ms`.
     pub fn wait_for_element(
         &self,
         serial: Option<&str>,
@@ -270,12 +303,22 @@ impl UiAutomatorBridge {
     }
 
     /// Get all clickable elements.
+    /// Get all clickable elements.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the UI hierarchy cannot be dumped.
     pub fn get_clickable_elements(&self, serial: Option<&str>) -> Result<Vec<UiNode>, String> {
         let root = self.dump_ui(serial)?;
         Ok(find_clickable(&root).into_iter().cloned().collect())
     }
 
     /// Get the UI tree as JSON.
+    /// Get the UI tree as JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the UI hierarchy cannot be dumped.
     pub fn get_ui_tree(&self, serial: Option<&str>) -> Result<UiNode, String> {
         self.dump_ui(serial)
     }
@@ -312,7 +355,10 @@ impl UiAutomatorBridge {
         if let Some(output) = &result.output
             && let Some((w, h)) = parse_screen_size(output)
         {
-            return (w as i32, h as i32);
+            return (
+                i32::try_from(w).unwrap_or(i32::MAX),
+                i32::try_from(h).unwrap_or(i32::MAX),
+            );
         }
         (1080, 1920)
     }

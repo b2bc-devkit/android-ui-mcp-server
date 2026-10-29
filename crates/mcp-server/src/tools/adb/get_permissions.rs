@@ -2,10 +2,10 @@ use crate::adb::{AdbManager, validate_package_name};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct GetPermissionsTool;
+pub(super) struct GetPermissionsTool;
 
 impl GetPermissionsTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

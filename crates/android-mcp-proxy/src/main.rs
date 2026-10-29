@@ -211,7 +211,7 @@ async fn run() -> Result<()> {
     let (mut host_read, mut host_write) = stream.into_split();
     let stdin_to_host = async {
         let n = tokio::io::copy(&mut tokio::io::stdin(), &mut host_write).await?;
-        log::trace!("run: stdin->host copy ended ({} bytes)", n);
+        log::trace!("run: stdin->host copy ended ({n} bytes)");
         host_write.shutdown().await
     };
     let host_to_stdout = async {
@@ -267,10 +267,13 @@ mod tests {
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn read_discovery_with_path(path: impl AsRef<std::ffi::OsStr>) -> Result<Discovery> {
-        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         // SAFETY: guarded by ENV_LOCK; no other thread reads/writes env concurrently in tests.
         unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", path) };
         let result = read_discovery();
+        // SAFETY: guarded by ENV_LOCK; no other thread reads/writes env concurrently in tests.
         unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
         result
     }

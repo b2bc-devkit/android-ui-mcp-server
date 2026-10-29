@@ -4,10 +4,10 @@ use crate::ui::xml_parser::find_by_xpath;
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-pub struct ScreenshotElementTool;
+pub(super) struct ScreenshotElementTool;
 
 impl ScreenshotElementTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -114,10 +114,18 @@ impl McpTool for ScreenshotElementTool {
             }
         };
 
-        let crop_x = (x1.max(0) as u32).min(img.width());
-        let crop_y = (y1.max(0) as u32).min(img.height());
-        let crop_w = (x2.saturating_sub(x1).max(0) as u32).min(img.width().saturating_sub(crop_x));
-        let crop_h = (y2.saturating_sub(y1).max(0) as u32).min(img.height().saturating_sub(crop_y));
+        let crop_x = x1.max(0).cast_unsigned().min(img.width());
+        let crop_y = y1.max(0).cast_unsigned().min(img.height());
+        let crop_w = x2
+            .saturating_sub(x1)
+            .max(0)
+            .cast_unsigned()
+            .min(img.width().saturating_sub(crop_x));
+        let crop_h = y2
+            .saturating_sub(y1)
+            .max(0)
+            .cast_unsigned()
+            .min(img.height().saturating_sub(crop_y));
 
         if crop_w == 0 || crop_h == 0 {
             log::error!("[ui_screenshot_element] Element bounds result in an empty crop region");

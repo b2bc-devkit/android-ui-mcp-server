@@ -18,6 +18,7 @@ type PendingMap =
     Arc<Mutex<std::collections::HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 
 /// CDP client — manages a WebSocket connection to a Chrome/WebView debugging port.
+#[derive(Debug)]
 pub struct CdpClient {
     sender: mpsc::UnboundedSender<CdpCommand>,
 }
@@ -35,6 +36,10 @@ impl CdpClient {
     /// Connect to a CDP debugging endpoint (e.g. ws://127.0.0.1:9222/devtools/page/...).
     /// Validates that the URL points to localhost only to prevent SSRF —
     /// a compromised device could return a malicious external WebSocket URL.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the URL is not localhost or the WebSocket handshake fails.
     pub async fn connect(ws_url: &str) -> Result<Self, String> {
         log::trace!("[cdp_client::connect] entered with ws_url={ws_url:?}");
         if !ws_url.starts_with("ws://127.0.0.1:")
@@ -59,7 +64,7 @@ impl CdpClient {
         let pending: PendingMap = Arc::new(Mutex::new(std::collections::HashMap::new()));
 
         // Writer task — sends CDP commands over WebSocket
-        let pending_write = pending.clone();
+        let pending_write = Arc::clone(&pending);
         tokio::spawn(async move {
             log::trace!("[cdp_client::connect] writer task started");
             while let Some(cmd) = cmd_rx.recv().await {
@@ -178,6 +183,10 @@ impl CdpClient {
 
     /// Send a CDP command and wait for the response.
     /// Times out after 30 seconds to prevent hanging if the WebView is unresponsive.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the command channel is closed or the request times out after 30 seconds.
     pub async fn send(&self, method: &str, params: Value) -> Result<Value, String> {
         log::trace!("[cdp_client::send] entered with method={method:?}");
         let (tx, rx) = oneshot::channel();
@@ -210,6 +219,10 @@ impl CdpClient {
     }
 
     /// Evaluate a JavaScript expressions in the page.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the Runtime.evaluate command fails or the evaluated JavaScript throws.
     pub async fn evaluate(&self, expression: &str) -> Result<Value, String> {
         log::trace!(
             "[cdp_client::evaluate] entered, expression length: {}",
@@ -245,6 +258,10 @@ impl CdpClient {
     }
 
     /// Query a single selector.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the DOM.querySelector command fails.
     pub async fn query_selector(&self, selector: &str) -> Result<Value, String> {
         log::trace!("[cdp_client::query_selector] entered with selector={selector:?}");
         let result = self

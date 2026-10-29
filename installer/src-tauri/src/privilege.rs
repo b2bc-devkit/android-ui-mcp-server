@@ -14,11 +14,12 @@ mod windows_impl {
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::PCWSTR;
 
-    pub fn is_elevated() -> bool {
+    pub(crate) fn is_elevated() -> bool {
+        // SAFETY: `IsUserAnAdmin` is a standard WinAPI call with no preconditions.
         unsafe { IsUserAnAdmin().as_bool() }
     }
 
-    pub fn write_resume_request(request: &InstallRequest) -> Result<PathBuf, String> {
+    pub(crate) fn write_resume_request(request: &InstallRequest) -> Result<PathBuf, String> {
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| format!("Failed to create resume request timestamp: {e}"))?
@@ -33,7 +34,7 @@ mod windows_impl {
         Ok(path)
     }
 
-    pub fn take_resume_request() -> Result<Option<InstallRequest>, String> {
+    pub(crate) fn take_resume_request() -> Result<Option<InstallRequest>, String> {
         // Look for resume request files in the temp directory.
         let temp = std::env::temp_dir();
         let entries =
@@ -54,7 +55,7 @@ mod windows_impl {
         Ok(None)
     }
 
-    pub fn relaunch_installer_elevated(request: &InstallRequest) -> Result<(), String> {
+    pub(crate) fn relaunch_installer_elevated(request: &InstallRequest) -> Result<(), String> {
         let resume_path = write_resume_request(request)?;
         let exe =
             std::env::current_exe().map_err(|e| format!("Failed to resolve current exe: {e}"))?;
@@ -66,6 +67,8 @@ mod windows_impl {
         let verb: Vec<u16> = "runas\0".encode_utf16().collect();
         let params = format!("--resume \"{}\"", resume_path.display());
         let params: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `ShellExecuteW` is a standard WinAPI call; all string pointers
+        // are valid null-terminated UTF-16 buffers owned by this function.
         let result = unsafe {
             ShellExecuteW(
                 None,
@@ -76,13 +79,13 @@ mod windows_impl {
                 SW_SHOWNORMAL,
             )
         };
-        if result.0 as usize <= 32 {
+        if result.0.addr() <= 32 {
             return Err("Failed to relaunch installer with elevation.".to_string());
         }
         Ok(())
     }
 
-    pub fn relaunch_uninstaller_elevated(args: &[String]) -> Result<(), String> {
+    pub(crate) fn relaunch_uninstaller_elevated(args: &[String]) -> Result<(), String> {
         let exe =
             std::env::current_exe().map_err(|e| format!("Failed to resolve current exe: {e}"))?;
         let exe_str: Vec<u16> = exe
@@ -93,6 +96,8 @@ mod windows_impl {
         let verb: Vec<u16> = "runas\0".encode_utf16().collect();
         let params = args.join(" ");
         let params: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `ShellExecuteW` is a standard WinAPI call; all string pointers
+        // are valid null-terminated UTF-16 buffers owned by this function.
         let result = unsafe {
             ShellExecuteW(
                 None,
@@ -103,7 +108,7 @@ mod windows_impl {
                 SW_SHOWNORMAL,
             )
         };
-        if result.0 as usize <= 32 {
+        if result.0.addr() <= 32 {
             return Err("Failed to relaunch uninstaller with elevation.".to_string());
         }
         Ok(())
@@ -116,29 +121,36 @@ mod unix_impl {
 
     /// On non-Windows platforms, always returns `true` — the user is
     /// expected to run the installer with appropriate permissions.
-    #[allow(clippy::missing_const_for_fn)]
-    pub fn is_elevated() -> bool {
+    #[allow(
+        clippy::missing_const_for_fn,
+        reason = "kept non-const for signature parity with the Windows implementation"
+    )]
+    pub(crate) fn is_elevated() -> bool {
         true
     }
 
     /// No-op: resume requests are not supported on non-Windows platforms.
-    #[allow(clippy::unnecessary_wraps, clippy::missing_const_for_fn)]
-    pub fn take_resume_request() -> Result<Option<InstallRequest>, String> {
+    #[allow(
+        clippy::unnecessary_wraps,
+        clippy::missing_const_for_fn,
+        reason = "no-op stub kept for signature parity with the Windows implementation"
+    )]
+    pub(crate) fn take_resume_request() -> Result<Option<InstallRequest>, String> {
         Ok(None)
     }
 
     /// No-op: elevation is not supported on non-Windows platforms.
-    pub fn relaunch_installer_elevated(_request: &InstallRequest) -> Result<(), String> {
+    pub(crate) fn relaunch_installer_elevated(_request: &InstallRequest) -> Result<(), String> {
         Err("Elevation is not supported on this platform.".to_string())
     }
 
     /// No-op: elevation is not supported on non-Windows platforms.
-    pub fn relaunch_uninstaller_elevated(_args: &[String]) -> Result<(), String> {
+    pub(crate) fn relaunch_uninstaller_elevated(_args: &[String]) -> Result<(), String> {
         Err("Elevation is not supported on this platform.".to_string())
     }
 }
 
 #[cfg(not(windows))]
-pub use unix_impl::*;
+pub(crate) use unix_impl::*;
 #[cfg(windows)]
-pub use windows_impl::*;
+pub(crate) use windows_impl::*;

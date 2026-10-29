@@ -5,10 +5,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct McpClient {
-    pub id: String,
-    pub display_name: String,
-    pub installed: bool,
+pub(crate) struct McpClient {
+    pub(crate) id: String,
+    pub(crate) display_name: String,
+    pub(crate) installed: bool,
 }
 
 /// Definition of an MCP client — how to detect if it's installed.
@@ -154,7 +154,7 @@ fn get_client_defs() -> Vec<McpClientDef> {
 }
 
 /// Detect all MCP clients — returns a list with installed status.
-pub fn detect_clients() -> Vec<McpClient> {
+pub(crate) fn detect_clients() -> Vec<McpClient> {
     get_client_defs()
         .into_iter()
         .map(|def| McpClient {

@@ -2,10 +2,10 @@ use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct ReversePortTool;
+pub(super) struct ReversePortTool;
 
 impl ReversePortTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

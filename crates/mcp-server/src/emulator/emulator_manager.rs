@@ -5,7 +5,11 @@
 //! with running emulator instances (via `adb devices` + `adb emu avd name`),
 //! and exposes start/stop/rename/delete operations.
 
-#![allow(clippy::manual_let_else, clippy::map_unwrap_or)]
+#![allow(
+    clippy::manual_let_else,
+    clippy::map_unwrap_or,
+    reason = "module ported from TS; keep existing control-flow style"
+)]
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -40,11 +44,17 @@ fn silent_command(program: &std::path::Path) -> Command {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorAvd {
+    /// AVD name as shown by avdmanager.
     pub name: String,
+    /// On-disk path of the .avd directory, when reported.
     pub path: Option<String>,
+    /// Target string reported by avdmanager (e.g. "Default Android API").
     pub target: Option<String>,
+    /// "Based on" description reported by avdmanager (e.g. the Android release).
     pub based: Option<String>,
+    /// Tag/ABI combination reported by avdmanager (e.g. "google_apis/x86_64").
     pub tag_abi: Option<String>,
+    /// Whether an emulator instance of this AVD is currently running.
     pub running: bool,
     /// Serial of the running emulator instance (e.g. "emulator-5554"), if running.
     /// Populated by cross-referencing `adb devices` with `adb emu avd name`.
@@ -55,12 +65,16 @@ pub struct EmulatorAvd {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SystemImage {
+    /// sdkmanager package path (e.g. "system-images;android-34;google_apis;x86_64").
     pub path: String,
+    /// Android API level number (e.g. 34).
     pub api_level: u32,
     /// Display name for the API level — a number for stable releases (e.g. "34")
     /// or a codename for preview/beta versions (e.g. "Baklava").
     pub api_display: String,
+    /// Human-readable label for the image (e.g. "Google APIs Intel x86_64").
     pub label: String,
+    /// Whether the image is already installed in the SDK.
     pub installed: bool,
 }
 
@@ -68,8 +82,11 @@ pub struct SystemImage {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceProfile {
+    /// Profile id accepted by 'avdmanager -d' (e.g. "pixel_6").
     pub id: String,
+    /// Display name of the profile (e.g. "Pixel 6").
     pub name: String,
+    /// Manufacturer name reported by avdmanager.
     pub manufacturer: String,
 }
 
@@ -196,6 +213,10 @@ fn emulator_path() -> Option<PathBuf> {
 }
 
 /// List all configured AVDs, cross-referenced with running emulator instances.
+///
+/// # Errors
+///
+/// Returns `Err` if the SDK root or avdmanager binary cannot be found, or an avdmanager/adb command fails.
 pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     log::trace!("[EMULATOR] list_avds() called");
     let sdk = sdk_root();
@@ -565,6 +586,10 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
 /// - `-no-snapshot-load` — always cold boot (deterministic state).
 /// - `-no-snapshot-save` — don't save snapshot on exit (reduces I/O, faster
 ///   shutdown).
+///
+/// # Errors
+///
+/// Returns `Err` if the AVD name is invalid, the emulator binary cannot be found, or the emulator process fails to spawn.
 pub async fn start_avd(name: &str) -> Result<(), String> {
     log::info!("[EMULATOR] start_avd(name={name:?})");
     validate_avd_name(name)?;
@@ -652,6 +677,10 @@ pub async fn known_emulator_serials() -> HashSet<String> {
 ///
 /// Returns the serial of the booted emulator. On timeout returns `Err` — the
 /// caller should still refresh the AVD list so the UI never stays stale.
+///
+/// # Errors
+///
+/// Returns `Err` if the boot timeout elapses or an ADB query fails.
 pub async fn wait_for_emulator_boot<S: BuildHasher + Sync>(
     name: &str,
     known_serials: &HashSet<String, S>,
@@ -767,6 +796,10 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
 }
 
 /// Stop a running emulator by its serial (e.g. "emulator-5554").
+///
+/// # Errors
+///
+/// Returns `Err` if the serial is invalid or the emu kill/adb command fails.
 pub async fn stop_avd(serial: &str) -> Result<(), String> {
     log::info!("[EMULATOR] stop_avd(serial={serial:?})");
     let manager = AdbManager::new()?;
@@ -781,6 +814,10 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
 }
 
 /// Rename an AVD.
+///
+/// # Errors
+///
+/// Returns `Err` if a name is invalid, the AVD does not exist, or a filesystem rename fails.
 pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
     log::info!("[EMULATOR] rename_avd(name={name:?}, new_name={new_name:?})");
     validate_avd_name(name)?;
@@ -802,6 +839,10 @@ pub async fn rename_avd(name: &str, new_name: &str) -> Result<(), String> {
 }
 
 /// Delete an AVD.
+///
+/// # Errors
+///
+/// Returns `Err` if the name is invalid, the AVD does not exist, or the .avd directory cannot be removed.
 pub async fn delete_avd(name: &str) -> Result<(), String> {
     log::info!("[EMULATOR] delete_avd(name={name:?})");
     validate_avd_name(name)?;
@@ -822,6 +863,10 @@ pub async fn delete_avd(name: &str) -> Result<(), String> {
 }
 
 /// Create a new AVD.
+///
+/// # Errors
+///
+/// Returns `Err` if an argument is invalid, avdmanager cannot be found, or the create command fails.
 pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), String> {
     log::info!("[EMULATOR] create_avd(name={name:?}, package={package:?}, device={device:?})");
     validate_avd_name(name)?;
@@ -846,6 +891,10 @@ pub async fn create_avd(name: &str, package: &str, device: &str) -> Result<(), S
 }
 
 /// List available system images.
+///
+/// # Errors
+///
+/// Returns `Err` if the SDK root or sdkmanager binary cannot be found, or the sdkmanager command fails.
 pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
     log::info!("[EMULATOR] list_system_images() called");
     let sdkmanager = {
@@ -970,6 +1019,10 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
 }
 
 /// Install a system image.
+///
+/// # Errors
+///
+/// Returns `Err` if the package path is invalid, sdkmanager cannot be found, or the install exits non-zero.
 pub async fn install_system_image(package: &str) -> Result<(), String> {
     log::trace!("[emulator_manager::install_system_image] entered with package={package:?}");
     log::info!("[emulator_manager::install_system_image] installing: {package:?}");
@@ -1016,6 +1069,10 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
 /// `on_progress` for each line. This lets the HTTP handler forward progress
 /// to the frontend via Socket.IO in real time, instead of waiting for the
 /// entire (potentially multi-minute) download to finish.
+///
+/// # Errors
+///
+/// Returns `Err` if the package path is invalid, sdkmanager cannot be found, or the install exits non-zero.
 pub async fn install_system_image_streaming<F>(package: &str, on_progress: F) -> Result<(), String>
 where
     F: Fn(&str) + Send + 'static,
@@ -1122,6 +1179,10 @@ where
 }
 
 /// List device profiles.
+///
+/// # Errors
+///
+/// Returns `Err` if avdmanager cannot be found or the list command fails.
 pub async fn list_device_profiles() -> Result<Vec<DeviceProfile>, String> {
     log::trace!("[emulator_manager::list_device_profiles] entered");
     log::info!("[emulator_manager::list_device_profiles] called");

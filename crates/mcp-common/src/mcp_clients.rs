@@ -1,11 +1,16 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+/// An AI client (IDE or agent) that may host the MCP server configuration.
 pub struct McpClient {
+    /// Stable machine identifier (e.g. `"claude-desktop"`).
     pub id: String,
+    /// Human-readable client name for the UI.
     pub display_name: String,
+    /// Whether the client was detected on this machine.
     pub installed: bool,
+    /// Client category: `"ide"` or `"agent"`.
     pub kind: String,
 }
 
@@ -117,6 +122,7 @@ fn get_client_defs() -> Vec<McpClientDef> {
     ]
 }
 
+/// Detects which known AI clients are installed on this machine.
 pub fn detect_clients() -> Vec<McpClient> {
     get_client_defs()
         .into_iter()

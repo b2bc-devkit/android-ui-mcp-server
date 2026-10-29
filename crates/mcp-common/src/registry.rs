@@ -4,9 +4,14 @@ use std::path::Path;
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
 
+/// Registry path of the app's Windows uninstall entry.
 pub const UNINSTALL_KEY: &str =
     "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.androidmcp.uiserver";
 
+/// Writes the Windows "Add/Remove Programs" uninstall registry entry.
+///
+/// # Errors
+/// Returns an error when any registry key or value cannot be created.
 pub fn write_uninstall_entry(
     install_dir: &Path,
     version: &str,
@@ -93,6 +98,10 @@ pub fn write_uninstall_entry(
     Ok(())
 }
 
+/// Removes the app's uninstall registry entry for the given scope.
+///
+/// # Errors
+/// Returns an error when the registry entry cannot be deleted.
 pub fn remove_uninstall_entry(scope: InstallScope) -> Result<(), String> {
     log::trace!("remove_uninstall_entry(scope={scope:?})");
     match scope {

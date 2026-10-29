@@ -2,10 +2,10 @@ use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct StartActivityTool;
+pub(super) struct StartActivityTool;
 
 impl StartActivityTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

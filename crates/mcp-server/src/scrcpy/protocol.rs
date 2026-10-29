@@ -5,7 +5,12 @@
 //! `doc/develop.md` protocol documentation and the `scrcpy-mask` Rust client
 //! (github.com/AkiChase/scrcpy-mask, ~1000 stars) as a reference implementation.
 
-#![allow(dead_code, clippy::doc_lazy_continuation, clippy::too_many_arguments)] // Protocol helpers — not all are used yet by the manager.
+#![allow(
+    dead_code,
+    clippy::doc_lazy_continuation,
+    clippy::too_many_arguments,
+    reason = "protocol helpers not all used yet by the manager; argument counts mirror the scrcpy wire format"
+)]
 //!
 //! ## Control messages (client → device)
 //!
@@ -35,17 +40,28 @@ use std::io::{self, Read, Write};
 
 // --- Control message type codes ---
 
-pub const TYPE_INJECT_KEYCODE: u8 = 0x00;
-pub const TYPE_INJECT_TEXT: u8 = 0x01;
-pub const TYPE_INJECT_TOUCH_EVENT: u8 = 0x02;
-pub const TYPE_INJECT_SCROLL_EVENT: u8 = 0x03;
-pub const TYPE_BACK_OR_SCREEN_ON: u8 = 0x04;
-pub const TYPE_EXPAND_NOTIFICATION_PANEL: u8 = 0x05;
-pub const TYPE_COLLAPSE_NOTIFICATION_PANEL: u8 = 0x06;
-pub const TYPE_GET_CLIPBOARD: u8 = 0x07;
-pub const TYPE_SET_CLIPBOARD: u8 = 0x08;
-pub const TYPE_SET_SCREEN_POWER_MODE: u8 = 0x09;
-pub const TYPE_ROTATE_DEVICE: u8 = 0x0A;
+/// TYPE_INJECT_KEYCODE constant.
+pub(super) const TYPE_INJECT_KEYCODE: u8 = 0x00;
+/// TYPE_INJECT_TEXT constant.
+pub(super) const TYPE_INJECT_TEXT: u8 = 0x01;
+/// TYPE_INJECT_TOUCH_EVENT constant.
+pub(super) const TYPE_INJECT_TOUCH_EVENT: u8 = 0x02;
+/// TYPE_INJECT_SCROLL_EVENT constant.
+pub(super) const TYPE_INJECT_SCROLL_EVENT: u8 = 0x03;
+/// TYPE_BACK_OR_SCREEN_ON constant.
+pub(super) const TYPE_BACK_OR_SCREEN_ON: u8 = 0x04;
+/// TYPE_EXPAND_NOTIFICATION_PANEL constant.
+pub(super) const TYPE_EXPAND_NOTIFICATION_PANEL: u8 = 0x05;
+/// TYPE_COLLAPSE_NOTIFICATION_PANEL constant.
+pub(super) const TYPE_COLLAPSE_NOTIFICATION_PANEL: u8 = 0x06;
+/// TYPE_GET_CLIPBOARD constant.
+pub(super) const TYPE_GET_CLIPBOARD: u8 = 0x07;
+/// TYPE_SET_CLIPBOARD constant.
+pub(super) const TYPE_SET_CLIPBOARD: u8 = 0x08;
+/// TYPE_SET_SCREEN_POWER_MODE constant.
+pub(super) const TYPE_SET_SCREEN_POWER_MODE: u8 = 0x09;
+/// TYPE_ROTATE_DEVICE constant.
+pub(super) const TYPE_ROTATE_DEVICE: u8 = 0x0A;
 
 // --- Android key/motion event constants ---
 
@@ -64,21 +80,21 @@ pub const POINTER_ID_GENERIC_FINGER: i64 = -4;
 /// KEYCODE_BACK = 4 (Android KeyEvent).
 pub const KEYCODE_BACK: u32 = 4;
 /// KEYCODE_HOME = 3 (Android KeyEvent).
-pub const KEYCODE_HOME: u32 = 3;
+pub(super) const KEYCODE_HOME: u32 = 3;
 /// KEYCODE_POWER = 26 (Android KeyEvent).
-pub const KEYCODE_POWER: u32 = 26;
+pub(super) const KEYCODE_POWER: u32 = 26;
 /// KEYCODE_VOLUME_UP = 24 (Android KeyEvent).
-pub const KEYCODE_VOLUME_UP: u32 = 24;
+pub(super) const KEYCODE_VOLUME_UP: u32 = 24;
 /// KEYCODE_VOLUME_DOWN = 25 (Android KeyEvent).
-pub const KEYCODE_VOLUME_DOWN: u32 = 25;
+pub(super) const KEYCODE_VOLUME_DOWN: u32 = 25;
 /// KEYCODE_APP_SWITCH = 187 (Android KeyEvent — "Recent apps").
-pub const KEYCODE_APP_SWITCH: u32 = 187;
+pub(super) const KEYCODE_APP_SWITCH: u32 = 187;
 /// KEYCODE_SYSRQ = 120 (Android KeyEvent — screenshot / print screen).
-pub const KEYCODE_SYSRQ: u32 = 120;
+pub(super) const KEYCODE_SYSRQ: u32 = 120;
 
 /// Screen power mode: 0 = off, 1 = on.
-pub const SCREEN_POWER_MODE_OFF: u8 = 0;
-pub const SCREEN_POWER_MODE_ON: u8 = 1;
+pub(super) const SCREEN_POWER_MODE_OFF: u8 = 0;
+pub(super) const SCREEN_POWER_MODE_ON: u8 = 1;
 
 // --- Control message encoders ---
 
@@ -111,8 +127,12 @@ pub fn encode_inject_touch_event(
     buf.extend_from_slice(&y.to_be_bytes());
     // Screen size fields are u16 in the scrcpy protocol (write_position).
     // Clamp to u16::MAX to avoid silent truncation on oversized dimensions.
-    buf.extend_from_slice(&(video_width.min(u16::MAX as u32) as u16).to_be_bytes());
-    buf.extend_from_slice(&(video_height.min(u16::MAX as u32) as u16).to_be_bytes());
+    buf.extend_from_slice(&u16::try_from(video_width).unwrap_or(u16::MAX).to_be_bytes());
+    buf.extend_from_slice(
+        &u16::try_from(video_height)
+            .unwrap_or(u16::MAX)
+            .to_be_bytes(),
+    );
     buf.extend_from_slice(&pressure.to_be_bytes());
     buf.extend_from_slice(&action_button.to_be_bytes());
     buf.extend_from_slice(&buttons.to_be_bytes());
@@ -149,11 +169,11 @@ pub fn encode_inject_keycode(action: u8, keycode: u32, repeat: u32, metastate: u
 /// (max 300 bytes of UTF-8 text per message)
 pub fn encode_inject_text(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
-    let len = bytes.len().min(300) as u16;
-    let mut buf = Vec::with_capacity(3 + len as usize);
+    let len = u16::try_from(bytes.len().min(300)).unwrap_or(300);
+    let mut buf = Vec::with_capacity(3 + usize::from(len));
     buf.push(TYPE_INJECT_TEXT);
     buf.extend_from_slice(&len.to_be_bytes());
-    buf.extend_from_slice(&bytes[..len as usize]);
+    buf.extend_from_slice(&bytes[..usize::from(len)]);
     buf
 }
 
@@ -167,6 +187,11 @@ pub fn encode_inject_text(text: &str) -> Vec<u8> {
 ///
 /// Scroll amounts are accepted in the range [-16, 16], normalized to
 /// [-1, 1] and converted to i16 fixed-point (sc_float_to_i16fp).
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "f32->i16 fixed-point: norm clamped to [-1,1] so *32767 stays within i16 range"
+)]
 pub fn encode_inject_scroll_event(
     x: u32,
     y: u32,
@@ -180,6 +205,7 @@ pub fn encode_inject_scroll_event(
     let normalize = |v: i32| -> i16 {
         let norm = (v as f32 / 16.0).clamp(-1.0, 1.0);
         // sc_float_to_i16fp: multiply by 0x7FFF and round.
+        // Result is in [-32767, 32767], safe to cast to i16.
         (norm * 32767.0).round() as i16
     };
     let hscroll = normalize(scroll_amount_x);
@@ -191,8 +217,12 @@ pub fn encode_inject_scroll_event(
     buf.extend_from_slice(&y.to_be_bytes());
     // Screen size fields are u16 (write_position).
     // Clamp to u16::MAX to avoid silent truncation on oversized dimensions.
-    buf.extend_from_slice(&(video_width.min(u16::MAX as u32) as u16).to_be_bytes());
-    buf.extend_from_slice(&(video_height.min(u16::MAX as u32) as u16).to_be_bytes());
+    buf.extend_from_slice(&u16::try_from(video_width).unwrap_or(u16::MAX).to_be_bytes());
+    buf.extend_from_slice(
+        &u16::try_from(video_height)
+            .unwrap_or(u16::MAX)
+            .to_be_bytes(),
+    );
     buf.extend_from_slice(&hscroll.to_be_bytes());
     buf.extend_from_slice(&vscroll.to_be_bytes());
     buf.extend_from_slice(&buttons.to_be_bytes());
@@ -202,7 +232,7 @@ pub fn encode_inject_scroll_event(
 /// Encode a rotate-device message (TYPE_ROTATE_DEVICE).
 ///
 /// Binary format: `type:1` (no payload — the server toggles rotation).
-pub fn encode_rotate_device() -> Vec<u8> {
+pub(super) fn encode_rotate_device() -> Vec<u8> {
     vec![TYPE_ROTATE_DEVICE]
 }
 
@@ -210,21 +240,21 @@ pub fn encode_rotate_device() -> Vec<u8> {
 ///
 /// Binary format: `type:1 | mode:1`
 /// (mode = 0 for off, 1 for on)
-pub fn encode_set_screen_power_mode(mode: u8) -> Vec<u8> {
+pub(super) fn encode_set_screen_power_mode(mode: u8) -> Vec<u8> {
     vec![TYPE_SET_SCREEN_POWER_MODE, mode]
 }
 
 /// Encode an expand-notification-panel message (TYPE_EXPAND_NOTIFICATION_PANEL).
 ///
 /// Binary format: `type:1` (no payload).
-pub fn encode_expand_notification_panel() -> Vec<u8> {
+pub(super) fn encode_expand_notification_panel() -> Vec<u8> {
     vec![TYPE_EXPAND_NOTIFICATION_PANEL]
 }
 
 /// Encode a collapse-notification-panel message (TYPE_COLLAPSE_NOTIFICATION_PANEL).
 ///
 /// Binary format: `type:1` (no payload).
-pub fn encode_collapse_notification_panel() -> Vec<u8> {
+pub(super) fn encode_collapse_notification_panel() -> Vec<u8> {
     vec![TYPE_COLLAPSE_NOTIFICATION_PANEL]
 }
 
@@ -237,7 +267,7 @@ pub fn encode_collapse_notification_panel() -> Vec<u8> {
 /// and feeds it to a decoder (or forwards raw bytes to a WebSocket for
 /// browser-side WebCodecs decoding).
 #[derive(Debug, Clone)]
-pub struct VideoPacket {
+pub(super) struct VideoPacket {
     /// Raw NAL unit bytes (including start codes for Annex B).
     pub data: Vec<u8>,
     /// True if this packet contains an SPS/PPS configuration NAL.
@@ -249,7 +279,7 @@ pub struct VideoPacket {
 /// Format (64 bytes): `device_name[64]` (null-padded UTF-8).
 /// In scrcpy 3.x, the first socket also receives a dummy byte (0x00) before
 /// the metadata when using a forward tunnel.
-pub fn read_device_metadata<R: Read>(reader: &mut R) -> io::Result<(String, String)> {
+pub(super) fn read_device_metadata<R: Read>(reader: &mut R) -> io::Result<(String, String)> {
     // Dummy byte (forward tunnel only — we always use forward via adb).
     let mut dummy = [0u8; 1];
     reader.read_exact(&mut dummy)?;
@@ -274,7 +304,7 @@ pub fn read_device_metadata<R: Read>(reader: &mut R) -> io::Result<(String, Stri
 /// Scans a raw H.264 Annex B byte stream for a Sequence Parameter Set (SPS)
 /// NAL unit and parses the cropping rectangle to determine the display size.
 /// Returns `None` if no SPS is found or parsing fails.
-pub fn extract_resolution_from_sps(data: &[u8]) -> Option<(u32, u32)> {
+pub(super) fn extract_resolution_from_sps(data: &[u8]) -> Option<(u32, u32)> {
     // Find SPS NAL unit (type 7 = 0x67 or 0x27 with start code 0x00000001).
     let mut i = 0;
     while i + 4 < data.len() {
@@ -293,7 +323,7 @@ pub fn extract_resolution_from_sps(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// Write a control message to a writer (typically a TcpStream).
-pub fn write_control_message<W: Write>(writer: &mut W, msg: &[u8]) -> io::Result<()> {
+pub(super) fn write_control_message<W: Write>(writer: &mut W, msg: &[u8]) -> io::Result<()> {
     writer.write_all(msg)?;
     writer.flush()?;
     Ok(())

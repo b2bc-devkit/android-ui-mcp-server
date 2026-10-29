@@ -2,10 +2,10 @@ use crate::adb::{AdbManager, validate_package_name};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct HotReloadTool;
+pub(super) struct HotReloadTool;
 
 impl HotReloadTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

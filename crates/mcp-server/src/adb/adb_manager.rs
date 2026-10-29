@@ -27,22 +27,31 @@ static ADB_VERSION_LOG: std::sync::LazyLock<Mutex<AdbVersionLog>> =
 /// A device known to the ADB server.
 #[derive(Clone, Debug)]
 pub struct AdbDevice {
+    /// Device serial reported by the ADB server.
     pub serial: String,
+    /// Connection state ("device", "offline", "unauthorized", ...).
     pub state: String,
+    /// Product name, when reported by the device.
     pub product: Option<String>,
+    /// Model name, when reported by the device.
     pub model: Option<String>,
+    /// Device codename, when reported by the device.
     pub device: Option<String>,
 }
 
 /// Standard result envelope returned by most ADB methods.
 #[derive(Clone, Debug)]
 pub struct AdbResult {
+    /// Whether the operation succeeded.
     pub success: bool,
+    /// Captured stdout on success.
     pub output: Option<String>,
+    /// Error message on failure.
     pub error: Option<String>,
 }
 
 impl AdbResult {
+    /// Construct a successful result with captured output.
     pub fn ok(output: impl Into<String>) -> Self {
         Self {
             success: true,
@@ -51,6 +60,7 @@ impl AdbResult {
         }
     }
 
+    /// Construct a failed result carrying an error message.
     pub fn err(msg: impl Into<String>) -> Self {
         Self {
             success: false,
@@ -71,8 +81,19 @@ pub struct AdbManager {
     server: Mutex<ADBServer>,
 }
 
+impl std::fmt::Debug for AdbManager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AdbManager").finish_non_exhaustive()
+    }
+}
+
 impl AdbManager {
     /// Connect to the local ADB server on 127.0.0.1:5037.
+    ///
+    /// # Errors
+    ///
+    /// Currently never fails � ADBServer construction is infallible; the
+    /// `Result` is kept for API symmetry.
     pub fn new() -> Result<Self, String> {
         let server = ADBServer::new(ADB_ADDR);
         Ok(Self {
@@ -112,6 +133,10 @@ impl AdbManager {
     }
 
     /// List all connected devices with extended metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the ADB server device-list query fails.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
         let mut server = self.server.lock();
         let devices = server
@@ -167,6 +192,11 @@ impl AdbManager {
     ///
     /// Binary-safe on devices supporting the shell v2 protocol (no PTY, so
     /// no LF to CRLF translation); callers must validate the payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the shell command fails on the device or the
+    /// device is unreachable.
     pub fn shell_bytes(&self, serial: Option<&str>, command: &str) -> Result<Vec<u8>, String> {
         let mut device = Self::make_device(serial);
         let mut output = Vec::new();
@@ -213,6 +243,11 @@ impl AdbManager {
     /// service — one round-trip, no temp files on device or host. Fails on
     /// devices/builds whose framebuffer format `adb_client` can't decode
     /// (e.g. 16/24 bpp), so callers should keep a `screencap` fallback.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the framebuffer service fails or the device
+    /// framebuffer format cannot be decoded.
     pub fn framebuffer(&self, serial: Option<&str>) -> Result<image::RgbaImage, String> {
         let mut device = Self::make_device(serial);
         ADBDeviceExt::framebuffer_inner(&mut device).map_err(|e| format!("framebuffer: {e}"))
@@ -408,6 +443,11 @@ impl AdbManager {
     }
 
     /// Get a global instance (lazy static).
+    ///
+    /// # Errors
+    ///
+    /// Currently never fails � mirrors `Self::new`; the `Result` is
+    /// kept for API symmetry.
     pub fn global() -> Result<Self, String> {
         Self::new()
     }
@@ -417,6 +457,11 @@ impl AdbManager {
 ///
 /// Only allows alphanumeric + dot + underscore to prevent command injection
 /// when the value is interpolated into an `adb shell` command.
+///
+/// # Errors
+///
+/// Returns `Err` if the name is empty or contains characters other
+/// than alphanumerics, dots, and underscores.
 pub fn validate_package_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err("Package name is empty".to_string());

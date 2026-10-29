@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct SwipeTool;
+pub(super) struct SwipeTool;
 
 impl SwipeTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -35,17 +35,24 @@ impl McpTool for SwipeTool {
         })
     }
 
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "f64->i32 coordinate casts are safe: values verified finite and within i32 range immediately above"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[ui_swipe] called with args: {args:?}");
         let x1 = args.get("x1").and_then(serde_json::Value::as_f64);
         let y1 = args.get("y1").and_then(serde_json::Value::as_f64);
         let x2 = args.get("x2").and_then(serde_json::Value::as_f64);
         let y2 = args.get("y2").and_then(serde_json::Value::as_f64);
-        let duration_ms = args
-            .get("durationMs")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(300)
-            .min(u32::MAX as u64) as u32;
+        let duration_ms = u32::try_from(
+            args.get("durationMs")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(300)
+                .min(u64::from(u32::MAX)),
+        )
+        .unwrap_or(u32::MAX);
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
 
         let (x1, y1, x2, y2) = if let (Some(a), Some(b), Some(c), Some(d)) = (x1, y1, x2, y2) {
@@ -55,7 +62,7 @@ impl McpTool for SwipeTool {
                     log::error!("[ui_swipe] {name} must be a finite number");
                     return ToolResult::err(format!("{name} must be a finite number"));
                 }
-                if val > i32::MAX as f64 || val < i32::MIN as f64 {
+                if val > f64::from(i32::MAX) || val < f64::from(i32::MIN) {
                     log::error!("[ui_swipe] {name} must be within i32 range");
                     return ToolResult::err(format!("{name} must be within i32 range"));
                 }

@@ -2,10 +2,10 @@ use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct LogcatTool;
+pub(super) struct LogcatTool;
 
 impl LogcatTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

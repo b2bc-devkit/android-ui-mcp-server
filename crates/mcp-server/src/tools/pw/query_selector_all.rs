@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::{lock_session, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct QuerySelectorAllTool;
+pub(super) struct QuerySelectorAllTool;
 
 impl QuerySelectorAllTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

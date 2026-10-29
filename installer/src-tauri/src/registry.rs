@@ -15,10 +15,10 @@ mod windows_impl {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY};
 
-    pub const UNINSTALL_KEY: &str =
+    pub(crate) const UNINSTALL_KEY: &str =
         "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Android UI MCP Server";
 
-    pub fn write_uninstall_entry(
+    pub(crate) fn write_uninstall_entry(
         install_dir: &Path,
         version: &str,
         publisher: &str,
@@ -62,14 +62,14 @@ mod windows_impl {
         Ok(())
     }
 
-    pub fn remove_uninstall_entry(scope: InstallScope) -> Result<(), String> {
+    pub(crate) fn remove_uninstall_entry(scope: InstallScope) -> Result<(), String> {
         let (root, flags) = match scope {
             InstallScope::CurrentUser => (HKEY_CURRENT_USER, 0),
             InstallScope::AllUsers => (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY),
         };
         let root = RegKey::predef(root);
         match root.delete_subkey_with_flags(UNINSTALL_KEY, flags) {
-            Ok(_) => Ok(()),
+            Ok(()) => Ok(()),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("Failed to remove uninstall registry entry: {e}")),
         }
@@ -82,12 +82,19 @@ mod unix_impl {
     use std::path::Path;
 
     /// Placeholder constant — unused on non-Windows but kept for API parity.
-    #[allow(dead_code)]
-    pub const UNINSTALL_KEY: &str = "";
+    #[allow(
+        dead_code,
+        reason = "kept for API parity with the Windows implementation"
+    )]
+    pub(crate) const UNINSTALL_KEY: &str = "";
 
     /// No-op on non-Windows platforms.
-    #[allow(clippy::unnecessary_wraps, clippy::missing_const_for_fn)]
-    pub fn write_uninstall_entry(
+    #[allow(
+        clippy::unnecessary_wraps,
+        clippy::missing_const_for_fn,
+        reason = "no-op stub kept for signature parity with the Windows implementation"
+    )]
+    pub(crate) fn write_uninstall_entry(
         _install_dir: &Path,
         _version: &str,
         _publisher: &str,
@@ -97,13 +104,17 @@ mod unix_impl {
     }
 
     /// No-op on non-Windows platforms.
-    #[allow(clippy::unnecessary_wraps, clippy::missing_const_for_fn)]
-    pub fn remove_uninstall_entry(_scope: InstallScope) -> Result<(), String> {
+    #[allow(
+        clippy::unnecessary_wraps,
+        clippy::missing_const_for_fn,
+        reason = "no-op stub kept for signature parity with the Windows implementation"
+    )]
+    pub(crate) fn remove_uninstall_entry(_scope: InstallScope) -> Result<(), String> {
         Ok(())
     }
 }
 
 #[cfg(not(windows))]
-pub use unix_impl::*;
+pub(crate) use unix_impl::*;
 #[cfg(windows)]
-pub use windows_impl::*;
+pub(crate) use windows_impl::*;

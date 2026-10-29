@@ -1,10 +1,10 @@
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct RecordActionsTool;
+pub(super) struct RecordActionsTool;
 
 impl RecordActionsTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

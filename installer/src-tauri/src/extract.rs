@@ -12,27 +12,27 @@ use tauri::{Emitter, Window};
 use zip::ZipArchive;
 
 #[derive(Clone, Serialize, Deserialize)]
-pub struct ProgressPayload {
-    pub phase: String,
-    pub percent: u64,
-    pub message: String,
-    pub error: bool,
+pub(crate) struct ProgressPayload {
+    pub(crate) phase: String,
+    pub(crate) percent: u64,
+    pub(crate) message: String,
+    pub(crate) error: bool,
 }
 
 /// Emit a progress event to the frontend.
-fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str, error: bool) {
+fn emit_progress(window: &Window, phase: &str, percent: u64, message: &str) {
     let payload = ProgressPayload {
         phase: phase.to_string(),
         percent,
         message: message.to_string(),
-        error,
+        error: false,
     };
     let _ = window.emit("install-progress", &payload);
 }
 
 /// Extract a zip archive to the target directory.
 /// Reports progress as percentage of files extracted.
-pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<(), String> {
+pub(crate) fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<(), String> {
     log::info!(
         "Extracting {} to {}",
         zip_path.display(),
@@ -54,13 +54,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
     std::fs::create_dir_all(dest_dir)
         .map_err(|e| format!("Failed to create install directory: {e}"))?;
 
-    emit_progress(
-        window,
-        "extracting",
-        0,
-        "Extracting application files...",
-        false,
-    );
+    emit_progress(window, "extracting", 0, "Extracting application files...");
 
     let mut extracted = 0u64;
     let mut last_percent = 0u64;
@@ -100,7 +94,8 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
         }
 
         extracted += 1;
-        let percent = (extracted * 100) / total_files as u64;
+        let percent =
+            (extracted * 100) / u64::try_from(total_files).expect("zip file count fits in u64");
 
         // Only emit when percent changes (avoid flooding the event loop)
         if percent != last_percent {
@@ -110,18 +105,11 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
                 "extracting",
                 percent,
                 &format!("Extracting application files... {percent}%"),
-                false,
             );
         }
     }
 
-    emit_progress(
-        window,
-        "extracting",
-        100,
-        "Application files extracted.",
-        false,
-    );
+    emit_progress(window, "extracting", 100, "Application files extracted.");
     log::info!("Extraction complete: {extracted} files");
 
     Ok(())
@@ -131,7 +119,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path, window: &Window) -> Result<
 /// For the offline installer, the zip is embedded via include_bytes! and
 /// extracted to a temp file at runtime.
 /// For the online installer, the zip is downloaded to a temp file.
-pub fn get_bundled_zip_path() -> Option<PathBuf> {
+pub(crate) fn get_bundled_zip_path() -> Option<PathBuf> {
     #[cfg(feature = "offline")]
     {
         // The zip is embedded at compile time via include_bytes!.

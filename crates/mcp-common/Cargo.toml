@@ -7,6 +7,9 @@ authors.workspace = true
 license.workspace = true
 description = "Shared utilities for Android UI MCP Server (installer + app)"
 
+[lints]
+workspace = true
+
 [dependencies]
 serde = { workspace = true }
 log = { workspace = true }

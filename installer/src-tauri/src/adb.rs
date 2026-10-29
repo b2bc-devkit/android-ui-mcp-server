@@ -50,17 +50,17 @@ const fn adb_binary_name() -> &'static str {
 /// Result of an ADB availability check.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AdbCheckResult {
+pub(crate) struct AdbCheckResult {
     /// Whether `adb` was found on the system PATH.
-    pub found: bool,
+    pub(crate) found: bool,
     /// Resolved path to the `adb` binary (if found).
-    pub path: Option<String>,
+    pub(crate) path: Option<String>,
     /// Path where ADB would be installed if downloaded.
-    pub download_path: Option<String>,
+    pub(crate) download_path: Option<String>,
 }
 
 /// Check whether `adb` is available on the system PATH.
-pub fn check_adb() -> AdbCheckResult {
+pub(crate) fn check_adb() -> AdbCheckResult {
     let found = which::which("adb").ok();
     let path = found.as_ref().map(|p| p.to_string_lossy().into_owned());
     let download_path = default_install_dir()
@@ -85,7 +85,9 @@ struct AdbDownloadProgress {
 /// Download the official platform-tools zip, extract it, and return the
 /// path to the `adb` binary. Progress is emitted to the frontend via
 /// Tauri events.
-pub fn download_adb(window: &Window) -> Result<String, String> {
+pub(crate) fn download_adb(window: &Window) -> Result<String, String> {
+    use std::io::Read;
+
     let install_dir = default_install_dir().ok_or("Could not determine install directory")?;
     std::fs::create_dir_all(&install_dir)
         .map_err(|e| format!("Failed to create install directory: {e}"))?;
@@ -127,7 +129,6 @@ pub fn download_adb(window: &Window) -> Result<String, String> {
     let mut downloaded: u64 = 0;
     let mut last_percent: u64 = 0;
 
-    use std::io::Read;
     let mut buf = [0u8; 8192];
     loop {
         let n = response
@@ -138,7 +139,7 @@ pub fn download_adb(window: &Window) -> Result<String, String> {
         }
         std::io::Write::write_all(&mut zip_file, &buf[..n])
             .map_err(|e| format!("Failed to write zip chunk: {e}"))?;
-        downloaded += n as u64;
+        downloaded += u64::try_from(n).expect("usize always fits in u64");
         if let Some(t) = total {
             let percent = (downloaded * 100) / t.max(1);
             if percent != last_percent {

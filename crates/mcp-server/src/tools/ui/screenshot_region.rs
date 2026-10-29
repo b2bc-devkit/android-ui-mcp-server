@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-pub struct ScreenshotRegionTool;
+pub(super) struct ScreenshotRegionTool;
 
 impl ScreenshotRegionTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -68,7 +68,12 @@ impl McpTool for ScreenshotRegionTool {
         })
     }
 
-    #[allow(clippy::many_single_char_names)]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "f64 region args -> u32 pixels; values clamped to >=0 and bounded by u32::MAX then screen dims"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[ui_screenshot_region] called with args: {args:?}");
         let x = args.get("x").and_then(serde_json::Value::as_f64);
@@ -98,10 +103,10 @@ impl McpTool for ScreenshotRegionTool {
             }
         };
 
-        let crop_x = (x.max(0.0).min(u32::MAX as f64) as u32).min(img.width());
-        let crop_y = (y.max(0.0).min(u32::MAX as f64) as u32).min(img.height());
-        let crop_w = (width.min(u32::MAX as f64) as u32).min(img.width().saturating_sub(crop_x));
-        let crop_h = (height.min(u32::MAX as f64) as u32).min(img.height().saturating_sub(crop_y));
+        let crop_x = (x.max(0.0).min(u32::MAX as f64) as u32).min(img.width()); // SAFETY: coordinates are non-negative and bounded by u32::MAX
+        let crop_y = (y.max(0.0).min(u32::MAX as f64) as u32).min(img.height()); // SAFETY: coordinates are non-negative and bounded by u32::MAX
+        let crop_w = (width.min(u32::MAX as f64) as u32).min(img.width().saturating_sub(crop_x)); // SAFETY: width is non-negative and bounded by u32::MAX
+        let crop_h = (height.min(u32::MAX as f64) as u32).min(img.height().saturating_sub(crop_y)); // SAFETY: height is non-negative and bounded by u32::MAX
 
         if crop_w == 0 || crop_h == 0 {
             log::error!("[ui_screenshot_region] Region is outside the screenshot bounds");

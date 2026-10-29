@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::{lock_session, opt_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct DumpReactTreeTool;
+pub(super) struct DumpReactTreeTool;
 
 impl DumpReactTreeTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

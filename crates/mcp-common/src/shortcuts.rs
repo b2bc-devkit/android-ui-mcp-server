@@ -77,6 +77,9 @@ fn create_lnk(
 /// Create Desktop and Start Menu shortcuts for the Tauri app.
 /// `exe_path` is the main application executable (e.g. "Android UI MCP Server.exe").
 /// `icon_path` is the .ico file for the shortcut icon.
+///
+/// # Errors
+/// Returns an error when a shortcut directory or .lnk file cannot be created.
 pub fn create_shortcuts(
     exe_path: &Path,
     icon_path: &Path,
@@ -103,6 +106,10 @@ pub fn create_shortcuts(
     )
 }
 
+/// Removes the Desktop and Start Menu shortcuts for the given scope.
+///
+/// # Errors
+/// Returns an error when a shortcut cannot be removed (missing files are ignored).
 pub fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
     let desktop_link = desktop_dir(scope).join("Android UI MCP Server.lnk");
     if let Err(error) = std::fs::remove_file(&desktop_link)

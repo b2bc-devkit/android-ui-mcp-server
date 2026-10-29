@@ -2,10 +2,10 @@ use crate::tools::{McpTool, ToolResult};
 use crate::ui::UiAutomatorBridge;
 use serde_json::{Value, json};
 
-pub struct ClickTool;
+pub(super) struct ClickTool;
 
 impl ClickTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -33,6 +33,11 @@ impl McpTool for ClickTool {
         })
     }
 
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "f64->i32 coordinate cast is safe: values verified finite and within i32 range immediately above"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[ui_click] called with args: {args:?}");
         let serial = args.get("serial").and_then(serde_json::Value::as_str);
@@ -56,10 +61,10 @@ impl McpTool for ClickTool {
                 log::error!("[ui_click] x and y must be finite numbers");
                 return ToolResult::err("x and y must be finite numbers");
             }
-            if x > i32::MAX as f64
-                || y > i32::MAX as f64
-                || x < i32::MIN as f64
-                || y < i32::MIN as f64
+            if x > f64::from(i32::MAX)
+                || y > f64::from(i32::MAX)
+                || x < f64::from(i32::MIN)
+                || y < f64::from(i32::MIN)
             {
                 log::error!("[ui_click] x and y must be within i32 range");
                 return ToolResult::err("x and y must be within i32 range");

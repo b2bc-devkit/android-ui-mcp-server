@@ -1,3 +1,8 @@
+#![allow(
+    missing_docs,
+    reason = "docs come from gungraun macro expansion, not real items"
+)]
+
 use gungraun::{library_benchmark, library_benchmark_group, main};
 use mcp_server::ui::xml_parser::parse_ui_hierarchy;
 

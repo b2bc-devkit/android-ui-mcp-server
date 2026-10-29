@@ -15,17 +15,26 @@ use std::sync::OnceLock;
 /// A debuggable WebView discovered on the device.
 #[derive(Clone, Debug)]
 pub struct WebViewInfo {
+    /// Package name resolved from /proc/<pid>/cmdline or the socket name.
     pub package_name: String,
+    /// DevTools abstract socket name (without the leading @).
     pub socket_name: String,
+    /// PID of the process hosting the WebView, 0 when unknown.
     pub pid: u32,
 }
 
 /// Active WebView session — owns the Playwright controller and connection metadata.
+#[derive(Debug)]
 pub struct WebViewSession {
+    /// Playwright controller bound to this session's CDP connection.
     pub controller: PlaywrightController,
+    /// Package name of the connected WebView.
     pub connected_package: String,
+    /// DevTools socket name of the connected WebView.
     pub connected_socket: String,
+    /// Local TCP port forwarded to the DevTools socket.
     pub local_port: u16,
+    /// ADB serial of the device hosting the session.
     pub serial: String,
 }
 
@@ -41,7 +50,10 @@ fn session_lock() -> &'static tokio::sync::Mutex<Option<WebViewSession>> {
 fn devtools_remote_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     log::trace!("[webview_session::devtools_remote_re] entered");
-    RE.get_or_init(|| Regex::new(r"@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?")
+            .expect("devtools_remote regex is a valid literal")
+    })
 }
 
 impl WebViewSession {
@@ -51,6 +63,10 @@ impl WebViewSession {
     /// fallback for newer Android) and parses the socket names. Resolves the
     /// real package name from `/proc/<pid>/cmdline` when the socket name has no
     /// dots (e.g. "webview_devtools_remote").
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the ADB manager cannot be initialised.
     pub fn list_webviews(serial: Option<&str>) -> Result<Vec<WebViewInfo>, String> {
         log::trace!("[webview_session::list_webviews] entered with serial={serial:?}");
         let manager = AdbManager::new().map_err(|e| {
@@ -135,6 +151,12 @@ impl WebViewSession {
 
     /// Connect to a WebView. If `package_name` is `None`, connects to the first
     /// available WebView. Replaces any existing connection.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if WebView discovery fails, no debuggable WebView
+    /// matches, a free port cannot be bound, ADB port forwarding fails, the
+    /// DevTools endpoint is unreachable, or the CDP handshake fails.
     pub async fn connect(
         serial: Option<&str>,
         package_name: Option<&str>,
@@ -301,6 +323,11 @@ impl WebViewSession {
     }
 
     /// Disconnect from the current WebView and clean up port forwarding.
+    ///
+    /// # Errors
+    ///
+    /// Currently never fails � the Result is kept for API symmetry with
+    /// the other session operations.
     pub async fn disconnect() -> Result<(), String> {
         log::trace!("[webview_session::disconnect] entered");
         let mut guard = session_lock().lock().await;
@@ -319,6 +346,10 @@ impl WebViewSession {
 
     /// Lock the global session, returning a guard. Returns an error if no
     /// WebView is connected.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when no WebView session is connected.
     pub async fn lock() -> Result<tokio::sync::MutexGuard<'static, Option<Self>>, String> {
         log::trace!("[webview_session::lock] entered");
         let guard = session_lock().lock().await;

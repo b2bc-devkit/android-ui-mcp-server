@@ -3,8 +3,11 @@ use std::path::PathBuf;
 use crate::scope::InstallScope;
 
 #[derive(Clone, Debug)]
+/// An existing installation of the application found on this machine.
 pub struct ExistingInstall {
+    /// Directory where the application is installed.
     pub install_dir: PathBuf,
+    /// Install scope the entry was found under.
     pub scope: InstallScope,
 }
 
@@ -22,6 +25,7 @@ mod imp {
     use crate::registry;
     use crate::shortcuts;
 
+    /// Force-kills any running application processes.
     pub fn kill_running_instances() {
         log::trace!("kill_running_instances()");
         let _ = crate::process::silent_command("taskkill")
@@ -29,6 +33,7 @@ mod imp {
             .output();
     }
 
+    /// Finds existing installations via uninstall-registry entries and well-known directories.
     pub fn find_existing_installations() -> Vec<ExistingInstall> {
         log::trace!("find_existing_installations()");
         let mut found = Vec::new();
@@ -70,6 +75,10 @@ mod imp {
         found
     }
 
+    /// Stops running instances and removes all found installations.
+    ///
+    /// # Errors
+    /// Returns an error when an installation directory, registry entry, or shortcut cannot be removed.
     pub fn remove_existing_installations() -> Result<Vec<String>, String> {
         log::trace!("remove_existing_installations()");
         let mut messages = vec!["Checking for existing installations...".to_string()];
@@ -175,12 +184,18 @@ mod imp {
 mod imp {
     use super::ExistingInstall;
 
+    /// Force-kills any running application processes (no-op on non-Windows).
     pub const fn kill_running_instances() {}
 
+    /// Finds existing installations (always empty on non-Windows).
     pub const fn find_existing_installations() -> Vec<ExistingInstall> {
         Vec::new()
     }
 
+    /// Stops running instances and removes all found installations.
+    ///
+    /// # Errors
+    /// Never fails on non-Windows platforms.
     pub fn remove_existing_installations() -> Result<Vec<String>, String> {
         log::trace!("remove_existing_installations() (non-Windows)");
         Ok(vec![
@@ -192,6 +207,7 @@ mod imp {
 
 pub use imp::*;
 
+/// Returns `true` when an all-users (per-machine) installation exists.
 pub fn has_per_machine_installation() -> bool {
     log::trace!("has_per_machine_installation()");
     find_existing_installations()

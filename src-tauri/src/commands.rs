@@ -17,20 +17,18 @@ use tokio_util::sync::CancellationToken;
 
 /// Handle for the running MCP TCP listener: its lifecycle state plus the
 /// task's join handle so shutdown can await a clean exit.
-pub struct McpHost {
+pub(crate) struct McpHost {
     pub lifecycle: mcp_server::DaemonLifecycle,
     task: tauri::async_runtime::JoinHandle<()>,
 }
 
 #[derive(Clone)]
-pub struct AppRuntime {
+pub(crate) struct AppRuntime {
     pub diagnostics: Arc<Diagnostics>,
     pub registry: Arc<ToolRegistry>,
     mcp_host: Arc<Mutex<Option<McpHost>>>,
     pub emulators: EmulatorCache,
-    #[allow(dead_code)]
     pub scrcpy: &'static ScrcpySessionManager,
-    #[allow(dead_code)]
     pub app_handle: tauri::AppHandle,
     shutting_down: Arc<std::sync::atomic::AtomicBool>,
     /// Cancellation token shared by all long-running background tasks
@@ -41,7 +39,7 @@ pub struct AppRuntime {
 }
 
 impl AppRuntime {
-    pub fn new(app_handle: tauri::AppHandle) -> Self {
+    pub(crate) fn new(app_handle: tauri::AppHandle) -> Self {
         let diagnostics = Diagnostics::init_logger("android-ui-mcp-server");
         let registry = Arc::new(ToolRegistry::new());
         let emulators = EmulatorCache::new();
@@ -56,7 +54,7 @@ impl AppRuntime {
         // thread outside a Tokio runtime, so we defer the calls into a
         // `tauri::async_runtime::spawn` block where the Tokio context is
         // available.
-        let diag_for_broadcaster = diagnostics.clone();
+        let diag_for_broadcaster = Arc::clone(&diagnostics);
         let emulators_for_broadcaster = emulators.clone();
         tauri::async_runtime::spawn(async move {
             diag_for_broadcaster.start_broadcaster();
@@ -79,14 +77,14 @@ impl AppRuntime {
         }
     }
 
-    pub fn is_shutting_down(&self) -> bool {
+    pub(crate) fn is_shutting_down(&self) -> bool {
         self.shutting_down
             .load(std::sync::atomic::Ordering::Acquire)
     }
 
     /// Mark the runtime as shutting down and cancel all background tasks.
     /// Returns `true` if this is the first caller to request shutdown.
-    pub fn request_shutdown(&self) -> bool {
+    pub(crate) fn request_shutdown(&self) -> bool {
         let first = !self
             .shutting_down
             .swap(true, std::sync::atomic::Ordering::AcqRel);
@@ -97,11 +95,11 @@ impl AppRuntime {
     }
 
     /// Clone the cancellation token for use in spawned tasks.
-    pub fn cancellation_token(&self) -> CancellationToken {
+    pub(crate) fn cancellation_token(&self) -> CancellationToken {
         self.cancel.clone()
     }
 
-    pub async fn stop_event_tasks(&self) {
+    pub(crate) async fn stop_event_tasks(&self) {
         let mut tasks = self.event_tasks.lock().await;
         for task in tasks.drain(..) {
             task.abort();
@@ -111,14 +109,14 @@ impl AppRuntime {
     /// Stop all active scrcpy live-preview sessions. Called during shutdown
     /// to close ADB reverse tunnels and the on-device scrcpy server processes
     /// started by this application. Does NOT kill the global ADB server.
-    pub async fn stop_scrcpy_sessions(&self) {
+    pub(crate) async fn stop_scrcpy_sessions(&self) {
         self.scrcpy.stop_all().await;
     }
 
     /// Stop every per-device UiAutomator2 server: force-stops the on-device
     /// instrumentation and releases the `adb forward` rules. Best-effort —
     /// called during shutdown next to [`stop_scrcpy_sessions`].
-    pub async fn stop_uiautomator_servers(&self) {
+    pub(crate) async fn stop_uiautomator_servers(&self) {
         let _ = tokio::task::spawn_blocking(|| {
             mcp_server::ui::uia2_server::servers().stop_all();
         })
@@ -131,7 +129,7 @@ impl AppRuntime {
     /// is never reused), then spawns the listener task and stores it in
     /// `mcp_host` so [`stop_mcp_host`](Self::stop_mcp_host) can cancel the
     /// listener's cancellation token and await its exit.
-    pub async fn start_mcp_host(&self) {
+    pub(crate) async fn start_mcp_host(&self) {
         start_mcp_host_inner(&self.mcp_host, &self.registry, &self.diagnostics).await;
     }
 
@@ -139,7 +137,7 @@ impl AppRuntime {
     /// cancels the listener's `CancellationToken` so the accept loop exits
     /// immediately) and await the task with a 5s timeout. No-op when the
     /// host is not running.
-    pub async fn stop_mcp_host(&self) {
+    pub(crate) async fn stop_mcp_host(&self) {
         stop_mcp_host_inner(&self.mcp_host).await;
     }
 }
@@ -161,8 +159,8 @@ async fn start_mcp_host_inner(
         log::warn!("[app::start_mcp_host] MCP host already running — ignoring start");
         return false;
     }
-    let registry = registry.clone();
-    let diagnostics = diagnostics.clone();
+    let registry = Arc::clone(registry);
+    let diagnostics = Arc::clone(diagnostics);
     let lifecycle = mcp_server::DaemonLifecycle::new();
     // Generate authenticated discovery metadata so `android-mcp-proxy` can
     // securely bridge stdio ↔ TCP. The port is filled in by the listener
@@ -220,7 +218,7 @@ async fn stop_mcp_host_inner(mcp_host: &Mutex<Option<McpHost>>) {
 /// to this enum 1:1.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type", content = "data")]
-pub enum UiEvent {
+pub(crate) enum UiEvent {
     Snapshot {
         revision: u64,
         snapshot: Snapshot,
@@ -292,13 +290,15 @@ impl UiEvent {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ToolSummary {
+pub(crate) struct ToolSummary {
     pub name: String,
     pub description: String,
 }
 
 #[tauri::command]
-pub async fn get_bootstrap(state: State<'_, AppRuntime>) -> Result<serde_json::Value, String> {
+pub(crate) async fn get_bootstrap(
+    state: State<'_, AppRuntime>,
+) -> Result<serde_json::Value, String> {
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -306,7 +306,7 @@ pub async fn get_bootstrap(state: State<'_, AppRuntime>) -> Result<serde_json::V
 }
 
 #[tauri::command]
-pub async fn get_snapshot(state: State<'_, AppRuntime>) -> Result<Snapshot, String> {
+pub(crate) async fn get_snapshot(state: State<'_, AppRuntime>) -> Result<Snapshot, String> {
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -314,7 +314,7 @@ pub async fn get_snapshot(state: State<'_, AppRuntime>) -> Result<Snapshot, Stri
 }
 
 #[tauri::command]
-pub async fn get_adb_runtime(state: State<'_, AppRuntime>) -> Result<AdbRuntime, String> {
+pub(crate) async fn get_adb_runtime(state: State<'_, AppRuntime>) -> Result<AdbRuntime, String> {
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -322,7 +322,7 @@ pub async fn get_adb_runtime(state: State<'_, AppRuntime>) -> Result<AdbRuntime,
 }
 
 #[tauri::command]
-pub async fn list_tools(state: State<'_, AppRuntime>) -> Result<Vec<ToolSummary>, String> {
+pub(crate) async fn list_tools(state: State<'_, AppRuntime>) -> Result<Vec<ToolSummary>, String> {
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
@@ -338,7 +338,7 @@ pub async fn list_tools(state: State<'_, AppRuntime>) -> Result<Vec<ToolSummary>
 }
 
 #[tauri::command]
-pub async fn subscribe_ui_events(
+pub(crate) async fn subscribe_ui_events(
     state: State<'_, AppRuntime>,
     channel: Channel<UiEvent>,
 ) -> Result<(), String> {
@@ -349,7 +349,7 @@ pub async fn subscribe_ui_events(
 /// closure delivers each `UiEvent` to the caller's transport (Tauri IPC
 /// channel, or the non-Windows e2e TCP bridge). Returns `false` from `send`
 /// to signal a disconnected client, which ends the forward loop.
-pub async fn subscribe_ui_events_inner(
+pub(crate) async fn subscribe_ui_events_inner(
     state: &AppRuntime,
     send: impl Fn(UiEvent) -> bool + Send + 'static,
 ) -> Result<(), String> {
@@ -360,7 +360,7 @@ pub async fn subscribe_ui_events_inner(
     // snapshot so we don't miss any changes between the bootstrap fetch and
     // the subscription.
     let mut rx = state.diagnostics.subscribe();
-    let diagnostics = state.diagnostics.clone();
+    let diagnostics = Arc::clone(&state.diagnostics);
     let cancel = state.cancellation_token();
 
     // Send an initial snapshot + adb runtime so the frontend has data
@@ -440,7 +440,7 @@ pub async fn subscribe_ui_events_inner(
 }
 
 #[tauri::command]
-pub async fn request_app_shutdown(
+pub(crate) async fn request_app_shutdown(
     app: tauri::AppHandle,
     state: State<'_, AppRuntime>,
 ) -> Result<(), String> {
@@ -451,7 +451,7 @@ pub async fn request_app_shutdown(
 /// Transport-neutral implementation of `request_app_shutdown` — resolves the
 /// `AppHandle` from the runtime so the e2e bridge can call it without Tauri
 /// command context.
-pub async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String> {
+pub(crate) async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String> {
     if state.request_shutdown() {
         state.stop_event_tasks().await;
         let runtime = state.clone();
@@ -475,7 +475,7 @@ pub async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UiRequest {
+pub(crate) struct UiRequest {
     pub operation: String,
     #[serde(default)]
     pub payload: serde_json::Value,
@@ -493,14 +493,14 @@ fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
 /// ADB serials may contain alphanumerics plus `-`, `.`, `:`, `_` (e.g.
 /// `emulator-5554`, `192.168.1.5:5555`). Shared by the live-preview commands
 /// and the non-Windows e2e bridge.
-pub fn is_valid_serial(serial: &str) -> bool {
+pub(crate) fn is_valid_serial(serial: &str) -> bool {
     serial
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
 }
 
 #[tauri::command]
-pub async fn ui_command(
+pub(crate) async fn ui_command(
     state: State<'_, AppRuntime>,
     request: UiRequest,
 ) -> Result<serde_json::Value, String> {
@@ -509,12 +509,13 @@ pub async fn ui_command(
 
 /// Transport-neutral implementation of `ui_command` — callable both from the
 /// Tauri invoke handler and from the non-Windows e2e TCP bridge.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     clippy::implicit_clone,
-    clippy::redundant_clone
+    clippy::redundant_clone,
+    reason = "single linear dispatch over 80+ tools; explicit Arc clones keep shared-state ownership visible"
 )]
-pub async fn ui_command_inner(
+pub(crate) async fn ui_command_inner(
     state: &AppRuntime,
     request: UiRequest,
 ) -> Result<serde_json::Value, String> {
@@ -558,7 +559,7 @@ pub async fn ui_command_inner(
             // undetected; the device-change-driven `EmulatorCache` broadcaster
             // and its 30s interval remain as the ultimate fallback.
             let emulators = state.emulators.clone();
-            let diagnostics = state.diagnostics.clone();
+            let diagnostics = Arc::clone(&state.diagnostics);
             let name_for_spawn = name.clone();
             tauri::async_runtime::spawn(async move {
                 match emulator::wait_for_emulator_boot(
@@ -634,7 +635,7 @@ pub async fn ui_command_inner(
                 .filter(|value| !value.is_empty())
                 .ok_or("imagePath is required")?
                 .to_string();
-            let diagnostics = state.diagnostics.clone();
+            let diagnostics = Arc::clone(&state.diagnostics);
             let package_for_closure = package.clone();
             let result = emulator::install_system_image_streaming(&package, move |line| {
                 diagnostics.emit_image_install_progress(
@@ -990,7 +991,7 @@ pub async fn ui_command_inner(
 /// Touch/back/resize input is sent via separate short `invoke` commands
 /// (`inject_touch`, `inject_back`), not over this channel.
 #[tauri::command]
-pub async fn start_live_preview(
+pub(crate) async fn start_live_preview(
     state: State<'_, AppRuntime>,
     serial: String,
     channel: Channel<InvokeResponseBody>,
@@ -1017,7 +1018,7 @@ pub async fn start_live_preview(
 /// - each message maps 1:1 to a WebCodecs `EncodedVideoChunk`, so coalescing
 ///   would need a framed wire format and would add latency to every frame
 ///   that waits for a batch.
-pub async fn start_live_preview_inner(
+pub(crate) async fn start_live_preview_inner(
     state: &AppRuntime,
     serial: &str,
     send: impl Fn(Vec<u8>) -> bool + Send + 'static,
@@ -1056,7 +1057,7 @@ pub async fn start_live_preview_inner(
     let (mut rx, cached_config) = session.subscribe_video();
     let serial_for_stop = serial.to_string();
     let scrcpy = state.scrcpy;
-    let diagnostics = state.diagnostics.clone();
+    let diagnostics = Arc::clone(&state.diagnostics);
     let task = tauri::async_runtime::spawn(async move {
         let mut frame_count: u64 = 0;
         // A late subscriber doesn't get the codec-config packet that was
@@ -1127,7 +1128,10 @@ pub async fn start_live_preview_inner(
 /// Stop the live preview session for the given serial. Safe to call when no
 /// session is active (no-op).
 #[tauri::command]
-pub async fn stop_live_preview(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn stop_live_preview(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1140,7 +1144,7 @@ pub async fn stop_live_preview(state: State<'_, AppRuntime>, serial: String) -> 
 /// interaction (down/move/up/cancel). `move` events are coalesced client-side
 /// via requestAnimationFrame; `down`/`up`/`cancel` are sent immediately.
 #[tauri::command]
-pub async fn inject_touch(
+pub(crate) async fn inject_touch(
     state: State<'_, AppRuntime>,
     serial: String,
     input: TouchInput,
@@ -1165,7 +1169,10 @@ pub async fn inject_touch(
 
 /// Send a "back" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_back(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1174,7 +1181,10 @@ pub async fn inject_back(state: State<'_, AppRuntime>, serial: String) -> Result
 
 /// Send a "home" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_home(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_home(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1183,7 +1193,10 @@ pub async fn inject_home(state: State<'_, AppRuntime>, serial: String) -> Result
 
 /// Send a "recent apps" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_app_switch(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_app_switch(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1192,7 +1205,10 @@ pub async fn inject_app_switch(state: State<'_, AppRuntime>, serial: String) -> 
 
 /// Send a "power" key event to the active scrcpy session (toggles screen).
 #[tauri::command]
-pub async fn inject_power(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_power(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1201,7 +1217,10 @@ pub async fn inject_power(state: State<'_, AppRuntime>, serial: String) -> Resul
 
 /// Send a "volume up" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_volume_up(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_volume_up(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1210,7 +1229,7 @@ pub async fn inject_volume_up(state: State<'_, AppRuntime>, serial: String) -> R
 
 /// Send a "volume down" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_volume_down(
+pub(crate) async fn inject_volume_down(
     state: State<'_, AppRuntime>,
     serial: String,
 ) -> Result<(), String> {
@@ -1222,7 +1241,10 @@ pub async fn inject_volume_down(
 
 /// Send a "screenshot" key event to the active scrcpy session.
 #[tauri::command]
-pub async fn inject_screenshot(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn inject_screenshot(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1231,7 +1253,10 @@ pub async fn inject_screenshot(state: State<'_, AppRuntime>, serial: String) -> 
 
 /// Rotate the device screen via the active scrcpy session.
 #[tauri::command]
-pub async fn rotate_device(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn rotate_device(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1240,7 +1265,7 @@ pub async fn rotate_device(state: State<'_, AppRuntime>, serial: String) -> Resu
 
 /// Turn the device screen on via the active scrcpy session.
 #[tauri::command]
-pub async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1249,7 +1274,7 @@ pub async fn screen_on(state: State<'_, AppRuntime>, serial: String) -> Result<(
 
 /// Turn the device screen off via the active scrcpy session.
 #[tauri::command]
-pub async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
+pub(crate) async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> Result<(), String> {
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
@@ -1260,7 +1285,7 @@ pub async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> Result<
 /// needed by the frontend to configure the WebCodecs decoder.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LivePreviewInfo {
+pub(crate) struct LivePreviewInfo {
     pub width: u32,
     pub height: u32,
 }
@@ -1268,7 +1293,7 @@ pub struct LivePreviewInfo {
 /// Touch input for `inject_touch`. The frontend sends normalized (0..1)
 /// coordinates; the scrcpy protocol encodes them as fixed-point integers.
 #[derive(Clone, Debug, Deserialize)]
-pub struct TouchInput {
+pub(crate) struct TouchInput {
     pub action: String,
     pub x: f32,
     pub y: f32,

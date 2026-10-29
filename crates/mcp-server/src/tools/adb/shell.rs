@@ -2,10 +2,10 @@ use crate::adb::{AdbManager, AdbResult};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct ShellTool;
+pub(super) struct ShellTool;
 
 impl ShellTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

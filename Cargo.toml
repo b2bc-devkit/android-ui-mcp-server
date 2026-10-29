@@ -19,6 +19,62 @@ libraries = [
     { path = "tools/dylint/company_lints" },
 ]
 
+# BeautifulRust lints (https://github.com/morganlinton/BeautifulRust):
+# library crates (mcp-server, mcp-common) inherit the full table; binaries
+# (android-mcp-proxy, src-tauri, installer) declare the same set minus the
+# [lib] lints locally (Cargo disallows overriding inherited lints).
+# `deny(warnings)` is intentionally NOT set — enforcement happens through
+# `cargo clippy -- -D warnings` in the cargo:clippy gate and CI.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "allow"
+panic_in_result_fn = "warn"
+missing_panics_doc = "warn"
+missing_errors_doc = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+fn_params_excessive_bools = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+rc_buffer = "warn"
+string_add = "warn"
+wildcard_imports = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+# Project-curated pedantic relaxations (previously crate-level #![allow]):
+module_name_repetitions = "allow" # e.g. adb::AdbManager is fine
+must_use_candidate = "allow" # too noisy for tool result types
+doc_markdown = "allow" # false positives with Android/ADB/Playwright terms
+similar_names = "allow" # too noisy
+needless_pass_by_value = "allow" # Tauri command handlers need owned types
+too_many_lines = "allow" # tool implementations are naturally long
+redundant_pub_crate = "allow" # not always redundant
+future_not_send = "allow" # tokio + Tauri don't require Send futures everywhere
+used_underscore_binding = "allow" # convention for unused params
+struct_excessive_bools = "allow" # tool args structs mirror JSON schema
+cast_possible_wrap = "allow" # intentional casts
+cast_precision_loss = "allow" # f64 <-> f32 in coordinates is fine
+cast_lossless = "allow" # too noisy
+module_inception = "allow"
+enum_glob_use = "allow"
+
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct HealthCheckTool;
+pub(super) struct HealthCheckTool;
 
 impl HealthCheckTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

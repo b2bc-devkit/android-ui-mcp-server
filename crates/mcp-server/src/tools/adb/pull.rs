@@ -2,10 +2,10 @@ use crate::adb::AdbManager;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct PullTool;
+pub(super) struct PullTool;
 
 impl PullTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

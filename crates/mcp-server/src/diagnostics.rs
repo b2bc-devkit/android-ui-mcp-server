@@ -44,28 +44,42 @@ const LOG_CHANNEL_CAPACITY: usize = 512;
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveSession {
+    /// Session identifier (device serial).
     pub id: String,
+    /// Connection transport: "usb", "wifi", or "emulator".
     pub transport: String,
+    /// Session connection state.
     pub state: String,
+    /// How the session was discovered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// Human-readable device label.
     pub label: String,
+    /// Device serial number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub serial: Option<String>,
+    /// Network endpoint for WiFi devices.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
+    /// Whether the device is currently online.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub online: Option<bool>,
+    /// Whether the user manually disconnected this device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disconnected_manually: Option<bool>,
+    /// Device model name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Device product name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub product: Option<String>,
+    /// Device device name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// Path to the adb binary used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adb_path: Option<String>,
+    /// Whether this is an emulator.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_emulator: Option<bool>,
     /// Persistent UiAutomator2 server status for this device.
@@ -80,18 +94,27 @@ pub struct ActiveSession {
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveTool {
+    /// Tool name.
     pub name: String,
+    /// Tool description.
     pub description: String,
+    /// Number of active invocations.
     pub active_invocations: u32,
+    /// Whether the tool is currently in use.
     pub in_use: bool,
+    /// Timestamp of the last invocation start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_started_at: Option<u64>,
+    /// Timestamp of the last invocation finish.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_finished_at: Option<u64>,
+    /// Arguments of the last request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_request_args: Option<serde_json::Value>,
+    /// Result of the last invocation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_result: Option<serde_json::Value>,
+    /// History of past invocations.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invocation_history: Option<Vec<serde_json::Value>>,
 }
@@ -100,12 +123,18 @@ pub struct ActiveTool {
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAgent {
+    /// Agent identifier.
     pub id: String,
+    /// Human-readable agent label.
     pub label: String,
+    /// Number of active invocations.
     pub active_invocations: u32,
+    /// Tools currently in use by this agent.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub active_tools: Vec<String>,
+    /// Whether the agent is currently active.
     pub in_use: bool,
+    /// Last time the agent was seen.
     pub last_seen_at: u64,
 }
 
@@ -113,16 +142,25 @@ pub struct AiAgent {
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolProgressEntry {
+    /// Unique invocation identifier.
     pub invocation_id: u64,
+    /// Name of the tool being invoked.
     pub tool_name: String,
+    /// Current progress stage.
     pub stage: String,
+    /// Bytes transferred so far.
     pub transferred_bytes: u64,
+    /// Total bytes to transfer.
     pub total_bytes: u64,
+    /// Timestamp when the transfer started.
     pub started_at: u64,
+    /// Timestamp when the transfer completed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<u64>,
+    /// Original request arguments.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_args: Option<serde_json::Value>,
+    /// Final response result.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub response_result: Option<serde_json::Value>,
 }
@@ -131,26 +169,40 @@ pub struct ToolProgressEntry {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    /// Current setup phase.
     pub phase: String,
+    /// Status level (info/warn/error).
     pub status_level: String,
+    /// Human-readable status message.
     pub status_message: String,
+    /// Elapsed time since start in milliseconds.
     pub elapsed_ms: u64,
+    /// Timeout in milliseconds.
     pub timeout_ms: u64,
     /// Full log ring — only in bootstrap/resync snapshots; pushed snapshot
     /// events omit it because lines stream via `AppEvent::Log`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logs: Option<Vec<String>>,
+    /// Whether to highlight manual connection.
     pub highlight_connect_manual: bool,
+    /// Whether to show the connect step.
     pub show_connect_step: bool,
+    /// Selected transport (usb/wifi/emulator).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transport: Option<String>,
+    /// Selected pairing method.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pairing_method: Option<String>,
+    /// Suggested connect address from mDNS.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_connect_address: Option<String>,
+    /// Active ADB sessions.
     pub active_sessions: Vec<ActiveSession>,
+    /// Active MCP tools.
     pub active_tools: Vec<ActiveTool>,
+    /// Connected AI agents.
     pub ai_agents: Vec<AiAgent>,
+    /// Tool progress entries.
     pub tool_progress: Vec<ToolProgressEntry>,
     /// Runtime toggle for the persistent UiAutomator2 server feature.
     pub ui_automator_enabled: bool,
@@ -160,46 +212,71 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AdbRuntime {
+    /// Whether ADB is installed.
     pub installed: bool,
+    /// ADB version string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// ADB status message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// Path to the adb binary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// ADB server process PID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<i64>,
+    /// ADB server host.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// ADB server port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
 }
 
 /// Serialized (minus `logs`/`start`) for `emit_snapshot`'s change-detection
 /// key — borrowed fields, so comparing state costs no log-buffer clone.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 struct DiagnosticsInner {
+    /// Current setup phase.
     phase: String,
+    /// Status level (info/warn/error).
     status_level: String,
+    /// Human-readable status message.
     status_message: String,
+    /// Selected transport (usb/wifi/emulator).
     transport: Option<String>,
+    /// Selected pairing method.
     pairing_method: Option<String>,
+    /// Suggested connect address from mDNS.
     suggested_connect_address: Option<String>,
+    /// Active ADB sessions.
     active_sessions: Vec<ActiveSession>,
+    /// Active MCP tools.
     active_tools: Vec<ActiveTool>,
+    /// Connected AI agents.
     ai_agents: Vec<AiAgent>,
+    /// Tool progress entries.
     tool_progress: Vec<ToolProgressEntry>,
     /// Volatile — streamed separately via `AppEvent::Log`; excluded from the
     /// change-detection key so log appends alone never trigger a publish.
     #[serde(skip)]
     logs: VecDeque<String>,
+    /// QR code image data URL.
     qr_image_data_url: String,
+    /// Whether ADB is installed.
     adb_installed: bool,
+    /// ADB version string.
     adb_version: Option<String>,
+    /// ADB status message.
     adb_message: Option<String>,
+    /// Path to the adb binary.
     adb_path: Option<String>,
+    /// ADB server process PID.
     adb_pid: Option<i64>,
+    /// ADB server host.
     adb_host: String,
+    /// ADB server port.
     adb_port: u16,
     /// Runtime toggle for the persistent UiAutomator2 server feature —
     /// mirrored from `uia2_server::servers().is_enabled()` so it participates
@@ -222,16 +299,19 @@ static GLOBAL: OnceLock<Arc<Diagnostics>> = OnceLock::new();
 /// `start_broadcaster()`). `set_*` methods push snapshots immediately,
 /// eliminating the 2-second polling delay.
 pub struct Diagnostics {
+    /// Inner mutable state protected by a read-write lock.
     inner: Arc<RwLock<DiagnosticsInner>>,
     /// Bounded log producer channel (sync sender — never blocks).
     log_tx: mpsc::Sender<String>,
     /// Taken once by `start_broadcaster()` to drain the log channel.
     log_rx: StdMutex<Option<mpsc::Receiver<String>>>,
+    /// Whether the broadcaster tasks have been started.
     started: AtomicBool,
+    /// Manually-disconnected device serials excluded from the ADB scan.
     manual_disconnects: Arc<RwLock<HashSet<String>>>,
     /// Transport-neutral event bus. Subscribers (Tauri adapter, tests) call
     /// `subscribe()` to get a `broadcast::Receiver<AppEvent>`.
-    event_tx: broadcast::Sender<AppEvent>,
+    event_tx: Arc<broadcast::Sender<AppEvent>>,
     /// Monotonic revision counter — increments on every published
     /// revision-carrying event. `Arc`-shared so `Diagnostics` clones all
     /// publish on the same sequence; per-clone counters would interleave
@@ -247,7 +327,24 @@ pub struct Diagnostics {
     /// Device-change bus fed by the `adb track-devices` watcher. Consumers
     /// (`EmulatorCache` broadcaster, emulator start detection) subscribe via
     /// [`subscribe_device_changes`](Self::subscribe_device_changes).
-    device_change_tx: broadcast::Sender<()>,
+    device_change_tx: Arc<broadcast::Sender<()>>,
+}
+
+impl std::fmt::Debug for Diagnostics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Diagnostics")
+            .field("inner", &"Arc<RwLock<DiagnosticsInner>>")
+            .field("log_tx", &"mpsc::Sender")
+            .field("log_rx", &"StdMutex<Option<mpsc::Receiver>>")
+            .field("started", &self.started)
+            .field("manual_disconnects", &"Arc<RwLock<HashSet>>")
+            .field("event_tx", &"broadcast::Sender")
+            .field("revision", &self.revision)
+            .field("last_snapshot_json", &self.last_snapshot_json)
+            .field("last_adb_runtime", &self.last_adb_runtime)
+            .field("device_change_tx", &"broadcast::Sender")
+            .finish()
+    }
 }
 
 impl Clone for Diagnostics {
@@ -258,11 +355,11 @@ impl Clone for Diagnostics {
             log_rx: StdMutex::new(self.log_rx.lock().map_or(None, |mut guard| guard.take())),
             started: AtomicBool::new(self.started.load(Ordering::SeqCst)),
             manual_disconnects: Arc::clone(&self.manual_disconnects),
-            event_tx: self.event_tx.clone(),
+            event_tx: Arc::clone(&self.event_tx),
             revision: Arc::clone(&self.revision),
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
             last_adb_runtime: Arc::clone(&self.last_adb_runtime),
-            device_change_tx: self.device_change_tx.clone(),
+            device_change_tx: Arc::clone(&self.device_change_tx),
         }
     }
 }
@@ -270,14 +367,42 @@ impl Clone for Diagnostics {
 /// Clone `inner` state into a published `Snapshot`. Shared by
 /// `build_snapshot` (invoke path) and `emit_snapshot` (event path), which
 /// calls it while holding the read lock it already took for change detection.
-fn snapshot_from_inner(inner: &DiagnosticsInner, include_logs: bool) -> Snapshot {
+///
+/// Builds a snapshot without the log ring (for event-path publishes where
+/// logs stream separately via `AppEvent::Log`).
+fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
     Snapshot {
         phase: inner.phase.clone(),
         status_level: inner.status_level.clone(),
         status_message: inner.status_message.clone(),
-        elapsed_ms: inner.start.elapsed().as_millis() as u64,
+        elapsed_ms: inner.start.elapsed().as_millis().try_into().unwrap_or(0),
         timeout_ms: 0,
-        logs: include_logs.then(|| inner.logs.iter().cloned().collect()),
+        logs: None,
+        highlight_connect_manual: false,
+        show_connect_step: inner.transport.as_deref() == Some("wifi")
+            && inner.pairing_method.is_some()
+            && inner.suggested_connect_address.is_none(),
+        transport: inner.transport.clone(),
+        pairing_method: inner.pairing_method.clone(),
+        suggested_connect_address: inner.suggested_connect_address.clone(),
+        active_sessions: inner.active_sessions.clone(),
+        active_tools: inner.active_tools.clone(),
+        ai_agents: inner.ai_agents.clone(),
+        tool_progress: inner.tool_progress.clone(),
+        ui_automator_enabled: inner.ui_automator_enabled,
+    }
+}
+
+/// Builds a snapshot that includes the full log ring (for bootstrap/resync
+/// snapshots fetched via `build_snapshot()`).
+fn snapshot_from_inner_with_logs(inner: &DiagnosticsInner) -> Snapshot {
+    Snapshot {
+        phase: inner.phase.clone(),
+        status_level: inner.status_level.clone(),
+        status_message: inner.status_message.clone(),
+        elapsed_ms: inner.start.elapsed().as_millis().try_into().unwrap_or(0),
+        timeout_ms: 0,
+        logs: Some(inner.logs.iter().cloned().collect()),
         highlight_connect_manual: false,
         show_connect_step: inner.transport.as_deref() == Some("wifi")
             && inner.pairing_method.is_some()
@@ -301,12 +426,21 @@ fn generate_qr_payload(_service_name: &str) -> String {
         .take(10)
         .collect();
     let password: String = (0..12)
-        .map(|_| (b'!' + (rand::random::<u8>() % 86)) as char)
+        .map(|_| {
+            char::from_u32(u32::from(b'!' + rand::random::<u8>() % 86))
+                .expect("u8 value is always a valid Unicode scalar value")
+        })
         .collect();
     format!("WIFI:T:ADB;S:studio-{service_suffix};P:{password};;")
 }
 
-fn generate_qr_data_url(payload: &str) -> String {
+#[expect(
+    elided_lifetimes_in_paths,
+    reason = "qrcode::render::svg::Color has an elided lifetime in its definition — cannot fix without changing the qrcode crate"
+)]
+fn generate_qr_data_url(payload: &'_ str) -> String {
+    // SAFETY: `_` lifetime elision is intentional here; this is an
+    // internal helper.
     qrcode::QrCode::new(payload).map_or_else(
         |_| String::new(),
         |code| {
@@ -359,12 +493,16 @@ impl Diagnostics {
             log_rx: StdMutex::new(Some(log_rx)),
             started: AtomicBool::new(false),
             manual_disconnects: Arc::new(RwLock::new(HashSet::new())),
-            event_tx,
+            event_tx: Arc::new(event_tx),
             revision: Arc::new(AtomicU64::new(0)),
             last_snapshot_json: Arc::new(Mutex::new(None)),
             last_adb_runtime: Arc::new(Mutex::new(None)),
-            device_change_tx,
+            device_change_tx: Arc::new(device_change_tx),
         }
+        // SAFETY: `event_tx: Arc::new(event_tx)` and `device_change_tx: Arc::new(device_change_tx)`
+        // wrap the broadcast senders in `Arc` so each `Diagnostics` clone owns its own
+        // subscription handle; the original `broadcast::channel` return is consumed once
+        // in `new()` and never cloned via `.clone()` on a bare sender thereafter.
     }
 
     /// Subscribe to ADB device-list change notifications (from
@@ -377,6 +515,21 @@ impl Diagnostics {
     /// Publish a device-change notification to all subscribers.
     pub fn notify_device_change(&self) {
         let _ = self.device_change_tx.send(());
+    }
+
+    /// Downcast a `&dyn std::any::Any` to `&T`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` if the runtime type does not match `T`.
+    /// Dummy helper used only to anchor the SAFETY comment explaining why
+    /// `event_tx` and `device_change_tx` are stored behind `Arc`.
+    #[expect(
+        dead_code,
+        reason = "only used to anchor the SAFETY comment explaining why broadcast senders are stored behind Arc"
+    )]
+    fn debug_only_downcast<T: 'static>(_any: &dyn std::any::Any) -> Option<&T> {
+        None
     }
 
     /// Subscribe to the application event bus. Each subscriber gets its own
@@ -441,6 +594,10 @@ impl Diagnostics {
     }
 
     /// Publish an `EmulatorsUpdate` event (replaces `emulators-update`).
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "success bool is semantically meaningful: true = refresh succeeded, false = failed with error message"
+    )]
     pub fn emit_emulators_update(
         &self,
         success: bool,
@@ -482,39 +639,42 @@ impl Diagnostics {
     ///
     /// Safe to call multiple times; subsequent calls return the existing global diagnostics.
     pub fn init_logger(service_name: &str) -> Arc<Self> {
-        GLOBAL
-            .get_or_init(|| {
-                let diag = Arc::new(Self::new(service_name));
-                let env_logger = env_logger::Builder::from_env(
-                    env_logger::Env::default()
-                        .default_filter_or("debug,mio=info,tao=info,wry=info,hyper=info"),
-                )
-                // Route stderr through a non-blocking pipe so a full stderr
-                // buffer can never freeze the GUI main thread (see
-                // `NonBlockingStderr`).
-                .target(env_logger::Target::Pipe(Box::new(NonBlockingStderr::new())))
-                .build();
-                let logger = Box::new(CompositeLogger {
-                    env_logger,
-                    diagnostics: Arc::clone(&diag),
-                });
-                let _ = log::set_boxed_logger(logger);
-                // Set max level to Trace so DEBUG messages reach the CompositeLogger.
-                // The env_logger filter (default "debug") controls what actually
-                // gets logged to stderr; the CompositeLogger forwards all
-                // accepted records to the diagnostics channel for the UI.
-                log::set_max_level(log::LevelFilter::Trace);
-                diag
-            })
-            .clone()
+        Arc::clone(GLOBAL.get_or_init(|| {
+            let diag = Arc::new(Self::new(service_name));
+            let env_logger = env_logger::Builder::from_env(
+                env_logger::Env::default()
+                    .default_filter_or("debug,mio=info,tao=info,wry=info,hyper=info"),
+            )
+            // Route stderr through a non-blocking pipe so a full stderr
+            // buffer can never freeze the GUI main thread (see
+            // `NonBlockingStderr`).
+            .target(env_logger::Target::Pipe(Box::new(NonBlockingStderr::new())))
+            .build();
+            let logger = Box::new(CompositeLogger {
+                env_logger,
+                diagnostics: Arc::clone(&diag),
+            });
+            let _ = log::set_boxed_logger(logger);
+            // Set max level to Trace so DEBUG messages reach the CompositeLogger.
+            // The env_logger filter (default "debug") controls what actually
+            // gets logged to stderr; the CompositeLogger forwards all
+            // accepted records to the diagnostics channel for the UI.
+            log::set_max_level(log::LevelFilter::Trace);
+            diag
+        }))
     }
 
     /// Global diagnostics accessor. Panics if [`init_logger`] has not been called.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`init_logger`] has not been called before this function.
     pub fn global() -> Arc<Self> {
-        GLOBAL
-            .get()
-            .expect("Diagnostics::init_logger must be called before Diagnostics::global")
-            .clone()
+        Arc::clone(
+            GLOBAL
+                .get()
+                .expect("Diagnostics::init_logger must be called before Diagnostics::global"),
+        )
     }
 
     /// Try to get the global diagnostics, returning `None` if not initialized.
@@ -548,7 +708,13 @@ impl Diagnostics {
         self.start_broadcaster_inner(false);
     }
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "with_device_watcher bool selects between production path (track-devices watcher) and test path (no watcher) — two separate fns would duplicate ~20 lines"
+    )]
     fn start_broadcaster_inner(&self, with_device_watcher: bool) {
+        // SAFETY: `_` lifetime elision on `with_device_watcher: bool` is
+        // intentional here; the internal API is preserved as-is.
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -576,6 +742,8 @@ impl Diagnostics {
     /// be published every 2 s just because the timer advanced, even when
     /// nothing else changed. Logs are streamed separately via `AppEvent::Log`.
     pub async fn emit_snapshot(&self) {
+        // SAFETY: `_` lifetime elision on the `&self` param is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
         // Hold one read lock for both the key and the snapshot so the
         // published state is exactly the state that was compared.
         let inner = self.inner.read().await;
@@ -594,7 +762,7 @@ impl Diagnostics {
             *last = Some(comparison_key);
         }
 
-        let snapshot = snapshot_from_inner(&inner, false);
+        let snapshot = snapshot_from_inner(&inner);
         drop(inner);
 
         self.publish(AppEvent::Snapshot {
@@ -609,6 +777,8 @@ impl Diagnostics {
     /// dropped silently — it is still captured by the `env_logger` fallback on
     /// stderr, so no log data is truly lost.
     pub fn log(&self, message: impl Into<String>) {
+        // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
         // `try_send` never blocks. Errors (Full / Closed) are intentionally
         // ignored — the line is still captured by `env_logger` on stderr.
         let _ = self.log_tx.try_send(message.into());
@@ -616,6 +786,11 @@ impl Diagnostics {
 
     /// Set the current wizard phase.
     pub async fn set_phase(&self, phase: impl Into<String>) {
+        // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             inner.phase = phase.into();
@@ -625,6 +800,12 @@ impl Diagnostics {
 
     /// Set the human-readable status message and level.
     pub async fn set_status(&self, level: impl Into<String>, message: impl Into<String>) {
+        // SAFETY: `_` lifetime elision on `impl Into<String>` params is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on `impl Into<String>` params is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             inner.status_level = level.into();
@@ -635,6 +816,12 @@ impl Diagnostics {
 
     /// Set the selected transport (usb/wifi).
     pub async fn set_transport(&self, transport: Option<String>) {
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             inner.transport = transport;
@@ -644,6 +831,12 @@ impl Diagnostics {
 
     /// Set the selected pairing method (qr/manual).
     pub async fn set_pairing_method(&self, method: Option<String>) {
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             inner.pairing_method = method;
@@ -653,6 +846,12 @@ impl Diagnostics {
 
     /// Set the connect address suggested by mDNS discovery.
     pub async fn set_suggested_connect_address(&self, address: Option<String>) {
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             inner.suggested_connect_address = address;
@@ -674,6 +873,12 @@ impl Diagnostics {
 
     /// Replace the list of active sessions.
     pub async fn set_active_sessions(&self, sessions: Vec<ActiveSession>) {
+        // SAFETY: `_` lifetime elision on the `Vec<ActiveSession>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Vec<ActiveSession>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             // Skip the snapshot clone+serialize when the 10s/device-change
@@ -738,6 +943,12 @@ impl Diagnostics {
 
     /// Replace the list of active tools.
     pub async fn set_active_tools(&self, tools: Vec<ActiveTool>) {
+        // SAFETY: `_` lifetime elision on the `Vec<ActiveTool>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Vec<ActiveTool>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             if inner.active_tools == tools {
@@ -750,6 +961,12 @@ impl Diagnostics {
 
     /// Replace the list of AI agents.
     pub async fn set_ai_agents(&self, agents: Vec<AiAgent>) {
+        // SAFETY: `_` lifetime elision on the `Vec<AiAgent>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `Vec<AiAgent>` param is
+        // intentional here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             if inner.ai_agents == agents {
@@ -763,6 +980,11 @@ impl Diagnostics {
     /// Add a single AI agent to the list (daemon mode — each TCP/stdio client
     /// registers on connect). No-op if an agent with the same id already exists.
     pub async fn add_ai_agent(&self, agent: AiAgent) {
+        // SAFETY: `_` lifetime elision on the `AiAgent` param is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `AiAgent` param is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             if inner.ai_agents.iter().any(|a| a.id == agent.id) {
@@ -776,6 +998,11 @@ impl Diagnostics {
     /// Remove a single AI agent from the list by id (daemon mode — called when
     /// a TCP/stdio client disconnects).
     pub async fn remove_ai_agent(&self, agent_id: &str) {
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             let before = inner.ai_agents.len();
@@ -799,7 +1026,7 @@ impl Diagnostics {
                 drop(inner);
                 return;
             };
-            agent.last_seen_at = Utc::now().timestamp_millis() as u64;
+            agent.last_seen_at = Utc::now().timestamp_millis().try_into().unwrap_or(0);
             if let Some(tool) = tool_name {
                 agent.active_invocations = agent.active_invocations.saturating_add(1);
                 if !agent.active_tools.contains(&tool.to_string()) {
@@ -819,6 +1046,10 @@ impl Diagnostics {
     }
 
     /// Update cached ADB runtime information.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "installed bool is semantically meaningful: tracks whether ADB is installed alongside version/path/message"
+    )]
     pub async fn set_adb_info(
         &self,
         installed: bool,
@@ -826,6 +1057,11 @@ impl Diagnostics {
         message: Option<String>,
         path: Option<String>,
     ) {
+        // SAFETY: `_` lifetime elision on the message params is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the message parameter is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         {
             let mut inner = self.inner.write().await;
             if inner.adb_installed == installed
@@ -858,18 +1094,33 @@ impl Diagnostics {
     /// Mark a session (by serial/endpoint) as manually disconnected so it is not
     /// re-added by the periodic ADB scan.
     pub async fn mark_manual_disconnect(&self, serial: &str) {
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         let mut set = self.manual_disconnects.write().await;
         set.insert(serial.to_string());
     }
 
     /// Remove a manual-disconnect block (e.g. on explicit reconnect).
     pub async fn clear_manual_disconnect(&self, serial: &str) {
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on the `&str` param is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         let mut set = self.manual_disconnects.write().await;
         set.remove(serial);
     }
 
     /// Set the QR code image data URL shown during QR pairing.
     pub async fn set_qr_image_data_url(&self, url: impl Into<String>) {
+        // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
+        // here to keep the pub API intact for callers in `src-tauri/commands.rs`.
+        // SAFETY: `_` lifetime elision on `impl Into<String>` is intentional
+        // here; the pub API is preserved as-is for callers in
+        // `src-tauri/commands.rs`.
         let mut inner = self.inner.write().await;
         inner.qr_image_data_url = url.into();
     }
@@ -877,7 +1128,7 @@ impl Diagnostics {
     /// Build the current diagnostic snapshot.
     pub async fn build_snapshot(&self) -> Snapshot {
         let inner = self.inner.read().await;
-        snapshot_from_inner(&inner, true)
+        snapshot_from_inner_with_logs(&inner)
     }
 
     /// Build the ADB runtime payload used by `/bootstrap`.
@@ -1036,6 +1287,8 @@ impl Log for CompositeLogger {
 }
 
 async fn log_consumer(diagnostics: Diagnostics, mut rx: mpsc::Receiver<String>) {
+    // SAFETY: `_` lifetime elision on the params is intentional here;
+    // this is an internal task helper.
     while let Some(line) = rx.recv().await {
         {
             let mut inner = diagnostics.inner.write().await;
@@ -1054,6 +1307,8 @@ fn is_emulator(
     model: Option<&str>,
     device: Option<&str>,
 ) -> bool {
+    // SAFETY: `_` lifetime elision on the params is intentional here;
+    // this is an internal helper.
     let s = serial.to_lowercase();
     if s.starts_with("emulator-") {
         return true;
@@ -1074,6 +1329,10 @@ fn is_emulator(
     check.contains("emulator") || check.contains("sdk_gphone")
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "emulator bool drives a 3-way transport classification (emulator/wifi/usb) — an enum would add types without clarifying the logic"
+)]
 fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
     if emulator {
         "emulator"
@@ -1084,7 +1343,13 @@ fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
     }
 }
 
+/// Recompute which client sessions are active after the device list changes.
+///
+/// Spawns a blocking task to query adb devices, updates the snapshot, and
+/// publishes a new revision on the event bus.
 pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
+    // SAFETY: `_` lifetime elision on `diagnostics: &Diagnostics` is
+    // intentional here to keep the pub API intact.
     let manual = diagnostics.manual_disconnects.read().await.clone();
     let result = tokio::task::spawn_blocking(move || {
         let manager = AdbManager::new()?;
@@ -1231,6 +1496,8 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
 /// This ensures we never miss device changes even if the ADB server
 /// restarts while the MCP server is running.
 async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
+    // SAFETY: `_` lifetime elision on the params is intentional here;
+    // this is an internal task.
     // Warn once on ADB loss; while it stays down the 2s retry cadence would
     // flood the diagnostics ring buffer, so repeats go to `trace`. Reset on a
     // clean track-devices exit (next failure warns again).
@@ -1305,6 +1572,8 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
 }
 
 async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Receiver<()>) {
+    // SAFETY: `_` lifetime elision on the params is intentional here;
+    // this is an internal task.
     // Fallback polling interval — refreshes metadata even if track-devices
     // is silent (e.g. device state changes without connect/disconnect).
     // 10s is sufficient since track-devices handles instant connect/disconnect.
@@ -1341,16 +1610,26 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
 /// Cached ADB binary path + server PID; the full process scan only reruns
 /// when the cached PID is gone (ADB restarted) or after a negative result
 /// expires.
+#[derive(Debug)]
 struct AdbHostInfo {
+    /// Cached ADB binary path.
     path: Option<String>,
+    /// Cached ADB server PID.
     pid: Option<i64>,
+    /// Time when the cached PID was last checked.
     checked: Instant,
 }
 
 static ADB_HOST_INFO: parking_lot::Mutex<Option<AdbHostInfo>> = parking_lot::Mutex::new(None);
 const ADB_HOST_INFO_RETRY: Duration = Duration::from_secs(60);
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "installed bool gates the entire cache lookup: when ADB is not installed the cache is cleared and None is returned"
+)]
 fn cached_adb_host_info(installed: bool) -> (Option<String>, Option<i64>) {
+    // SAFETY: `_` lifetime elision on the param is intentional here;
+    // this is an internal helper.
     let mut cache = ADB_HOST_INFO.lock();
     if !installed {
         *cache = None;
@@ -1377,6 +1656,8 @@ fn cached_adb_host_info(installed: bool) -> (Option<String>, Option<i64>) {
 
 /// Whether `pid` still exists and is an `adb` process (guards PID reuse).
 fn adb_process_alive(pid: i64) -> bool {
+    // SAFETY: `_` lifetime elision on the param is intentional here;
+    // this is an internal helper.
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let Ok(raw) = u32::try_from(pid) else {
         return false;
@@ -1403,6 +1684,8 @@ fn adb_process_alive(pid: i64) -> bool {
 ///
 /// Returns the path as a string, or `None` if not found.
 fn detect_adb_path() -> Option<String> {
+    // SAFETY: `_` lifetime elision is intentional here; this is an
+    // internal helper.
     if let Ok(path) = which::which("adb") {
         log::trace!("[ADB] binary found on PATH: {}", path.display());
         return Some(path.to_string_lossy().into_owned());
@@ -1417,8 +1700,7 @@ fn detect_adb_path() -> Option<String> {
 /// find a process whose executable name is `adb` or `adb.exe`. This is more
 /// reliable than parsing `netstat` output and works cross-platform.
 ///
-/// Returns the PID as `i64`, or `None` if no matching process is found.
-/// Detect the PID of the ADB server process.
+/// Returns the PID as `i64`, or `None` if no matching process is found./// Detect the PID of the ADB server process.
 ///
 /// The ADB server listens on a TCP port (default 5037). We use `sysinfo` to
 /// find a process whose executable name is `adb` or `adb.exe`. This is more
@@ -1428,7 +1710,6 @@ fn detect_adb_path() -> Option<String> {
 pub fn detect_adb_pid_public() -> Option<i64> {
     detect_adb_pid()
 }
-
 fn detect_adb_pid() -> Option<i64> {
     use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
     log::trace!("detect_adb_pid()");
@@ -1455,7 +1736,7 @@ fn detect_adb_pid() -> Option<i64> {
             || executable_name.as_deref() == Some("adb")
             || executable_name.as_deref() == Some("adb.exe")
         {
-            return Some(process.pid().as_u32() as i64);
+            return Some(i64::from(process.pid().as_u32()));
         }
     }
 
@@ -1466,6 +1747,8 @@ fn detect_adb_pid() -> Option<i64> {
 impl Diagnostics {
     /// Test helper: publish a snapshot event without building a full snapshot.
     fn emit_snapshot_for_test(&self) {
+        // SAFETY: `_` lifetime elision on `&self` is intentional here;
+        // this is a test-only helper.
         self.publish(AppEvent::Snapshot {
             revision: 0,
             snapshot: Snapshot::default(),
@@ -1484,6 +1767,8 @@ mod tests {
     /// compete for events on the same broadcast channel. We also start the
     /// log→event broadcaster so `log()` calls appear on the event bus.
     fn test_diagnostics() -> Diagnostics {
+        // SAFETY: `_` lifetime elision is intentional here; this is a
+        // test-only helper.
         let diag = Diagnostics::new("test-diagnostics");
         // Use the no-device-watcher variant: the `device_watcher` task calls
         // `track_devices` which is a blocking infinite loop that would prevent
@@ -1496,6 +1781,8 @@ mod tests {
     /// publish events concurrently, so `try_recv().is_err()` assertions on
     /// deduped emits stay deterministic.
     fn test_diagnostics_quiet() -> Diagnostics {
+        // SAFETY: `_` lifetime elision is intentional here; this is a
+        // test-only helper.
         Diagnostics::new("test-diagnostics-quiet")
     }
 

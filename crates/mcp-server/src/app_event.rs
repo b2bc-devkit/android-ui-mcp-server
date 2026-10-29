@@ -20,38 +20,57 @@ pub enum AppEvent {
     /// Full diagnostics snapshot (replaces `diagnostic-snapshot`).
     Snapshot {
         #[serde(skip)]
+        #[doc(hidden)]
+        /// Monotonic revision counter for gap detection.
         revision: u64,
+        /// Current diagnostics snapshot.
         snapshot: Snapshot,
     },
     /// Single log line (replaces `diagnostic-log`).
-    Log { line: String },
+    Log {
+        /// Log line text.
+        line: String,
+    },
     /// ADB runtime info changed (replaces `adb-runtime-update`).
     AdbRuntimeUpdate {
         #[serde(skip)]
+        #[doc(hidden)]
+        /// Monotonic revision counter for gap detection.
         revision: u64,
+        /// Updated ADB runtime info.
         runtime: AdbRuntime,
     },
     /// Emulator list changed (replaces `emulators-update`).
     EmulatorsUpdate {
+        /// Whether the emulator list refresh succeeded.
         success: bool,
+        /// List of detected emulator AVDs.
         avds: Vec<EmulatorAvd>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        /// Error message if the refresh failed.
         error: Option<String>,
     },
     /// System image install progress (replaces `image-install-progress`).
     ImageInstallProgress {
         #[serde(rename = "type")]
+        /// Stage of the image install progress.
         kind: ImageInstallKind,
+        /// Target package name.
         package: String,
         #[serde(skip_serializing_if = "Option::is_none")]
+        /// Current progress line (stdout).
         line: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        /// Error message if the install failed.
         error: Option<String>,
     },
     /// Server lifecycle state changed (e.g. `stopping`).
     ServerState {
         #[serde(skip)]
+        #[doc(hidden)]
+        /// Monotonic revision counter for gap detection.
         revision: u64,
+        /// New server state string.
         state: String,
     },
 }
@@ -60,8 +79,11 @@ pub enum AppEvent {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ImageInstallKind {
+    /// Progress line during image install.
     Progress,
+    /// Image install completed.
     Done,
+    /// Image install failed.
     Error,
 }
 

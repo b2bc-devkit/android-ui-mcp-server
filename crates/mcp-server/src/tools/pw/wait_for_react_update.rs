@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::{lock_session, opt_number, require_str};
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct WaitForReactUpdateTool;
+pub(super) struct WaitForReactUpdateTool;
 
 impl WaitForReactUpdateTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }

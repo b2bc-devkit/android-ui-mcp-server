@@ -7,6 +7,12 @@
 //!
 //! Run: `cargo run -p mcp-server --example uia2_live -- [serial]`
 
+#![allow(
+    clippy::print_stdout,
+    clippy::unwrap_used,
+    reason = "interactive example binary: stdout output and panics are intentional"
+)]
+
 use mcp_server::adb::AdbManager;
 use mcp_server::ui::UiAutomatorBridge;
 use mcp_server::ui::uia2_server::{UiAutomatorState, servers};
@@ -60,7 +66,7 @@ fn signatures(node: &UiNode, out: &mut BTreeSet<String>) {
 }
 
 fn count_nodes(node: &UiNode) -> usize {
-    (if node.tag == "node" { 1 } else { 0 }) + node.children.iter().map(count_nodes).sum::<usize>()
+    usize::from(node.tag == "node") + node.children.iter().map(count_nodes).sum::<usize>()
 }
 
 /// `page_source` can transiently fail (accessibility window not ready,
@@ -73,9 +79,10 @@ fn source_or_retry(serial: &str, online: &[String], timeout: Duration) -> String
             return xml;
         }
         servers().reconcile(online);
-        if Instant::now() > deadline {
-            panic!("page_source still failing after {timeout:?}");
-        }
+        assert!(
+            Instant::now() <= deadline,
+            "page_source still failing after {timeout:?}"
+        );
         std::thread::sleep(Duration::from_secs(2));
     }
 }
@@ -243,7 +250,8 @@ fn main() {
         common
     );
     // Dynamic UI (clocks, indicators) can differ slightly; require >=80% overlap.
-    let ratio = common as f64 / (a.len().min(base_sigs.len()).max(1)) as f64;
+    let ratio = f64::from(u32::try_from(common).unwrap_or(u32::MAX))
+        / f64::from(u32::try_from(a.len().min(base_sigs.len()).max(1)).unwrap_or(u32::MAX));
     assert!(ratio >= 0.8, "parity too low: {ratio:.0}%");
 
     for xp in [
@@ -442,7 +450,7 @@ fn main() {
     let ps = ps_uia2(&adb, &serial);
     println!("   forwards: {fwd:?} ps: {ps:?} ours={cur_port:?}");
     assert!(cur_port.is_none_or(|p| !fwd.contains(&p)));
-    assert!(ps.trim().is_empty());
+    assert_eq!(ps.trim(), "");
 
     println!("== ALL CHECKS PASSED");
 }

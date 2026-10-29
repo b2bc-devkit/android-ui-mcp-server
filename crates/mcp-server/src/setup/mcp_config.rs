@@ -10,11 +10,17 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientConfig {
+    /// Unique client identifier (e.g. `claude-desktop`, `cursor`).
     pub id: String,
+    /// Human-readable display name shown in the UI.
     pub display_name: String,
+    /// Client kind (e.g. `desktop`, `editor`, `cli`).
     pub kind: String,
+    /// Whether the client is detected as installed.
     pub installed: bool,
+    /// Path to the client's MCP config file, if known.
     pub config_path: Option<String>,
+    /// Whether the android-ui-mcp-server is already configured in this client.
     pub already_configured: bool,
 }
 
@@ -200,6 +206,10 @@ fn get_config_path(client_id: &str) -> Option<String> {
 
 /// Apply MCP server configuration to selected clients.
 /// Writes the server command into each client's config file.
+///
+/// # Errors
+///
+/// Returns an error if a config file cannot be read, parsed, or written.
 pub fn apply_setup(
     client_ids: &[String],
     server_command: &str,

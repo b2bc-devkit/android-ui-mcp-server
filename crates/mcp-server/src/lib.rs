@@ -16,36 +16,6 @@
 //! `broadcast::Receiver<AppEvent>`) and forwards events to a single frontend
 //! `Channel<UiEvent>`.
 
-#![deny(
-    clippy::pedantic,
-    clippy::perf,
-    clippy::complexity,
-    clippy::correctness,
-    clippy::suspicious,
-    clippy::style,
-    clippy::nursery,
-    warnings
-)]
-#![allow(
-    clippy::module_name_repetitions, // e.g. adb::AdbManager is fine
-    clippy::must_use_candidate, // too noisy for tool result types
-    clippy::missing_errors_doc, // too noisy for internal functions
-    clippy::missing_panics_doc, // too noisy
-    clippy::doc_markdown, // too many false positives with Android/ADB
-    clippy::cast_possible_truncation, // intentional casts in coordinate handling
-    clippy::cast_possible_wrap, // intentional casts
-    clippy::cast_sign_loss, // intentional casts
-    clippy::cast_precision_loss, // intentional casts
-    clippy::cast_lossless, // too noisy
-    clippy::similar_names, // too noisy
-    clippy::too_many_lines, // tool implementations are naturally long
-    clippy::struct_excessive_bools, // tool args mirror JSON schema
-    clippy::redundant_pub_crate, // not always redundant
-    clippy::needless_pass_by_value, // Tauri command handlers need owned types
-    clippy::future_not_send, // tokio + Tauri don't require Send futures everywhere
-    clippy::used_underscore_binding, // convention for unused params
-)]
-
 pub mod adb;
 pub mod app_event;
 pub mod daemon;

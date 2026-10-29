@@ -1,11 +1,12 @@
 //! Tools module — all 82 MCP tool implementations.
 
 #![allow(
-    clippy::missing_const_for_fn, // tool trait methods can't be const
-    clippy::ptr_arg, // tool args use &str
-    clippy::needless_raw_string_hashes, // raw strings without hashes
-    clippy::unnecessary_wraps, // tool execute returns ToolResult not Result
-    clippy::unnecessary_literal_bound, // trait fn returning &str with literal
+    clippy::missing_const_for_fn,
+    clippy::ptr_arg,
+    clippy::needless_raw_string_hashes,
+    clippy::unnecessary_wraps,
+    clippy::unnecessary_literal_bound,
+    reason = "tool trait shape is fixed: execute returns ToolResult, args borrow &str, trait methods cannot be const"
 )]
 
 pub mod registry;

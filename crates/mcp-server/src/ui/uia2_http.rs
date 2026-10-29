@@ -10,13 +10,13 @@ use std::time::Duration;
 
 /// Parsed HTTP response.
 #[derive(Debug)]
-pub struct HttpResponse {
+pub(super) struct HttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
 }
 
 /// Send one request to `127.0.0.1:port` and read the full response.
-pub fn request(
+pub(super) fn request(
     port: u16,
     method: &str,
     path: &str,

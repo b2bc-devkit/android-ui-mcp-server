@@ -11,12 +11,15 @@ use crate::webview::CdpClient;
 use serde_json::Value;
 use std::time::Duration;
 
+/// High-level WebView automation over an existing CDP client.
+#[derive(Debug)]
 pub struct PlaywrightController {
     cdp: CdpClient,
     payload_installed: bool,
 }
 
 impl PlaywrightController {
+    /// Create a controller bound to an existing CDP client.
     pub const fn new(cdp: CdpClient) -> Self {
         Self {
             cdp,
@@ -51,6 +54,10 @@ impl PlaywrightController {
     // --- Basic operations ---
 
     /// Check if the WebView is responsive and the page has finished loading.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn health_check(&mut self) -> Result<bool, String> {
         log::trace!("[playwright_controller::health_check] entered");
         let result = self
@@ -67,6 +74,10 @@ impl PlaywrightController {
     }
 
     /// Evaluate a JavaScript expression and return the raw CDP result object.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn eval(&mut self, expression: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::eval] entered with expression length: {}",
@@ -90,6 +101,10 @@ impl PlaywrightController {
     }
 
     /// Click an element by selector.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn click(&mut self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::click] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -112,6 +127,10 @@ impl PlaywrightController {
     }
 
     /// Fill an input field (sets value + dispatches input event).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn fill(&mut self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!(
             "[playwright_controller::fill] entered with selector={selector:?}, value length: {}",
@@ -137,6 +156,10 @@ impl PlaywrightController {
     }
 
     /// Press a keyboard key (dispatches keydown + keyup).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn press(&mut self, key: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::press] entered with key={key:?}");
         self.cdp
@@ -153,6 +176,10 @@ impl PlaywrightController {
     }
 
     /// Get text content of an element.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn get_text(&mut self, selector: &str) -> Result<String, String> {
         log::trace!("[playwright_controller::get_text] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -168,6 +195,10 @@ impl PlaywrightController {
     }
 
     /// Query a single selector — returns element info JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn query_selector(&mut self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::query_selector] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -178,6 +209,10 @@ impl PlaywrightController {
     }
 
     /// Query all matching elements — returns array of element info JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn query_selector_all(&mut self, selector: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::query_selector_all] entered with selector={selector:?}"
@@ -192,6 +227,10 @@ impl PlaywrightController {
     // --- Scrolling ---
 
     /// Scroll by relative offsets.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn scroll(&mut self, x: i32, y: i32) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll] entered with x={x}, y={y}");
         self.cdp
@@ -205,6 +244,10 @@ impl PlaywrightController {
     }
 
     /// Scroll to absolute position.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn scroll_to(&mut self, x: i32, y: i32) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll_to] entered with x={x}, y={y}");
         self.cdp
@@ -218,6 +261,10 @@ impl PlaywrightController {
     }
 
     /// Scroll an element into view.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn scroll_into_view(&mut self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::scroll_into_view] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -242,6 +289,10 @@ impl PlaywrightController {
     // --- Page info ---
 
     /// Get page info (url, title, readyState).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn get_page_info(&mut self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_page_info] entered");
         self.eval_value(
@@ -253,6 +304,10 @@ impl PlaywrightController {
     // --- Console logs ---
 
     /// Get collected console log entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn get_console_log(&mut self) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_console_log] entered");
         self.ensure_payload().await?;
@@ -261,6 +316,10 @@ impl PlaywrightController {
     }
 
     /// Clear the console log buffer.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn clear_console_log(&mut self) -> Result<(), String> {
         log::trace!("[playwright_controller::clear_console_log] entered");
         self.ensure_payload().await?;
@@ -277,6 +336,10 @@ impl PlaywrightController {
     // --- Script injection ---
 
     /// Inject arbitrary JavaScript into the page.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the CDP evaluate call fails.
     pub async fn inject_script(&mut self, script: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::inject_script] entered, script length: {}",
@@ -291,6 +354,10 @@ impl PlaywrightController {
     // --- React introspection ---
 
     /// Get the React Fiber key for an element.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn get_react_fiber_key(&mut self, selector: &str) -> Result<String, String> {
         log::trace!(
             "[playwright_controller::get_react_fiber_key] entered with selector={selector:?}"
@@ -305,6 +372,10 @@ impl PlaywrightController {
     }
 
     /// Get the React component tree for an element.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn get_react_tree(&mut self, selector: &str) -> Result<Value, String> {
         log::trace!("[playwright_controller::get_react_tree] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -315,6 +386,10 @@ impl PlaywrightController {
     }
 
     /// Dump the full React tree from a root (defaults to body).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn dump_react_tree(&mut self, selector: Option<&str>) -> Result<Value, String> {
         log::trace!("[playwright_controller::dump_react_tree] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -326,6 +401,10 @@ impl PlaywrightController {
     }
 
     /// Click using React's synthetic event system via Fiber.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn react_click(&mut self, selector: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::react_click] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -346,6 +425,10 @@ impl PlaywrightController {
     }
 
     /// Set value on a React-controlled input via Fiber.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn react_set_input(&mut self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::react_set_input] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -368,6 +451,10 @@ impl PlaywrightController {
     }
 
     /// Select a React component and return its Fiber details.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn select_react_component(&mut self, selector: &str) -> Result<Value, String> {
         log::trace!(
             "[playwright_controller::select_react_component] entered with selector={selector:?}"
@@ -380,6 +467,10 @@ impl PlaywrightController {
     }
 
     /// Set value without dispatching events.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected, the CDP evaluate call fails, or the element is not found.
     pub async fn set_value(&mut self, selector: &str, value: &str) -> Result<(), String> {
         log::trace!("[playwright_controller::set_value] entered with selector={selector:?}");
         self.ensure_payload().await?;
@@ -400,6 +491,10 @@ impl PlaywrightController {
     }
 
     /// Find all interactive elements on the page.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the payload cannot be injected or the CDP evaluate call fails.
     pub async fn find_interactive(&mut self) -> Result<Value, String> {
         log::trace!("[playwright_controller::find_interactive] entered");
         self.ensure_payload().await?;
@@ -410,6 +505,10 @@ impl PlaywrightController {
     // --- Wait operations ---
 
     /// Wait for an element matching the selector to appear.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the element appears.
     pub async fn wait_for_selector(
         &mut self,
         selector: &str,
@@ -449,6 +548,10 @@ impl PlaywrightController {
     }
 
     /// Wait for the text content of an element to change from the original.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the text changes.
     pub async fn wait_for_text_change(
         &mut self,
         selector: &str,
@@ -490,6 +593,10 @@ impl PlaywrightController {
     }
 
     /// Wait for network activity to become idle (no pending requests).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if a CDP evaluate call fails or the timeout elapses while requests are still pending.
     pub async fn wait_for_network_idle(&mut self, timeout_ms: u64) -> Result<(), String> {
         log::trace!(
             "[playwright_controller::wait_for_network_idle] entered with timeout={timeout_ms}ms"
@@ -528,6 +635,10 @@ impl PlaywrightController {
     }
 
     /// Wait for a React component to re-render (monitored via MutationObserver).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before a React update is observed.
     pub async fn wait_for_react_update(
         &mut self,
         selector: &str,
@@ -571,6 +682,10 @@ impl PlaywrightController {
     }
 
     /// Poll a JS expression until it returns a truthy value or times out.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if a CDP evaluate call fails or the timeout elapses before the expression returns truthy.
     pub async fn poll_eval(
         &mut self,
         expression: &str,

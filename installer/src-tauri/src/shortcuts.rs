@@ -74,7 +74,7 @@ mod windows_impl {
         Ok(())
     }
 
-    pub fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), String> {
+    pub(crate) fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), String> {
         let exe = install_dir.join("Android UI MCP Server.exe");
         let icon = install_dir.join("Android UI MCP Server.exe");
 
@@ -95,12 +95,12 @@ mod windows_impl {
         Ok(())
     }
 
-    pub fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
+    pub(crate) fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
         let desktop_link = desktop_dir(scope).join("Android UI MCP Server.lnk");
-        if let Err(error) = std::fs::remove_file(&desktop_link) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                return Err(format!("Failed to remove Desktop shortcut: {error}"));
-            }
+        if let Err(error) = std::fs::remove_file(&desktop_link)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!("Failed to remove Desktop shortcut: {error}"));
         }
 
         let start_menu = start_menu_dir(scope).join("Android UI MCP Server");
@@ -153,7 +153,7 @@ mod unix_impl {
 
     /// On macOS, creates a symbolic link to the .app bundle in /Applications.
     /// On Linux, creates a `.desktop` file with the application metadata.
-    pub fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), String> {
+    pub(crate) fn create_shortcuts(install_dir: &Path, scope: InstallScope) -> Result<(), String> {
         let apps_dir = applications_dir(scope);
         std::fs::create_dir_all(&apps_dir)
             .map_err(|e| format!("Failed to create applications dir: {e}"))?;
@@ -202,7 +202,7 @@ mod unix_impl {
     }
 
     /// Removes the shortcut/symlink/.desktop file created by `create_shortcuts`.
-    pub fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
+    pub(crate) fn remove_shortcuts(scope: InstallScope) -> Result<(), String> {
         let apps_dir = applications_dir(scope);
 
         #[cfg(target_os = "macos")]
@@ -230,6 +230,6 @@ mod unix_impl {
 }
 
 #[cfg(not(windows))]
-pub use unix_impl::*;
+pub(crate) use unix_impl::*;
 #[cfg(windows)]
-pub use windows_impl::*;
+pub(crate) use windows_impl::*;

@@ -16,6 +16,20 @@ use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::Mutex;
 
+/// Run a generic JSON-RPC 2.0 protocol session over an async read/write pair.
+///
+/// Reads line-delimited JSON-RPC messages, dispatches `initialize`,
+/// `tools/list`, `tools/call`, and writes responses. On `initialize`, the
+/// client's `clientInfo.name` is used to register an `AiAgent` in
+/// `Diagnostics` (if `connection_id` and `agent_id_holder` are provided).
+///
+/// Returns `Ok(())` when the reader returns EOF (client disconnected).
+///
+/// # Errors
+///
+/// Returns an error if a JSON-RPC request or response cannot be serialized,
+/// if a write to the underlying stream fails, or if the underlying read
+/// returns an I/O error.
 pub async fn run_json_rpc<R, W>(
     reader: R,
     writer: W,

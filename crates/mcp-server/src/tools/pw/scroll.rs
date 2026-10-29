@@ -2,10 +2,10 @@ use crate::tools::pw::helpers::lock_session;
 use crate::tools::{McpTool, ToolResult};
 use serde_json::{Value, json};
 
-pub struct ScrollTool;
+pub(super) struct ScrollTool;
 
 impl ScrollTool {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
 }
@@ -43,6 +43,11 @@ impl McpTool for ScrollTool {
         })
     }
 
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "f64->i32 coordinate cast is safe: values verified finite and within i32 range immediately above"
+    )]
     async fn execute(&self, args: &Value) -> ToolResult {
         log::trace!("[pw_scroll] called with args: {args:?}");
         // Use as_f64 directly (not opt_number) to support negative offsets.
@@ -52,10 +57,10 @@ impl McpTool for ScrollTool {
             log::error!("[pw_scroll] x and y must be finite numbers");
             return ToolResult::err("x and y must be finite numbers");
         }
-        if x_f > i32::MAX as f64
-            || x_f < i32::MIN as f64
-            || y_f > i32::MAX as f64
-            || y_f < i32::MIN as f64
+        if x_f > f64::from(i32::MAX)
+            || x_f < f64::from(i32::MIN)
+            || y_f > f64::from(i32::MAX)
+            || y_f < f64::from(i32::MIN)
         {
             log::error!("[pw_scroll] x and y must be within i32 range");
             return ToolResult::err("x and y must be within i32 range");

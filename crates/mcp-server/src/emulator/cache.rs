@@ -21,12 +21,13 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const DEVICE_CHANGE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 /// Cached emulator state shared between the Tauri adapter and the broadcaster.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub struct EmulatorCache {
     inner: Arc<RwLock<EmulatorCacheState>>,
 }
 
 /// The cached snapshot of the emulator list.
+#[derive(Debug)]
 struct EmulatorCacheState {
     avds: Vec<EmulatorAvd>,
     /// Last error from `list_avds()`, if any (e.g. SDK missing).

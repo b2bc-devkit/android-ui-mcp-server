@@ -81,6 +81,7 @@ const DeviceRow = memo(
               d.status.state === 'installing' ||
               d.status.state === 'starting'
             }
+            loading={busy === `restart:${d.id}`}
             onClick={handleRestart}
           >
             {t('uiAutomatorRestart')}

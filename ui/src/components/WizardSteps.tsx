@@ -196,6 +196,8 @@ export interface UsbConnectStepProps {
   t: Translate;
   onSubmitUsbConnect: () => void;
   disabled: boolean;
+  /** Whether the USB connect request is currently in flight. */
+  loading: boolean;
   usbAttemptNumber: number;
   usbRetryBadgeText: string;
 }
@@ -205,6 +207,7 @@ export function UsbConnectStep({
   t,
   onSubmitUsbConnect,
   disabled,
+  loading,
   usbAttemptNumber,
   usbRetryBadgeText,
 }: UsbConnectStepProps): React.ReactElement {
@@ -218,6 +221,7 @@ export function UsbConnectStep({
           icon={<Codicon name="vm-connect" />}
           onClick={onSubmitUsbConnect}
           disabled={disabled}
+          loading={loading}
         >
           {t('usbConnectButton')}
         </AppButton>
@@ -302,6 +306,8 @@ export interface ManualPairStepProps {
   setPairingCode: (value: string) => void;
   onSubmitManualPair: () => void;
   disabled: boolean;
+  /** Whether the manual pair request is currently in flight. */
+  loading: boolean;
 }
 
 /** Physical path (WiFi + manual) — IP/port/pairing-code form. */
@@ -315,6 +321,7 @@ export function ManualPairStep({
   setPairingCode,
   onSubmitManualPair,
   disabled,
+  loading,
 }: ManualPairStepProps): React.ReactElement {
   const onPairingIpChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setPairingIp(e.target.value),
@@ -363,6 +370,7 @@ export function ManualPairStep({
         icon={<Codicon name="key" />}
         onClick={onSubmitManualPair}
         disabled={disabled}
+        loading={loading}
       >
         {t('pairManual')}
       </AppButton>
@@ -381,6 +389,8 @@ export interface ConnectEndpointStepProps {
   setConnectPort: (value: string) => void;
   onSubmitConnect: () => void;
   disabled: boolean;
+  /** Whether the connect request is currently in flight. */
+  loading: boolean;
   connectLookupInfoVisible: boolean;
   connectLookupInfoFadingOut: boolean;
   showConnectDiscoveryWarning: boolean;
@@ -395,6 +405,7 @@ export function ConnectEndpointStep({
   setConnectPort,
   onSubmitConnect,
   disabled,
+  loading,
   connectLookupInfoVisible,
   connectLookupInfoFadingOut,
   showConnectDiscoveryWarning,
@@ -454,6 +465,7 @@ export function ConnectEndpointStep({
         icon={<Codicon name="link" />}
         onClick={onSubmitConnect}
         disabled={disabled}
+        loading={loading}
       >
         {t('submitConnect')}
       </AppButton>

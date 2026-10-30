@@ -21,8 +21,14 @@ test('live preview card renders empty state without a device', async () => {
     ),
   ).toBeVisible();
 
-  // The device Select is present with the 'Select device' placeholder.
-  await expect(card.locator('.ant-select')).toHaveCount(1);
-  await expect(card.locator('.ant-select-placeholder')).toContainText('Select device');
+  // The "New live preview" button opens a device-picker dropdown; with no
+  // device attached it lists the no-devices empty state.
+  const addButton = card.locator('.live-preview-add');
+  await expect(addButton).toHaveCount(1);
+  await expect(addButton).toContainText('New live preview');
+  await addButton.click();
+  await expect(page.locator('.ant-dropdown-menu')).toContainText(
+    'No connected devices. Connect a device or start an emulator to preview it here.',
+  );
   await closeUi(browser);
 });

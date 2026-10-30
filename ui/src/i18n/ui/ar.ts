@@ -245,6 +245,8 @@ export const ar = {
   livePreviewTitle: 'معاينة مباشرة',
   livePreviewSelectDevice: 'الجهاز',
   livePreviewNoDevices: 'لا توجد أجهزة متصلة. اتصل بجهاز أو ابدأ محاكياً للمعاينة هنا.',
+  livePreviewAllDevicesOpen: 'جميع الأجهزة المتصلة مفتوحة بالفعل.',
+  livePreviewNewPreview: 'معاينة مباشرة جديدة',
   livePreviewStart: 'بدء المعاينة',
   livePreviewStop: 'إيقاف المعاينة',
   livePreviewConnecting: 'جاري الاتصال…',

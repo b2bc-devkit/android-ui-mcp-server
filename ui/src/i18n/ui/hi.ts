@@ -246,6 +246,8 @@ export const hi = {
   livePreviewSelectDevice: 'डिवाइस',
   livePreviewNoDevices:
     'कोई कनेक्टेड डिवाइस नहीं है। यहां पूर्वावलोकन के लिए डिवाइस कनेक्ट करें या एमुलेटर शुरू करें।',
+  livePreviewAllDevicesOpen: 'सभी जुड़े हुए डिवाइस पहले से खुले हैं।',
+  livePreviewNewPreview: 'नया लाइव प्रीव्यू',
   livePreviewStart: 'पूर्वावलोकन शुरू करें',
   livePreviewStop: 'पूर्वावलोकन रोकें',
   livePreviewConnecting: 'कनेक्ट हो रहा है…',

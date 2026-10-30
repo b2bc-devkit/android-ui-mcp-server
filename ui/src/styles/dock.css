@@ -131,13 +131,13 @@
 
 /* The strip itself — a narrow vertical icon bar hugging the window edge. */
 .dock-strip {
-  width: 30px;
+  width: 44px;
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 4px 0;
+  gap: 4px;
+  padding: 6px 0;
   background: var(--bg-header);
   overflow-y: auto;
   overflow-x: hidden;
@@ -151,11 +151,11 @@
   border-left: 1px solid var(--border-divider);
 }
 
-/* Devin activityBar uses 18px icons. */
+/* Activity-bar sized icons, matching IDE sidebars. */
 .dock-strip-btn.icon-btn {
-  width: 24px;
-  height: 24px;
-  font-size: 18px;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
   color: var(--text-secondary);
 }
 

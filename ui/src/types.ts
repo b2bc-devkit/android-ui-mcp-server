@@ -233,6 +233,22 @@ export const CONNECT_LOOKUP_INFO_MIN_VISIBLE_MS = 2000;
 /** Fade-out duration for the connect-lookup info alert (ms). */
 export const CONNECT_LOOKUP_INFO_FADE_OUT_MS = 320;
 
+/**
+ * Failsafe upper bound for the "starting emulator" busy state (ms). The
+ * pending state normally clears much earlier — as soon as the pushed AVD
+ * list reports the emulator as `running` (a few seconds after the
+ * `emulators.start` command returns, because the backend resolves as soon
+ * as the emulator process is spawned, before ADB sees the new serial).
+ */
+export const EMULATOR_START_PENDING_TIMEOUT_MS = 120_000;
+
+/**
+ * Failsafe upper bound for the "stopping emulator" busy state (ms). Same
+ * idea as {@link EMULATOR_START_PENDING_TIMEOUT_MS} — the pending state
+ * clears once the pushed AVD list reports the emulator as stopped.
+ */
+export const EMULATOR_STOP_PENDING_TIMEOUT_MS = 30_000;
+
 /** Empty snapshot used as the initial state and fallback. */
 export const EMPTY_SNAPSHOT: Snapshot = {
   phase: 'init',

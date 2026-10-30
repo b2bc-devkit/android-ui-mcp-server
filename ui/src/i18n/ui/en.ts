@@ -248,6 +248,8 @@ export const en = {
   livePreviewSelectDevice: 'Select device',
   livePreviewNoDevices:
     'No connected devices. Connect a device or start an emulator to preview it here.',
+  livePreviewAllDevicesOpen: 'All connected devices are already open.',
+  livePreviewNewPreview: 'New live preview',
   livePreviewStart: 'Start preview',
   livePreviewStop: 'Stop preview',
   livePreviewConnecting: 'Connecting…',
@@ -267,6 +269,23 @@ export const en = {
   livePreviewBtnRotate: 'Rotate screen',
   livePreviewBtnScreenOn: 'Screen on',
   livePreviewBtnScreenOff: 'Screen off',
+  livePreviewStreamSettings: 'Stream settings',
+  livePreviewQualityPreset: 'Quality preset',
+  livePreviewPresetLow: 'Low',
+  livePreviewPresetBalanced: 'Balanced',
+  livePreviewPresetHigh: 'High',
+  livePreviewPresetOriginal: 'Original',
+  livePreviewPresetCustom: 'Custom',
+  livePreviewMaxResolution: 'Resolution cap',
+  livePreviewResolutionOriginal: 'Original',
+  livePreviewMaxFps: 'Frame rate cap',
+  livePreviewBitRate: 'Bit rate',
+  livePreviewStayAwake: 'Keep screen awake',
+  livePreviewShowTouches: 'Show touches',
+  livePreviewClipboardSync: 'Sync clipboard',
+  livePreviewOptionsRestartHint:
+    'Changes apply instantly — the stream restarts for a moment.',
+  livePreviewClose: 'Close preview',
   emulatorsTitle: 'Emulators',
   emulatorsDescription:
     'Android Virtual Devices (AVDs) available on this machine. Start, stop, rename or delete them.',
@@ -336,5 +355,4 @@ export const en = {
   wifiQuickConnectSection: 'Quick WiFi reconnect (IP:PORT)',
   wifiQuickConnectSectionHint:
     'Reconnect when the phone changed its ADB WiFi port (without going through the wizard again).',
-  livePreviewDevicesAvailable: 'available',
 };

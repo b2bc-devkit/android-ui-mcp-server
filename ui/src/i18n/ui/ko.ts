@@ -245,6 +245,8 @@ export const ko = {
   livePreviewSelectDevice: '기기',
   livePreviewNoDevices:
     '연결된 기기가 없습니다. 기기를 연결하거나 에뮬레이터를 시작하여 여기서 미리보세요.',
+  livePreviewAllDevicesOpen: '연결된 모든 기기가 이미 열려 있습니다.',
+  livePreviewNewPreview: '새 실시간 미리보기',
   livePreviewStart: '미리보기 시작',
   livePreviewStop: '미리보기 중지',
   livePreviewConnecting: '연결 중…',

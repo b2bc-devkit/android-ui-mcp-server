@@ -77,7 +77,16 @@ export const EmulatorsSection = memo(({
 
   const sdkMissing = !!listError && SDK_MISSING_RE.test(listError);
 
-  const actions = useEmulatorActions({ t, showSuccess, showInfo, showError, onRefresh });
+  const actions = useEmulatorActions({
+    t,
+    showSuccess,
+    showInfo,
+    showError,
+    onRefresh,
+    avds,
+    // Starting an AVD auto-opens its live preview once ADB registers it.
+    onStarted: onPreviewDevice,
+  });
 
   const onRefreshClick = useCallback(
     (e: React.MouseEvent) => {
@@ -175,7 +184,7 @@ export const EmulatorsSection = memo(({
             key={avd.name}
             avd={avd}
             t={t}
-            actionInFlight={actions.actionInFlight}
+            pendingActions={actions.pendingActions}
             onStart={actions.handleStart}
             onStop={actions.handleStop}
             onDelete={actions.handleDelete}
@@ -194,7 +203,7 @@ export const EmulatorsSection = memo(({
         onCancel={actions.cancelRename}
         confirmLoading={
           actions.renameTarget
-            ? actions.actionInFlight === `rename:${actions.renameTarget.name}`
+            ? actions.pendingActions.has(`rename:${actions.renameTarget.name}`)
             : false
         }
       />

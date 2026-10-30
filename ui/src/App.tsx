@@ -63,7 +63,7 @@ import {
 import { nativeClient } from './nativeClient.js';
 import { DARK_THEME, LIGHT_THEME } from './theme.js';
 import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
-import { EMPTY_SNAPSHOT } from './types.js';
+import { EMPTY_SNAPSHOT, EMULATOR_START_PENDING_TIMEOUT_MS } from './types.js';
 import { copyTextToClipboard } from './utils/clipboard.js';
 import { formatTemplate } from './utils/formatHelpers.js';
 import {
@@ -105,12 +105,11 @@ export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
-  const [selectedLivePreviewSerial, setSelectedLivePreviewSerial] = useState<string | null>(null);
-  // When true, the LivePreviewSection will auto-start the preview as soon as
-  // `selectedLivePreviewSerial` changes. Set by `onPreviewDevice` (the
-  // "preview" action in the Emulators section) so clicking preview there both
-  // selects the device and starts streaming immediately.
-  const [livePreviewAutoStart, setLivePreviewAutoStart] = useState(false);
+  // Serials with an open preview tab — any number of devices can stream
+  // simultaneously, one independent panel (decoder + session) per serial.
+  // Inactive panels stay mounted so tab switches never kill a session.
+  const [livePreviewSerials, setLivePreviewSerials] = useState<string[]>([]);
+  const [activeLivePreview, setActiveLivePreview] = useState<string | null>(null);
 
   // ── i18n ───────────────────────────────────────────────────────────────
   const detectTheme = (): ThemeMode =>
@@ -486,20 +485,87 @@ export function App() {
     }
   }, []);
 
+  // Destructured so the callback deps stay referentially stable — the `dock`
+  // object itself is rebuilt every render and would defeat memoization.
+  const { layout: dockLayout, isZoneCollapsed, setZoneCollapsed } = dock;
+  const openLivePreview = useCallback((serial: string) => {
+    setLivePreviewSerials((prev) => (prev.includes(serial) ? prev : [...prev, serial]));
+    setActiveLivePreview(serial);
+  }, []);
+
+  const closeLivePreview = useCallback((serial: string) => {
+    setLivePreviewSerials((prev) => prev.filter((s) => s !== serial));
+  }, []);
+
   const onPreviewDevice = useCallback(
     (serial: string) => {
       console.debug(`[App] onPreviewDevice: serial=${serial}`);
-      setSelectedLivePreviewSerial(serial);
-      setLivePreviewAutoStart(true);
+      openLivePreview(serial);
+      // Expanding the section alone is not enough when the dock zone hosting
+      // it is collapsed to its icon strip — reveal the zone too so the
+      // preview is actually visible.
+      const zone = dockLayout.livePreview;
+      if (zone && isZoneCollapsed(zone)) setZoneCollapsed(zone, false);
       expandSection('livePreview');
     },
-    [expandSection],
+    [expandSection, dockLayout, isZoneCollapsed, setZoneCollapsed, openLivePreview],
   );
 
-  const onAutoStartConsumed = useCallback(() => setLivePreviewAutoStart(false), []);
+  // A preview for a device that disappeared (emulator stopped, ADB gone) can
+  // never restart — close its panel instead of leaving a dead card behind.
+  useEffect(() => {
+    setLivePreviewSerials((prev) =>
+      prev.some((s) => !livePreviewDevices.some((d) => d.serial === s))
+        ? prev.filter((s) => livePreviewDevices.some((d) => d.serial === s))
+        : prev,
+    );
+  }, [livePreviewDevices]);
+
+  // Keep the active tab bound to an open panel — fall back to the most
+  // recently opened serial when the active one is closed or pruned.
+  useEffect(() => {
+    setActiveLivePreview((prev) =>
+      prev != null && livePreviewSerials.includes(prev)
+        ? prev
+        : (livePreviewSerials[livePreviewSerials.length - 1] ?? null),
+    );
+  }, [livePreviewSerials]);
 
   // ── Emulator connect from wizard ───────────────────────────────────────
+  // The in-flight flag stays up until the pushed AVD list reports the
+  // emulator as `running` — `emulators.start` resolves as soon as the
+  // process is spawned, but ADB only registers the new serial a few
+  // seconds later. `connectTimeoutRef` is the failsafe that releases the
+  // button if no matching update ever arrives.
   const [emulatorConnectInFlight, setEmulatorConnectInFlight] = useState(false);
+  const connectTargetRef = useRef<string | null>(null);
+  const connectTimeoutRef = useRef<number | null>(null);
+
+  const clearEmulatorConnect = useCallback(() => {
+    connectTargetRef.current = null;
+    if (connectTimeoutRef.current !== null) {
+      window.clearTimeout(connectTimeoutRef.current);
+      connectTimeoutRef.current = null;
+    }
+    setEmulatorConnectInFlight(false);
+  }, []);
+
+  useEffect(() => {
+    const target = connectTargetRef.current;
+    if (target && emulators.avds.some((a) => a.name === target && a.running)) {
+      clearEmulatorConnect();
+    }
+  }, [emulators.avds, clearEmulatorConnect]);
+
+  useEffect(
+    () => () => {
+      if (connectTimeoutRef.current !== null) {
+        window.clearTimeout(connectTimeoutRef.current);
+      }
+    },
+    [],
+  );
+
   const onConnectEmulator = useCallback(
     async (avdName: string) => {
       console.debug(`[App] onConnectEmulator: avdName=${avdName}`);
@@ -511,15 +577,23 @@ export function App() {
         );
         if (!data.success) throw new Error(data.error || 'Failed');
         showInfo(t('emulatorStartingConnect'));
+        if (emulators.avds.some((a) => a.name === avdName && a.running)) {
+          setEmulatorConnectInFlight(false);
+        } else {
+          connectTargetRef.current = avdName;
+          connectTimeoutRef.current = window.setTimeout(
+            clearEmulatorConnect,
+            EMULATOR_START_PENDING_TIMEOUT_MS,
+          );
+        }
         await emulators.refresh();
       } catch (error) {
         console.error(`[App] onConnectEmulator: failed for '${avdName}':`, error);
         showError(t('emulatorsActionError'), error, { t });
-      } finally {
-        setEmulatorConnectInFlight(false);
+        clearEmulatorConnect();
       }
     },
-    [emulators, showInfo, showError, t],
+    [emulators, showInfo, showError, t, clearEmulatorConnect],
   );
 
   const connectDiscovery = useMemo(
@@ -638,6 +712,7 @@ export function App() {
           avds={wizardAvds}
           onConnectEmulator={onConnectEmulator}
           emulatorConnectInFlight={emulatorConnectInFlight}
+          wizardActionInFlight={wizard.wizardActionInFlight}
           collapsed={!!collapsedSections.wizard}
           onToggleCollapse={sectionToggles.wizard}
         />
@@ -713,11 +788,11 @@ export function App() {
             collapsed={!!collapsedSections.livePreview}
             onToggleCollapse={sectionToggles.livePreview}
             devices={livePreviewDevices}
-            selectedSerial={selectedLivePreviewSerial}
-            setSelectedSerial={setSelectedLivePreviewSerial}
-            showError={showError}
-            autoStart={livePreviewAutoStart}
-            onAutoStartConsumed={onAutoStartConsumed}
+            openSerials={livePreviewSerials}
+            activeSerial={activeLivePreview}
+            onActivatePreview={setActiveLivePreview}
+            onOpenPreview={openLivePreview}
+            onClosePreview={closeLivePreview}
           />
         </Suspense>
       </DockSection>

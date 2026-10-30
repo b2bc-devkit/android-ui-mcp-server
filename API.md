@@ -497,20 +497,30 @@ current revision, which resyncs the frontend without tripping gap detection.
 
 ---
 
-## Live preview (`Channel<LivePreviewFrame>`)
+## Live preview (`Channel<Vec<u8>>`)
 
 A separate binary channel for H.264 video frames, created per device serial via
-`start_live_preview`. Each frame is a `LivePreviewFrame`:
+`start_live_preview`. Any number of channels can be active at once — the
+backend keeps one scrcpy session per serial and one forwarding pump per
+channel, so multiple devices can stream side by side. A second
+`start_live_preview` for an already-streaming serial reuses the session but
+supersedes (cancels) the earlier pump.
 
-```typescript
-interface LivePreviewFrame {
-  data: string;  // base64-encoded raw H.264 NAL units
-}
+Each channel message is one raw binary frame (`InvokeResponseBody::Raw`,
+arriving as `ArrayBuffer`/`Uint8Array`/`number[]` depending on the WebView):
+
+```
+[kind, keyframe, ...annexB]
 ```
 
-The Rust side serializes `Vec<u8>` as a base64 string (via a custom
-`serde_bytes_base64` serializer). The frontend decodes it to `Uint8Array` and
-feeds it to `@yume-chan/scrcpy-decoder-webcodecs`.
+- `kind` = 0 → codec-config packet (H.264 SPS+PPS); `keyframe` byte is unused.
+- `kind` = 1 → video data packet; `keyframe` = 1 marks an IDR frame.
+- `kind` = 2 → end-of-stream marker (single byte, no payload): the session
+  ended permanently — user stopped, device disconnected, or a queued stop
+  landed mid-start. The frontend marks the preview stopped.
+
+The frontend feeds `kind` 0/1 payloads to
+`@yume-chan/scrcpy-decoder-webcodecs` (`configuration` vs `data` chunks).
 
 Touch and back-key input are **not** sent over this channel — they use separate
 `invoke` commands (`inject_touch`, `inject_back`).

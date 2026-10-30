@@ -98,6 +98,13 @@ export interface WizardProps {
   onConnectEmulator: (avdName: string) => void;
   /** Whether an emulator start+connect action is in flight. */
   emulatorConnectInFlight: boolean;
+  /**
+   * Key of the wizard action currently in flight (`'transport'` /
+   * `'pairing-method'` / `'manual-pair'` / `'connect'` / `'usb-connect'`),
+   * or null when idle. Submit buttons show a spinner for their own action
+   * and all step controls are disabled while any action is in flight.
+   */
+  wizardActionInFlight: string | null;
   /** Whether the section body is currently collapsed. */
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
@@ -142,6 +149,7 @@ export const Wizard = memo(({
   avds,
   onConnectEmulator,
   emulatorConnectInFlight,
+  wizardActionInFlight,
   collapsed,
   onToggleCollapse,
 }: WizardProps): React.ReactElement => {
@@ -174,6 +182,7 @@ export const Wizard = memo(({
   );
 
   const isPhysical = connectTarget === 'physical' && !wizardLocked;
+  const wizardBusy = wizardActionInFlight !== null;
 
   return (
     <CollapsibleSection
@@ -213,7 +222,7 @@ export const Wizard = memo(({
                 t={t}
                 transport={transport}
                 onTransportChange={onTransportChange}
-                disabled={wizardLocked}
+                disabled={wizardLocked || wizardBusy}
               />
             )}
 
@@ -221,7 +230,8 @@ export const Wizard = memo(({
               <UsbConnectStep
                 t={t}
                 onSubmitUsbConnect={onSubmitUsbConnect}
-                disabled={wizardLocked}
+                disabled={wizardLocked || wizardBusy}
+                loading={wizardActionInFlight === 'usb-connect'}
                 usbAttemptNumber={usbAttemptNumber}
                 usbRetryBadgeText={usbRetryBadgeText}
               />
@@ -232,7 +242,7 @@ export const Wizard = memo(({
                 t={t}
                 pairingMethod={pairingMethod}
                 onPairingMethodChange={onPairingMethodChange}
-                disabled={pairingMethodSelectionDisabled}
+                disabled={pairingMethodSelectionDisabled || wizardBusy}
               />
             )}
 
@@ -254,7 +264,8 @@ export const Wizard = memo(({
                   setPairingPort={setPairingPort}
                   setPairingCode={setPairingCode}
                   onSubmitManualPair={onSubmitManualPair}
-                  disabled={wizardLocked}
+                  disabled={wizardLocked || wizardBusy}
+                  loading={wizardActionInFlight === 'manual-pair'}
                 />
               )}
 
@@ -266,7 +277,8 @@ export const Wizard = memo(({
                 setConnectIp={setConnectIp}
                 setConnectPort={setConnectPort}
                 onSubmitConnect={onSubmitConnect}
-                disabled={wizardLocked}
+                disabled={wizardLocked || wizardBusy}
+                loading={wizardActionInFlight === 'connect'}
                 connectLookupInfoVisible={connectLookupInfoVisible}
                 connectLookupInfoFadingOut={connectLookupInfoFadingOut}
                 showConnectDiscoveryWarning={showConnectDiscoveryWarning}

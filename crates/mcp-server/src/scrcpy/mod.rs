@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 pub use manager::{
     LivePreviewTouchInput, ScrcpySession, ScrcpySessionManager, ScrcpySessionStatus,
-    ScrcpyVideoPacket, TouchAction,
+    ScrcpyStreamOptions, ScrcpyVideoPacket, TouchAction,
 };
 pub use protocol::{
     ACTION_CANCEL, ACTION_DOWN, ACTION_MOVE, ACTION_UP, KEYCODE_BACK, POINTER_ID_GENERIC_FINGER,

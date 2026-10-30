@@ -2,7 +2,9 @@ use mcp_server::adb::AdbManager;
 use mcp_server::app_event::{AppEvent, ImageInstallKind};
 use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
 use mcp_server::emulator::{self, EmulatorCache};
-use mcp_server::scrcpy::ScrcpySessionManager;
+use mcp_server::scrcpy::{
+    ScrcpySession, ScrcpySessionManager, ScrcpyStreamOptions, ScrcpyVideoPacket,
+};
 use mcp_server::setup;
 use mcp_server::tools::registry::ToolRegistry;
 use serde::Deserialize;
@@ -1031,16 +1033,14 @@ pub(crate) async fn start_live_preview_inner(
         return Err("Invalid serial format".to_string());
     }
     let cancel = state.cancellation_token();
-    // Start (or reuse) the scrcpy session.
+    // Start (or reuse) the scrcpy session. The returned Arc is used directly:
+    // a queued `stop` may remove the session from the registry the moment
+    // `start` releases the per-serial lock, so re-fetching with `get` here
+    // would race and produce "session not found after start".
     log::debug!("[start_live_preview] calling scrcpy.start for serial={serial:?}");
-    state.scrcpy.start(serial).await?;
+    let session = state.scrcpy.start(serial).await?;
     log::debug!("[start_live_preview] scrcpy.start returned for serial={serial:?}");
     state.diagnostics.sync_scrcpy_status().await;
-    let session = state
-        .scrcpy
-        .get(serial)
-        .await
-        .ok_or_else(|| "Scrcpy session not found after start".to_string())?;
     let info = LivePreviewInfo {
         width: session
             .video_width
@@ -1054,13 +1054,35 @@ pub(crate) async fn start_live_preview_inner(
         info.width,
         info.height
     );
+    // Supersede any earlier pump for this serial — only one task forwards
+    // frames per serial at a time. A superseded pump exits without stopping
+    // the (possibly shared) session.
+    let pump_cancel = state.scrcpy.register_pump(serial).await;
     let (mut rx, cached_config) = session.subscribe_video();
     let serial_for_stop = serial.to_string();
     let scrcpy = state.scrcpy;
     let diagnostics = Arc::clone(&state.diagnostics);
     let task = tauri::async_runtime::spawn(async move {
         let mut frame_count: u64 = 0;
-        // A late subscriber doesn't get the codec-config packet that was
+        // Set when this pump was superseded by a newer `start_live_preview`
+        // call for the same serial: exit without stopping the session — the
+        // replacement pump owns it (and may share the same session instance).
+        let mut superseded = false;
+        // Set when the channel is already gone — no point sending EOF.
+        let mut channel_dead = false;
+        // The session instance this pump was created for. `session` is
+        // re-assigned when a restart (rotate) replaces it, but the tail
+        // cleanup only ever stops the ORIGINAL session — a replacement is
+        // owned by the flow that created it (or by another pump).
+        let owned_session = session;
+        let mut session = Arc::clone(&owned_session);
+        let mut session_cancel = session.cancel_token();
+        // Set after a `Lagged` broadcast error: the skipped packets were
+        // reference frames, so deltas arriving now cannot decode cleanly.
+        // They are dropped until the next IDR (keyframe flag) — the decoder
+        // recovers at the encoder's next keyframe instead of chewing
+        // unresolvable deltas.
+        let mut needs_keyframe = false;
         // emitted before it attached — replay the cached one so the decoder
         // can start without waiting for the next config.
         //
@@ -1075,8 +1097,17 @@ pub(crate) async fn start_live_preview_inner(
             log::info!(
                 "[start_live_preview] frontend channel closed before first frame for {serial_for_stop:?}"
             );
-            log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
-            let _ = scrcpy.stop(&serial_for_stop).await;
+            // Same guard as the tail cleanup: only stop the session when the
+            // registry still holds this exact instance — an even newer pump
+            // may already share or replace it.
+            let still_registered = scrcpy
+                .get(&serial_for_stop)
+                .await
+                .is_some_and(|current| Arc::ptr_eq(&current, &owned_session));
+            if still_registered {
+                log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
+                let _ = scrcpy.stop(&serial_for_stop).await;
+            }
             diagnostics.sync_scrcpy_status().await;
             return;
         }
@@ -1087,8 +1118,54 @@ pub(crate) async fn start_live_preview_inner(
                     log::info!("[start_live_preview] cancelled for {serial_for_stop:?} after {frame_count} frames");
                     break;
                 }
+                () = pump_cancel.cancelled() => {
+                    superseded = true;
+                    log::info!("[start_live_preview] superseded by a newer preview for {serial_for_stop:?} after {frame_count} frames");
+                    break;
+                }
+                // The session was stopped — `rotate_device` replaces it with
+                // a fresh one moments later, so wait briefly for a
+                // replacement and re-subscribe instead of ending the stream:
+                // the same channel keeps delivering packets and the decoder
+                // re-configures on the new codec-config packet. When the user
+                // stops the preview, `resubscribe_video` sees the permanent
+                // stop mark and returns immediately instead of waiting out
+                // the restart window. (The broadcast never reports `Closed`
+                // for a stopped session, because this task itself keeps the
+                // session — and therefore its `video_tx` sender — alive.)
+                () = session_cancel.cancelled() => {
+                    if let Some((next, next_rx, config)) =
+                        resubscribe_video(scrcpy, &serial_for_stop, &session, &cancel).await
+                    {
+                        log::info!(
+                            "[start_live_preview] re-subscribed to restarted session for {serial_for_stop:?} after {frame_count} frames"
+                        );
+                        session = next;
+                        session_cancel = session.cancel_token();
+                        rx = next_rx;
+                        if let Some(config) = config
+                            && !send(Vec::from(config.data))
+                        {
+                            channel_dead = true;
+                            log::info!("[start_live_preview] frontend channel closed on re-subscribe for {serial_for_stop:?}");
+                            break;
+                        }
+                    } else {
+                        log::info!(
+                            "[start_live_preview] session ended for {serial_for_stop:?} after {frame_count} frames"
+                        );
+                        break;
+                    }
+                }
                 recv = rx.recv() => match recv {
                     Ok(packet) => {
+                        if needs_keyframe {
+                            if packet.data[1] == 1 {
+                                needs_keyframe = false;
+                            } else if packet.data[0] != 0 {
+                                continue;
+                            }
+                        }
                         frame_count += 1;
                         if frame_count <= 5 || frame_count.is_multiple_of(100) {
                             log::debug!(
@@ -1097,23 +1174,60 @@ pub(crate) async fn start_live_preview_inner(
                             );
                         }
                         if !send(Vec::from(packet.data)) {
+                            channel_dead = true;
                             log::info!("[start_live_preview] frontend channel closed for {serial_for_stop:?} after {frame_count} frames");
                             break;
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                        needs_keyframe = true;
                         log::warn!("[start_live_preview] lagged {n} frames for {serial_for_stop:?}");
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => {
-                        log::info!("[start_live_preview] video broadcast closed for {serial_for_stop:?} after {frame_count} frames");
-                        break;
+                        if let Some((next, next_rx, config)) =
+                            resubscribe_video(scrcpy, &serial_for_stop, &session, &cancel).await
+                        {
+                            log::info!(
+                                "[start_live_preview] re-subscribed to restarted session for {serial_for_stop:?} after {frame_count} frames"
+                            );
+                            session = next;
+                            session_cancel = session.cancel_token();
+                            rx = next_rx;
+                            if let Some(config) = config
+                                && !send(Vec::from(config.data))
+                            {
+                                channel_dead = true;
+                                log::info!("[start_live_preview] frontend channel closed on re-subscribe for {serial_for_stop:?}");
+                                break;
+                            }
+                        } else {
+                            log::info!("[start_live_preview] video broadcast closed for {serial_for_stop:?} after {frame_count} frames");
+                            break;
+                        }
                     }
                 }
             }
         }
-        // Stop the session when the channel closes or cancellation fires.
-        log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
-        let _ = scrcpy.stop(&serial_for_stop).await;
+        // Tell the frontend the stream is over (kind byte 2 = end-of-stream)
+        // so it can leave 'connecting'/'connected' cleanly. Skipped when the
+        // channel is already dead or the app is shutting down.
+        if !channel_dead && !cancel.is_cancelled() {
+            let _ = send(STREAM_END_FRAME.to_vec());
+        }
+        // Stop the session when the channel closes or cancellation fires —
+        // but only if the registry still holds the session instance this
+        // pump was created for. A replacement session (rotate restart) is
+        // owned by the flow that created it, and a superseded pump must not
+        // stop a session that a newer pump may still be forwarding.
+        let still_registered = !superseded
+            && scrcpy
+                .get(&serial_for_stop)
+                .await
+                .is_some_and(|current| Arc::ptr_eq(&current, &owned_session));
+        if still_registered {
+            log::debug!("[start_live_preview] stopping scrcpy session for {serial_for_stop:?}");
+            let _ = scrcpy.stop(&serial_for_stop).await;
+        }
         diagnostics.sync_scrcpy_status().await;
     });
     state.event_tasks.lock().await.push(task);
@@ -1123,6 +1237,67 @@ pub(crate) async fn start_live_preview_inner(
         info.height
     );
     Ok(info)
+}
+
+/// Frame-kind byte pushed once when the stream ends — extends the frontend
+/// `[kind, keyframe, ...annexB]` contract (kind 0 = config, 1 = data) with an
+/// end-of-stream marker so the UI leaves 'connecting'/'connected' instead of
+/// waiting forever when a session dies (or a queued stop lands mid-start).
+const STREAM_END_FRAME: [u8; 1] = [2];
+
+/// How long a stream pump waits for a replacement session after its session
+/// ends — covers the stop+start a `rotate_device` performs (~1–2 s, more on
+/// a slow device).
+const SESSION_RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
+/// Fallback poll while waiting for the replacement session — the session-map
+/// `Notify` wakes us on change, this only guards against a missed wake.
+const SESSION_RESTART_FALLBACK_POLL: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Wait up to [`SESSION_RESTART_WINDOW`] for `serial`'s session-map entry to
+/// become a *different* instance than `old`, then subscribe to its video
+/// broadcast. Returns the new session, its receiver, and the cached
+/// codec-config packet (if any). `None` when no replacement appeared — the
+/// session was stopped permanently (user stopped the preview, app shutdown).
+async fn resubscribe_video(
+    scrcpy: &ScrcpySessionManager,
+    serial: &str,
+    old: &Arc<ScrcpySession>,
+    cancel: &CancellationToken,
+) -> Option<(
+    Arc<ScrcpySession>,
+    tokio::sync::broadcast::Receiver<ScrcpyVideoPacket>,
+    Option<ScrcpyVideoPacket>,
+)> {
+    let deadline = tokio::time::Instant::now() + SESSION_RESTART_WINDOW;
+    loop {
+        // Enable the notification BEFORE re-checking the map so a session
+        // registered between the check and the await is not missed.
+        let notified = scrcpy.session_notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        // A permanent stop (user closed the preview) ends the wait now —
+        // internal restarts don't mark, so they keep waiting for the
+        // replacement session.
+        if scrcpy.was_stopped(serial).await {
+            return None;
+        }
+        if let Some(next) = scrcpy.get(serial).await
+            && !Arc::ptr_eq(&next, old)
+        {
+            let (rx, config) = next.subscribe_video();
+            return Some((next, rx, config));
+        }
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return None;
+        }
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => return None,
+            () = notified => {}
+            () = tokio::time::sleep(remaining.min(SESSION_RESTART_FALLBACK_POLL)) => {}
+        }
+    }
 }
 
 /// Stop the live preview session for the given serial. Safe to call when no
@@ -1260,7 +1435,11 @@ pub(crate) async fn rotate_device(
     if !is_valid_serial(&serial) {
         return Err("Invalid serial format".to_string());
     }
-    state.scrcpy.rotate_device(&serial).await
+    let result = state.scrcpy.rotate_device(&serial).await;
+    // The rotation may restart the session — refresh the session-status
+    // mirror so the header widgets show the new video dimensions.
+    state.diagnostics.sync_scrcpy_status().await;
+    result
 }
 
 /// Turn the device screen on via the active scrcpy session.
@@ -1279,6 +1458,74 @@ pub(crate) async fn screen_off(state: State<'_, AppRuntime>, serial: String) -> 
         return Err("Invalid serial format".to_string());
     }
     state.scrcpy.screen_off(&serial).await
+}
+
+/// Stream-quality tuning knobs for `set_live_preview_options`, applied to
+/// the scrcpy server launch parameters. Values are clamped defensively —
+/// the widget sends known-good choices, but an out-of-range value must not
+/// produce an unloadable encoder config.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StreamOptionsInput {
+    /// Larger-dimension cap; 0 = original device size.
+    pub max_size: Option<u32>,
+    /// Frame-rate cap.
+    pub max_fps: Option<u32>,
+    /// Encoder bit rate in bits per second.
+    pub video_bit_rate: Option<u64>,
+    /// Keep the device screen awake while streaming.
+    pub stay_awake: Option<bool>,
+    /// Draw a visual indicator at touch points on the device.
+    pub show_touches: Option<bool>,
+    /// Mirror the device clipboard to the host.
+    pub clipboard_autosync: Option<bool>,
+}
+
+/// Current stream-quality options for a serial (defaults when untouched).
+#[tauri::command]
+pub(crate) async fn get_live_preview_options(
+    state: State<'_, AppRuntime>,
+    serial: String,
+) -> Result<ScrcpyStreamOptions, String> {
+    if !is_valid_serial(&serial) {
+        return Err("Invalid serial format".to_string());
+    }
+    Ok(state.scrcpy.get_options(&serial).await)
+}
+
+/// Apply new stream-quality options. When the preview is live the session
+/// restarts transparently (the streaming pump re-subscribes to the
+/// replacement session); otherwise the options apply to the next start.
+#[tauri::command]
+pub(crate) async fn set_live_preview_options(
+    state: State<'_, AppRuntime>,
+    serial: String,
+    options: StreamOptionsInput,
+) -> Result<ScrcpyStreamOptions, String> {
+    if !is_valid_serial(&serial) {
+        return Err("Invalid serial format".to_string());
+    }
+    let current = state.scrcpy.get_options(&serial).await;
+    let merged = ScrcpyStreamOptions {
+        // 0 = original; otherwise clamp to a sane encoder range.
+        max_size: options
+            .max_size
+            .map_or(current.max_size, |v| v.clamp(0, 4096)),
+        max_fps: options.max_fps.map_or(current.max_fps, |v| v.clamp(1, 240)),
+        video_bit_rate: options
+            .video_bit_rate
+            .map_or(current.video_bit_rate, |v| v.clamp(250_000, 100_000_000)),
+        stay_awake: options.stay_awake.unwrap_or(current.stay_awake),
+        show_touches: options.show_touches.unwrap_or(current.show_touches),
+        clipboard_autosync: options
+            .clipboard_autosync
+            .unwrap_or(current.clipboard_autosync),
+    };
+    state.scrcpy.set_options(&serial, merged).await?;
+    // A restart replaces the session — refresh the status mirror so the
+    // header widgets show the new video dimensions.
+    state.diagnostics.sync_scrcpy_status().await;
+    Ok(state.scrcpy.get_options(&serial).await)
 }
 
 /// Metadata returned by `start_live_preview` — the device's video resolution,

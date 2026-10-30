@@ -253,6 +253,8 @@ export const de = {
   livePreviewSelectDevice: 'Gerät',
   livePreviewNoDevices:
     'Keine verbundenen Geräte. Verbinde ein Gerät oder starte einen Emulator, um es hier anzuzeigen.',
+  livePreviewAllDevicesOpen: 'Alle verbundenen Geräte sind bereits geöffnet.',
+  livePreviewNewPreview: 'Neue Live-Vorschau',
   livePreviewStart: 'Vorschau starten',
   livePreviewStop: 'Vorschau beenden',
   livePreviewConnecting: 'Verbinde…',

@@ -257,6 +257,8 @@ export const fr = {
   livePreviewSelectDevice: 'Appareil',
   livePreviewNoDevices:
     'Aucun appareil connecté. Connectez un appareil ou démarrez un émulateur pour le prévisualiser ici.',
+  livePreviewAllDevicesOpen: 'Tous les appareils connectés sont déjà ouverts.',
+  livePreviewNewPreview: 'Nouvel aperçu en direct',
   livePreviewStart: "Démarrer l'aperçu",
   livePreviewStop: "Arrêter l'aperçu",
   livePreviewConnecting: 'Connexion…',

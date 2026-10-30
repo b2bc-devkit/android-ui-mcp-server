@@ -251,6 +251,8 @@ export const ru = {
   livePreviewSelectDevice: 'Устройство',
   livePreviewNoDevices:
     'Нет подключенных устройств. Подключите устройство или запустите эмулятор для предпросмотра здесь.',
+  livePreviewAllDevicesOpen: 'Все подключённые устройства уже открыты.',
+  livePreviewNewPreview: 'Новый предпросмотр',
   livePreviewStart: 'Начать предпросмотр',
   livePreviewStop: 'Остановить предпросмотр',
   livePreviewConnecting: 'Подключение…',

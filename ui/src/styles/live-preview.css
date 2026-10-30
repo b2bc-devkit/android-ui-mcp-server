@@ -1,69 +1,147 @@
 /* ─── Live preview — "Running Devices" tool window ──────────────────────── */
 
-.live-preview-tabbar.ant-tabs {
-  height: 28px;
+/* Tab strip: one tab per open preview session plus the add-device picker.
+   Inactive panels stay mounted (only hidden), so switching tabs never
+   tears down a scrcpy session. */
+.live-preview-tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-divider);
   flex: none;
+  min-width: 0;
 }
 
-.live-preview-tabbar.ant-tabs > .ant-tabs-nav {
-  height: 28px;
-  margin: 0;
+/* Sized to its content (not stretched) so the "+ New live preview" tab
+   hugs the last open tab instead of floating at the right edge. Shrinks
+   and scrolls horizontally when tabs overflow the bar. */
+.live-preview-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.live-preview-tabbar.ant-tabs > .ant-tabs-nav::before {
-  border-bottom: none;
-}
-
-.live-preview-tabbar.ant-tabs > .ant-tabs-content-holder {
+.live-preview-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.live-preview-tabbar.ant-tabs .ant-tabs-tab {
+.live-preview-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: 12px;
   color: var(--text-secondary);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
   white-space: nowrap;
+  user-select: none;
+  flex: none;
 }
 
-.live-preview-tabbar.ant-tabs .ant-tabs-tab:hover {
+.live-preview-tab:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
 
-/* Devin tab style: active tab dips to the canvas color and gets a top accent
-   border (tab.activeBorderTop), not a bottom ink bar. */
-.live-preview-tabbar.ant-tabs .ant-tabs-tab.ant-tabs-tab-active {
-  background: var(--bg-canvas);
-  box-shadow: inset 0 2px 0 0 var(--accent);
-}
-
-.live-preview-tabbar.ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+/* Active tab dips to the canvas color with an accent bottom border. */
+.live-preview-tab.is-active {
   color: var(--text-primary);
+  background: var(--bg-canvas);
+  border-bottom-color: var(--accent);
 }
 
-.live-preview-tabbar.ant-tabs .ant-tabs-tab .ant-tabs-tab-icon {
-  margin-inline-end: 6px;
+.live-preview-tab.is-static {
+  cursor: default;
+  color: var(--text-muted);
 }
 
-.live-preview-tabbar.ant-tabs .ant-tabs-ink-bar {
-  visibility: hidden;
+.live-preview-tab.is-static:hover {
+  color: var(--text-muted);
+  background: transparent;
 }
 
-.live-preview-toolbar {
+.live-preview-tab-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-preview-tab-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "New live preview" action — styled as a tab and always docked at the end
+   of the tab list (the tab container shrinks to content; this is the next
+   flex item, so it hugs the last tab on the left side of the strip). */
+.live-preview-add {
+  font-family: inherit;
+}
+
+.live-preview-add .codicon {
+  color: var(--accent);
+}
+
+/* Touch-position indicator drawn on the canvas while "show touches" is on.
+   scrcpy's own show_touches only marks physical touches on the device —
+   injected clicks never produce one — so the UI draws the feedback itself.
+   Position comes from `transform` (set imperatively); `scale` and `opacity`
+   animate independently so the marker can fade out on pointer-up. */
+.live-preview-touch-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  scale: 1;
+  opacity: 1;
+}
+
+.live-preview-touch-dot.is-up {
+  scale: 1.6;
+  opacity: 0;
+  transition:
+    scale 0.3s ease-out,
+    opacity 0.3s ease-out;
+}
+
+/* Tabpanels — stacked bodies, only the active one is visible. */
+.live-preview-tabpanels {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border-divider);
-  background: var(--bg-panel);
-  flex: none;
+  flex: 1;
+  min-height: 0;
 }
 
-.live-preview-toolbar .ant-typography {
-  font-size: 12px;
+.live-preview-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Hidden, not unmounted — the scrcpy session, decoder and channel all stay
+   alive while another tab is active. */
+.live-preview-panel.is-inactive {
+  display: none;
 }
 
 .live-preview-body {
@@ -84,20 +162,18 @@
   overflow: hidden;
 }
 
+/* The mount fills the whole stage; the video letterboxes inside it. */
 .live-preview-canvas-mount {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-divider);
+  position: absolute;
+  inset: 0;
   background: #000000;
-  max-width: 100%;
-  max-height: 100%;
 }
 
 .live-preview-video {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   touch-action: none;
 }
 
@@ -168,4 +244,62 @@
 .live-preview-fallback {
   height: 100%;
   min-height: 120px;
+}
+
+/* Floating stream-quality widget — bottom-left corner of the preview stage. */
+.live-preview-stream-widget-btn {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-divider);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  color: var(--text-secondary);
+  font-size: 15px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.live-preview-stream-widget-btn:not(:disabled):hover,
+.live-preview-stream-widget-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.live-preview-stream-widget-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Settings popover panel — one row per option. */
+.live-preview-stream-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+}
+
+.live-preview-stream-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.live-preview-stream-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.live-preview-stream-hint {
+  display: block;
+  font-size: 11px !important;
 }

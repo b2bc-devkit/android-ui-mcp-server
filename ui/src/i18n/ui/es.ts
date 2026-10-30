@@ -254,6 +254,8 @@ export const es = {
   livePreviewSelectDevice: 'Dispositivo',
   livePreviewNoDevices:
     'No hay dispositivos conectados. Conecta un dispositivo o inicia un emulador para verlo aquí.',
+  livePreviewAllDevicesOpen: 'Todos los dispositivos conectados ya están abiertos.',
+  livePreviewNewPreview: 'Nueva vista previa en directo',
   livePreviewStart: 'Iniciar vista previa',
   livePreviewStop: 'Detener vista previa',
   livePreviewConnecting: 'Conectando…',

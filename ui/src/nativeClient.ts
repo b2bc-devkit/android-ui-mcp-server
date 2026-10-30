@@ -19,6 +19,34 @@ export interface TouchInput {
   y: number;
 }
 
+/// Stream-quality options for a live-preview session, mirroring
+/// `ScrcpyStreamOptions` on the backend. All fields are applied at session
+/// (re)start — changing any of them on a live preview restarts the stream.
+export interface LivePreviewStreamOptions {
+  /// Larger-dimension cap for the encoded video; 0 = original device size.
+  maxSize: number;
+  /// Frame-rate cap.
+  maxFps: number;
+  /// Encoder bit rate in bits per second.
+  videoBitRate: number;
+  /// Keep the device screen awake while streaming.
+  stayAwake: boolean;
+  /// Draw a visual indicator at touch points on the device.
+  showTouches: boolean;
+  /// Mirror the device clipboard to the host.
+  clipboardAutosync: boolean;
+}
+
+/// Mirrors the backend defaults (`ScrcpyStreamOptions::default`).
+export const DEFAULT_LIVE_PREVIEW_OPTIONS: LivePreviewStreamOptions = {
+  maxSize: 768,
+  maxFps: 30,
+  videoBitRate: 4_000_000,
+  stayAwake: false,
+  showTouches: false,
+  clipboardAutosync: false,
+};
+
 export type UiEvent =
   | { type: 'snapshot'; data: { revision: number; snapshot: Snapshot } }
   | { type: 'adbRuntime'; data: { revision: number; runtime: AdbRuntime } }
@@ -144,5 +172,18 @@ export const nativeClient = {
 
   screenOff(serial: string): Promise<void> {
     return invoke('screen_off', { serial });
+  },
+
+  getLivePreviewOptions(serial: string): Promise<LivePreviewStreamOptions> {
+    return invoke('get_live_preview_options', { serial });
+  },
+
+  /// Applies the given options (merged with the stored ones backend-side)
+  /// and returns the effective values. Restarts the stream when live.
+  setLivePreviewOptions(
+    serial: string,
+    options: Partial<LivePreviewStreamOptions>,
+  ): Promise<LivePreviewStreamOptions> {
+    return invoke('set_live_preview_options', { serial, options });
   },
 };

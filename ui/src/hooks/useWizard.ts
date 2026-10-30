@@ -63,6 +63,14 @@ export function useWizard(
   connectPort: string;
   setConnectPort: React.Dispatch<React.SetStateAction<string>>;
   autoSubmittedConnectEndpointRef: React.RefObject<string | null>;
+  /**
+   * Key of the wizard action currently in flight (`'transport'` /
+   * `'pairing-method'` / `'manual-pair'` / `'connect'` / `'usb-connect'`),
+   * or null when idle. Step buttons show a spinner while their own action
+   * is in flight and stay disabled while any action is in flight, so a
+   * slow request can't be submitted twice.
+   */
+  wizardActionInFlight: string | null;
   onSelectTransport: (transport: 'usb' | 'wifi') => Promise<void>;
   onSelectPairingMethod: (method: 'qr' | 'manual') => Promise<void>;
   onSubmitManualPair: () => Promise<void>;
@@ -74,6 +82,7 @@ export function useWizard(
   const [pairingCode, setPairingCode] = useState('');
   const [connectIp, setConnectIp] = useState('');
   const [connectPort, setConnectPort] = useState('');
+  const [wizardActionInFlight, setWizardActionInFlight] = useState<string | null>(null);
 
   const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
   const wizardAutoResetSessionRef = useRef<string | null>(null);
@@ -99,10 +108,13 @@ export function useWizard(
    * @param transport - The selected transport: `'usb'` or `'wifi'`.
    */
   const onSelectTransport = async (transport: 'usb' | 'wifi') => {
+    setWizardActionInFlight('transport');
     try {
       await postJson('/wizard/transport', { transport });
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
     }
   };
 
@@ -115,10 +127,13 @@ export function useWizard(
    * @param method - The selected pairing method: `'qr'` or `'manual'`.
    */
   const onSelectPairingMethod = async (method: 'qr' | 'manual') => {
+    setWizardActionInFlight('pairing-method');
     try {
       await postJson('/wizard/pairing-method', { method });
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
     }
   };
 
@@ -130,6 +145,7 @@ export function useWizard(
    * message is surfaced via `manualStatus`.
    */
   const onSubmitManualPair = async () => {
+    setWizardActionInFlight('manual-pair');
     try {
       await postJson('/wizard/pair-manual', {
         pairingIp,
@@ -139,6 +155,8 @@ export function useWizard(
       if (mountedRef.current) showSuccess(t('statusManualAccepted'));
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
     }
   };
 
@@ -149,11 +167,14 @@ export function useWizard(
    * message is surfaced via `manualStatus`.
    */
   const onSubmitConnect = async () => {
+    setWizardActionInFlight('connect');
     try {
       await postJson('/wizard/connect', { connectIp, connectPort: Number(connectPort) });
       if (mountedRef.current) showSuccess(t('statusConnectAccepted'));
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
     }
   };
 
@@ -164,11 +185,14 @@ export function useWizard(
    * message is surfaced via `manualStatus`.
    */
   const onSubmitUsbConnect = async () => {
+    setWizardActionInFlight('usb-connect');
     try {
       await postJson('/wizard/usb-connect', {});
       if (mountedRef.current) showInfo(t('logUsbConnectRequested'));
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
     }
   };
 
@@ -287,6 +311,7 @@ export function useWizard(
     connectPort,
     setConnectPort,
     autoSubmittedConnectEndpointRef,
+    wizardActionInFlight,
     onSelectTransport,
     onSelectPairingMethod,
     onSubmitManualPair,

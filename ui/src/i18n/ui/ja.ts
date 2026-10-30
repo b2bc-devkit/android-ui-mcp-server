@@ -249,6 +249,8 @@ export const ja = {
   livePreviewSelectDevice: 'デバイス',
   livePreviewNoDevices:
     '接続されたデバイスがありません。デバイスを接続するか、エミュレータを起動してここでプレビューします。',
+  livePreviewAllDevicesOpen: '接続済みのデバイスはすべてすでに開いています。',
+  livePreviewNewPreview: '新しいライブプレビュー',
   livePreviewStart: 'プレビューを開始',
   livePreviewStop: 'プレビューを停止',
   livePreviewConnecting: '接続中…',

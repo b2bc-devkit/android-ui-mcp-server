@@ -1,34 +1,52 @@
 /**
  * Live Preview section component for the admin UI.
  *
- * Streams a live screen mirror of a connected Android device using the
+ * Streams live screen mirrors of connected Android devices using the
  * scrcpy protocol: the Tauri backend pushes/starts the scrcpy server
- * on-device and relays raw H.264 packets over a native binary
- * `Channel<Vec<u8>>` (`start_live_preview`); the WebCodecs decoder
+ * on-device and relays raw H.264 packets over per-panel native binary
+ * `Channel<Vec<u8>>`s (`start_live_preview`); the WebCodecs decoder
  * (`@yume-chan/scrcpy-decoder-webcodecs`) renders them to a canvas.
- * Click/drag on the canvas sends touch input back to the device via
+ * Click/drag on a canvas sends touch input back to the device via
  * short `inject_touch` / `inject_back` invoke commands.
  *
- * All session/decoder logic lives in {@link useLivePreview}; markup is
- * composed from {@link DeviceTabBar}, {@link HardwareControls}, and the
- * shared UI primitives.
+ * Each open device gets its own tab in the tab strip: every open serial
+ * renders an independent {@link LivePreviewPanel} with its own session.
+ * Inactive panels stay mounted (hidden via CSS), so switching tabs never
+ * tears down a stream — only the close button ends a session.
  */
-import { Select, Typography } from 'antd';
+import { Dropdown, Typography, type MenuProps } from 'antd';
 import type React from 'react';
-import { memo, useMemo } from 'react';
-import { useLivePreview } from '../hooks/useLivePreview.js';
+import { memo, useCallback, useMemo, useState } from 'react';
+import type { LivePreviewActions } from '../hooks/useLivePreview.js';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
-import { DeviceTabBar } from './DeviceTabBar.js';
 import { HardwareControls } from './HardwareControls.js';
-import { Codicon, AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
-
-const DEVICE_SELECT_STYLE: React.CSSProperties = { flex: 1, minWidth: 0, maxWidth: 320 };
+import { LivePreviewPanel } from './LivePreviewPanel.js';
+import { Codicon, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
 // Re-exported for backward compatibility — the implementation lives in
 // `../utils/livePreviewDevices.js` so callers (e.g. App.tsx) don't have to
 // statically import this module and pull the decoder into the initial bundle.
 export type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
 export { buildLivePreviewDevices } from '../utils/livePreviewDevices.js';
+
+const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
+const ADD_MENU_EMPTY_KEY = '__live-preview-empty__';
+
+const NOOP_ACTION = (): void => {};
+/// Hardware-strip callbacks for the no-device empty state — every button is
+/// rendered disabled, so these are never invoked.
+const DISABLED_HW_ACTIONS: LivePreviewActions = {
+  back: NOOP_ACTION,
+  home: NOOP_ACTION,
+  recent: NOOP_ACTION,
+  power: NOOP_ACTION,
+  volumeUp: NOOP_ACTION,
+  volumeDown: NOOP_ACTION,
+  screenshot: NOOP_ACTION,
+  rotate: NOOP_ACTION,
+  screenOn: NOOP_ACTION,
+  screenOff: NOOP_ACTION,
+};
 
 /**
  * Props for the {@link LivePreviewSection} component.
@@ -42,20 +60,16 @@ export interface LivePreviewSectionProps {
   onToggleCollapse: () => void;
   /** Currently connected devices (from active sessions and running emulators). */
   devices: LivePreviewDevice[];
-  /** Serial of the device to preview, controlled externally (e.g. from Emulators section). */
-  selectedSerial: string | null;
-  /** Setter for the selected device serial. */
-  setSelectedSerial: (serial: string | null) => void;
-  /** Displays an error toast with a Details button. */
-  showError: (
-    title: string,
-    details?: string | Error | unknown,
-    options?: { t?: (key: string) => string },
-  ) => void;
-  /** When true, auto-starts the preview for `selectedSerial` immediately. */
-  autoStart?: boolean;
-  /** Called after an auto-start has been triggered (clears the flag). */
-  onAutoStartConsumed?: () => void;
+  /** Serials with an open preview tab (one panel each, unlimited). */
+  openSerials: string[];
+  /** Serial of the currently active preview tab. */
+  activeSerial: string | null;
+  /** Activate the tab for the given serial. */
+  onActivatePreview: (serial: string) => void;
+  /** Open a new preview tab for the given serial (deduped upstream). */
+  onOpenPreview: (serial: string) => void;
+  /** Close the preview tab for the given serial. */
+  onClosePreview: (serial: string) => void;
 }
 
 /**
@@ -64,130 +78,156 @@ export interface LivePreviewSectionProps {
  * @param props - The {@link LivePreviewSectionProps} for the component.
  * @returns The live preview section JSX element.
  */
-export const LivePreviewSection = memo(({
-  t,
-  collapsed,
-  onToggleCollapse,
-  devices,
-  selectedSerial,
-  setSelectedSerial,
-  showError: _showError,
-  autoStart,
-  onAutoStartConsumed,
-}: LivePreviewSectionProps): React.ReactElement => {
-  const {
-    canvasMountRef,
-    connectionState,
-    errorMessage,
-    hasCanvas,
-    controlsDisabled,
-    startPreview,
-    stopPreview,
-    onDeviceChange,
-    actions,
-    pointerHandlers,
-  } = useLivePreview({ t, selectedSerial, setSelectedSerial, autoStart, onAutoStartConsumed });
+export const LivePreviewSection = memo(
+  ({
+    t,
+    collapsed,
+    onToggleCollapse,
+    devices,
+    openSerials,
+    activeSerial,
+    onActivatePreview,
+    onOpenPreview,
+    onClosePreview,
+  }: LivePreviewSectionProps): React.ReactElement => {
+    const isSupported = typeof globalThis.VideoDecoder !== 'undefined';
 
-  const isSupported = typeof globalThis.VideoDecoder !== 'undefined';
+    /// DOM node of the tab strip — panels portal their tab buttons into it.
+    /// Stored in state (not a ref) so panels re-render once it mounts.
+    const [tabStripEl, setTabStripEl] = useState<HTMLDivElement | null>(null);
 
-  const deviceOptions = useMemo(
-    () => devices.map((device) => ({ value: device.serial, label: device.label })),
-    [devices],
-  );
+    // Devices without an open tab are offered in the add-preview menu.
+    const deviceOptions = useMemo(
+      () =>
+        devices
+          .filter((device) => !openSerials.includes(device.serial))
+          .map((device) => ({ value: device.serial, label: device.label })),
+      [devices, openSerials],
+    );
 
-  return (
-    <CollapsibleSection
-      className="is-fill live-preview-section"
-      title={
-        <SectionTitle icon={<Codicon name="device-mobile" />} iconTone="livepreview">
-          {t('livePreviewTitle')}
-        </SectionTitle>
-      }
-      collapsed={collapsed}
-      onToggle={onToggleCollapse}
-      t={t}
-    >
-      {!isSupported ? (
-        <Typography.Text type="warning" className="live-preview-unsupported">
-          {t('livePreviewUnsupportedBrowser')}
-        </Typography.Text>
-      ) : (
-        <div className="live-preview-body-wrap">
-          <DeviceTabBar
-            t={t}
-            devices={devices}
-            selectedSerial={selectedSerial}
-            onDeviceChange={onDeviceChange}
-          />
+    const labelFor = useMemo(
+      () => new Map(devices.map((device) => [device.serial, device.label])),
+      [devices],
+    );
 
-          <div className="live-preview-toolbar">
-            <Select
-              className="live-preview-device-select"
-              style={DEVICE_SELECT_STYLE}
-              size="small"
-              placeholder={
-                devices.length > 0
-                  ? `${t('livePreviewSelectDevice')} (${devices.length} ${t('livePreviewDevicesAvailable')})`
-                  : t('livePreviewSelectDevice')
-              }
-              value={selectedSerial || undefined}
-              onChange={onDeviceChange}
-              options={deviceOptions}
-              notFoundContent={t('livePreviewNoDevices')}
-            />
-            {connectionState === 'connected' || connectionState === 'connecting' ? (
-              <AppButton danger icon={<Codicon name="debug-stop" />} onClick={stopPreview}>
-                {t('livePreviewStop')}
-              </AppButton>
-            ) : (
-              <AppButton
-                type="primary"
-                icon={<Codicon name="play-circle" />}
-                onClick={startPreview}
-                disabled={!selectedSerial}
-              >
-                {t('livePreviewStart')}
-              </AppButton>
-            )}
-            <Typography.Text type="secondary" className="live-preview-status">
-              {connectionState === 'connecting' && (errorMessage || t('livePreviewConnecting'))}
-              {connectionState === 'connected' && t('livePreviewConnected')}
-              {connectionState === 'idle' && t('livePreviewDisconnected')}
-              {connectionState === 'error' && (errorMessage || t('livePreviewError'))}
-            </Typography.Text>
-          </div>
+    // The effective active tab: the requested serial when it is still open,
+    // otherwise the most recently opened one. Keeps a visible panel active
+    // for the single render before upstream state catches up.
+    const effectiveActive =
+      activeSerial != null && openSerials.includes(activeSerial)
+        ? activeSerial
+        : (openSerials[openSerials.length - 1] ?? null);
 
-          <div className="live-preview-body">
-            <div className="live-preview-stage">
-              <div
-                className="live-preview-canvas-mount"
-                ref={canvasMountRef}
-                onPointerDown={pointerHandlers.onPointerDown}
-                onPointerMove={pointerHandlers.onPointerMove}
-                onPointerUp={pointerHandlers.onPointerUp}
-                onPointerCancel={pointerHandlers.onPointerUp}
-              />
-              {!hasCanvas && connectionState !== 'connected' && (
-                <div className="live-preview-empty">
-                  <EmptyText>
-                    {devices.length === 0
-                      ? t('livePreviewNoDevices')
-                      : t('livePreviewSelectDevice')}
-                  </EmptyText>
-                </div>
-              )}
+    const addMenuItems = useMemo<NonNullable<MenuProps['items']>>(
+      () =>
+        deviceOptions.length === 0
+          ? [
+              {
+                key: ADD_MENU_EMPTY_KEY,
+                disabled: true,
+                label:
+                  devices.length === 0
+                    ? t('livePreviewNoDevices')
+                    : t('livePreviewAllDevicesOpen'),
+              },
+            ]
+          : deviceOptions.map((device) => ({
+              key: device.value,
+              label: device.label,
+              icon: <Codicon name="device-mobile" />,
+            })),
+      [deviceOptions, devices.length, t],
+    );
+
+    const handleAddMenuClick = useCallback<NonNullable<MenuProps['onClick']>>(
+      ({ key }) => {
+        if (key !== ADD_MENU_EMPTY_KEY) onOpenPreview(String(key));
+      },
+      [onOpenPreview],
+    );
+
+    const addMenu = useMemo(
+      () => ({ items: addMenuItems, onClick: handleAddMenuClick }),
+      [addMenuItems, handleAddMenuClick],
+    );
+
+    return (
+      <CollapsibleSection
+        className="is-fill live-preview-section"
+        title={
+          <SectionTitle icon={<Codicon name="device-mobile" />} iconTone="livepreview">
+            {t('livePreviewTitle')}
+          </SectionTitle>
+        }
+        collapsed={collapsed}
+        onToggle={onToggleCollapse}
+        t={t}
+      >
+        {!isSupported ? (
+          <Typography.Text type="warning" className="live-preview-unsupported">
+            {t('livePreviewUnsupportedBrowser')}
+          </Typography.Text>
+        ) : (
+          <div className="live-preview-body-wrap">
+            <div className="live-preview-tabbar">
+              <div className="live-preview-tabs" role="tablist" ref={setTabStripEl}>
+                {openSerials.length === 0 && (
+                  <span className="live-preview-tab is-static">
+                    <Codicon name="device-mobile" />
+                    {t('livePreviewTitle')}
+                  </span>
+                )}
+              </div>
+              <Dropdown menu={addMenu} trigger={CLICK_TRIGGER} placement="bottomLeft">
+                <button
+                  type="button"
+                  className="live-preview-tab live-preview-add"
+                  title={t('livePreviewNewPreview')}
+                >
+                  <Codicon name="add" />
+                  <span className="live-preview-add-label">{t('livePreviewNewPreview')}</span>
+                </button>
+              </Dropdown>
             </div>
 
-            <HardwareControls t={t} actions={actions} disabled={controlsDisabled} />
-          </div>
+            {openSerials.length === 0 ? (
+              <div className="live-preview-body">
+                <div className="live-preview-stage">
+                  <div className="live-preview-empty">
+                    <EmptyText>
+                      {devices.length === 0
+                        ? t('livePreviewNoDevices')
+                        : t('livePreviewSelectDevice')}
+                    </EmptyText>
+                  </div>
+                </div>
+                <HardwareControls t={t} actions={DISABLED_HW_ACTIONS} disabled />
+              </div>
+            ) : (
+              <div className="live-preview-tabpanels">
+                {openSerials.map((serial) => (
+                  <LivePreviewPanel
+                    key={serial}
+                    t={t}
+                    serial={serial}
+                    label={labelFor.get(serial) ?? serial}
+                    active={serial === effectiveActive}
+                    tabStrip={tabStripEl}
+                    onActivate={onActivatePreview}
+                    onClose={onClosePreview}
+                  />
+                ))}
+              </div>
+            )}
 
-          {connectionState === 'connected' && (
-            <Typography.Paragraph className="live-preview-hint" type="secondary">
-              {t('livePreviewControlHint')}
-            </Typography.Paragraph>
-          )}
-        </div>
-      )}
-    </CollapsibleSection>
-  );
-});
+            {openSerials.length > 0 && (
+              <Typography.Paragraph className="live-preview-hint" type="secondary">
+                {t('livePreviewControlHint')}
+              </Typography.Paragraph>
+            )}
+          </div>
+        )}
+      </CollapsibleSection>
+    );
+  },
+);

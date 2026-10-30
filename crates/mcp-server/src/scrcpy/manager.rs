@@ -33,13 +33,14 @@ use crate::scrcpy::protocol::{
 use crate::scrcpy::server_binary::{
     SCRCPY_SERVER_CLASS_NAME, SCRCPY_SERVER_REMOTE_PATH, SCRCPY_SERVER_VERSION, read_server_binary,
 };
-use serde::Serialize;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Notify, broadcast};
+use tokio_util::sync::CancellationToken;
 
 /// A single normalized (0..1) touch/pointer event from the Live Preview UI.
 #[derive(Clone, Debug)]
@@ -96,6 +97,44 @@ const SCRCPY_MAX_SIZE: u32 = 768;
 /// actions (home, volume, rotate, etc.) feel more responsive in the preview.
 /// 30 fps is a good balance between smoothness and latency.
 const SCRCPY_MAX_FPS: u32 = 30;
+
+/// Default encoder bit rate (4 Mbps) for 768px @30fps.
+const SCRCPY_DEFAULT_BIT_RATE: u64 = 4_000_000;
+
+/// User-tunable stream-quality options for a Live Preview session.
+///
+/// Mapped onto scrcpy server launch parameters; stored per serial in the
+/// manager so session restarts (rotate, options change) keep the values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrcpyStreamOptions {
+    /// Cap on the video's larger dimension (`max_size`); 0 = original device
+    /// size (no scaling, heaviest encoder load).
+    pub max_size: u32,
+    /// Frame-rate cap (`max_fps`).
+    pub max_fps: u32,
+    /// Encoder bit rate in bits per second (`video_bit_rate`).
+    pub video_bit_rate: u64,
+    /// Keep the device screen awake while streaming (`stay_awake`).
+    pub stay_awake: bool,
+    /// Draw a visual indicator at touch points on the device (`show_touches`).
+    pub show_touches: bool,
+    /// Mirror the device clipboard to the host (`clipboard_autosync`).
+    pub clipboard_autosync: bool,
+}
+
+impl Default for ScrcpyStreamOptions {
+    fn default() -> Self {
+        Self {
+            max_size: SCRCPY_MAX_SIZE,
+            max_fps: SCRCPY_MAX_FPS,
+            video_bit_rate: SCRCPY_DEFAULT_BIT_RATE,
+            stay_awake: false,
+            show_touches: false,
+            clipboard_autosync: false,
+        }
+    }
+}
 
 /// Max time to wait for the target device to become usable before giving up
 /// on session start: ADB state `device` AND `sys.boot_completed=1`.
@@ -215,8 +254,12 @@ impl ScrcpySession {
     /// 5. Connect to the video socket (first connection) and control socket.
     /// 6. Spawn a task to read video packets and broadcast them.
     /// # Errors
-    pub async fn start(_manager: &AdbManager, serial: &str) -> Result<Self, String> {
-        log::info!("[SCRCPY] [{serial}] starting session");
+    pub async fn start(
+        _manager: &AdbManager,
+        serial: &str,
+        options: &ScrcpyStreamOptions,
+    ) -> Result<Self, String> {
+        log::info!("[SCRCPY] [{serial}] starting session (options={options:?})");
 
         // A preview requested while the emulator is still booting: wait for
         // the device to be fully usable instead of failing the JAR push with
@@ -341,10 +384,16 @@ impl ScrcpySession {
         let server_cmd = format!(
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
              {SCRCPY_SERVER_VERSION} log_level=info \
-             video=true audio=false control=true video_codec=h264 max_size={SCRCPY_MAX_SIZE} \
-             max_fps={SCRCPY_MAX_FPS} video_bit_rate=4000000 \
+             video=true audio=false control=true video_codec=h264 max_size={} \
+             max_fps={} video_bit_rate={} stay_awake={} show_touches={} \
              send_device_meta=false send_frame_meta=true send_codec_meta=true \
-             send_dummy_byte=false clipboard_autosync=false"
+             send_dummy_byte=false clipboard_autosync={}",
+            options.max_size,
+            options.max_fps,
+            options.video_bit_rate,
+            options.stay_awake,
+            options.show_touches,
+            options.clipboard_autosync,
         );
         // setsid creates a new session (detaches from controlling terminal),
         // </dev/null closes stdin, >/dev/null 2>&1 redirects stdout+stderr to
@@ -494,7 +543,11 @@ impl ScrcpySession {
         // 8. Set up broadcast channel for video packets. The initial receiver
         // is kept on the session so the first subscriber can drain everything
         // buffered since session start (codec config + first keyframe).
-        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
+        //
+        // Capacity 512: at 60 fps that is ~8 s of slack before a stalled
+        // subscriber hits `Lagged` and starts dropping reference frames
+        // (dropped deltas = visible decode artifacts until the next IDR).
+        let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(512);
         let last_config: Arc<parking_lot::Mutex<Option<ScrcpyVideoPacket>>> =
             Arc::new(parking_lot::Mutex::new(None));
 
@@ -524,14 +577,16 @@ impl ScrcpySession {
         // The codec-meta header carries the authoritative scaled video size.
         let (scaled_width, scaled_height) = (codec_meta.width, codec_meta.height);
         let (expected_width, expected_height) =
-            compute_scaled_video_size(width, height, SCRCPY_MAX_SIZE);
+            compute_scaled_video_size(width, height, options.max_size);
         if (scaled_width, scaled_height) != (expected_width, expected_height) {
             log::warn!(
-                "[SCRCPY] [{serial}] codec meta size {scaled_width}x{scaled_height} differs from computed {expected_width}x{expected_height} (max_size={SCRCPY_MAX_SIZE})"
+                "[SCRCPY] [{serial}] codec meta size {scaled_width}x{scaled_height} differs from computed {expected_width}x{expected_height} (max_size={})",
+                options.max_size
             );
         }
         log::info!(
-            "[SCRCPY] [{serial}] scaled video size: {width}x{height} → {scaled_width}x{scaled_height} (max_size={SCRCPY_MAX_SIZE})"
+            "[SCRCPY] [{serial}] scaled video size: {width}x{height} → {scaled_width}x{scaled_height} (max_size={})",
+            options.max_size
         );
 
         Ok(Self {
@@ -702,14 +757,11 @@ impl ScrcpySession {
         self.inject_keycode_press(KEYCODE_SYSRQ).await
     }
 
-    /// Update the cached display size after a `wm size` rotation so touch
-    /// coordinates keep matching the restarted encoder's video size.
-    pub fn set_display_size(&self, width: u32, height: u32) {
-        let (scaled_w, scaled_h) = compute_scaled_video_size(width, height, SCRCPY_MAX_SIZE);
-        self.video_width.store(width, Ordering::Relaxed);
-        self.video_height.store(height, Ordering::Relaxed);
-        self.scaled_width.store(scaled_w, Ordering::Relaxed);
-        self.scaled_height.store(scaled_h, Ordering::Relaxed);
+    /// Cancellation token fired when this session is stopped or dropped —
+    /// lets stream consumers detect a session restart without polling the
+    /// registry for a replacement session.
+    pub fn cancel_token(&self) -> tokio_util::sync::CancellationToken {
+        self.cancel.clone()
     }
 
     /// Rotate the device screen (toggles between portrait and landscape).
@@ -987,8 +1039,12 @@ async fn read_video_stream(
                         let _ = video_tx.send(packet);
                     }
                     Err(e) => {
-                        // EOF or a broken stream ends the reader.
+                        // EOF or a broken stream ends the reader — cancel the
+                        // session token so stream pumps treat the session as
+                        // dead (wait for a replacement, then reap it) instead
+                        // of blocking forever on a broadcast that never sends.
                         log::info!("[SCRCPY] [{serial}] video stream ended: {e} (packets={packet_count}, bytes={total_bytes})");
+                        cancel.cancel();
                         break;
                     }
                 }
@@ -1098,6 +1154,25 @@ pub struct ScrcpySessionManager {
     shutdown: AtomicBool,
     /// Serial → status mirror of `sessions`, readable without `await`.
     statuses: Arc<parking_lot::Mutex<HashMap<String, ScrcpySessionStatus>>>,
+    /// Serial → user-chosen stream options applied at session start; kept
+    /// across restarts (rotate, options change) and reused until changed.
+    options: Arc<Mutex<HashMap<String, ScrcpyStreamOptions>>>,
+    /// Fired whenever the `sessions` map changes (insert or remove), so a
+    /// stream pump waiting for a replacement session wakes immediately
+    /// instead of polling `get` in a loop.
+    session_changes: Notify,
+    /// Serial → cancellation token of the *current* video-forwarding pump.
+    /// A new `start_live_preview` call for the same serial replaces the
+    /// token, cancelling the superseded pump so only one task forwards
+    /// frames per serial (prevents duplicated sends over stale channels).
+    stream_pumps: Mutex<HashMap<String, CancellationToken>>,
+    /// Serials whose session was stopped permanently via the public
+    /// [`stop`](Self::stop) (user closed the preview, e2e stop command).
+    /// A stream pump waiting for a replacement session checks this to exit
+    /// immediately instead of lingering for the restart window. Internal
+    /// restarts (rotate, options change) do NOT mark — they re-register a
+    /// session moments later. Cleared by `start`.
+    stop_marks: Mutex<HashSet<String>>,
 }
 
 impl Default for ScrcpySessionManager {
@@ -1115,7 +1190,36 @@ impl ScrcpySessionManager {
             start_locks: Arc::new(Mutex::new(HashMap::new())),
             shutdown: AtomicBool::new(false),
             statuses: Arc::new(parking_lot::Mutex::new(HashMap::new())),
+            options: Arc::new(Mutex::new(HashMap::new())),
+            session_changes: Notify::new(),
+            stream_pumps: Mutex::new(HashMap::new()),
+            stop_marks: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Notified whenever the sessions map changes — stream pumps waiting for
+    /// a replacement session (restart) sleep on this instead of polling.
+    pub fn session_notified(&self) -> tokio::sync::futures::Notified<'_> {
+        self.session_changes.notified()
+    }
+
+    /// Register a new stream-forwarding pump for `serial`, cancelling the
+    /// previous one (if any). Returns the token the new pump must select on;
+    /// when it fires, the pump exits WITHOUT stopping the session — the
+    /// newer pump owns it now.
+    pub async fn register_pump(&self, serial: &str) -> CancellationToken {
+        let mut pumps = self.stream_pumps.lock().await;
+        let token = CancellationToken::new();
+        if let Some(old) = pumps.insert(serial.to_string(), token.clone()) {
+            old.cancel();
+        }
+        token
+    }
+
+    /// True when the serial's session was stopped permanently (user closed
+    /// the preview) and no new session has been started since.
+    pub async fn was_stopped(&self, serial: &str) -> bool {
+        self.stop_marks.lock().await.contains(serial)
     }
 
     /// Synchronous snapshot of the session status for one serial — `None`
@@ -1137,14 +1241,22 @@ impl ScrcpySessionManager {
 
     /// Start (or reuse) the scrcpy session for the given device serial.
     ///
+    /// Returns the live `Arc<ScrcpySession>` — callers must use it directly
+    /// rather than re-fetching with [`get`](Self::get): a `stop` queued on
+    /// the per-serial lock can remove the session between `start` returning
+    /// and a subsequent `get`, which would produce a spurious
+    /// "session not found after start" error.
+    ///
     /// # Errors
     ///
     /// Returns `Err` if the manager is shutting down, the ADB manager cannot be initialised, or the scrcpy session fails to start.
-    pub async fn start(&self, serial: &str) -> Result<(), String> {
+    pub async fn start(&self, serial: &str) -> Result<Arc<ScrcpySession>, String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
         // Serialize against concurrent start/stop for this serial.
         let serial_lock = self.serial_lock(serial).await;
         let _guard = serial_lock.lock().await;
+        // A new start supersedes any earlier permanent stop for this serial.
+        self.stop_marks.lock().await.remove(serial);
         // Check if a session already exists for this serial.
         {
             let sessions = self.sessions.lock().await;
@@ -1154,7 +1266,7 @@ impl ScrcpySessionManager {
                     existing.video_width.load(Ordering::Relaxed),
                     existing.video_height.load(Ordering::Relaxed)
                 );
-                return Ok(());
+                return Ok(Arc::clone(existing));
             }
         }
         if self.shutdown.load(Ordering::SeqCst) {
@@ -1166,10 +1278,17 @@ impl ScrcpySessionManager {
             );
             e
         })?;
+        let options = self
+            .options
+            .lock()
+            .await
+            .get(serial)
+            .copied()
+            .unwrap_or_default();
         log::debug!(
-            "[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?}"
+            "[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?} (options={options:?})"
         );
-        let session = ScrcpySession::start(&manager, serial).await?;
+        let session = ScrcpySession::start(&manager, serial, &options).await?;
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
         );
@@ -1181,22 +1300,44 @@ impl ScrcpySessionManager {
                 version: SCRCPY_SERVER_VERSION.to_string(),
             },
         );
+        let session = Arc::new(session);
         self.sessions
             .lock()
             .await
-            .insert(serial.to_string(), Arc::new(session));
+            .insert(serial.to_string(), Arc::clone(&session));
+        self.session_changes.notify_waiters();
         log::info!(
             "[scrcpy_manager::ScrcpySessionManager::start] session registered for {serial:?}"
         );
-        Ok(())
+        Ok(session)
     }
 
     /// Stop the scrcpy session for the given device serial, if running.
+    ///
+    /// Marks the serial as permanently stopped: a stream pump waiting for a
+    /// replacement session exits immediately instead of lingering for the
+    /// restart window. Internal restarts use [`stop_for_restart`](Self::stop_for_restart),
+    /// which does not mark.
     ///
     /// # Errors
     ///
     /// Returns `Err` if the session exists but fails to stop cleanly.
     pub async fn stop(&self, serial: &str) -> Result<(), String> {
+        self.stop_marks.lock().await.insert(serial.to_string());
+        self.stop_session(serial).await
+    }
+
+    /// Remove and stop the session without marking the serial — used by
+    /// internal restarts (rotate, stream-options change) that re-register a
+    /// replacement session right away, so waiting stream pumps resubscribe
+    /// instead of exiting.
+    async fn stop_for_restart(&self, serial: &str) -> Result<(), String> {
+        self.stop_session(serial).await
+    }
+
+    /// Shared stop body: serialize against in-flight `start`, remove the
+    /// session, wake waiting pumps, and release device resources.
+    async fn stop_session(&self, serial: &str) -> Result<(), String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::stop] entered with serial={serial:?}");
         // Serialize against an in-flight `start`: a stop issued while a session
         // is still starting waits for it and then removes the freshly
@@ -1206,6 +1347,7 @@ impl ScrcpySessionManager {
         let _guard = serial_lock.lock().await;
         let session = self.sessions.lock().await.remove(serial);
         self.statuses.lock().remove(serial);
+        self.session_changes.notify_waiters();
         if let Some(session) = session {
             session.stop().await?;
         } else {
@@ -1220,6 +1362,55 @@ impl ScrcpySessionManager {
     pub async fn get(&self, serial: &str) -> Option<Arc<ScrcpySession>> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::get] entered with serial={serial:?}");
         self.sessions.lock().await.get(serial).cloned()
+    }
+
+    /// Stream options currently stored for the serial (defaults when the
+    /// user never changed them).
+    pub async fn get_options(&self, serial: &str) -> ScrcpyStreamOptions {
+        self.options
+            .lock()
+            .await
+            .get(serial)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Store new stream options for the serial. When a session is live it is
+    /// restarted (stop+start, like `rotate_device`) so the new encoder
+    /// parameters take effect — the streaming pump re-subscribes to the
+    /// replacement session over the same frontend channel.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` if the session restart fails.
+    pub async fn set_options(
+        &self,
+        serial: &str,
+        options: ScrcpyStreamOptions,
+    ) -> Result<(), String> {
+        let previous = self
+            .options
+            .lock()
+            .await
+            .insert(serial.to_string(), options);
+        if previous == Some(options) {
+            return Ok(());
+        }
+        if self.get(serial).await.is_some() {
+            log::info!(
+                "[scrcpy_manager] set_options: restarting session for {serial:?} with {options:?}"
+            );
+            self.stop_for_restart(serial).await?;
+            if let Err(e) = self.start(serial).await {
+                // Roll back so the next start doesn't repeat a failing config.
+                match previous {
+                    Some(prev) => self.options.lock().await.insert(serial.to_string(), prev),
+                    None => self.options.lock().await.remove(serial),
+                };
+                return Err(e);
+            }
+        }
+        Ok(())
     }
 
     /// Forward a touch input to the device through the session control socket.
@@ -1349,14 +1540,22 @@ impl ScrcpySessionManager {
         // emulators (-no-window) the display's real size stays portrait, so
         // Android renders the rotated UI letterboxed inside the same buffer —
         // the preview keeps portrait dims with black bars instead of rotating.
-        // `wm size WxH` swaps the display size itself, which makes the scrcpy
-        // server restart the encoder at the new dims, so the video stream —
-        // and the whole preview area — actually rotates. Clearing the
+        // `wm size WxH` swaps the display size itself. Clearing the
         // rotation settings first removes any leftover logical override
         // (e.g. from a previous `emu rotate`) so it can't re-letterbox the
         // content inside the swapped size.
+        //
+        // The running scrcpy server does NOT follow the `wm size` change: it
+        // keeps the capture surface at the size negotiated at session start
+        // and SurfaceFlinger letterboxes the rotated composition into it —
+        // the preview shows a shrunken stream with black bars (or stalls
+        // while the on-device encoder wedges on the size change). The scrcpy
+        // control-message rotate (TYPE_ROTATE_DEVICE) is a no-op on Android
+        // 16. So once the display size is swapped, the session is restarted:
+        // a fresh server negotiates the video at the new dimensions and the
+        // streaming pump re-subscribes to the replacement session over the
+        // same frontend channel.
         let serial_owned = serial.to_string();
-        let session = self.get(serial).await;
         let (new_w, new_h) = tokio::task::spawn_blocking(move || -> Result<(u32, u32), String> {
             let manager = AdbManager::new()?;
             let out = manager.shell(Some(&serial_owned), "wm size");
@@ -1386,8 +1585,12 @@ impl ScrcpySessionManager {
         })
         .await
         .map_err(|e| format!("spawn_blocking: {e}"))??;
-        if let Some(session) = session {
-            session.set_display_size(new_w, new_h);
+        if self.get(serial).await.is_some() {
+            log::info!(
+                "[scrcpy_manager] rotate_device: restarting session for {serial:?} at {new_w}x{new_h}"
+            );
+            self.stop_for_restart(serial).await?;
+            self.start(serial).await?;
         }
         Ok(())
     }
@@ -1459,6 +1662,7 @@ impl ScrcpySessionManager {
         let sessions: Vec<(String, Arc<ScrcpySession>)> =
             self.sessions.lock().await.drain().collect();
         self.statuses.lock().clear();
+        self.session_changes.notify_waiters();
         log::info!(
             "[scrcpy_manager::ScrcpySessionManager::stop_all] stopping {} session(s)",
             sessions.len()

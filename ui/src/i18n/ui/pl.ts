@@ -248,6 +248,8 @@ export const pl = {
   livePreviewSelectDevice: 'Wybierz urządzenie',
   livePreviewNoDevices:
     'Brak podłączonych urządzeń. Podłącz urządzenie lub uruchom emulator, aby zobaczyć tutaj podgląd.',
+  livePreviewAllDevicesOpen: 'Wszystkie podłączone urządzenia są już otwarte.',
+  livePreviewNewPreview: 'Nowy podgląd na żywo',
   livePreviewStart: 'Uruchom podgląd',
   livePreviewStop: 'Zatrzymaj podgląd',
   livePreviewConnecting: 'Łączenie…',
@@ -267,6 +269,22 @@ export const pl = {
   livePreviewBtnRotate: 'Obróć ekran',
   livePreviewBtnScreenOn: 'Włącz ekran',
   livePreviewBtnScreenOff: 'Wyłącz ekran',
+  livePreviewStreamSettings: 'Ustawienia strumienia',
+  livePreviewQualityPreset: 'Preset jakości',
+  livePreviewPresetLow: 'Niska',
+  livePreviewPresetBalanced: 'Zbalansowana',
+  livePreviewPresetHigh: 'Wysoka',
+  livePreviewPresetOriginal: 'Oryginalna',
+  livePreviewPresetCustom: 'Niestandardowa',
+  livePreviewMaxResolution: 'Limit rozdzielczości',
+  livePreviewResolutionOriginal: 'Oryginalna',
+  livePreviewMaxFps: 'Limit klatek (FPS)',
+  livePreviewBitRate: 'Bitrate',
+  livePreviewStayAwake: 'Utrzymuj ekran włączony',
+  livePreviewShowTouches: 'Pokaż dotknięcia',
+  livePreviewClipboardSync: 'Synchronizuj schowek',
+  livePreviewOptionsRestartHint: 'Zmiany działają od razu — strumień restartuje się na chwilę.',
+  livePreviewClose: 'Zamknij podgląd',
   emulatorsTitle: 'Emulatory',
   emulatorsDescription:
     'Wirtualne urządzenia Android (AVD) dostępne na tym komputerze. Uruchamiaj, zatrzymuj, zmieniaj nazwę lub usuwaj je.',
@@ -336,5 +354,4 @@ export const pl = {
   wifiQuickConnectSection: 'Szybkie połączenie WiFi (IP:PORT)',
   wifiQuickConnectSectionHint:
     'Połącz ponownie, gdy telefon zmienił port ADB po WiFi (bez przechodzenia przez kreatora).',
-  livePreviewDevicesAvailable: 'dostępne',
 };

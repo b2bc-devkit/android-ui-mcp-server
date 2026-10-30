@@ -239,6 +239,8 @@ export const zh = {
   livePreviewTitle: '实时预览',
   livePreviewSelectDevice: '设备',
   livePreviewNoDevices: '没有已连接的设备。连接设备或启动模拟器以在此预览。',
+  livePreviewAllDevicesOpen: '所有已连接的设备均已打开。',
+  livePreviewNewPreview: '新建实时预览',
   livePreviewStart: '开始预览',
   livePreviewStop: '停止预览',
   livePreviewConnecting: '连接中…',

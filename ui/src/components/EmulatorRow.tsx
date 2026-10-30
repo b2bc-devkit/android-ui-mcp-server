@@ -20,8 +20,8 @@ export interface EmulatorRowProps {
   avd: EmulatorAvd;
   /** Translation function for the active locale. */
   t: (key: string) => string;
-  /** In-flight action key (`start:<name>` / `stop:<name>` / `delete:<name>` / `rename:<name>`). */
-  actionInFlight: string | null;
+  /** In-flight action keys (`start:<name>` / `stop:<name>` / `delete:<name>` / `rename:<name>`). */
+  pendingActions: ReadonlySet<string>;
   /** Start the emulator. */
   onStart: (avd: EmulatorAvd) => Promise<void>;
   /** Stop the emulator. */
@@ -43,7 +43,7 @@ export interface EmulatorRowProps {
 export function EmulatorRow({
   avd,
   t,
-  actionInFlight,
+  pendingActions,
   onStart,
   onStop,
   onDelete,
@@ -92,7 +92,14 @@ export function EmulatorRow({
     [onPreviewClick, onRenameClick, onDeleteClick],
   );
 
-  const busy = actionInFlight !== null;
+  // Only this row's buttons lock while one of its actions is pending —
+  // other AVDs stay interactive (e.g. a second emulator can be started
+  // while the first one is still booting).
+  const busy =
+    pendingActions.has(`start:${avd.name}`) ||
+    pendingActions.has(`stop:${avd.name}`) ||
+    pendingActions.has(`delete:${avd.name}`) ||
+    pendingActions.has(`rename:${avd.name}`);
 
   return (
     <ListRow
@@ -119,7 +126,7 @@ export function EmulatorRow({
               tone="danger"
               icon={<Codicon name="debug-stop" />}
               onClick={onStopClick}
-              loading={actionInFlight === `stop:${avd.name}`}
+              loading={pendingActions.has(`stop:${avd.name}`)}
               disabled={busy}
               title={t('emulatorsStop')}
             />
@@ -128,7 +135,7 @@ export function EmulatorRow({
               tone="success"
               icon={<Codicon name="play-circle" />}
               onClick={onStartClick}
-              loading={actionInFlight === `start:${avd.name}`}
+              loading={pendingActions.has(`start:${avd.name}`)}
               disabled={busy}
               title={t('emulatorsStart')}
             />
@@ -145,7 +152,7 @@ export function EmulatorRow({
             items={menuItems}
             onMenuClick={onMenuClick}
             disabled={busy}
-            loading={actionInFlight === `delete:${avd.name}`}
+            loading={pendingActions.has(`delete:${avd.name}`)}
           />
         </>
       }

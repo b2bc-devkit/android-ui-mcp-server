@@ -3,6 +3,7 @@
  * Preview viewport (Back, Home, Recents, Power, Volume, Screenshot, Rotate,
  * Screen on/off), mirroring the Android Studio "Running Devices" toolbar.
  */
+import { Spin } from 'antd';
 import type React from 'react';
 import type { LivePreviewActions } from '../hooks/useLivePreview.js';
 import { Codicon } from './ui/index.js';
@@ -17,6 +18,9 @@ export interface HardwareControlsProps {
   actions: LivePreviewActions;
   /** Whether all controls are disabled (no connected preview). */
   disabled: boolean;
+  /** Key of the action currently in flight — the matching button shows a
+   *  spinner and the whole strip is disabled while it runs. */
+  busyKey?: string | null;
 }
 
 /**
@@ -29,6 +33,7 @@ export function HardwareControls({
   t,
   actions,
   disabled,
+  busyKey,
 }: HardwareControlsProps): React.ReactElement {
   const buttons: { key: string; title: string; icon: React.ReactNode; onClick: () => void }[] = [
     { key: 'back', title: t('livePreviewBtnBack'), icon: <Codicon name="arrow-left" />, onClick: actions.back },
@@ -51,11 +56,11 @@ export function HardwareControls({
           type="button"
           className="live-preview-ctrl-btn"
           onClick={btn.onClick}
-          disabled={disabled}
+          disabled={disabled || busyKey != null}
           title={btn.title}
           aria-label={btn.title}
         >
-          {btn.icon}
+          {busyKey === btn.key ? <Spin size="small" /> : btn.icon}
           <span className="live-preview-ctrl-label">{btn.title}</span>
         </button>
       ))}

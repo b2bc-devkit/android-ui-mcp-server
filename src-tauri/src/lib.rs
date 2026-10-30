@@ -9,10 +9,11 @@ mod e2e_bridge;
 mod embedded;
 
 use commands::{
-    AppRuntime, get_adb_runtime, get_bootstrap, get_snapshot, inject_app_switch, inject_back,
-    inject_home, inject_power, inject_screenshot, inject_touch, inject_volume_down,
-    inject_volume_up, list_tools, request_app_shutdown, rotate_device, screen_off, screen_on,
-    start_live_preview, stop_live_preview, subscribe_ui_events, ui_command,
+    AppRuntime, get_adb_runtime, get_bootstrap, get_live_preview_options, get_snapshot,
+    inject_app_switch, inject_back, inject_home, inject_power, inject_screenshot, inject_touch,
+    inject_volume_down, inject_volume_up, list_tools, request_app_shutdown, rotate_device,
+    screen_off, screen_on, set_live_preview_options, start_live_preview, stop_live_preview,
+    subscribe_ui_events, ui_command,
 };
 use tauri::{
     Listener, Manager, WindowEvent,
@@ -260,6 +261,8 @@ pub fn run() {
             rotate_device,
             screen_on,
             screen_off,
+            get_live_preview_options,
+            set_live_preview_options,
         ])
         .setup(move |app| {
             log::info!("Android UI MCP Server (native Tauri host) starting...");

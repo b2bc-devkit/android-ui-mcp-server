@@ -256,6 +256,11 @@ export const en = {
   livePreviewConnected: 'Streaming',
   livePreviewDisconnected: 'Stopped',
   livePreviewError: 'Live preview error',
+  livePreviewStartupTitle: 'Starting preview',
+  livePreviewStartupWait: 'Waiting for the device',
+  livePreviewStartupBoot: 'Emulator is booting',
+  livePreviewStartupStream: 'Starting video stream',
+  livePreviewStartupFailed: 'Preview startup failed',
   livePreviewControlHint: 'Click or drag on the preview to send touch input to the device.',
   livePreviewUnsupportedBrowser:
     'This browser does not support WebCodecs, required to decode the live video stream.',

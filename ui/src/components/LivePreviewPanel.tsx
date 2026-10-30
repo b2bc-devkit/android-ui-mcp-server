@@ -13,7 +13,9 @@ import type React from 'react';
 import { memo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useLivePreview } from '../hooks/useLivePreview.js';
+import type { ScrcpyStartupStatus } from '../types.js';
 import { HardwareControls } from './HardwareControls.js';
+import { LivePreviewStartupOverlay } from './LivePreviewStartupOverlay.js';
 import { StreamQualityWidget } from './StreamQualityWidget.js';
 import { Codicon, EmptyText, IconButton } from './ui/index.js';
 
@@ -31,6 +33,9 @@ export interface LivePreviewPanelProps {
   active: boolean;
   /** Tab-strip DOM node the tab portals into (`null` on the first pass). */
   tabStrip: HTMLElement | null;
+  /** Backend-reported startup progress — drives the centered overlay while
+   * the preview is being established (e.g. a still-booting emulator). */
+  startup?: ScrcpyStartupStatus;
   /** Called when the user activates this panel's tab. */
   onActivate: (serial: string) => void;
   /** Called when the user closes the tab (removes it from the strip). */
@@ -52,6 +57,7 @@ export const LivePreviewPanel = memo(
     label,
     active,
     tabStrip,
+    startup,
     onActivate,
     onClose,
   }: LivePreviewPanelProps): React.ReactElement => {
@@ -69,7 +75,7 @@ export const LivePreviewPanel = memo(
       stopPreview,
       actions,
       pointerHandlers,
-    } = useLivePreview({ t, serial });
+    } = useLivePreview({ t, serial, active });
 
     const streaming = connectionState === 'connected' || connectionState === 'connecting';
 
@@ -148,11 +154,20 @@ export const LivePreviewPanel = memo(
               onPointerUp={pointerHandlers.onPointerUp}
               onPointerCancel={pointerHandlers.onPointerUp}
             />
-            {!hasCanvas && connectionState !== 'connected' && (
-              <div className="live-preview-empty">
-                <EmptyText>{statusText}</EmptyText>
-              </div>
-            )}
+            {!hasCanvas &&
+              connectionState !== 'connected' &&
+              (connectionState === 'connecting' || startup != null ? (
+                <LivePreviewStartupOverlay
+                  t={t}
+                  startup={startup}
+                  failed={connectionState === 'error'}
+                  errorMessage={errorMessage ?? undefined}
+                />
+              ) : (
+                <div className="live-preview-empty">
+                  <EmptyText>{statusText}</EmptyText>
+                </div>
+              ))}
             <StreamQualityWidget
               t={t}
               options={streamOptions}

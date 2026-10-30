@@ -88,6 +88,11 @@ pub struct ActiveSession {
     /// Active scrcpy live-preview session on this device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scrcpy: Option<crate::scrcpy::ScrcpySessionStatus>,
+    /// Granular startup progress for an in-flight live-preview start —
+    /// lets the UI render a detailed boot/startup status overlay instead
+    /// of a bare "connecting" state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrcpy_startup: Option<crate::scrcpy::ScrcpyStartupStatus>,
 }
 
 /// An active MCP tool with realtime state.
@@ -932,6 +937,14 @@ impl Diagnostics {
                     session.scrcpy = next;
                     changed = true;
                 }
+                let next_startup = session
+                    .serial
+                    .as_deref()
+                    .and_then(|s| scrcpy.startup_status(s));
+                if session.scrcpy_startup != next_startup {
+                    session.scrcpy_startup = next_startup;
+                    changed = true;
+                }
             }
             drop(inner);
             changed
@@ -1419,6 +1432,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                         is_emulator: Some(emulator),
                         ui_automator: uia2.status(&d.serial),
                         scrcpy: crate::scrcpy::scrcpy().status(&d.serial),
+                        scrcpy_startup: crate::scrcpy::scrcpy().startup_status(&d.serial),
                     }
                 })
                 .collect();
@@ -1571,6 +1585,12 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
     }
 }
 
+/// Settle window after a `track-devices` notification: a booting emulator
+/// fires several state transitions per second (offline → device), so
+/// coalesce bursts into a single `refresh_active_sessions` run — same
+/// pattern as the emulator cache broadcaster.
+const DEVICE_REFRESH_DEBOUNCE: Duration = Duration::from_millis(500);
+
 async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Receiver<()>) {
     // SAFETY: `_` lifetime elision on the params is intentional here;
     // this is an internal task.
@@ -1591,6 +1611,8 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
         tokio::select! {
             // Instant refresh on device change notification from track-devices.
             Some(()) = device_rx.recv() => {
+                tokio::time::sleep(DEVICE_REFRESH_DEBOUNCE).await;
+                while device_rx.try_recv().is_ok() {}
                 refresh_active_sessions(&diagnostics).await;
                 diagnostics.emit_snapshot().await;
             }
@@ -1602,6 +1624,11 @@ async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Rec
             // UiAutomator2 server lifecycle transitions (install/start/error).
             () = crate::ui::uia2_server::servers().changed().notified() => {
                 diagnostics.sync_ui_automator_status().await;
+            }
+            // Scrcpy session/startup transitions — surfaces granular
+            // live-preview boot progress as soon as the phase changes.
+            () = crate::scrcpy::scrcpy().session_notified() => {
+                diagnostics.sync_scrcpy_status().await;
             }
         }
     }

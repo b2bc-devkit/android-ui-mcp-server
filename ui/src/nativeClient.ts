@@ -43,7 +43,7 @@ export const DEFAULT_LIVE_PREVIEW_OPTIONS: LivePreviewStreamOptions = {
   maxFps: 30,
   videoBitRate: 4_000_000,
   stayAwake: false,
-  showTouches: false,
+  showTouches: true,
   clipboardAutosync: false,
 };
 

@@ -70,6 +70,8 @@ export interface ActiveSession {
   uiAutomator?: UiAutomatorStatus;
   /** Active scrcpy live-preview session on this device. */
   scrcpy?: ScrcpySessionStatus;
+  /** Granular startup progress for an in-flight live-preview start. */
+  scrcpyStartup?: ScrcpyStartupStatus;
 }
 
 /** Active scrcpy live-preview session status reported by the backend. */
@@ -80,6 +82,17 @@ export interface ScrcpySessionStatus {
   height: number;
   /** Version of the scrcpy server pushed to the device. */
   version: string;
+}
+
+/** Granular live-preview startup phase reported by the backend. */
+export type ScrcpyStartupPhase = 'waitingForDevice' | 'booting' | 'starting' | 'error';
+
+/** Startup progress of a live-preview session for one device serial. */
+export interface ScrcpyStartupStatus {
+  /** Current startup phase. */
+  phase: ScrcpyStartupPhase;
+  /** Optional detail — the failure message when `phase` is `error`. */
+  detail?: string;
 }
 
 /** Lifecycle state of the on-device UiAutomator2 server. */

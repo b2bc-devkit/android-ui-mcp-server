@@ -33,6 +33,12 @@ pub const DISABLE_ENV: &str = "ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER";
 const REMOTE_APK_DIR: &str = "/data/local/tmp";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(30);
+/// How often a healthy server gets the deep `/source` wedge probe. The
+/// probe dumps the entire accessibility tree on the device — far more
+/// expensive than `/status` — so between probes a `Running` entry is only
+/// checked with `forward` + `/status`. A failing UI tool call marks the
+/// entry `Error` via `mark_failed` and forces a full recheck anyway.
+const SOURCE_PROBE_INTERVAL: Duration = Duration::from_secs(300);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(30);
 const BASE_BACKOFF: Duration = Duration::from_secs(5);
@@ -99,6 +105,9 @@ struct Entry {
     failures: u32,
     next_attempt: Instant,
     last_check: Instant,
+    /// When the deep `/source` wedge probe last ran (and passed). `None`
+    /// means the server has never been deep-probed.
+    last_source_probe: Option<Instant>,
 }
 
 impl Entry {
@@ -120,6 +129,7 @@ impl Entry {
             failures: 0,
             next_attempt: now,
             last_check: now,
+            last_source_probe: None,
         }
     }
 }
@@ -485,17 +495,29 @@ impl UiAutomatorServers {
 
     /// Bring the server up (or confirm it is healthy) for `serial`.
     fn ensure_running(&self, serial: &str) -> Result<Ready, String> {
-        let (port, session_id) = self
+        let (port, session_id, was_running, source_probe_due) = self
             .entries
             .lock()
             .get(serial)
-            .map(|e| (e.port, e.session_id.clone()))
+            .map(|e| {
+                (
+                    e.port,
+                    e.session_id.clone(),
+                    e.status.state == UiAutomatorState::Running,
+                    e.last_source_probe
+                        .is_none_or(|t| t.elapsed() >= SOURCE_PROBE_INTERVAL),
+                )
+            })
             .unwrap_or_default();
         let adb = AdbManager::new()?;
         // ADB reports state `device` long before `pm`/`am` services exist on
         // a booting emulator — wait for boot completion so the provisioning
-        // below doesn't race Android's service startup.
-        wait_for_boot(&adb, serial)?;
+        // below doesn't race Android's service startup. Skipped when the
+        // server was already running: boot completion cannot revert while
+        // the device stays in `device` state.
+        if !was_running {
+            wait_for_boot(&adb, serial)?;
+        }
         let port = match port {
             Some(p) => p,
             None => free_local_port()?,
@@ -514,10 +536,22 @@ impl UiAutomatorServers {
             let reused = session_id.map_or_else(|| create_session_retry(port).ok(), Some);
             // `/status` + session are not enough: a shell `uiautomator dump`
             // wedges the server's `UiAutomation` — sessions still open but
-            // `/source` times out forever. Probe it before trusting the
-            // leftover.
-            let healthy = reused.as_ref().is_some_and(|id| source_works(port, id));
+            // `/source` times out forever. The probe itself dumps the full
+            // accessibility tree on the device, so a server that was healthy
+            // is only deep-probed every SOURCE_PROBE_INTERVAL; a real tool
+            // failure marks the entry Error via `mark_failed` and forces a
+            // full recheck regardless.
+            let healthy = match &reused {
+                Some(_) if was_running && !source_probe_due => true,
+                Some(id) => source_works(port, id),
+                None => false,
+            };
             if let (Some(session_id), true) = (reused, healthy) {
+                if (!was_running || source_probe_due)
+                    && let Some(entry) = self.entries.lock().get_mut(serial)
+                {
+                    entry.last_source_probe = Some(Instant::now());
+                }
                 return Ok(Ready {
                     port,
                     session_id,

@@ -8,7 +8,7 @@
  */
 import { Popover, Select, Switch, Typography } from 'antd';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LivePreviewStreamOptions } from '../nativeClient.js';
 import { Codicon } from './ui/index.js';
 
@@ -31,6 +31,10 @@ const BIT_RATE_CHOICES = [500_000, 1_000_000, 2_000_000, 4_000_000, 8_000_000, 1
 const APPLY_DEBOUNCE_MS = 400;
 
 const PANEL_SELECT_STYLE: React.CSSProperties = { flex: 1, minWidth: 0 };
+
+/// 8px popover↔button gap — same as the widget's 8px stage inset, so all
+/// spacings around the panel are equal (AntD's default is tighter).
+const POPOVER_ALIGN = { offset: [0, -8] as [number, number] };
 
 /** Human-friendly bit rate label (500000 → "0.5 Mbps"). */
 function formatBitRate(bps: number): string {
@@ -97,6 +101,16 @@ export function StreamQualityWidget({
   onApply,
 }: StreamQualityWidgetProps): React.ReactElement {
   const [open, setOpen] = useState(false);
+  /// A new preview panel opens with the settings popover visible — surfaces
+  /// the stream controls without the user having to discover the gear
+  /// button. Fires once per mount, when the first effective options arrive.
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!autoOpenedRef.current && options != null) {
+      autoOpenedRef.current = true;
+      setOpen(true);
+    }
+  }, [options]);
   /// The values shown in the controls — the last backend echo, or the user's
   /// edits when they have diverged from it.
   const [draft, setDraft] = useState<LivePreviewStreamOptions | null>(null);
@@ -268,6 +282,7 @@ export function StreamQualityWidget({
       onOpenChange={setOpen}
       trigger="click"
       placement="topLeft"
+      align={POPOVER_ALIGN}
       arrow={false}
       content={panel}
     >

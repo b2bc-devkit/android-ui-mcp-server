@@ -58,16 +58,6 @@
   border-bottom-color: var(--accent);
 }
 
-.live-preview-tab.is-static {
-  cursor: default;
-  color: var(--text-muted);
-}
-
-.live-preview-tab.is-static:hover {
-  color: var(--text-muted);
-  background: transparent;
-}
-
 .live-preview-tab-label {
   max-width: 180px;
   overflow: hidden;
@@ -302,4 +292,70 @@
 .live-preview-stream-hint {
   display: block;
   font-size: 11px !important;
+}
+
+/* Centered startup-progress card — same visual language as the settings
+   popover (bordered, translucent, blurred). Shown while a preview is being
+   established; replaces the bare "Connecting…" empty state. */
+.live-preview-startup {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-preview-startup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+  max-width: 300px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-divider);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.live-preview-startup-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.live-preview-startup-title.is-error {
+  color: var(--status-error);
+}
+
+.live-preview-startup-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.live-preview-startup-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.live-preview-startup-step.is-done {
+  color: var(--status-success);
+}
+
+.live-preview-startup-step.is-current {
+  color: var(--text-primary);
+}
+
+.live-preview-startup-detail {
+  color: var(--text-secondary);
+  font-size: 11px;
+  word-break: break-word;
 }

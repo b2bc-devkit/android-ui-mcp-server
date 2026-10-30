@@ -130,7 +130,7 @@ impl Default for ScrcpyStreamOptions {
             max_fps: SCRCPY_MAX_FPS,
             video_bit_rate: SCRCPY_DEFAULT_BIT_RATE,
             stay_awake: false,
-            show_touches: false,
+            show_touches: true,
             clipboard_autosync: false,
         }
     }
@@ -173,36 +173,69 @@ async fn cleanup_failed_start(serial: &str) {
     .await;
 }
 
-/// Block until `serial` is fully usable (ADB state `device` and
-/// `sys.boot_completed=1`) or [`DEVICE_READY_TIMEOUT`] elapses.
+/// Result of a single device-readiness probe inside [`wait_for_device_ready`].
+enum DeviceProbe {
+    /// Serial absent from `adb devices`, or still in a non-`device` state
+    /// (e.g. `offline` while the emulator registers with ADB).
+    Absent,
+    /// ADB sees the device (`state == "device"`) but Android has not
+    /// finished booting (`sys.boot_completed` is still 0).
+    Booting,
+    /// Device fully usable — safe to push/start the scrcpy server.
+    Ready,
+}
+
+/// Poll ADB every [`DEVICE_READY_POLL`] until the device is ready (state `device`
+/// AND `sys.boot_completed=1`) or [`DEVICE_READY_TIMEOUT`] elapses.
 /// `adb_client` does synchronous TCP I/O, so each poll runs inside
 /// `spawn_blocking` to keep the tokio worker free.
+///
+/// `on_phase` is invoked whenever the observed startup phase changes so the
+/// admin UI can show granular progress ("waiting for device" → "booting")
+/// instead of a bare spinner. It only fires on transitions, not per poll.
 /// # Errors
-async fn wait_for_device_ready(serial: &str) -> Result<(), String> {
+async fn wait_for_device_ready(
+    serial: &str,
+    on_phase: &mut (dyn FnMut(ScrcpyStartupPhase) + Send),
+) -> Result<(), String> {
     let deadline = tokio::time::Instant::now() + DEVICE_READY_TIMEOUT;
     let mut logged_wait = false;
+    let mut reported: Option<ScrcpyStartupPhase> = None;
     loop {
         let serial_owned = serial.to_string();
-        let ready = tokio::task::spawn_blocking(move || -> bool {
+        let probe = tokio::task::spawn_blocking(move || -> DeviceProbe {
             let Ok(manager) = AdbManager::new() else {
-                return false;
+                return DeviceProbe::Absent;
             };
             let Ok(devices) = manager.list_devices() else {
-                return false;
+                return DeviceProbe::Absent;
             };
             let Some(device) = devices.iter().find(|d| d.serial == serial_owned) else {
-                return false;
+                return DeviceProbe::Absent;
             };
             if device.state != "device" {
-                return false;
+                return DeviceProbe::Absent;
             }
             let boot = manager.shell(Some(&serial_owned), "getprop sys.boot_completed");
-            boot.success && boot.output.as_deref().map(str::trim) == Some("1")
+            if boot.success && boot.output.as_deref().map(str::trim) == Some("1") {
+                DeviceProbe::Ready
+            } else {
+                DeviceProbe::Booting
+            }
         })
         .await
         .map_err(|e| format!("device readiness check failed: {e}"))?;
-        if ready {
+        if matches!(probe, DeviceProbe::Ready) {
             return Ok(());
+        }
+        let phase = match probe {
+            DeviceProbe::Absent => ScrcpyStartupPhase::WaitingForDevice,
+            DeviceProbe::Booting => ScrcpyStartupPhase::Booting,
+            DeviceProbe::Ready => unreachable!("ready returns above"),
+        };
+        if reported != Some(phase) {
+            on_phase(phase);
+            reported = Some(phase);
         }
         if tokio::time::Instant::now() >= deadline {
             return Err(format!(
@@ -258,13 +291,15 @@ impl ScrcpySession {
         _manager: &AdbManager,
         serial: &str,
         options: &ScrcpyStreamOptions,
+        on_phase: &mut (dyn FnMut(ScrcpyStartupPhase) + Send),
     ) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session (options={options:?})");
 
         // A preview requested while the emulator is still booting: wait for
         // the device to be fully usable instead of failing the JAR push with
         // `device offline`.
-        wait_for_device_ready(serial).await?;
+        wait_for_device_ready(serial, on_phase).await?;
+        on_phase(ScrcpyStartupPhase::Starting);
 
         // All ADB operations (push, shell, reverse) use the `adb_client` crate
         // which performs blocking TCP I/O. Calling them directly from an async
@@ -1130,6 +1165,39 @@ fn parse_screen_size(output: &str) -> Option<(u32, u32)> {
     physical
 }
 
+/// Granular startup phase of a live-preview session — surfaced to the
+/// admin UI while a preview is being established (e.g. a still-booting
+/// emulator), instead of a bare "connecting" state.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ScrcpyStartupPhase {
+    /// The serial is not visible to ADB yet — the emulator is still
+    /// registering with the ADB server (`offline` or not listed).
+    WaitingForDevice,
+    /// ADB sees the device but Android has not finished booting
+    /// (`sys.boot_completed` is still 0).
+    Booting,
+    /// Device ready — pushing the scrcpy server, opening the tunnel
+    /// and connecting the video/control sockets.
+    Starting,
+    /// Session startup failed — `detail` carries the error message.
+    Error,
+}
+
+/// Startup progress of a live-preview session for one device serial.
+/// Present only while a `start` is in flight (or after it failed) — the
+/// entry is cleared once the session registers.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrcpyStartupStatus {
+    /// Current startup phase.
+    pub phase: ScrcpyStartupPhase,
+    /// Optional detail — the failure message for
+    /// [`ScrcpyStartupPhase::Error`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
 /// Per-device scrcpy session status for the admin UI.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1154,6 +1222,11 @@ pub struct ScrcpySessionManager {
     shutdown: AtomicBool,
     /// Serial → status mirror of `sessions`, readable without `await`.
     statuses: Arc<parking_lot::Mutex<HashMap<String, ScrcpySessionStatus>>>,
+    /// Serial → granular startup progress for in-flight `start` calls —
+    /// lets the admin UI show "waiting for device" / "emulator booting"
+    /// instead of a bare connecting spinner. Cleared on success/stop,
+    /// kept on failure so the panel can show what went wrong.
+    startup: Arc<parking_lot::Mutex<HashMap<String, ScrcpyStartupStatus>>>,
     /// Serial → user-chosen stream options applied at session start; kept
     /// across restarts (rotate, options change) and reused until changed.
     options: Arc<Mutex<HashMap<String, ScrcpyStreamOptions>>>,
@@ -1190,6 +1263,7 @@ impl ScrcpySessionManager {
             start_locks: Arc::new(Mutex::new(HashMap::new())),
             shutdown: AtomicBool::new(false),
             statuses: Arc::new(parking_lot::Mutex::new(HashMap::new())),
+            startup: Arc::new(parking_lot::Mutex::new(HashMap::new())),
             options: Arc::new(Mutex::new(HashMap::new())),
             session_changes: Notify::new(),
             stream_pumps: Mutex::new(HashMap::new()),
@@ -1226,6 +1300,29 @@ impl ScrcpySessionManager {
     /// when no live-preview session is active for the device.
     pub fn status(&self, serial: &str) -> Option<ScrcpySessionStatus> {
         self.statuses.lock().get(serial).cloned()
+    }
+
+    /// Synchronous snapshot of the startup progress for one serial — `None`
+    /// when no preview start is in flight (or last start was cleaned up).
+    pub fn startup_status(&self, serial: &str) -> Option<ScrcpyStartupStatus> {
+        self.startup.lock().get(serial).cloned()
+    }
+
+    /// Record a startup phase transition and wake status listeners
+    /// (`snapshot_broadcaster` relays it into the next UI snapshot).
+    fn set_startup(&self, serial: &str, phase: ScrcpyStartupPhase, detail: Option<String>) {
+        self.startup
+            .lock()
+            .insert(serial.to_string(), ScrcpyStartupStatus { phase, detail });
+        self.session_changes.notify_waiters();
+    }
+
+    /// Drop the startup entry once the session registers (or is stopped) —
+    /// the regular `status` mirror takes over from there.
+    fn clear_startup(&self, serial: &str) {
+        if self.startup.lock().remove(serial).is_some() {
+            self.session_changes.notify_waiters();
+        }
     }
 
     /// The per-serial lock that serializes `start`/`stop` for one device.
@@ -1288,7 +1385,31 @@ impl ScrcpySessionManager {
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] calling ScrcpySession::start for {serial:?} (options={options:?})"
         );
-        let session = ScrcpySession::start(&manager, serial, &options).await?;
+        // Mirror granular startup progress into `startup` so the admin UI
+        // can show which stage a slow preview start is in (a booting
+        // emulator can sit in "waiting for device" for over a minute).
+        self.set_startup(serial, ScrcpyStartupPhase::WaitingForDevice, None);
+        let startup_map = Arc::clone(&self.startup);
+        let changes = &self.session_changes;
+        let mut on_phase = |phase: ScrcpyStartupPhase| {
+            startup_map.lock().insert(
+                serial.to_string(),
+                ScrcpyStartupStatus {
+                    phase,
+                    detail: None,
+                },
+            );
+            changes.notify_waiters();
+        };
+        let session = match ScrcpySession::start(&manager, serial, &options, &mut on_phase).await {
+            Ok(session) => session,
+            Err(err) => {
+                // Keep the failure visible until the next start/stop clears it.
+                self.set_startup(serial, ScrcpyStartupPhase::Error, Some(err.clone()));
+                return Err(err);
+            }
+        };
+        self.clear_startup(serial);
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
         );
@@ -1347,6 +1468,7 @@ impl ScrcpySessionManager {
         let _guard = serial_lock.lock().await;
         let session = self.sessions.lock().await.remove(serial);
         self.statuses.lock().remove(serial);
+        self.startup.lock().remove(serial);
         self.session_changes.notify_waiters();
         if let Some(session) = session {
             session.stop().await?;
@@ -1662,6 +1784,7 @@ impl ScrcpySessionManager {
         let sessions: Vec<(String, Arc<ScrcpySession>)> =
             self.sessions.lock().await.drain().collect();
         self.statuses.lock().clear();
+        self.startup.lock().clear();
         self.session_changes.notify_waiters();
         log::info!(
             "[scrcpy_manager::ScrcpySessionManager::stop_all] stopping {} session(s)",

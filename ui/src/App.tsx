@@ -62,7 +62,7 @@ import {
 } from './i18n/index.js';
 import { nativeClient } from './nativeClient.js';
 import { DARK_THEME, LIGHT_THEME } from './theme.js';
-import type { AdbRuntime, Snapshot, ThemeMode } from './types.js';
+import type { AdbRuntime, ScrcpyStartupStatus, Snapshot, ThemeMode } from './types.js';
 import { EMPTY_SNAPSHOT, EMULATOR_START_PENDING_TIMEOUT_MS } from './types.js';
 import { copyTextToClipboard } from './utils/clipboard.js';
 import { formatTemplate } from './utils/formatHelpers.js';
@@ -150,10 +150,6 @@ export function App() {
     () => activeSessions.some((s) => s.transport === 'wifi'),
     [activeSessions],
   );
-  const livePreviewDevices = useMemo(
-    () => buildLivePreviewDevices(activeSessions),
-    [activeSessions],
-  );
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
 
@@ -174,6 +170,25 @@ export function App() {
 
   // ── Emulators (native event bus) ─────────────────────────────────────
   const emulators = useEmulators(eventBusRef);
+
+  // Live-preview device picker: AVD names enrich the generic model label
+  // (`sdk_gphone64_x86_64`) so emulator rows match the Emulators section.
+  const livePreviewDevices = useMemo(
+    () => buildLivePreviewDevices(activeSessions, emulators.avds),
+    [activeSessions, emulators.avds],
+  );
+
+  // Per-serial live-preview startup progress — feeds each panel's centered
+  // boot/startup overlay (e.g. a still-booting emulator).
+  const livePreviewStartup = useMemo(() => {
+    const map = new Map<string, ScrcpyStartupStatus>();
+    for (const session of activeSessions) {
+      if (session.serial && session.scrcpyStartup) {
+        map.set(session.serial, session.scrcpyStartup);
+      }
+    }
+    return map;
+  }, [activeSessions]);
 
   const wizardAvds = useMemo(
     () =>
@@ -793,6 +808,7 @@ export function App() {
             onActivatePreview={setActiveLivePreview}
             onOpenPreview={openLivePreview}
             onClosePreview={closeLivePreview}
+            startupBySerial={livePreviewStartup}
           />
         </Suspense>
       </DockSection>

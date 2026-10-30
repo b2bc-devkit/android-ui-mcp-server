@@ -89,6 +89,10 @@ export interface UseLivePreviewArgs {
   /** Serial of the device this preview streams — fixed for the hook's
    *  lifetime (one hook instance per preview panel). */
   serial: string;
+  /** Whether this preview's tab is currently visible. Hidden panels keep
+   *  the scrcpy session and channel alive but skip video decoding — decode
+   *  work for an invisible canvas is pure waste. */
+  active: boolean;
 }
 
 /**
@@ -129,7 +133,7 @@ export interface LivePreviewSession {
  * @param args - The {@link UseLivePreviewArgs} for the hook.
  * @returns The {@link LivePreviewSession} bundle.
  */
-export function useLivePreview({ t, serial }: UseLivePreviewArgs): LivePreviewSession {
+export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LivePreviewSession {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   /// True while this hook owns (or is starting) a backend preview session —
   /// teardown only calls `stop_live_preview` when a start was issued.
@@ -193,6 +197,22 @@ export function useLivePreview({ t, serial }: UseLivePreviewArgs): LivePreviewSe
   /// imperatively (no React state) because it updates at pointer-move
   /// frequency.
   const touchDotRef = useRef<HTMLDivElement | null>(null);
+  /// Mirror of the `active` prop for the frame callback — data frames are
+  /// dropped while the tab is hidden so the decoder does no work for an
+  /// invisible canvas. Kept as a ref because `handleFrame` must read the
+  /// latest value without re-subscribing the channel.
+  const activeRef = useRef(active);
+  /// Set when a hidden panel becomes visible again: WebCodecs cannot
+  /// resume mid-stream on a P/B-frame, so decoding restarts at the next
+  /// keyframe boundary (same requirement as the initial connect).
+  const awaitingKeyframeRef = useRef(false);
+
+  useEffect(() => {
+    if (active && !activeRef.current) {
+      awaitingKeyframeRef.current = true;
+    }
+    activeRef.current = active;
+  }, [active]);
 
   // Load the stored stream options for the bound device.
   // Falls back to the backend defaults when the query fails so the widget
@@ -480,6 +500,17 @@ export function useLivePreview({ t, serial }: UseLivePreviewArgs): LivePreviewSe
       const frameData = buffer.subarray(2);
       const writer = writerRef.current;
       if (!writer) return;
+      // Hidden tab: drain the channel (keeps the session alive) but skip
+      // decode — codec-config packets are tiny and still pass through so
+      // the decoder stays primed. After re-showing, drop P/B-frames until
+      // the next keyframe — they can't decode without a reference frame.
+      if (kind === 1) {
+        if (!activeRef.current) return;
+        if (awaitingKeyframeRef.current) {
+          if (!keyframe) return;
+          awaitingKeyframeRef.current = false;
+        }
+      }
       void writer
         .write(
           kind === 0

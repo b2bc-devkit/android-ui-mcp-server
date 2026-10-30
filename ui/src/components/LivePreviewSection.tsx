@@ -18,6 +18,7 @@ import { Dropdown, Typography, type MenuProps } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import type { LivePreviewActions } from '../hooks/useLivePreview.js';
+import type { ScrcpyStartupStatus } from '../types.js';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
 import { HardwareControls } from './HardwareControls.js';
 import { LivePreviewPanel } from './LivePreviewPanel.js';
@@ -70,6 +71,9 @@ export interface LivePreviewSectionProps {
   onOpenPreview: (serial: string) => void;
   /** Close the preview tab for the given serial. */
   onClosePreview: (serial: string) => void;
+  /** Backend-reported startup progress per serial — drives each panel's
+   * centered boot/startup overlay while its preview is being established. */
+  startupBySerial?: ReadonlyMap<string, ScrcpyStartupStatus>;
 }
 
 /**
@@ -89,6 +93,7 @@ export const LivePreviewSection = memo(
     onActivatePreview,
     onOpenPreview,
     onClosePreview,
+    startupBySerial,
   }: LivePreviewSectionProps): React.ReactElement => {
     const isSupported = typeof globalThis.VideoDecoder !== 'undefined';
 
@@ -170,14 +175,7 @@ export const LivePreviewSection = memo(
         ) : (
           <div className="live-preview-body-wrap">
             <div className="live-preview-tabbar">
-              <div className="live-preview-tabs" role="tablist" ref={setTabStripEl}>
-                {openSerials.length === 0 && (
-                  <span className="live-preview-tab is-static">
-                    <Codicon name="device-mobile" />
-                    {t('livePreviewTitle')}
-                  </span>
-                )}
-              </div>
+              <div className="live-preview-tabs" role="tablist" ref={setTabStripEl} />
               <Dropdown menu={addMenu} trigger={CLICK_TRIGGER} placement="bottomLeft">
                 <button
                   type="button"
@@ -213,6 +211,7 @@ export const LivePreviewSection = memo(
                     label={labelFor.get(serial) ?? serial}
                     active={serial === effectiveActive}
                     tabStrip={tabStripEl}
+                    startup={startupBySerial?.get(serial)}
                     onActivate={onActivatePreview}
                     onClose={onClosePreview}
                   />

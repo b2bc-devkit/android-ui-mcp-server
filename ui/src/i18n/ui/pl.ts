@@ -256,6 +256,11 @@ export const pl = {
   livePreviewConnected: 'Strumieniowanie',
   livePreviewDisconnected: 'Zatrzymano',
   livePreviewError: 'Błąd podglądu na żywo',
+  livePreviewStartupTitle: 'Uruchamianie podglądu',
+  livePreviewStartupWait: 'Oczekiwanie na urządzenie',
+  livePreviewStartupBoot: 'Emulator uruchamia się',
+  livePreviewStartupStream: 'Uruchamianie strumienia wideo',
+  livePreviewStartupFailed: 'Nie udało się uruchomić podglądu',
   livePreviewControlHint: 'Kliknij lub przeciągnij na podglądzie, aby wysłać dotyk do urządzenia.',
   livePreviewUnsupportedBrowser:
     'Ta przeglądarka nie wspiera WebCodecs, wymaganego do dekodowania strumienia wideo.',

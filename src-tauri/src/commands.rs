@@ -599,6 +599,17 @@ pub(crate) async fn ui_command_inner(
             emulator::stop_avd(&serial)
                 .await
                 .map_err(|error| error.to_string())?;
+            // Tear down any live preview on the device right away — the
+            // track-devices refresh also does this, but doing it here gives
+            // the frontend an instant end-of-stream instead of waiting for
+            // the serial to fully unregister from adb.
+            {
+                let scrcpy = state.scrcpy;
+                let stop_serial = serial.clone();
+                tokio::spawn(async move {
+                    let _ = scrcpy.stop(&stop_serial).await;
+                });
+            }
             if state.emulators.refresh().await {
                 state.emulators.broadcast(&state.diagnostics).await;
             }

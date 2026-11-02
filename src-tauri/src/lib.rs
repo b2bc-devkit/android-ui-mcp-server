@@ -40,6 +40,11 @@ fn notify_started_in_tray(app: &tauri::AppHandle) {
 }
 
 const MAIN_WINDOW_LABEL: &str = "main";
+
+/// Serializes `show_main_window` — a tray click and a second-instance
+/// launch can fire within the same millisecond; without a guard both could
+/// observe "no window" and race to create the WebView twice.
+static SHOW_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const E2E_CDP_PORT_ENV: &str = "ANDROID_MCP_E2E_CDP_PORT";
 
 /// Main window config from `tauri.conf.json` (the window has `"create": false`
@@ -81,6 +86,9 @@ fn create_main_window(
 
 fn show_main_window(app: &tauri::AppHandle) {
     log::trace!("[app::show_main_window] entered");
+    let _guard = SHOW_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let window = if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         window
     } else {

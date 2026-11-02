@@ -57,10 +57,14 @@ function updateTouchDotElement(
   dotRef: { current: HTMLDivElement | null },
   event: React.PointerEvent<HTMLElement>,
   phase: 'down' | 'move' | 'up',
+  visible: boolean,
 ): void {
   if (!mount) return;
   let dot = dotRef.current;
   if (phase === 'down') {
+    // Touches landing on the letterbox bars get no indicator — they don't
+    // correspond to a video position.
+    if (!visible) return;
     dot?.remove();
     dot = document.createElement('div');
     dot.className = 'live-preview-touch-dot';
@@ -68,16 +72,40 @@ function updateTouchDotElement(
     dotRef.current = dot;
   }
   if (!dot) return;
-  const rect = mount.getBoundingClientRect();
-  dot.style.transform = `translate(${event.clientX - rect.left}px, ${
-    event.clientY - rect.top
-  }px) translate(-50%, -50%)`;
+  // Dragging off the drawn frame hides the indicator until the pointer
+  // re-enters the video area.
+  dot.style.display = visible ? '' : 'none';
+  if (visible) {
+    const rect = mount.getBoundingClientRect();
+    dot.style.transform = `translate(${event.clientX - rect.left}px, ${
+      event.clientY - rect.top
+    }px) translate(-50%, -50%)`;
+  }
   if (phase === 'up') {
     const stale = dot;
     stale.classList.add('is-up');
     window.setTimeout(() => stale.remove(), 350);
     dotRef.current = null;
   }
+}
+
+/// True when the pointer lands inside the drawn video frame — the canvas
+/// uses `object-fit: contain`, so letterbox bars flank the frame and must
+/// not show a touch indicator.
+function pointerInsideVideo(
+  mount: HTMLDivElement | null,
+  video: { width: number; height: number } | null,
+  clientX: number,
+  clientY: number,
+): boolean {
+  if (!mount || !video || video.width <= 0 || video.height <= 0) return true;
+  const rect = mount.getBoundingClientRect();
+  const scale = Math.min(rect.width / video.width, rect.height / video.height);
+  const drawnW = video.width * scale;
+  const drawnH = video.height * scale;
+  const x = clientX - rect.left - (rect.width - drawnW) / 2;
+  const y = clientY - rect.top - (rect.height - drawnH) / 2;
+  return x >= 0 && x <= drawnW && y >= 0 && y <= drawnH;
 }
 
 /**
@@ -383,8 +411,19 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
 
   const updateTouchDot = useCallback(
     (event: React.PointerEvent<HTMLElement>, phase: 'down' | 'move' | 'up') =>
-      updateTouchDotElement(canvasMountRef.current, touchDotRef, event, phase),
-    [],
+      updateTouchDotElement(
+        canvasMountRef.current,
+        touchDotRef,
+        event,
+        phase,
+        pointerInsideVideo(
+          canvasMountRef.current,
+          videoSize,
+          event.clientX,
+          event.clientY,
+        ),
+      ),
+    [videoSize],
   );
 
   const onPointerDown = useCallback(

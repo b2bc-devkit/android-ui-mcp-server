@@ -1116,6 +1116,14 @@ impl Diagnostics {
         set.insert(serial.to_string());
     }
 
+    /// Snapshot of serials the user manually disconnected. Everywhere else
+    /// treats them as gone — the sessions list, UIA2 reconcile, and the
+    /// stale-preview reaper — so components enumerating "running" devices
+    /// should exclude them too.
+    pub async fn manual_disconnects(&self) -> HashSet<String> {
+        self.manual_disconnects.read().await.clone()
+    }
+
     /// Remove a manual-disconnect block (e.g. on explicit reconnect).
     pub async fn clear_manual_disconnect(&self, serial: &str) {
         // SAFETY: `_` lifetime elision on the `&str` param is intentional
@@ -1393,6 +1401,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                 .map(|d| d.serial.clone())
                 .collect();
             uia2.reconcile(&online);
+            let adb_listed = devices.len();
             let sessions: Vec<ActiveSession> = devices
                 .into_iter()
                 .filter(|d| !manual.contains(&d.serial))
@@ -1437,14 +1446,42 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                 })
                 .collect();
             log::trace!(
-                "[ADB] detected {} device(s): {}",
+                "[ADB] detected {} device(s){}: {}",
                 sessions.len(),
+                if adb_listed == sessions.len() {
+                    String::new()
+                } else {
+                    format!(" of {adb_listed} adb-listed (rest manual-disconnected)")
+                },
                 sessions
                     .iter()
                     .map(|s| format!("{}({})", s.id, s.state))
                     .collect::<Vec<_>>()
                     .join(", ")
             );
+            // Tear down preview sessions whose device disappeared (killed
+            // emulator, unplugged device). Spawned per serial: `stop`
+            // serializes behind any in-flight `start` for that device,
+            // which would otherwise stall the broadcaster loop for the
+            // length of a boot wait. Marking `stop_marks` happens before the
+            // lock wait, so stream pumps exit promptly regardless.
+            {
+                let present: std::collections::HashSet<String> =
+                    sessions.iter().filter_map(|s| s.serial.clone()).collect();
+                let scrcpy = crate::scrcpy::scrcpy();
+                for serial in scrcpy.stale_serials(&present).await {
+                    tokio::spawn(async move {
+                        log::info!(
+                            "[scrcpy_manager] device {serial} gone — stopping its preview session"
+                        );
+                        if let Err(e) = scrcpy.stop(&serial).await {
+                            log::warn!(
+                                "[scrcpy_manager] stop for gone device {serial} failed: {e}"
+                            );
+                        }
+                    });
+                }
+            }
             diagnostics.set_active_sessions(sessions).await;
 
             // Detect the actual adb binary path so the UI can display it.

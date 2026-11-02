@@ -270,7 +270,15 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     // Cross-reference with running emulator instances via `adb devices` +
     // `adb emu avd name` to populate the `serial` and `running` fields.
     // Run in a blocking task since ADB shell calls are synchronous.
-    let running = tokio::task::spawn_blocking(running_emulator_serials)
+    // Serials the user manually disconnected are treated as gone everywhere
+    // else (sessions list, UIA2 reconcile, the stale-preview reaper) —
+    // excluding them here too keeps the AVD card from offering a Preview
+    // that the reaper would kill seconds after it starts.
+    let excluded: HashSet<String> = match crate::diagnostics::Diagnostics::try_global() {
+        Some(d) => d.manual_disconnects().await,
+        None => HashSet::new(),
+    };
+    let running = tokio::task::spawn_blocking(move || running_emulator_serials(&excluded))
         .await
         .map_err(|e| format!("Failed to query running emulators: {e}"))?;
     match &running {
@@ -506,8 +514,14 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
 ///
 /// Runs `adb devices` to find emulator serials (e.g. "emulator-5554"), then
 /// for each runs `adb -s <serial> emu avd name` to get the AVD name.
+/// Only serials in `device` state count — an `offline`/`unauthorized` serial
+/// is an emulator whose adbd hasn't connected yet, and reporting it as
+/// running would fire the frontend's auto-preview while the device is still
+/// unusable (and would swallow the real offline→device list change later).
+/// Serials in `excluded` (manual disconnects) are skipped too — the rest of
+/// the app treats them as gone.
 /// Returns a list of (serial, avd_name) pairs.
-fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
+fn running_emulator_serials(excluded: &HashSet<String>) -> Result<Vec<(String, String)>, String> {
     let manager = AdbManager::new()?;
     let devices = manager.list_devices()?;
     // Drop cached AVD names for serials that went away — a recycled serial
@@ -530,6 +544,21 @@ fn running_emulator_serials() -> Result<Vec<(String, String)>, String> {
         if !device.serial.starts_with("emulator-") {
             log::trace!(
                 "[EMULATOR] skipping non-emulator device: {} (state={})",
+                device.serial,
+                device.state
+            );
+            continue;
+        }
+        if excluded.contains(&device.serial) {
+            log::trace!(
+                "[EMULATOR] skipping {} — manually disconnected",
+                device.serial
+            );
+            continue;
+        }
+        if device.state != "device" {
+            log::trace!(
+                "[EMULATOR] skipping {} — not usable yet (state={})",
                 device.serial,
                 device.state
             );
@@ -728,6 +757,7 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
     device_changes: &mut broadcast::Receiver<()>,
 ) -> Result<String, String> {
     let deadline = tokio::time::Instant::now() + DEVICE_VISIBLE_TIMEOUT;
+    let mut last_pending: Vec<(String, String)> = Vec::new();
     loop {
         let states = tokio::task::spawn_blocking(emulator_device_states)
             .await
@@ -744,8 +774,13 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
                     }
                     pending.push((serial, state));
                 }
-                if !pending.is_empty() {
-                    log::debug!("[EMULATOR] new emulator(s) not ready yet: {pending:?}");
+                // `track-devices` bursts several events per state transition —
+                // re-log only when the pending set actually changed.
+                if pending != last_pending {
+                    if !pending.is_empty() {
+                        log::debug!("[EMULATOR] new emulator(s) not ready yet: {pending:?}");
+                    }
+                    last_pending = pending;
                 }
             }
             Err(e) => log::debug!("[EMULATOR] adb devices unavailable while waiting: {e}"),
@@ -795,6 +830,13 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
     }
 }
 
+/// Max time to wait for the `emu kill` console command. On a still-booting
+/// emulator the console can stall the response for tens of seconds —
+/// the wait is bounded so the stop action (and its UI spinner) can't hang
+/// forever. The underlying blocking call may linger on the blocking pool,
+/// but the command future resolves promptly.
+const EMU_KILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Stop a running emulator by its serial (e.g. "emulator-5554").
 ///
 /// # Errors
@@ -802,14 +844,40 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
 /// Returns `Err` if the serial is invalid or the emu kill/adb command fails.
 pub async fn stop_avd(serial: &str) -> Result<(), String> {
     log::info!("[EMULATOR] stop_avd(serial={serial:?})");
-    let manager = AdbManager::new()?;
-    let result = manager.shell(Some(serial), "emu kill");
-    if result.success {
-        Ok(())
-    } else {
-        Err(result
-            .error
-            .unwrap_or_else(|| "Failed to stop emulator".to_string()))
+    let serial_owned = serial.to_string();
+    // Spawning adb is synchronous process I/O — run it on the blocking
+    // pool, not the async worker, or a stalled spawn starves the runtime.
+    let kill = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        // `emu kill` is an emulator console command — like `emu avd name`
+        // it must be issued as `adb -s <serial> emu kill`. Sending it via
+        // `adb shell` fails silently: there is no `emu` binary in the
+        // Android shell and the legacy `shell:` service does not report the
+        // command's exit code, so the emulator kept running while the stop
+        // action reported success.
+        let adb_path = which::which("adb").map_err(|e| format!("adb binary not found: {e}"))?;
+        let output = mcp_common::process::silent_command(&adb_path)
+            .args(["-s", &serial_owned, "emu", "kill"])
+            .output()
+            .map_err(|e| format!("failed to run `adb emu kill`: {e}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            let detail = detail.trim();
+            Err(if detail.is_empty() {
+                format!("emu kill failed: adb exited with {}", output.status)
+            } else {
+                format!("emu kill failed: {detail}")
+            })
+        }
+    });
+    match tokio::time::timeout(EMU_KILL_TIMEOUT, kill).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(e)) => Err(format!("emu kill task failed: {e}")),
+        Err(_) => Err(format!(
+            "emu kill did not respond within {}s — the emulator may still be booting",
+            EMU_KILL_TIMEOUT.as_secs()
+        )),
     }
 }
 

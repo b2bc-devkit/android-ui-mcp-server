@@ -55,7 +55,16 @@ fn read_response<R: Read>(mut reader: BufReader<R>) -> Result<HttpResponse, Stri
         .split_whitespace()
         .nth(1)
         .and_then(|s| s.parse::<u16>().ok())
-        .ok_or_else(|| format!("malformed status line: {}", line.trim()))?;
+        .ok_or_else(|| {
+            if line.is_empty() {
+                // EOF on the first read — the peer accepted then closed
+                // without answering (e.g. an adb forward whose device-side
+                // server is dead).
+                "connection closed before the HTTP status line".to_string()
+            } else {
+                format!("malformed status line: {}", line.trim())
+            }
+        })?;
 
     let mut content_length: Option<usize> = None;
     let mut chunked = false;

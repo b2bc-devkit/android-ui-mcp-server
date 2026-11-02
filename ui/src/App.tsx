@@ -512,6 +512,26 @@ export function App() {
     setLivePreviewSerials((prev) => prev.filter((s) => s !== serial));
   }, []);
 
+  // Auto-open a live-preview tab the moment a starting emulator's serial
+  // appears — the panel's startup overlay shows boot progress while the
+  // backend waits for the device to become usable. Seeded on the first
+  // observation so emulators already running at app launch don't open
+  // tabs unprompted.
+  const seenRunningSerialsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const prev = seenRunningSerialsRef.current;
+    const current = new Set<string>();
+    for (const avd of emulators.avds) {
+      if (avd.running && avd.serial) current.add(avd.serial);
+    }
+    if (prev != null) {
+      for (const serial of current) {
+        if (!prev.has(serial)) openLivePreview(serial);
+      }
+    }
+    seenRunningSerialsRef.current = current;
+  }, [emulators.avds, openLivePreview]);
+
   const onPreviewDevice = useCallback(
     (serial: string) => {
       console.debug(`[App] onPreviewDevice: serial=${serial}`);

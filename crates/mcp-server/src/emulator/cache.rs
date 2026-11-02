@@ -10,7 +10,7 @@ use super::EmulatorAvd;
 use crate::diagnostics::Diagnostics;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{RwLock, broadcast};
+use tokio::sync::{Mutex, RwLock, broadcast};
 
 /// How often the background task refreshes the AVD list when no device
 /// change is observed (fallback if `track-devices` is unavailable).
@@ -24,6 +24,11 @@ const DEVICE_CHANGE_DEBOUNCE: Duration = Duration::from_millis(500);
 #[derive(Clone, Default, Debug)]
 pub struct EmulatorCache {
     inner: Arc<RwLock<EmulatorCacheState>>,
+    /// Serializes `refresh()` runs: the broadcaster (interval tick or
+    /// device-change) and UI commands (`emulators.*` handlers) may all
+    /// trigger a refresh at once, and `list_avds()` can spawn the
+    /// multi-second `avdmanager` — overlapping runs must not happen.
+    refresh_lock: Arc<Mutex<()>>,
 }
 
 /// The cached snapshot of the emulator list.
@@ -73,8 +78,14 @@ impl EmulatorCache {
 
     /// Refresh the cache by calling `list_avds()`. Returns `true` if the AVD
     /// list changed (by content) since the last refresh.
+    ///
+    /// Concurrent calls serialize on `refresh_lock`: a queued caller still
+    /// runs its own `list_avds()` afterwards — its trigger is never
+    /// coalesced away, so a device appearing mid-run is always observed by
+    /// the follow-up pass.
     pub async fn refresh(&self) -> bool {
         log::trace!("[emulator_cache::refresh] entered");
+        let _refresh_guard = self.refresh_lock.lock().await;
         let result = super::list_avds().await;
         let mut state = self.inner.write().await;
         let changed = match result {

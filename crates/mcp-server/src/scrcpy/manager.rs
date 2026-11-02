@@ -142,6 +142,12 @@ impl Default for ScrcpyStreamOptions {
 /// fail the JAR push with `device offline` — and even once ADB reports
 /// `device`, `app_process`/`wm` are only usable after boot completes.
 const DEVICE_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Quiet period applied to stream-option updates before a live session is
+/// restarted — the settings UI emits several `set_options` calls per slider
+/// drag and each restart costs a server spawn, so only the newest update
+/// performs the restart.
+const SET_OPTIONS_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
 /// Polling interval for the readiness checks in [`wait_for_device_ready`].
 const DEVICE_READY_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -251,6 +257,17 @@ async fn wait_for_device_ready(
     }
 }
 
+/// Whether the bundled scrcpy-server JAR must be pushed to the device
+/// before the server can launch.
+#[derive(Clone, Copy, Debug)]
+pub enum ServerJar {
+    /// The JAR is absent (or unknown) on the device — push it first.
+    Push,
+    /// A previous session already pushed it — the file in `/data/local/tmp`
+    /// persists for the device's lifetime, so the push can be skipped.
+    Reuse,
+}
+
 /// A single active scrcpy session for one device serial.
 #[derive(Debug)]
 pub struct ScrcpySession {
@@ -292,6 +309,7 @@ impl ScrcpySession {
         serial: &str,
         options: &ScrcpyStreamOptions,
         on_phase: &mut (dyn FnMut(ScrcpyStartupPhase) + Send),
+        jar: ServerJar,
     ) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session (options={options:?})");
 
@@ -308,39 +326,48 @@ impl ScrcpySession {
         // appeared in the frontend). We wrap every blocking ADB call in
         // `spawn_blocking` so it runs on a dedicated blocking thread.
 
-        // 1. Push scrcpy server jar (blocking).
-        log::info!("[SCRCPY] [{serial}] loading embedded scrcpy-server v{SCRCPY_SERVER_VERSION}");
-        let serial_owned = serial.to_string();
-        let push_result: Result<(), String> =
-            tokio::task::spawn_blocking(move || -> Result<(), String> {
-                let jar_bytes = read_server_binary()?;
-                let local_jar = std::env::temp_dir().join(format!(
-                    "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
-                    uuid::Uuid::new_v4()
-                ));
-                std::fs::write(&local_jar, &jar_bytes)
-                    .map_err(|e| format!("Failed to write temp jar: {e}"))?;
-                let manager = AdbManager::new()?;
-                let push = manager.push(
-                    Some(&serial_owned),
-                    &local_jar.to_string_lossy(),
-                    SCRCPY_SERVER_REMOTE_PATH,
-                );
-                // Clean up the temp JAR regardless of push result.
-                let _ = std::fs::remove_file(&local_jar);
-                if !push.success {
-                    return Err(format!(
-                        "Failed to push scrcpy server: {}",
-                        push.error
-                            .unwrap_or_else(|| "Unknown adb error".to_string())
+        // 1. Push scrcpy server jar (blocking) — skipped on restarts: the
+        // JAR persists in /data/local/tmp for the device's lifetime.
+        if matches!(jar, ServerJar::Reuse) {
+            log::info!(
+                "[SCRCPY] [{serial}] reusing scrcpy-server v{SCRCPY_SERVER_VERSION} already on device"
+            );
+        } else {
+            log::info!(
+                "[SCRCPY] [{serial}] loading embedded scrcpy-server v{SCRCPY_SERVER_VERSION}"
+            );
+            let serial_owned = serial.to_string();
+            let push_result: Result<(), String> =
+                tokio::task::spawn_blocking(move || -> Result<(), String> {
+                    let jar_bytes = read_server_binary()?;
+                    let local_jar = std::env::temp_dir().join(format!(
+                        "scrcpy-server-v{SCRCPY_SERVER_VERSION}-{}.jar",
+                        uuid::Uuid::new_v4()
                     ));
-                }
-                Ok(())
-            })
-            .await
-            .map_err(|e| format!("spawn_blocking join error: {e}"))?;
-        push_result?;
-        log::info!("[SCRCPY] [{serial}] server JAR pushed to {SCRCPY_SERVER_REMOTE_PATH}");
+                    std::fs::write(&local_jar, &jar_bytes)
+                        .map_err(|e| format!("Failed to write temp jar: {e}"))?;
+                    let manager = AdbManager::new()?;
+                    let push = manager.push(
+                        Some(&serial_owned),
+                        &local_jar.to_string_lossy(),
+                        SCRCPY_SERVER_REMOTE_PATH,
+                    );
+                    // Clean up the temp JAR regardless of push result.
+                    let _ = std::fs::remove_file(&local_jar);
+                    if !push.success {
+                        return Err(format!(
+                            "Failed to push scrcpy server: {}",
+                            push.error
+                                .unwrap_or_else(|| "Unknown adb error".to_string())
+                        ));
+                    }
+                    Ok(())
+                })
+                .await
+                .map_err(|e| format!("spawn_blocking join error: {e}"))?;
+            push_result?;
+            log::info!("[SCRCPY] [{serial}] server JAR pushed to {SCRCPY_SERVER_REMOTE_PATH}");
+        }
 
         // 2. Query screen size (blocking).
         log::info!("[SCRCPY] [{serial}] querying device screen size");
@@ -1196,6 +1223,11 @@ pub struct ScrcpyStartupStatus {
     /// [`ScrcpyStartupPhase::Error`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// When the start attempt began. A freshly launched emulator may take
+    /// a couple of minutes to register its serial in adb — stale-detection
+    /// must not reap a still-waiting session during that window.
+    #[serde(skip_serializing)]
+    pub started_at: std::time::Instant,
 }
 
 /// Per-device scrcpy session status for the admin UI.
@@ -1246,6 +1278,14 @@ pub struct ScrcpySessionManager {
     /// restarts (rotate, options change) do NOT mark — they re-register a
     /// session moments later. Cleared by `start`.
     stop_marks: Mutex<HashSet<String>>,
+    /// Serials whose device already holds the bundled scrcpy-server JAR.
+    /// The file persists in `/data/local/tmp`, so session restarts (option
+    /// changes, rotation, reconnect) skip the push. Cleared for a serial
+    /// when its start fails — the JAR may have been wiped after all.
+    jar_on_device: parking_lot::Mutex<HashSet<String>>,
+    /// Monotonic counter per serial for `set_options` debouncing — the
+    /// newest writer is the only one allowed to restart the session.
+    options_epoch: parking_lot::Mutex<HashMap<String, u64>>,
 }
 
 impl Default for ScrcpySessionManager {
@@ -1268,6 +1308,8 @@ impl ScrcpySessionManager {
             session_changes: Notify::new(),
             stream_pumps: Mutex::new(HashMap::new()),
             stop_marks: Mutex::new(HashSet::new()),
+            jar_on_device: parking_lot::Mutex::new(HashSet::new()),
+            options_epoch: parking_lot::Mutex::new(HashMap::new()),
         }
     }
 
@@ -1308,12 +1350,39 @@ impl ScrcpySessionManager {
         self.startup.lock().get(serial).cloned()
     }
 
+    /// Serials holding a live preview session (or an in-flight start) that
+    /// are absent from `present` — e.g. the emulator was killed or the
+    /// device unplugged while a preview ran. Callers should [`stop`](Self::stop)
+    /// each so waiting stream pumps exit and the UI settles.
+    pub async fn stale_serials(&self, present: &HashSet<String>) -> Vec<String> {
+        let mut tracked: Vec<String> = self.sessions.lock().await.keys().cloned().collect();
+        for (serial, status) in self.startup.lock().iter() {
+            // Grace: a start still inside its device-readiness window must
+            // not be reaped — a freshly launched emulator hasn't registered
+            // its serial in adb yet, which looks identical to "gone".
+            if status.started_at.elapsed() >= DEVICE_READY_TIMEOUT && !tracked.contains(serial) {
+                tracked.push(serial.clone());
+            }
+        }
+        tracked.retain(|s| !present.contains(s));
+        tracked
+    }
+
     /// Record a startup phase transition and wake status listeners
     /// (`snapshot_broadcaster` relays it into the next UI snapshot).
     fn set_startup(&self, serial: &str, phase: ScrcpyStartupPhase, detail: Option<String>) {
         self.startup
             .lock()
-            .insert(serial.to_string(), ScrcpyStartupStatus { phase, detail });
+            .entry(serial.to_string())
+            .and_modify(|s| {
+                s.phase = phase;
+                s.detail.clone_from(&detail);
+            })
+            .or_insert_with(|| ScrcpyStartupStatus {
+                phase,
+                detail,
+                started_at: std::time::Instant::now(),
+            });
         self.session_changes.notify_waiters();
     }
 
@@ -1349,6 +1418,16 @@ impl ScrcpySessionManager {
     /// Returns `Err` if the manager is shutting down, the ADB manager cannot be initialised, or the scrcpy session fails to start.
     pub async fn start(&self, serial: &str) -> Result<Arc<ScrcpySession>, String> {
         log::trace!("[scrcpy_manager::ScrcpySessionManager::start] entered with serial={serial:?}");
+        // A manually-disconnected device must not start a session: the
+        // stale-serial reaper treats it as gone and would kill the fresh
+        // session seconds after this expensive startup completes.
+        if let Some(diagnostics) = crate::diagnostics::Diagnostics::try_global()
+            && diagnostics.manual_disconnects().await.contains(serial)
+        {
+            return Err(format!(
+                "{serial} is disconnected — reconnect the session to preview it"
+            ));
+        }
         // Serialize against concurrent start/stop for this serial.
         let serial_lock = self.serial_lock(serial).await;
         let _guard = serial_lock.lock().await;
@@ -1392,23 +1471,35 @@ impl ScrcpySessionManager {
         let startup_map = Arc::clone(&self.startup);
         let changes = &self.session_changes;
         let mut on_phase = |phase: ScrcpyStartupPhase| {
-            startup_map.lock().insert(
-                serial.to_string(),
-                ScrcpyStartupStatus {
+            startup_map
+                .lock()
+                .entry(serial.to_string())
+                .and_modify(|s| s.phase = phase)
+                .or_insert_with(|| ScrcpyStartupStatus {
                     phase,
                     detail: None,
-                },
-            );
+                    started_at: std::time::Instant::now(),
+                });
             changes.notify_waiters();
         };
-        let session = match ScrcpySession::start(&manager, serial, &options, &mut on_phase).await {
-            Ok(session) => session,
-            Err(err) => {
-                // Keep the failure visible until the next start/stop clears it.
-                self.set_startup(serial, ScrcpyStartupPhase::Error, Some(err.clone()));
-                return Err(err);
-            }
+        let jar = if self.jar_on_device.lock().contains(serial) {
+            ServerJar::Reuse
+        } else {
+            ServerJar::Push
         };
+        let session =
+            match ScrcpySession::start(&manager, serial, &options, &mut on_phase, jar).await {
+                Ok(session) => session,
+                Err(err) => {
+                    // The skipped push may have been wrong — the JAR could have
+                    // been wiped from the device. Re-push on the next attempt.
+                    self.jar_on_device.lock().remove(serial);
+                    // Keep the failure visible until the next start/stop clears it.
+                    self.set_startup(serial, ScrcpyStartupPhase::Error, Some(err.clone()));
+                    return Err(err);
+                }
+            };
+        self.jar_on_device.lock().insert(serial.to_string());
         self.clear_startup(serial);
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
@@ -1508,7 +1599,7 @@ impl ScrcpySessionManager {
     pub async fn set_options(
         &self,
         serial: &str,
-        options: ScrcpyStreamOptions,
+        mut options: ScrcpyStreamOptions,
     ) -> Result<(), String> {
         let previous = self
             .options
@@ -1518,19 +1609,48 @@ impl ScrcpySessionManager {
         if previous == Some(options) {
             return Ok(());
         }
-        if self.get(serial).await.is_some() {
-            log::info!(
-                "[scrcpy_manager] set_options: restarting session for {serial:?} with {options:?}"
-            );
-            self.stop_for_restart(serial).await?;
-            if let Err(e) = self.start(serial).await {
-                // Roll back so the next start doesn't repeat a failing config.
-                match previous {
-                    Some(prev) => self.options.lock().await.insert(serial.to_string(), prev),
-                    None => self.options.lock().await.remove(serial),
-                };
-                return Err(e);
-            }
+        if self.get(serial).await.is_none() {
+            return Ok(());
+        }
+        // Debounce bursts of option updates (a settings-slider drag emits
+        // several calls per second): each write bumps an epoch and only the
+        // newest writer gets to restart the session — every restart costs a
+        // server spawn.
+        let epoch = {
+            let mut epochs = self.options_epoch.lock();
+            let next = epochs.get(serial).copied().unwrap_or(0) + 1;
+            epochs.insert(serial.to_string(), next);
+            next
+        };
+        tokio::time::sleep(SET_OPTIONS_DEBOUNCE).await;
+        if self.options_epoch.lock().get(serial) != Some(&epoch) {
+            // A newer update arrived during the quiet period — it owns the
+            // restart.
+            return Ok(());
+        }
+        // The preview may have been closed during the debounce — don't
+        // resurrect it.
+        if self.get(serial).await.is_none() {
+            return Ok(());
+        }
+        options = self
+            .options
+            .lock()
+            .await
+            .get(serial)
+            .copied()
+            .unwrap_or(options);
+        log::info!(
+            "[scrcpy_manager] set_options: restarting session for {serial:?} with {options:?}"
+        );
+        self.stop_for_restart(serial).await?;
+        if let Err(e) = self.start(serial).await {
+            // Roll back so the next start doesn't repeat a failing config.
+            match previous {
+                Some(prev) => self.options.lock().await.insert(serial.to_string(), prev),
+                None => self.options.lock().await.remove(serial),
+            };
+            return Err(e);
         }
         Ok(())
     }

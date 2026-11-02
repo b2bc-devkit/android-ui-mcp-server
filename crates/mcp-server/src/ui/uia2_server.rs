@@ -518,22 +518,45 @@ impl UiAutomatorServers {
         if !was_running {
             wait_for_boot(&adb, serial)?;
         }
+        // `entry.port` is only recorded after a successful forward, so a
+        // remembered port means the adb forward rule most likely still
+        // exists: probe `/status` first and pay an `adb forward` round-trip
+        // only when the server can't be reached (lost rule after an adb
+        // server restart or a device reconnect). A fresh port has no rule
+        // yet — skip a probe that could only stall for STATUS_TIMEOUT.
+        let have_forward = port.is_some();
         let port = match port {
             Some(p) => p,
             None => free_local_port()?,
         };
-        log::debug!("[UIA2] {serial}: forwarding local port {port}");
-        forward(&adb, serial, port)?;
-        // Record the port as soon as the forward exists so an Error status
-        // still shows it and `stop_device_server` can release the rule.
-        if let Some(entry) = self.entries.lock().get_mut(serial) {
-            entry.port = Some(port);
+        let mut version = if have_forward {
+            log::debug!("[UIA2] {serial}: probing /status on 127.0.0.1:{port}");
+            probe_status(serial, port)
+        } else {
+            None
+        };
+        if version.is_none() {
+            log::debug!("[UIA2] {serial}: forwarding local port {port}");
+            forward(&adb, serial, port)?;
+            // Record the port as soon as the forward exists so an Error
+            // status still shows it and `stop_device_server` can release
+            // the rule.
+            if let Some(entry) = self.entries.lock().get_mut(serial) {
+                entry.port = Some(port);
+            }
+            log::debug!("[UIA2] {serial}: probing /status on 127.0.0.1:{port}");
+            version = probe_status(serial, port);
         }
 
         // Already running (e.g. left over from a previous app run): reuse it.
-        log::debug!("[UIA2] {serial}: probing /status on 127.0.0.1:{port}");
-        if let Ok(version) = server_status(port) {
-            let reused = session_id.map_or_else(|| create_session_retry(port).ok(), Some);
+        if let Some(version) = version {
+            let reused = session_id.or_else(|| {
+                create_session_retry(port)
+                    .inspect_err(|e| {
+                        log::debug!("[UIA2] {serial}: session create failed: {e}");
+                    })
+                    .ok()
+            });
             // `/status` + session are not enough: a shell `uiautomator dump`
             // wedges the server's `UiAutomation` — sessions still open but
             // `/source` times out forever. The probe itself dumps the full
@@ -543,8 +566,23 @@ impl UiAutomatorServers {
             // full recheck regardless.
             let healthy = match &reused {
                 Some(_) if was_running && !source_probe_due => true,
-                Some(id) => source_works(port, id),
+                Some(id) => {
+                    log::debug!("[UIA2] {serial}: deep source probe on session {id}");
+                    let started = Instant::now();
+                    let ok = source_works(port, id);
+                    log::debug!(
+                        "[UIA2] {serial}: source probe {} in {:?}",
+                        if ok { "passed" } else { "failed" },
+                        started.elapsed()
+                    );
+                    ok
+                }
                 None => false,
+            };
+            let stale_reason = if reused.is_none() {
+                "session create failed"
+            } else {
+                "source probe failed"
             };
             if let (Some(session_id), true) = (reused, healthy) {
                 if (!was_running || source_probe_due)
@@ -560,7 +598,7 @@ impl UiAutomatorServers {
             }
             // A broken leftover server: kill it and fall through to a fresh
             // start.
-            log::info!("[UIA2] {serial}: stale server rejected session/source — restarting it");
+            log::info!("[UIA2] {serial}: stale server ({stale_reason}) — restarting it");
             stop_device_server(&adb, serial, None);
         }
 
@@ -761,6 +799,22 @@ fn server_status(port: u16) -> Result<String, String> {
         return Err(format!("/status returned HTTP {}", response.status));
     }
     parse_status_version(&json_body(&response)?)
+}
+
+/// `server_status` with the outcome logged — the probe decides between
+/// reuse, re-forward, and a full restart, so its result must stay
+/// diagnosable in the log.
+fn probe_status(serial: &str, port: u16) -> Option<String> {
+    match server_status(port) {
+        Ok(version) => {
+            log::debug!("[UIA2] {serial}: /status OK (v{version})");
+            Some(version)
+        }
+        Err(e) => {
+            log::debug!("[UIA2] {serial}: /status failed: {e}");
+            None
+        }
+    }
 }
 
 fn parse_status_version(body: &Value) -> Result<String, String> {

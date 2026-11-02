@@ -58,10 +58,34 @@ describe('livePreviewDevices.buildLivePreviewDevices', () => {
   it('ignores AVDs that are not running or have no serial', () => {
     const devices = buildLivePreviewDevices(
       [makeSession()],
-      [makeAvd({ running: false, serial: null }), makeAvd({ name: 'other', serial: 'emulator-9999' })],
+      [
+        makeAvd({ running: false, serial: null }),
+        makeAvd({ name: 'stopped_avd', running: false, serial: 'emulator-9998' }),
+      ],
     );
     expect(devices).toEqual([
       { serial: 'emulator-5554', label: 'sdk_gphone64_x86_64 (emulator-5554)' },
+    ]);
+  });
+
+  it('offers a running AVD adb has not registered yet (early boot)', () => {
+    const devices = buildLivePreviewDevices(
+      [makeSession()],
+      [makeAvd({ name: 'booting_avd', serial: 'emulator-9999' })],
+    );
+    expect(devices).toEqual([
+      { serial: 'emulator-5554', label: 'sdk_gphone64_x86_64 (emulator-5554)' },
+      { serial: 'emulator-9999', label: 'booting_avd (emulator-9999)' },
+    ]);
+  });
+
+  it('keeps an offline session whose AVD is running (mid-boot)', () => {
+    const devices = buildLivePreviewDevices(
+      [makeSession({ online: false })],
+      [makeAvd({ name: 'booting_avd' })],
+    );
+    expect(devices).toEqual([
+      { serial: 'emulator-5554', label: 'booting_avd (emulator-5554)' },
     ]);
   });
 
@@ -70,6 +94,14 @@ describe('livePreviewDevices.buildLivePreviewDevices', () => {
       makeSession(),
       makeSession({ online: false }),
       makeSession({ label: 'duplicate' }),
+    ]);
+    expect(devices).toHaveLength(1);
+  });
+
+  it('skips an offline session with no running AVD (unplugged/physical)', () => {
+    const devices = buildLivePreviewDevices([
+      makeSession(),
+      makeSession({ id: 'usb-off', serial: 'usb-off', online: false, transport: 'usb' }),
     ]);
     expect(devices).toHaveLength(1);
   });

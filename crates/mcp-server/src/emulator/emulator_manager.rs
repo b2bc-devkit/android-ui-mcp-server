@@ -909,13 +909,117 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
         args.push("-dns-server".to_string());
         args.push(dns.join(","));
     }
-    silent_command(&emulator)
-        .args(&args)
-        .envs(build_command_env())
-        .spawn()
-        .map_err(|e| format!("Failed to start emulator: {e}"))?;
-
+    for attempt in 0..2 {
+        let mut child = silent_command(&emulator)
+            .args(&args)
+            .envs(build_command_env())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Failed to start emulator: {e}"))?;
+        match wait_for_early_exit(&mut child).await {
+            EarlyExit::Running => return Ok(()),
+            EarlyExit::Failed(detail) => {
+                // A zombie emulator holding the AVD's .lock file makes a new
+                // launch exit instantly with "already running" — kill the
+                // holder and retry once (self-heal).
+                if attempt == 0 && detail.contains("already running") && kill_avd_holder(name) {
+                    log::info!(
+                        "[EMULATOR] start_avd({name:?}): killed zombie holding the AVD lock — retrying"
+                    );
+                    continue;
+                }
+                return Err(format!("emulator failed to start: {detail}"));
+            }
+        }
+    }
     Ok(())
+}
+
+/// How long to watch a freshly spawned emulator for an instant exit —
+/// launch failures (AVD lock, missing image, bad flag) exit within ~1 s,
+/// while a healthy emulator stays running.
+const EARLY_EXIT_WINDOW: Duration = Duration::from_secs(3);
+
+enum EarlyExit {
+    /// Still running after the watch window — launch looks healthy.
+    Running,
+    /// Exited within the window; carries its captured stderr.
+    Failed(String),
+}
+
+/// Poll the spawned emulator briefly; a healthy emulator stays alive while
+/// fatal launch errors exit almost immediately with a reason on stderr.
+async fn wait_for_early_exit(child: &mut tokio::process::Child) -> EarlyExit {
+    let deadline = std::time::Instant::now() + EARLY_EXIT_WINDOW;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stderr = String::new();
+                if let Some(mut pipe) = child.stderr.take() {
+                    use tokio::io::AsyncReadExt;
+                    // The child already exited, so the pipe holds at most one
+                    // buffer of data and can't deadlock on a full pipe.
+                    let _ = pipe.read_to_string(&mut stderr).await;
+                }
+                let detail = stderr.trim();
+                return EarlyExit::Failed(if detail.is_empty() {
+                    format!("exited immediately with {status}")
+                } else {
+                    detail.lines().take(5).collect::<Vec<_>>().join(" | ")
+                });
+            }
+            Ok(None) if std::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Ok(None) => return EarlyExit::Running,
+            Err(e) => {
+                log::warn!("[EMULATOR] early-exit check failed: {e}");
+                return EarlyExit::Running;
+            }
+        }
+    }
+}
+
+/// Kill the emulator process running a specific AVD — identified by an
+/// `-avd <name>` cmdline argument. Used when a zombie emulator holds the
+/// AVD's `.lock` file and blocks a fresh launch.
+fn kill_avd_holder(avd_name: &str) -> bool {
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
+    let Ok(sys) = System::new_with_specifics(
+        RefreshKind::nothing().with_processes(
+            ProcessRefreshKind::nothing()
+                .with_cmd(UpdateKind::OnlyIfNotSet)
+                .with_exe(UpdateKind::OnlyIfNotSet),
+        ),
+    ) else {
+        return false;
+    };
+    for process in sys.processes().values() {
+        let name = process.name().to_string_lossy().to_lowercase();
+        let exe = process
+            .exe()
+            .and_then(|path| path.file_name())
+            .map(|file| file.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !is_emulator_process(&name, &exe) {
+            continue;
+        }
+        let owns_avd = process
+            .cmd()
+            .windows(2)
+            .any(|pair| pair[0] == "-avd" && pair[1] == avd_name);
+        if owns_avd {
+            let pid = process.pid();
+            if process.kill() {
+                log::info!("[EMULATOR] killed process pid={pid} ({name}) holding AVD {avd_name:?}");
+                return true;
+            }
+            log::warn!("[EMULATOR] found pid={pid} holding AVD {avd_name:?} but kill failed");
+            return false;
+        }
+    }
+    log::warn!("[EMULATOR] no emulator process holds AVD {avd_name:?} (stale lock file?)");
+    false
 }
 
 /// Whether newly launched AVDs share the host's internet via `-dns-server`.
@@ -1201,27 +1305,167 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
 /// but the command future resolves promptly.
 const EMU_KILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Kill the emulator process itself, identified by its `-port`/`‑ports`
-/// command-line argument (console port = the number in the serial).
+/// Whether a process looks like an Android emulator (QEMU or the
+/// `emulator` launcher frontend).
+fn is_emulator_process(name: &str, exe_name: &str) -> bool {
+    name.contains("qemu")
+        || exe_name.contains("qemu")
+        || name.starts_with("emulator")
+        || exe_name.starts_with("emulator")
+}
+
+/// PID of the process owning a TCP port as its LOCAL endpoint, parsed from
+/// `netstat -ano`. QEMU binds the console port (serial number) and the adb
+/// transport port (serial+1); the Windows listener may not show a LISTENING
+/// row in `netstat -p tcp`, but the live adb/emulator connections appear as
+/// ESTABLISHED with the port as the local address — the owner PID is the
+/// emulator either way.
+#[cfg(windows)]
+fn pid_owning_tcp_port(port: u32) -> Option<u32> {
+    // Live socket states that prove the PID currently owns the port —
+    // TIME_WAIT etc. are excluded since their owner may already be gone.
+    const LIVE_STATES: [&str; 3] = ["LISTENING", "ESTABLISHED", "CLOSE_WAIT"];
+    let netstat = which::which("netstat").ok()?;
+    let output = mcp_common::process::command_output_with_timeout(
+        &netstat,
+        &["-ano", "-p", "tcp"],
+        Duration::from_secs(10),
+    )?;
+    let suffix = format!(":{port}");
+    for live_state in LIVE_STATES {
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            // TCP row: proto, local addr, foreign addr, state, PID
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() == 5
+                && cols[0] == "TCP"
+                && cols[3] == live_state
+                && cols[1].ends_with(&suffix)
+                && let Ok(pid) = cols[4].parse()
+            {
+                return Some(pid);
+            }
+        }
+    }
+    None
+}
+
+/// POSIX variant via `lsof`.
+#[cfg(not(windows))]
+fn pid_owning_tcp_port(port: u32) -> Option<u32> {
+    let lsof = which::which("lsof").ok()?;
+    let spec = format!("-iTCP:{port}");
+    let output = mcp_common::process::command_output_with_timeout(
+        &lsof,
+        &["-nP", &spec, "-sTCP:LISTEN", "-t"],
+        Duration::from_secs(10),
+    )?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Force-kill a PID (`taskkill /F /T` kills the whole tree so QEMU helper
+/// processes die with the launcher).
+#[cfg(windows)]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    let taskkill = which::which("taskkill").map_err(|e| format!("taskkill not found: {e}"))?;
+    let pid_arg = pid.to_string();
+    match mcp_common::process::command_output_with_timeout(
+        &taskkill,
+        &["/F", "/T", "/PID", &pid_arg],
+        Duration::from_secs(10),
+    ) {
+        Some(output) if output.status.success() => Ok(()),
+        Some(output) => Err(format!("taskkill exited with {}", output.status)),
+        None => Err("taskkill timed out".to_string()),
+    }
+}
+
+#[cfg(not(windows))]
+fn kill_pid(pid: u32) -> Result<(), String> {
+    let kill = which::which("kill").map_err(|e| format!("kill not found: {e}"))?;
+    let pid_arg = pid.to_string();
+    match mcp_common::process::command_output_with_timeout(
+        &kill,
+        &["-9", &pid_arg],
+        Duration::from_secs(10),
+    ) {
+        Some(output) if output.status.success() => Ok(()),
+        Some(output) => Err(format!("kill exited with {}", output.status)),
+        None => Err("kill timed out".to_string()),
+    }
+}
+
+/// Kill the emulator process itself.
 ///
 /// Last resort for a wedged emulator: `emu kill` needs the QEMU console
 /// socket, which a wedged emulator refuses, and `adb reboot -p` goes through
 /// adbd, which hangs too — but adb still lists the device as `device`
-/// because QEMU keeps its adb transport alive.
+/// because QEMU keeps its adb transport socket alive.
+///
+/// Lookup order:
+/// 1. The process listening on the serial's adb port (`console_port + 1`) —
+///    that's the socket adb uses, so the owner is the emulator by
+///    construction. Works even when the launcher cmdline carries no `-port`.
+/// 2. Fallback: scan cmdlines for an explicit `-port`/`-ports` argument.
 fn kill_emulator_process(serial: &str) -> Result<(), String> {
-    use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
+    use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System, UpdateKind};
     let port: u32 = serial
         .strip_prefix("emulator-")
         .and_then(|num| num.parse().ok())
         .ok_or_else(|| format!("serial {serial:?} is not an emulator serial"))?;
-    let sys = System::new_with_specifics(
+    let Ok(sys) = System::new_with_specifics(
         RefreshKind::nothing().with_processes(
             ProcessRefreshKind::nothing()
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         ),
-    )
-    .map_err(|e| format!("failed to list processes: {e}"))?;
+    ) else {
+        return Err("failed to list processes".to_string());
+    };
+    // The adb transport socket (console_port + 1) survives a dead console —
+    // its owner is the wedged emulator. Check the console port too in case
+    // it still listens (e.g. wedged differently).
+    for listened_port in [port + 1, port] {
+        let Some(pid) = pid_owning_tcp_port(listened_port) else {
+            continue;
+        };
+        if let Some(process) = sys.process(Pid::from_u32(pid)) {
+            // Verify before killing — refuse to kill an unrelated process
+            // that happens to squat on the port.
+            let name = process.name().to_string_lossy().to_lowercase();
+            let exe = process
+                .exe()
+                .and_then(|p| p.file_name())
+                .map(|f| f.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if is_emulator_process(&name, &exe) {
+                if process.kill() {
+                    log::info!(
+                        "[EMULATOR] {serial}: killed emulator process pid={pid} ({name}, owner of :{listened_port})"
+                    );
+                    return Ok(());
+                }
+                return Err(format!(
+                    "emulator process pid={pid} owns :{listened_port} but kill failed"
+                ));
+            }
+            log::warn!(
+                "[EMULATOR] {serial}: pid={pid} owns :{listened_port} but is {name:?} — not an emulator, refusing to kill"
+            );
+        } else {
+            // sysinfo can't see it (race or permissions) — the port evidence
+            // is still conclusive: this PID is what adb calls `serial`.
+            log::info!(
+                "[EMULATOR] {serial}: killing pid={pid} owning :{listened_port} (process not visible to sysinfo)"
+            );
+            return kill_pid(pid);
+        }
+    }
+    // Fallback: explicit `-port`/`-ports` cmdline match.
     for process in sys.processes().values() {
         let name = process.name().to_string_lossy().to_lowercase();
         let exe = process
@@ -1229,11 +1473,9 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
             .and_then(|path| path.file_name())
             .map(|file| file.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        if !name.contains("qemu") && !exe.contains("qemu") && !name.starts_with("emulator") {
+        if !is_emulator_process(&name, &exe) {
             continue;
         }
-        // `emulator`/`qemu` take `-port 5556` or `-ports 5556,5557` —
-        // the first value is the console port the serial is derived from.
         let owns_port = process.cmd().windows(2).any(|pair| {
             (pair[0] == "-port" || pair[0] == "-ports")
                 && pair[1]
@@ -1244,9 +1486,8 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
         if owns_port {
             if process.kill() {
                 log::info!(
-                    "[EMULATOR] {serial}: killed emulator process pid={} ({})",
-                    process.pid(),
-                    name
+                    "[EMULATOR] {serial}: killed emulator process pid={} ({name}, -port match)",
+                    process.pid()
                 );
                 return Ok(());
             }
@@ -1256,7 +1497,10 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
             ));
         }
     }
-    Err(format!("no emulator process found with -port {port}"))
+    Err(format!(
+        "no emulator process found for {serial} (checked :{}/{port} listeners and -port args)",
+        port + 1
+    ))
 }
 
 /// Stop a running emulator by its serial (e.g. "emulator-5554").

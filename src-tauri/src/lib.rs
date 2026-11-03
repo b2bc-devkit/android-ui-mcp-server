@@ -103,8 +103,11 @@ fn show_main_window(app: &tauri::AppHandle) {
     };
     let _ = window.show();
     let _ = window.unminimize();
+    // Always restore maximized — a window hidden to tray while unmaximized
+    // should still come back full-size when the user opens it again.
+    let _ = window.maximize();
     let _ = window.set_focus();
-    log::debug!("[app::show_main_window] window shown and focused");
+    log::debug!("[app::show_main_window] window shown maximized and focused");
 }
 
 /// Restart the MCP TCP listener. Called from the tray menu's "Restart MCP".

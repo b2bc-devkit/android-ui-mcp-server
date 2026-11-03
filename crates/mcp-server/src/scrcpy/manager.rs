@@ -246,40 +246,62 @@ async fn share_host_internet(serial: String) {
 }
 
 /// Post-mortem context logged when the scrcpy server never connected back:
-/// whether the `app_process` is still alive and the tail of its `scrcpy`
-/// logcat tag (the server's stderr is detached to /dev/null, so logcat is
-/// the only place a crash — encoder init failure, missing codec — shows up).
-async fn log_scrcpy_server_state(serial: &str) {
+/// whether the `app_process` is still alive, the tail of the session's own
+/// log file (the server's stderr — where bind/codec/startup failures are
+/// reported), and the `scrcpy` logcat tag as a fallback.
+async fn log_scrcpy_server_state(serial: &str, log_path: &str) {
     let serial_owned = serial.to_string();
+    let log_path_owned = log_path.to_string();
     let serial_timeout = serial_owned.clone();
-    let _ = tokio::time::timeout(SCRCPY_ADB_OP_TIMEOUT, tokio::task::spawn_blocking(move || {
-        let serial = serial_owned.as_str();
-        let Ok(manager) = AdbManager::new() else {
-            return;
-        };
-        let pid = manager
-            .shell(Some(serial), "pidof com.genymobile.scrcpy.Server")
-            .output
-            .map(|o| o.trim().to_string())
-            .unwrap_or_default();
-        if pid.is_empty() {
-            log::warn!(
-                "[SCRCPY] {serial}: server process is not running — crashed or never spawned"
-            );
-        } else {
-            log::warn!(
-                "[SCRCPY] {serial}: server alive (pid {pid}) but never connected back — reverse tunnel problem?"
-            );
-        }
-        if let Some(logcat) = manager
-            .shell(Some(serial), "logcat -d -t 40 -s scrcpy")
-            .output
-        {
-            for line in logcat.lines().filter(|l| !l.trim().is_empty()).take(20) {
-                log::warn!("[SCRCPY] {serial}: {line}");
+    let _ = tokio::time::timeout(
+        SCRCPY_ADB_OP_TIMEOUT,
+        tokio::task::spawn_blocking(move || {
+            let serial = serial_owned.as_str();
+            let Ok(manager) = AdbManager::new() else {
+                return;
+            };
+            let pid = manager
+                .shell(Some(serial), "pidof com.genymobile.scrcpy.Server")
+                .output
+                .map(|o| o.trim().to_string())
+                .unwrap_or_default();
+            if pid.is_empty() {
+                log::warn!(
+                    "[SCRCPY] {serial}: server process is not running — crashed or never spawned"
+                );
+            } else {
+                log::warn!(
+                    "[SCRCPY] {serial}: server alive (pid {pid}) but never connected back — reverse tunnel problem?"
+                );
             }
-        }
-    }))
+            // The server's stderr was redirected to its own log file — this
+            // is where the real crash reason lives (logcat shows nothing for
+            // app_process-only failures).
+            if let Some(server_log) = manager
+                .shell(
+                    Some(serial),
+                    &format!("tail -n 40 '{log_path_owned}' 2>/dev/null"),
+                )
+                .output
+            {
+                for line in server_log
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .take(30)
+                {
+                    log::warn!("[SCRCPY] {serial}: server log: {line}");
+                }
+            }
+            if let Some(logcat) = manager
+                .shell(Some(serial), "logcat -d -t 40 -s scrcpy")
+                .output
+            {
+                for line in logcat.lines().filter(|l| !l.trim().is_empty()).take(20) {
+                    log::warn!("[SCRCPY] {serial}: {line}");
+                }
+            }
+        }),
+    )
     .await
     .inspect_err(|_| {
         log::warn!(
@@ -290,10 +312,11 @@ async fn log_scrcpy_server_state(serial: &str) {
 
 /// Best-effort teardown after a failed [`ScrcpySession::start`]: kill the
 /// on-device scrcpy server process (it may still be starting and would linger
-/// as a zombie otherwise) and remove the `localabstract:scrcpy` reverse
-/// tunnel. All ADB I/O is blocking, so it runs inside `spawn_blocking`.
-async fn cleanup_failed_start(serial: &str) {
+/// as a zombie otherwise) and remove the session's reverse tunnel. All ADB
+/// I/O is blocking, so it runs inside `spawn_blocking`.
+async fn cleanup_failed_start(serial: &str, socket_name: &str) {
     let serial_owned = serial.to_string();
+    let reverse_spec = format!("localabstract:{socket_name}");
     let serial_timeout = serial_owned.clone();
     let _ = tokio::time::timeout(
         SCRCPY_ADB_OP_TIMEOUT,
@@ -303,7 +326,7 @@ async fn cleanup_failed_start(serial: &str) {
                     Some(&serial_owned),
                     "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
                 );
-                let _ = manager.reverse_remove(Some(&serial_owned), "localabstract:scrcpy");
+                let _ = manager.reverse_remove(Some(&serial_owned), &reverse_spec);
             }
         }),
     )
@@ -311,6 +334,40 @@ async fn cleanup_failed_start(serial: &str) {
     .inspect_err(|_| {
         log::warn!("[SCRCPY] {serial_timeout}: cleanup timed out — adbd not answering");
     });
+}
+
+/// Poll `pidof` until the scrcpy server process disappears, then return.
+///
+/// An `app_process` that aborts during startup (missing CLASSPATH jar, bad
+/// option, encoder init failure) never reaches the video socket, so the
+/// caller would otherwise burn the whole accept timeout on a corpse. Gives
+/// the process a short grace period first — `pidof` cannot see it until
+/// `app_process` execs and adopts the server class name — and treats ADB
+/// errors as "alive" so a flaky shell never fakes a death.
+async fn wait_for_server_death(serial: &str) {
+    const GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
+    const POLL: std::time::Duration = std::time::Duration::from_millis(700);
+    tokio::time::sleep(GRACE).await;
+    let serial_owned = serial.to_string();
+    loop {
+        let serial = serial_owned.clone();
+        let alive = tokio::task::spawn_blocking(move || {
+            AdbManager::new()
+                .ok()
+                .and_then(|manager| {
+                    manager
+                        .shell(Some(&serial), "pidof com.genymobile.scrcpy.Server")
+                        .output
+                })
+                .is_none_or(|output| !output.trim().is_empty())
+        })
+        .await
+        .unwrap_or(true);
+        if !alive {
+            return;
+        }
+        tokio::time::sleep(POLL).await;
+    }
 }
 
 /// Result of a single device-readiness probe inside [`wait_for_device_ready`].
@@ -437,6 +494,11 @@ pub enum ServerJar {
 pub struct ScrcpySession {
     /// Device serial number.
     pub serial: String,
+    /// Per-session local-abstract socket name (`scrcpy_{hex}`) — `stop`
+    /// removes exactly this reverse tunnel, not a shared `scrcpy` one.
+    socket_name: String,
+    /// Device-side path of this session's server stdout/stderr log.
+    server_log_path: String,
     /// Physical device screen width (from `wm size`); swapped on rotation.
     pub video_width: AtomicU32,
     /// Physical device screen height (from `wm size`); swapped on rotation.
@@ -463,7 +525,7 @@ impl ScrcpySession {
     /// Steps:
     /// 1. Push scrcpy-server.jar to the device.
     /// 2. Allocate a free local port for the ADB reverse tunnel.
-    /// 3. Set up `adb reverse tcp:{port} localabstract:scrcpy`.
+    /// 3. Set up `adb reverse tcp:{port} localabstract:scrcpy_{scid}`.
     /// 4. Launch the scrcpy server via `adb shell CLASSPATH=... app_process ...`.
     /// 5. Connect to the video socket (first connection) and control socket.
     /// 6. Spawn a task to read video packets and broadcast them.
@@ -548,6 +610,14 @@ impl ScrcpySession {
         .await
         .map_err(|e| format!("spawn_blocking join error: {e}"))?;
 
+        // A non-negative scid makes the server bind `localabstract:scrcpy_{hex}`
+        // instead of the shared `localabstract:scrcpy`. Every session gets its
+        // own socket name — a still-dying server from a previous session can't
+        // make the new one crash with "address already in use".
+        let scid = u32::try_from(uuid::Uuid::new_v4().as_u128() & 0x7fff_ffff).unwrap_or_default();
+        let socket_name = format!("scrcpy_{scid:08x}");
+        let server_log_path = format!("/data/local/tmp/{socket_name}.log");
+
         // 3. Allocate a free local port by binding a listener (kept open for accept).
         log::info!("[SCRCPY] [{serial}] allocating local video/control listener");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -556,17 +626,20 @@ impl ScrcpySession {
         let local_port = listener.local_addr().map_err(|e| e.to_string())?.port();
 
         // 4. Set up ADB reverse tunnel (blocking).
-        // Device `localabstract:scrcpy` → host `tcp:{port}`. When the scrcpy
-        // server on the device connects to `localabstract:scrcpy`, ADB forwards
+        // Device `localabstract:{socket_name}` → host `tcp:{port}`. When the
+        // scrcpy server on the device connects to its socket, ADB forwards
         // the connection to our listener on the host.
-        log::info!("[SCRCPY] [{serial}] configuring ADB reverse tunnel on tcp:{local_port}");
+        let reverse_spec = format!("localabstract:{socket_name}");
+        log::info!(
+            "[SCRCPY] [{serial}] configuring ADB reverse tunnel {reverse_spec} → tcp:{local_port}"
+        );
         let serial_owned = serial.to_string();
         let reverse_result: Result<(), String> =
             tokio::task::spawn_blocking(move || -> Result<(), String> {
                 let manager = AdbManager::new()?;
                 let reverse = manager.reverse_port(
                     Some(&serial_owned),
-                    "localabstract:scrcpy",
+                    &reverse_spec,
                     &format!("tcp:{local_port}"),
                 );
                 if !reverse.success {
@@ -607,13 +680,16 @@ impl ScrcpySession {
         // `&`), the pipe never closes and `shell_command` never returns —
         // blocking the spawn_blocking thread forever and preventing the video
         // socket accept from ever running.
+        // scid is parsed by the server as a *hexadecimal* string
+        // (`Integer.parseInt(value, 16)` in Options.parse) — pass %08x, the
+        // same format that yields the socket name `scrcpy_{scid:08x}`.
         let server_cmd = format!(
             "CLASSPATH={SCRCPY_SERVER_REMOTE_PATH} app_process / {SCRCPY_SERVER_CLASS_NAME} \
-             {SCRCPY_SERVER_VERSION} log_level=info \
+             {SCRCPY_SERVER_VERSION} log_level=info scid={scid:08x} \
              video=true audio=false control=true video_codec=h264 max_size={} \
              max_fps={} video_bit_rate={} stay_awake={} show_touches={} \
              send_device_meta=false send_frame_meta=true send_codec_meta=true \
-             send_dummy_byte=false clipboard_autosync={} power_on=true",
+             send_dummy_byte=false clipboard_autosync={} cleanup=false power_on=true",
             options.max_size,
             options.max_fps,
             options.video_bit_rate,
@@ -622,10 +698,12 @@ impl ScrcpySession {
             options.clipboard_autosync,
         );
         // setsid creates a new session (detaches from controlling terminal),
-        // </dev/null closes stdin, >/dev/null 2>&1 redirects stdout+stderr to
-        // /dev/null, and & backgrounds it. This ensures the adb shell's stdout
-        // pipe closes immediately after the shell returns.
-        let cmd = format!("setsid sh -c '{server_cmd}' </dev/null >/dev/null 2>&1 &");
+        // </dev/null closes stdin, and & backgrounds the server. stdout+stderr
+        // go to a per-session log file instead of /dev/null so a crashed
+        // server's error (bind failure, encoder init, bad option) survives
+        // for the post-mortem probe — and the file is not the adb shell's
+        // stdout pipe, so `shell` still returns immediately.
+        let cmd = format!("setsid sh -c '{server_cmd}' </dev/null >'{server_log_path}' 2>&1 &");
         log::debug!("[SCRCPY] [{serial}] shell command: {cmd}");
         let launch_serial = serial.to_string();
         let launch_result = tokio::task::spawn_blocking(move || -> Result<String, String> {
@@ -662,28 +740,48 @@ impl ScrcpySession {
             "[SCRCPY] [{serial}] waiting for video socket on port {local_port} ({}s timeout)...",
             VIDEO_SOCKET_TIMEOUT.as_secs()
         );
-        let video_stream = match tokio::time::timeout(VIDEO_SOCKET_TIMEOUT, listener.accept()).await
-        {
-            Ok(Ok((stream, addr))) => {
-                log::info!("[SCRCPY] [{serial}] video socket accepted from {addr}");
-                stream
-            }
-            Ok(Err(e)) => {
-                log::error!("[SCRCPY] [{serial}] failed to accept video socket: {e}");
-                cleanup_failed_start(serial).await;
-                return Err(format!("Failed to accept video socket: {e}"));
-            }
-            Err(_) => {
-                log::error!(
-                    "[SCRCPY] [{serial}] TIMEOUT waiting for video socket ({}s) — server may not have started",
-                    VIDEO_SOCKET_TIMEOUT.as_secs()
-                );
-                log_scrcpy_server_state(serial).await;
-                cleanup_failed_start(serial).await;
-                return Err(format!(
-                    "Timeout waiting for scrcpy video socket ({}s)",
-                    VIDEO_SOCKET_TIMEOUT.as_secs()
-                ));
+        // Race the socket accept against a `pidof` watcher: a server that
+        // aborts during startup is reported in ~2s instead of after the full
+        // socket timeout.
+        let video_stream = {
+            let death = wait_for_server_death(serial);
+            tokio::pin!(death);
+            let accept_or_death = async {
+                tokio::select! {
+                    accept = listener.accept() => Ok(accept),
+                    () = &mut death => Err(()),
+                }
+            };
+            match tokio::time::timeout(VIDEO_SOCKET_TIMEOUT, accept_or_death).await {
+                Ok(Ok(Ok((stream, addr)))) => {
+                    log::info!("[SCRCPY] [{serial}] video socket accepted from {addr}");
+                    stream
+                }
+                Ok(Ok(Err(e))) => {
+                    log::error!("[SCRCPY] [{serial}] failed to accept video socket: {e}");
+                    cleanup_failed_start(serial, &socket_name).await;
+                    return Err(format!("Failed to accept video socket: {e}"));
+                }
+                Ok(Err(())) => {
+                    log::error!(
+                        "[SCRCPY] [{serial}] server process exited during startup — aborting socket wait"
+                    );
+                    log_scrcpy_server_state(serial, &server_log_path).await;
+                    cleanup_failed_start(serial, &socket_name).await;
+                    return Err("scrcpy server exited during startup".to_string());
+                }
+                Err(_) => {
+                    log::error!(
+                        "[SCRCPY] [{serial}] TIMEOUT waiting for video socket ({}s) — server may not have started",
+                        VIDEO_SOCKET_TIMEOUT.as_secs()
+                    );
+                    log_scrcpy_server_state(serial, &server_log_path).await;
+                    cleanup_failed_start(serial, &socket_name).await;
+                    return Err(format!(
+                        "Timeout waiting for scrcpy video socket ({}s)",
+                        VIDEO_SOCKET_TIMEOUT.as_secs()
+                    ));
+                }
             }
         };
 
@@ -751,7 +849,7 @@ impl ScrcpySession {
             }
             Ok(Err(e)) => {
                 log::error!("[SCRCPY] [{serial}] failed to read codec meta: {e}");
-                cleanup_failed_start(serial).await;
+                cleanup_failed_start(serial, &socket_name).await;
                 return Err(format!("Failed to read scrcpy codec meta: {e}"));
             }
             Err(_) => {
@@ -759,7 +857,7 @@ impl ScrcpySession {
                     "[SCRCPY] [{serial}] TIMEOUT reading codec meta ({}s)",
                     CODEC_META_TIMEOUT.as_secs()
                 );
-                cleanup_failed_start(serial).await;
+                cleanup_failed_start(serial, &socket_name).await;
                 return Err(format!(
                     "Timeout reading scrcpy codec meta ({}s)",
                     CODEC_META_TIMEOUT.as_secs()
@@ -818,6 +916,8 @@ impl ScrcpySession {
 
         Ok(Self {
             serial: serial.to_string(),
+            socket_name,
+            server_log_path,
             video_width: AtomicU32::new(width),
             video_height: AtomicU32::new(height),
             scaled_width: AtomicU32::new(scaled_width),
@@ -1094,15 +1194,20 @@ impl ScrcpySession {
         // reverse tunnel. All ADB I/O is blocking — offload it to a blocking
         // thread so the tokio worker stays free.
         let serial = self.serial.clone();
+        let reverse_spec = format!("localabstract:{}", self.socket_name);
+        let rm_log = self.server_log_path.clone();
         let _ = tokio::task::spawn_blocking(move || {
             if let Ok(manager) = AdbManager::new() {
                 // Kill the scrcpy server process by its class name to avoid
-                // leaving zombie processes on the device.
+                // leaving zombie processes on the device, and drop the
+                // session's server log file.
                 let _ = manager.shell(
                     Some(&serial),
-                    "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+                    &format!(
+                        "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; rm -f '{rm_log}' 2>/dev/null; true"
+                    ),
                 );
-                let _ = manager.reverse_remove(Some(&serial), "localabstract:scrcpy");
+                let _ = manager.reverse_remove(Some(&serial), &reverse_spec);
             }
         })
         .await;
@@ -1657,14 +1762,20 @@ impl ScrcpySessionManager {
         };
         let attempt = ScrcpySession::start(&manager, serial, &options, &mut on_phase, jar).await;
         // A video-socket timeout is often a slow `app_process` startup that
-        // just missed the deadline — one transparent retry (JAR already on
-        // the device) recovers it instead of surfacing a hard error.
+        // just missed the deadline — or a server that aborted because its
+        // CLASSPATH jar was deleted from the device (a server started without
+        // `cleanup=false` removes the jar on exit). Re-push the jar on the
+        // transparent retry so both cases recover instead of surfacing a hard
+        // error.
         let attempt = match attempt {
-            Err(err) if err.starts_with("Timeout waiting for scrcpy video socket") => {
+            Err(err)
+                if err.starts_with("Timeout waiting for scrcpy video socket")
+                    || err.starts_with("scrcpy server exited during startup") =>
+            {
                 log::warn!(
-                    "[scrcpy_manager::ScrcpySessionManager::start] {serial:?}: {err} — retrying session start once"
+                    "[scrcpy_manager::ScrcpySessionManager::start] {serial:?}: {err} — retrying session start once (re-pushing JAR)"
                 );
-                ScrcpySession::start(&manager, serial, &options, &mut on_phase, ServerJar::Reuse)
+                ScrcpySession::start(&manager, serial, &options, &mut on_phase, ServerJar::Push)
                     .await
             }
             other => other,
@@ -2205,6 +2316,8 @@ mod tests {
         let (video_tx, initial_rx) = broadcast::channel::<ScrcpyVideoPacket>(64);
         ScrcpySession {
             serial: "test".to_string(),
+            socket_name: "scrcpy_00000000".to_string(),
+            server_log_path: "/data/local/tmp/scrcpy_00000000.log".to_string(),
             video_width: AtomicU32::new(1920),
             video_height: AtomicU32::new(1080),
             scaled_width: AtomicU32::new(768),

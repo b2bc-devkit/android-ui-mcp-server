@@ -17,26 +17,11 @@ impl InstallScope {
         }
     }
 
-    #[expect(
-        dead_code,
-        reason = "kept for parity with the mcp-common implementation; unused in the installer"
-    )]
     pub(crate) const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
             Self::AllUsers => "all-users",
         }
-    }
-
-    pub(crate) fn from_args(args: &[String]) -> Self {
-        args.windows(2)
-            .find(|pair| pair[0] == "--scope")
-            .and_then(|pair| match pair[1].as_str() {
-                "all-users" => Some(Self::AllUsers),
-                "current-user" => Some(Self::CurrentUser),
-                _ => None,
-            })
-            .unwrap_or_default()
     }
 }
 

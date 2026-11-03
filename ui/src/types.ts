@@ -208,6 +208,8 @@ export interface BootstrapPayload {
     message?: string;
   };
   diagnostics: Snapshot;
+  /** True when a bundled uninstaller sits next to the app exe (installed builds only). */
+  uninstallerAvailable?: boolean;
 }
 
 /** ADB runtime info (installed status, version, message, path, pid, host, port). */

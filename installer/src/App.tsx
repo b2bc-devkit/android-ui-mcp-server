@@ -6,7 +6,6 @@ import SimpleBar from 'simplebar-react';
 import type SimpleBarCore from 'simplebar-core';
 import '@vscode/codicons/dist/codicon.css';
 
-const logoUrl = new URL('./assets/logo.png', import.meta.url).href;
 
 interface McpClient {
   id: string;
@@ -50,6 +49,23 @@ interface AdbDownloadProgress {
   percent: number;
   message: string;
 }
+
+const STEP_FLOW: { id: Step; label: string }[] = [
+  { id: 'welcome', label: 'Welcome' },
+  { id: 'mcp-clients', label: 'AI tools' },
+  { id: 'adb-check', label: 'ADB' },
+  { id: 'path', label: 'Location' },
+  { id: 'progress', label: 'Install' },
+];
+
+const PANEL_TITLES: Record<Step, string> = {
+  welcome: 'Welcome',
+  'mcp-clients': 'Configure AI tools & IDEs',
+  'adb-check': 'Android Debug Bridge',
+  path: 'Install location',
+  progress: 'Installing',
+  finish: 'Installation complete',
+};
 
 export default function App() {
   const [step, setStep] = useState<Step>('welcome');
@@ -217,82 +233,110 @@ export default function App() {
     });
   };
 
-  const steps: Step[] = ['welcome', 'mcp-clients', 'adb-check', 'path', 'progress', 'finish'];
-  const currentStepIndex = steps.indexOf(step);
+  const goBack = () => {
+    setStep(
+      step === 'path' ? 'adb-check' : step === 'adb-check' ? 'mcp-clients' : 'welcome',
+    );
+  };
+
+  const finish = () => {
+    const close = () => {
+      void invoke('close_app').catch((error) => {
+        console.error('Failed to close app:', error);
+      });
+    };
+    if (launchOnFinish) {
+      void invoke('launch_app', { installPath })
+        .catch((error) => {
+          console.error('Failed to launch app:', error);
+        })
+        .finally(close);
+    } else {
+      close();
+    }
+  };
+
+  const flowIndex = STEP_FLOW.findIndex((item) => item.id === step);
+  const stepperIndex = step === 'finish' ? STEP_FLOW.length : flowIndex;
+  const showBack = step === 'mcp-clients' || step === 'adb-check' || step === 'path';
 
   return (
-    <div className="installer-container">
-      <div className="installer-header">
-        <img className="installer-logo" src={logoUrl} alt="Android UI MCP Server" />
-        <div>
-          <div className="installer-title">Android UI MCP Server</div>
-          <div className="installer-subtitle">Setup Wizard v3.0.0</div>
-        </div>
-      </div>
-
-      {step !== 'progress' && step !== 'finish' && (
-        <div className="step-indicator">
-          {steps.slice(0, 5).map((item, index) => (
+    <div className="installer-root">
+      <nav className="stepper">
+        {STEP_FLOW.map((item, index) => (
+          <div className="stepper-item-wrap" key={item.id} style={{ display: 'contents' }}>
             <div
-              key={item}
-              className={`step-dot ${
-                index === currentStepIndex ? 'active' : index < currentStepIndex ? 'completed' : ''
+              className={`stepper-item ${
+                index === stepperIndex ? 'active' : index < stepperIndex ? 'done' : ''
               }`}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="installer-content">
-        {step === 'welcome' && <WelcomeStep />}
-        {step === 'mcp-clients' && (
-          <McpClientsStep
-            clients={mcpClients}
-            selected={selectedClients}
-            onToggle={toggleClient}
-            loading={loadingClients}
-          />
-        )}
-        {step === 'adb-check' && (
-          <AdbCheckStep
-            adbCheck={adbCheck}
-            downloading={adbDownloading}
-            downloadProgress={adbDownloadProgress}
-            error={adbDownloadError}
-            onDownload={handleDownloadAdb}
-          />
-        )}
-        {step === 'path' && (
-          <PathStep
-            path={installPath}
-            scope={scope}
-            elevated={context?.isElevated ?? false}
-            onChange={setInstallPath}
-            onScopeChange={changeScope}
-            onBrowse={browsePath}
-          />
-        )}
-        {step === 'progress' && (
-          <ProgressStep progress={progress} logLines={logLines} error={installError} />
-        )}
-        {step === 'finish' && (
-          <FinishStep launchOnFinish={launchOnFinish} onToggleLaunch={setLaunchOnFinish} />
-        )}
-      </div>
-
-      <div className="installer-footer">
-        <div>
-          {step !== 'welcome' && step !== 'progress' && step !== 'finish' && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setStep(step === 'path' ? 'adb-check' : step === 'adb-check' ? 'mcp-clients' : 'welcome')}
             >
+              <span className="stepper-dot">
+                {index < stepperIndex ? <span className="codicon codicon-check" /> : index + 1}
+              </span>
+              <span className="stepper-label">{item.label}</span>
+            </div>
+            {index < STEP_FLOW.length - 1 && <span className="stepper-connector" />}
+          </div>
+        ))}
+      </nav>
+
+      <main className="wizard-body">
+        <section className="panel">
+          <div className="panel-header">
+            <span className="panel-title">{PANEL_TITLES[step]}</span>
+          </div>
+          <div className="panel-body">
+            {step === 'welcome' && <WelcomeStep />}
+            {step === 'mcp-clients' && (
+              <McpClientsStep
+                clients={mcpClients}
+                selected={selectedClients}
+                onToggle={toggleClient}
+                loading={loadingClients}
+              />
+            )}
+            {step === 'adb-check' && (
+              <AdbCheckStep
+                adbCheck={adbCheck}
+                downloading={adbDownloading}
+                downloadProgress={adbDownloadProgress}
+                error={adbDownloadError}
+                onDownload={handleDownloadAdb}
+              />
+            )}
+            {step === 'path' && (
+              <PathStep
+                path={installPath}
+                scope={scope}
+                elevated={context?.isElevated ?? false}
+                onChange={setInstallPath}
+                onScopeChange={changeScope}
+                onBrowse={browsePath}
+              />
+            )}
+            {step === 'progress' && (
+              <ProgressStep progress={progress} logLines={logLines} error={installError} />
+            )}
+            {step === 'finish' && (
+              <FinishStep launchOnFinish={launchOnFinish} onToggleLaunch={setLaunchOnFinish} />
+            )}
+          </div>
+        </section>
+      </main>
+
+      <footer className="statusbar">
+        <span className="statusbar-hint">
+          {step === 'finish'
+            ? 'Done'
+            : `Step ${Math.min(stepperIndex + 1, STEP_FLOW.length)} of ${STEP_FLOW.length}`}
+        </span>
+        <span className="statusbar-badge">Setup v3.0.0</span>
+        <div className="statusbar-actions">
+          {showBack && (
+            <button type="button" className="btn" onClick={goBack}>
               Back
             </button>
           )}
-        </div>
-        <div>
           {step === 'welcome' && (
             <button type="button" className="btn btn-primary" onClick={() => setStep('mcp-clients')}>
               Next
@@ -314,31 +358,12 @@ export default function App() {
             </button>
           )}
           {step === 'finish' && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                const finish = () => {
-                  void invoke('close_app').catch((error) => {
-                    console.error('Failed to close app:', error);
-                  });
-                };
-                if (launchOnFinish) {
-                  void invoke('launch_app', { installPath })
-                    .catch((error) => {
-                      console.error('Failed to launch app:', error);
-                    })
-                    .finally(finish);
-                } else {
-                  finish();
-                }
-              }}
-            >
+            <button type="button" className="btn btn-primary" onClick={finish}>
               Finish
             </button>
           )}
         </div>
-      </div>
+      </footer>
     </div>
   );
 }
@@ -346,13 +371,11 @@ export default function App() {
 function WelcomeStep() {
   return (
     <div>
-      <p className="welcome-text">
+      <p className="step-desc">
         Welcome to the <strong>Android UI MCP Server</strong> installer.
       </p>
-      <br />
-      <p className="welcome-text">This setup wizard will:</p>
-      <br />
-      <ul className="welcome-list">
+      <p className="step-desc">This setup wizard will:</p>
+      <ul className="step-list">
         <li>Install the Android UI MCP Server application</li>
         <li>Configure your AI tools and IDEs to use the MCP server</li>
         <li>Create desktop and Start Menu shortcuts</li>
@@ -375,29 +398,29 @@ function AdbCheckStep({
   onDownload: () => void;
 }) {
   if (!adbCheck && !error) {
-    return <p className="welcome-text">Checking for ADB...</p>;
+    return <p className="step-desc">Checking for ADB...</p>;
   }
 
   return (
     <div>
-      <p className="welcome-text">
+      <p className="step-desc">
         <strong>ADB (Android Debug Bridge)</strong> is required to communicate with Android devices.
       </p>
 
       {adbCheck?.found ? (
-        <div className="adb-check-status found">
-          <div className="adb-check-icon"><span className="codicon codicon-check" /></div>
+        <div className="alert is-success">
+          <span className="codicon codicon-check" />
           <div>
-            <div className="adb-check-title">ADB found on your system</div>
-            <div className="adb-check-detail">{adbCheck.path}</div>
+            <div className="alert-title">ADB found on your system</div>
+            <div className="alert-detail">{adbCheck.path}</div>
           </div>
         </div>
       ) : (
-        <div className="adb-check-status missing">
-          <div className="adb-check-icon"><span className="codicon codicon-warning" /></div>
+        <div className="alert is-warning">
+          <span className="codicon codicon-warning" />
           <div>
-            <div className="adb-check-title">ADB not found</div>
-            <div className="adb-check-detail">
+            <div className="alert-title">ADB not found</div>
+            <div className="alert-detail">
               ADB is not available on your PATH. You can download it now or install it manually later.
             </div>
           </div>
@@ -405,12 +428,14 @@ function AdbCheckStep({
       )}
 
       {!adbCheck?.found && (
-        <div className="adb-download-section">
+        <div>
           {downloading ? (
-            <div className="adb-download-progress">
-              <div className="progress-text">
-                {downloadProgress?.stage === 'extracting' ? 'Extracting...' : 'Downloading...'}{' '}
-                {downloadProgress?.percent ?? 0}%
+            <div>
+              <div className="progress-status" style={{ marginTop: '12px' }}>
+                <span>
+                  {downloadProgress?.stage === 'extracting' ? 'Extracting...' : 'Downloading...'}
+                </span>
+                <span className="percent">{downloadProgress?.percent ?? 0}%</span>
               </div>
               <div className="progress-bar">
                 <div className="progress-fill" style={{ width: `${downloadProgress?.percent ?? 0}%` }} />
@@ -420,16 +445,26 @@ function AdbCheckStep({
               )}
             </div>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={onDownload}>
-              Download ADB
-            </button>
+            <div style={{ marginTop: '12px' }}>
+              <button type="button" className="btn btn-primary" onClick={onDownload}>
+                Download ADB
+              </button>
+            </div>
           )}
-          {error && <div className="install-error">Download failed: {error}</div>}
+          {error && (
+            <div className="alert is-error">
+              <span className="codicon codicon-error" />
+              <div>
+                <div className="alert-title">Download failed</div>
+                <div className="alert-detail">{error}</div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {adbCheck?.found && (
-        <p className="welcome-text" style={{ marginTop: '16px' }}>
+        <p className="step-desc" style={{ marginTop: '12px' }}>
           No action needed — ADB is ready to use.
         </p>
       )}
@@ -448,23 +483,34 @@ function McpClientsStep({
   onToggle: (id: string) => void;
   loading: boolean;
 }) {
-  if (loading) return <p className="welcome-text">Detecting installed AI tools...</p>;
+  if (loading) return <p className="step-desc">Detecting installed AI tools...</p>;
   return (
     <div>
-      <p className="welcome-text">
+      <p className="step-desc">
         Select the <strong>AI tools and IDEs</strong> where Android UI MCP Server should be configured.
       </p>
-      <div className="mcp-clients-list">
+      <div className="tile-grid">
         {clients.map((client) => (
-          <label key={client.id} className={`mcp-client ${!client.installed ? 'disabled' : ''}`}>
+          <label
+            key={client.id}
+            className={`tile ${selected.has(client.id) ? 'selected' : ''} ${
+              !client.installed ? 'disabled' : ''
+            }`}
+          >
             <input
               type="checkbox"
               checked={selected.has(client.id)}
               onChange={() => onToggle(client.id)}
               disabled={!client.installed}
             />
-            <span className="mcp-client-label">{client.display_name}</span>
-            <span className="mcp-client-status">{client.installed ? '' : 'not installed'}</span>
+            <span className="tile-body">
+              <span className="tile-label">{client.display_name}</span>
+            </span>
+            {client.installed ? (
+              <span className="tag tag-info">detected</span>
+            ) : (
+              <span className="tag">not installed</span>
+            )}
           </label>
         ))}
       </div>
@@ -489,31 +535,48 @@ function PathStep({
 }) {
   return (
     <div>
-      <p className="welcome-text">Choose who can use this installation:</p>
-      <div className="scope-options">
-        <label className={`scope-option ${scope === 'currentUser' ? 'selected' : ''}`}>
+      <p className="step-desc">Choose who can use this installation:</p>
+      <div className="tile-grid">
+        <label className={`tile ${scope === 'currentUser' ? 'selected' : ''}`}>
           <input
             type="radio"
             name="scope"
             checked={scope === 'currentUser'}
             onChange={() => onScopeChange('currentUser')}
           />
-          <span><strong>Install for me only</strong><small>No administrator permission required</small></span>
+          <span className="tile-body">
+            <span className="tile-label">Install for me only</span>
+            <span className="tile-note">No administrator permission required</span>
+          </span>
         </label>
-        <label className={`scope-option ${scope === 'allUsers' ? 'selected' : ''}`}>
+        <label className={`tile ${scope === 'allUsers' ? 'selected' : ''}`}>
           <input
             type="radio"
             name="scope"
             checked={scope === 'allUsers'}
             onChange={() => onScopeChange('allUsers')}
           />
-          <span><strong>Install for all users</strong><small>{elevated ? 'Administrator permission granted' : 'Requires administrator permission'}</small></span>
+          <span className="tile-body">
+            <span className="tile-label">Install for all users</span>
+            <span className="tile-note">
+              {elevated ? 'Administrator permission granted' : 'Requires administrator permission'}
+            </span>
+          </span>
         </label>
       </div>
-      <p className="welcome-text path-heading">Installation directory:</p>
-      <div className="path-selector">
-        <input className="path-input" value={path} onChange={(event) => onChange(event.target.value)} spellCheck={false} />
-        <button type="button" className="btn btn-secondary" onClick={onBrowse}>Browse...</button>
+      <p className="step-desc" style={{ marginTop: '14px' }}>
+        Installation directory:
+      </p>
+      <div className="path-row">
+        <input
+          className="path-input"
+          value={path}
+          onChange={(event) => onChange(event.target.value)}
+          spellCheck={false}
+        />
+        <button type="button" className="btn" onClick={onBrowse}>
+          Browse...
+        </button>
       </div>
       <p className="path-note">Approximately 430 MB of application files will be extracted.</p>
     </div>
@@ -542,29 +605,48 @@ function ProgressStep({ progress, logLines, error }: { progress: ProgressEvent |
   };
 
   return (
-    <div className="progress-container">
-      <div className="progress-text">{progress?.phase ?? 'Starting...'} — {percent}%</div>
-      <div className="progress-bar"><div className="progress-fill" style={{ width: `${percent}%` }} /></div>
-      <SimpleBar
-        ref={simpleBarRef}
-        style={{ maxHeight: '200px' }}
-        autoHide={false}
-        scrollableNodeProps={{ onScroll }}
-      >
-        <div className="progress-log">
-          {logLines.map((line, index) => <div key={index} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>{line}</div>)}
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div className="progress-status">
+        <span>{progress?.phase ?? 'Starting...'}</span>
+        <span className="percent">{percent}%</span>
+      </div>
+      <div className={`progress-bar ${error ? 'is-error' : ''}`}>
+        <div className="progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+      <div className="progress-log">
+        <SimpleBar
+          ref={simpleBarRef}
+          style={{ height: '100%' }}
+          autoHide={false}
+          scrollableNodeProps={{ onScroll }}
+        >
+          {logLines.map((line, index) => (
+            <div key={index} className={`progress-log-line ${line.startsWith('[ERROR]') ? 'error' : ''}`}>
+              {line}
+            </div>
+          ))}
+        </SimpleBar>
+      </div>
+      {error && (
+        <div className="alert is-error">
+          <span className="codicon codicon-error" />
+          <div>
+            <div className="alert-title">Installation failed</div>
+            <div className="alert-detail">{error}</div>
+          </div>
         </div>
-      </SimpleBar>
-      {error && <div className="install-error">Installation failed: {error}</div>}
+      )}
     </div>
   );
 }
 
 function FinishStep({ launchOnFinish, onToggleLaunch }: { launchOnFinish: boolean; onToggleLaunch: (value: boolean) => void }) {
   return (
-    <div className="finish-container">
-      <div className="finish-icon"><span className="codicon codicon-pass-filled" /></div>
-      <div className="finish-text"><strong>Android UI MCP Server</strong> has been installed successfully.</div>
+    <div className="finish-body">
+      <span className="finish-icon"><span className="codicon codicon-pass-filled" /></span>
+      <div className="finish-text">
+        <strong>Android UI MCP Server</strong> has been installed successfully.
+      </div>
       <label className="finish-checkbox">
         <input type="checkbox" checked={launchOnFinish} onChange={(event) => onToggleLaunch(event.target.checked)} />
         Launch Android UI MCP Server now

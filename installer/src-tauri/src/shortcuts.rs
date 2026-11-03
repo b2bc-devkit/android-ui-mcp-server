@@ -68,7 +68,7 @@ mod windows_impl {
             .output()
             .map_err(|e| format!("Failed to launch PowerShell: {e}"))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stderr = crate::console::decode_console_output(&output.stderr);
             return Err(format!("PowerShell failed to create shortcut: {stderr}"));
         }
         Ok(())

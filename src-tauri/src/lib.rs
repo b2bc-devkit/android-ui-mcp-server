@@ -13,7 +13,7 @@ use commands::{
     inject_app_switch, inject_back, inject_home, inject_power, inject_screenshot, inject_touch,
     inject_volume_down, inject_volume_up, list_tools, request_app_shutdown, rotate_device,
     screen_off, screen_on, set_live_preview_options, start_live_preview, stop_live_preview,
-    subscribe_ui_events, ui_command,
+    subscribe_ui_events, ui_command, uninstall_app,
 };
 use tauri::{
     Listener, Manager, WindowEvent,
@@ -22,20 +22,22 @@ use tauri::{
 };
 use tauri_plugin_notification::NotificationExt;
 
-/// Show a system notification informing the user that the app started
-/// minimized to the system tray. Best-effort: failures (e.g. missing
-/// AppUserModelID on unpackaged Windows builds) are only logged.
-fn notify_started_in_tray(app: &tauri::AppHandle) {
-    log::trace!("[app::notify_started_in_tray] entered");
+/// Show a system notification informing the user that the app is running
+/// in the system tray. Fired on startup (tray-only launch looks like a
+/// failed launch otherwise) and once when the window first hides to tray.
+/// Best-effort: failures (e.g. missing AppUserModelID on unpackaged
+/// Windows builds) are only logged.
+fn notify_running_in_tray(app: &tauri::AppHandle) {
+    log::trace!("[app::notify_running_in_tray] entered");
     let result = app
         .notification()
         .builder()
         .title("Android UI MCP Server")
-        .body("The server is active and running in the system tray.")
+        .body("The server is active and running in the system tray — click the tray icon to open.")
         .show();
     match result {
-        Ok(()) => log::debug!("[app::notify_started_in_tray] notification shown"),
-        Err(error) => log::warn!("[app::notify_started_in_tray] failed: {error}"),
+        Ok(()) => log::debug!("[app::notify_running_in_tray] notification shown"),
+        Err(error) => log::warn!("[app::notify_running_in_tray] failed: {error}"),
     }
 }
 
@@ -45,6 +47,9 @@ const MAIN_WINDOW_LABEL: &str = "main";
 /// launch can fire within the same millisecond; without a guard both could
 /// observe "no window" and race to create the WebView twice.
 static SHOW_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Whether this session already notified about the window hiding to tray.
+static TRAY_CLOSE_NOTIFIED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 const E2E_CDP_PORT_ENV: &str = "ANDROID_MCP_E2E_CDP_PORT";
 
 /// Main window config from `tauri.conf.json` (the window has `"create": false`
@@ -77,6 +82,11 @@ fn create_main_window(
             api.prevent_close();
             if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW_LABEL) {
                 let _ = window.hide();
+            }
+            // The first close-to-tray of a session gets a system bubble —
+            // users otherwise assume the app quit when its window vanishes.
+            if !TRAY_CLOSE_NOTIFIED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                notify_running_in_tray(&app_handle);
             }
         }
     });
@@ -160,6 +170,45 @@ fn request_quit(app: &tauri::AppHandle) {
     });
 }
 
+/// Path to the uninstaller exe sitting next to the running app — the
+/// installer copies itself into the install dir under this name.
+/// `None` for dev runs and platforms where no uninstaller is installed.
+pub(crate) fn uninstaller_path() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    const UNINSTALLER_NAME: &str = "Uninstall Android UI MCP Server.exe";
+    #[cfg(not(windows))]
+    const UNINSTALLER_NAME: &str = "Uninstall Android UI MCP Server";
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let path = dir.join(UNINSTALLER_NAME);
+    path.exists().then_some(path)
+}
+
+/// Launches the uninstaller (`--uninstall` headless mode; it re-elevates
+/// itself when needed) and then quits gracefully — the app's own shutdown
+/// releases file handles before the deferred cleanup wipes the install dir.
+pub(crate) fn run_uninstaller(app: &tauri::AppHandle) {
+    let Some(uninstaller) = uninstaller_path() else {
+        log::warn!("[app::run_uninstaller] uninstaller not found next to the app");
+        return;
+    };
+    let mut cmd = std::process::Command::new(uninstaller);
+    cmd.arg("--uninstall");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    match cmd.spawn() {
+        Ok(_) => {
+            log::info!("[app::run_uninstaller] uninstaller launched, quitting");
+            request_quit(app);
+        }
+        Err(error) => {
+            log::error!("[app::run_uninstaller] failed to launch uninstaller: {error}");
+        }
+    }
+}
+
 /// Build the system tray icon with its context menu and event handlers.
 /// Returns the `TrayIcon` so the caller can keep it alive for the app's
 /// lifetime.
@@ -172,15 +221,24 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
     let restart_mcp = MenuItemBuilder::with_id("restart_mcp", "Restart MCP").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = MenuBuilder::new(app)
+    let mut menu = MenuBuilder::new(app)
         .item(&show)
         .item(&hide)
         .item(&separator)
         .item(&mcp_status)
         .item(&restart_mcp)
-        .item(&separator.clone())
-        .item(&quit)
-        .build()?;
+        .item(&separator.clone());
+    // The uninstaller is only present for installed builds — a dev run
+    // from target/ has no "Uninstall …" exe next to it.
+    let uninstall = if uninstaller_path().is_some() {
+        Some(MenuItemBuilder::with_id("uninstall", "Uninstall").build(app)?)
+    } else {
+        None
+    };
+    if let Some(uninstall) = &uninstall {
+        menu = menu.item(uninstall);
+    }
+    let menu = menu.item(&quit).build()?;
 
     let mut tray = TrayIconBuilder::new()
         .tooltip("Android UI MCP Server")
@@ -214,6 +272,10 @@ fn build_tray_icon(app: &tauri::AppHandle) -> tauri::Result<()> {
         "restart_mcp" => {
             log::trace!("[app] tray menu: restart MCP");
             restart_mcp_host(app);
+        }
+        "uninstall" => {
+            log::info!("[app] tray menu: uninstall");
+            run_uninstaller(app);
         }
         "quit" => {
             log::trace!("[app] tray menu: quit");
@@ -258,6 +320,7 @@ pub fn run() {
             list_tools,
             subscribe_ui_events,
             request_app_shutdown,
+            uninstall_app,
             ui_command,
             start_live_preview,
             stop_live_preview,
@@ -342,7 +405,7 @@ pub fn run() {
             // created yet). Notify the user that the server is active —
             // otherwise a hidden start would look like the app failed to
             // launch.
-            notify_started_in_tray(app.handle());
+            notify_running_in_tray(app.handle());
 
             log::info!("[APP] tray icon created, starting MCP host...");
             // The listener spawns inside a Tokio context (setup runs on the

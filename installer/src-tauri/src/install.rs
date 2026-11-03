@@ -208,7 +208,9 @@ pub(crate) fn launch_application(install_dir: &Path) {
 
     let exe_path = install_dir.join(exe_name);
     let mut cmd = std::process::Command::new(&exe_path);
-    cmd.current_dir(install_dir);
+    // NOTE: do not set `current_dir` to the install dir — the launched app
+    // would hold a working-directory handle on it, so a later reinstall
+    // could not delete the directory while the app runs.
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW — prevent console flash
     match cmd.spawn() {

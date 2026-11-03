@@ -49,7 +49,11 @@ mod windows_impl {
         .map_err(|e| format!("Failed to set InstallLocation: {e}"))?;
         key.set_value(
             "UninstallString",
-            &uninstaller.to_string_lossy().to_string(),
+            &format!(
+                "\"{}\" --uninstall --scope {}",
+                uninstaller.to_string_lossy(),
+                scope.cli_value()
+            ),
         )
         .map_err(|e| format!("Failed to set UninstallString: {e}"))?;
         key.set_value("DisplayIcon", &display_icon.to_string_lossy().to_string())

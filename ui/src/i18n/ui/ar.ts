@@ -172,6 +172,12 @@ export const ar = {
   sessionOnlineNo: 'غير متصل',
   stopMcpServer: 'إيقاف خادم MCP',
   closeToTray: 'إغلاق إلى الشريط',
+  uninstall: 'إلغاء التثبيت',
+  cancel: 'إلغاء',
+  uninstallConfirmTitle: 'إلغاء تثبيت Android UI MCP Server؟',
+  uninstallConfirmContent:
+    'سيؤدي هذا إلى إزالة التطبيق وإعداداته في أدوات AI وجميع الاختصارات. سيتم إغلاق التطبيق.',
+  uninstallError: 'فشل تشغيل أداة إلغاء التثبيت',
   shutdownRequested: 'تم طلب إيقاف الخادم. سيتم إغلاق التطبيق.',
   toolCallsHistory: 'سجل استدعاءات الأدوات',
   ran: 'تم التنفيذ',

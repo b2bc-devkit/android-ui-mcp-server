@@ -4,6 +4,7 @@
 )]
 
 mod adb;
+mod console;
 mod detect;
 #[cfg(feature = "online")]
 mod download;

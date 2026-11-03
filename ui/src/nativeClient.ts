@@ -118,6 +118,12 @@ export const nativeClient = {
     return invoke('request_app_shutdown');
   },
 
+  /** Launches the bundled uninstaller and quits the app. */
+  uninstallApp(): Promise<void> {
+    debugLog('[nativeClient] invoke uninstall_app');
+    return invoke('uninstall_app');
+  },
+
   startLivePreview(
     serial: string,
     onFrame: (frame: LivePreviewFrameData) => void,

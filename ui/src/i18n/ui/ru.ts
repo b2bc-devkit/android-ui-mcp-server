@@ -177,6 +177,12 @@ export const ru = {
   sessionOnlineNo: 'офлайн',
   stopMcpServer: 'Остановить сервер MCP',
   closeToTray: 'Свернуть в трей',
+  uninstall: 'Удалить',
+  cancel: 'Отмена',
+  uninstallConfirmTitle: 'Удалить Android UI MCP Server?',
+  uninstallConfirmContent:
+    'Будут удалены приложение, его настройки в AI-инструментах и все ярлыки. Приложение закроется.',
+  uninstallError: 'Не удалось запустить деинсталлятор',
   shutdownRequested: 'Запрошена остановка сервера. Приложение будет закрыто.',
   toolCallsHistory: 'История вызовов инструментов',
   ran: 'Выполнено',

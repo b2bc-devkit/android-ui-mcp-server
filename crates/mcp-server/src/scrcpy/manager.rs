@@ -260,8 +260,15 @@ async fn log_scrcpy_server_state(serial: &str, log_path: &str) {
             let Ok(manager) = AdbManager::new() else {
                 return;
             };
+            // `pidof` matches the process name only (`comm` = "app_process")
+            // and can never see the Java class name; `pgrep -f` matches the
+            // full cmdline. The `[S]` bracket keeps the probe's own `sh -c`
+            // cmdline — which contains the literal pattern — from matching.
             let pid = manager
-                .shell(Some(serial), "pidof com.genymobile.scrcpy.Server")
+                .shell(
+                    Some(serial),
+                    "pgrep -f 'com.genymobile.scrcpy.[S]erver'",
+                )
                 .output
                 .map(|o| o.trim().to_string())
                 .unwrap_or_default();
@@ -322,9 +329,12 @@ async fn cleanup_failed_start(serial: &str, socket_name: &str) {
         SCRCPY_ADB_OP_TIMEOUT,
         tokio::task::spawn_blocking(move || {
             if let Ok(manager) = AdbManager::new() {
+                // `[S]` bracket: keeps the pattern from matching the
+                // `sh -c` wrapper whose own cmdline contains the literal
+                // class name (pkill would SIGTERM its parent shell).
                 let _ = manager.shell(
                     Some(&serial_owned),
-                    "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+                    "pkill -f 'com.genymobile.scrcpy.[S]erver' 2>/dev/null; true",
                 );
                 let _ = manager.reverse_remove(Some(&serial_owned), &reverse_spec);
             }
@@ -336,14 +346,18 @@ async fn cleanup_failed_start(serial: &str, socket_name: &str) {
     });
 }
 
-/// Poll `pidof` until the scrcpy server process disappears, then return.
+/// Poll `pgrep -f` until the scrcpy server process disappears, then return.
 ///
 /// An `app_process` that aborts during startup (missing CLASSPATH jar, bad
 /// option, encoder init failure) never reaches the video socket, so the
 /// caller would otherwise burn the whole accept timeout on a corpse. Gives
-/// the process a short grace period first — `pidof` cannot see it until
+/// the process a short grace period first — `pgrep` cannot see it until
 /// `app_process` execs and adopts the server class name — and treats ADB
 /// errors as "alive" so a flaky shell never fakes a death.
+///
+/// `pidof` cannot be used here: it matches the kernel `comm` name
+/// ("app_process"), not the cmdline, so it would report a healthy server
+/// as dead and the cleanup would then SIGTERM it mid-startup.
 async fn wait_for_server_death(serial: &str) {
     const GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
     const POLL: std::time::Duration = std::time::Duration::from_millis(700);
@@ -356,7 +370,7 @@ async fn wait_for_server_death(serial: &str) {
                 .ok()
                 .and_then(|manager| {
                     manager
-                        .shell(Some(&serial), "pidof com.genymobile.scrcpy.Server")
+                        .shell(Some(&serial), "pgrep -f 'com.genymobile.scrcpy.[S]erver'")
                         .output
                 })
                 .is_none_or(|output| !output.trim().is_empty())
@@ -740,9 +754,9 @@ impl ScrcpySession {
             "[SCRCPY] [{serial}] waiting for video socket on port {local_port} ({}s timeout)...",
             VIDEO_SOCKET_TIMEOUT.as_secs()
         );
-        // Race the socket accept against a `pidof` watcher: a server that
-        // aborts during startup is reported in ~2s instead of after the full
-        // socket timeout.
+        // Race the socket accept against a server-death watcher: a server
+        // that aborts during startup is reported in ~2s instead of after the
+        // full socket timeout.
         let video_stream = {
             let death = wait_for_server_death(serial);
             tokio::pin!(death);

@@ -304,7 +304,16 @@ pub(crate) async fn get_bootstrap(
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
-    Ok(state.diagnostics.build_bootstrap_payload().await)
+    let mut payload = state.diagnostics.build_bootstrap_payload().await;
+    if let Some(obj) = payload.as_object_mut() {
+        // The header only offers "Uninstall" for installed builds — a dev
+        // run has no uninstaller exe next to the app binary.
+        obj.insert(
+            "uninstallerAvailable".to_string(),
+            crate::uninstaller_path().is_some().into(),
+        );
+    }
+    Ok(payload)
 }
 
 #[tauri::command]
@@ -448,6 +457,19 @@ pub(crate) async fn request_app_shutdown(
 ) -> Result<(), String> {
     let _ = app;
     request_app_shutdown_inner(&state).await
+}
+
+/// Launches the bundled uninstaller (`Uninstall Android UI MCP Server.exe
+/// --uninstall`) and quits — the uninstaller takes over removal while the
+/// app's own shutdown releases file handles. The frontend calls this from
+/// the header's "Uninstall" button after user confirmation.
+#[tauri::command]
+pub(crate) fn uninstall_app(app: tauri::AppHandle) -> Result<(), String> {
+    if crate::uninstaller_path().is_none() {
+        return Err("Uninstaller not found next to the application executable.".to_string());
+    }
+    crate::run_uninstaller(&app);
+    Ok(())
 }
 
 /// Transport-neutral implementation of `request_app_shutdown` — resolves the

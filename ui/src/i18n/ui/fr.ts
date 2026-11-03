@@ -183,6 +183,12 @@ export const fr = {
   sessionOnlineNo: 'hors ligne',
   stopMcpServer: 'Arrêter le serveur MCP',
   closeToTray: 'Réduire dans la barre',
+  uninstall: 'Désinstaller',
+  cancel: 'Annuler',
+  uninstallConfirmTitle: 'Désinstaller Android UI MCP Server ?',
+  uninstallConfirmContent:
+    "Cela supprime l'application, sa configuration dans les outils IA et tous les raccourcis. L'application se fermera.",
+  uninstallError: 'Échec du lancement du désinstalleur',
   shutdownRequested: "Arrêt du serveur demandé. L'application va se fermer.",
   toolCallsHistory: "Historique des appels d'outils",
   ran: 'Exécuté',

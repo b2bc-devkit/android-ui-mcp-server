@@ -12,7 +12,7 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Modal } from 'antd';
 import {
   lazy,
   Suspense,
@@ -484,6 +484,24 @@ export function App() {
     await sessions.onShutdownServer();
   }, [sessions]);
 
+  const onUninstall = useCallback(() => {
+    Modal.confirm({
+      title: t('uninstallConfirmTitle'),
+      content: t('uninstallConfirmContent'),
+      okText: t('uninstall'),
+      okButtonProps: { danger: true },
+      cancelText: t('cancel'),
+      onOk: async () => {
+        console.debug('[App] onUninstall: launching uninstaller');
+        try {
+          await nativeClient.uninstallApp();
+        } catch (error) {
+          showError(t('uninstallError'), error, { t });
+        }
+      },
+    });
+  }, [t, showError]);
+
   const onCloseToTray = useCallback(async () => {
     console.debug('[App] onCloseToTray: hiding window to tray');
     try {
@@ -874,6 +892,8 @@ export function App() {
             localeOptions={LOCALE_OPTIONS}
             shuttingDown={shuttingDown}
             onShutdownServer={onShutdownServer}
+            uninstallAvailable={bootstrapData?.uninstallerAvailable ?? false}
+            onUninstall={onUninstall}
             onCloseToTray={onCloseToTray}
             appLogo={appLogo}
             channelState={channelState}

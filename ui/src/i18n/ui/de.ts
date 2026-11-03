@@ -179,6 +179,12 @@ export const de = {
   sessionOnlineNo: 'offline',
   stopMcpServer: 'MCP-Server stoppen',
   closeToTray: 'In Tray minimieren',
+  uninstall: 'Deinstallieren',
+  cancel: 'Abbrechen',
+  uninstallConfirmTitle: 'Android UI MCP Server deinstallieren?',
+  uninstallConfirmContent:
+    'Dadurch werden die App, ihre Konfiguration in KI-Tools und alle Verknüpfungen entfernt. Die App wird geschlossen.',
+  uninstallError: 'Deinstallationsprogramm konnte nicht gestartet werden',
   shutdownRequested: 'Server-Herunterfahren angefordert. Die Anwendung wird geschlossen.',
   toolCallsHistory: 'Verlauf der Werkzeugaufrufe',
   ran: 'Ausgeführt',

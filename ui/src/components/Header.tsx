@@ -36,6 +36,10 @@ export interface HeaderProps {
   shuttingDown: boolean;
   /** Callback invoked when the user clicks "stop MCP server". */
   onShutdownServer: () => void;
+  /** Whether a bundled uninstaller exists (installed builds only). */
+  uninstallAvailable?: boolean;
+  /** Callback invoked when the user clicks "uninstall". */
+  onUninstall: () => void;
   /** Callback invoked when the user clicks "close to tray". */
   onCloseToTray: () => void;
   /** App logo image URL. */
@@ -65,6 +69,8 @@ export function Header({
   localeOptions,
   shuttingDown,
   onShutdownServer,
+  uninstallAvailable,
+  onUninstall,
   onCloseToTray,
   appLogo,
   channelState,
@@ -84,6 +90,11 @@ export function Header({
     console.debug('[Header] action: shutdown MCP server');
     onShutdownServer();
   }, [onShutdownServer]);
+
+  const onUninstallClick = useCallback(() => {
+    console.debug('[Header] action: uninstall');
+    onUninstall();
+  }, [onUninstall]);
 
   const onCloseToTrayClick = useCallback(() => {
     console.debug('[Header] action: close to tray');
@@ -173,6 +184,17 @@ export function Header({
         >
           {t('stopMcpServer')}
         </AppButton>
+        {uninstallAvailable ? (
+          <AppButton
+            className="mcp-uninstall-btn"
+            danger
+            icon={<Codicon name="trash" />}
+            disabled={shuttingDown}
+            onClick={onUninstallClick}
+          >
+            {t('uninstall')}
+          </AppButton>
+        ) : null}
         <AppButton
           className="mcp-close-to-tray-btn"
           icon={<Codicon name="dash" />}

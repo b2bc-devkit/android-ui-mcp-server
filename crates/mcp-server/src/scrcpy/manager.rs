@@ -121,6 +121,15 @@ pub struct ScrcpyStreamOptions {
     pub show_touches: bool,
     /// Mirror the device clipboard to the host (`clipboard_autosync`).
     pub clipboard_autosync: bool,
+    /// Share the host's internet/DNS with the emulator. Not a scrcpy launch
+    /// parameter — applied to the running emulator (best-effort) and to AVD
+    /// launches (`-dns-server`).
+    #[serde(default = "default_share_host_internet")]
+    pub share_host_internet: bool,
+}
+
+fn default_share_host_internet() -> bool {
+    true
 }
 
 impl Default for ScrcpyStreamOptions {
@@ -132,6 +141,7 @@ impl Default for ScrcpyStreamOptions {
             stay_awake: false,
             show_touches: true,
             clipboard_autosync: false,
+            share_host_internet: true,
         }
     }
 }
@@ -143,6 +153,12 @@ impl Default for ScrcpyStreamOptions {
 /// `device`, `app_process`/`wm` are only usable after boot completes.
 const DEVICE_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// How long an input command (`inject_touch`, hardware keys) waits for a
+/// session whose `start` is still in flight before giving up. Resolves the
+/// moment the session registers, so input arriving mid-boot (user tapping
+/// the "starting…" preview) is delivered instead of erroring instantly.
+const INJECT_SESSION_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Quiet period applied to stream-option updates before a live session is
 /// restarted — the settings UI emits several `set_options` calls per slider
 /// drag and each restart costs a server spawn, so only the newest update
@@ -150,6 +166,25 @@ const DEVICE_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 const SET_OPTIONS_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
 /// Polling interval for the readiness checks in [`wait_for_device_ready`].
 const DEVICE_READY_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+/// Max time a single readiness probe (device list + `boot_completed` shell)
+/// may take before being abandoned. A wedged adbd accepts the connection
+/// but never answers, and an uninterruptible `adb_client` call would hang
+/// `wait_for_device_ready` past its deadline forever (leaked blocking
+/// thread per probe: bounded by DEVICE_READY_TIMEOUT / POLL in the worst
+/// case).
+const DEVICE_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Consecutive adbd-answer timeouts after which the device is declared
+/// wedged instead of waiting out the full [`DEVICE_READY_TIMEOUT`]. A hung
+/// shell call means adbd accepts the TCP connection but never replies —
+/// pathological (normal boot answers `getprop` quickly), unlike `Absent`
+/// which is a normal transitional state worth polling for.
+const ADB_UNRESPONSIVE_PROBES: u32 = 8;
+/// Deadline for the best-effort ADB helpers around a failed session start
+/// (post-mortem server-state probe, reverse-tunnel/process cleanup). Their
+/// shell calls are uninterruptible once adbd wedges, so the whole blocking
+/// block gets one outer timeout — abandoning it leaks one thread but keeps
+/// the error path moving.
+const SCRCPY_ADB_OP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Time to wait for the scrcpy server to connect back over the ADB reverse
 /// tunnel. On a freshly booted emulator `app_process` startup can take well
@@ -161,22 +196,121 @@ const CONTROL_SOCKET_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 /// Time to wait for the 12-byte codec-meta header on the video socket.
 const CODEC_META_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Best-effort "share host internet" applied to a running emulator when the
+/// preview option is enabled. Production images (`ro.build.type=user`) deny
+/// `adb root` and offer no runtime DNS API — the reliable lever is
+/// `-dns-server` at AVD launch — so all this can do is disable Private DNS
+/// (which would bypass the emulator's resolver anyway) and bounce Wi‑Fi so
+/// DHCP re-acquires the emulator's DNS forwarder. Emulators only — a
+/// physical device has its own connectivity.
+async fn share_host_internet(serial: String) {
+    if !serial.starts_with("emulator-") {
+        return;
+    }
+    let _ = tokio::task::spawn_blocking(move || {
+        let serial = serial.as_str();
+        let Ok(manager) = AdbManager::new() else {
+            log::warn!("[SCRCPY] {serial}: share host internet skipped — no ADB manager");
+            return;
+        };
+        log::info!("[SCRCPY] {serial}: applying share host internet (private DNS off)");
+        let private_dns = manager.shell(Some(serial), "settings put global private_dns_mode off");
+        if !private_dns.success {
+            log::warn!(
+                "[SCRCPY] {serial}: failed to disable private DNS: {}",
+                private_dns.error.as_deref().unwrap_or("unknown error")
+            );
+        }
+        // Bounce Wi‑Fi only when it is currently on — re-enabling a radio the
+        // user deliberately switched off would be a surprise.
+        let wifi_on = manager
+            .shell(Some(serial), "settings get global wifi_on")
+            .output
+            .as_deref()
+            .map(str::trim)
+            == Some("1");
+        if wifi_on {
+            log::debug!("[SCRCPY] {serial}: bouncing Wi-Fi to refresh DHCP/DNS");
+            let _ = manager.shell(Some(serial), "svc wifi disable");
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let enable = manager.shell(Some(serial), "svc wifi enable");
+            if !enable.success {
+                log::warn!(
+                    "[SCRCPY] {serial}: failed to re-enable Wi-Fi: {}",
+                    enable.error.as_deref().unwrap_or("unknown error")
+                );
+            }
+        }
+    })
+    .await;
+}
+
+/// Post-mortem context logged when the scrcpy server never connected back:
+/// whether the `app_process` is still alive and the tail of its `scrcpy`
+/// logcat tag (the server's stderr is detached to /dev/null, so logcat is
+/// the only place a crash — encoder init failure, missing codec — shows up).
+async fn log_scrcpy_server_state(serial: &str) {
+    let serial_owned = serial.to_string();
+    let serial_timeout = serial_owned.clone();
+    let _ = tokio::time::timeout(SCRCPY_ADB_OP_TIMEOUT, tokio::task::spawn_blocking(move || {
+        let serial = serial_owned.as_str();
+        let Ok(manager) = AdbManager::new() else {
+            return;
+        };
+        let pid = manager
+            .shell(Some(serial), "pidof com.genymobile.scrcpy.Server")
+            .output
+            .map(|o| o.trim().to_string())
+            .unwrap_or_default();
+        if pid.is_empty() {
+            log::warn!(
+                "[SCRCPY] {serial}: server process is not running — crashed or never spawned"
+            );
+        } else {
+            log::warn!(
+                "[SCRCPY] {serial}: server alive (pid {pid}) but never connected back — reverse tunnel problem?"
+            );
+        }
+        if let Some(logcat) = manager
+            .shell(Some(serial), "logcat -d -t 40 -s scrcpy")
+            .output
+        {
+            for line in logcat.lines().filter(|l| !l.trim().is_empty()).take(20) {
+                log::warn!("[SCRCPY] {serial}: {line}");
+            }
+        }
+    }))
+    .await
+    .inspect_err(|_| {
+        log::warn!(
+            "[SCRCPY] {serial_timeout}: post-mortem probe timed out — adbd not answering"
+        );
+    });
+}
+
 /// Best-effort teardown after a failed [`ScrcpySession::start`]: kill the
 /// on-device scrcpy server process (it may still be starting and would linger
 /// as a zombie otherwise) and remove the `localabstract:scrcpy` reverse
 /// tunnel. All ADB I/O is blocking, so it runs inside `spawn_blocking`.
 async fn cleanup_failed_start(serial: &str) {
     let serial_owned = serial.to_string();
-    let _ = tokio::task::spawn_blocking(move || {
-        if let Ok(manager) = AdbManager::new() {
-            let _ = manager.shell(
-                Some(&serial_owned),
-                "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
-            );
-            let _ = manager.reverse_remove(Some(&serial_owned), "localabstract:scrcpy");
-        }
-    })
-    .await;
+    let serial_timeout = serial_owned.clone();
+    let _ = tokio::time::timeout(
+        SCRCPY_ADB_OP_TIMEOUT,
+        tokio::task::spawn_blocking(move || {
+            if let Ok(manager) = AdbManager::new() {
+                let _ = manager.shell(
+                    Some(&serial_owned),
+                    "pkill -f com.genymobile.scrcpy.Server 2>/dev/null; true",
+                );
+                let _ = manager.reverse_remove(Some(&serial_owned), "localabstract:scrcpy");
+            }
+        }),
+    )
+    .await
+    .inspect_err(|_| {
+        log::warn!("[SCRCPY] {serial_timeout}: cleanup timed out — adbd not answering");
+    });
 }
 
 /// Result of a single device-readiness probe inside [`wait_for_device_ready`].
@@ -196,41 +330,62 @@ enum DeviceProbe {
 /// `adb_client` does synchronous TCP I/O, so each poll runs inside
 /// `spawn_blocking` to keep the tokio worker free.
 ///
-/// `on_phase` is invoked whenever the observed startup phase changes so the
-/// admin UI can show granular progress ("waiting for device" → "booting")
-/// instead of a bare spinner. It only fires on transitions, not per poll.
+/// `on_phase` is invoked whenever the observed startup phase — or its
+/// diagnostic detail — changes so the admin UI can show granular progress
+/// ("waiting for device" → "booting", or why the wait is stuck) instead of
+/// a bare spinner. It only fires on transitions, not per poll.
 /// # Errors
 async fn wait_for_device_ready(
     serial: &str,
-    on_phase: &mut (dyn FnMut(ScrcpyStartupPhase) + Send),
+    on_phase: &mut (dyn FnMut(ScrcpyStartupPhase, Option<String>) + Send),
 ) -> Result<(), String> {
     let deadline = tokio::time::Instant::now() + DEVICE_READY_TIMEOUT;
     let mut logged_wait = false;
-    let mut reported: Option<ScrcpyStartupPhase> = None;
+    let mut reported: Option<(ScrcpyStartupPhase, Option<String>)> = None;
+    let mut consecutive_timeouts = 0u32;
     loop {
         let serial_owned = serial.to_string();
-        let probe = tokio::task::spawn_blocking(move || -> DeviceProbe {
-            let Ok(manager) = AdbManager::new() else {
-                return DeviceProbe::Absent;
-            };
-            let Ok(devices) = manager.list_devices() else {
-                return DeviceProbe::Absent;
-            };
-            let Some(device) = devices.iter().find(|d| d.serial == serial_owned) else {
-                return DeviceProbe::Absent;
-            };
-            if device.state != "device" {
-                return DeviceProbe::Absent;
-            }
-            let boot = manager.shell(Some(&serial_owned), "getprop sys.boot_completed");
-            if boot.success && boot.output.as_deref().map(str::trim) == Some("1") {
-                DeviceProbe::Ready
-            } else {
-                DeviceProbe::Booting
-            }
-        })
+        let probe = if let Ok(joined) = tokio::time::timeout(
+            DEVICE_PROBE_TIMEOUT,
+            tokio::task::spawn_blocking(move || -> DeviceProbe {
+                let Ok(manager) = AdbManager::new() else {
+                    return DeviceProbe::Absent;
+                };
+                let Ok(devices) = manager.list_devices() else {
+                    return DeviceProbe::Absent;
+                };
+                let Some(device) = devices.iter().find(|d| d.serial == serial_owned) else {
+                    return DeviceProbe::Absent;
+                };
+                if device.state != "device" {
+                    return DeviceProbe::Absent;
+                }
+                let boot = manager.shell(Some(&serial_owned), "getprop sys.boot_completed");
+                if boot.success && boot.output.as_deref().map(str::trim) == Some("1") {
+                    DeviceProbe::Ready
+                } else {
+                    DeviceProbe::Booting
+                }
+            }),
+        )
         .await
-        .map_err(|e| format!("device readiness check failed: {e}"))?;
+        {
+            consecutive_timeouts = 0;
+            joined.map_err(|e| format!("device readiness check failed: {e}"))?
+        } else {
+            consecutive_timeouts += 1;
+            if consecutive_timeouts == 1 || consecutive_timeouts.is_multiple_of(5) {
+                log::warn!(
+                    "[SCRCPY] [{serial}] readiness probe timed out after {DEVICE_PROBE_TIMEOUT:?} — adbd not answering ({consecutive_timeouts} in a row)"
+                );
+            }
+            if consecutive_timeouts >= ADB_UNRESPONSIVE_PROBES {
+                return Err(format!(
+                    "device {serial}: adbd not responding — shell calls hang (emulator likely wedged; restart it)"
+                ));
+            }
+            DeviceProbe::Absent
+        };
         if matches!(probe, DeviceProbe::Ready) {
             return Ok(());
         }
@@ -239,9 +394,18 @@ async fn wait_for_device_ready(
             DeviceProbe::Booting => ScrcpyStartupPhase::Booting,
             DeviceProbe::Ready => unreachable!("ready returns above"),
         };
-        if reported != Some(phase) {
-            on_phase(phase);
-            reported = Some(phase);
+        // A repeatedly hung `getprop` means the device is present but its
+        // adbd is wedged — surface that diagnosis in the startup overlay
+        // instead of letting it sit on a bare "waiting for device" spinner.
+        let detail = (consecutive_timeouts >= 3).then(|| {
+            format!(
+                "adbd is not answering ({consecutive_timeouts} timeouts) — the device may be wedged"
+            )
+        });
+        let state = (phase, detail);
+        if reported.as_ref() != Some(&state) {
+            on_phase(phase, state.1.clone());
+            reported = Some(state);
         }
         if tokio::time::Instant::now() >= deadline {
             return Err(format!(
@@ -308,7 +472,7 @@ impl ScrcpySession {
         _manager: &AdbManager,
         serial: &str,
         options: &ScrcpyStreamOptions,
-        on_phase: &mut (dyn FnMut(ScrcpyStartupPhase) + Send),
+        on_phase: &mut (dyn FnMut(ScrcpyStartupPhase, Option<String>) + Send),
         jar: ServerJar,
     ) -> Result<Self, String> {
         log::info!("[SCRCPY] [{serial}] starting session (options={options:?})");
@@ -317,7 +481,7 @@ impl ScrcpySession {
         // the device to be fully usable instead of failing the JAR push with
         // `device offline`.
         wait_for_device_ready(serial, on_phase).await?;
-        on_phase(ScrcpyStartupPhase::Starting);
+        on_phase(ScrcpyStartupPhase::Starting, None);
 
         // All ADB operations (push, shell, reverse) use the `adb_client` crate
         // which performs blocking TCP I/O. Calling them directly from an async
@@ -449,7 +613,7 @@ impl ScrcpySession {
              video=true audio=false control=true video_codec=h264 max_size={} \
              max_fps={} video_bit_rate={} stay_awake={} show_touches={} \
              send_device_meta=false send_frame_meta=true send_codec_meta=true \
-             send_dummy_byte=false clipboard_autosync={}",
+             send_dummy_byte=false clipboard_autosync={} power_on=true",
             options.max_size,
             options.max_fps,
             options.video_bit_rate,
@@ -514,6 +678,7 @@ impl ScrcpySession {
                     "[SCRCPY] [{serial}] TIMEOUT waiting for video socket ({}s) — server may not have started",
                     VIDEO_SOCKET_TIMEOUT.as_secs()
                 );
+                log_scrcpy_server_state(serial).await;
                 cleanup_failed_start(serial).await;
                 return Err(format!(
                     "Timeout waiting for scrcpy video socket ({}s)",
@@ -1470,14 +1635,17 @@ impl ScrcpySessionManager {
         self.set_startup(serial, ScrcpyStartupPhase::WaitingForDevice, None);
         let startup_map = Arc::clone(&self.startup);
         let changes = &self.session_changes;
-        let mut on_phase = |phase: ScrcpyStartupPhase| {
+        let mut on_phase = |phase: ScrcpyStartupPhase, detail: Option<String>| {
             startup_map
                 .lock()
                 .entry(serial.to_string())
-                .and_modify(|s| s.phase = phase)
+                .and_modify(|s| {
+                    s.phase = phase;
+                    s.detail.clone_from(&detail);
+                })
                 .or_insert_with(|| ScrcpyStartupStatus {
                     phase,
-                    detail: None,
+                    detail,
                     started_at: std::time::Instant::now(),
                 });
             changes.notify_waiters();
@@ -1487,23 +1655,41 @@ impl ScrcpySessionManager {
         } else {
             ServerJar::Push
         };
-        let session =
-            match ScrcpySession::start(&manager, serial, &options, &mut on_phase, jar).await {
-                Ok(session) => session,
-                Err(err) => {
-                    // The skipped push may have been wrong — the JAR could have
-                    // been wiped from the device. Re-push on the next attempt.
-                    self.jar_on_device.lock().remove(serial);
-                    // Keep the failure visible until the next start/stop clears it.
-                    self.set_startup(serial, ScrcpyStartupPhase::Error, Some(err.clone()));
-                    return Err(err);
-                }
-            };
+        let attempt = ScrcpySession::start(&manager, serial, &options, &mut on_phase, jar).await;
+        // A video-socket timeout is often a slow `app_process` startup that
+        // just missed the deadline — one transparent retry (JAR already on
+        // the device) recovers it instead of surfacing a hard error.
+        let attempt = match attempt {
+            Err(err) if err.starts_with("Timeout waiting for scrcpy video socket") => {
+                log::warn!(
+                    "[scrcpy_manager::ScrcpySessionManager::start] {serial:?}: {err} — retrying session start once"
+                );
+                ScrcpySession::start(&manager, serial, &options, &mut on_phase, ServerJar::Reuse)
+                    .await
+            }
+            other => other,
+        };
+        let session = match attempt {
+            Ok(session) => session,
+            Err(err) => {
+                // The skipped push may have been wrong — the JAR could have
+                // been wiped from the device. Re-push on the next attempt.
+                self.jar_on_device.lock().remove(serial);
+                // Keep the failure visible until the next start/stop clears it.
+                self.set_startup(serial, ScrcpyStartupPhase::Error, Some(err.clone()));
+                return Err(err);
+            }
+        };
         self.jar_on_device.lock().insert(serial.to_string());
         self.clear_startup(serial);
         log::debug!(
             "[scrcpy_manager::ScrcpySessionManager::start] ScrcpySession::start returned Ok for {serial:?}"
         );
+        // Share host internet runs detached — a bounced Wi‑Fi or a stalled
+        // `svc` shell must not delay the preview stream.
+        if options.share_host_internet {
+            tokio::spawn(share_host_internet(serial.to_string()));
+        }
         self.statuses.lock().insert(
             serial.to_string(),
             ScrcpySessionStatus {
@@ -1609,6 +1795,9 @@ impl ScrcpySessionManager {
         if previous == Some(options) {
             return Ok(());
         }
+        // The latest setting governs `-dns-server` on future AVD launches
+        // (the serial is unknown at launch time, so this is global).
+        crate::emulator::set_share_host_internet(options.share_host_internet);
         if self.get(serial).await.is_none() {
             return Ok(());
         }
@@ -1668,11 +1857,7 @@ impl ScrcpySessionManager {
         log::trace!(
             "[scrcpy_manager::ScrcpySessionManager::inject_touch] entered with serial={serial:?}"
         );
-        let session = {
-            let sessions = self.sessions.lock().await;
-            sessions.get(serial).cloned()
-        };
-        if let Some(session) = session {
+        if let Some(session) = self.session_or_starting(serial).await {
             session.inject_touch(input).await
         } else {
             log::error!(
@@ -1691,11 +1876,7 @@ impl ScrcpySessionManager {
         log::trace!(
             "[scrcpy_manager::ScrcpySessionManager::inject_back] entered with serial={serial:?}"
         );
-        let session = {
-            let sessions = self.sessions.lock().await;
-            sessions.get(serial).cloned()
-        };
-        if let Some(session) = session {
+        if let Some(session) = self.session_or_starting(serial).await {
             session.inject_back().await
         } else {
             log::error!(
@@ -1873,14 +2054,47 @@ impl ScrcpySessionManager {
     ///
     /// Returns `Err` if no active scrcpy session exists for the serial.
     async fn get_session(&self, serial: &str) -> Result<Arc<ScrcpySession>, String> {
-        let session = {
-            let sessions = self.sessions.lock().await;
-            sessions.get(serial).cloned()
-        };
-        session.ok_or_else(|| {
+        self.session_or_starting(serial).await.ok_or_else(|| {
             log::warn!("[scrcpy_manager] no active scrcpy session for {serial:?}");
             format!("No active scrcpy session for {serial}")
         })
+    }
+
+    /// Resolve the session for `serial`, waiting while a `start` is in
+    /// flight. A start shows up in `startup` before the session registers
+    /// (`clear_startup` runs after the map insert), so the presence of a
+    /// startup entry means the session will appear shortly — input commands
+    /// arriving mid-start wait on `session_changes` instead of erroring out.
+    /// Returns `None` when no session and no start exists (or the start
+    /// finished/failed without registering).
+    async fn session_or_starting(&self, serial: &str) -> Option<Arc<ScrcpySession>> {
+        if let Some(session) = self.get(serial).await {
+            return Some(session);
+        }
+        if !self.startup.lock().contains_key(serial) {
+            return None;
+        }
+        log::debug!("[scrcpy_manager] {serial}: input arrived while session is starting — waiting");
+        let deadline = std::time::Instant::now() + INJECT_SESSION_WAIT;
+        loop {
+            // Register interest BEFORE re-checking so a `notify_waiters()`
+            // fired between the checks can't be missed.
+            let notified = self.session_changes.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if let Some(session) = self.get(serial).await {
+                return Some(session);
+            }
+            // Start finished (or failed) without registering → no session
+            // is coming; stop waiting.
+            if !self.startup.lock().contains_key(serial) {
+                return None;
+            }
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() || tokio::time::timeout(remaining, notified).await.is_err() {
+                return None;
+            }
+        }
     }
 
     /// Stop every active session. Called during application shutdown to close

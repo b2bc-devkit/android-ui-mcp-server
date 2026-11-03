@@ -453,20 +453,40 @@ pub(crate) async fn request_app_shutdown(
 /// Transport-neutral implementation of `request_app_shutdown` — resolves the
 /// `AppHandle` from the runtime so the e2e bridge can call it without Tauri
 /// command context.
+/// Hard cap on the graceful shutdown sequence. Every step can stall —
+/// `stop_all` waits on in-flight session starts (up to the 120 s device
+/// readiness wait) and on ADB calls that hang against a wedged device —
+/// so the watchdog guarantees `exit(0)` is always reached. Cleanup itself
+/// still runs on a cancellation-token-cancelled runtime; the timeout only
+/// bounds how long we wait for it before exiting.
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
 pub(crate) async fn request_app_shutdown_inner(state: &AppRuntime) -> Result<(), String> {
     if state.request_shutdown() {
+        log::info!("[APP] shutdown requested — stopping sessions and listener");
         state.stop_event_tasks().await;
         let runtime = state.clone();
         let app_handle = state.app_handle.clone();
         tauri::async_runtime::spawn(async move {
-            // Stop all active scrcpy sessions (closes ADB reverse tunnels).
-            runtime.stop_scrcpy_sessions().await;
-            // Stop per-device UiAutomator2 servers (force-stop the
-            // instrumentation, release `adb forward` rules).
-            runtime.stop_uiautomator_servers().await;
-            // Stop the MCP listener (cancels its accept loop via the
-            // lifecycle's CancellationToken and awaits task exit).
-            runtime.stop_mcp_host().await;
+            let cleanup = async {
+                // Stop all active scrcpy sessions (closes ADB reverse tunnels).
+                log::debug!("[APP] shutdown: stopping scrcpy sessions");
+                runtime.stop_scrcpy_sessions().await;
+                // Stop per-device UiAutomator2 servers (force-stop the
+                // instrumentation, release `adb forward` rules).
+                log::debug!("[APP] shutdown: stopping UiAutomator servers");
+                runtime.stop_uiautomator_servers().await;
+                // Stop the MCP listener (cancels its accept loop via the
+                // lifecycle's CancellationToken and awaits task exit).
+                log::debug!("[APP] shutdown: stopping MCP listener");
+                runtime.stop_mcp_host().await;
+            };
+            match tokio::time::timeout(SHUTDOWN_GRACE, cleanup).await {
+                Ok(()) => log::info!("[APP] shutdown cleanup finished"),
+                Err(_) => {
+                    log::warn!("[APP] shutdown cleanup exceeded {SHUTDOWN_GRACE:?} — forcing exit");
+                }
+            }
             mcp_server::daemon::remove_discovery_file();
             log::info!("[APP] shutdown requested from UI → exiting");
             app_handle.exit(0);
@@ -1490,6 +1510,8 @@ pub(crate) struct StreamOptionsInput {
     pub show_touches: Option<bool>,
     /// Mirror the device clipboard to the host.
     pub clipboard_autosync: Option<bool>,
+    /// Share the host's internet/DNS with the emulator.
+    pub share_host_internet: Option<bool>,
 }
 
 /// Current stream-quality options for a serial (defaults when untouched).
@@ -1531,6 +1553,9 @@ pub(crate) async fn set_live_preview_options(
         clipboard_autosync: options
             .clipboard_autosync
             .unwrap_or(current.clipboard_autosync),
+        share_host_internet: options
+            .share_host_internet
+            .unwrap_or(current.share_host_internet),
     };
     state.scrcpy.set_options(&serial, merged).await?;
     // A restart replaces the session — refresh the status mirror so the

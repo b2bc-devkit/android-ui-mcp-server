@@ -253,12 +253,24 @@
 }
 
 .ant-tag-purple,
-.ant-tag-magenta,
-.ant-tag-geekblue,
-.ant-tag-cyan {
+.ant-tag-magenta {
   background: rgba(173, 128, 215, 0.12) !important;
   border-color: rgba(173, 128, 215, 0.45) !important;
   color: var(--status-purple) !important;
+}
+
+/* `geekblue` shares the blue tint with `blue`/`processing`. */
+.ant-tag-geekblue {
+  background: rgba(87, 163, 248, 0.12) !important;
+  border-color: rgba(87, 163, 248, 0.4) !important;
+  color: var(--status-info) !important;
+}
+
+/* `cyan` gets its own teal tint so it no longer collapses into purple. */
+.ant-tag-cyan {
+  background: rgba(78, 201, 176, 0.1) !important;
+  border-color: rgba(78, 201, 176, 0.4) !important;
+  color: #4ec9b0 !important;
 }
 
 /* Badge */

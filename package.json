@@ -14,6 +14,9 @@
     "build:installer:ui": "wireit",
     "verify": "cross-env WIREIT_LOGGER=metrics npm run verify:wireit",
     "verify:wireit": "wireit",
+    "verify:quick": "cross-env WIREIT_LOGGER=metrics npm run verify:quick:wireit",
+    "verify:quick:wireit": "wireit",
+    "check:installer": "wireit",
     "icons:generate": "node scripts/generateIcons.mjs",
     "dist:tauri:offline": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:offline:wireit",
     "dist:tauri:offline:wireit": "wireit",
@@ -201,6 +204,9 @@
       "output": [
         "target/release/android-mcp-server*",
         "target/release/android-mcp-proxy*"
+      ],
+      "dependencies": [
+        "kill:instances"
       ]
     },
     "build:tauri": {
@@ -227,7 +233,8 @@
         "target/release/android-ui-mcp-server-app*"
       ],
       "dependencies": [
-        "build:ui"
+        "build:ui",
+        "kill:instances"
       ]
     },
     "build:installer": {
@@ -247,7 +254,8 @@
         "installer/src-tauri/target/release/android-ui-mcp-installer*"
       ],
       "dependencies": [
-        "build:installer:ui"
+        "build:installer:ui",
+        "kill:instances"
       ]
     },
     "build:installer:ui": {
@@ -272,6 +280,29 @@
         "build:installer",
         "test:unit",
         "test:scripts"
+      ]
+    },
+    "verify:quick:wireit": {
+      "dependencies": [
+        "build:wireit",
+        "test:scripts",
+        "check:installer"
+      ]
+    },
+    "check:installer": {
+      "command": "cargo check --manifest-path installer/src-tauri/Cargo.toml --all-targets",
+      "files": [
+        "installer/src-tauri/Cargo.toml",
+        "installer/src-tauri/Cargo.lock",
+        "installer/src-tauri/src/**/*.rs",
+        "installer/src-tauri/tauri.conf.json",
+        "installer/src-tauri/build.rs",
+        "installer/src-tauri/capabilities/**",
+        "installer/dist/**"
+      ],
+      "output": [],
+      "dependencies": [
+        "build:installer:ui"
       ]
     },
     "test:unit": {
@@ -433,6 +464,9 @@
       "output": [
         "release/Android-UI-MCP-Server-Setup-*.exe"
       ]
+    },
+    "kill:instances": {
+      "command": "node scripts/killRunningInstances.mjs"
     }
   },
   "keywords": [

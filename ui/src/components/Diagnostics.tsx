@@ -15,6 +15,7 @@ import {
   LogFilterMenu,
   type LogLevelFilterState,
 } from './LogFilterMenu.js';
+import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
 import { Codicon, AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
 
 // The xterm console pulls in @xterm/* — lazy-load it so it stays out of the
@@ -99,10 +100,42 @@ export const Diagnostics = memo(({
 }: DiagnosticsProps): React.ReactElement => {
   const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
   const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
+  /// Components hidden by the user — every component starts visible, so the
+  /// state tracks *disabled* tags and newly observed components are on by
+  /// default without any explicit seeding.
+  const [disabledComponents, setDisabledComponents] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
+
+  /// Component tags observed in the log so far, sorted alphabetically with
+  /// the untagged `other` bucket last. Derived from the unfiltered list so a
+  /// hidden component stays in the menu and can be re-enabled.
+  const logComponents = useMemo(() => {
+    const seen = new Set<string>();
+    for (const entry of parsedLogs) seen.add(entry.component);
+    return [...seen].toSorted((a, b) => {
+      if (a === LOG_COMPONENT_OTHER) return 1;
+      if (b === LOG_COMPONENT_OTHER) return -1;
+      return a.localeCompare(b);
+    });
+  }, [parsedLogs]);
 
   const onToggleLevel = useCallback((key: keyof LogLevelFilterState, checked: boolean) => {
     console.debug('[Diagnostics] action: toggle log filter', { key, checked });
     setLogFilter((prev) => ({ ...prev, [key]: checked }));
+  }, []);
+
+  const onToggleComponent = useCallback((component: string, checked: boolean) => {
+    console.debug('[Diagnostics] action: toggle component filter', { component, checked });
+    setDisabledComponents((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.delete(component);
+      } else {
+        next.add(component);
+      }
+      return next;
+    });
   }, []);
 
   const onAutoScrollChange = useCallback(
@@ -125,6 +158,7 @@ export const Diagnostics = memo(({
 
   const filteredLogs = useMemo(() => {
     return parsedLogs.filter((entry) => {
+      if (disabledComponents.has(entry.component)) return false;
       const level = entry.level.toUpperCase();
       if (level === 'TRACE') return logFilter.trace;
       if (level === 'DEBUG') return logFilter.debug;
@@ -134,7 +168,7 @@ export const Diagnostics = memo(({
       // Unknown levels (TERMINAL, etc.) always show.
       return true;
     });
-  }, [parsedLogs, logFilter]);
+  }, [parsedLogs, logFilter, disabledComponents]);
 
   return (
     <CollapsibleSection
@@ -173,7 +207,14 @@ export const Diagnostics = memo(({
             checked={autoScrollEnabled}
             onChange={onAutoScrollChange}
           />
-          <LogFilterMenu t={t} filter={logFilter} onToggle={onToggleLevel} />
+          <LogFilterMenu
+            t={t}
+            filter={logFilter}
+            onToggle={onToggleLevel}
+            components={logComponents}
+            disabledComponents={disabledComponents}
+            onToggleComponent={onToggleComponent}
+          />
         </Space>
         <Space size={4}>
           <AppButton size="small" icon={<Codicon name="copy" />} onClick={onCopyLogClick}>

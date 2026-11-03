@@ -215,6 +215,9 @@ npm run build              # quality gates only (Wireit-cached):
 npm run verify             # FULL verification (Wireit-cached) — chains:
                             #   build (all quality gates)
                             #   + build:rust + build:tauri + build:installer (release builds)
+npm run verify:quick       # fast verification — all gates + tests +
+                            #   cargo check on the installer workspace,
+                            #   WITHOUT the three release builds
 
 npm run build:ui           # only build the admin UI bundle (vite)
 npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (domain lib + proxy)
@@ -778,21 +781,28 @@ cargo build -p android-ui-mcp-server-app  # build the Tauri app
 
 ## Mandatory Build Verification Before Finishing
 
-**Before declaring work done, you MUST run a full build verification covering
+**Before declaring work done, you MUST run a build verification covering
 both the application and the installer.** A Devin `Stop` hook
 (`.devin/hooks.v1.json` → `.devin/scripts/verify-build.mjs`) enforces this
 automatically — if any build step fails, the hook blocks the stop and forces
-you to fix the issue.
+you to fix the issue. By default the hook runs `npm run verify:quick` (all
+quality gates + tests + `cargo check` on the installer workspace, without
+release builds); `VERIFY_FULL=1` makes it run the full `npm run verify`.
 
 ### Required build steps
 
-Run the single aggregate command — it chains all gates and release builds via
+Run the single aggregate command — it chains all gates via
 Wireit (Google's incremental build tool):
 
 ```bash
-# Full verification: UI + lint + security + Rust quality gates + release builds
+# Quick verification (default stop-hook check): UI + lint + security +
+# Rust quality gates + tests + cargo check on the installer workspace
 # (vite build, lint:check, trivy:scan, cargo:fmt, cargo:clippy, cargo:deny,
-#  cargo:machete, cargo build --release for mcp-server, tauri app, and installer)
+#  cargo:machete, vitest, check:installer — no release codegen/linking)
+npm run verify:quick
+
+# Full verification: everything above + release builds
+# (cargo build --release for mcp-server, tauri app, and installer)
 npm run verify
 ```
 
@@ -816,6 +826,7 @@ npm run build:installer
 
 | Step | Command | Verifies |
 |------|---------|----------|
+| Quick verification | `npm run verify:quick` | All gates + tests + `cargo check` on installer — no release builds (default stop-hook check) |
 | Full verification | `npm run verify` | All of the below, chained via Wireit (content-hash cached) |
 | UI + lint + Rust quality | `npm run build` | React frontend compiles, Oxlint lint passes, Trivy security scan clean, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`, `cargo machete` |
 | Rust backend | `npm run build:rust` | `crates/mcp-server` compiles in release mode (all 82 tools, MCP TCP listener, scrcpy, emulator) |

@@ -27,3 +27,37 @@ pub fn silent_command<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Co
         std::process::Command::new(program)
     }
 }
+
+/// Spawn a command and wait for it with a deadline; kills the child on expiry.
+///
+/// `Command::output()` cannot be interrupted, so this polls `try_wait` —
+/// safe for commands whose expected output fits the pipe buffer mid-wait (a
+/// few KiB). Returns `None` on spawn failure, wait error, or timeout;
+/// `Some(output)` otherwise (check `output.status` for the exit code).
+pub fn command_output_with_timeout(
+    program: &std::path::Path,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Option<std::process::Output> {
+    let mut child = silent_command(program)
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Err(_) => return None,
+        }
+    }
+}

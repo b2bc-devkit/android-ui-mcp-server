@@ -4,6 +4,7 @@ mod cache;
 mod emulator_manager;
 
 pub use cache::{EmulatorCache, spawn_emulator_broadcaster};
+pub(crate) use emulator_manager::set_share_host_internet;
 pub use emulator_manager::{
     DeviceProfile, EmulatorAvd, SystemImage, create_avd, delete_avd, find_java_17_plus,
     install_system_image, install_system_image_streaming, known_emulator_serials, list_avds,

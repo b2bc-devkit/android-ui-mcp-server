@@ -368,12 +368,16 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
 
   const sendTouch = useCallback(
     (action: 'down' | 'move' | 'up' | 'cancel', x: number, y: number) => {
-      if (!serial) return;
+      // Drop touches while the session is still starting — the canvas mount
+      // already shows the starting/boot overlay and pointer events would
+      // otherwise queue a burst of "no active session" IPC errors (one per
+      // pointermove) until the scrcpy control socket exists.
+      if (!serial || connectionState !== 'connected') return;
       void nativeClient.injectTouch(serial, { action, x, y }).catch((error: unknown) => {
         console.error('[useLivePreview] failed to inject touch: ', error);
       });
     },
-    [serial],
+    [serial, connectionState],
   );
 
   /// Fire-and-forget a control command on the active serial. Logs errors but

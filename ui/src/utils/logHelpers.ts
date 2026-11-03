@@ -123,6 +123,56 @@ const ADB_SERVER_RESTARTED_PL_RE = /^ADB server zrestartowany z panelu Web UI\.$
 const ADB_SERVER_RESTARTED_EN_RE = /^ADB server restarted from Web UI panel\.$/i;
 const LOG_LINE_RE = /^\[(?<iso>[^\]]+)\]\s+\[(?<level>[A-Z]+)\]\s*(?<message>.*)$/;
 const TERMINAL_SEVERITY_RE = /^\[(INFO|WARN|WARNING|ERROR|FATAL)\]/i;
+/** All leading `[…]` groups at the start of a message — scanned for the
+ * first valid component tag. */
+const LEADING_TAG_GROUPS_RE = /^((?:\[[^\]]*\]\s*)+)/;
+const TAG_GROUP_RE = /\[([^\]]+)\]/g;
+/** A valid component tag starts with a letter/underscore and continues with
+ * alphanumerics, underscores, hyphens, dots or `::` separators (e.g. `SCRCPY`,
+ * `NET`, `UI-EVENT`, `daemon::run_mcp_tcp_listener`). This rejects ISO
+ * timestamps (`[2026-11-02T…]`) and any other bracketed non-tags that can
+ * appear when a raw line failed to parse. */
+const COMPONENT_TAG_RE = /^[A-Za-z_][A-Za-z0-9_:.-]*$/;
+/** Bracketed level names that must not be mistaken for component tags when
+ * scanning a raw (unparsed) line's leading groups. */
+const LOG_LEVEL_TAG_NAMES = new Set([
+  'TRACE',
+  'DEBUG',
+  'INFO',
+  'WARN',
+  'WARNING',
+  'ERROR',
+  'FATAL',
+]);
+/**
+ * Component key for log lines that carry no `[TAG]` prefix (raw adb output,
+ * TERMINAL echoes, unprefixed status lines). Kept in sync with the filter
+ * label `logFilterOther`.
+ */
+export const LOG_COMPONENT_OTHER = 'other';
+
+/**
+ * Extract the canonical component key from a log message: the first leading
+ * `[TAG]` group that looks like a component tag (`SCRCPY`, `NET`,
+ * `daemon::run`, `app::show_main_window`). Bracketed junk — ISO timestamps
+ * on lines that failed to parse, level tags like `[DEBUG]` — is skipped, so
+ * untagged output falls back to {@link LOG_COMPONENT_OTHER}.
+ *
+ * Tags are canonicalized to lowercase after stripping the `::fn` suffix, so
+ * equivalent tags with different casing (`app`, `App`, `APP`) fold into one
+ * filter entry instead of three.
+ */
+export function extractLogComponent(message: string): string {
+  const leading = message.match(LEADING_TAG_GROUPS_RE)?.[1];
+  if (!leading) return LOG_COMPONENT_OTHER;
+  for (const match of leading.matchAll(TAG_GROUP_RE)) {
+    const tag = match[1].trim();
+    if (!COMPONENT_TAG_RE.test(tag)) continue;
+    if (LOG_LEVEL_TAG_NAMES.has(tag.toUpperCase())) continue;
+    return tag.split('::')[0].toLowerCase();
+  }
+  return LOG_COMPONENT_OTHER;
+}
 
 /**
  * Determines whether a log message is native ADB output that should NOT be translated.
@@ -523,10 +573,16 @@ export const parseLogs = (
       ? terminalSeverityMatch[1].toUpperCase().replace('WARNING', 'WARN')
       : null;
 
+    // First leading `[TAG]` prefix names the component; function-path tags
+    // (`[scrcpy_manager::Foo::bar]`) collapse to the module segment so the
+    // filter list stays compact. See `extractLogComponent` for validation.
+    const component = extractLogComponent(message);
+
     return {
       id: `${idOffset + index}-${line.length}`,
       level,
       terminalSeverity,
+      component,
       message: translatedMessage,
       localizedDate,
       localizedTime,

@@ -50,24 +50,32 @@ export const ScrcpyPopover = memo(({
           {devices.length === 0 ? (
             <Typography.Text type="secondary">{t('uiAutomatorNoDevices')}</Typography.Text>
           ) : (
-            devices.map((d) => (
-              <div
-                key={d.id}
-                className="uia-details-row"
-                data-state={d.status ? 'streaming' : 'stopped'}
-              >
-                <Typography.Text>{d.label}</Typography.Text>
-                <Tag color={d.status ? 'success' : 'default'}>
-                  {d.status ? t('livePreviewConnected') : t('livePreviewDisconnected')}
-                </Tag>
-                {d.status && (
-                  <Typography.Text type="secondary">
-                    {t('scrcpyResolution')}: {d.status.width}x{d.status.height} •{' '}
-                    {t('uiAutomatorVersion')}: {d.status.version}
-                  </Typography.Text>
-                )}
-              </div>
-            ))
+            <table className="details-table">
+              <thead>
+                <tr>
+                  <th>{t('sessionDetailDevice')}</th>
+                  <th>{t('sessionDetailState')}</th>
+                  <th>{t('scrcpyResolution')}</th>
+                  <th>{t('uiAutomatorVersion')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((d) => (
+                  <tr key={d.id} data-state={d.status ? 'streaming' : 'stopped'}>
+                    <td>{d.label}</td>
+                    <td>
+                      <Tag color={d.status ? 'success' : 'default'}>
+                        {d.status ? t('livePreviewConnected') : t('livePreviewDisconnected')}
+                      </Tag>
+                    </td>
+                    <td className="details-table-dim">
+                      {d.status ? `${d.status.width}x${d.status.height}` : '—'}
+                    </td>
+                    <td className="details-table-dim">{d.status?.version ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
       }

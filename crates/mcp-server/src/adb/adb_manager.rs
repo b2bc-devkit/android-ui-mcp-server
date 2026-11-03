@@ -76,6 +76,21 @@ fn bytes_to_string(output: Vec<u8>) -> String {
     String::from_utf8(output).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
+/// Clip a value for `[NET]` wire-traffic logs — shell commands can run to
+/// hundreds of chars (the scrcpy server spawn line is ~300). Char-boundary
+/// safe.
+fn net_brief(s: &str) -> String {
+    match s.char_indices().nth(80) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    }
+}
+
+/// Display form of an optional device serial for `[NET]` logs.
+fn net_serial(serial: Option<&str>) -> &str {
+    serial.unwrap_or("auto")
+}
+
 /// ADB manager — connection to the local ADB server.
 pub struct AdbManager {
     server: Mutex<ADBServer>,
@@ -139,9 +154,24 @@ impl AdbManager {
     /// Returns `Err` if the ADB server device-list query fails.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
         let mut server = self.server.lock();
-        let devices = server
-            .devices_long()
-            .map_err(|e| format!("list_devices: {e}"))?;
+        let start = std::time::Instant::now();
+        let devices = match server.devices_long() {
+            Ok(devices) => {
+                log::trace!(
+                    "[NET] adb devices_long → {} device(s) ({:?})",
+                    devices.len(),
+                    start.elapsed()
+                );
+                devices
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb devices_long → failed: {e} ({:?})",
+                    start.elapsed()
+                );
+                return Err(format!("list_devices: {e}"));
+            }
+        };
         drop(server);
 
         Ok(devices
@@ -182,9 +212,27 @@ impl AdbManager {
 
         let mut output = Vec::new();
         let output_ref: &mut dyn std::io::Write = &mut output;
+        let start = std::time::Instant::now();
         match device.shell_command(&command, Some(output_ref), None) {
-            Ok(_) => AdbResult::ok(bytes_to_string(output)),
-            Err(e) => AdbResult::err(format!("shell: {e}")),
+            Ok(_) => {
+                log::trace!(
+                    "[NET] adb shell {} {:?} → ok ({}B, {:?})",
+                    net_serial(serial),
+                    net_brief(command),
+                    output.len(),
+                    start.elapsed()
+                );
+                AdbResult::ok(bytes_to_string(output))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb shell {} {:?} → failed: {e} ({:?})",
+                    net_serial(serial),
+                    net_brief(command),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("shell: {e}"))
+            }
         }
     }
 
@@ -201,10 +249,28 @@ impl AdbManager {
         let mut device = Self::make_device(serial);
         let mut output = Vec::new();
         let output_ref: &mut dyn std::io::Write = &mut output;
-        device
-            .shell_command(&command, Some(output_ref), None)
-            .map_err(|e| format!("shell: {e}"))?;
-        Ok(output)
+        let start = std::time::Instant::now();
+        match device.shell_command(&command, Some(output_ref), None) {
+            Ok(_) => {
+                log::trace!(
+                    "[NET] adb shell {} {:?} → ok ({}B, {:?})",
+                    net_serial(serial),
+                    net_brief(command),
+                    output.len(),
+                    start.elapsed()
+                );
+                Ok(output)
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb shell {} {:?} → failed: {e} ({:?})",
+                    net_serial(serial),
+                    net_brief(command),
+                    start.elapsed()
+                );
+                Err(format!("shell: {e}"))
+            }
+        }
     }
 
     /// Push a file to the device.
@@ -217,9 +283,24 @@ impl AdbManager {
         };
 
         let file_ref: &mut dyn std::io::Read = &mut file;
+        let start = std::time::Instant::now();
         match device.push(file_ref, remote_path) {
-            Ok(()) => AdbResult::ok(format!("Pushed {local_path} → {remote_path}")),
-            Err(e) => AdbResult::err(format!("push: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb push {} {local_path} → {remote_path} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Pushed {local_path} → {remote_path}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb push {} {local_path} → failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("push: {e}"))
+            }
         }
     }
 
@@ -233,9 +314,24 @@ impl AdbManager {
         };
 
         let file_ref: &mut dyn std::io::Write = &mut file;
+        let start = std::time::Instant::now();
         match device.pull(&remote_path, file_ref) {
-            Ok(()) => AdbResult::ok(format!("Pulled {remote_path} → {local_path}")),
-            Err(e) => AdbResult::err(format!("pull: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb pull {} {remote_path} → {local_path} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Pulled {remote_path} → {local_path}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb pull {} {remote_path} → failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("pull: {e}"))
+            }
         }
     }
 
@@ -277,9 +373,24 @@ impl AdbManager {
     pub fn forward_port(&self, serial: Option<&str>, local: &str, remote: &str) -> AdbResult {
         let mut device = Self::make_device(serial);
 
+        let start = std::time::Instant::now();
         match device.forward(remote.to_string(), local.to_string()) {
-            Ok(()) => AdbResult::ok(format!("Forwarded {local} → {remote}")),
-            Err(e) => AdbResult::err(format!("forward: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb forward {} {local} → {remote} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Forwarded {local} → {remote}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb forward {} {local} → {remote} failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("forward: {e}"))
+            }
         }
     }
 
@@ -288,9 +399,24 @@ impl AdbManager {
     pub fn forward_remove(&self, serial: Option<&str>, local: &str) -> AdbResult {
         let mut device = Self::make_device(serial);
 
+        let start = std::time::Instant::now();
         match device.forward_remove(local.to_string()) {
-            Ok(()) => AdbResult::ok(format!("Removed forward {local}")),
-            Err(e) => AdbResult::err(format!("forward_remove: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb forward --remove {} {local} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Removed forward {local}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb forward --remove {} {local} failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("forward_remove: {e}"))
+            }
         }
     }
 
@@ -298,9 +424,24 @@ impl AdbManager {
     pub fn reverse_port(&self, serial: Option<&str>, remote: &str, local: &str) -> AdbResult {
         let mut device = Self::make_device(serial);
 
+        let start = std::time::Instant::now();
         match device.reverse(remote.to_string(), local.to_string()) {
-            Ok(()) => AdbResult::ok(format!("Reverse {remote} → {local}")),
-            Err(e) => AdbResult::err(format!("reverse: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb reverse {} {remote} → {local} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Reverse {remote} → {local}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb reverse {} {remote} → {local} failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("reverse: {e}"))
+            }
         }
     }
 
@@ -314,9 +455,24 @@ impl AdbManager {
     pub fn reverse_remove(&self, serial: Option<&str>, remote: &str) -> AdbResult {
         let mut device = Self::make_device(serial);
 
+        let start = std::time::Instant::now();
         match device.reverse_remove(remote.to_string()) {
-            Ok(()) => AdbResult::ok(format!("Removed reverse {remote}")),
-            Err(e) => AdbResult::err(format!("reverse_remove: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb reverse --remove {} {remote} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Removed reverse {remote}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb reverse --remove {} {remote} failed: {e} ({:?})",
+                    net_serial(serial),
+                    start.elapsed()
+                );
+                AdbResult::err(format!("reverse_remove: {e}"))
+            }
         }
     }
 

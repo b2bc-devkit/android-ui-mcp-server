@@ -89,8 +89,11 @@
 .uia-details {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-width: 360px;
+  gap: 6px;
+  /* Size to the widest content — the nowrap details table — instead of
+     capping at a fixed width, which let the table overflow the popover. */
+  width: max-content;
+  max-width: min(720px, 80vw);
 }
 
 .uia-details-row {
@@ -98,6 +101,47 @@
   align-items: baseline;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+/* ─── Popover details tables — dashed grid ──────────────────────────────── */
+
+.details-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.details-table th,
+.details-table td {
+  border: 1px dashed var(--border-secondary);
+  padding: 3px 8px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.details-table th {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.details-table .details-table-dim {
+  color: var(--text-secondary);
+}
+
+.details-table .details-table-message {
+  color: var(--status-error);
+  white-space: normal;
+}
+
+.details-table .details-table-action {
+  text-align: right;
+}
+
+/* Long values (e.g. adb binary path) wrap inside their cell. */
+.details-table td.details-table-wrap {
+  white-space: normal;
+  word-break: break-all;
 }
 
 .adb-info-icon {

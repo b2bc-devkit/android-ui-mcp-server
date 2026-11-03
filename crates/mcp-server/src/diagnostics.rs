@@ -578,13 +578,6 @@ impl Diagnostics {
     /// Publish an `AdbRuntimeUpdate` event (replaces `adb-runtime-update`).
     pub async fn emit_adb_runtime_update(&self) {
         let runtime = self.build_adb_runtime().await;
-        log::trace!(
-            "[ADB] emit_adb_runtime_update: installed={}, version={:?}, path={:?}, pid={:?}",
-            runtime.installed,
-            runtime.version,
-            runtime.path,
-            runtime.pid
-        );
         {
             let mut last = self.last_adb_runtime.lock().await;
             if last.as_ref() == Some(&runtime) {
@@ -592,6 +585,16 @@ impl Diagnostics {
             }
             *last = Some(runtime.clone());
         }
+        // Log only when the payload actually changed — the 10 s health poll
+        // calls this constantly, and logging before the dedupe check would
+        // emit an identical line every tick.
+        log::trace!(
+            "[ADB] emit_adb_runtime_update: installed={}, version={:?}, path={:?}, pid={:?}",
+            runtime.installed,
+            runtime.version,
+            runtime.path,
+            runtime.pid
+        );
         self.publish(AppEvent::AdbRuntimeUpdate {
             revision: 0,
             runtime,

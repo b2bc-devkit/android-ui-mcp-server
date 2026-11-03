@@ -1,7 +1,7 @@
 //! Emulator (AVD) manager — wraps Android SDK command-line tools.
 //!
 //! Replaces `src/emulator/emulatorManager.ts`. Discovers the local Android SDK,
-//! lists configured AVDs (via `avdmanager list avd`), cross-references them
+//! lists configured AVDs (scans the AVD home directly — no Java spawn),
 //! with running emulator instances (via `adb devices` + `adb emu avd name`),
 //! and exposes start/stop/rename/delete operations.
 
@@ -222,50 +222,13 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     let sdk = sdk_root();
     log::trace!("[EMULATOR] sdk_root() = {sdk:?}");
 
-    // `avdmanager` is a Java tool (~1.5–3 s per spawn) while the AVD set
-    // only changes on create/delete/rename — diff the AVD directory first
-    // and only respawn `avdmanager` when the on-disk state changed.
-    let signature = avd_dir_signature();
-    let mut avds = if let Some(cached) = cached_avd_list(signature.as_ref()) {
-        log::trace!("[EMULATOR] AVD dir unchanged — reusing cached avdmanager output");
-        cached
-    } else {
-        let avdmanager = if let Some(p) = avdmanager_path() {
-            log::trace!("[EMULATOR] avdmanager found at: {}", p.display());
-            p
-        } else {
-            log::warn!(
-                "[EMULATOR] avdmanager NOT found. Checked ANDROID_HOME/ANDROID_SDK_ROOT env, standard paths, and PATH."
-            );
-            if let Some(sdk) = &sdk {
-                log::warn!(
-                    "[EMULATOR] SDK root exists but cmdline-tools/latest/bin/avdmanager.bat not found at: {}",
-                    sdk.join("cmdline-tools")
-                        .join("latest")
-                        .join("bin")
-                        .display()
-                );
-            }
-            return Err("avdmanager not found. Set ANDROID_HOME.".to_string());
-        };
-
-        let output = silent_command(&avdmanager)
-            .args(["list", "avd"])
-            .envs(build_command_env())
-            .output()
-            .await
-            .map_err(|e| format!("Failed to run avdmanager: {e}"))?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let parsed = parse_avd_list(&stdout);
-        if let Some(sig) = signature {
-            *AVD_LIST_CACHE.lock() = Some(AvdListCache {
-                signature: sig,
-                avds: parsed.clone(),
-            });
-        }
-        parsed
-    };
+    // Scan the AVD home directory directly — each `<name>.ini` points at its
+    // `.avd` dir, `config.ini` carries tag/ABI/target, and the linked system
+    // image's `source.properties` carries the API level and vendor. That is
+    // the same data `avdmanager list avd` reports, without spawning the
+    // multi-second Java tool on every refresh.
+    let mut avds = list_avds_from_disk(sdk.as_deref());
+    log::trace!("[EMULATOR] disk scan found {} AVD(s)", avds.len());
 
     // Cross-reference with running emulator instances via `adb devices` +
     // `adb emu avd name` to populate the `serial` and `running` fields.
@@ -282,7 +245,11 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
         .await
         .map_err(|e| format!("Failed to query running emulators: {e}"))?;
     match &running {
-        Ok(running) => {
+        Ok(RunningEmulators {
+            resolved: running,
+            unresolved,
+            wedged,
+        }) => {
             log::trace!(
                 "[EMULATOR] cross-referencing {} running emulator(s) with {} AVD(s): {:?}",
                 running.len(),
@@ -302,6 +269,28 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
                     }
                 }
             }
+            // Last resort: a QEMU serial whose console never answers
+            // `emu avd name` (dead console, still finishing boot) — when
+            // exactly one serial is unresolved AND exactly one AVD is
+            // unclaimed, attribute them. `emulator-N` serials only come
+            // from QEMU, and a foreign emulator would have answered the
+            // console query — so the remaining pair is almost certainly
+            // the same instance.
+            if unresolved.len() == 1 {
+                let mut unclaimed = avds.iter_mut().filter(|a| !a.running);
+                if let (Some(avd), None) = (unclaimed.next(), unclaimed.next()) {
+                    log::info!(
+                        "[EMULATOR] heuristic match: {} ↔ {:?} (console query failed; sole unclaimed pair)",
+                        unresolved[0],
+                        avd.name
+                    );
+                    avd.running = true;
+                    avd.serial = Some(unresolved[0].clone());
+                }
+            }
+            if !wedged.is_empty() {
+                heal_wedged_emulators(wedged, &avds).await;
+            }
         }
         Err(e) => {
             log::warn!("[EMULATOR] failed to query running emulators: {e}");
@@ -318,47 +307,164 @@ pub async fn list_avds() -> Result<Vec<EmulatorAvd>, String> {
     Ok(avds)
 }
 
-fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
-    let mut avds = Vec::new();
-    let mut current: Option<EmulatorAvd> = None;
-
-    for line in output.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("Name:") {
-            if let Some(avd) = current.take() {
-                avds.push(avd);
-            }
-            current = Some(EmulatorAvd {
-                name: trimmed
-                    .strip_prefix("Name:")
-                    .unwrap_or("")
-                    .trim()
-                    .to_string(),
-                path: None,
-                target: None,
-                based: None,
-                tag_abi: None,
-                running: false,
-                serial: None,
-            });
-        } else if let Some(ref mut avd) = current {
-            if let Some(val) = trimmed.strip_prefix("Path:") {
-                avd.path = Some(val.trim().to_string());
-            } else if let Some(val) = trimmed.strip_prefix("Target:") {
-                avd.target = Some(val.trim().to_string());
-            } else if let Some(val) = trimmed.strip_prefix("Based on:") {
-                avd.based = Some(val.trim().to_string());
-            } else if let Some(val) = trimmed.strip_prefix("Tag/ABI:") {
-                avd.tag_abi = Some(val.trim().to_string());
-            }
-        }
-    }
-
-    if let Some(avd) = current {
-        avds.push(avd);
-    }
-
+/// List AVDs by scanning the AVD home directly — the same on-disk data
+/// `avdmanager` reports, without the multi-second JVM spawn. A missing or
+/// unreadable directory simply means "no AVDs configured".
+fn list_avds_from_disk(sdk: Option<&std::path::Path>) -> Vec<EmulatorAvd> {
+    let Some(home) = avd_home_dir() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&home) else {
+        return Vec::new();
+    };
+    let mut avds: Vec<EmulatorAvd> = entries
+        .flatten()
+        .filter_map(|entry| avd_from_ini(&entry.path(), sdk))
+        .collect();
+    avds.sort_by(|a, b| a.name.cmp(&b.name));
     avds
+}
+
+/// Build an `EmulatorAvd` from one `<name>.ini` descriptor: `path=` points
+/// at the `.avd` dir, its `config.ini` carries tag/ABI/target, and the
+/// system image referenced by `image.sysdir.1` has a `source.properties`
+/// with the authoritative API level and vendor. Returns `None` for
+/// non-`.ini` files or files without a usable name.
+fn avd_from_ini(ini_path: &std::path::Path, sdk: Option<&std::path::Path>) -> Option<EmulatorAvd> {
+    if ini_path.extension().and_then(|e| e.to_str()) != Some("ini") {
+        return None;
+    }
+    let name = ini_path.file_stem()?.to_string_lossy().to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let ini = read_key_value_file(ini_path);
+    let avd_dir = ini
+        .get("path")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            ini_path
+                .parent()
+                .map(|dir| dir.join(format!("{name}.avd")))
+                .unwrap_or_default()
+        });
+    let path = ini.get("path").cloned().or_else(|| {
+        avd_dir
+            .is_dir()
+            .then(|| avd_dir.to_string_lossy().to_string())
+    });
+    let config = read_key_value_file(&avd_dir.join("config.ini"));
+
+    // `image.sysdir.1` is relative to the SDK root (e.g.
+    // "system-images\android-36.1\google_apis_playstore\x86_64\"); its
+    // source.properties is the authoritative image metadata.
+    let image_props = config
+        .get("image.sysdir.1")
+        .map(|sysdir| sysdir.trim_end_matches(['/', '\\']))
+        .and_then(|sysdir| sdk.map(|s| s.join(sysdir)))
+        .map(|dir| read_key_value_file(&dir.join("source.properties")))
+        .unwrap_or_default();
+    let prop = |config_key: &str, prop_key: &str| -> Option<String> {
+        image_props
+            .get(prop_key)
+            .or_else(|| config.get(config_key))
+            .filter(|v| !v.is_empty())
+            .cloned()
+    };
+
+    let tag_id = prop("tag.id", "SystemImage.TagId");
+    let abi = prop("abi.type", "SystemImage.Abi");
+    let tag_abi = match (tag_id, abi) {
+        (Some(tag), Some(abi)) => Some(format!("{tag}/{abi}")),
+        _ => None,
+    };
+    let api_level = image_props
+        .get("AndroidVersion.ApiLevel")
+        .cloned()
+        .or_else(|| {
+            config
+                .get("target")
+                .and_then(|t| t.strip_prefix("android-").map(str::to_string))
+        });
+    let based = api_level.as_deref().map(android_release_label);
+    let tag_display = prop("tag.display", "SystemImage.TagDisplay");
+    let vendor = image_props.get("Addon.VendorDisplay");
+    let target = match (tag_display, vendor) {
+        (Some(td), Some(v)) => Some(format!("{td} ({v})")),
+        (Some(td), None) => Some(td),
+        _ => config.get("target").cloned(),
+    };
+
+    Some(EmulatorAvd {
+        name,
+        path,
+        target,
+        based,
+        tag_abi,
+        running: false,
+        serial: None,
+    })
+}
+
+/// Parse a Java-properties-style `key=value` file (`config.ini`,
+/// `source.properties`, the AVD `.ini` descriptor) into a map. `#` comments
+/// and non-`key=value` lines are skipped.
+fn read_key_value_file(path: &std::path::Path) -> HashMap<String, String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return HashMap::new();
+    };
+    parse_key_value(&text)
+}
+
+fn parse_key_value(text: &str) -> HashMap<String, String> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            line.split_once('=')
+        })
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .collect()
+}
+
+/// Human label for an API level, e.g. `"Android 16.0 (Baklava)"` — the same
+/// "Based on" wording `avdmanager` prints. Extension levels bump the minor
+/// version (`"36.1"` → `"Android 16.1 (Baklava)"`); unknown majors fall back
+/// to `"Android API <level>"`.
+fn android_release_label(api_level: &str) -> String {
+    let trimmed = api_level.trim().trim_start_matches("android-");
+    let mut parts = trimmed.split('.');
+    let Some(major) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
+        return format!("Android API {api_level}");
+    };
+    let minor = parts.next().and_then(|s| s.parse::<u32>().ok());
+    let (version, dessert) = match major {
+        21 => ("5.0", "Lollipop"),
+        22 => ("5.1", "Lollipop"),
+        23 => ("6.0", "Marshmallow"),
+        24 => ("7.0", "Nougat"),
+        25 => ("7.1", "Nougat"),
+        26 => ("8.0", "Oreo"),
+        27 => ("8.1", "Oreo"),
+        28 => ("9.0", "Pie"),
+        29 => ("10.0", "QuinceTart"),
+        30 => ("11.0", "RedVelvetCake"),
+        31 => ("12.0", "SnowCone"),
+        32 => ("12.1", "SnowCone"),
+        33 => ("13.0", "Tiramisu"),
+        34 => ("14.0", "UpsideDownCake"),
+        35 => ("15.0", "VanillaIceCream"),
+        36 => ("16.0", "Baklava"),
+        _ => return format!("Android API {trimmed}"),
+    };
+    let version = minor.map_or_else(
+        || version.to_string(),
+        |m| format!("{}.{}", version.trim_end_matches(".0"), m),
+    );
+    format!("Android {version} ({dessert})")
 }
 
 /// Memoized `adb emu avd name` results keyed by serial — see
@@ -366,24 +472,6 @@ fn parse_avd_list(output: &str) -> Vec<EmulatorAvd> {
 /// `adb devices` (serials may be recycled by a different AVD on next boot).
 static EMU_AVD_NAMES: LazyLock<parking_lot::Mutex<HashMap<String, String>>> =
     LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
-
-/// Filesystem signature of one AVD `.ini` file + its `config.ini` target —
-/// (ini name, ini mtime ns, ini len, config mtime ns, config len).
-type AvdFileSignature = (String, u128, u64, u128, u64);
-
-/// Cached `avdmanager list avd` output, valid while the AVD directory's
-/// filesystem signature is unchanged.
-struct AvdListCache {
-    signature: Vec<AvdFileSignature>,
-    avds: Vec<EmulatorAvd>,
-}
-
-/// `avdmanager` is a Java tool (~1.5–3 s per spawn) while the AVD set only
-/// changes on create/delete/rename — so `list_avds` diffs the AVD
-/// directory (a few stat calls) and only respawns `avdmanager` when the
-/// on-disk state actually changed.
-static AVD_LIST_CACHE: LazyLock<parking_lot::Mutex<Option<AvdListCache>>> =
-    LazyLock::new(|| parking_lot::Mutex::new(None));
 
 /// Directory holding AVD `.ini` files — mirrors the Android tools lookup:
 /// `$ANDROID_AVD_HOME` → `$ANDROID_SDK_HOME/.android/avd` → `~/.android/avd`.
@@ -396,70 +484,6 @@ fn avd_home_dir() -> Option<PathBuf> {
     }
     let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var_os(home_var).map(|h| PathBuf::from(h).join(".android").join("avd"))
-}
-
-fn file_mtime_nanos(meta: &std::fs::Metadata) -> u128 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos())
-}
-
-/// Filesystem signature of the AVD directory — a few stat/read calls that
-/// detect create/delete/rename and `config.ini` edits without respawning
-/// the Java-based `avdmanager`. Returns `None` when the dir can't be
-/// resolved or listed (the caller then skips the cache entirely).
-fn avd_dir_signature() -> Option<Vec<AvdFileSignature>> {
-    let dir = avd_home_dir()?;
-    let entries = std::fs::read_dir(&dir).ok()?;
-    let mut sig = Vec::new();
-    for entry in entries.flatten() {
-        let ini = entry.path();
-        if ini.extension().and_then(|e| e.to_str()) != Some("ini") {
-            continue;
-        }
-        let name = match ini.file_stem() {
-            Some(s) => s.to_string_lossy().to_string(),
-            None => continue,
-        };
-        let meta = entry.metadata().ok();
-        let ini_mtime = meta.as_ref().map_or(0, file_mtime_nanos);
-        let ini_len = meta.as_ref().map_or(0, std::fs::Metadata::len);
-        // `X.ini` records the AVD dir via `path=` — it may point outside
-        // the AVD home, so resolve the config.ini location per-file.
-        let cfg = std::fs::read_to_string(&ini)
-            .ok()
-            .and_then(|text| {
-                text.lines()
-                    .find_map(|line| line.strip_prefix("path=").map(str::trim).map(PathBuf::from))
-            })
-            .and_then(|avd_dir| std::fs::metadata(avd_dir.join("config.ini")).ok());
-        sig.push((
-            name,
-            ini_mtime,
-            ini_len,
-            cfg.as_ref().map_or(0, file_mtime_nanos),
-            cfg.as_ref().map_or(0, std::fs::Metadata::len),
-        ));
-    }
-    sig.sort();
-    Some(sig)
-}
-
-/// Clone of the cached `avdmanager` output (running/serial cleared) when
-/// the AVD directory signature is unchanged; `None` on miss.
-fn cached_avd_list(signature: Option<&Vec<AvdFileSignature>>) -> Option<Vec<EmulatorAvd>> {
-    let sig = signature?;
-    let mut avds = AVD_LIST_CACHE
-        .lock()
-        .as_ref()
-        .filter(|cache| cache.signature == *sig)
-        .map(|cache| cache.avds.clone())?;
-    for avd in &mut avds {
-        avd.running = false;
-        avd.serial = None;
-    }
-    Some(avds)
 }
 
 /// Query the AVD name of a running emulator via `adb -s <serial> emu avd name`.
@@ -475,20 +499,79 @@ fn cached_avd_list(signature: Option<&Vec<AvdFileSignature>>) -> Option<Vec<Emul
 /// Results are memoized in `EMU_AVD_NAMES` — an emulator's AVD name is
 /// fixed for the lifetime of its process, so re-querying on every 30 s
 /// refresh just respawns `adb` needlessly.
+/// Deadline for `adb -s <serial> emu avd name` — it normally answers in
+/// ~200 ms, but the emulator console can stop responding on a wedged or
+/// half-dead emulator, and `Command::output()` has no built-in timeout:
+/// without a deadline the caller's thread blocks forever (which previously
+/// kept `refresh_lock` and the AVD list stuck on skeletons).
+const EMU_AVD_NAME_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long `emu avd name` keeps being retried for a serial whose console
+/// fails — the boot window in which the console may start answering.
+const EMU_NAME_PROBE_GRACE: Duration = Duration::from_secs(60);
+/// Once the grace window passes, the serial is parked for this long (no
+/// console query on every refresh — each failure costs ~2 s of console
+/// latency), then re-probed once in case the console recovered.
+const EMU_NAME_PARK_TTL: Duration = Duration::from_secs(300);
+
+/// serial → (first failure time, parked-logged) for serials whose emulator
+/// console does not answer `emu avd name`. Drives the failure budget in
+/// [`query_emu_avd_name`].
+static EMU_AVD_NAME_FAILURES: LazyLock<
+    parking_lot::Mutex<HashMap<String, (std::time::Instant, bool)>>,
+> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
 fn query_emu_avd_name(serial: &str) -> Option<String> {
     if let Some(name) = EMU_AVD_NAMES.lock().get(serial) {
         return Some(name.clone());
     }
+    // Failure budget: a serial whose console keeps failing is parked after
+    // EMU_NAME_PROBE_GRACE so a dead console cannot add ~2 s to every
+    // refresh forever.
+    {
+        let mut failures = EMU_AVD_NAME_FAILURES.lock();
+        if let Some((first, parked_logged)) = failures.get_mut(serial) {
+            let elapsed = first.elapsed();
+            if elapsed >= EMU_NAME_PROBE_GRACE {
+                if elapsed < EMU_NAME_PARK_TTL {
+                    if !*parked_logged {
+                        *parked_logged = true;
+                        log::info!(
+                            "[EMULATOR] {serial}: emu avd name keeps failing — parking console queries for {}s",
+                            EMU_NAME_PARK_TTL.as_secs()
+                        );
+                    }
+                    return None;
+                }
+                // Park TTL elapsed — give the console one fresh probe.
+                failures.remove(serial);
+            }
+        }
+    }
     let adb_path = which::which("adb").ok()?;
-    let output = mcp_common::process::silent_command(&adb_path)
-        .args(["-s", serial, "emu", "avd", "name"])
-        .output()
-        .ok()?;
+    let Some(output) = mcp_common::process::command_output_with_timeout(
+        &adb_path,
+        &["-s", serial, "emu", "avd", "name"],
+        EMU_AVD_NAME_TIMEOUT,
+    ) else {
+        log::warn!(
+            "[EMULATOR] adb emu avd name for {serial} timed out after {EMU_AVD_NAME_TIMEOUT:?}"
+        );
+        EMU_AVD_NAME_FAILURES
+            .lock()
+            .entry(serial.to_string())
+            .or_insert_with(|| (std::time::Instant::now(), false));
+        return None;
+    };
     if !output.status.success() {
         log::trace!(
             "[EMULATOR] adb emu avd name for {serial} exited with status {:?}",
             output.status
         );
+        EMU_AVD_NAME_FAILURES
+            .lock()
+            .entry(serial.to_string())
+            .or_insert_with(|| (std::time::Instant::now(), false));
         return None;
     }
     let text = String::from_utf8_lossy(&output.stdout);
@@ -501,8 +584,13 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
         .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))?
         .to_string();
     if name.is_empty() {
+        EMU_AVD_NAME_FAILURES
+            .lock()
+            .entry(serial.to_string())
+            .or_insert_with(|| (std::time::Instant::now(), false));
         None
     } else {
+        EMU_AVD_NAME_FAILURES.lock().remove(serial);
         EMU_AVD_NAMES
             .lock()
             .insert(serial.to_string(), name.clone());
@@ -520,8 +608,19 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
 /// unusable (and would swallow the real offline→device list change later).
 /// Serials in `excluded` (manual disconnects) are skipped too — the rest of
 /// the app treats them as gone.
-/// Returns a list of (serial, avd_name) pairs.
-fn running_emulator_serials(excluded: &HashSet<String>) -> Result<Vec<(String, String)>, String> {
+/// Result of [`running_emulator_serials`].
+struct RunningEmulators {
+    /// `(serial, avd_name)` pairs whose console answered `emu avd name`.
+    resolved: Vec<(String, String)>,
+    /// Serials that did not answer — still booting, or parked after
+    /// repeated console failures.
+    unresolved: Vec<String>,
+    /// Serials confirmed wedged (console dead for a sustained period AND
+    /// adbd shell hangs); their QEMU process has already been killed.
+    wedged: Vec<String>,
+}
+
+fn running_emulator_serials(excluded: &HashSet<String>) -> Result<RunningEmulators, String> {
     let manager = AdbManager::new()?;
     let devices = manager.list_devices()?;
     // Drop cached AVD names for serials that went away — a recycled serial
@@ -529,6 +628,12 @@ fn running_emulator_serials(excluded: &HashSet<String>) -> Result<Vec<(String, S
     EMU_AVD_NAMES
         .lock()
         .retain(|serial, _| devices.iter().any(|d| &d.serial == serial));
+    EMU_AVD_NAME_FAILURES
+        .lock()
+        .retain(|serial, _| devices.iter().any(|d| &d.serial == serial));
+    MANUALLY_STOPPED
+        .lock()
+        .retain(|_, stopped| stopped.elapsed() < MANUAL_STOP_GRACE);
     log::trace!(
         "[EMULATOR] running_emulator_serials: {} device(s) from adb: {:?}",
         devices.len(),
@@ -538,8 +643,8 @@ fn running_emulator_serials(excluded: &HashSet<String>) -> Result<Vec<(String, S
             .collect::<Vec<_>>()
     );
 
-    let mut result = Vec::new();
-    for device in devices {
+    let mut candidates = Vec::new();
+    for device in &devices {
         // Only consider emulator serials (e.g. "emulator-5554").
         if !device.serial.starts_with("emulator-") {
             log::trace!(
@@ -569,31 +674,175 @@ fn running_emulator_serials(excluded: &HashSet<String>) -> Result<Vec<(String, S
             device.serial,
             device.state
         );
-        // Query the AVD name via `adb -s <serial> emu avd name`.
-        // This is an emulator console command (NOT a shell command), so we
-        // must run `adb emu` directly, not `adb shell emu`.
-        // The adb_client crate doesn't support `emu` subcommand, so we
-        // invoke the adb binary directly.
-        let avd_name = query_emu_avd_name(&device.serial);
-        match avd_name {
-            Some(name) => {
-                log::trace!("[EMULATOR] {} → AVD name: {:?}", device.serial, name);
-                result.push((device.serial, name));
-            }
-            None => {
-                log::trace!(
-                    "[EMULATOR] {} → emu avd name failed or empty (device may still be booting)",
-                    device.serial
-                );
-            }
+        candidates.push(device.serial.clone());
+    }
+    // Each `adb -s <serial> emu avd name` round-trip costs ~200 ms of
+    // emulator-console latency — query the serials concurrently instead of
+    // serially so N running emulators don't multiply the refresh time.
+    // (It is an emulator console command, NOT a shell command, and the
+    // adb_client crate lacks the `emu` subcommand, so the adb binary is
+    // spawned directly inside `query_emu_avd_name`.)
+    let resolved: Vec<(String, Option<String>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = candidates
+            .iter()
+            .map(|serial| scope.spawn(move || query_emu_avd_name(serial)))
+            .collect();
+        candidates
+            .iter()
+            .cloned()
+            .zip(handles)
+            .map(|(serial, handle)| (serial, handle.join().ok().flatten()))
+            .collect()
+    });
+    let mut result = Vec::new();
+    let mut unresolved = Vec::new();
+    for (serial, avd_name) in resolved {
+        if let Some(name) = avd_name {
+            log::trace!("[EMULATOR] {serial} → AVD name: {name:?}");
+            result.push((serial, name));
+        } else {
+            log::trace!(
+                "[EMULATOR] {serial} → emu avd name failed or empty (console dead or still booting)"
+            );
+            unresolved.push(serial);
         }
     }
+    // Self-heal: an unresolved serial whose console has been failing past
+    // the grace window gets one bounded shell probe — if adbd also hangs,
+    // the emulator is a zombie (QEMU keeps the adb transport alive so adb
+    // still lists it as `device`, but nothing inside answers). Kill its
+    // process so adb drops the serial; the caller restarts the AVD.
+    let mut wedged = Vec::new();
+    unresolved.retain(|serial| {
+        if !(console_is_parked(serial) && adbd_probe_hangs(serial)) {
+            return true;
+        }
+        log::warn!(
+            "[EMULATOR] {serial}: wedged emulator detected (console dead ≥ {}s + adbd shell hangs) — killing process",
+            EMU_NAME_PROBE_GRACE.as_secs()
+        );
+        match kill_emulator_process(serial) {
+            Ok(()) => {
+                log::info!("[EMULATOR] {serial}: wedged emulator process killed");
+                wedged.push(serial.clone());
+                false
+            }
+            // Kill failed — keep the serial unresolved so it still shows as
+            // running (it genuinely still is); restarting its AVD now would
+            // spawn a second instance next to the zombie.
+            Err(e) => {
+                log::error!("[EMULATOR] {serial}: failed to kill wedged emulator: {e}");
+                true
+            }
+        }
+    });
     log::trace!(
-        "[EMULATOR] running_emulator_serials: found {} running emulator(s): {:?}",
+        "[EMULATOR] running_emulator_serials: found {} running emulator(s): {:?} ({} unresolved serial(s))",
         result.len(),
-        result
+        result,
+        unresolved.len()
     );
-    Ok(result)
+    Ok(RunningEmulators {
+        resolved: result,
+        unresolved,
+        wedged,
+    })
+}
+
+/// `true` while `emu avd name` for the serial is parked — the console has
+/// been failing longer than [`EMU_NAME_PROBE_GRACE`].
+fn console_is_parked(serial: &str) -> bool {
+    EMU_AVD_NAME_FAILURES
+        .lock()
+        .get(serial)
+        .is_some_and(|(first, _)| first.elapsed() >= EMU_NAME_PROBE_GRACE)
+}
+
+/// `true` when `adb shell getprop` hangs — adbd accepted the transport but
+/// never answers (wedged emulator). A live or still-booting device answers
+/// or fails fast, well under the deadline.
+const WEDGED_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn adbd_probe_hangs(serial: &str) -> bool {
+    let Ok(adb) = which::which("adb") else {
+        return false;
+    };
+    let hung = mcp_common::process::command_output_with_timeout(
+        &adb,
+        &["-s", serial, "shell", "getprop", "sys.boot_completed"],
+        WEDGED_PROBE_TIMEOUT,
+    )
+    .is_none();
+    if hung {
+        log::warn!(
+            "[EMULATOR] {serial}: adbd shell probe timed out after {WEDGED_PROBE_TIMEOUT:?}"
+        );
+    }
+    hung
+}
+
+/// Serials the user stopped via `stop_avd` within this window — the
+/// self-healer must not resurrect an emulator the user just asked to stop
+/// (a concurrent refresh may detect it as wedged mid-shutdown).
+const MANUAL_STOP_GRACE: Duration = Duration::from_secs(120);
+
+/// Minimum interval between auto-restarts of the same AVD after a wedged
+/// kill — bounds a kill→restart→wedge loop on a broken image.
+const WEDGED_RESTART_COOLDOWN: Duration = Duration::from_secs(15 * 60);
+
+static MANUALLY_STOPPED: LazyLock<parking_lot::Mutex<HashMap<String, std::time::Instant>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+static WEDGED_RESTARTS: LazyLock<parking_lot::Mutex<HashMap<String, std::time::Instant>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+/// Restart the AVD that owned each killed wedged serial. The owning AVD is
+/// identified by the same sole-unclaimed-pair rule as the heuristic match
+/// in `list_avds` — if it cannot be attributed unambiguously, the emulator
+/// is left stopped rather than restarting the wrong AVD.
+async fn heal_wedged_emulators(wedged: &[String], avds: &[EmulatorAvd]) {
+    let [serial] = wedged else {
+        if !wedged.is_empty() {
+            log::warn!(
+                "[EMULATOR] self-heal: {} wedged emulators killed — AVD attribution ambiguous, leaving stopped",
+                wedged.len()
+            );
+        }
+        return;
+    };
+    if MANUALLY_STOPPED
+        .lock()
+        .get(serial)
+        .is_some_and(|stopped| stopped.elapsed() < MANUAL_STOP_GRACE)
+    {
+        log::info!("[EMULATOR] self-heal: {serial} was manually stopped — not restarting");
+        return;
+    }
+    let mut unclaimed = avds.iter().filter(|a| !a.running).map(|a| &a.name);
+    let (Some(avd_name), None) = (unclaimed.next(), unclaimed.next()) else {
+        log::warn!(
+            "[EMULATOR] self-heal: {serial} killed but owning AVD is ambiguous — leaving it stopped"
+        );
+        return;
+    };
+    let avd_name = avd_name.clone();
+    {
+        let mut restarts = WEDGED_RESTARTS.lock();
+        if restarts
+            .get(&avd_name)
+            .is_some_and(|last| last.elapsed() < WEDGED_RESTART_COOLDOWN)
+        {
+            log::warn!(
+                "[EMULATOR] self-heal: {avd_name:?} wedged again within {}s of the last auto-restart — leaving stopped",
+                WEDGED_RESTART_COOLDOWN.as_secs()
+            );
+            return;
+        }
+        restarts.insert(avd_name.clone(), std::time::Instant::now());
+    }
+    log::info!("[EMULATOR] self-heal: restarting {avd_name:?} (wedged serial {serial} killed)");
+    if let Err(e) = start_avd(&avd_name).await {
+        log::error!("[EMULATOR] self-heal: failed to restart {avd_name:?}: {e}");
+    }
 }
 
 /// Start an emulator by AVD name.
@@ -632,23 +881,138 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
 
     // Start emulator in detached, headless mode — no GUI window.
     // The device is visible only through the Live Preview (scrcpy).
+    let mut args: Vec<String> = [
+        "-avd",
+        name,
+        "-no-window",
+        "-gpu",
+        "host",
+        "-no-audio",
+        "-no-boot-anim",
+        "-no-snapshot-load",
+        "-no-snapshot-save",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    // "Share host internet": pin the guest DNS to the host's actual resolvers.
+    // Slirp picks DNS servers up at launch and keeps them forever, so a host
+    // VPN/DNS change after launch leaves the guest with dead resolvers —
+    // `-dns-server` is the only reliable lever (production images deny
+    // `adb root`, so nothing can fix DNS at runtime).
+    if share_host_internet_enabled() {
+        let dns = host_dns_servers();
+        log::info!(
+            "[EMULATOR] share host internet: launching with -dns-server {}",
+            dns.join(",")
+        );
+        args.push("-dns-server".to_string());
+        args.push(dns.join(","));
+    }
     silent_command(&emulator)
-        .args([
-            "-avd",
-            name,
-            "-no-window",
-            "-gpu",
-            "host",
-            "-no-audio",
-            "-no-boot-anim",
-            "-no-snapshot-load",
-            "-no-snapshot-save",
-        ])
+        .args(&args)
         .envs(build_command_env())
         .spawn()
         .map_err(|e| format!("Failed to start emulator: {e}"))?;
 
     Ok(())
+}
+
+/// Whether newly launched AVDs share the host's internet via `-dns-server`.
+/// Mirrors the Live Preview "share host internet" option (default ON): the
+/// option is stored per serial in the scrcpy manager, but the serial is
+/// unknown at AVD launch time, so the latest written value acts as the
+/// global preference.
+static SHARE_HOST_INTERNET: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+/// Update the launch-time internet-sharing preference (called when the
+/// Live Preview options change).
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "enabled bool is semantically meaningful: true = launch AVDs with -dns-server"
+)]
+pub(crate) fn set_share_host_internet(enabled: bool) {
+    SHARE_HOST_INTERNET.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn share_host_internet_enabled() -> bool {
+    SHARE_HOST_INTERNET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Public resolvers used when no host DNS server can be detected — still
+/// routable through slirp, unlike a stale VPN-provided resolver.
+const FALLBACK_DNS_SERVERS: [&str; 2] = ["8.8.8.8", "1.1.1.1"];
+
+/// Up to 4 host DNS server addresses for `-dns-server`, falling back to
+/// public resolvers when none can be detected.
+fn host_dns_servers() -> Vec<String> {
+    let dns = detect_host_dns_servers();
+    if dns.is_empty() {
+        FALLBACK_DNS_SERVERS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect()
+    } else {
+        dns.into_iter().take(4).collect()
+    }
+}
+
+/// Parse one candidate string as an IPv4 address (slirp only forwards IPv4
+/// DNS).
+fn parse_dns_server(candidate: &str) -> Option<String> {
+    candidate
+        .trim()
+        .parse::<std::net::Ipv4Addr>()
+        .ok()
+        .map(|_| candidate.trim().to_string())
+}
+
+/// Detect the host's configured DNS servers on Windows via
+/// `Get-DnsClientServerAddress` — locale-independent (unlike parsing
+/// `ipconfig /all`, whose labels are translated).
+#[cfg(windows)]
+fn detect_host_dns_servers() -> Vec<String> {
+    let powershell = std::path::Path::new("powershell");
+    let output = mcp_common::process::command_output_with_timeout(
+        powershell,
+        &[
+            "-NoProfile",
+            "-Command",
+            "(Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses | Select-Object -Unique -First 4",
+        ],
+        Duration::from_secs(5),
+    );
+    let Some(output) = output else {
+        log::warn!("[EMULATOR] host DNS detection timed out");
+        return Vec::new();
+    };
+    let mut servers: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(parse_dns_server)
+        .collect();
+    servers.dedup();
+    log::debug!("[EMULATOR] detected host DNS servers: {servers:?}");
+    servers
+}
+
+/// Detect the host's configured DNS servers on POSIX systems from
+/// `/etc/resolv.conf` `nameserver` entries.
+#[cfg(not(windows))]
+fn detect_host_dns_servers() -> Vec<String> {
+    let mut servers: Vec<String> = std::fs::read_to_string("/etc/resolv.conf")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.next() == Some("nameserver"))
+                .then(|| fields.next().and_then(parse_dns_server))
+                .flatten()
+        })
+        .collect();
+    servers.dedup();
+    log::debug!("[EMULATOR] detected host DNS servers: {servers:?}");
+    servers
 }
 
 /// Max time to wait for a freshly spawned emulator to show up in `adb devices`
@@ -837,6 +1201,64 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
 /// but the command future resolves promptly.
 const EMU_KILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Kill the emulator process itself, identified by its `-port`/`‑ports`
+/// command-line argument (console port = the number in the serial).
+///
+/// Last resort for a wedged emulator: `emu kill` needs the QEMU console
+/// socket, which a wedged emulator refuses, and `adb reboot -p` goes through
+/// adbd, which hangs too — but adb still lists the device as `device`
+/// because QEMU keeps its adb transport alive.
+fn kill_emulator_process(serial: &str) -> Result<(), String> {
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
+    let port: u32 = serial
+        .strip_prefix("emulator-")
+        .and_then(|num| num.parse().ok())
+        .ok_or_else(|| format!("serial {serial:?} is not an emulator serial"))?;
+    let sys = System::new_with_specifics(
+        RefreshKind::nothing().with_processes(
+            ProcessRefreshKind::nothing()
+                .with_cmd(UpdateKind::OnlyIfNotSet)
+                .with_exe(UpdateKind::OnlyIfNotSet),
+        ),
+    )
+    .map_err(|e| format!("failed to list processes: {e}"))?;
+    for process in sys.processes().values() {
+        let name = process.name().to_string_lossy().to_lowercase();
+        let exe = process
+            .exe()
+            .and_then(|path| path.file_name())
+            .map(|file| file.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if !name.contains("qemu") && !exe.contains("qemu") && !name.starts_with("emulator") {
+            continue;
+        }
+        // `emulator`/`qemu` take `-port 5556` or `-ports 5556,5557` —
+        // the first value is the console port the serial is derived from.
+        let owns_port = process.cmd().windows(2).any(|pair| {
+            (pair[0] == "-port" || pair[0] == "-ports")
+                && pair[1]
+                    .to_string_lossy()
+                    .split(',')
+                    .any(|value| value.trim().parse::<u32>() == Ok(port))
+        });
+        if owns_port {
+            if process.kill() {
+                log::info!(
+                    "[EMULATOR] {serial}: killed emulator process pid={} ({})",
+                    process.pid(),
+                    name
+                );
+                return Ok(());
+            }
+            return Err(format!(
+                "found emulator process pid={} but failed to kill it",
+                process.pid()
+            ));
+        }
+    }
+    Err(format!("no emulator process found with -port {port}"))
+}
+
 /// Stop a running emulator by its serial (e.g. "emulator-5554").
 ///
 /// # Errors
@@ -844,6 +1266,12 @@ const EMU_KILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30)
 /// Returns `Err` if the serial is invalid or the emu kill/adb command fails.
 pub async fn stop_avd(serial: &str) -> Result<(), String> {
     log::info!("[EMULATOR] stop_avd(serial={serial:?})");
+    // Record intent up-front: a concurrent cache refresh could classify
+    // this serial as wedged mid-shutdown — the self-healer must not
+    // restart an emulator the user just asked to stop.
+    MANUALLY_STOPPED
+        .lock()
+        .insert(serial.to_string(), std::time::Instant::now());
     let serial_owned = serial.to_string();
     // Spawning adb is synchronous process I/O — run it on the blocking
     // pool, not the async worker, or a stalled spawn starves the runtime.
@@ -860,16 +1288,20 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
             .output()
             .map_err(|e| format!("failed to run `adb emu kill`: {e}"))?;
         if output.status.success() {
-            Ok(())
-        } else {
-            let detail = String::from_utf8_lossy(&output.stderr);
-            let detail = detail.trim();
-            Err(if detail.is_empty() {
-                format!("emu kill failed: adb exited with {}", output.status)
-            } else {
-                format!("emu kill failed: {detail}")
-            })
+            return Ok(());
         }
+        let detail = String::from_utf8_lossy(&output.stderr);
+        let detail = detail.trim();
+        let emu_err = if detail.is_empty() {
+            format!("emu kill failed: adb exited with {}", output.status)
+        } else {
+            format!("emu kill failed: {detail}")
+        };
+        // A refused/unreachable console means the emulator is wedged —
+        // `emu kill` can never reach it. Fall back to killing the QEMU
+        // process identified by its `-port` argument.
+        log::warn!("[EMULATOR] {serial_owned}: {emu_err} — falling back to process kill");
+        kill_emulator_process(&serial_owned).map_err(|e| format!("{emu_err}; process kill: {e}"))
     });
     match tokio::time::timeout(EMU_KILL_TIMEOUT, kill).await {
         Ok(Ok(result)) => result,
@@ -1733,54 +2165,50 @@ mod tests {
     }
 
     #[test]
-    fn parse_avd_list_single_entry() {
-        let output = "Name: Pixel_7\nPath: /home/user/.android/avd/Pixel_7.avd\nTarget: Google APIs (Google Inc.)\nBased on: Android API 34\nTag/ABI: google_apis/x86_64\n";
-        let avds = parse_avd_list(output);
-        assert_eq!(avds.len(), 1);
-        assert_eq!(avds[0].name, "Pixel_7");
+    fn parse_key_value_parses_pairs_and_skips_comments() {
+        let text = "# comment\n\ntag.id = google_apis\npath=C:\\avd\\Pixel_7.avd\nno-equals line\n";
+        let map = parse_key_value(text);
+        assert_eq!(map.get("tag.id").map(String::as_str), Some("google_apis"));
         assert_eq!(
-            avds[0].path.as_deref(),
-            Some("/home/user/.android/avd/Pixel_7.avd")
+            map.get("path").map(String::as_str),
+            Some("C:\\avd\\Pixel_7.avd")
         );
-        assert_eq!(avds[0].target.as_deref(), Some("Google APIs (Google Inc.)"));
-        assert_eq!(avds[0].based.as_deref(), Some("Android API 34"));
-        assert_eq!(avds[0].tag_abi.as_deref(), Some("google_apis/x86_64"));
-        assert!(!avds[0].running);
+        assert!(!map.contains_key("no-equals line"));
     }
 
     #[test]
-    fn parse_avd_list_multiple_entries() {
-        let output = "\
-Name: Pixel_7
-Path: /avd/Pixel_7.avd
-Target: Google APIs
-Name: Pixel_8
-Path: /avd/Pixel_8.avd
-Target: Google APIs
-";
-        let avds = parse_avd_list(output);
-        assert_eq!(avds.len(), 2);
-        assert_eq!(avds[0].name, "Pixel_7");
-        assert_eq!(avds[1].name, "Pixel_8");
+    fn parse_key_value_empty_input() {
+        assert!(parse_key_value("").is_empty());
+        assert!(parse_key_value("# only a comment\n").is_empty());
     }
 
     #[test]
-    fn parse_avd_list_empty_output() {
-        assert_eq!(parse_avd_list(""), Vec::<EmulatorAvd>::new());
+    fn android_release_label_known_levels() {
+        assert_eq!(android_release_label("34"), "Android 14.0 (UpsideDownCake)");
         assert_eq!(
-            parse_avd_list("no avds here\njust text"),
-            Vec::<EmulatorAvd>::new()
+            android_release_label("35"),
+            "Android 15.0 (VanillaIceCream)"
+        );
+        assert_eq!(android_release_label("36"), "Android 16.0 (Baklava)");
+        assert_eq!(android_release_label("33"), "Android 13.0 (Tiramisu)");
+    }
+
+    #[test]
+    fn android_release_label_extension_level() {
+        // `target=android-36.1` / ApiLevel "36.1" — extension levels bump
+        // the minor version of the release name.
+        assert_eq!(android_release_label("36.1"), "Android 16.1 (Baklava)");
+        assert_eq!(
+            android_release_label("android-36.1"),
+            "Android 16.1 (Baklava)"
         );
     }
 
     #[test]
-    fn parse_avd_list_partial_entry_missing_fields() {
-        let output = "Name: OnlyName\n";
-        let avds = parse_avd_list(output);
-        assert_eq!(avds.len(), 1);
-        assert_eq!(avds[0].name, "OnlyName");
-        assert_eq!(avds[0].path, None);
-        assert_eq!(avds[0].target, None);
+    fn android_release_label_unknown_or_malformed() {
+        assert_eq!(android_release_label("37"), "Android API 37");
+        assert_eq!(android_release_label("junk"), "Android API junk");
+        assert_eq!(android_release_label("android-99"), "Android API 99");
     }
 
     #[test]

@@ -60,7 +60,12 @@ export function SessionRow({
   const isWifi = session.transport === 'wifi';
   const isEmu = session.isEmulator === true;
   const transportLabel = isEmu ? t('emulator') : isWifi ? t('wifi') : t('usb');
-  const transportColor = isEmu ? 'magenta' : isWifi ? 'geekblue' : 'purple';
+  // Themed tag tints: geekblue → blue, purple → purple, cyan → teal, so
+  // USB/emulator/WiFi badges read as three distinct hues.
+  const transportColor = isEmu ? 'purple' : isWifi ? 'cyan' : 'geekblue';
+  const transportTagIcon = isEmu ? 'robot' : isWifi ? 'radio-tower' : 'plug';
+  const sourceColor = session.source === 'detected' ? 'green' : 'gold';
+  const sourceIcon = session.source === 'detected' ? 'search' : 'wand';
   const sourceLabel =
     session.source === 'detected'
       ? t('sessionSourceDetected')
@@ -206,9 +211,13 @@ export function SessionRow({
             <StatusDot
               status={session.online !== false && session.state === 'connected' ? 'on' : 'off'}
             />
-            <Tag color={transportColor}>{transportLabel}</Tag>
+            <Tag color={transportColor} icon={<Codicon name={transportTagIcon} />}>
+              {transportLabel}
+            </Tag>
             {sourceLabel ? (
-              <Tag color={session.source === 'detected' ? 'cyan' : 'gold'}>{sourceLabel}</Tag>
+              <Tag color={sourceColor} icon={<Codicon name={sourceIcon} />}>
+                {sourceLabel}
+              </Tag>
             ) : null}
           </>
         }

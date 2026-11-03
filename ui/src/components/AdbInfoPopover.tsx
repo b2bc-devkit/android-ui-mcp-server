@@ -3,7 +3,7 @@
  * tool-window header, with a hover popover listing the detected `adb` binary
  * details (version, path, pid, host, port).
  */
-import { Descriptions, Popover, Typography } from 'antd';
+import { Popover, Typography } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
 import type { AdbRuntime } from '../types.js';
@@ -64,12 +64,16 @@ export function AdbInfoPopover({
       title={t('adbDetails')}
       content={
         adbRuntime?.installed ? (
-          <Descriptions
-            size="small"
-            column={1}
-            className="adb-details-descriptions"
-            items={detailsItems}
-          />
+          <table className="details-table adb-details-table">
+            <tbody>
+              {detailsItems.map((item) => (
+                <tr key={item.key}>
+                  <td className="details-table-dim">{item.label}</td>
+                  <td className="details-table-wrap">{item.children}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         ) : (
           <Typography.Text type="secondary">
             {adbRuntime?.message || t('adbMissing')}

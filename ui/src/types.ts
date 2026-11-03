@@ -232,6 +232,12 @@ export interface ParsedLogEntry {
   id: string;
   level: string;
   terminalSeverity: string | null;
+  /**
+   * Component the line came from — the first `[TAG]` prefix in the raw
+   * message, normalized to its top-level segment (`scrcpy_manager::…` →
+   * `scrcpy_manager`). `LOG_COMPONENT_OTHER` when the line carries no tag.
+   */
+  component: string;
   message: string;
   localizedDate: string;
   localizedTime: string;

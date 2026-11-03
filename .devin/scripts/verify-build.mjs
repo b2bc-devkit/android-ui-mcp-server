@@ -2,21 +2,27 @@
 /**
  * verify-build.mjs — Stop hook for Devin CLI.
  *
- * Runs a full verification build before the agent is allowed to finish.
- * Uses `npm run verify` which chains all gates via Wireit (Google's
- * incremental build tool):
+ * Runs a fast verification before the agent is allowed to finish.
+ * Default: `npm run verify:quick` which chains all gates via Wireit
+ * (Google's incremental build tool):
  *
  *   Quality gates (Wireit-cached, skipped if inputs unchanged):
  *     - vite build (UI)
  *     - oxlint (TypeScript/JS lint)
  *     - trivy:scan (security scan)
  *     - cargo:fmt (Rust formatting)
- *     - cargo:clippy (Rust lints)
+ *     - cargo:clippy (Rust lints + full-workspace type check, all targets)
  *     - cargo:deny (dependency/license/security audit)
  *     - cargo:machete (unused dependencies)
+ *     - vitest (unit + scripts tests)
+ *     - check:installer (cargo check on the standalone installer workspace)
  *
- *   Release builds (Wireit-cached):
- *     - build:rust (cargo build --release -p mcp-server)
+ * The three release builds are skipped on purpose: `cargo clippy
+ * --workspace --all-targets` already type-checks every crate, and
+ * release codegen/LTO/linking adds minutes without catching additional
+ * source errors. Set VERIFY_FULL=1 to run `npm run verify` instead,
+ * which adds:
+ *     - build:rust (cargo build --release -p mcp-server -p android-mcp-proxy)
  *     - build:tauri (cargo build --release -p android-ui-mcp-server-app)
  *     - build:installer (cargo build --release --manifest-path installer/src-tauri)
  *
@@ -50,10 +56,11 @@ const projectDir = process.env.DEVIN_PROJECT_DIR || process.cwd();
 const HEARTBEAT_MS = 15_000;
 const MAX_TAIL = 40;
 
-// ── Wireit step list for `verify` (progress denominator) ────────────────
-// `npm run verify` delegates to the `verify:wireit` npm script, whose
-// `wireit` config entry declares the real dependency graph. Walking it
-// recursively yields every step name Wireit can report as `[name]`.
+// ── Wireit step list for `verify`/`verify:quick` (progress denominator) ─
+// The `verify` / `verify:quick` scripts delegate to `verify:wireit` /
+// `verify:quick:wireit`, whose `wireit` config entry declares the real
+// dependency graph. Walking it recursively yields every step name
+// Wireit can report as `[name]`.
 function collectSteps(rootName) {
   let pkg;
   try {
@@ -77,7 +84,9 @@ function collectSteps(rootName) {
   return order;
 }
 
-const steps = collectSteps('verify:wireit');
+const full = process.env.VERIFY_FULL === '1';
+const verifyCmd = full ? 'npm run verify' : 'npm run verify:quick';
+const steps = collectSteps(full ? 'verify:wireit' : 'verify:quick:wireit');
 const total = steps.length || 1;
 const done = new Set();
 const running = new Set();
@@ -146,14 +155,14 @@ function wireLines(stream) {
 
 // ── Run ─────────────────────────────────────────────────────────────────
 process.stderr.write(
-  '\n[verify-build] Running: npm run verify (Wireit-cached full verification)\n',
+  `\n[verify-build] Running: ${verifyCmd} (Wireit-cached ${full ? 'full verification + release builds' : 'quick verification — VERIFY_FULL=1 for release builds'})\n`,
 );
 report();
 
 const beat = setInterval(() => report('still running'), HEARTBEAT_MS);
 beat.unref?.();
 
-const child = spawn('npm run verify', [], {
+const child = spawn(verifyCmd, [], {
   cwd: projectDir,
   shell: true,
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -177,7 +186,7 @@ function finish(code, extra = '') {
   const detail = lastLines || extra || 'Unknown error';
   const response = {
     decision: 'block',
-    reason: `Full build verification failed. Fix the following before finishing:\n\nBUILD FAILED: npm run verify\n${detail}`,
+    reason: `Build verification failed. Fix the following before finishing:\n\nBUILD FAILED: ${verifyCmd}\n${detail}`,
   };
   process.stdout.write(JSON.stringify(response));
   process.exit(2);

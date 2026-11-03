@@ -35,6 +35,9 @@ export interface LivePreviewStreamOptions {
   showTouches: boolean;
   /// Mirror the device clipboard to the host.
   clipboardAutosync: boolean;
+  /// Share the host's internet/DNS with the emulator (best-effort at
+  /// runtime, `-dns-server` on app-launched AVDs).
+  shareHostInternet: boolean;
 }
 
 /// Mirrors the backend defaults (`ScrcpyStreamOptions::default`).
@@ -45,6 +48,7 @@ export const DEFAULT_LIVE_PREVIEW_OPTIONS: LivePreviewStreamOptions = {
   stayAwake: false,
   showTouches: true,
   clipboardAutosync: false,
+  shareHostInternet: true,
 };
 
 export type UiEvent =

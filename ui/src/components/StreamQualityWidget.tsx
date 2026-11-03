@@ -58,7 +58,8 @@ function optionsEqual(
       a.videoBitRate === b.videoBitRate &&
       a.stayAwake === b.stayAwake &&
       a.showTouches === b.showTouches &&
-      a.clipboardAutosync === b.clipboardAutosync)
+      a.clipboardAutosync === b.clipboardAutosync &&
+      a.shareHostInternet === b.shareHostInternet)
   );
 }
 
@@ -154,6 +155,10 @@ export function StreamQualityWidget({
   );
   const onClipboardSyncChange = useCallback(
     (clipboardAutosync: boolean) => patch({ clipboardAutosync }),
+    [patch],
+  );
+  const onShareHostInternetChange = useCallback(
+    (shareHostInternet: boolean) => patch({ shareHostInternet }),
     [patch],
   );
 
@@ -267,6 +272,15 @@ export function StreamQualityWidget({
           size="small"
           checked={draft?.clipboardAutosync ?? false}
           onChange={onClipboardSyncChange}
+          disabled={disabled}
+        />
+      </div>
+      <div className="live-preview-stream-row">
+        <span className="live-preview-stream-label">{t('livePreviewShareHostInternet')}</span>
+        <Switch
+          size="small"
+          checked={draft?.shareHostInternet ?? true}
+          onChange={onShareHostInternetChange}
           disabled={disabled}
         />
       </div>

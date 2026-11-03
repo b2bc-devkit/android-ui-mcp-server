@@ -54,40 +54,42 @@ const DeviceRow = memo(
       void onRestart(d.id, d.serial ?? d.id);
     }, [d.id, d.serial, onRestart]);
     return (
-      <div className="uia-details-row" data-state={d.status.state}>
-        <Typography.Text>{d.label}</Typography.Text>
-        <Tag color={TAG_COLORS[d.status.state]}>
-          {uiAutomatorStateLabel(t, d.status.state)}
-        </Tag>
-        {d.status.version && (
-          <Typography.Text type="secondary">
-            {t('uiAutomatorVersion')}: {d.status.version}
-          </Typography.Text>
-        )}
-        {d.status.localPort != null && (
-          <Typography.Text type="secondary">
-            {t('adbPort')}: {d.status.localPort}
-          </Typography.Text>
-        )}
+      <>
+        <tr data-state={d.status.state}>
+          <td>{d.label}</td>
+          <td>
+            <Tag color={TAG_COLORS[d.status.state]}>
+              {uiAutomatorStateLabel(t, d.status.state)}
+            </Tag>
+          </td>
+          <td className="details-table-dim">{d.status.version ?? '—'}</td>
+          <td className="details-table-dim">{d.status.localPort ?? '—'}</td>
+          <td className="details-table-action">
+            {enabled && d.serial && (
+              <Button
+                size="small"
+                icon={<Codicon name="refresh" />}
+                disabled={
+                  busy !== null ||
+                  d.status.state === 'installing' ||
+                  d.status.state === 'starting'
+                }
+                loading={busy === `restart:${d.id}`}
+                onClick={handleRestart}
+              >
+                {t('uiAutomatorRestart')}
+              </Button>
+            )}
+          </td>
+        </tr>
         {d.status.message && (
-          <Typography.Text type="danger">{d.status.message}</Typography.Text>
+          <tr>
+            <td colSpan={5} className="details-table-message">
+              {d.status.message}
+            </td>
+          </tr>
         )}
-        {enabled && d.serial && (
-          <Button
-            size="small"
-            icon={<Codicon name="refresh" />}
-            disabled={
-              busy !== null ||
-              d.status.state === 'installing' ||
-              d.status.state === 'starting'
-            }
-            loading={busy === `restart:${d.id}`}
-            onClick={handleRestart}
-          >
-            {t('uiAutomatorRestart')}
-          </Button>
-        )}
-      </div>
+      </>
     );
   },
 );
@@ -163,16 +165,29 @@ export const UiAutomatorPopover = memo(({
           {devices.length === 0 ? (
             <Typography.Text type="secondary">{t('uiAutomatorNoDevices')}</Typography.Text>
           ) : (
-            devices.map((d) => (
-              <DeviceRow
-                key={d.id}
-                t={t}
-                device={d}
-                enabled={uiAutomatorEnabled}
-                busy={busy}
-                onRestart={restart}
-              />
-            ))
+            <table className="details-table">
+              <thead>
+                <tr>
+                  <th>{t('sessionDetailDevice')}</th>
+                  <th>{t('sessionDetailState')}</th>
+                  <th>{t('uiAutomatorVersion')}</th>
+                  <th>{t('adbPort')}</th>
+                  <th>{t('uiAutomatorRestart')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((d) => (
+                  <DeviceRow
+                    key={d.id}
+                    t={t}
+                    device={d}
+                    enabled={uiAutomatorEnabled}
+                    busy={busy}
+                    onRestart={restart}
+                  />
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
       }

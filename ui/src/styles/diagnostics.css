@@ -52,6 +52,14 @@
   width: 6px;
 }
 
+/* The two filter dropdowns — gap between them (antd Space counts the
+ * component's fragment as a single child, so the gap lives here). */
+.log-filter-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Log level filter checkboxes — colors match console output. */
 .log-filter-checkbox-trace.ant-checkbox-wrapper
   .ant-checkbox.ant-checkbox-checked

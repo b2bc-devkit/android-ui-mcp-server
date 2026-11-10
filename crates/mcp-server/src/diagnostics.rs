@@ -23,6 +23,9 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, RwLock, broadcast, mpsc};
 
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+
 /// Capacity of the bounded log ring buffer (in-memory + broadcast backlog).
 const LOG_RING_CAPACITY: usize = 1000;
 /// Capacity of the broadcast channel for AppEvent subscribers.
@@ -295,6 +298,13 @@ struct DiagnosticsInner {
 
 static GLOBAL: OnceLock<Arc<Diagnostics>> = OnceLock::new();
 
+/// Test hook: forces [`Diagnostics::try_global`] to behave as "not
+/// initialized". `GLOBAL` is a `OnceLock` that can never be unset, so without
+/// this seam the `None` arm of callers is only reachable by winning a race
+/// against the first `init_logger` in the whole (parallel) test process.
+#[cfg(test)]
+static FORCE_NO_GLOBAL: AtomicBool = AtomicBool::new(false);
+
 /// Shared diagnostics state for the MCP server.
 ///
 /// Cheaply cloneable (`Arc` inside) and safe to share between tool
@@ -529,9 +539,15 @@ impl Diagnostics {
     /// Returns `None` if the runtime type does not match `T`.
     /// Dummy helper used only to anchor the SAFETY comment explaining why
     /// `event_tx` and `device_change_tx` are stored behind `Arc`.
-    #[expect(
-        dead_code,
-        reason = "only used to anchor the SAFETY comment explaining why broadcast senders are stored behind Arc"
+    // `expect` only on non-test builds: the `debug_only_downcast_returns_none`
+    // test references this fn, so `dead_code` does not fire in test builds and
+    // an unconditional `expect` would itself warn as unfulfilled there.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only used to anchor the SAFETY comment explaining why broadcast senders are stored behind Arc"
+        )
     )]
     fn debug_only_downcast<T: 'static>(_any: &dyn std::any::Any) -> Option<&T> {
         None
@@ -685,8 +701,23 @@ impl Diagnostics {
         )
     }
 
+    /// Test-only: force [`try_global`] to return `None` (`true`) or resume
+    /// normal behaviour (`false`). Pair with a reset after the assertion.
+    #[cfg(test)]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test-only two-state toggle; an enum would be ceremony for one call site"
+    )]
+    pub(crate) fn set_force_no_global(force: bool) {
+        FORCE_NO_GLOBAL.store(force, Ordering::SeqCst);
+    }
+
     /// Try to get the global diagnostics, returning `None` if not initialized.
     pub fn try_global() -> Option<Arc<Self>> {
+        #[cfg(test)]
+        if FORCE_NO_GLOBAL.load(Ordering::SeqCst) {
+            return None;
+        }
         GLOBAL.get().cloned()
     }
 
@@ -703,7 +734,7 @@ impl Diagnostics {
     ///
     /// Idempotent: subsequent calls are no-ops.
     pub fn start_broadcaster(&self) {
-        self.start_broadcaster_inner(true);
+        self.start_broadcaster_inner(true, SNAPSHOT_FALLBACK_PERIOD);
     }
 
     /// Start the broadcaster without the ADB `track-devices` watcher.
@@ -713,14 +744,24 @@ impl Diagnostics {
     /// In production, `start_broadcaster()` is used instead.
     #[cfg(test)]
     pub fn start_broadcaster_no_device_watcher(&self) {
-        self.start_broadcaster_inner(false);
+        self.start_broadcaster_inner(false, SNAPSHOT_FALLBACK_PERIOD);
+    }
+
+    /// Test-only: like [`start_broadcaster`](Self::start_broadcaster) but
+    /// with a caller-chosen fallback refresh period, so tests can exercise
+    /// the fallback arm without waiting 10 s. The period is passed
+    /// synchronously — an atomic override raced the spawned task's first
+    /// poll and silently fell back to the production interval.
+    #[cfg(test)]
+    pub fn start_broadcaster_with_fallback(&self, fallback_period: Duration) {
+        self.start_broadcaster_inner(true, fallback_period);
     }
 
     #[expect(
         clippy::fn_params_excessive_bools,
         reason = "with_device_watcher bool selects between production path (track-devices watcher) and test path (no watcher) — two separate fns would duplicate ~20 lines"
     )]
-    fn start_broadcaster_inner(&self, with_device_watcher: bool) {
+    fn start_broadcaster_inner(&self, with_device_watcher: bool, fallback_period: Duration) {
         // SAFETY: `_` lifetime elision on `with_device_watcher: bool` is
         // intentional here; the internal API is preserved as-is.
         if self.started.swap(true, Ordering::SeqCst) {
@@ -733,10 +774,13 @@ impl Diagnostics {
         if with_device_watcher {
             tokio::spawn(device_watcher(diag.clone(), device_tx));
         }
-        tokio::spawn(snapshot_broadcaster(diag, device_rx));
+        tokio::spawn(snapshot_broadcaster(diag, device_rx, fallback_period));
         if let Some(log_rx) = log_rx {
-            let diag2 = self.clone();
-            tokio::spawn(log_consumer(diag2, log_rx));
+            tokio::spawn(log_consumer(
+                Arc::clone(&self.inner),
+                Arc::clone(&self.event_tx),
+                log_rx,
+            ));
         }
     }
 
@@ -790,6 +834,18 @@ impl Diagnostics {
         // `try_send` never blocks. Errors (Full / Closed) are intentionally
         // ignored — the line is still captured by `env_logger` on stderr.
         let _ = self.log_tx.try_send(message.into());
+    }
+
+    /// Publish an `AppEvent::Log` directly on the event bus, bypassing the
+    /// bounded `log_tx` channel and the `log_consumer` task. Exists so
+    /// downstream crates (the Tauri app's tests, via the `test-util`
+    /// feature) can exercise `AppEvent::Log` handling without starting the
+    /// full broadcaster — `start_broadcaster` spawns an infinite
+    /// `adb track-devices` blocking stream that would stall test-runtime
+    /// shutdown.
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn emit_log_for_test(&self, line: impl Into<String>) {
+        self.publish(AppEvent::Log { line: line.into() });
     }
 
     /// Set the current wizard phase.
@@ -1310,18 +1366,27 @@ impl Log for CompositeLogger {
     }
 }
 
-async fn log_consumer(diagnostics: Diagnostics, mut rx: mpsc::Receiver<String>) {
+async fn log_consumer(
+    inner: Arc<RwLock<DiagnosticsInner>>,
+    event_tx: Arc<broadcast::Sender<AppEvent>>,
+    mut rx: mpsc::Receiver<String>,
+) {
     // SAFETY: `_` lifetime elision on the params is intentional here;
     // this is an internal task helper.
+    // NOTE: takes `inner`/`event_tx` instead of a `Diagnostics` clone so the
+    // consumer holds no `log_tx` sender — the channel closes once every
+    // `Diagnostics` handle is dropped and this task can exit.
     while let Some(line) = rx.recv().await {
         {
-            let mut inner = diagnostics.inner.write().await;
+            let mut inner = inner.write().await;
             if inner.logs.len() >= LOG_RING_CAPACITY {
                 inner.logs.pop_front();
             }
             inner.logs.push_back(line.clone());
         }
-        diagnostics.publish(AppEvent::Log { line });
+        // `publish` only bumps the revision for Snapshot/AdbRuntime/
+        // ServerState events; Log events are a plain bus send.
+        let _ = event_tx.send(AppEvent::Log { line });
     }
 }
 
@@ -1365,6 +1430,23 @@ fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
     } else {
         "usb"
     }
+}
+
+/// Whether the stale-serial reaper may stop preview sessions for devices
+/// absent from the adb list. Test builds consult the `testutil` suspend
+/// switch so live-preview tests can hold `FakeAdb` sessions without a
+/// broadcaster tick reaping them when the resolved adb address momentarily
+/// cannot see those serials.
+#[cfg(any(test, feature = "test-util"))]
+fn stale_reaper_enabled() -> bool {
+    !crate::testutil::stale_reaper_suspended()
+}
+
+/// Production builds always reap — there is no test double to confuse the
+/// device list with.
+#[cfg(not(any(test, feature = "test-util")))]
+const fn stale_reaper_enabled() -> bool {
+    true
 }
 
 /// Recompute which client sessions are active after the device list changes.
@@ -1468,7 +1550,12 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
             // which would otherwise stall the broadcaster loop for the
             // length of a boot wait. Marking `stop_marks` happens before the
             // lock wait, so stream pumps exit promptly regardless.
-            {
+            //
+            // Test builds consult the `testutil` suspend switch: a tick can
+            // resolve an adb address that cannot see the serials a
+            // live-preview test registered (a different `FakeAdb` mid-churn,
+            // or a dead port), which would reap the session under test.
+            if stale_reaper_enabled() {
                 let present: std::collections::HashSet<String> =
                     sessions.iter().filter_map(|s| s.serial.clone()).collect();
                 let scrcpy = crate::scrcpy::scrcpy();
@@ -1540,6 +1627,112 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     }
 }
 
+/// ADB server address used by [`device_watcher`] for `track_devices`.
+///
+/// Production always talks to the standard `127.0.0.1:5037`; tests default
+/// to a dead address (port 1, same convention as the ADB manager tests)
+/// rather than the real server: `track_devices` is an infinite blocking
+/// stream inside `spawn_blocking`, and a tokio runtime cannot shut down
+/// while such a task is connected to a live ADB server. Tests that need a
+/// live watcher opt in via [`DEVICE_WATCHER_ADDR_OVERRIDE`] so it can be
+/// pointed at a [`crate::testutil::FakeAdb`] instance instead.
+///
+/// Statement-level `cfg` keeps a single function in both builds — separate
+/// `#[cfg]` twins left the production body uncoverable under `--lib` tests.
+// In non-test builds `override_addr` is the `None` literal, so
+// `unnecessary_literal_unwrap` fires there only — test builds read the real
+// override and never see a literal `None`.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::unnecessary_literal_unwrap,
+        reason = "non-test builds always take the None literal; the test build reads the real override"
+    )
+)]
+fn device_watcher_adb_addr() -> std::net::SocketAddrV4 {
+    #[cfg(test)]
+    let override_addr = *DEVICE_WATCHER_ADDR_OVERRIDE.lock();
+    #[cfg(not(test))]
+    let override_addr: Option<std::net::SocketAddrV4> = None;
+    override_addr.unwrap_or_else(|| {
+        std::net::SocketAddrV4::new(
+            std::net::Ipv4Addr::LOCALHOST,
+            if cfg!(test) { 1 } else { 5037 },
+        )
+    })
+}
+
+/// Test-only override for the address [`device_watcher`] connects to. Read on
+/// every (re)connect attempt, so tests can move the watcher between a live
+/// fake server and a dead address to exercise both stream and retry paths.
+#[cfg(test)]
+static DEVICE_WATCHER_ADDR_OVERRIDE: parking_lot::Mutex<Option<std::net::SocketAddrV4>> =
+    parking_lot::Mutex::new(None);
+
+/// Set (or clear with `None`) the test-only `device_watcher` ADB address.
+#[cfg(test)]
+fn set_device_watcher_addr_override(addr: Option<std::net::SocketAddrV4>) {
+    *DEVICE_WATCHER_ADDR_OVERRIDE.lock() = addr;
+}
+
+/// Test-only: number of upcoming `device_watcher` iterations that should
+/// panic inside `spawn_blocking` (exercises the `JoinError` retry arm).
+#[cfg(test)]
+static DEVICE_WATCHER_PANIC_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Test-only: when set, the next `device_watcher` iteration returns `Ok(())`
+/// immediately (exercises the "track-devices exited normally" arm).
+#[cfg(test)]
+static DEVICE_WATCHER_EXIT_OK: AtomicBool = AtomicBool::new(false);
+
+/// Test-only: when non-zero, this many upcoming `sysinfo` system scans are
+/// forced to fail (exercises the `System::new*` error arms).
+#[cfg(test)]
+static SYSINFO_FAIL_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether the next sysinfo system scan should report failure. Only test
+/// builds can inject failures — the atomic counter does not exist otherwise.
+///
+/// Statement-level `cfg` keeps a single function in both builds — separate
+/// `#[cfg]` twins left the production body uncoverable under `--lib` tests.
+#[inline]
+// The `cfg(test)` branch calls non-const `try_update`, but the lint only
+// sees the non-test body — expect it on non-test builds only.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn sysinfo_inject_failure() -> bool {
+    #[cfg(test)]
+    let injected = SYSINFO_FAIL_COUNT
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+        .is_ok();
+    #[cfg(not(test))]
+    let injected = false;
+    injected
+}
+
+/// `System::new()` with a test-only failure injection point.
+fn sysinfo_system_new() -> Option<sysinfo::System> {
+    if sysinfo_inject_failure() {
+        return None;
+    }
+    sysinfo::System::new().ok()
+}
+
+/// `System::new_with_specifics()` with a test-only failure injection point.
+fn sysinfo_system_new_with_specifics(
+    refresh_kind: sysinfo::RefreshKind,
+) -> Option<sysinfo::System> {
+    if sysinfo_inject_failure() {
+        return None;
+    }
+    sysinfo::System::new_with_specifics(refresh_kind).ok()
+}
+
 /// Background task that uses `adb track-devices` for instant device
 /// connect/disconnect notifications. On each event, sends a notification
 /// on the channel so `snapshot_broadcaster` can immediately refresh
@@ -1569,10 +1762,21 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
             let tracked = Arc::clone(&tracked);
             move || {
                 use adb_client::server::ADBServer;
-                let mut server = ADBServer::new(std::net::SocketAddrV4::new(
-                    std::net::Ipv4Addr::LOCALHOST,
-                    5037,
-                ));
+                #[cfg(test)]
+                {
+                    // Test-only failure injection for the JoinError /
+                    // clean-exit arms of the watcher retry loop.
+                    if DEVICE_WATCHER_EXIT_OK.swap(false, Ordering::SeqCst) {
+                        return Ok(());
+                    }
+                    if DEVICE_WATCHER_PANIC_COUNT
+                        .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                        .is_ok()
+                    {
+                        panic!("test-induced device watcher panic");
+                    }
+                }
+                let mut server = ADBServer::new(device_watcher_adb_addr());
                 server.track_devices(|_device| {
                     // Notify the broadcaster that the device list changed.
                     // Ignore send errors (broadcaster may have exited).
@@ -1631,13 +1835,22 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
 /// pattern as the emulator cache broadcaster.
 const DEVICE_REFRESH_DEBOUNCE: Duration = Duration::from_millis(500);
 
-async fn snapshot_broadcaster(diagnostics: Diagnostics, mut device_rx: mpsc::Receiver<()>) {
+/// Period between fallback refreshes in [`snapshot_broadcaster`]. 10s is
+/// sufficient since `track-devices` handles instant connect/disconnect —
+/// the fallback only refreshes metadata the watcher cannot see (e.g. device
+/// state changes without connect/disconnect).
+const SNAPSHOT_FALLBACK_PERIOD: Duration = Duration::from_secs(10);
+
+async fn snapshot_broadcaster(
+    diagnostics: Diagnostics,
+    mut device_rx: mpsc::Receiver<()>,
+    fallback_period: Duration,
+) {
     // SAFETY: `_` lifetime elision on the params is intentional here;
     // this is an internal task.
     // Fallback polling interval — refreshes metadata even if track-devices
     // is silent (e.g. device state changes without connect/disconnect).
-    // 10s is sufficient since track-devices handles instant connect/disconnect.
-    let mut fallback = tokio::time::interval(Duration::from_secs(10));
+    let mut fallback = tokio::time::interval(fallback_period);
     fallback.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // Delay the first fallback tick so track-devices has a chance to fire first.
     fallback.tick().await;
@@ -1690,6 +1903,16 @@ struct AdbHostInfo {
 static ADB_HOST_INFO: parking_lot::Mutex<Option<AdbHostInfo>> = parking_lot::Mutex::new(None);
 const ADB_HOST_INFO_RETRY: Duration = Duration::from_secs(60);
 
+/// Test-only serialization for the `ADB_HOST_INFO` cache. Every
+/// `refresh_active_sessions` call funnels through `cached_adb_host_info`,
+/// so cache-priming tests race with concurrent refresh tests unless all
+/// callers funnel through this lock. `ReentrantMutex` because the cache
+/// tests hold the guard across a `cached_adb_host_info` call on the same
+/// thread; other threads simply wait for the test to finish.
+#[cfg(test)]
+static ADB_HOST_INFO_TEST_LOCK: parking_lot::ReentrantMutex<()> =
+    parking_lot::ReentrantMutex::new(());
+
 #[expect(
     clippy::fn_params_excessive_bools,
     reason = "installed bool gates the entire cache lookup: when ADB is not installed the cache is cleared and None is returned"
@@ -1697,6 +1920,9 @@ const ADB_HOST_INFO_RETRY: Duration = Duration::from_secs(60);
 fn cached_adb_host_info(installed: bool) -> (Option<String>, Option<i64>) {
     // SAFETY: `_` lifetime elision on the param is intentional here;
     // this is an internal helper.
+    // Serialize against cache-priming tests (see `ADB_HOST_INFO_TEST_LOCK`).
+    #[cfg(test)]
+    let _test_guard = ADB_HOST_INFO_TEST_LOCK.lock();
     let mut cache = ADB_HOST_INFO.lock();
     if !installed {
         *cache = None;
@@ -1725,12 +1951,12 @@ fn cached_adb_host_info(installed: bool) -> (Option<String>, Option<i64>) {
 fn adb_process_alive(pid: i64) -> bool {
     // SAFETY: `_` lifetime elision on the param is intentional here;
     // this is an internal helper.
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
     let Ok(raw) = u32::try_from(pid) else {
         return false;
     };
     let pid = Pid::from_u32(raw);
-    let Ok(mut sys) = System::new() else {
+    let Some(mut sys) = sysinfo_system_new() else {
         return false;
     };
     sys.refresh_processes_specifics(
@@ -1778,18 +2004,20 @@ pub fn detect_adb_pid_public() -> Option<i64> {
     detect_adb_pid()
 }
 fn detect_adb_pid() -> Option<i64> {
-    use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
+    use sysinfo::{ProcessRefreshKind, RefreshKind, UpdateKind};
     log::trace!("detect_adb_pid()");
 
     // Only the process list with names + executable paths is needed; skip
     // CPU/memory/disk/environ/cmd collection, which dominates scan cost.
-    let Ok(sys) = System::new_with_specifics(
+    let sys = sysinfo_system_new_with_specifics(
         RefreshKind::nothing()
             .with_processes(ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet)),
-    ) else {
-        return None;
-    };
+    )?;
+    find_adb_pid(&sys)
+}
 
+/// Scan a sysinfo process list for an `adb`/`adb.exe` process.
+fn find_adb_pid(sys: &sysinfo::System) -> Option<i64> {
     // Look for a process named "adb" or "adb.exe"
     for process in sys.processes().values() {
         let name = process.name().to_string_lossy();
@@ -1825,8 +2053,24 @@ impl Diagnostics {
 
 #[cfg(test)]
 mod tests {
+    // Test-serialization locks (`fake_adb_lock`, `WATCHER_TEST_LOCK`,
+    // `ADB_HOST_INFO_TEST_LOCK`) are `std`/`parking_lot` mutex guards
+    // deliberately held across `.await`s — releasing them mid-test would let
+    // a parallel test install a FakeAdb or watcher override and corrupt this
+    // test's process-global state.
+    #![expect(
+        clippy::await_holding_lock,
+        reason = "test locks serialize process-global fake-ADB/watcher state for the whole test body"
+    )]
     use super::*;
     use crate::app_event::AppEvent;
+
+    /// Serializes tests that touch the `device_watcher` globals
+    /// (`DEVICE_WATCHER_ADDR_OVERRIDE`, `DEVICE_WATCHER_PANIC_COUNT`,
+    /// `DEVICE_WATCHER_EXIT_OK`). Without it, parallel watcher tests consume
+    /// each other's injected panics/exits and point watchers at the wrong
+    /// fake address.
+    static WATCHER_TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// Create a fresh, isolated `Diagnostics` instance for testing.
     /// We use `new()` instead of `init_logger()` because the latter uses a
@@ -1933,10 +2177,10 @@ mod tests {
         let mut rx = diag.subscribe();
         diag.log("hello from test");
         let event = rx.recv().await.expect("event received");
-        match event {
-            AppEvent::Log { line } => assert_eq!(line, "hello from test"),
-            other => panic!("expected Log, got {other:?}"),
-        }
+        assert!(
+            matches!(event, AppEvent::Log { line } if line == "hello from test"),
+            "expected a Log event carrying the published line"
+        );
     }
 
     #[tokio::test]
@@ -1970,13 +2214,10 @@ mod tests {
         // Log events didn't consume any revision numbers.
         diag.emit_snapshot_for_test();
         let event = rx.recv().await.expect("snapshot event");
-        match event {
-            AppEvent::Snapshot { revision, .. } => assert_eq!(
-                revision, 1,
-                "non-revision events must not increment the revision counter"
-            ),
-            other => panic!("expected Snapshot, got {other:?}"),
-        }
+        assert!(
+            matches!(event, AppEvent::Snapshot { revision, .. } if revision == 1),
+            "non-revision events must not increment the revision counter"
+        );
     }
 
     #[tokio::test]
@@ -2004,10 +2245,11 @@ mod tests {
             diag.emit_emulators_update(true, vec![], Some(format!("msg-{i}")));
         }
         // The receiver will either get a Lagged error or skip to a recent
-        // event — either way, it should not hang or panic.
+        // event — either way, it should not hang or panic. Drain well past
+        // the 256-slot backlog so `try_recv` also observes `Empty`.
         let mut got_lagged = false;
         let mut got_event = false;
-        for _ in 0..10 {
+        for _ in 0..600 {
             match rx.try_recv() {
                 Ok(_) => got_event = true,
                 Err(broadcast::error::TryRecvError::Lagged(_)) => got_lagged = true,
@@ -2020,5 +2262,1295 @@ mod tests {
             got_lagged || got_event,
             "receiver should observe lag or events"
         );
+    }
+
+    // ---------- state setters / getters ----------
+
+    #[tokio::test]
+    async fn setters_update_state_and_emit_snapshots() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        diag.set_phase("pairing").await;
+        assert!(matches!(
+            rx.recv().await.expect("phase snapshot"),
+            AppEvent::Snapshot { .. }
+        ));
+        assert_eq!(diag.phase().await, "pairing");
+
+        diag.set_status("warn", "careful").await;
+        let _ = rx.recv().await;
+        diag.set_transport(Some("wifi".to_string())).await;
+        let _ = rx.recv().await;
+        diag.set_pairing_method(Some("qr".to_string())).await;
+        let _ = rx.recv().await;
+        diag.set_suggested_connect_address(Some("10.0.0.2:5555".to_string()))
+            .await;
+        let _ = rx.recv().await;
+
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.phase, "pairing");
+        assert_eq!(snap.status_level, "warn");
+        assert_eq!(snap.status_message, "careful");
+        assert_eq!(snap.transport.as_deref(), Some("wifi"));
+        assert_eq!(snap.pairing_method.as_deref(), Some("qr"));
+        // show_connect_step needs wifi + pairing + NO suggested address.
+        assert!(!snap.show_connect_step);
+        assert!(snap.logs.is_some());
+
+        // Clearing the suggested address flips show_connect_step on.
+        diag.set_suggested_connect_address(None).await;
+        let _ = rx.recv().await;
+        let snap = diag.build_snapshot().await;
+        assert!(snap.show_connect_step);
+
+        // Non-wifi transport never shows the connect step.
+        diag.set_transport(Some("usb".to_string())).await;
+        let _ = rx.recv().await;
+        let snap = diag.build_snapshot().await;
+        assert!(!snap.show_connect_step);
+    }
+
+    #[tokio::test]
+    async fn set_logs_and_clear_logs() {
+        let diag = test_diagnostics_quiet();
+        diag.set_logs(vec!["a".to_string(), "b".to_string()]).await;
+        let snap = diag.build_snapshot().await;
+        assert_eq!(
+            snap.logs.as_deref(),
+            Some(&["a".to_string(), "b".to_string()][..])
+        );
+        diag.clear_logs().await;
+        let snap = diag.build_snapshot().await;
+        assert!(snap.logs.as_deref().is_some_and(<[String]>::is_empty));
+    }
+
+    #[tokio::test]
+    async fn set_active_tools_and_ai_agents_dedupe_unchanged() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        let tools = vec![ActiveTool {
+            name: "ui_click".to_string(),
+            description: "click".to_string(),
+            ..Default::default()
+        }];
+        diag.set_active_tools(tools.clone()).await;
+        assert!(matches!(
+            rx.recv().await.expect("tools snapshot"),
+            AppEvent::Snapshot { .. }
+        ));
+        diag.set_active_tools(tools).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "identical set_active_tools must not emit"
+        );
+
+        let agents = vec![AiAgent {
+            id: "agent-x".to_string(),
+            label: "Agent X".to_string(),
+            ..Default::default()
+        }];
+        diag.set_ai_agents(agents.clone()).await;
+        let _ = rx.recv().await;
+        diag.set_ai_agents(agents).await;
+        assert!(
+            rx.try_recv().is_err(),
+            "identical set_ai_agents must not emit"
+        );
+    }
+
+    #[tokio::test]
+    async fn ai_agent_add_activity_and_remove() {
+        let diag = test_diagnostics_quiet();
+        let agent = AiAgent {
+            id: "agent-1".to_string(),
+            label: "Claude".to_string(),
+            ..Default::default()
+        };
+        diag.add_ai_agent(agent.clone()).await;
+        // Duplicate id → early return, no state change.
+        diag.add_ai_agent(agent).await;
+
+        // Unknown agent id → early return.
+        diag.update_agent_activity("missing", Some("ui_click"))
+            .await;
+
+        // Activate the same tool twice — the contains-check skips the
+        // duplicate push but still bumps active_invocations.
+        diag.update_agent_activity("agent-1", Some("ui_click"))
+            .await;
+        diag.update_agent_activity("agent-1", Some("ui_click"))
+            .await;
+        diag.update_agent_activity("agent-1", Some("ui_swipe"))
+            .await;
+
+        // Three invocations outstanding → first two clears stay busy.
+        diag.update_agent_activity("agent-1", None).await;
+        diag.update_agent_activity("agent-1", None).await;
+        let snap = diag.build_snapshot().await;
+        let a = snap
+            .ai_agents
+            .iter()
+            .find(|a| a.id == "agent-1")
+            .expect("agent present");
+        assert!(a.in_use);
+        assert_eq!(a.active_invocations, 1);
+        assert_eq!(a.active_tools.len(), 2);
+
+        // Final clear → idle, tools cleared.
+        diag.update_agent_activity("agent-1", None).await;
+        let snap = diag.build_snapshot().await;
+        let a = &snap.ai_agents[0];
+        assert!(!a.in_use);
+        assert_eq!(a.active_invocations, 0);
+        assert_eq!(a.active_tools, Vec::<String>::new());
+
+        diag.remove_ai_agent("agent-1").await;
+        // Removing a missing id is a no-op.
+        diag.remove_ai_agent("agent-1").await;
+        assert_eq!(diag.build_snapshot().await.ai_agents, Vec::<AiAgent>::new());
+    }
+
+    #[tokio::test]
+    async fn manual_disconnect_mark_get_clear() {
+        let diag = test_diagnostics_quiet();
+        assert!(diag.manual_disconnects().await.is_empty());
+        diag.mark_manual_disconnect("serial-x").await;
+        diag.mark_manual_disconnect("serial-x").await;
+        assert!(diag.manual_disconnects().await.contains("serial-x"));
+        diag.clear_manual_disconnect("serial-x").await;
+        assert!(diag.manual_disconnects().await.is_empty());
+        // Clearing an absent serial is harmless.
+        diag.clear_manual_disconnect("serial-x").await;
+    }
+
+    #[tokio::test]
+    async fn adb_info_pid_qr_and_bootstrap_payload() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        diag.set_adb_info(
+            true,
+            Some("1.0.41".to_string()),
+            None,
+            Some("/usr/bin/adb".to_string()),
+        )
+        .await;
+        let _ = rx.recv().await;
+        // Identical values → inner dedupe returns early.
+        diag.set_adb_info(
+            true,
+            Some("1.0.41".to_string()),
+            None,
+            Some("/usr/bin/adb".to_string()),
+        )
+        .await;
+
+        diag.set_adb_pid(Some(4321)).await;
+        let _ = rx.recv().await;
+        // Same pid → early return.
+        diag.set_adb_pid(Some(4321)).await;
+
+        diag.set_qr_image_data_url("data:image/svg+xml;base64,AAAA")
+            .await;
+        assert_eq!(
+            diag.qr_image_data_url().await,
+            "data:image/svg+xml;base64,AAAA"
+        );
+        assert_eq!(diag.phase().await, "init");
+
+        let runtime = diag.build_adb_runtime().await;
+        assert!(runtime.installed);
+        assert_eq!(runtime.version.as_deref(), Some("1.0.41"));
+        assert_eq!(runtime.path.as_deref(), Some("/usr/bin/adb"));
+        assert_eq!(runtime.pid, Some(4321));
+        assert_eq!(runtime.host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(runtime.port, Some(5037));
+        assert!(runtime.message.is_none());
+
+        // Not-installed variant surfaces the message instead of version/path.
+        diag.set_adb_info(false, None, Some("adb missing".to_string()), None)
+            .await;
+        let _ = rx.recv().await;
+        let runtime = diag.build_adb_runtime().await;
+        assert!(!runtime.installed);
+        assert_eq!(runtime.message.as_deref(), Some("adb missing"));
+        assert!(runtime.version.is_none());
+        assert!(runtime.path.is_none());
+
+        let payload = diag.build_bootstrap_payload().await;
+        assert!(payload.get("qrImageDataUrl").is_some());
+        assert!(payload.get("adb").is_some());
+        assert!(payload.get("diagnostics").is_some());
+        assert_eq!(payload["serviceName"], "android-ui-mcp-server");
+    }
+
+    #[tokio::test]
+    async fn emit_server_state_and_image_install_progress() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+
+        diag.emit_server_state("stopping");
+        let event = rx.recv().await.expect("server state");
+        assert!(
+            matches!(
+                event,
+                AppEvent::ServerState { state, revision }
+                    if state == "stopping" && revision >= 1
+            ),
+            "expected a ServerState event for \"stopping\""
+        );
+
+        for kind in [
+            crate::app_event::ImageInstallKind::Progress,
+            crate::app_event::ImageInstallKind::Done,
+            crate::app_event::ImageInstallKind::Error,
+        ] {
+            diag.emit_image_install_progress(kind, "pkg", Some("line".to_string()), None);
+        }
+        for _ in 0..3 {
+            assert!(matches!(
+                rx.recv().await.expect("image progress"),
+                AppEvent::ImageInstallProgress { .. }
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn device_change_bus_delivers_and_lags() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe_device_changes();
+        diag.notify_device_change();
+        assert!(rx.recv().await.is_ok());
+
+        // Overflow the 16-slot bus → the receiver observes Lagged, then the
+        // retained messages, then Empty. Drain far enough to hit all three.
+        for _ in 0..20 {
+            diag.notify_device_change();
+        }
+        let mut saw_lagged = false;
+        for _ in 0..40 {
+            match rx.try_recv() {
+                Ok(()) => {}
+                Err(broadcast::error::TryRecvError::Lagged(_)) => saw_lagged = true,
+                Err(_) => break,
+            }
+        }
+        assert!(saw_lagged, "overflowing device-change bus must lag");
+    }
+
+    #[tokio::test]
+    async fn clone_shares_inner_state_and_debug_works() {
+        let diag = test_diagnostics_quiet();
+        let clone = diag.clone();
+        clone.set_phase("cloned").await;
+        assert_eq!(diag.phase().await, "cloned");
+        assert_eq!(clone.phase().await, "cloned");
+        let dbg = format!("{clone:?}");
+        assert!(dbg.contains("Diagnostics"));
+    }
+
+    // ---------- logger / global ----------
+
+    #[test]
+    fn init_logger_is_idempotent_and_global_accessors_work() {
+        let first = Diagnostics::init_logger("coverage-test");
+        let second = Diagnostics::init_logger("coverage-test-2");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(Diagnostics::try_global().is_some());
+        let global = Diagnostics::global();
+        assert!(Arc::ptr_eq(&global, &first));
+
+        // CompositeLogger paths: enabled() + log() for a noisy TRACE target
+        // (filtered from the UI stream) and a normal record.
+        assert!(log::log_enabled!(log::Level::Info));
+        log::trace!(target: "adb_client", "noisy trace must be filtered");
+        log::trace!(target: "rustls", "noisy trace must be filtered");
+        log::info!("composite logger coverage line");
+        log::logger().flush();
+    }
+
+    #[test]
+    fn non_blocking_stderr_write_and_flush() {
+        use std::io::Write;
+        let mut stderr = NonBlockingStderr::new();
+        assert_eq!(stderr.write(b"hello").unwrap(), 5);
+        assert!(stderr.flush().is_ok());
+        // Empty write is fine too.
+        assert_eq!(stderr.write(b"").unwrap(), 0);
+    }
+
+    #[test]
+    fn composite_logger_forwards_records() {
+        // Drive CompositeLogger directly — independent of the global
+        // logger state — covering enabled/log/flush for both the noisy
+        // TRACE filter and the normal forwarding path.
+        let diag = Arc::new(Diagnostics::new("composite-direct"));
+        let env_logger =
+            env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("trace"))
+                .target(env_logger::Target::Stderr)
+                .build();
+        let logger = CompositeLogger {
+            env_logger,
+            diagnostics: diag,
+        };
+        let meta = log::Metadata::builder()
+            .level(log::Level::Info)
+            .target("mcp_server::diagnostics")
+            .build();
+        assert!(logger.enabled(&meta));
+        let record = log::Record::builder()
+            .level(log::Level::Info)
+            .target("mcp_server::diagnostics")
+            .args(format_args!("direct composite record"))
+            .build();
+        logger.log(&record);
+        logger.flush();
+
+        // A TRACE record from a noisy target is dropped before forwarding.
+        let noisy_meta = log::Metadata::builder()
+            .level(log::Level::Trace)
+            .target("adb_client::transport")
+            .build();
+        assert!(logger.enabled(&noisy_meta));
+        let noisy = log::Record::builder()
+            .level(log::Level::Trace)
+            .target("adb_client::transport")
+            .args(format_args!("noise"))
+            .build();
+        logger.log(&noisy);
+
+        // A TRACE record from a quiet target IS forwarded.
+        let quiet = log::Record::builder()
+            .level(log::Level::Trace)
+            .target("mcp_server::diagnostics")
+            .args(format_args!("quiet trace"))
+            .build();
+        logger.log(&quiet);
+    }
+
+    // ---------- pure helpers ----------
+
+    #[test]
+    fn is_emulator_classification() {
+        assert!(is_emulator("emulator-5554", None, None, None));
+        assert!(is_emulator("EMULATOR-9", None, None, None));
+        assert!(is_emulator("abc", Some("sdk_gphone64_arm64"), None, None));
+        assert!(is_emulator("abc", None, Some("emulator_x"), None));
+        assert!(is_emulator("abc", None, None, Some("my emulator build")));
+        assert!(is_emulator("abc", Some("not-an-emulator"), None, None));
+        assert!(!is_emulator("abc", None, None, None));
+        assert!(!is_emulator(
+            "192.168.1.1:5555",
+            Some("pixel"),
+            Some("pixel"),
+            Some("gs101")
+        ));
+        // Empty-string metadata still flows through the Some() arms.
+        assert!(!is_emulator("abc", Some(""), Some(""), Some("")));
+    }
+
+    #[test]
+    fn transport_for_serial_classification() {
+        // The `emulator` flag (computed by `is_emulator` at the call site)
+        // wins over serial contents.
+        assert_eq!(transport_for_serial("emulator-5554", true), "emulator");
+        assert_eq!(transport_for_serial("ABCD1234", true), "emulator");
+        // Without the flag, a ':' in the serial means WiFi; anything else USB.
+        assert_eq!(transport_for_serial("192.168.1.1:5555", false), "wifi");
+        assert_eq!(transport_for_serial("ABCD1234", false), "usb");
+        // A serial that merely looks like an emulator is still USB when the
+        // caller did not flag it as one.
+        assert_eq!(transport_for_serial("emulator-5554", false), "usb");
+    }
+
+    #[test]
+    fn qr_payload_and_data_url() {
+        let payload = generate_qr_payload("svc");
+        assert!(payload.starts_with("WIFI:T:ADB;S:studio-"));
+        assert!(payload.ends_with(";;"));
+        // studio- + 10 chars + ;P: + 12 chars + ;;
+        assert_eq!(
+            payload.len(),
+            "WIFI:T:ADB;S:studio-".len() + 10 + ";P:".len() + 12 + 2
+        );
+
+        let url = generate_qr_data_url(&payload);
+        assert!(url.starts_with("data:image/svg+xml;base64,"));
+
+        // Payloads beyond QR capacity make QrCode::new fail → empty string.
+        let huge = "x".repeat(10_000);
+        assert_eq!(generate_qr_data_url(&huge), "");
+    }
+
+    #[test]
+    fn debug_only_downcast_returns_none() {
+        let any: &dyn std::any::Any = &42u8;
+        assert!(Diagnostics::debug_only_downcast::<u8>(any).is_none());
+        assert!(Diagnostics::debug_only_downcast::<String>(any).is_none());
+    }
+
+    // ---------- log ring ----------
+
+    #[tokio::test]
+    async fn log_ring_evicts_oldest_beyond_capacity() {
+        let diag = test_diagnostics();
+        // `log()` uses `try_send` on a bounded(512) channel — pushing faster
+        // than the consumer drains silently drops lines. Push in small
+        // batches with yields so every line lands in the ring, and send more
+        // than LOG_RING_CAPACITY so eviction must occur.
+        let batches = LOG_RING_CAPACITY / 40 + 10;
+        for batch in 0..batches {
+            for i in 0..40 {
+                diag.log(format!("ring-line-{batch}-{i}"));
+            }
+            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // Give the consumer time to drain the channel into the ring.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let snap = diag.build_snapshot().await;
+        let logs = snap.logs.expect("snapshot logs");
+        let log_count = logs.len();
+        assert!(log_count <= LOG_RING_CAPACITY);
+        assert!(log_count >= LOG_RING_CAPACITY - 100);
+        // Eviction proof: the very first line must have been pushed out.
+        assert!(
+            !logs.iter().any(|l| l == "ring-line-0-0"),
+            "oldest line must be evicted once capacity is exceeded"
+        );
+    }
+
+    // ---------- adb runtime info cache ----------
+
+    #[test]
+    fn cached_adb_host_info_clears_when_not_installed() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        // Seed the cache, then confirm a not-installed lookup clears it.
+        *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+            path: Some("/x/adb".to_string()),
+            pid: Some(1234),
+            checked: Instant::now(),
+        });
+        let (path, pid) = cached_adb_host_info(false);
+        assert_eq!(path, None);
+        assert_eq!(pid, None);
+        assert!(ADB_HOST_INFO.lock().is_none());
+    }
+
+    #[test]
+    fn cached_adb_host_info_detects_on_empty_cache() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        // The detected pid can belong to a transient `adb` client spawned by
+        // a parallel test; if it exits before the cache liveness check (or a
+        // parallel test injects a sysinfo failure), the second call
+        // legitimately re-detects and may return a different pid. Retry
+        // until two consecutive calls agree — the adb server pid, a
+        // long-lived fake adb process, or `None` are all stable.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        // Poison the cache once so the second call below returns a different
+        // (still fresh) entry — this forces `stable == false` on the first
+        // iteration and covers the retry arm deterministically instead of
+        // relying on a transient adb pid happening to exit mid-test.
+        let mut force_unstable = true;
+        loop {
+            *ADB_HOST_INFO.lock() = None;
+            let (path, pid) = cached_adb_host_info(true);
+            // Whatever the host has, the detect fns ran and a cache entry
+            // exists.
+            let cache = ADB_HOST_INFO.lock();
+            let info = cache.as_ref().expect("cache populated");
+            assert_eq!(info.path, path);
+            assert_eq!(info.pid, pid);
+            drop(cache);
+            if force_unstable {
+                force_unstable = false;
+                *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+                    path: Some("forced-different-path".to_string()),
+                    pid: None,
+                    checked: Instant::now(),
+                });
+            }
+            // Second call with a live-enough cache returns the same values.
+            let (path2, pid2) = cached_adb_host_info(true);
+            let stable = path2 == path && pid2 == pid;
+            // The deadline guard must run on every iteration — including the
+            // common case where the host info is already stable on the first
+            // try — otherwise its lines are never covered. `stable ||` keeps
+            // the original semantics: only an unstable result past the
+            // deadline fails.
+            assert!(
+                stable || Instant::now() < deadline,
+                "cached adb host info did not stabilize"
+            );
+            if stable {
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn cached_adb_host_info_uses_cache_while_pid_alive() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        // pid=-1 fails the u32 conversion → treated as dead → re-detect.
+        *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+            path: Some("cached-path".to_string()),
+            pid: Some(-1),
+            checked: Instant::now(),
+        });
+        let (path, _) = cached_adb_host_info(true);
+        assert_ne!(path.as_deref(), Some("cached-path"));
+    }
+
+    #[test]
+    fn cached_adb_host_info_uses_cache_when_pid_none_and_fresh() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+            path: Some("cached-no-pid".to_string()),
+            pid: None,
+            checked: Instant::now(),
+        });
+        let (path, pid) = cached_adb_host_info(true);
+        assert_eq!(path.as_deref(), Some("cached-no-pid"));
+        assert_eq!(pid, None);
+    }
+
+    #[test]
+    fn cached_adb_host_info_redetects_when_pid_none_and_stale() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+            path: Some("stale-no-pid".to_string()),
+            pid: None,
+            checked: Instant::now()
+                .checked_sub(ADB_HOST_INFO_RETRY)
+                .and_then(|t| t.checked_sub(Duration::from_secs(1)))
+                .unwrap(),
+        });
+        let (path, _) = cached_adb_host_info(true);
+        assert_ne!(path.as_deref(), Some("stale-no-pid"));
+    }
+
+    #[test]
+    fn cached_adb_host_info_redetects_when_pid_dead() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        // A pid that cannot exist → adb_process_alive false → re-detect.
+        *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+            path: Some("dead-pid-path".to_string()),
+            pid: Some(4_000_000_000),
+            checked: Instant::now(),
+        });
+        let (path, _) = cached_adb_host_info(true);
+        assert_ne!(path.as_deref(), Some("dead-pid-path"));
+    }
+
+    #[test]
+    fn cached_adb_host_info_uses_cache_while_pid_alive_real() {
+        let _guard = ADB_HOST_INFO_TEST_LOCK.lock();
+        // The alive-cache body runs for whatever `spawn_fake_adb_process`
+        // yields; driving the `if let` under a stripped PATH first covers
+        // its `None` edge (no `ping`/`sleep` on PATH → spawn returns None).
+        let alive_case = |proc: Option<FakeAdbProcess>| {
+            if let Some(proc) = proc {
+                let pid = i64::from(proc.child.id());
+                // Give sysinfo a moment to see the process.
+                std::thread::sleep(Duration::from_millis(100));
+                assert!(adb_process_alive(pid), "fake adb process must be seen");
+                *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
+                    path: Some("alive-path".to_string()),
+                    pid: Some(pid),
+                    checked: Instant::now(),
+                });
+                let (path, got_pid) = cached_adb_host_info(true);
+                assert_eq!(path.as_deref(), Some("alive-path"));
+                assert_eq!(got_pid, Some(pid));
+            }
+        };
+        {
+            use crate::testutil::EnvGuard;
+            let mut env = EnvGuard::new();
+            let dir = tempfile::tempdir().unwrap();
+            env.set("PATH", dir.path().to_str().unwrap());
+            alive_case(spawn_fake_adb_process());
+            // Stripped PATH must stay in effect through the spawn + checks.
+            drop(env);
+        }
+        // Real PATH → `Some` on hosts with a ping/sleep stand-in.
+        alive_case(spawn_fake_adb_process());
+        *ADB_HOST_INFO.lock() = None;
+    }
+
+    #[test]
+    fn adb_process_alive_handles_bad_pid_and_missing_process() {
+        assert!(!adb_process_alive(-5)); // u32 conversion fails
+        assert!(!adb_process_alive(i64::from(u32::MAX) + 1)); // conversion fails
+        assert!(!adb_process_alive(4_000_000_000)); // no such process
+        // This very process exists but is not named adb*.
+        assert!(!adb_process_alive(i64::from(std::process::id())));
+    }
+
+    #[test]
+    fn detect_adb_path_uses_path_env() {
+        use crate::testutil::EnvGuard;
+        let mut env = EnvGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+
+        // No adb on the stripped PATH → None.
+        env.set("PATH", dir.path().to_str().unwrap());
+        assert_eq!(detect_adb_path(), None);
+
+        // Drop fake adb binaries for each platform into the dir.
+        #[cfg(windows)]
+        {
+            std::fs::write(dir.path().join("adb.bat"), "@echo off\r\n").unwrap();
+            std::fs::write(dir.path().join("adb.exe"), b"MZ").unwrap();
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let p = dir.path().join("adb");
+            std::fs::write(&p, b"#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let found = detect_adb_path();
+        assert!(found.is_some(), "adb on PATH must be detected");
+        assert!(found.unwrap().contains("adb"));
+        // PATH override must stay in effect through detection above.
+        drop(env);
+    }
+
+    #[test]
+    fn detect_adb_pid_finds_fake_adb_process() {
+        // Same dual-edge trick as the alive-cache test: run the `if let`
+        // body under a stripped PATH (`None`) and the real PATH (`Some`).
+        let detect_case = |proc: Option<FakeAdbProcess>| {
+            if let Some(proc) = proc {
+                // Force the first scan to fail so the retry-loop body runs
+                // even on hosts where a real adb process makes detection
+                // succeed immediately.
+                SYSINFO_FAIL_COUNT.store(1, Ordering::SeqCst);
+                // sysinfo may need a moment to register the new process.
+                let deadline = Instant::now() + Duration::from_secs(5);
+                loop {
+                    if detect_adb_pid().is_some() {
+                        // On hosts with a real adb server the real pid may
+                        // win — either way detection must return Some.
+                        break;
+                    }
+                    assert!(Instant::now() < deadline, "fake adb process not detected");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                let _ = proc.child.id();
+            }
+        };
+        {
+            use crate::testutil::EnvGuard;
+            let mut env = EnvGuard::new();
+            let dir = tempfile::tempdir().unwrap();
+            env.set("PATH", dir.path().to_str().unwrap());
+            detect_case(spawn_fake_adb_process());
+            // Stripped PATH must stay in effect through the spawn + checks.
+            drop(env);
+        }
+        detect_case(spawn_fake_adb_process());
+        // Also exercise the public wrapper.
+        let _ = detect_adb_pid_public();
+    }
+
+    #[test]
+    fn sysinfo_failure_injection_and_empty_scan() {
+        use sysinfo::{RefreshKind, System};
+
+        // Forced `System::new` failure → `adb_process_alive` returns false.
+        SYSINFO_FAIL_COUNT.store(1, Ordering::SeqCst);
+        assert!(!adb_process_alive(4_000_000_000));
+        // Forced `new_with_specifics` failure → `detect_adb_pid` returns None.
+        SYSINFO_FAIL_COUNT.store(1, Ordering::SeqCst);
+        assert_eq!(detect_adb_pid(), None);
+
+        // A system scanned with `RefreshKind::nothing()` has no process
+        // list at all → `find_adb_pid` reaches its `None` tail.
+        let empty = System::new_with_specifics(RefreshKind::nothing()).expect("empty system");
+        assert!(empty.processes().is_empty());
+        assert_eq!(find_adb_pid(&empty), None);
+    }
+
+    /// A long-lived process whose image name is `adb`/`adb.exe`, killed on
+    /// drop. The backing binary lives in a tempdir kept alive for the
+    /// process lifetime.
+    struct FakeAdbProcess {
+        child: std::process::Child,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Drop for FakeAdbProcess {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    /// Spawn a process whose image name is `adb`/`adb.exe` so `sysinfo`-based
+    /// detection sees it. Returns `None` when no suitable donor binary exists
+    /// (positive assertions are then skipped).
+    fn spawn_fake_adb_process() -> Option<FakeAdbProcess> {
+        let dir = tempfile::tempdir().ok()?;
+        let dst = dir
+            .path()
+            .join(if cfg!(windows) { "adb.exe" } else { "adb" });
+        #[cfg(windows)]
+        let child = {
+            let src = which::which("ping").ok()?;
+            std::fs::copy(src, &dst).ok()?;
+            std::process::Command::new(&dst)
+                .args(["-t", "127.0.0.1"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .ok()?
+        };
+        #[cfg(not(windows))]
+        let child = {
+            let src = which::which("sleep").ok()?;
+            std::fs::copy(src, &dst).ok()?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o755)).ok()?;
+            }
+            std::process::Command::new(&dst)
+                .arg("30")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .ok()?
+        };
+        Some(FakeAdbProcess { child, _dir: dir })
+    }
+
+    // ---------- refresh_active_sessions ----------
+
+    /// Serials currently tracked by the global scrcpy manager — used to pad
+    /// the fake device list so `refresh_active_sessions`' stale-session
+    /// reaper does not stop other tests' live preview sessions.
+    async fn scrcpy_tracked_serials() -> Vec<String> {
+        crate::scrcpy::scrcpy()
+            .stale_serials(&std::collections::HashSet::new())
+            .await
+    }
+
+    fn fake_device(serial: &str, state: &str) -> crate::testutil::FakeDevice {
+        crate::testutil::FakeDevice {
+            serial: serial.to_string(),
+            state: state.to_string(),
+            product: None,
+            model: None,
+            device_codename: None,
+            transport_id: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_maps_devices_to_sessions() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        // Protect other tests' scrcpy sessions from the stale reaper by
+        // including their serials as online devices too.
+        // `std::iter::once` pad keeps the `.map` closure live even when no
+        // scrcpy session is tracked at this instant (the closure would
+        // otherwise never run on an empty iterator).
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|s| fake_device(&s, "device"))
+            .collect();
+        devices.extend([
+            FakeDevice::ready("emulator-covtest1"),
+            fake_device("10.9.9.9:4321", "device"), // wifi transport
+            fake_device("cov-offline-1", "offline"), // pending state
+            FakeDevice {
+                serial: "cov-manual-1".to_string(),
+                state: "device".to_string(),
+                product: Some("pixel".to_string()),
+                model: Some("pixel 8".to_string()),
+                device_codename: Some("shiba".to_string()),
+                transport_id: 0,
+            },
+        ]);
+        let _fake = FakeAdb::start_with(devices);
+
+        let diag = test_diagnostics_quiet();
+        diag.mark_manual_disconnect("cov-manual-1").await;
+
+        refresh_active_sessions(&diag).await;
+
+        let snap = diag.build_snapshot().await;
+        let by_id = |id: &str| snap.active_sessions.iter().find(|s| s.id == id);
+
+        let emu = by_id("emulator-covtest1").expect("emulator session");
+        assert_eq!(emu.transport, "emulator");
+        assert_eq!(emu.state, "connected");
+        assert_eq!(emu.online, Some(true));
+        assert_eq!(emu.is_emulator, Some(true));
+        assert_eq!(emu.disconnected_manually, Some(false));
+        assert!(emu.endpoint.is_none());
+        assert_eq!(emu.source.as_deref(), Some("detected"));
+        assert!(emu.label.contains("sdk_gphone"));
+
+        let wifi = by_id("10.9.9.9:4321").expect("wifi session");
+        assert_eq!(wifi.transport, "wifi");
+        assert_eq!(wifi.endpoint.as_deref(), Some("10.9.9.9:4321"));
+        assert_eq!(wifi.is_emulator, Some(false));
+        // All-None metadata → label falls back to the serial.
+        assert_eq!(wifi.label, "10.9.9.9:4321");
+
+        let off = by_id("cov-offline-1").expect("offline session");
+        assert_eq!(off.state, "pending");
+        assert_eq!(off.online, Some(false));
+        assert_eq!(off.transport, "usb");
+
+        // Manually-disconnected device is filtered out entirely.
+        assert!(by_id("cov-manual-1").is_none());
+
+        // ADB runtime info was populated and an AdbRuntimeUpdate published.
+        let runtime = diag.build_adb_runtime().await;
+        assert!(runtime.installed);
+        assert!(runtime.version.is_some());
+        assert_eq!(runtime.host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(runtime.port, Some(5037));
+
+        // Serializing sessions exercises the ActiveSession serde paths.
+        let json = serde_json::to_string(&snap.active_sessions).unwrap();
+        assert!(json.contains("emulator-covtest1"));
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_handles_device_list_failure() {
+        use crate::testutil::{EnvGuard, fake_adb_lock};
+        // Hold the fake-adb lock so no FakeAdb override is installed and the
+        // env-var port is authoritative.
+        let _lock = fake_adb_lock();
+        let mut env = EnvGuard::new();
+        env.set("ANDROID_MCP_ADB_PORT", "1"); // nothing listens on port 1
+
+        let diag = test_diagnostics_quiet();
+        // First failure while adb reports installed → warn-level branch.
+        diag.set_adb_info(true, Some("9.9".to_string()), None, None)
+            .await;
+        refresh_active_sessions(&diag).await;
+        // Second consecutive failure → trace-level branch.
+        refresh_active_sessions(&diag).await;
+
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.active_sessions, Vec::<ActiveSession>::new());
+        let runtime = diag.build_adb_runtime().await;
+        assert!(!runtime.installed);
+        // ADB port override must stay in effect through the refreshes above.
+        drop(env);
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_handles_manager_new_failure_and_panic() {
+        use crate::adb::{adb_new_fail_next, adb_new_hook_clear, adb_new_panic_after};
+        use crate::testutil::fake_adb_lock;
+
+        let diag = test_diagnostics_quiet();
+        {
+            let _lock = fake_adb_lock();
+            // Err path: AdbManager::new returns Err → Ok(Err) arm.
+            adb_new_fail_next();
+            refresh_active_sessions(&diag).await;
+            // Panic path: new() panics inside spawn_blocking → JoinError arm.
+            adb_new_panic_after(0);
+            refresh_active_sessions(&diag).await;
+            adb_new_hook_clear();
+        }
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.active_sessions, Vec::<ActiveSession>::new());
+    }
+
+    // ---------- sync_*_status ----------
+
+    #[tokio::test]
+    async fn sync_ui_automator_and_scrcpy_status() {
+        use crate::scrcpy::{ScrcpySessionStatus, ScrcpyStartupPhase, ScrcpyStartupStatus};
+        use crate::ui::{UiAutomatorState, UiAutomatorStatus};
+
+        let diag = test_diagnostics_quiet();
+        let mut session = ActiveSession {
+            id: "cov-sync".to_string(),
+            serial: Some("cov-sync-serial".to_string()),
+            ..Default::default()
+        };
+        // Pre-seed stale values so the sync sees a difference and flips
+        // `changed` → covers the assignment + emit branches.
+        session.ui_automator = Some(UiAutomatorStatus {
+            state: UiAutomatorState::Running,
+            version: None,
+            local_port: None,
+            message: None,
+        });
+        session.scrcpy = Some(ScrcpySessionStatus {
+            width: 100,
+            height: 200,
+            version: "3.0".to_string(),
+        });
+        session.scrcpy_startup = Some(ScrcpyStartupStatus {
+            phase: ScrcpyStartupPhase::Booting,
+            detail: None,
+            started_at: std::time::Instant::now(),
+        });
+        diag.set_active_sessions(vec![session]).await;
+
+        // Flip the global uia2 flag so `ui_automator_enabled` differs too.
+        let servers = crate::ui::uia2_server::servers();
+        let was = servers.is_enabled();
+        servers.set_enabled(!was);
+        diag.sync_ui_automator_status().await;
+        servers.set_enabled(was);
+
+        diag.sync_scrcpy_status().await;
+        // Second sync: values already match → changed=false → no emit path.
+        diag.sync_ui_automator_status().await;
+        diag.sync_scrcpy_status().await;
+
+        let snap = diag.build_snapshot().await;
+        let s = snap
+            .active_sessions
+            .iter()
+            .find(|s| s.id == "cov-sync")
+            .expect("session present");
+        // Global lookups for an unknown serial return None → fields cleared.
+        assert!(s.ui_automator.is_none());
+        assert!(s.scrcpy.is_none());
+        assert!(s.scrcpy_startup.is_none());
+    }
+
+    // ---------- device_watcher ----------
+
+    #[tokio::test]
+    async fn device_watcher_streams_events_and_retries_after_failure() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let _watcher_lock = WATCHER_TEST_LOCK.lock();
+        // Raise the log ceiling so `log::trace!/info!/warn!` argument
+        // expressions in the watcher actually evaluate (coverage).
+        log::set_max_level(log::LevelFilter::Trace);
+
+        let diag = Diagnostics::new("watcher-test");
+        let (tx, mut rx) = mpsc::channel::<()>(16);
+
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-watch1")]);
+        set_device_watcher_addr_override(Some(fake.addr()));
+        let watcher = tokio::spawn(device_watcher(diag.clone(), tx));
+
+        // The fake streams its device list every ~100 ms → the watcher
+        // callback fires → channel notification + device-change broadcast.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if rx.try_recv().is_ok() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "no device event from watcher");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Subscribe, then mutate the fake's device list: `track_devices`
+        // only re-sends when the body changes, so without this the first
+        // (already-consumed) broadcast would be the only one and `dev_rx`
+        // would starve. The next ~100 ms tick re-sends → fresh broadcast.
+        let mut dev_rx = diag.subscribe_device_changes();
+        fake.add_device(FakeDevice::ready("emulator-watch1b"));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match dev_rx.try_recv() {
+                Ok(()) | Err(broadcast::error::TryRecvError::Lagged(_)) => break,
+                Err(_) => {
+                    assert!(Instant::now() < deadline, "no device-change broadcast");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        }
+
+        // Kill the fake → track_devices errors → the Ok(Err) arm runs and
+        // the watcher keeps retrying against the now-dead address, covering
+        // the first-warn then trace branches of consecutive_failures.
+        drop(fake);
+        // Spin real time (~7 s) so several 2 s retries elapse.
+        let deadline = Instant::now() + Duration::from_secs(7);
+        while Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+
+        // Reconnect to a fresh fake → proves recovery + callback again.
+        let fake2 = FakeAdb::start_with(vec![FakeDevice::ready("emulator-watch2")]);
+        set_device_watcher_addr_override(Some(fake2.addr()));
+        // Drain stale notifications queued during the dead-address phase so
+        // the recovery wait actually observes the *new* fake's events.
+        while rx.try_recv().is_ok() {}
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if rx.try_recv().is_ok() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "watcher did not recover");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        watcher.abort();
+        set_device_watcher_addr_override(None);
+        drop(fake2);
+    }
+
+    #[tokio::test]
+    async fn device_watcher_spawn_blocking_failure_arms() {
+        use std::sync::atomic::Ordering as AtomicOrdering;
+
+        let _watcher_lock = WATCHER_TEST_LOCK.lock();
+        log::set_max_level(log::LevelFilter::Trace);
+        let diag = Diagnostics::new("watcher-failure-arms");
+        let (tx, _rx) = mpsc::channel::<()>(16);
+        // Dead address (the cfg(test) default) → every real iteration fails
+        // fast at connect time, so the 2 s retry cadence dominates.
+        set_device_watcher_addr_override(None);
+
+        // Two injected panics → `Err(JoinError)` arm runs for
+        // consecutive_failures == 1 (error!) and == 2 (trace!).
+        DEVICE_WATCHER_PANIC_COUNT.store(2, AtomicOrdering::SeqCst);
+        let watcher = tokio::spawn(device_watcher(diag.clone(), tx));
+
+        // ~5.5 s covers: panic@~0s, panic@~2s, then dead-addr retries.
+        tokio::time::sleep(Duration::from_millis(5600)).await;
+
+        // Next iteration exits `Ok(())` → the "exited normally" arm.
+        DEVICE_WATCHER_EXIT_OK.store(true, AtomicOrdering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(2600)).await;
+
+        watcher.abort();
+        DEVICE_WATCHER_PANIC_COUNT.store(0, AtomicOrdering::SeqCst);
+        DEVICE_WATCHER_EXIT_OK.store(false, AtomicOrdering::SeqCst);
+    }
+
+    #[tokio::test]
+    async fn log_consumer_exits_when_channel_closes() {
+        let diag = Diagnostics::new("log-consumer-exit");
+        let rx = diag
+            .log_rx
+            .lock()
+            .expect("log_rx lock")
+            .take()
+            .expect("log_rx present");
+        let consumer = tokio::spawn(log_consumer(
+            Arc::clone(&diag.inner),
+            Arc::clone(&diag.event_tx),
+            rx,
+        ));
+        // Dropping the last `Diagnostics` drops the final `log_tx` sender →
+        // the channel closes → the consumer drains and exits.
+        drop(diag);
+        tokio::time::timeout(Duration::from_secs(5), consumer)
+            .await
+            .expect("log_consumer did not exit")
+            .expect("log_consumer panicked");
+    }
+
+    #[tokio::test]
+    async fn revision_and_emit_log_for_test_helpers() {
+        let diag = test_diagnostics_quiet();
+        let before = diag.current_revision();
+        diag.emit_log_for_test("helper-log-line");
+        // Log events don't carry a revision bump, but publishing still works.
+        assert_eq!(diag.current_revision(), before);
+        let snap = diag.build_snapshot().await;
+        // Bootstrap snapshots always carry the full log ring.
+        assert!(snap.logs.is_some());
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_warn_arm_when_previously_installed() {
+        use crate::adb::{adb_new_fail_next, adb_new_hook_clear};
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        log::set_max_level(log::LevelFilter::Trace);
+        let diag = test_diagnostics_quiet();
+        // Pretend ADB was healthy on the previous refresh.
+        diag.set_adb_info(true, Some("1.0.0".to_string()), None, None)
+            .await;
+        {
+            // `FakeAdb` holds `fake_adb_lock` for its lifetime — serializing
+            // this test against other adb-global tests — and serves a healthy
+            // device list so a hook-free refresh keeps `installed == true`.
+            // The `std::iter::once` pad keeps the `.map` closure live even
+            // when no scrcpy session is tracked at this instant.
+            let devices: Vec<FakeDevice> = std::iter::once("cov-warn-pad".to_string())
+                .chain(scrcpy_tracked_serials().await)
+                .map(|s| fake_device(&s, "device"))
+                .collect();
+            let _fake = FakeAdb::start_with(devices);
+            // The hook-free first pass covers the `if !installed`
+            // continue-edge; later passes arm the one-shot hook until OUR
+            // refresh consumes it. Force `AdbManager::new` to fail → the
+            // `Ok(Err)` arm runs with `was_installed == true` → the
+            // `log::Level::Warn` branch (the env-var port does NOT fail
+            // `new()` — only this hook does). The hook is global and a
+            // parallel test's `AdbManager::new` can steal it — retry until
+            // OUR refresh observes the failure (installed flips to false
+            // only via the `Ok(Err)` arm's `set_adb_info(false, …)`).
+            for i in 0..20 {
+                if i > 0 {
+                    adb_new_fail_next();
+                }
+                refresh_active_sessions(&diag).await;
+                if !diag.build_adb_runtime().await.installed {
+                    break;
+                }
+            }
+            adb_new_hook_clear();
+        }
+        // The failure path marks ADB not-installed — proves the `Ok(Err)`
+        // arm actually ran (not just compiled).
+        assert!(!diag.build_adb_runtime().await.installed);
+    }
+
+    #[tokio::test]
+    async fn refresh_spawns_stop_for_stale_scrcpy_serial() {
+        use crate::testutil::fake_adb_lock;
+
+        log::set_max_level(log::LevelFilter::Trace);
+        let diag = test_diagnostics_quiet();
+        // Hold the adb-global lock for the whole test: both refreshes must
+        // reach the `Ok(Ok)` arm, and a parallel test's `adb_new_*` hook or
+        // `FakeAdb` override could otherwise steal `AdbManager::new` and
+        // route the refresh into the `Ok(Err)` arm instead.
+        let _lock = fake_adb_lock();
+        let serial = "cov-stale-scrcpy-7z9";
+        // Second stale serial WITHOUT an armed failure → its `stop` returns
+        // `Ok` → covers the `if let Err` false edge in the stop task.
+        let serial_ok = "cov-stale-scrcpy-ok";
+        let scrcpy = crate::scrcpy::scrcpy();
+        scrcpy.inject_stale_startup_for_test(serial);
+        scrcpy.inject_stale_startup_for_test(serial_ok);
+        // Make the spawned `stop` fail → covers the warn arm too. The
+        // injection is serial-scoped so a concurrent test's `stop` can't
+        // consume it first.
+        crate::scrcpy::ScrcpySessionManager::fail_next_stop_for_test(serial);
+        // Any refresh (real or failed ADB) computes `present` without our
+        // serials → `stale_serials` reports them → the broadcaster spawns a
+        // `stop` task for each gone device.
+        refresh_active_sessions(&diag).await;
+        // Let the detached stop tasks run.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // A refresh while the reaper is suspended covers the
+        // `stale_reaper_enabled()` false edge — the whole reaper block is
+        // skipped. The unguarded refresh above already covered the spawn
+        // block, so this brief global-suspend window cannot hide it.
+        {
+            let _guard = crate::testutil::StaleReaperGuard::new();
+            refresh_active_sessions(&diag).await;
+        }
+        scrcpy.clear_startup_for_test(serial);
+        scrcpy.clear_startup_for_test(serial_ok);
+    }
+
+    // ---------- snapshot_broadcaster (full start_broadcaster) ----------
+
+    #[tokio::test]
+    async fn broadcaster_full_cycle_with_fake_adb() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        let _watcher_lock = WATCHER_TEST_LOCK.lock();
+        // `std::iter::once` pad keeps the `.map` closure live even when no
+        // scrcpy session is tracked at this instant (the closure would
+        // otherwise never run on an empty iterator).
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|s| fake_device(&s, "device"))
+            .collect();
+        devices.push(FakeDevice::ready("emulator-bcast1"));
+        let fake = FakeAdb::start_with(devices);
+        set_device_watcher_addr_override(Some(fake.addr()));
+
+        let diag = Diagnostics::new("broadcaster-test");
+        // Short fallback period so the fallback select arm ticks during the
+        // test — passed synchronously (an atomic override raced the spawned
+        // task's first poll and silently kept the 10 s production period).
+        diag.start_broadcaster_with_fallback(Duration::from_millis(50));
+        // Second call must be a no-op (started flag).
+        diag.start_broadcaster();
+        let mut rx = diag.subscribe();
+        let mut dev_rx = diag.subscribe_device_changes();
+        diag.log("broadcaster-test-line");
+
+        // Wait until a refresh has mapped the fake device into sessions.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let snap = diag.build_snapshot().await;
+            if snap
+                .active_sessions
+                .iter()
+                .any(|s| s.id == "emulator-bcast1")
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "broadcaster never saw device");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        // Let a full device-change arm cycle (500 ms debounce + refresh +
+        // emit_snapshot) run to completion while the fake is still healthy.
+        tokio::time::sleep(Duration::from_millis(800)).await;
+
+        // Overflow the 256-slot broadcast backlog so the drain below hits
+        // the `Lagged` arm (subscriber skipped events). The spam is all
+        // `Log` events, so force a fresh `Snapshot` publish afterwards —
+        // the drain still needs to observe one.
+        for i in 0..300 {
+            diag.emit_log_for_test(format!("lag-spam-{i}"));
+        }
+        diag.set_status("info", "post-spam-marker").await;
+
+        // Drain events — expect Snapshot + Log + device-change traffic.
+        let mut saw_snapshot = false;
+        let mut saw_log = false;
+        for _ in 0..400 {
+            match rx.try_recv() {
+                Ok(AppEvent::Snapshot { .. }) => saw_snapshot = true,
+                Ok(AppEvent::Log { .. }) => saw_log = true,
+                Ok(_) | Err(broadcast::error::TryRecvError::Lagged(_)) => {}
+                Err(_) => break,
+            }
+        }
+        assert!(saw_snapshot, "expected snapshot events");
+        assert!(saw_log, "expected log events");
+        let _ = dev_rx.try_recv();
+
+        // Exercise the uia2 + scrcpy notify arms of the select loop.
+        let servers = crate::ui::uia2_server::servers();
+        let was = servers.is_enabled();
+        for _ in 0..8 {
+            servers.set_enabled(!servers.is_enabled());
+            let _ = crate::scrcpy::scrcpy().stop("cov-broadcast-ghost").await;
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        servers.set_enabled(was);
+        // Give the broadcaster a moment to consume the notifications.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        // Kill the adb path → watcher failure arms + refresh failure arm.
+        // Clearing the watcher override falls back to the dead test address
+        // (never the real 5037 server — its infinite track_devices stream
+        // would block runtime shutdown), while ANDROID_MCP_ADB_PORT=1 makes
+        // AdbManager-based refreshes fail at connect time.
+        set_device_watcher_addr_override(None);
+        drop(fake);
+        let _lock = crate::testutil::fake_adb_lock();
+        let mut env = crate::testutil::EnvGuard::new();
+        env.set("ANDROID_MCP_ADB_PORT", "1");
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        drop(env);
+        drop(_lock);
     }
 }

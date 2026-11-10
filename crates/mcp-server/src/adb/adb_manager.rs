@@ -12,6 +12,138 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 
 const ADB_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5037);
 
+/// Test-only hook consulted by [`AdbManager::new`]: `Some((skip, action))`
+/// lets `skip` constructions succeed before `action` applies once, then the
+/// hook disarms itself. `AdbManager::new` is infallible in production, so the
+/// `Err` arms at every call site are unreachable without this seam.
+///
+/// Tests must arm the hook immediately before the call they want to fail and
+/// must hold `testutil::fake_adb_lock` (i.e. own a `FakeAdb` or the guard
+/// directly) so no concurrent `new()` can consume the hook.
+#[cfg(test)]
+#[derive(Clone, Copy)]
+enum NewHook {
+    /// Return `Err` from `new()`.
+    Fail,
+    /// Panic inside `new()` (exercises `spawn_blocking` join-error paths).
+    Panic,
+}
+
+#[cfg(test)]
+static ADB_NEW_HOOK: parking_lot::Mutex<Option<(usize, NewHook)>> = parking_lot::Mutex::new(None);
+
+#[cfg(test)]
+fn injected_new_panic() -> ! {
+    panic!("test-injected AdbManager::new panic");
+}
+
+#[cfg(test)]
+fn arm_new_hook(skip: usize, hook: NewHook) {
+    *ADB_NEW_HOOK.lock() = Some((skip, hook));
+}
+
+/// Let the next [`AdbManager::new`] call fail.
+#[cfg(test)]
+pub(crate) fn adb_new_fail_next() {
+    arm_new_hook(0, NewHook::Fail);
+}
+
+/// Let `skip` [`AdbManager::new`] calls succeed, then fail the next one.
+#[cfg(test)]
+pub(crate) fn adb_new_fail_after(skip: usize) {
+    arm_new_hook(skip, NewHook::Fail);
+}
+
+/// Let `skip` [`AdbManager::new`] calls succeed, then panic on the next one.
+#[cfg(test)]
+pub(crate) fn adb_new_panic_after(skip: usize) {
+    arm_new_hook(skip, NewHook::Panic);
+}
+
+/// Disarm the [`AdbManager::new`] hook (test cleanup after a panicking path).
+#[cfg(test)]
+pub(crate) fn adb_new_hook_clear() {
+    *ADB_NEW_HOOK.lock() = None;
+}
+
+/// Test-only override for [`AdbManager::shell`]'s return value: when armed,
+/// the next `shell()` call returns it verbatim. `AdbResult::ok` never carries
+/// an error in production, so results like `success: true` + `error: Some`
+/// (surfaced by tools as a `warning`) are unreachable without this seam.
+/// The `usize` is a skip count: `skip` shell calls pass through to the real
+/// implementation before the override fires once, then disarms.
+#[cfg(test)]
+static SHELL_RESULT_OVERRIDE: parking_lot::Mutex<Option<(usize, AdbResult)>> =
+    parking_lot::Mutex::new(None);
+
+/// Arm the [`AdbManager::shell`] result override for the next call.
+#[cfg(test)]
+pub(crate) fn adb_shell_result_next(result: AdbResult) {
+    adb_shell_result_after(0, result);
+}
+
+/// Arm the [`AdbManager::shell`] result override so it fires on the
+/// `skip + 1`-th `shell()` call (earlier calls hit the real implementation).
+#[cfg(test)]
+pub(crate) fn adb_shell_result_after(skip: usize, result: AdbResult) {
+    *SHELL_RESULT_OVERRIDE.lock() = Some((skip, result));
+}
+
+/// Test-only: panic inside the next [`AdbManager::shell`] call. Tools that
+/// build their `UiAutomatorBridge`/`AdbManager` *outside* a `spawn_blocking`
+/// closure cannot reach [`adb_new_panic_after`] inside it — this seam panics
+/// on the first shell call the blocking closure makes instead, exercising
+/// the same `JoinError` arms.
+#[cfg(test)]
+static SHELL_PANIC_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Arm the [`AdbManager::shell`] panic for the next call.
+#[cfg(test)]
+pub(crate) fn adb_shell_panic_next() {
+    SHELL_PANIC_NEXT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Disarm the [`AdbManager::shell`] panic (test cleanup).
+#[cfg(test)]
+pub(crate) fn adb_shell_panic_clear() {
+    SHELL_PANIC_NEXT.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Test-only override for [`AdbManager::pull`]'s return value: when armed, the
+/// next `pull()` call returns it verbatim *before* `File::create` runs, so a
+/// `success: true` result leaves no local file for the caller to read. This
+/// exercises error arms (e.g. `fs::read` failure, `error: None` fallbacks)
+/// that the real pull path cannot reach.
+#[cfg(test)]
+static PULL_RESULT_OVERRIDE: parking_lot::Mutex<Option<AdbResult>> = parking_lot::Mutex::new(None);
+
+/// Arm the [`AdbManager::pull`] result override for the next call.
+#[cfg(test)]
+pub(crate) fn adb_pull_result_next(result: AdbResult) {
+    *PULL_RESULT_OVERRIDE.lock() = Some(result);
+}
+
+/// Resolve the ADB server address.
+///
+/// Resolution order:
+/// 1. Test override installed by `testutil::FakeAdb` (cfg test / `test-util`).
+/// 2. `ANDROID_MCP_ADB_PORT` env var — lets users point at an adb server on a
+///    non-standard port (equivalent to `adb -P <port>`).
+/// 3. Default `127.0.0.1:5037`.
+fn adb_server_addr() -> SocketAddrV4 {
+    #[cfg(any(test, feature = "test-util"))]
+    if let Some(addr) = crate::testutil::adb_addr_override() {
+        return addr;
+    }
+    if let Ok(port) = std::env::var("ANDROID_MCP_ADB_PORT")
+        && let Ok(port) = port.parse::<u16>()
+        && port != 0
+    {
+        return SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+    }
+    ADB_ADDR
+}
+
 /// Last reported ADB-server reachability — the 10 s health poll calls
 /// `get_adb_info` constantly, so the version is only logged on state
 /// transitions instead of every tick.
@@ -91,6 +223,17 @@ fn net_serial(serial: Option<&str>) -> &str {
     serial.unwrap_or("auto")
 }
 
+/// `Some` when `adb devices -l` actually reported the field — adb_client
+/// fills absent values with the sentinel "Unk", so metadata-less devices
+/// (offline, booting) must map to `None` for label fallback to kick in.
+fn reported(s: String) -> Option<String> {
+    if s.is_empty() || s == "Unk" {
+        None
+    } else {
+        Some(s)
+    }
+}
+
 /// ADB manager — connection to the local ADB server.
 pub struct AdbManager {
     server: Mutex<ADBServer>,
@@ -110,7 +253,51 @@ impl AdbManager {
     /// Currently never fails � ADBServer construction is infallible; the
     /// `Result` is kept for API symmetry.
     pub fn new() -> Result<Self, String> {
-        let server = ADBServer::new(ADB_ADDR);
+        #[cfg(test)]
+        {
+            // Confine the guard to this block so it drops before the action
+            // runs (significant_drop_tightening).
+            let pending = {
+                let mut hook = ADB_NEW_HOOK.lock();
+                match *hook {
+                    Some((0, action)) => {
+                        *hook = None;
+                        Some(action)
+                    }
+                    Some((skip, action)) => {
+                        *hook = Some((skip - 1, action));
+                        None
+                    }
+                    None => None,
+                }
+            };
+            if let Some(action) = pending {
+                match action {
+                    NewHook::Fail => {
+                        return Err("test-injected AdbManager::new failure".to_string());
+                    }
+                    NewHook::Panic => injected_new_panic(),
+                }
+            }
+        }
+        // `adb_client`'s `ADBServer::connect` runs `adb start-server` (a real
+        // subprocess, ~0.5–1.2 s) on every call whenever the server address is
+        // loopback — which it always is for `FakeAdb`/dead-port tests. Point
+        // the helper at a guaranteed-missing binary so the spawn fails
+        // instantly and tests stay fast and offline; production keeps the
+        // default `adb`-from-PATH behaviour.
+        #[cfg(test)]
+        let server = ADBServer::new_from_path(
+            adb_server_addr(),
+            Some(
+                std::env::temp_dir()
+                    .join("android-ui-mcp-no-such-adb-binary")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        );
+        #[cfg(not(test))]
+        let server = ADBServer::new(adb_server_addr());
         Ok(Self {
             server: Mutex::new(server),
         })
@@ -179,21 +366,9 @@ impl AdbManager {
             .map(|d| AdbDevice {
                 serial: d.identifier,
                 state: format!("{:?}", d.state).to_lowercase(),
-                product: if d.product.is_empty() {
-                    None
-                } else {
-                    Some(d.product)
-                },
-                model: if d.model.is_empty() {
-                    None
-                } else {
-                    Some(d.model)
-                },
-                device: if d.device.is_empty() {
-                    None
-                } else {
-                    Some(d.device)
-                },
+                product: reported(d.product),
+                model: reported(d.model),
+                device: reported(d.device),
             })
             .collect())
     }
@@ -201,13 +376,32 @@ impl AdbManager {
     /// Create an ADBServerDevice for a specific serial (or autodetect if None).
     fn make_device(serial: Option<&str>) -> ADBServerDevice {
         serial.map_or_else(
-            || ADBServerDevice::autodetect(Some(ADB_ADDR)),
-            |s| ADBServerDevice::new(s.to_string(), Some(ADB_ADDR)),
+            || ADBServerDevice::autodetect(Some(adb_server_addr())),
+            |s| ADBServerDevice::new(s.to_string(), Some(adb_server_addr())),
         )
     }
 
     /// Execute a shell command on the specified device (or first available).
+    ///
+    /// # Panics
+    ///
+    /// In test builds only, panics when the `SHELL_PANIC_NEXT` test hook is
+    /// armed — used to exercise panic propagation in callers.
     pub fn shell(&self, serial: Option<&str>, command: &str) -> AdbResult {
+        #[cfg(test)]
+        {
+            assert!(
+                !SHELL_PANIC_NEXT.swap(false, std::sync::atomic::Ordering::SeqCst),
+                "test-injected AdbManager::shell panic"
+            );
+            let mut override_slot = SHELL_RESULT_OVERRIDE.lock();
+            if let Some((skip, result)) = override_slot.take() {
+                if skip == 0 {
+                    return result;
+                }
+                *override_slot = Some((skip - 1, result));
+            }
+        }
         let mut device = Self::make_device(serial);
 
         let mut output = Vec::new();
@@ -306,6 +500,13 @@ impl AdbManager {
 
     /// Pull a file from the device.
     pub fn pull(&self, serial: Option<&str>, remote_path: &str, local_path: &str) -> AdbResult {
+        #[cfg(test)]
+        {
+            let override_result = PULL_RESULT_OVERRIDE.lock().take();
+            if let Some(result) = override_result {
+                return result;
+            }
+        }
         let mut device = Self::make_device(serial);
 
         let mut file = match std::fs::File::create(local_path) {
@@ -631,4 +832,479 @@ pub fn validate_package_name(name: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply};
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    /// Points `adb_server_addr()` at a port nothing listens on, for tests
+    /// that need every ADB operation to fail at connect time. Holds the
+    /// process-wide fake-ADB lock so no `FakeAdb` can be alive concurrently
+    /// (which would win the address-override precedence).
+    struct DeadAdb {
+        _lock: std::sync::MutexGuard<'static, ()>,
+    }
+
+    impl DeadAdb {
+        fn new() -> Self {
+            let lock = crate::testutil::fake_adb_lock();
+            crate::testutil::set_adb_addr_override(Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1)));
+            Self { _lock: lock }
+        }
+    }
+
+    impl Drop for DeadAdb {
+        fn drop(&mut self) {
+            crate::testutil::set_adb_addr_override(None);
+        }
+    }
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        // Keep `name` (and any extension it carries) at the END of the file
+        // name — `install` rejects APKs whose path does not end in `.apk`.
+        std::env::temp_dir().join(format!("adb_mgr_test_{}_{}", uuid::Uuid::new_v4(), name))
+    }
+
+    #[test]
+    fn addr_override_wins() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        assert_eq!(adb_server_addr(), fake.addr());
+    }
+
+    #[test]
+    fn addr_env_port_and_default() {
+        // Holding the fake-ADB lock guarantees no FakeAdb override is active.
+        let _lock = crate::testutil::fake_adb_lock();
+        let mut env = EnvGuard::new();
+        env.set("ANDROID_MCP_ADB_PORT", "59999");
+        assert_eq!(
+            adb_server_addr(),
+            SocketAddrV4::new(Ipv4Addr::LOCALHOST, 59999)
+        );
+        env.set("ANDROID_MCP_ADB_PORT", "not-a-port");
+        assert_eq!(adb_server_addr(), ADB_ADDR);
+        env.set("ANDROID_MCP_ADB_PORT", "0");
+        assert_eq!(adb_server_addr(), ADB_ADDR);
+        env.remove("ANDROID_MCP_ADB_PORT");
+        assert_eq!(adb_server_addr(), ADB_ADDR);
+    }
+
+    #[test]
+    fn result_helpers_and_string_utils() {
+        let ok = AdbResult::ok("out");
+        assert!(ok.success);
+        assert_eq!(ok.output.as_deref(), Some("out"));
+        assert!(ok.error.is_none());
+        let err = AdbResult::err("bad");
+        assert!(!err.success);
+        assert!(err.output.is_none());
+        assert_eq!(err.error.as_deref(), Some("bad"));
+
+        assert_eq!(bytes_to_string(b"hello".to_vec()), "hello");
+        assert!(bytes_to_string(vec![0x66, 0x80, 0x6f]).contains('\u{FFFD}'));
+
+        assert_eq!(net_brief("short"), "short");
+        let long = "x".repeat(120);
+        let brief = net_brief(&long);
+        assert!(brief.ends_with('…'));
+        assert!(brief.chars().count() < long.chars().count());
+
+        assert_eq!(net_serial(Some("emu")), "emu");
+        assert_eq!(net_serial(None), "auto");
+
+        assert!(reported("Unk".to_string()).is_none());
+        assert!(reported(String::new()).is_none());
+        assert_eq!(reported("pixel".to_string()), Some("pixel".to_string()));
+    }
+
+    #[test]
+    fn manager_new_debug_global_and_fail_hook() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+        assert!(format!("{mgr:?}").contains("AdbManager"));
+        let global = AdbManager::global().unwrap();
+        assert!(format!("{global:?}").contains("AdbManager"));
+
+        adb_new_fail_next();
+        let err = AdbManager::new().unwrap_err();
+        assert!(err.contains("test-injected"));
+        adb_new_hook_clear();
+        // Hook disarmed — construction succeeds again.
+        assert!(AdbManager::new().is_ok());
+
+        // fail_after: `skip` constructions succeed, then the next fails.
+        adb_new_fail_after(1);
+        assert!(AdbManager::new().is_ok());
+        let err = AdbManager::new().unwrap_err();
+        assert!(err.contains("test-injected"));
+        adb_new_hook_clear();
+        assert!(AdbManager::new().is_ok());
+    }
+
+    #[test]
+    fn get_adb_info_up_then_version_failures() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+        let (up, ver, path) = mgr.get_adb_info();
+        assert!(up);
+        assert!(ver.is_some());
+        assert!(path.is_none());
+
+        fake.fail_version();
+        // First failure transitions the log state to Down …
+        let (up, ver, _) = mgr.get_adb_info();
+        assert!(!up);
+        assert!(ver.is_none());
+        // … second failure takes the already-Down branch.
+        let (up, _, _) = mgr.get_adb_info();
+        assert!(!up);
+    }
+
+    #[test]
+    fn list_devices_mixed_states() {
+        let _fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emu-1"),
+            FakeDevice {
+                serial: "meta-less".to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+            FakeDevice {
+                serial: "off-1".to_string(),
+                state: "offline".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+        ]);
+        let mgr = AdbManager::new().unwrap();
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(devices.len(), 3);
+        assert_eq!(devices[0].serial, "emu-1");
+        assert_eq!(devices[0].state, "device");
+        assert_eq!(devices[0].product.as_deref(), Some("sdk_gphone64_arm64"));
+        assert_eq!(devices[0].model.as_deref(), Some("sdk_gphone64_arm64"));
+        assert_eq!(devices[0].device.as_deref(), Some("emu64a"));
+        // Metadata reported as "Unk" by adb maps to None.
+        assert!(devices[1].product.is_none());
+        assert!(devices[1].model.is_none());
+        assert!(devices[1].device.is_none());
+        assert_eq!(devices[2].state, "offline");
+        assert!(devices[2].product.is_none());
+    }
+
+    #[test]
+    fn list_devices_error_when_unreachable() {
+        let dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        let err = mgr.list_devices().unwrap_err();
+        assert!(err.starts_with("list_devices:"), "{err}");
+        drop(dead);
+    }
+
+    #[test]
+    fn shell_ok_err_and_serial_variants() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("echo hi", "hello\n");
+        fake.on_shell(Some("emu"), "badcmd", ShellReply::fail("device offline"));
+        fake.on_shell(
+            Some("emu"),
+            "bin",
+            ShellReply::bytes(vec![0x66, 0x80, 0x6f]),
+        );
+        let mgr = AdbManager::new().unwrap();
+
+        // Explicit serial, success.
+        let r = mgr.shell(Some("emu"), "echo hi");
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(r.output.as_deref(), Some("hello\n"));
+
+        // Autodetect serial (None) still works.
+        let r = mgr.shell(None, "echo hi");
+        assert!(r.success, "{:?}", r.error);
+
+        // Request-level FAIL from the device.
+        let r = mgr.shell(Some("emu"), "badcmd");
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("shell:"));
+
+        // Unknown serial → transport selection fails.
+        let r = mgr.shell(Some("nope"), "echo hi");
+        assert!(!r.success);
+
+        // >80-char command exercises the net_brief truncation arm.
+        let long_cmd = format!("echo {}", "y".repeat(100));
+        let r = mgr.shell(Some("emu"), &long_cmd);
+        assert!(r.success, "{:?}", r.error);
+
+        // Invalid UTF-8 stdout goes through the lossy conversion.
+        let r = mgr.shell(Some("emu"), "bin");
+        assert!(r.success, "{:?}", r.error);
+        assert!(r.output.unwrap().contains('\u{FFFD}'));
+    }
+
+    #[test]
+    fn shell_bytes_ok_and_err() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("cat /x", "raw-bytes");
+        fake.on_shell(Some("emu"), "badbytes", ShellReply::fail("nope"));
+        let mgr = AdbManager::new().unwrap();
+
+        let out = mgr.shell_bytes(Some("emu"), "cat /x").unwrap();
+        assert_eq!(out, b"raw-bytes");
+
+        let err = mgr.shell_bytes(Some("emu"), "badbytes").unwrap_err();
+        assert!(err.contains("shell:"), "{err}");
+    }
+
+    #[test]
+    fn push_pull_install_uninstall() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        // push — success
+        let local = temp_path("push.bin");
+        std::fs::write(&local, b"push-data").unwrap();
+        let r = mgr.push(
+            Some("emu"),
+            local.to_str().unwrap(),
+            "/data/local/tmp/x.bin",
+        );
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(
+            fake.pushed_file("/data/local/tmp/x.bin").as_deref(),
+            Some(&b"push-data"[..])
+        );
+
+        // push — local file cannot be opened
+        let r = mgr.push(Some("emu"), "/definitely/missing/file.bin", "/data/x");
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Failed to open local file"));
+
+        // push — device-side failure (unknown serial → transport error)
+        let r = mgr.push(Some("nope"), local.to_str().unwrap(), "/data/x");
+        assert!(!r.success);
+
+        // pull — success
+        fake.seed_file("/sdcard/in.txt", b"pull-data");
+        let out = temp_path("pull.bin");
+        let r = mgr.pull(Some("emu"), "/sdcard/in.txt", out.to_str().unwrap());
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(std::fs::read(&out).unwrap(), b"pull-data");
+
+        // pull — local file cannot be created (missing parent dir)
+        let bad_local = std::env::temp_dir()
+            .join("adb_mgr_no_such_dir_xyz")
+            .join("out.bin");
+        let r = mgr.pull(Some("emu"), "/sdcard/in.txt", bad_local.to_str().unwrap());
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Failed to create local file"));
+
+        // pull — remote file missing on device
+        let out2 = temp_path("pull2.bin");
+        let r = mgr.pull(Some("emu"), "/sdcard/missing.bin", out2.to_str().unwrap());
+        assert!(!r.success);
+
+        // install — success (needs a real .apk file on disk)
+        let apk = temp_path("app.apk");
+        std::fs::write(&apk, b"fake-apk-bytes").unwrap();
+        let r = mgr.install(Some("emu"), apk.to_str().unwrap());
+        assert!(r.success, "{:?}", r.error);
+
+        // install — local APK missing
+        let r = mgr.install(Some("emu"), "/definitely/missing/app.apk");
+        assert!(!r.success);
+
+        // uninstall — success and failure
+        let r = mgr.uninstall(Some("emu"), "com.example.app");
+        assert!(r.success, "{:?}", r.error);
+        let r = mgr.uninstall(Some("nope"), "com.example.app");
+        assert!(!r.success);
+
+        let _ = std::fs::remove_file(&local);
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&out2);
+        let _ = std::fs::remove_file(&apk);
+    }
+
+    #[test]
+    fn framebuffer_err_then_ok() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+        // Nothing programmed → the fake answers a bogus framebuffer version.
+        let err = mgr.framebuffer(Some("emu")).unwrap_err();
+        assert!(err.starts_with("framebuffer:"), "{err}");
+
+        fake.set_framebuffer(2, 2, vec![255u8; 2 * 2 * 4]);
+        let img = mgr.framebuffer(Some("emu")).unwrap();
+        assert_eq!(img.width(), 2);
+        assert_eq!(img.height(), 2);
+    }
+
+    #[test]
+    fn forward_and_reverse_ports() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        let r = mgr.forward_port(Some("emu"), "localabstract:test", "tcp:1234");
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("host:forward:localabstract:test;tcp:1234"));
+
+        let r = mgr.forward_port(Some("nope"), "localabstract:x", "tcp:1");
+        assert!(!r.success);
+
+        let r = mgr.forward_remove(Some("emu"), "localabstract:test");
+        assert!(r.success, "{:?}", r.error);
+
+        let r = mgr.forward_remove(Some("nope"), "localabstract:x");
+        assert!(!r.success);
+
+        let r = mgr.reverse_port(Some("emu"), "tcp:8080", "tcp:9090");
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("reverse:forward:tcp:8080;tcp:9090"));
+
+        let r = mgr.reverse_port(Some("nope"), "tcp:1", "tcp:2");
+        assert!(!r.success);
+
+        let r = mgr.reverse_remove(Some("emu"), "tcp:8080");
+        assert!(r.success, "{:?}", r.error);
+
+        let r = mgr.reverse_remove(Some("nope"), "tcp:1");
+        assert!(!r.success);
+    }
+
+    #[test]
+    fn remote_connect_disconnect_and_pair() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        // Host validation failures (no ADB traffic needed).
+        let r = mgr.remote_connect("bad host!", 5555);
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid host"));
+        let r = mgr.remote_connect("999.1.1.1", 5555);
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid IPv4"));
+        let r = mgr.remote_disconnect("example.com", 5555);
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid IPv4"));
+        let r = mgr.pair("bad_host", 5555, "1234");
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid host"));
+        // Passes the host-charset check but is not a valid IPv4 address.
+        let r = mgr.pair("999.1.1.1", 5555, "1234");
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid IPv4"));
+
+        // Happy paths — the fake registers devices like real `adb connect`.
+        let r = mgr.remote_connect("10.0.0.9", 5555);
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("host:connect:10.0.0.9:5555"));
+        assert_eq!(fake.device_count(), 2);
+
+        let r = mgr.remote_disconnect("10.0.0.9", 5555);
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("host:disconnect:10.0.0.9:5555"));
+
+        let r = mgr.pair("10.0.0.10", 5556, "123456");
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("host:pair:123456:10.0.0.10:5556"));
+    }
+
+    #[test]
+    fn remote_connect_error_reply() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.set_connect_reply(Some("cannot connect to 10.0.0.1:1".to_string()));
+        let mgr = AdbManager::new().unwrap();
+        let r = mgr.remote_connect("10.0.0.1", 1);
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("connect"));
+    }
+
+    #[test]
+    fn host_commands_ok_then_kill() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        let r = mgr.reconnect_offline();
+        assert!(r.success, "{:?}", r.error);
+        assert!(fake.saw_request("host:reconnect-offline"));
+
+        // host:kill shuts the whole fake server down — keep it last.
+        let r = mgr.kill_server();
+        assert!(r.success, "{:?}", r.error);
+    }
+
+    #[test]
+    fn host_commands_dead_server_errors() {
+        let dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        assert!(!mgr.remote_disconnect("10.0.0.1", 1).success);
+        assert!(!mgr.pair("10.0.0.1", 1, "1234").success);
+        assert!(!mgr.reconnect_offline().success);
+        assert!(!mgr.kill_server().success);
+        drop(dead);
+    }
+
+    #[test]
+    fn start_server_ok_paths() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        // `adb_path: None` looks up `adb` on PATH (may be absent — the fake
+        // still answers the version probe either way).
+        let r = mgr.start_server(None);
+        assert!(r.success, "{:?}", r.error);
+
+        // Explicit (bogus) path — spawn fails, version probe still succeeds.
+        let r = mgr.start_server(Some(std::path::Path::new("definitely-not-adb")));
+        assert!(r.success, "{:?}", r.error);
+    }
+
+    #[test]
+    fn start_server_err_when_version_fails() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.fail_version();
+        let mgr = AdbManager::new().unwrap();
+        let r = mgr.start_server(None);
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("failed to start"));
+    }
+
+    #[test]
+    fn shell_result_override_hook() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+        // A success result that also carries an error — unreachable through
+        // the real protocol; tools surface `error` as a `warning`.
+        adb_shell_result_next(AdbResult {
+            success: true,
+            output: Some("warn-out".to_string()),
+            error: Some("warn-err".to_string()),
+        });
+        let r = mgr.shell(Some("emu"), "anything");
+        assert!(r.success);
+        assert_eq!(r.output.as_deref(), Some("warn-out"));
+        assert_eq!(r.error.as_deref(), Some("warn-err"));
+    }
+
+    #[test]
+    fn validate_package_name_cases() {
+        assert!(validate_package_name("").is_err());
+        assert!(validate_package_name("com.example_app").is_ok());
+        assert!(validate_package_name("bad-name").is_err());
+        assert!(validate_package_name("bad name").is_err());
+        assert!(validate_package_name("bad;name").is_err());
+    }
 }

@@ -71,3 +71,69 @@ impl McpTool for InjectScriptTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_inject_script_definition() {
+        let tool = InjectScriptTool;
+        assert_eq!(tool.name(), "pw_inject_script");
+        assert_ne!(tool.description(), "");
+        assert_eq!(tool.input_schema()["required"], json!(["script"]));
+    }
+
+    #[tokio::test]
+    async fn rejects_missing_or_invalid_args() {
+        let r = InjectScriptTool.execute(&json!({})).await;
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("script is required"));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = InjectScriptTool
+            .execute(&json!({"script": "window.injected = 1"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session =
+            TestSession::with_rules(&[("window.injected", CdpReply::eval_value(json!(null)))])
+                .await;
+        let result = InjectScriptTool
+            .execute(&json!({"script": "window.injected = 1"}))
+            .await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["success"], json!(true));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session = TestSession::with_rules(&[(
+            "window.injected",
+            CdpReply::Error("cdp boom".to_string()),
+        )])
+        .await;
+        let result = InjectScriptTool
+            .execute(&json!({"script": "window.injected = 1"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("cdp boom"));
+        session.disconnect().await;
+    }
+}

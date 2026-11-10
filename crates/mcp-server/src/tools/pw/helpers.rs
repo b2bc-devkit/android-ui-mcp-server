@@ -55,3 +55,66 @@ pub(crate) fn opt_number(args: &serde_json::Value, key: &str, default: u64) -> u
         .filter(|f| *f >= 0.0 && *f <= u64::MAX as f64)
         .map_or(default, |f| (f as u64).min(300_000))
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn require_str_returns_value_or_error() {
+        let args = json!({"key": "value", "num": 5});
+        assert_eq!(require_str(&args, "key").unwrap(), "value");
+        let err = require_str(&args, "missing").unwrap_err();
+        assert!(!err.success);
+        assert_eq!(err.error.as_deref(), Some("missing is required"));
+        // Non-string values are rejected too.
+        assert!(require_str(&args, "num").is_err());
+    }
+
+    #[test]
+    fn opt_str_returns_option() {
+        let args = json!({"key": "value", "num": 5});
+        assert_eq!(opt_str(&args, "key"), Some("value"));
+        assert_eq!(opt_str(&args, "missing"), None);
+        assert_eq!(opt_str(&args, "num"), None);
+    }
+
+    #[test]
+    fn opt_number_applies_default_bounds_and_cap() {
+        assert_eq!(opt_number(&json!({}), "k", 7), 7);
+        assert_eq!(opt_number(&json!({"k": 42}), "k", 7), 42);
+        assert_eq!(opt_number(&json!({"k": 100.9}), "k", 7), 100);
+        // Negative and non-numeric fall back to the default.
+        assert_eq!(opt_number(&json!({"k": -5}), "k", 7), 7);
+        assert_eq!(opt_number(&json!({"k": "x"}), "k", 7), 7);
+        // Values above u64 range fall back to the default.
+        assert_eq!(opt_number(&json!({"k": 1e20}), "k", 7), 7);
+        // In-range values above 300_000 are capped.
+        assert_eq!(opt_number(&json!({"k": 400_000}), "k", 7), 300_000);
+    }
+
+    #[tokio::test]
+    async fn lock_session_errors_without_session_and_locks_with_one() {
+        {
+            let _guard = session_test_guard().await;
+            clear_session_for_test().await;
+            let err = lock_session().await.unwrap_err();
+            assert!(!err.success);
+            assert!(err.error.unwrap().contains("Not connected"));
+        }
+        // TestSession acquires the session-test lock itself.
+        let session = TestSession::connect().await;
+        {
+            let guard = lock_session().await.unwrap();
+            assert!(guard.is_some());
+        }
+        session.disconnect().await;
+    }
+}

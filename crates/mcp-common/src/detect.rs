@@ -25,6 +25,31 @@ mod imp {
     use crate::registry;
     use crate::shortcuts;
 
+    /// Test hook: when set, [`current_exe`] fails — used to cover the error
+    /// path of `remove_install_dir` without a real failure. Always compiled
+    /// (not `cfg(test)`-gated) so both build profiles emit identical code;
+    /// outside tests it simply stays `false`.
+    pub(crate) static FAIL_CURRENT_EXE: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
+    /// Test hook: when set, [`find_existing_installations`] returns this
+    /// list instead of probing the registry and filesystem — used to make
+    /// removal/detection tests deterministic regardless of what is really
+    /// installed on the machine running the tests. Always compiled (not
+    /// `cfg(test)`-gated) so both build profiles emit identical code here;
+    /// outside tests it simply stays `None`.
+    pub(crate) static FIND_OVERRIDE: std::sync::Mutex<Option<Vec<ExistingInstall>>> =
+        std::sync::Mutex::new(None);
+
+    /// `std::env::current_exe` wrapper; tests can force a failure via
+    /// [`FAIL_CURRENT_EXE`].
+    fn current_exe() -> std::io::Result<PathBuf> {
+        if FAIL_CURRENT_EXE.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(std::io::Error::other("injected test failure"));
+        }
+        std::env::current_exe()
+    }
+
     /// Force-kills any running application processes.
     pub fn kill_running_instances() {
         log::trace!("kill_running_instances()");
@@ -33,9 +58,27 @@ mod imp {
             .output();
     }
 
+    /// Locks [`FIND_OVERRIDE`], recovering the guard even when the mutex
+    /// was poisoned by a panicking test. Shared by
+    /// [`find_existing_installations`] and the test helpers so the
+    /// lock/unlock logic exists exactly once (avoids identical-code
+    /// folding between call sites).
+    pub(crate) fn find_override_guard()
+    -> std::sync::MutexGuard<'static, Option<Vec<ExistingInstall>>> {
+        FIND_OVERRIDE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Finds existing installations via uninstall-registry entries and well-known directories.
     pub fn find_existing_installations() -> Vec<ExistingInstall> {
         log::trace!("find_existing_installations()");
+        // Clone out of the guard first so the `MutexGuard` temporary is
+        // dropped before the `if let` body runs (avoids holding the lock).
+        let overridden = find_override_guard().clone();
+        if let Some(found) = overridden {
+            return found;
+        }
         let mut found = Vec::new();
         check_registry_view(
             HKEY_CURRENT_USER,
@@ -100,7 +143,8 @@ mod imp {
             remove_install_dir(&install.install_dir)?;
             registry::remove_uninstall_entry(install.scope)?;
             shortcuts::remove_shortcuts(install.scope)?;
-            messages.push(format!("  Removed: {}", install.install_dir.display()));
+            let removed_dir = install.install_dir.display().to_string();
+            messages.push(format!("  Removed: {removed_dir}"));
         }
 
         messages.push("  Existing installation data removed.".to_string());
@@ -152,7 +196,7 @@ mod imp {
             return Ok(());
         }
 
-        let current_exe = std::env::current_exe().map_err(|e| {
+        let current_exe = current_exe().map_err(|e| {
             log::error!("remove_install_dir: failed to resolve running installer path: {e}");
             format!("Failed to resolve the running installer path: {e}")
         })?;
@@ -213,4 +257,472 @@ pub fn has_per_machine_installation() -> bool {
     find_existing_installations()
         .iter()
         .any(|install| install.scope == InstallScope::AllUsers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(windows)]
+    use crate::registry;
+    #[cfg(windows)]
+    use crate::testutil::EnvGuard;
+    #[cfg(windows)]
+    use std::path::Path;
+    #[cfg(windows)]
+    use winreg::RegKey;
+    #[cfg(windows)]
+    use winreg::enums::HKEY_CURRENT_USER;
+
+    /// Redirect every environment variable consulted by install detection,
+    /// shortcut handling, and scope resolution into `root` so tests never
+    /// touch real user directories or the real installation.
+    #[cfg(windows)]
+    fn redirect_env(env: &mut EnvGuard, root: &Path) {
+        env.set("LOCALAPPDATA", root.join("localappdata"));
+        env.set("ProgramFiles", root.join("programfiles"));
+        env.set("ProgramFiles(x86)", root.join("programfiles86"));
+        env.set("USERPROFILE", root.join("userprofile"));
+        env.set("APPDATA", root.join("appdata"));
+        env.set("PUBLIC", root.join("public"));
+        env.set("PROGRAMDATA", root.join("programdata"));
+    }
+
+    /// Remove any leftover HKCU uninstall entry so registry reads start
+    /// from a clean slate.
+    #[cfg(windows)]
+    fn clean_uninstall_entry() {
+        let _ = registry::remove_uninstall_entry(InstallScope::CurrentUser);
+    }
+
+    /// Lock [`super::imp::FIND_OVERRIDE`], recovering the guard even when the
+    /// mutex was poisoned by a panicking test.
+    #[cfg(windows)]
+    fn find_override_slot() -> std::sync::MutexGuard<'static, Option<Vec<ExistingInstall>>> {
+        super::imp::find_override_guard()
+    }
+
+    /// Install a fake [`ExistingInstall`] into the find override; the guard
+    /// restores real detection on drop (even on panic).
+    #[cfg(windows)]
+    struct FindOverrideGuard;
+
+    #[cfg(windows)]
+    impl FindOverrideGuard {
+        fn set(value: Option<Vec<ExistingInstall>>) -> Self {
+            *find_override_slot() = value;
+            Self
+        }
+    }
+
+    #[cfg(windows)]
+    impl Drop for FindOverrideGuard {
+        fn drop(&mut self) {
+            *find_override_slot() = None;
+        }
+    }
+
+    /// Build an [`ExistingInstall`] pointing at `dir`.
+    #[cfg(windows)]
+    fn fake_install(dir: &Path, scope: InstallScope) -> ExistingInstall {
+        ExistingInstall {
+            install_dir: dir.to_path_buf(),
+            scope,
+        }
+    }
+
+    /// Write a minimal HKCU uninstall entry directly, bypassing
+    /// `write_uninstall_entry`, so tests control which values exist.
+    /// `install_location` of `None` omits the `InstallLocation` value.
+    #[cfg(windows)]
+    fn write_raw_uninstall_entry(install_location: Option<&str>) {
+        let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(registry::UNINSTALL_KEY);
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(registry::UNINSTALL_KEY)
+            .unwrap();
+        key.set_value("DisplayName", &"Raw Entry").unwrap();
+        if let Some(location) = install_location {
+            key.set_value("InstallLocation", &location).unwrap();
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn kill_running_instances_runs_without_error() {
+        kill_running_instances();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_uses_fallback_dirs() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+        // Exercise the `ProgramFiles(x86)`-unset fallback arm as well.
+        env.remove("ProgramFiles(x86)");
+        clean_uninstall_entry();
+
+        // Only the CurrentUser fallback directory exists inside the sandbox.
+        std::fs::create_dir_all(
+            root.path()
+                .join("localappdata")
+                .join("Programs")
+                .join("Android UI MCP Server"),
+        )
+        .unwrap();
+
+        let installs = find_existing_installations();
+        // The machine may have its own registry entries; only assert on the
+        // entries that point into our sandbox.
+        let ours: Vec<_> = installs
+            .iter()
+            .filter(|i| i.install_dir.starts_with(root.path()))
+            .collect();
+        assert_eq!(ours.len(), 1);
+        assert_eq!(ours[0].scope, InstallScope::CurrentUser);
+        assert!(ours[0].install_dir.ends_with("Android UI MCP Server"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_reads_registry_entry() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+        clean_uninstall_entry();
+
+        let install = tempfile::tempdir().unwrap();
+        registry::write_uninstall_entry(
+            install.path(),
+            "1.0.0",
+            "Tester",
+            InstallScope::CurrentUser,
+        )
+        .unwrap();
+
+        let installs = find_existing_installations();
+        assert!(installs.iter().any(|i| {
+            i.install_dir.as_path() == install.path() && i.scope == InstallScope::CurrentUser
+        }));
+
+        clean_uninstall_entry();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_deduplicates_entries() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+        clean_uninstall_entry();
+
+        // The same directory reachable via the registry entry AND the
+        // CurrentUser fallback dir must collapse to a single result.
+        let shared = root
+            .path()
+            .join("localappdata")
+            .join("Programs")
+            .join("Android UI MCP Server");
+        std::fs::create_dir_all(&shared).unwrap();
+        registry::write_uninstall_entry(&shared, "1.0.0", "Tester", InstallScope::CurrentUser)
+            .unwrap();
+
+        let installs = find_existing_installations();
+        assert_eq!(
+            installs.iter().filter(|i| i.install_dir == shared).count(),
+            1
+        );
+
+        clean_uninstall_entry();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_skips_empty_install_location() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+        clean_uninstall_entry();
+        // `InstallLocation` present but empty → the entry is skipped.
+        write_raw_uninstall_entry(Some(""));
+
+        let installs = find_existing_installations();
+        assert!(
+            installs
+                .iter()
+                .all(|i| !i.install_dir.as_os_str().is_empty())
+        );
+
+        clean_uninstall_entry();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_tolerates_missing_install_location() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+        clean_uninstall_entry();
+        // No `InstallLocation` value at all → the entry is skipped.
+        write_raw_uninstall_entry(None);
+
+        let installs = find_existing_installations();
+        assert!(
+            installs
+                .iter()
+                .all(|i| !i.install_dir.as_os_str().is_empty())
+        );
+
+        clean_uninstall_entry();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn find_existing_installations_recovers_from_poisoned_override() {
+        let _guard = EnvGuard::new();
+        // Poison FIND_OVERRIDE by panicking while holding the lock.
+        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = find_override_slot();
+            panic!("intentional poison");
+        }));
+        assert!(poisoned.is_err());
+
+        // The override machinery must recover the guard and keep working.
+        let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+            Path::new("C:\\mcp-common-poison-test"),
+            InstallScope::CurrentUser,
+        )]));
+        assert_eq!(find_existing_installations().len(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_reports_when_none_found() {
+        let _guard = EnvGuard::new();
+        let _find_override = FindOverrideGuard::set(Some(Vec::new()));
+
+        let messages = remove_existing_installations().unwrap();
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("No existing installations found"))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_removes_files_and_entries() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        let install = tempfile::tempdir().unwrap();
+        std::fs::write(install.path().join("app.exe"), b"bin").unwrap();
+        registry::write_uninstall_entry(
+            install.path(),
+            "1.0.0",
+            "Tester",
+            InstallScope::CurrentUser,
+        )
+        .unwrap();
+        let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+            install.path(),
+            InstallScope::CurrentUser,
+        )]));
+
+        let messages = remove_existing_installations().unwrap();
+
+        assert!(messages.iter().any(|m| m.contains("Removed:")));
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("Existing installation data removed."))
+        );
+        assert!(!install.path().exists());
+        // The uninstall entry was removed too.
+        assert!(
+            RegKey::predef(HKEY_CURRENT_USER)
+                .open_subkey(registry::UNINSTALL_KEY)
+                .is_err()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_tolerates_missing_install_dir() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        // Registry entries are reported even when the directory is gone.
+        let ghost = root.path().join("does-not-exist");
+        let _find_override =
+            FindOverrideGuard::set(Some(vec![fake_install(&ghost, InstallScope::CurrentUser)]));
+
+        let messages = remove_existing_installations().unwrap();
+        assert!(messages.iter().any(|m| m.contains("Removed:")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_fails_when_exe_runs_inside_install_dir() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        // The test binary lives under the repository root, so pointing the
+        // install dir there triggers the "installer is running from that
+        // directory" guard (the directory itself is never removed).
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .unwrap();
+        let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+            repo_root,
+            InstallScope::CurrentUser,
+        )]));
+
+        let error = remove_existing_installations().unwrap_err();
+        assert!(error.contains("Cannot remove"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_fails_when_dir_cannot_be_removed() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        // InstallLocation pointing at a regular file: it "exists" but
+        // remove_dir_all cannot delete it as a directory.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("not-a-dir.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let _find_override =
+            FindOverrideGuard::set(Some(vec![fake_install(&file, InstallScope::CurrentUser)]));
+
+        let error = remove_existing_installations().unwrap_err();
+        assert!(error.contains("Failed to remove existing installation"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_fails_when_shortcut_removal_fails() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        // A directory where the Desktop .lnk belongs makes remove_file fail
+        // with a non-NotFound error once files and registry entries are gone.
+        let blocker = root
+            .path()
+            .join("userprofile")
+            .join("Desktop")
+            .join("Android UI MCP Server.lnk");
+        std::fs::create_dir_all(&blocker).unwrap();
+
+        let install = tempfile::tempdir().unwrap();
+        let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+            install.path(),
+            InstallScope::CurrentUser,
+        )]));
+
+        let error = remove_existing_installations().unwrap_err();
+        assert!(error.contains("Failed to remove Desktop shortcut"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_fails_when_current_exe_unresolvable() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        let install = tempfile::tempdir().unwrap();
+        let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+            install.path(),
+            InstallScope::CurrentUser,
+        )]));
+
+        super::imp::FAIL_CURRENT_EXE.store(true, std::sync::atomic::Ordering::Relaxed);
+        let result = remove_existing_installations();
+        super::imp::FAIL_CURRENT_EXE.store(false, std::sync::atomic::Ordering::Relaxed);
+
+        let error = result.unwrap_err();
+        assert!(error.contains("Failed to resolve the running installer path"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_existing_installations_fails_on_all_users_registry_removal() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        redirect_env(&mut env, root.path());
+
+        // The elevation override only fakes the *report*; HKLM removal still
+        // requires a genuinely non-elevated token, so the real operations
+        // stay gated on the real check. Running both override modes covers
+        // the guard's skip path on any host.
+        for elevated in [false, true] {
+            let _elevated = crate::privilege::ElevatedOverrideGuard::new(elevated);
+            if !crate::privilege::is_elevated() && !crate::privilege::is_elevated_real() {
+                // An AllUsers install: the directory is removed fine, but
+                // removing the HKLM uninstall entry requires elevation → error.
+                let install = tempfile::tempdir().unwrap();
+                let _find_override = FindOverrideGuard::set(Some(vec![fake_install(
+                    install.path(),
+                    InstallScope::AllUsers,
+                )]));
+
+                let result = remove_existing_installations();
+                assert!(result.is_err());
+                // The install dir was still removed before the registry failure.
+                assert!(!install.path().exists());
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn has_per_machine_installation_detects_all_users() {
+        let _guard = EnvGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        let _find_override =
+            FindOverrideGuard::set(Some(vec![fake_install(dir.path(), InstallScope::AllUsers)]));
+
+        assert!(has_per_machine_installation());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn has_per_machine_installation_false_without_all_users() {
+        let _guard = EnvGuard::new();
+        let _find_override = FindOverrideGuard::set(Some(Vec::new()));
+
+        assert!(!has_per_machine_installation());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn kill_running_instances_is_noop() {
+        kill_running_instances();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn find_existing_installations_is_empty() {
+        assert!(find_existing_installations().is_empty());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn remove_existing_installations_reports_no_detection() {
+        let messages = remove_existing_installations().unwrap();
+        assert!(messages.iter().any(|m| m.contains("Non-Windows")));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn has_per_machine_installation_is_false() {
+        assert!(!has_per_machine_installation());
+    }
 }

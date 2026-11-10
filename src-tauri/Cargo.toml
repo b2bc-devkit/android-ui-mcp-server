@@ -15,6 +15,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [[bin]]
 name = "android-ui-mcp-server"
 path = "src/main.rs"
+# `main.rs` is entry-point glue with no unit tests; disabling its test
+# harness keeps `cargo test` from linking a second copy of the Windows
+# resource archive (tauri-build's `rustc-link-arg-bins` already covers it)
+# which would collide with the `rustc-link-arg-tests` manifest in build.rs.
+test = false
 
 # Application crate: mirrors workspace lints minus the BeautifulRust [lib]
 # lints (missing_docs, missing_errors_doc, missing_panics_doc, print_*).
@@ -84,3 +89,10 @@ mimalloc = { workspace = true }
 
 # The MCP server crate (linked as library)
 mcp-server = { path = "../crates/mcp-server" }
+
+[dev-dependencies]
+# Enables `mcp_server::testutil` (FakeAdb etc.) for src-tauri unit tests.
+mcp-server = { path = "../crates/mcp-server", features = ["test-util"] }
+# Enables `tauri::test` (mock_app / MockRuntime) for command + setup tests.
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"

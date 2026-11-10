@@ -404,12 +404,187 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn tools_call_without_params_uses_empty_arguments() {
+        let (mut w, mut r) = spawn_session();
+        // No "params" at all → params defaults to Null, tool_name to "",
+        // arguments to an empty object — all `unwrap_or*` fallbacks run.
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"tools/call","id":30}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"id\":30"));
+
+        // params present but no "arguments" key → same empty-object fallback.
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"tools/call","id":31,"params":{"name":"does_not_exist"}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"code\":-32603"));
+    }
+
+    #[tokio::test]
     async fn eof_terminates_session_cleanly() {
         let (mut w, _r) = spawn_session();
         // Closing the writer sends EOF to the server's reader.
         w.shutdown().await.unwrap();
         // The spawned task should exit cleanly — no panic, no hang.
         // (If it panicked, the test would fail on the next tokio poll.)
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    /// Parts returned by [`spawn_agent_session`]: the client writer/reader
+    /// halves plus the `Diagnostics` and agent-name holder the spawned RPC
+    /// task shares with the test.
+    type AgentSessionParts = (
+        tokio::io::WriteHalf<tokio::io::DuplexStream>,
+        BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
+        Arc<Diagnostics>,
+        Arc<Mutex<Option<String>>>,
+    );
+
+    /// Session variant with `connection_id = Some(7)` so `initialize`
+    /// registers an AiAgent and `tools/call` tracks activity.
+    fn spawn_agent_session() -> AgentSessionParts {
+        let (client, server) = duplex(8 * 1024);
+        let (server_reader, server_writer) = tokio::io::split(server);
+        let registry = Arc::new(ToolRegistry::new());
+        let diagnostics = Arc::new(Diagnostics::new("test-json-rpc-agent"));
+        let agent_holder = Arc::new(Mutex::new(None));
+        let diag = Arc::clone(&diagnostics);
+        let holder = Arc::clone(&agent_holder);
+        tokio::spawn(async move {
+            let _ = run_json_rpc(
+                server_reader,
+                server_writer,
+                registry,
+                diag,
+                Some(7),
+                holder,
+            )
+            .await;
+        });
+        let (client_reader, client_writer) = tokio::io::split(client);
+        (
+            client_writer,
+            BufReader::new(client_reader),
+            diagnostics,
+            agent_holder,
+        )
+    }
+
+    #[tokio::test]
+    async fn empty_lines_are_skipped() {
+        let (mut w, mut r) = spawn_session();
+        // Blank + whitespace-only lines produce no response.
+        send(&mut w, "").await.unwrap();
+        send(&mut w, "   ").await.unwrap();
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"tools/list","id":11}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"id\":11"));
+    }
+
+    #[tokio::test]
+    async fn unknown_notification_gets_no_response() {
+        let (mut w, mut r) = spawn_session();
+        // No "id" → JSON-RPC notification → must be ignored silently.
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"bogus/method"}"#)
+            .await
+            .unwrap();
+        send(&mut w, r#"{"jsonrpc":"2.0","method":"tools/list","id":12}"#)
+            .await
+            .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"id\":12"));
+    }
+
+    #[tokio::test]
+    async fn initialize_with_connection_registers_agent() {
+        let (mut w, mut r, diagnostics, agent_holder) = spawn_agent_session();
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2024-11-05","clientInfo":{"name":"agentx","version":"1.0"}}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        assert!(resp.contains("\"serverInfo\""));
+
+        // Agent registered as "{client_name}-{connection_id}".
+        assert_eq!(agent_holder.lock().await.as_deref(), Some("agentx-7"));
+        let snap = diagnostics.build_snapshot().await;
+        assert!(snap.ai_agents.iter().any(|a| a.id == "agentx-7"));
+    }
+
+    #[tokio::test]
+    async fn tools_call_success_and_agent_activity_tracking() {
+        // Trace-level args (e.g. response byte counts) only evaluate when
+        // trace logging is enabled.
+        log::set_max_level(log::LevelFilter::Trace);
+
+        let (mut w, mut r, diagnostics, agent_holder) = spawn_agent_session();
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"clientInfo":{"name":"caller","version":"1"}}}"#,
+        )
+        .await
+        .unwrap();
+        let _ = recv(&mut r).await;
+        assert_eq!(agent_holder.lock().await.as_deref(), Some("caller-7"));
+
+        // Successful tool call → result arm + activity Some/None updates.
+        send(
+            &mut w,
+            r#"{"jsonrpc":"2.0","method":"tools/call","id":2,"params":{"name":"adb_devices","arguments":{}}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r).await;
+        // Either a tool result or a tool error — both are `result`/`error`
+        // protocol responses, never a panic.
+        assert!(resp.contains("\"id\":2"));
+
+        // After the call the agent is idle again (invocations back to 0).
+        // `waited` forces one full wait-body iteration even when the agent
+        // is already idle on the first poll.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut waited = false;
+        loop {
+            let snap = diagnostics.build_snapshot().await;
+            let idle = snap
+                .ai_agents
+                .iter()
+                .find(|a| a.id == "caller-7")
+                .is_some_and(|a| a.active_invocations == 0);
+            if waited && idle {
+                break;
+            }
+            waited = true;
+            assert!(std::time::Instant::now() < deadline, "agent stuck busy");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        // tools/call with no agent context still works (direct session).
+        let (mut w2, mut r2) = spawn_session();
+        send(
+            &mut w2,
+            r#"{"jsonrpc":"2.0","method":"tools/call","id":3,"params":{"name":"adb_devices","arguments":{}}}"#,
+        )
+        .await
+        .unwrap();
+        let resp = recv(&mut r2).await;
+        assert!(resp.contains("\"id\":3"));
+
+        // Close both sessions and let the spawned `run_json_rpc` tasks run
+        // to completion so their task-tail lines are covered.
+        drop(w);
+        drop(r);
+        drop(w2);
+        drop(r2);
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 }

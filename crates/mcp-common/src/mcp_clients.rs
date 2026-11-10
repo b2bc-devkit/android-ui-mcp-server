@@ -134,3 +134,76 @@ pub fn detect_clients() -> Vec<McpClient> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::EnvGuard;
+
+    fn installed_flag(clients: &[McpClient], id: &str) -> Option<bool> {
+        clients.iter().find(|c| c.id == id).map(|c| c.installed)
+    }
+
+    #[test]
+    fn detect_clients_reports_all_known_clients() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        env.set("APPDATA", root.path());
+        env.set("USERPROFILE", root.path());
+
+        let clients = detect_clients();
+        assert_eq!(clients.len(), 10);
+        // Nothing exists under the empty tempdir, so nothing is installed.
+        assert!(clients.iter().all(|c| !c.installed));
+
+        let claude = clients.iter().find(|c| c.id == "claude-desktop").unwrap();
+        assert_eq!(claude.display_name, "Claude Desktop");
+        assert_eq!(claude.kind, "agent");
+    }
+
+    #[test]
+    fn detect_clients_uses_default_paths_when_env_missing() {
+        let mut env = EnvGuard::new();
+        env.remove("APPDATA");
+        env.remove("USERPROFILE");
+
+        let clients = detect_clients();
+        assert_eq!(clients.len(), 10);
+        // The fallback `C:\Users\user` paths do not exist on test machines.
+        assert!(clients.iter().all(|c| !c.installed));
+    }
+
+    #[test]
+    fn detect_clients_marks_existing_paths_installed() {
+        let mut env = EnvGuard::new();
+        let appdata = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        env.set("APPDATA", appdata.path());
+        env.set("USERPROFILE", profile.path());
+
+        // claude-desktop → <APPDATA>/Claude
+        std::fs::create_dir(appdata.path().join("Claude")).unwrap();
+        // cursor → <USERPROFILE>/.cursor
+        std::fs::create_dir(profile.path().join(".cursor")).unwrap();
+        // cline → <APPDATA>/Code/User/globalStorage/saoudrizwan.claude-dev
+        // (creating this also makes <APPDATA>/Code exist → vscode detects too)
+        std::fs::create_dir_all(
+            appdata
+                .path()
+                .join("Code")
+                .join("User")
+                .join("globalStorage")
+                .join("saoudrizwan.claude-dev"),
+        )
+        .unwrap();
+
+        let clients = detect_clients();
+        assert_eq!(installed_flag(&clients, "claude-desktop"), Some(true));
+        assert_eq!(installed_flag(&clients, "cursor"), Some(true));
+        assert_eq!(installed_flag(&clients, "cline"), Some(true));
+        assert_eq!(installed_flag(&clients, "vscode"), Some(true));
+        assert_eq!(installed_flag(&clients, "vscode-insiders"), Some(false));
+        assert_eq!(installed_flag(&clients, "codex"), Some(false));
+        assert_eq!(installed_flag(&clients, "roo-code"), Some(false));
+    }
+}

@@ -92,3 +92,62 @@ impl McpTool for ScrollTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_scroll_definition() {
+        let tool = ScrollTool;
+        assert_eq!(tool.name(), "pw_scroll");
+        assert_ne!(tool.description(), "");
+        assert_eq!(tool.input_schema()["required"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn rejects_missing_or_invalid_args() {
+        let r = ScrollTool.execute(&json!({"x": 1e20, "y": 0})).await;
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("x and y must be within i32 range"));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = ScrollTool.execute(&json!({"x": 10, "y": -20})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session =
+            TestSession::with_rules(&[("window.scrollBy(", CdpReply::eval_bool(true))]).await;
+        let result = ScrollTool.execute(&json!({"x": 10, "y": -20})).await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["message"], json!("Scrolled by (10, -20)"));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session = TestSession::with_rules(&[(
+            "window.scrollBy(",
+            CdpReply::Error("cdp boom".to_string()),
+        )])
+        .await;
+        let result = ScrollTool.execute(&json!({"x": 1, "y": 2})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("cdp boom"));
+        session.disconnect().await;
+    }
+}

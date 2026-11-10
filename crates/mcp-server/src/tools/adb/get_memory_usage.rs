@@ -80,3 +80,62 @@ impl McpTool for GetMemoryUsageTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_and_validates_package() {
+        let tool = GetMemoryUsageTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool.execute(&json!({"package": "bad pkg"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+    }
+
+    #[tokio::test]
+    async fn meminfo_success_and_failure() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("dumpsys meminfo com.example.app", "MEMINFO output\n");
+        fake.on_shell(
+            Some("emu"),
+            "dumpsys meminfo com.missing.app",
+            ShellReply::fail("no such process"),
+        );
+        let tool = GetMemoryUsageTool::new();
+
+        let result = tool
+            .execute(&json!({"package": "com.example.app", "serial": "emu"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("MEMINFO output\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+
+        let result = tool
+            .execute(&json!({"package": "com.missing.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("no such process"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = GetMemoryUsageTool::new();
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

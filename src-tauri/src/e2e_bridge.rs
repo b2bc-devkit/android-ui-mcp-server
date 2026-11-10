@@ -137,10 +137,13 @@ async fn dispatch(
                 seq: AtomicU64::new(0),
                 tx: push_tx.clone(),
             });
-            subscribe_ui_events_inner(runtime, move |event: UiEvent| {
-                let data = serde_json::to_value(&event).unwrap_or(Value::Null);
-                writer.send(data)
-            })
+            subscribe_ui_events_inner(
+                runtime,
+                Arc::new(move |event: UiEvent| {
+                    let data = serde_json::to_value(&event).unwrap_or(Value::Null);
+                    writer.send(data)
+                }),
+            )
             .await?;
             Ok(Value::Null)
         }
@@ -160,11 +163,15 @@ async fn dispatch(
                 seq: AtomicU64::new(0),
                 tx: push_tx.clone(),
             });
-            let info = start_live_preview_inner(runtime, &serial, move |bytes: Vec<u8>| {
-                // Vec<u8> serializes to a JSON number array — the frontend
-                // accepts `number[]` as a LivePreviewFrameData payload.
-                writer.send(json!(bytes))
-            })
+            let info = start_live_preview_inner(
+                runtime,
+                &serial,
+                Arc::new(move |bytes: Vec<u8>| {
+                    // Vec<u8> serializes to a JSON number array — the frontend
+                    // accepts `number[]` as a LivePreviewFrameData payload.
+                    writer.send(json!(bytes))
+                }),
+            )
             .await?;
             serde_json::to_value(info).map_err(|error| error.to_string())
         }
@@ -231,6 +238,12 @@ async fn dispatch(
         "screen_off" => {
             scrcpy_call(runtime, args, |scrcpy, serial| async move {
                 scrcpy.screen_off(&serial).await
+            })
+            .await
+        }
+        "request_keyframe" => {
+            scrcpy_call(runtime, args, |scrcpy, serial| async move {
+                scrcpy.reset_video(&serial).await
             })
             .await
         }

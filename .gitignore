@@ -40,3 +40,6 @@ dhat-heap.json
 callgrind.*
 .DS_Store
 Thumbs.db
+*.lcov
+*.profraw
+

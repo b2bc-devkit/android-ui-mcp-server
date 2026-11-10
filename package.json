@@ -64,7 +64,10 @@
     "publish:scoop": "node scripts/publishScoop.mjs",
     "publish:winget": "node scripts/publishWinget.mjs",
     "publish:brew": "node scripts/publishBrew.mjs",
-    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs && node scripts/publishBrew.mjs"
+    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs && node scripts/publishBrew.mjs",
+    "test:coverage": "node scripts/check-coverage.mjs",
+    "test:coverage:main": "node scripts/check-coverage.mjs --main-only",
+    "test:coverage:installer": "node scripts/check-coverage.mjs --installer-only"
   },
   "wireit": {
     "build:wireit": {

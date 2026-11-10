@@ -69,3 +69,67 @@ impl McpTool for WaitForNetworkIdleTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_ait_for_network_idle_definition() {
+        let tool = WaitForNetworkIdleTool;
+        assert_eq!(tool.name(), "pw_wait_for_network_idle");
+        assert_ne!(tool.description(), "");
+        assert_eq!(tool.input_schema()["required"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = WaitForNetworkIdleTool
+            .execute(&json!({"timeoutMs": 5000}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session = TestSession::with_rules(&[
+            ("1.0.0-rust", CdpReply::eval_string("payload ok")),
+            ("getPendingNetworkRequests", CdpReply::eval_i64(0)),
+        ])
+        .await;
+        let result = WaitForNetworkIdleTool
+            .execute(&json!({"timeoutMs": 5000}))
+            .await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["success"], json!(true));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session = TestSession::with_rules(&[
+            ("1.0.0-rust", CdpReply::eval_string("payload ok")),
+            (
+                "getPendingNetworkRequests",
+                CdpReply::Error("cdp boom".to_string()),
+            ),
+        ])
+        .await;
+        let result = WaitForNetworkIdleTool
+            .execute(&json!({"timeoutMs": 5000}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("cdp boom"));
+        session.disconnect().await;
+    }
+}

@@ -164,3 +164,156 @@ pub(crate) fn detect_clients() -> Vec<McpClient> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{EnvVar, test_lock};
+    use std::fs;
+
+    /// Redirects the platform config/home env vars at a fresh temp dir so
+    /// detection is deterministic. Returns the temp root, the effective
+    /// `appdata()`/`userprofile()` dirs tests should populate, and the
+    /// env guards (kept alive for the test's duration).
+    fn redirect_env(tag: &str) -> (tempfile::TempDir, PathBuf, PathBuf, Vec<EnvVar>) {
+        let root = crate::test_support::temp_dir(tag);
+        let mut guards = Vec::new();
+        #[cfg(windows)]
+        {
+            let appdata = root.path().join("AppData").join("Roaming");
+            let profile = root.path().join("Profile");
+            guards.push(EnvVar::set("APPDATA", &appdata));
+            guards.push(EnvVar::set("USERPROFILE", &profile));
+            (root, appdata, profile, guards)
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let home = root.path().join("Home");
+            guards.push(EnvVar::set("HOME", &home));
+            let appdata = home.join("Library").join("Application Support");
+            (root, appdata, home, guards)
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let home = root.path().join("home");
+            let xdg = root.path().join("xdg");
+            guards.push(EnvVar::set("HOME", &home));
+            guards.push(EnvVar::set("XDG_CONFIG_HOME", &xdg));
+            (root, xdg, home, guards)
+        }
+    }
+
+    #[test]
+    fn detects_no_clients_when_dirs_missing() {
+        let _guard = test_lock();
+        let (_root, _appdata, _profile, _guards) = redirect_env("mcp-none");
+        let clients = detect_clients();
+        assert_eq!(clients.len(), 10);
+        assert!(clients.iter().all(|c| !c.installed));
+        assert!(clients.iter().any(|c| c.id == "claude-desktop"));
+        assert!(clients.iter().any(|c| c.id == "roo-code"));
+    }
+
+    #[test]
+    fn detects_installed_clients_by_directory() {
+        let _guard = test_lock();
+        let (_root, appdata, profile, _guards) = redirect_env("mcp-some");
+
+        // Create a representative subset of detection paths.
+        fs::create_dir_all(appdata.join("Claude")).unwrap();
+        fs::create_dir_all(profile.join(".claude")).unwrap();
+        fs::create_dir_all(profile.join(".cursor")).unwrap();
+        fs::create_dir_all(
+            appdata
+                .join("Code - Insiders")
+                .join("User")
+                .join("globalStorage")
+                .join("saoudrizwan.claude-dev"),
+        )
+        .unwrap();
+
+        let clients = detect_clients();
+        let installed: Vec<&str> = clients
+            .iter()
+            .filter(|c| c.installed)
+            .map(|c| c.id.as_str())
+            .collect();
+        // "Code - Insiders" also marks vscode-insiders itself as installed.
+        assert_eq!(
+            installed,
+            [
+                "claude-desktop",
+                "claude-code",
+                "cursor",
+                "vscode-insiders",
+                "cline"
+            ]
+        );
+    }
+
+    #[test]
+    fn detects_all_clients_when_all_dirs_exist() {
+        let _guard = test_lock();
+        let (_root, appdata, profile, _guards) = redirect_env("mcp-all");
+
+        let dirs = [
+            appdata.join("Claude"),
+            profile.join(".claude"),
+            profile.join(".cursor"),
+            profile.join(".codeium").join("windsurf"),
+            appdata.join("Code"),
+            appdata.join("Code - Insiders"),
+            profile.join(".gemini").join("antigravity"),
+            profile.join(".codex"),
+            appdata
+                .join("Code")
+                .join("User")
+                .join("globalStorage")
+                .join("saoudrizwan.claude-dev"),
+            appdata
+                .join("Code - Insiders")
+                .join("User")
+                .join("globalStorage")
+                .join("rooveterinaryinc.roo-cline"),
+        ];
+        for dir in &dirs {
+            fs::create_dir_all(dir).unwrap();
+        }
+
+        let clients = detect_clients();
+        assert_eq!(clients.len(), 10);
+        assert!(clients.iter().all(|c| c.installed));
+    }
+
+    #[test]
+    fn falls_back_when_env_missing() {
+        let _guard = test_lock();
+        #[cfg(windows)]
+        {
+            let _ag = EnvVar::unset("APPDATA");
+            let _pg = EnvVar::unset("USERPROFILE");
+            assert_eq!(
+                appdata(),
+                PathBuf::from("C:\\Users\\user\\AppData\\Roaming")
+            );
+            assert_eq!(userprofile(), PathBuf::from("C:\\Users\\user"));
+        }
+        #[cfg(not(windows))]
+        {
+            let _hg = EnvVar::unset("HOME");
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let _xg = EnvVar::unset("XDG_CONFIG_HOME");
+            // Fallback dirs under fake user homes do not exist.
+            assert!(detect_clients().iter().all(|c| !c.installed));
+        }
+    }
+
+    #[test]
+    fn get_client_defs_covers_every_client() {
+        let _guard = test_lock();
+        let (_root, _appdata, _profile, _guards) = redirect_env("mcp-defs");
+        let defs = get_client_defs();
+        assert_eq!(defs.len(), 10);
+        assert!(defs.iter().all(|d| !d.detect_paths.is_empty()));
+    }
+}

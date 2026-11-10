@@ -104,3 +104,134 @@ impl McpTool for SetPermissionTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn validates_all_required_args() {
+        let tool = SetPermissionTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool
+            .execute(&json!({"package": "bad;pkg", "permission": "android.permission.CAMERA", "action": "grant"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("permission is required"));
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "bad perm",
+                "action": "grant",
+            }))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "android.permission.CAMERA",
+            }))
+            .await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("action is required"));
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "android.permission.CAMERA",
+                "action": "toggle",
+            }))
+            .await;
+        assert!(!result.success);
+        assert_eq!(
+            result.error.as_deref(),
+            Some("action must be 'grant' or 'revoke'")
+        );
+    }
+
+    #[tokio::test]
+    async fn grants_and_revokes_permission() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text(
+            "pm grant com.example.app android.permission.CAMERA",
+            " granted\n",
+        );
+        fake.shell_text(
+            "pm revoke com.example.app android.permission.CAMERA",
+            " revoked\n",
+        );
+        fake.on_shell(
+            Some("emu"),
+            "pm grant com.fail.app",
+            ShellReply::fail("grant failed"),
+        );
+        let tool = SetPermissionTool::new();
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "android.permission.CAMERA",
+                "action": "grant",
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!(" granted\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "android.permission.CAMERA",
+                "action": "revoke",
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!(" revoked\n"));
+
+        let result = tool
+            .execute(&json!({
+                "package": "com.fail.app",
+                "permission": "android.permission.CAMERA",
+                "action": "grant",
+                "serial": "emu",
+            }))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("grant failed"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = SetPermissionTool::new();
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "permission": "android.permission.CAMERA",
+                "action": "grant",
+            }))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

@@ -73,3 +73,6 @@ pub fn register_all(registry: &mut ToolRegistry) {
     registry.register(Arc::new(record_actions::RecordActionsTool::new()));
     registry.register(Arc::new(webview::WebviewTool::new()));
 }
+
+#[cfg(test)]
+mod tests;

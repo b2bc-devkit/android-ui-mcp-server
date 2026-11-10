@@ -8,6 +8,18 @@
 //! - `privilege` — elevation detection and relaunch
 //! - `mcp_clients` — detect installed AI clients (Claude, Cursor, Windsurf, …)
 
+// `EnvGuard` and friends must stay alive for the whole test to keep
+// process-global state (environment, registry, elevation override)
+// isolated; dropping them at their last use would release the lock while
+// the test still depends on the mutated state.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::significant_drop_tightening,
+        reason = "test guards must stay alive for the whole test body"
+    )
+)]
+
 /// Detection of existing installations and running processes.
 pub mod detect;
 /// Detection of installed AI MCP clients (Claude, Cursor, Windsurf, ...).
@@ -25,6 +37,8 @@ pub mod scope;
 #[cfg(windows)]
 /// Desktop and Start Menu .lnk shortcut management (Windows only).
 pub mod shortcuts;
+#[cfg(test)]
+mod testutil;
 
 pub use detect::{ExistingInstall, find_existing_installations, kill_running_instances};
 pub use mcp_clients::{McpClient, detect_clients};

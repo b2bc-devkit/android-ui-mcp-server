@@ -80,3 +80,67 @@ impl McpTool for WifiDisconnectTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_host_and_valid_port() {
+        let tool = WifiDisconnectTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("host is required"));
+
+        let result = tool.execute(&json!({"host": "10.0.0.1"})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("port is required"));
+
+        let result = tool
+            .execute(&json!({"host": "10.0.0.1", "port": 70000}))
+            .await;
+        assert!(!result.success);
+        assert_eq!(
+            result.error.as_deref(),
+            Some("port must be between 0 and 65535")
+        );
+    }
+
+    #[tokio::test]
+    async fn disconnects_and_reports_failure() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let tool = WifiDisconnectTool::new();
+
+        let result = tool
+            .execute(&json!({"host": "10.0.0.9", "port": 5555}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert!(fake.saw_request("host:disconnect:10.0.0.9:5555"));
+
+        // Non-IPv4 host → manager-side validation error.
+        let result = tool
+            .execute(&json!({"host": "bad host!", "port": 5555}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid host"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = WifiDisconnectTool::new();
+        let result = tool
+            .execute(&json!({"host": "10.0.0.1", "port": 5555}))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

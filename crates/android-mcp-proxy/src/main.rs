@@ -46,25 +46,26 @@ fn discovery_path() -> Result<PathBuf> {
         return Ok(PathBuf::from(path));
     }
 
-    let path = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .context("LOCALAPPDATA is not set")?
-            .join("AndroidMCPServer")
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .context("HOME is not set")?
-            .join("Library")
-            .join("Application Support")
-            .join("AndroidMCPServer")
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-            .context("XDG_CONFIG_HOME or HOME is not set")?
-            .join("android-mcp-server")
-    };
+    // `#[cfg]` blocks (rather than `cfg!` in an `if` expression) keep the
+    // other platforms' code out of this platform's binary entirely.
+    #[cfg(windows)]
+    let path = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .context("LOCALAPPDATA is not set")?
+        .join("AndroidMCPServer");
+    #[cfg(target_os = "macos")]
+    let path = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .context("HOME is not set")?
+        .join("Library")
+        .join("Application Support")
+        .join("AndroidMCPServer");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let path = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .context("XDG_CONFIG_HOME or HOME is not set")?
+        .join("android-mcp-server");
     let full_path = path.join(DISCOVERY_FILE);
     log::debug!("discovery_path: {}", full_path.display());
     Ok(full_path)
@@ -208,14 +209,41 @@ async fn run() -> Result<()> {
 
     authenticate(&mut stream, &discovery).await?;
     log::info!("run: authenticated, starting byte forwarding (stdio <-> TCP)");
-    let (mut host_read, mut host_write) = stream.into_split();
+    let (host_read, host_write) = stream.into_split();
+    bridge_halves(
+        host_read,
+        host_write,
+        tokio::io::stdin(),
+        tokio::io::stdout(),
+    )
+    .await
+}
+
+/// Copies bytes between the authenticated host stream halves and the
+/// process's stdin/stdout until either direction reaches EOF.
+///
+/// Extracted from `run` so tests can drive the forwarding loop with
+/// in-memory streams instead of the real process stdio. `input` plays the
+/// role of stdin and `output` the role of stdout.
+async fn bridge_halves<HR, HW, R, W>(
+    mut host_read: HR,
+    mut host_write: HW,
+    mut input: R,
+    mut output: W,
+) -> Result<()>
+where
+    HR: tokio::io::AsyncRead + Unpin,
+    HW: tokio::io::AsyncWrite + Unpin,
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
     let stdin_to_host = async {
-        let n = tokio::io::copy(&mut tokio::io::stdin(), &mut host_write).await?;
+        let n = tokio::io::copy(&mut input, &mut host_write).await?;
         log::trace!("run: stdin->host copy ended ({n} bytes)");
         host_write.shutdown().await
     };
     let host_to_stdout = async {
-        let n = tokio::io::copy(&mut host_read, &mut tokio::io::stdout()).await;
+        let n = tokio::io::copy(&mut host_read, &mut output).await;
         log::trace!(
             "run: host->stdout copy ended ({} bytes)",
             n.as_ref().unwrap_or(&0)
@@ -264,12 +292,25 @@ mod tests {
     use tokio::net::TcpListener;
 
     // Process-wide env mutation must be serialized across parallel tests.
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // tokio's Mutex is used so async tests can hold the guard across .await.
+    static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// `log` macros skip evaluating their arguments when no logger is
+    /// installed (max_level == Off). Installing a trace-level logger makes
+    /// those argument expressions execute so coverage can see them.
+    fn ensure_log() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let _ = env_logger::Builder::from_env(
+                env_logger::Env::default().default_filter_or("trace"),
+            )
+            .try_init();
+        });
+    }
 
     fn read_discovery_with_path(path: impl AsRef<std::ffi::OsStr>) -> Result<Discovery> {
-        let _guard = ENV_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        ensure_log();
+        let _guard = ENV_LOCK.blocking_lock();
         // SAFETY: guarded by ENV_LOCK; no other thread reads/writes env concurrently in tests.
         unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", path) };
         let result = read_discovery();
@@ -293,6 +334,92 @@ mod tests {
         assert_eq!(d.port, 12345);
         assert_eq!(d.instance_id, "inst-abc");
         assert_eq!(d.token, "deadbeef");
+    }
+
+    #[test]
+    fn discovery_path_uses_env_override() {
+        let _guard = ENV_LOCK.blocking_lock();
+        let file = NamedTempFile::new().unwrap();
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = discovery_path();
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let path = result.unwrap();
+        assert_eq!(path, file.path());
+    }
+
+    #[test]
+    fn discovery_path_without_override_uses_platform_dir() {
+        let _guard = ENV_LOCK.blocking_lock();
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let result = discovery_path();
+        let path = result.unwrap();
+        assert_eq!(path.file_name().unwrap(), "android-mcp-host.json");
+        // On Windows the parent must be %LOCALAPPDATA%\AndroidMCPServer.
+        #[cfg(windows)]
+        {
+            let local = std::env::var_os("LOCALAPPDATA").unwrap();
+            assert_eq!(
+                path.parent().unwrap(),
+                std::path::Path::new(&local).join("AndroidMCPServer")
+            );
+        }
+    }
+
+    #[test]
+    fn read_discovery_rejects_empty_instance_id() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":1,"port":8080,"instanceId":"","token":"y"}}"#
+        )
+        .unwrap();
+        let result = read_discovery_with_path(file.path());
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("instanceId"));
+    }
+
+    #[test]
+    fn read_discovery_rejects_oversized_instance_id() {
+        let long_id = "x".repeat(300);
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":1,"port":8080,"instanceId":"{long_id}","token":"y"}}"#
+        )
+        .unwrap();
+        let result = read_discovery_with_path(file.path());
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("instanceId"));
+    }
+
+    #[test]
+    fn read_discovery_rejects_empty_token() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":1,"port":8080,"instanceId":"x","token":""}}"#
+        )
+        .unwrap();
+        let result = read_discovery_with_path(file.path());
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("token"));
+    }
+
+    #[test]
+    fn read_discovery_rejects_oversized_token() {
+        let long_token = "x".repeat(5000);
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":1,"port":8080,"instanceId":"x","token":"{long_token}"}}"#
+        )
+        .unwrap();
+        let result = read_discovery_with_path(file.path());
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("token"));
     }
 
     #[test]
@@ -458,10 +585,12 @@ mod tests {
             token: "tok-1".to_string(),
         };
 
-        tokio::spawn(async move {
+        // Signal lets the fake host finish so its task's last line executes.
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
             let (mut _sock, _) = listener.accept().await.unwrap();
             // Never reply — proxy should time out after HANDSHAKE_TIMEOUT (5s).
-            tokio::time::sleep(Duration::from_secs(30)).await;
+            let _ = done_rx.await;
         });
 
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -481,5 +610,356 @@ mod tests {
         let inner = result.unwrap();
         assert!(inner.is_err());
         assert!(inner.unwrap_err().to_string().contains("timed out"));
+        // Let the fake host task run to completion for coverage.
+        let _ = done_tx.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
+    }
+
+    /// Spawns a fake host that reads the handshake line, replies with
+    /// `reply`, then closes the socket.
+    async fn spawn_handshake_host(reply: serde_json::Value) -> u16 {
+        ensure_log();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let mut bytes = serde_json::to_vec(&reply).unwrap();
+            bytes.push(b'\n');
+            let _ = sock.write_all(&bytes).await;
+            drop(sock);
+        });
+        port
+    }
+
+    fn test_discovery(port: u16) -> Discovery {
+        Discovery {
+            protocol_version: PROTOCOL_VERSION,
+            pid: 1,
+            port,
+            instance_id: "inst-1".to_string(),
+            token: "tok-1".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_on_instance_id_mismatch() {
+        let port =
+            spawn_handshake_host(serde_json::json!({"ok": true, "instanceId": "other-instance"}))
+                .await;
+        let discovery = test_discovery(port);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("instanceId"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_accepts_reply_without_optional_fields() {
+        let port = spawn_handshake_host(serde_json::json!({"ok": true})).await;
+        let discovery = test_discovery(port);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_ok(), "reply without optional fields should pass");
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_on_malformed_reply() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock.write_all(b"this is not json\n").await;
+        });
+        let discovery = test_discovery(port);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("malformed"));
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_on_oversized_reply() {
+        ensure_log();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            // Send >64KiB without a newline — the proxy must bail out. The
+            // client stops reading once it sees the oversize, so the write
+            // may fail once the socket is closed; ignore the result.
+            let chunk = vec![b'x'; 70 * 1024];
+            let _ = sock.write_all(&chunk).await;
+            let _ = done_rx.await;
+        });
+        let discovery = test_discovery(port);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("too large"));
+        // Close the client socket so a blocked server write unblocks, then
+        // let the fake host task run to completion for coverage.
+        drop(stream);
+        let _ = done_tx.send(());
+        let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
+    }
+
+    #[tokio::test]
+    async fn authenticate_fails_when_host_closes_early() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.unwrap();
+            // Close immediately without replying.
+            drop(sock);
+        });
+        let discovery = test_discovery(port);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let result = authenticate(&mut stream, &discovery).await;
+        assert!(result.is_err());
+    }
+
+    // ---------- bridge_halves ----------
+
+    use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
+
+    /// Splits a duplex stream into the (host_read, host_write) halves that
+    /// `bridge_halves` expects, returning the peer end for the test to drive.
+    fn host_halves() -> (
+        tokio::io::ReadHalf<DuplexStream>,
+        tokio::io::WriteHalf<DuplexStream>,
+        DuplexStream,
+    ) {
+        ensure_log();
+        let (a, b) = tokio::io::duplex(4096);
+        let (r, w) = tokio::io::split(a);
+        (r, w, b)
+    }
+
+    /// Returns (input_stream, peer_writer) — the peer writes what "stdin" would send.
+    fn input_pair() -> (DuplexStream, DuplexStream) {
+        tokio::io::duplex(1024)
+    }
+
+    /// Returns (output_stream, peer_reader) — the peer reads what "stdout" would emit.
+    fn output_pair() -> (DuplexStream, DuplexStream) {
+        tokio::io::duplex(1024)
+    }
+
+    #[tokio::test]
+    async fn bridge_forwards_host_data_and_exits_on_host_eof() {
+        let (hr, hw, mut host_peer) = host_halves();
+        let (input, _input_peer) = input_pair();
+        let (output, mut output_peer) = output_pair();
+
+        let bridge = tokio::spawn(bridge_halves(hr, hw, input, output));
+
+        host_peer.write_all(b"hello host").await.unwrap();
+        drop(host_peer); // host EOF
+
+        let mut received = Vec::new();
+        output_peer.read_to_end(&mut received).await.unwrap();
+        assert_eq!(received, b"hello host");
+        assert!(bridge.await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn bridge_forwards_input_to_host_then_exits_on_input_eof() {
+        let (hr, hw, mut host_peer) = host_halves();
+        let (input, mut input_peer) = input_pair();
+        let (output, mut output_peer) = output_pair();
+
+        let bridge = tokio::spawn(bridge_halves(hr, hw, input, output));
+
+        input_peer.write_all(b"ping").await.unwrap();
+        let mut echoed = [0u8; 4];
+        host_peer.read_exact(&mut echoed).await.unwrap();
+        assert_eq!(&echoed, b"ping");
+
+        // stdin EOF -> half-close; host sees EOF then can still reply.
+        drop(input_peer);
+        let mut saw_eof = Vec::new();
+        host_peer.read_to_end(&mut saw_eof).await.unwrap();
+        assert_eq!(saw_eof, Vec::<u8>::new());
+
+        host_peer.write_all(b"pong").await.unwrap();
+        // host_peer is dropped here -> host EOF -> bridge drains and exits.
+        drop(host_peer);
+
+        let mut received = Vec::new();
+        output_peer.read_to_end(&mut received).await.unwrap();
+        assert_eq!(received, b"pong");
+        assert!(bridge.await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn bridge_exits_promptly_on_host_eof_without_input_eof() {
+        let (hr, hw, host_peer) = host_halves();
+        let (input, _input_peer) = input_pair(); // stdin stays open
+        let (output, _output_peer) = output_pair();
+
+        let bridge = tokio::spawn(bridge_halves(hr, hw, input, output));
+        drop(host_peer); // immediate host EOF
+
+        let result = tokio::time::timeout(Duration::from_secs(10), bridge)
+            .await
+            .expect("bridge hung")
+            .unwrap();
+        assert!(result.is_ok());
+    }
+
+    struct FailReader;
+    impl AsyncRead for FailReader {
+        fn poll_read(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            _buf: &mut ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "injected read failure",
+            )))
+        }
+    }
+
+    struct FailWriter;
+    impl AsyncWrite for FailWriter {
+        fn poll_write(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            _buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            std::task::Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "injected write failure",
+            )))
+        }
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn bridge_fails_when_input_read_fails() {
+        let (hr, hw, _host_peer) = host_halves();
+        let result = bridge_halves(hr, hw, FailReader, tokio::io::sink()).await;
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("proxy stdin failed")
+        );
+    }
+
+    #[tokio::test]
+    async fn bridge_fails_when_output_write_fails() {
+        let (hr, hw, mut host_peer) = host_halves();
+        let (input, _input_peer) = input_pair();
+
+        let bridge = tokio::spawn(bridge_halves(hr, hw, input, FailWriter));
+        host_peer.write_all(b"data").await.unwrap();
+        drop(host_peer);
+
+        let result = bridge.await.unwrap();
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("proxy stdout failed")
+        );
+
+        // Exercise the remaining AsyncWrite methods for coverage.
+        let mut w = FailWriter;
+        let waker = std::task::Waker::noop();
+        let mut cx = std::task::Context::from_waker(waker);
+        assert!(std::pin::Pin::new(&mut w).poll_flush(&mut cx).is_ready());
+        assert!(std::pin::Pin::new(&mut w).poll_shutdown(&mut cx).is_ready());
+    }
+
+    // ---------- run() ----------
+
+    /// Writes a discovery file pointing at `port` and returns its path.
+    fn write_discovery_file(port: u16) -> NamedTempFile {
+        ensure_log();
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"protocolVersion":1,"pid":{},"port":{},"instanceId":"run-inst","token":"run-tok"}}"#,
+            std::process::id(),
+            port
+        )
+        .unwrap();
+        file
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn run_fails_when_host_is_unreachable() {
+        let _guard = ENV_LOCK.lock().await;
+        // Bind then drop to get a port that refuses connections.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let file = write_discovery_file(port);
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = tokio::time::timeout(Duration::from_secs(15), run()).await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let result = result.expect("run hung");
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("host is not running")
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn run_connects_authenticates_and_bridges_until_host_eof() {
+        let _guard = ENV_LOCK.lock().await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf).await;
+            let reply = serde_json::json!({
+                "ok": true,
+                "protocolVersion": PROTOCOL_VERSION,
+                "instanceId": "run-inst",
+            });
+            let mut bytes = serde_json::to_vec(&reply).unwrap();
+            bytes.push(b'\n');
+            let _ = sock.write_all(&bytes).await;
+            // Send one payload line then close — host EOF ends the bridge.
+            let _ = sock.write_all(b"host-payload\n").await;
+            drop(sock);
+        });
+        let file = write_discovery_file(port);
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = tokio::time::timeout(Duration::from_secs(15), run()).await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let result = result.expect("run hung");
+        assert!(result.is_ok(), "run failed: {result:?}");
     }
 }

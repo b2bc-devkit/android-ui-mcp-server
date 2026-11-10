@@ -142,3 +142,118 @@ impl McpTool for GetPermissionsTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    const DUMPSYS: &str = concat!(
+        "Package [com.example.app]\n",
+        "requested permissions:\n",
+        "  android.permission.INTERNET\n",
+        "  android.permission.CAMERA: granted=true\n",
+        "  unrelated indented line\n",
+        "\n",
+        "install permissions:\n",
+        "  android.permission.INTERNET\n",
+        "\n",
+        "runtime permissions:\n",
+        "  android.permission.CAMERA\n",
+        "  android.permission.LOCATION: granted=false\n",
+        "SomeOtherSection:\n",
+        "  android.permission.NOTCOLLECTED\n",
+    );
+
+    #[tokio::test]
+    async fn requires_and_validates_package() {
+        let tool = GetPermissionsTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool.execute(&json!({"package": "bad;pkg"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+    }
+
+    #[tokio::test]
+    async fn parses_permission_sections() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("dumpsys package com.example.app", DUMPSYS);
+        let tool = GetPermissionsTool::new();
+        let result = tool
+            .execute(&json!({"package": "com.example.app", "serial": "emu"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(
+            result.data["requestedPermissions"],
+            json!(["android.permission.INTERNET", "android.permission.CAMERA"])
+        );
+        assert_eq!(
+            result.data["installPermissions"],
+            json!(["android.permission.INTERNET"])
+        );
+        assert_eq!(
+            result.data["runtimePermissions"],
+            json!(["android.permission.CAMERA", "android.permission.LOCATION"])
+        );
+        assert_eq!(result.data["serial"], json!("emu"));
+        // NOTCOLLECTED sits under a non-permission section → excluded.
+        let leaked = [
+            result.data["requestedPermissions"].as_array().unwrap(),
+            result.data["installPermissions"].as_array().unwrap(),
+            result.data["runtimePermissions"].as_array().unwrap(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .any(|p| p == "android.permission.NOTCOLLECTED");
+        assert!(!leaked);
+    }
+
+    #[tokio::test]
+    async fn empty_output_and_shell_failure() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        // Success with empty output → empty permission lists.
+        fake.shell_text("dumpsys package com.empty.app", "");
+        // Request-level failure → no output → lists stay empty + error.
+        fake.on_shell(
+            Some("emu"),
+            "dumpsys package com.fail.app",
+            ShellReply::fail("dumpsys died"),
+        );
+        let tool = GetPermissionsTool::new();
+
+        let result = tool
+            .execute(&json!({"package": "com.empty.app", "serial": "emu"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["requestedPermissions"], json!([]));
+        assert_eq!(result.data["installPermissions"], json!([]));
+        assert_eq!(result.data["runtimePermissions"], json!([]));
+
+        let result = tool
+            .execute(&json!({"package": "com.fail.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("dumpsys died"));
+        assert_eq!(result.data["requestedPermissions"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = GetPermissionsTool::new();
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

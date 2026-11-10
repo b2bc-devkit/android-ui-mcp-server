@@ -78,7 +78,7 @@ enum_glob_use = "allow"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["full", "test-util"] }
 log = "0.4"
 thiserror = "2"
 anyhow = "1"
@@ -111,3 +111,12 @@ debug = true
 inherits = "release"
 debug = true
 strip = false
+
+# `tauri-winres` is patched so `WindowsResource::compile()` links the compiled
+# resource archive via `cargo:rustc-link-arg` (all targets) instead of
+# `cargo:rustc-link-arg-bins`. Cargo has no link-arg variant covering library
+# unit tests, so the stock `-bins` output leaves `cargo test` harnesses
+# (lib `--test`, `tests/` targets) without the Windows manifest and they die
+# at load time with 0xc0000139 on Windows. See vendor/tauri-winres.
+[patch.crates-io]
+tauri-winres = { path = "vendor/tauri-winres" }

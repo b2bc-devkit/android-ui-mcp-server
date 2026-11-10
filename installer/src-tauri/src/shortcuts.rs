@@ -15,7 +15,18 @@ mod windows_impl {
     /// Windows process creation flag that prevents a console window from appearing.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+    /// Test-only redirect for shortcut locations — the AllUsers start-menu
+    /// path is hardcoded to `C:\ProgramData`, which tests must not write.
+    #[cfg(test)]
+    fn test_dirs() -> Option<(PathBuf, PathBuf)> {
+        crate::test_support::shortcut_dirs()
+    }
+
     fn desktop_dir(scope: InstallScope) -> PathBuf {
+        #[cfg(test)]
+        if let Some((desktop, _)) = test_dirs() {
+            return desktop;
+        }
         match scope {
             InstallScope::CurrentUser => std::env::var_os("USERPROFILE")
                 .map_or_else(|| PathBuf::from("C:\\Users\\Public"), PathBuf::from)
@@ -27,6 +38,10 @@ mod windows_impl {
     }
 
     fn start_menu_dir(scope: InstallScope) -> PathBuf {
+        #[cfg(test)]
+        if let Some((_, start_menu)) = test_dirs() {
+            return start_menu;
+        }
         match scope {
             InstallScope::CurrentUser => std::env::var_os("APPDATA")
                 .map_or_else(
@@ -109,6 +124,302 @@ mod windows_impl {
                 .map_err(|e| format!("Failed to remove Start Menu folder: {e}"))?;
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::test_support::{EnvVar, test_lock};
+
+        /// Installs the shortcut-dir override pointing both roots at empty
+        /// temp dirs; returns the dirs and their guard.
+        fn override_dirs(tag: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
+            let root = crate::test_support::temp_dir(tag);
+            let desktop = root.path().join("desktop");
+            let start_menu = root.path().join("start-menu");
+            crate::test_support::set_shortcut_dirs(Some((desktop.clone(), start_menu.clone())));
+            (root, desktop, start_menu)
+        }
+
+        fn clear_dirs() {
+            crate::test_support::set_shortcut_dirs(None);
+        }
+
+        #[test]
+        fn desktop_dir_uses_env_per_scope() {
+            let _guard = test_lock();
+            clear_dirs();
+            let root = crate::test_support::temp_dir("shortcut-dirs");
+            let _profile = EnvVar::set("USERPROFILE", root.path().join("user"));
+            let _public = EnvVar::set("PUBLIC", root.path().join("public"));
+
+            assert_eq!(
+                desktop_dir(InstallScope::CurrentUser),
+                root.path().join("user").join("Desktop")
+            );
+            assert_eq!(
+                desktop_dir(InstallScope::AllUsers),
+                root.path().join("public").join("Desktop")
+            );
+        }
+
+        #[test]
+        fn desktop_dir_falls_back_without_env() {
+            let _guard = test_lock();
+            clear_dirs();
+            let _profile = EnvVar::unset("USERPROFILE");
+            let _public = EnvVar::unset("PUBLIC");
+            assert_eq!(
+                desktop_dir(InstallScope::CurrentUser),
+                PathBuf::from("C:\\Users\\Public").join("Desktop")
+            );
+            assert_eq!(
+                desktop_dir(InstallScope::AllUsers),
+                PathBuf::from("C:\\Users\\Public").join("Desktop")
+            );
+        }
+
+        #[test]
+        fn start_menu_dir_uses_env_for_current_user() {
+            let _guard = test_lock();
+            clear_dirs();
+            let root = crate::test_support::temp_dir("shortcut-sm");
+            let _appdata = EnvVar::set("APPDATA", root.path());
+            assert_eq!(
+                start_menu_dir(InstallScope::CurrentUser),
+                root.path()
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Start Menu")
+                    .join("Programs")
+            );
+        }
+
+        #[test]
+        fn start_menu_dir_current_user_falls_back() {
+            let _guard = test_lock();
+            clear_dirs();
+            let _appdata = EnvVar::unset("APPDATA");
+            assert_eq!(
+                start_menu_dir(InstallScope::CurrentUser),
+                PathBuf::from("C:\\Users\\Default\\AppData\\Roaming")
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Start Menu")
+                    .join("Programs")
+            );
+        }
+
+        #[test]
+        fn start_menu_dir_all_users_is_programdata() {
+            let _guard = test_lock();
+            clear_dirs();
+            assert_eq!(
+                start_menu_dir(InstallScope::AllUsers),
+                PathBuf::from("C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs")
+            );
+        }
+
+        #[test]
+        fn dirs_override_wins_over_env() {
+            let _guard = test_lock();
+            let (_root, desktop, start_menu) = override_dirs("shortcut-ovr");
+            assert_eq!(desktop_dir(InstallScope::CurrentUser), desktop);
+            assert_eq!(desktop_dir(InstallScope::AllUsers), desktop);
+            assert_eq!(start_menu_dir(InstallScope::CurrentUser), start_menu);
+            assert_eq!(start_menu_dir(InstallScope::AllUsers), start_menu);
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_shortcuts_writes_lnk_files() {
+            let _guard = test_lock();
+            let (root, desktop, start_menu) = override_dirs("shortcut-create");
+            let install = root.path().join("install");
+            std::fs::create_dir_all(&install).unwrap();
+
+            create_shortcuts(&install, InstallScope::CurrentUser)
+                .expect("shortcut creation should succeed");
+
+            assert!(desktop.join("Android UI MCP Server.lnk").exists());
+            assert!(
+                start_menu
+                    .join("Android UI MCP Server")
+                    .join("Android UI MCP Server.lnk")
+                    .exists()
+            );
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_shortcuts_fails_when_desktop_dir_blocked() {
+            let _guard = test_lock();
+            let root = crate::test_support::temp_dir("shortcut-bad-desktop");
+            // Desktop path is an existing FILE → create_dir_all fails.
+            let blocker = root.path().join("blocker");
+            std::fs::write(&blocker, b"x").unwrap();
+            crate::test_support::set_shortcut_dirs(Some((
+                blocker.join("desktop"),
+                root.path().join("start-menu"),
+            )));
+
+            let install = root.path().join("install");
+            let err =
+                create_shortcuts(&install, InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("Desktop dir"), "unexpected error: {err}");
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_shortcuts_fails_when_start_menu_dir_blocked() {
+            let _guard = test_lock();
+            let root = crate::test_support::temp_dir("shortcut-bad-sm");
+            let blocker = root.path().join("blocker");
+            std::fs::write(&blocker, b"x").unwrap();
+            crate::test_support::set_shortcut_dirs(Some((
+                root.path().join("desktop"),
+                blocker.join("start-menu"),
+            )));
+
+            let install = root.path().join("install");
+            let err =
+                create_shortcuts(&install, InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("Start Menu dir"), "unexpected error: {err}");
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_shortcuts_fails_when_desktop_lnk_fails() {
+            let _guard = test_lock();
+            let root = crate::test_support::temp_dir("shortcut-badlnk-desktop");
+            // A quote in the desktop path breaks the PowerShell script for
+            // the FIRST create_lnk.
+            crate::test_support::set_shortcut_dirs(Some((
+                root.path().join("it's-here").join("desktop"),
+                root.path().join("start-menu"),
+            )));
+
+            let install = root.path().join("install");
+            let err =
+                create_shortcuts(&install, InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("PowerShell failed"), "unexpected error: {err}");
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_shortcuts_fails_when_start_menu_lnk_fails() {
+            let _guard = test_lock();
+            let root = crate::test_support::temp_dir("shortcut-badlnk-sm");
+            // Desktop succeeds; the quote in the start-menu path breaks the
+            // SECOND create_lnk.
+            crate::test_support::set_shortcut_dirs(Some((
+                root.path().join("desktop"),
+                root.path().join("it's-here").join("start-menu"),
+            )));
+
+            let install = root.path().join("install");
+            let err =
+                create_shortcuts(&install, InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("PowerShell failed"), "unexpected error: {err}");
+            assert!(
+                root.path()
+                    .join("desktop")
+                    .join("Android UI MCP Server.lnk")
+                    .exists()
+            );
+            clear_dirs();
+        }
+
+        #[test]
+        fn create_lnk_fails_on_bad_powershell_args() {
+            let _guard = test_lock();
+            let root = crate::test_support::temp_dir("shortcut-badlnk");
+            // A single quote in the target path breaks the generated
+            // PowerShell script → non-zero exit → error branch.
+            let weird = root.path().join("it's-here");
+            std::fs::create_dir_all(&weird).unwrap();
+            let err = create_lnk(
+                &root.path().join("link.lnk"),
+                &weird.join("target.exe"),
+                "",
+                &weird.join("icon.exe"),
+            )
+            .expect_err("should fail");
+            assert!(err.contains("PowerShell failed"), "unexpected error: {err}");
+        }
+
+        #[test]
+        fn create_lnk_fails_when_powershell_missing() {
+            let _guard = test_lock();
+            // Empty PATH → CreateProcess cannot find powershell.exe.
+            let _path = EnvVar::set("PATH", "");
+            let root = crate::test_support::temp_dir("shortcut-nops");
+            let err = create_lnk(
+                &root.path().join("link.lnk"),
+                &root.path().join("target.exe"),
+                "",
+                &root.path().join("icon.exe"),
+            )
+            .expect_err("should fail");
+            assert!(
+                err.contains("Failed to launch PowerShell"),
+                "unexpected error: {err}"
+            );
+        }
+
+        #[test]
+        fn remove_shortcuts_is_ok_when_nothing_exists() {
+            let _guard = test_lock();
+            let (root, _desktop, _start_menu) = override_dirs("shortcut-rm-none");
+            remove_shortcuts(InstallScope::CurrentUser).expect("should succeed");
+            remove_shortcuts(InstallScope::AllUsers).expect("should succeed");
+            let _ = root;
+            clear_dirs();
+        }
+
+        #[test]
+        fn remove_shortcuts_deletes_lnk_and_menu_folder() {
+            let _guard = test_lock();
+            let (_root, desktop, start_menu) = override_dirs("shortcut-rm");
+            std::fs::create_dir_all(&desktop).unwrap();
+            std::fs::write(desktop.join("Android UI MCP Server.lnk"), b"lnk").unwrap();
+            let menu = start_menu.join("Android UI MCP Server");
+            std::fs::create_dir_all(&menu).unwrap();
+            std::fs::write(menu.join("extra.txt"), b"x").unwrap();
+
+            remove_shortcuts(InstallScope::CurrentUser).expect("should succeed");
+            assert!(!desktop.join("Android UI MCP Server.lnk").exists());
+            assert!(!menu.exists());
+            clear_dirs();
+        }
+
+        #[test]
+        fn remove_shortcuts_fails_when_desktop_link_is_dir() {
+            let _guard = test_lock();
+            let (root, desktop, _start_menu) = override_dirs("shortcut-rm-bad");
+            // A directory named *.lnk → remove_file fails with a non-NotFound error.
+            std::fs::create_dir_all(desktop.join("Android UI MCP Server.lnk")).unwrap();
+
+            let err = remove_shortcuts(InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("Desktop shortcut"), "unexpected error: {err}");
+            let _ = root;
+            clear_dirs();
+        }
+
+        #[test]
+        fn remove_shortcuts_fails_when_start_menu_is_file() {
+            let _guard = test_lock();
+            let (root, desktop, start_menu) = override_dirs("shortcut-rm-badsm");
+            std::fs::create_dir_all(&desktop).unwrap();
+            std::fs::create_dir_all(&start_menu).unwrap();
+            // Start-menu entry exists but is a FILE → remove_dir_all fails.
+            std::fs::write(start_menu.join("Android UI MCP Server"), b"x").unwrap();
+
+            let err = remove_shortcuts(InstallScope::CurrentUser).expect_err("should fail");
+            assert!(err.contains("Start Menu folder"), "unexpected error: {err}");
+            let _ = root;
+            clear_dirs();
+        }
     }
 }
 

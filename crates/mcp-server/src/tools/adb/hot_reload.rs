@@ -81,3 +81,65 @@ impl McpTool for HotReloadTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_and_validates_package() {
+        let tool = HotReloadTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool.execute(&json!({"package": "bad pkg"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+    }
+
+    #[tokio::test]
+    async fn broadcasts_reload_intent() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        // The tool builds `am broadcast -a com.{package}.RELOAD` — the `com.`
+        // prefix is added unconditionally, so `com.example.app` becomes
+        // `com.com.example.app.RELOAD` on the wire.
+        fake.shell_text("example.app.RELOAD", "done\n");
+        fake.on_shell(
+            Some("emu"),
+            "bad.app.RELOAD",
+            ShellReply::fail("broadcast failed"),
+        );
+        let tool = HotReloadTool::new();
+
+        let result = tool
+            .execute(&json!({"package": "com.example.app", "serial": "emu"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("done\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+
+        let result = tool
+            .execute(&json!({"package": "com.bad.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("broadcast failed"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = HotReloadTool::new();
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

@@ -205,6 +205,58 @@ jobs:
       - name: Frontend unit tests (vitest)
         run: npm run test:unit:run
 
+  coverage:
+    name: Coverage gate (main workspace)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Coverage gate — 100% line coverage or fail
+        run: node scripts/check-coverage.mjs --main-only
+
+  coverage-windows:
+    name: Coverage gate (installer)
+    runs-on: windows-2025-vs2026
+    needs: changes
+    if: ${{ always() && (github.event_name == 'push' || needs.changes.outputs.windows == 'true') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Coverage gate — installer 100% line coverage or fail
+        run: node scripts/check-coverage.mjs --installer-only
+
   security-reports:
     name: Generate Trivy CVE reports
     runs-on: ubuntu-latest

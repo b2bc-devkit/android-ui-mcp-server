@@ -50,12 +50,19 @@ fn framebuffer_to_image(mut img: image::RgbaImage) -> image::DynamicImage {
     image::DynamicImage::ImageRgba8(img)
 }
 
+/// Remote path for the `screencap -p` artifact. Fixed so fake-ADB
+/// `seed_file` can serve pull bytes deterministically in tests; the file
+/// is removed right after the pull.
+fn remote_screenshot_path() -> String {
+    "/sdcard/mcp_ui_ocr_shot.png".to_string()
+}
+
 /// Legacy capture path: `screencap -p` to a device temp file, pull, decode.
 fn capture_screenshot_via_screencap(
     manager: &crate::adb::AdbManager,
     serial: Option<&str>,
 ) -> Result<image::DynamicImage, String> {
-    let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+    let remote_path = remote_screenshot_path();
     let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
     if !capture.success {
         return Err(capture
@@ -392,12 +399,372 @@ impl McpTool for OcrTool {
 
 #[cfg(test)]
 mod tests {
-    use super::framebuffer_to_image;
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb is an RAII guard that must stay alive for the whole test"
+    )]
+    use super::{
+        CropRegion, OcrTool, framebuffer_to_image, parse_region, parse_tsv, remote_screenshot_path,
+    };
+    use crate::adb::{AdbResult, adb_pull_result_next, adb_shell_result_next};
+    use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply};
+    use crate::tools::McpTool;
+    use serde_json::json;
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
 
     #[test]
     fn framebuffer_to_image_forces_opaque_alpha() {
         let raw = image::RgbaImage::from_raw(2, 1, vec![10, 20, 30, 0, 40, 50, 60, 7]).unwrap();
         let img = framebuffer_to_image(raw).into_rgba8();
         assert_eq!(img.into_raw(), vec![10, 20, 30, 255, 40, 50, 60, 255]);
+    }
+
+    #[test]
+    fn parse_region_validates_and_clamps() {
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::new(100, 50));
+        // Missing right/bottom → None.
+        assert!(parse_region(&json!({"left": 0, "top": 0}), &img).is_none());
+        // Inverted ranges → None (raw and post-clamp).
+        assert!(
+            parse_region(
+                &json!({"left": 10, "top": 0, "right": 5, "bottom": 20}),
+                &img
+            )
+            .is_none()
+        );
+        assert!(
+            parse_region(
+                &json!({"left": 0, "top": 20, "right": 50, "bottom": 10}),
+                &img
+            )
+            .is_none()
+        );
+        assert!(
+            parse_region(
+                &json!({"left": 200, "top": 0, "right": 300, "bottom": 50}),
+                &img
+            )
+            .is_none()
+        );
+        // Out-of-bounds coords clamp to the image.
+        let c: CropRegion = parse_region(
+            &json!({"left": -5, "top": -5, "right": 500, "bottom": 500}),
+            &img,
+        )
+        .unwrap();
+        assert_eq!((c.left, c.top, c.width, c.height), (0, 0, 100, 50));
+        // left/top default to 0.
+        let c = parse_region(&json!({"right": 50, "bottom": 25}), &img).unwrap();
+        assert_eq!((c.left, c.top, c.width, c.height), (0, 0, 50, 25));
+    }
+
+    #[test]
+    fn parse_tsv_skips_header_and_short_rows() {
+        let tsv = "level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext\n\
+                   1\t1\t0\t0\t0\t0\t0\t0\t10\t10\t-1\t\n\
+                   short\n\
+                   x\t1\t1\t1\t1\t9\tbad\t2\t3\t4\tabc\tHi\n";
+        let rows = parse_tsv(tsv);
+        // Header + "short" skipped; two 12-field rows kept with parse fallbacks.
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].level, 0); // fields[5] = "0"
+        assert_eq!(rows[0].text, "");
+        assert_eq!(rows[0].conf, -1.0);
+        assert_eq!(rows[1].level, 9);
+        assert_eq!(rows[1].text, "Hi");
+        assert_eq!(rows[1].conf, -1.0); // "abc" unparseable → -1
+        assert_eq!(rows[1].bbox, (0, 2, 3, 4)); // "bad" → 0
+    }
+
+    // ------------------------------------------------------------------
+    // Fake `tesseract` binary — compiled once per test process with rustc.
+    // Honors MCP_TEST_TESSERACT_TSV (printed verbatim) and
+    // MCP_TEST_TESSERACT_EXIT (forced exit code + stderr).
+    // ------------------------------------------------------------------
+
+    /// TSV shaped for this module's `parse_tsv`: col index 5 acts as the
+    /// level (4 = line, 5 = word), col 10 = conf, col 11 = text.
+    const FAKE_TSV: &str = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
+1\t1\t0\t0\t0\t0\t0\t0\t100\t50\t-1\t\n\
+4\t1\t1\t1\t1\t4\t10\t10\t80\t20\t-1\tHello World\n\
+5\t1\t1\t1\t1\t5\t10\t10\t30\t20\t96.5\tHello\n\
+5\t1\t1\t1\t1\t5\t45\t10\t45\t20\t88.0\tWorld\n";
+
+    /// Platform-specific executable name for the fake `tesseract` — a
+    /// `cfg`-selected constant so no dead `else` branch is ever compiled.
+    #[cfg(windows)]
+    const TESSERACT_EXE: &str = "tesseract.exe";
+    #[cfg(not(windows))]
+    const TESSERACT_EXE: &str = "tesseract";
+
+    fn fake_tesseract_dir() -> PathBuf {
+        static DIR: OnceLock<PathBuf> = OnceLock::new();
+        DIR.get_or_init(|| {
+            let dir =
+                std::env::temp_dir().join(format!("mcp-fake-tesseract-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("fake tesseract dir");
+            let src = dir.join("tess.rs");
+            std::fs::write(
+                &src,
+                "fn main() {\n\
+                 \x20   if let Ok(c) = std::env::var(\"MCP_TEST_TESSERACT_EXIT\") {\n\
+                 \x20       eprintln!(\"mock tesseract forced failure\");\n\
+                 \x20       std::process::exit(c.parse::<i32>().unwrap_or(1));\n\
+                 \x20   }\n\
+                 \x20   if let Ok(t) = std::env::var(\"MCP_TEST_TESSERACT_TSV\") {\n\
+                 \x20       print!(\"{}\", t);\n\
+                 \x20   }\n\
+                 }\n",
+            )
+            .expect("fake tesseract source");
+            let out = dir.join(TESSERACT_EXE);
+            let status = std::process::Command::new("rustc")
+                .arg("--edition")
+                .arg("2021")
+                .arg(&src)
+                .arg("-o")
+                .arg(&out)
+                .status()
+                .expect("rustc must be available to build the fake tesseract");
+            assert!(status.success(), "fake tesseract compile failed");
+            dir
+        })
+        .clone()
+    }
+
+    /// Prepend the fake-tesseract dir to PATH (restored by `EnvGuard`).
+    fn install_fake_tesseract(env: &mut EnvGuard) {
+        let mut paths = vec![fake_tesseract_dir()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        let joined = std::env::join_paths(paths).expect("join PATH");
+        env.set("PATH", &joined.to_string_lossy());
+    }
+
+    #[tokio::test]
+    async fn ocr_execute_end_to_end_with_fake_tesseract() {
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr")]);
+        // 100x50 framebuffer → capture without any shell/screencap.
+        let mut rgba = vec![0u8; 100 * 50 * 4];
+        for px in rgba.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[200, 200, 200, 255]);
+        }
+        adb.set_framebuffer(100, 50, rgba);
+
+        let mut env = EnvGuard::new();
+        install_fake_tesseract(&mut env);
+        env.set("MCP_TEST_TESSERACT_TSV", FAKE_TSV);
+        env.remove("MCP_TEST_TESSERACT_EXIT");
+
+        let r = OcrTool::new()
+            .execute(&json!({
+                "serial": "dev-ocr",
+                "language": "eng",
+                "returnWords": true,
+                "region": {"left": 10, "top": 5, "right": 60, "bottom": 45},
+            }))
+            .await;
+        assert!(r.success, "err={:?} data={:?}", r.error, r.data);
+        assert_eq!(r.data["text"], json!("Hello World"));
+        assert_eq!(r.data["confidence"], json!(92));
+        assert_eq!(r.data["language"], json!("eng"));
+        // Cropped to 50x40; word bboxes shifted by the crop origin (10,5).
+        assert_eq!(r.data["imageWidth"], json!(50));
+        assert_eq!(r.data["imageHeight"], json!(40));
+        assert_eq!(r.data["wordCount"], json!(2));
+        let words = r.data["words"].as_array().unwrap();
+        assert_eq!(words[0]["text"], json!("Hello"));
+        assert_eq!(words[0]["bbox"]["x"], json!(20));
+        assert_eq!(words[0]["bbox"]["y"], json!(15));
+        assert_eq!(words[0]["bbox"]["width"], json!(30));
+        assert_eq!(r.data["lines"].as_array().unwrap().len(), 1);
+        assert!(r.data.get("region").is_some());
+        assert_eq!(r.data["serial"], json!("dev-ocr"));
+    }
+
+    #[tokio::test]
+    async fn ocr_screencap_fallback_and_tesseract_failure() {
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr2")]);
+        // No framebuffer → screencap+pull path; seed the deterministic
+        // remote path with a real PNG.
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            20,
+            20,
+            image::Rgba([9, 9, 9, 255]),
+        ));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        adb.seed_file(remote_screenshot_path().as_str(), png);
+
+        let mut env = EnvGuard::new();
+        install_fake_tesseract(&mut env);
+        env.set("MCP_TEST_TESSERACT_EXIT", "3");
+
+        let r = OcrTool::new().execute(&json!({"serial": "dev-ocr2"})).await;
+        assert!(!r.success);
+        let err = r.error.unwrap();
+        assert!(err.contains("tesseract failed"), "err: {err}");
+        assert!(adb.saw_request("screencap"));
+        assert!(adb.saw_request("rm -f"));
+    }
+
+    #[tokio::test]
+    async fn ocr_capture_failures_surface_errors() {
+        // No device at all → shell/framebuffer calls fail.
+        {
+            let _adb = FakeAdb::start_with(vec![]);
+            let r = OcrTool::new().execute(&json!({"serial": "ghost"})).await;
+            assert!(!r.success);
+        }
+
+        // Device present but screencap fails and no framebuffer.
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr3")]);
+        adb.on_shell(
+            Some("dev-ocr3"),
+            "screencap",
+            ShellReply::fail("no display"),
+        );
+        let r = OcrTool::new().execute(&json!({"serial": "dev-ocr3"})).await;
+        assert!(!r.success);
+        assert!(r.error.is_some());
+    }
+
+    #[tokio::test]
+    async fn ocr_pull_failure_surfaces_error() {
+        let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr4")]);
+        // No framebuffer → screencap path; screencap "succeeds" but the remote
+        // file was never seeded → pull fails and the cleanup arm runs.
+        let r = OcrTool::new().execute(&json!({"serial": "dev-ocr4"})).await;
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("pull"));
+    }
+
+    /// `error: None` `AdbResult`s are unreachable through the real protocol —
+    /// `capture_screenshot_via_screencap` must still surface a fallback message
+    /// via `unwrap_or_else`. The shell/pull overrides inject such results.
+    #[tokio::test]
+    async fn ocr_capture_error_none_fallbacks() {
+        let no_err = || AdbResult {
+            success: false,
+            output: None,
+            error: None,
+        };
+
+        // screencap fails with error=None → "screencap failed" fallback.
+        // No framebuffer → via_screencap; screencap is the first shell call.
+        {
+            let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr8")]);
+            adb_shell_result_next(no_err());
+            let r = OcrTool::new().execute(&json!({"serial": "dev-ocr8"})).await;
+            assert!(!r.success);
+            assert!(
+                r.error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("screencap failed"),
+                "{:?}",
+                r.error
+            );
+        }
+
+        // pull fails with error=None → "pull failed" fallback (screencap ok).
+        {
+            let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr9")]);
+            adb_pull_result_next(no_err());
+            let r = OcrTool::new().execute(&json!({"serial": "dev-ocr9"})).await;
+            assert!(!r.success);
+            assert!(
+                r.error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("pull failed"),
+                "{:?}",
+                r.error
+            );
+        }
+    }
+
+    /// The `fs::read`/decode error arms in `capture_screenshot_via_screencap`
+    /// mirror the other screenshot tools: a pull override that reports success
+    /// without creating the local file exercises the read arm, and garbage
+    /// bytes seeded at the remote path exercise the decode arm.
+    #[tokio::test]
+    async fn ocr_capture_read_and_decode_failures() {
+        // fs::read failure — pull "succeeds" but never writes local_tmp.
+        // Each FakeAdb is scoped so the next `start_with` can take the lock.
+        {
+            let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr6")]);
+            adb_pull_result_next(AdbResult::ok("pulled"));
+            let r = OcrTool::new().execute(&json!({"serial": "dev-ocr6"})).await;
+            assert!(!r.success);
+            assert!(
+                r.error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("read screenshot"),
+                "{:?}",
+                r.error
+            );
+        }
+
+        // Decode failure — pull writes non-image bytes.
+        {
+            let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr7")]);
+            adb.seed_file(remote_screenshot_path().as_str(), b"not-a-png".to_vec());
+            let r = OcrTool::new().execute(&json!({"serial": "dev-ocr7"})).await;
+            assert!(!r.success);
+            assert!(
+                r.error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("decode screenshot"),
+                "{:?}",
+                r.error
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn ocr_tesseract_spawn_failure_non_not_found() {
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr5")]);
+        // Framebuffer supplies the screenshot without shell/screencap.
+        let mut rgba = vec![0u8; 4 * 4 * 4];
+        for px in rgba.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[255, 255, 255, 255]);
+        }
+        adb.set_framebuffer(4, 4, rgba);
+
+        // A *directory* named `tesseract` in PATH → spawn fails with a
+        // non-NotFound io error → the "Failed to spawn tesseract" arm.
+        let dir = std::env::temp_dir().join(format!("mcp-bad-tesseract-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("bad tesseract dir");
+        std::fs::create_dir_all(dir.join(TESSERACT_EXE)).expect("tesseract dir entry");
+        let mut env = EnvGuard::new();
+        let mut paths = vec![dir.clone()];
+        paths.extend(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        ));
+        let joined = std::env::join_paths(paths).expect("join PATH");
+        env.set("PATH", &joined.to_string_lossy());
+
+        let r = OcrTool::new().execute(&json!({"serial": "dev-ocr5"})).await;
+        assert!(!r.success);
+        assert!(
+            r.error.unwrap().contains("Failed to spawn tesseract"),
+            "expected spawn error"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remote_path_is_deterministic_under_test() {
+        assert_eq!(
+            remote_screenshot_path(),
+            "/sdcard/mcp_ui_ocr_shot.png".to_string()
+        );
     }
 }

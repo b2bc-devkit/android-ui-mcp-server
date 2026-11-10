@@ -225,3 +225,16 @@ pub const PAYLOAD_JS: &str = r#"(() => {
   return 'payload installed';
 })();
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_constants_are_well_formed() {
+        assert_eq!(PAYLOAD_VERSION, "1.0.0-rust");
+        assert!(PAYLOAD_JS.contains("__mcpPW"));
+        assert!(PAYLOAD_JS.contains(PAYLOAD_VERSION));
+        assert!(PAYLOAD_JS.contains("getPendingNetworkRequests"));
+    }
+}

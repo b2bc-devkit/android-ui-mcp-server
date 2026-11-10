@@ -65,3 +65,57 @@ impl McpTool for HealthCheckTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_health_check_definition() {
+        let tool = HealthCheckTool;
+        assert_eq!(tool.name(), "pw_health_check");
+        assert_ne!(tool.description(), "");
+        assert_eq!(tool.input_schema()["required"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = HealthCheckTool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session =
+            TestSession::with_rules(&[("document.readyState", CdpReply::eval_string("complete"))])
+                .await;
+        let result = HealthCheckTool.execute(&json!({})).await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["healthy"], json!(true));
+        assert_eq!(result.data["connectedPackage"], json!("com.test.app"));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session = TestSession::with_rules(&[(
+            "document.readyState",
+            CdpReply::Error("cdp boom".to_string()),
+        )])
+        .await;
+        let result = HealthCheckTool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("cdp boom"));
+        session.disconnect().await;
+    }
+}

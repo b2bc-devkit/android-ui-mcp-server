@@ -270,12 +270,15 @@ fn parse_hierarchy(xml: &str, normalize_tags: bool) -> Result<UiNode, String> {
                 stack.push(element_to_node(&e, normalize_tags));
             }
             Ok(Event::End(_)) => {
-                if let Some(node) = stack.pop() {
-                    if let Some(parent) = stack.last_mut() {
-                        parent.children.push(node);
-                    } else {
-                        root = Some(node);
-                    }
+                // quick-xml only emits `End` for a tag with a matching
+                // `Start` (check_end_names + allow_unmatched_ends=false),
+                // and our stack tracks every `Start`, so `pop` always
+                // yields the element being closed.
+                let node = stack.pop().expect("end tag always matches an open element");
+                if let Some(parent) = stack.last_mut() {
+                    parent.children.push(node);
+                } else {
+                    root = Some(node);
                 }
             }
             Ok(Event::Empty(e)) => {
@@ -607,6 +610,10 @@ mod tests {
         assert!(parse_ui_hierarchy("not xml").is_err());
     }
 
+    // NOTE: `stack.pop()` in the End-event branch cannot yield `None` —
+    // quick-xml rejects unmatched/mismatched close tags before emitting
+    // `Event::End`, so the stack always holds the closing element.
+
     #[test]
     fn find_clickable_collects_all_levels() {
         let mut root = attr_node("root", &[]);
@@ -743,5 +750,135 @@ mod tests {
         assert_eq!(parse_bounds("[0,0][1,1]x"), None);
         assert_eq!(parse_bounds("[0,0][1,99999999999]"), None);
         assert_eq!(parse_bounds("[+1,2][3,4]"), Some((1, 2, 3, 4)));
+    }
+
+    #[test]
+    fn parse_bounds_rejects_i64_and_empty_digit_overflows() {
+        // 20 digits overflows the i64 accumulator before the i32 check.
+        assert_eq!(parse_bounds("[0,0][1,99999999999999999999]"), None);
+        // A sign with no digits is not a number.
+        assert_eq!(parse_bounds("[-,1][2,3]"), None);
+        assert_eq!(parse_bounds("[+,1][2,3]"), None);
+        // Brackets/commas in the wrong places fail `expect`.
+        assert_eq!(parse_bounds("(1,2)[3,4]"), None);
+        assert_eq!(parse_bounds("[1;2][3,4]"), None);
+        assert_eq!(parse_bounds("[1,2][3,4"), None);
+    }
+
+    #[test]
+    fn attributes_insert_updates_existing_key() {
+        let mut attributes = Attributes::default();
+        attributes.insert("text", "old");
+        attributes.insert("text", "new");
+        attributes.insert("class", "android.Button");
+        assert_eq!(attributes.len(), 2);
+        assert_eq!(attributes.get("text"), Some("new"));
+        assert!(!attributes.is_empty());
+        let collected: Vec<(&str, &str)> = attributes.iter().collect();
+        assert_eq!(
+            collected,
+            vec![("text", "new"), ("class", "android.Button")]
+        );
+        assert!(Attributes::default().is_empty());
+    }
+
+    #[test]
+    fn attributes_deserialize_rejects_non_map() {
+        let json = serde_json::json!({"tag": "node", "attributes": ["not", "a", "map"]});
+        assert!(serde_json::from_value::<UiNode>(json).is_err());
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_reports_xml_syntax_errors() {
+        // Truncated markup hits quick_xml's UnexpectedEof → Err arm.
+        assert!(parse_ui_hierarchy("<root").is_err());
+        assert!(parse_ui_hierarchy("<root><child").is_err());
+        assert!(parse_ui_hierarchy("<root a='").is_err());
+    }
+
+    #[test]
+    fn parse_ui_hierarchy_keeps_raw_attr_value_when_entity_invalid() {
+        // `&` not starting a valid entity makes unescape_value fail → the
+        // raw attribute bytes are kept as a fallback.
+        let xml = "<hierarchy><node text=\"a & b\" /></hierarchy>";
+        let root = parse_ui_hierarchy(xml).unwrap();
+        assert_eq!(root.children[0].get_attr("text"), Some("a & b"));
+    }
+
+    #[test]
+    fn node_accessors_handle_missing_attributes() {
+        let node = attr_node("node", &[]);
+        assert_eq!(node.bounds(), None);
+        assert_eq!(node.center(), None);
+        assert_eq!(node.class(), None);
+        assert_eq!(node.resource_id(), None);
+        assert_eq!(node.text(), None);
+    }
+
+    #[test]
+    fn find_by_resource_id_matches_and_recurses() {
+        let mut root = attr_node("root", &[]);
+        let mut parent = attr_node("parent", &[("resource-id", "other.id")]);
+        parent
+            .children
+            .push(attr_node("child", &[("resource-id", "com.app:id/btn")]));
+        parent.children.push(attr_node("plain", &[]));
+        root.children.push(parent);
+        root.children
+            .push(attr_node("top", &[("resource-id", "com.app:id/btn")]));
+        let matches = find_by_resource_id(&root, "com.app:id/btn");
+        assert_eq!(matches.len(), 2);
+        assert_eq!(matches[0].tag, "child");
+        assert_eq!(matches[1].tag, "top");
+        assert!(find_by_resource_id(&root, "absent.id").is_empty());
+    }
+
+    #[test]
+    fn find_by_text_ignores_nodes_without_text() {
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node("bare", &[]));
+        root.children.push(attr_node("txt", &[("text", "needle")]));
+        let matches = find_by_text(&root, "needle");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].tag, "txt");
+    }
+
+    #[test]
+    fn find_by_xpath_unsupported_predicates_match_nothing() {
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node(
+            "node",
+            &[("text", "x"), ("class", "android.Button")],
+        ));
+        // contains() without a comma → Unsupported predicate.
+        assert!(find_by_xpath(&root, "//Button[contains(abc)]").is_empty());
+        // Non-attribute predicate → Unsupported.
+        assert!(find_by_xpath(&root, "//Button[position()=1]").is_empty());
+        // Empty tag after // → compile fails → no matches.
+        assert!(find_by_xpath(&root, "//[@text='x']").is_empty());
+    }
+
+    #[test]
+    fn find_by_xpath_supports_double_quoted_equals() {
+        let mut root = attr_node("root", &[]);
+        root.children.push(attr_node(
+            "node",
+            &[("text", "Save"), ("class", "android.Button")],
+        ));
+        let matches = find_by_xpath(&root, "//Button[@text=\"Save\"]");
+        assert_eq!(matches.len(), 1);
+    }
+
+    #[test]
+    fn find_by_xpath_non_ascii_tag_uses_lowercase_path() {
+        let mut root = attr_node("root", &[]);
+        root.children
+            .push(attr_node("node", &[("class", "android.widget.Bütton")]));
+        root.children
+            .push(attr_node("BÜTNODE", &[("class", "x.BÜTNODE")]));
+        // Non-ASCII query tag exercises the to_lowercase() comparison arms.
+        let matches = find_by_xpath(&root, "//bütton");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].class(), Some("android.widget.Bütton"));
     }
 }

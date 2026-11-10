@@ -46,6 +46,93 @@ fn session_lock() -> &'static tokio::sync::Mutex<Option<WebViewSession>> {
     SESSION.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
+/// `AdbManager::new` is infallible in production builds. Under `cfg(test)`
+/// the Nth call (1-based) since the last `ADB_MANAGER_CALLS` reset fails —
+/// see the `ADB_MANAGER_FAIL_AT` hook. Every caller of this function runs
+/// under the session test lock in tests, so the sequence is deterministic.
+fn adb_manager() -> Result<AdbManager, String> {
+    #[cfg(test)]
+    {
+        let call = ADB_MANAGER_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        if call == ADB_MANAGER_FAIL_AT.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("forced AdbManager::new failure for test".to_string());
+        }
+    }
+    AdbManager::new()
+}
+
+/// Test hook: 1-based call number of [`adb_manager`] that should fail;
+/// `usize::MAX` disables the hook. Reset [`ADB_MANAGER_CALLS`] to 0 before
+/// each scenario so call numbering is deterministic.
+#[cfg(test)]
+static ADB_MANAGER_FAIL_AT: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+/// Test hook: counts [`adb_manager`] invocations (see [`ADB_MANAGER_FAIL_AT`]).
+#[cfg(test)]
+static ADB_MANAGER_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Test-only helper: reset the [`adb_manager`] failure hook and counter.
+#[cfg(test)]
+fn reset_adb_manager_hook() {
+    ADB_MANAGER_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+    ADB_MANAGER_FAIL_AT.store(usize::MAX, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Binding `127.0.0.1:0` is effectively infallible in production builds;
+/// under `cfg(test)` the next call fails once when `FORCE_BIND_FAILURE`
+/// is set.
+async fn bind_ephemeral() -> std::io::Result<tokio::net::TcpListener> {
+    #[cfg(test)]
+    if FORCE_BIND_FAILURE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "forced bind failure for test",
+        ));
+    }
+    tokio::net::TcpListener::bind("127.0.0.1:0").await
+}
+
+/// Test hook: makes the next [`bind_ephemeral`] call fail once.
+#[cfg(test)]
+static FORCE_BIND_FAILURE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// `local_addr` on a bound listener is infallible in production builds;
+/// under `cfg(test)` the next call fails once when
+/// `FORCE_LOCAL_ADDR_FAILURE` is set.
+fn listener_port(listener: &tokio::net::TcpListener) -> std::io::Result<u16> {
+    #[cfg(test)]
+    if FORCE_LOCAL_ADDR_FAILURE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err(std::io::Error::other("forced local_addr failure for test"));
+    }
+    listener.local_addr().map(|a| a.port())
+}
+
+/// Test hook: makes the next [`listener_port`] call fail once.
+#[cfg(test)]
+static FORCE_LOCAL_ADDR_FAILURE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Test hook: makes the next [`WebViewSession::connect`] report an ADB
+/// port-forward failure without issuing `host:forward`.
+#[cfg(test)]
+static FORCE_FORWARD_FAILURE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Test hook: makes the next [`WebViewSession::disconnect`] call return an
+/// error once. `disconnect` is infallible in production, so without this
+/// seam the `Err` arm in the `ui_webview disconnect` command is unreachable.
+#[cfg(test)]
+pub(crate) static FORCE_DISCONNECT_FAILURE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Test hook: extra delay (ms) between TCP connect and the HTTP write in
+/// [`http_get_json`], so server-side resets can land before the client
+/// writes — staging the "HTTP write error" path deterministically.
+#[cfg(test)]
+static HTTP_WRITE_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Regex matching `@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?` — same as the TS impl.
 fn devtools_remote_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -54,6 +141,30 @@ fn devtools_remote_re() -> &'static Regex {
         Regex::new(r"@?([a-zA-Z0-9_.]+)_devtools_remote(?:_(\d+))?")
             .expect("devtools_remote regex is a valid literal")
     })
+}
+
+/// Issue the ADB `forward tcp:{port} localabstract:{socket}` for a new
+/// session. Under `cfg(test)` the next call reports failure once when
+/// `FORCE_FORWARD_FAILURE` is set.
+fn adb_forward(
+    manager: &AdbManager,
+    serial: Option<&str>,
+    free_port: u16,
+    socket_name: &str,
+) -> crate::adb::AdbResult {
+    #[cfg(test)]
+    if FORCE_FORWARD_FAILURE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return crate::adb::AdbResult {
+            success: false,
+            output: None,
+            error: None,
+        };
+    }
+    manager.forward_port(
+        serial,
+        &format!("tcp:{free_port}"),
+        &format!("localabstract:{socket_name}"),
+    )
 }
 
 impl WebViewSession {
@@ -69,7 +180,7 @@ impl WebViewSession {
     /// Returns `Err` if the ADB manager cannot be initialised.
     pub fn list_webviews(serial: Option<&str>) -> Result<Vec<WebViewInfo>, String> {
         log::trace!("[webview_session::list_webviews] entered with serial={serial:?}");
-        let manager = AdbManager::new().map_err(|e| {
+        let manager = adb_manager().map_err(|e| {
             log::error!("[webview_session::list_webviews] AdbManager::new() failed: {e}");
             e
         })?;
@@ -201,33 +312,24 @@ impl WebViewSession {
 
         // Find a free local port by binding to port 0, reading the port, then dropping.
         let free_port = {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                .await
-                .map_err(|e| {
-                    log::error!("[webview_session::connect] failed to find free port: {e}");
-                    format!("Failed to find free port: {e}")
-                })?;
-            listener
-                .local_addr()
-                .map_err(|e| {
-                    log::error!("[webview_session::connect] failed to get local addr: {e}");
-                    e.to_string()
-                })?
-                .port()
+            let listener = bind_ephemeral().await.map_err(|e| {
+                log::error!("[webview_session::connect] failed to find free port: {e}");
+                format!("Failed to find free port: {e}")
+            })?;
+            listener_port(&listener).map_err(|e| {
+                log::error!("[webview_session::connect] failed to get local addr: {e}");
+                e.to_string()
+            })?
         };
         log::debug!("[webview_session::connect] allocated free port: {free_port}");
         // Listener is dropped here, freeing the port.
 
         // Set up ADB port forwarding: tcp:{port} -> localabstract:{socket}
-        let manager = AdbManager::new().map_err(|e| {
+        let manager = adb_manager().map_err(|e| {
             log::error!("[webview_session::connect] AdbManager::new() failed: {e}");
             e
         })?;
-        let forward = manager.forward_port(
-            serial,
-            &format!("tcp:{free_port}"),
-            &format!("localabstract:{}", target.socket_name),
-        );
+        let forward = adb_forward(&manager, serial, free_port, &target.socket_name);
         if !forward.success {
             let err = format!(
                 "ADB port-forward failed: {}",
@@ -330,6 +432,10 @@ impl WebViewSession {
     /// the other session operations.
     pub async fn disconnect() -> Result<(), String> {
         log::trace!("[webview_session::disconnect] entered");
+        #[cfg(test)]
+        if FORCE_DISCONNECT_FAILURE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err("forced disconnect failure for test".to_string());
+        }
         let mut guard = session_lock().lock().await;
         if let Some(session) = guard.take() {
             log::info!(
@@ -379,6 +485,25 @@ impl WebViewSession {
     }
 }
 
+/// Test-only: install `session` as the global session, cleaning up any
+/// previously installed one (mirrors the replace-on-connect behaviour).
+#[cfg(test)]
+pub(crate) async fn install_session_for_test(session: WebViewSession) {
+    let mut guard = session_lock().lock().await;
+    if let Some(old) = guard.replace(session) {
+        cleanup_session(&old);
+    }
+}
+
+/// Test-only: remove the global session (if any) and clean it up.
+#[cfg(test)]
+pub(crate) async fn clear_session_for_test() {
+    let mut guard = session_lock().lock().await;
+    if let Some(session) = guard.take() {
+        cleanup_session(&session);
+    }
+}
+
 /// Clean up a session: close the CDP connection and remove the ADB port forward.
 fn cleanup_session(session: &WebViewSession) {
     log::trace!(
@@ -386,7 +511,7 @@ fn cleanup_session(session: &WebViewSession) {
         session.connected_package
     );
     session.controller.close();
-    if let Ok(manager) = AdbManager::new() {
+    if let Ok(manager) = adb_manager() {
         let _ = manager.shell(
             Some(&session.serial),
             &format!("forward --remove tcp:{}", session.local_port),
@@ -426,6 +551,15 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
         })?;
     log::debug!("[webview_session::http_get_json] connected to 127.0.0.1:{port}");
 
+    #[cfg(test)]
+    {
+        crate::webview::testkit::enable_trace_logs();
+        let delay_ms = HTTP_WRITE_DELAY_MS.load(std::sync::atomic::Ordering::SeqCst);
+        if delay_ms > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        }
+    }
+
     let request =
         format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.map_err(|e| {
@@ -454,10 +588,8 @@ async fn http_get_json(url: &str) -> Result<Value, String> {
     let body = &response[body_start + 4..];
 
     // Validate the HTTP status code before attempting to parse the body.
-    let status_line = headers.split("\r\n").next().ok_or_else(|| {
-        log::error!("[webview_session::http_get_json] empty HTTP response");
-        "Empty HTTP response".to_string()
-    })?;
+    // `split` always yields at least one item, even for an empty header block.
+    let status_line = headers.split("\r\n").next().unwrap_or_default();
     if !status_line.contains(" 200 ") && !status_line.contains(" 200\r") {
         log::error!("[webview_session::http_get_json] HTTP request failed: {status_line}");
         return Err(format!("HTTP request failed: {status_line}"));
@@ -563,4 +695,601 @@ fn dechunk(body: &str) -> Result<String, String> {
         pos += 2;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        clippy::fn_params_excessive_bools,
+        reason = "RAII test guards are held for the whole test; helper bools select test scenarios"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use crate::webview::testkit::{FakeCdp, TestSession, enable_trace_logs, session_test_guard};
+    use serde_json::json;
+    use std::sync::atomic::Ordering;
+
+    /// A `/proc/net/unix` line advertising `socket` (with a trailing newline).
+    fn unix_line(socket: &str) -> String {
+        format!("0000000000000000: 00000002 00000000 00010000 0001 01 12345 @{socket}\n")
+    }
+
+    /// FakeAdb preloaded with one ready device and a webview socket line for
+    /// `com.example.app_devtools_remote`.
+    fn adb_with_webview() -> FakeAdb {
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(
+            None,
+            "grep webview",
+            ShellReply::text(unix_line("com.example.app_devtools_remote")),
+        );
+        adb
+    }
+
+    /// Build a minimal [`WebViewSession`] for install/clear tests. The backing
+    /// FakeCdp is dropped immediately -- no CDP calls are made on these
+    /// sessions, only lifecycle cleanup.
+    async fn make_session(package: &str) -> WebViewSession {
+        let cdp = FakeCdp::start().await;
+        let client = CdpClient::connect(&cdp.ws_url())
+            .await
+            .expect("cdp connect");
+        WebViewSession {
+            controller: PlaywrightController::new(client),
+            connected_package: package.to_string(),
+            connected_socket: format!("{package}_devtools_remote"),
+            local_port: 0,
+            serial: "test-serial".to_string(),
+        }
+    }
+
+    /// Spawn a one-shot HTTP server that answers the first connection with
+    /// `response` (a complete HTTP/1.1 response). Returns the bound port.
+    fn spawn_http_server(response: &'static str) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind http server");
+        let port = listener.local_addr().expect("local_addr").port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0u8; 8192];
+                let _ = std::io::Read::read(&mut s, &mut buf);
+                let _ = std::io::Write::write_all(&mut s, response.as_bytes());
+            }
+        });
+        port
+    }
+
+    /// Spawn a server that RSTs the connection via `SO_LINGER { 0 }` --
+    /// `socket2` exposes the setsockopt that stable `std` keeps unstable.
+    /// `read_first` waits for the client's request bytes before resetting
+    /// (deterministic read error after a successful write).
+    fn spawn_rst_server(read_first: bool) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind rst server");
+        let port = listener.local_addr().expect("local_addr").port();
+        std::thread::spawn(move || {
+            // `map` runs the closure only on `Ok` — an accept error needs no
+            // branch of its own here; `drop` discards the `Result`.
+            drop(listener.accept().map(|(mut s, _)| {
+                if read_first {
+                    let mut buf = [0u8; 8192];
+                    let _ = std::io::Read::read(&mut s, &mut buf);
+                }
+                let _ = socket2::SockRef::from(&s).set_linger(Some(std::time::Duration::ZERO));
+            }));
+        });
+        port
+    }
+
+    // --- list_webviews ---
+
+    #[tokio::test]
+    async fn list_webviews_parses_dedups_and_resolves_pid() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(
+            None,
+            "grep webview",
+            ShellReply::text(format!(
+                "{}{}{}noise line\n",
+                unix_line("com.example.app_devtools_remote"),
+                unix_line("webview_devtools_remote_4321"),
+                unix_line("com.example.app_devtools_remote"),
+            )),
+        );
+        adb.on_shell(None, "cmdline", ShellReply::text("com.real.app "));
+
+        let webviews = WebViewSession::list_webviews(Some("emulator-5554")).unwrap();
+        assert_eq!(webviews.len(), 2);
+        assert_eq!(webviews[0].package_name, "com.example.app");
+        assert_eq!(webviews[0].socket_name, "com.example.app_devtools_remote");
+        assert_eq!(webviews[0].pid, 0);
+        assert_eq!(webviews[1].package_name, "com.real.app");
+        assert_eq!(webviews[1].socket_name, "webview_devtools_remote_4321");
+        assert_eq!(webviews[1].pid, 4321);
+    }
+
+    #[tokio::test]
+    async fn list_webviews_falls_back_to_devtools_grep() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(None, "grep webview", ShellReply::text(""));
+        adb.on_shell(
+            None,
+            "grep devtools",
+            ShellReply::text(unix_line("com.fb.app_devtools_remote")),
+        );
+        let webviews = WebViewSession::list_webviews(None).unwrap();
+        assert_eq!(webviews.len(), 1);
+        assert_eq!(webviews[0].package_name, "com.fb.app");
+    }
+
+    #[tokio::test]
+    async fn list_webviews_empty_when_no_sockets() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        let webviews = WebViewSession::list_webviews(None).unwrap();
+        assert!(webviews.is_empty());
+    }
+
+    #[tokio::test]
+    async fn list_webviews_stays_empty_when_both_greps_fail() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(None, "grep webview", ShellReply::fail("adb broke"));
+        adb.on_shell(None, "grep devtools", ShellReply::fail("still broke"));
+        let webviews = WebViewSession::list_webviews(None).unwrap();
+        assert!(webviews.is_empty());
+    }
+
+    #[tokio::test]
+    async fn list_webviews_keeps_socket_name_when_cmdline_unresolved() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(
+            None,
+            "grep webview",
+            ShellReply::text(unix_line("webview_devtools_remote_77")),
+        );
+        // cmdline reply has no dots -- package stays "webview".
+        adb.on_shell(None, "cmdline", ShellReply::text("webview "));
+        let webviews = WebViewSession::list_webviews(None).unwrap();
+        assert_eq!(webviews.len(), 1);
+        assert_eq!(webviews[0].package_name, "webview");
+        assert_eq!(webviews[0].pid, 77);
+    }
+
+    #[tokio::test]
+    async fn list_webviews_tolerates_cmdline_shell_failure() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        adb.on_shell(
+            None,
+            "grep webview",
+            ShellReply::text(unix_line("webview_devtools_remote_88")),
+        );
+        // The /proc/<pid>/cmdline lookup fails at the ADB level -- the
+        // socket-derived name is kept.
+        adb.on_shell(None, "cmdline", ShellReply::fail("shell broke"));
+        let webviews = WebViewSession::list_webviews(None).unwrap();
+        assert_eq!(webviews.len(), 1);
+        assert_eq!(webviews[0].package_name, "webview");
+        assert_eq!(webviews[0].pid, 88);
+    }
+
+    #[tokio::test]
+    async fn list_webviews_propagates_manager_error() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        ADB_MANAGER_FAIL_AT.store(1, Ordering::SeqCst);
+        let err = WebViewSession::list_webviews(None).unwrap_err();
+        assert!(err.contains("forced AdbManager"), "unexpected: {err}");
+    }
+
+    // --- connect: early failures ---
+
+    #[tokio::test]
+    async fn connect_fails_without_webviews() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = FakeAdb::start_with(vec![FakeDevice::ready("emulator-5554")]);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("No debuggable WebView"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_for_unknown_package() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        let err = WebViewSession::connect(None, Some("nonexistent.pkg"))
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains("No WebView found for package: nonexistent.pkg"),
+            "unexpected: {err}"
+        );
+        assert!(err.contains("com.example.app"), "missing list: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_when_devtools_unreachable() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        // No map_device_endpoint -- the forward proxy cannot reach the target.
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("DevTools endpoint"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_non_array_pages() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        cdp.set_pages(json!({"not": "an array"}));
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("non-array"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_empty_pages() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        cdp.set_pages(json!([]));
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("No debuggable pages"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_missing_ws_url() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        cdp.set_pages(json!([{"title": "no ws url"}]));
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("webSocketDebuggerUrl"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_ws_refused() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        cdp.set_pages(json!([{
+            "title": "bad ws",
+            "webSocketDebuggerUrl": "ws://127.0.0.1:1/devtools/page/1",
+        }]));
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("WebSocket connect error"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_bind_error() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        FORCE_BIND_FAILURE.store(true, Ordering::SeqCst);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(
+            err.contains("Failed to find free port"),
+            "unexpected: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_local_addr_error() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        FORCE_LOCAL_ADDR_FAILURE.store(true, Ordering::SeqCst);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("forced local_addr"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_forward_error() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        FORCE_FORWARD_FAILURE.store(true, Ordering::SeqCst);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("ADB port-forward failed"), "unexpected: {err}");
+        assert!(err.contains("Unknown adb error"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_on_second_manager_error() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        // connect() calls adb_manager() twice: inside list_webviews (call 1)
+        // and for the forward (call 2). Fail the second.
+        ADB_MANAGER_FAIL_AT.store(2, Ordering::SeqCst);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("forced AdbManager"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn connect_fails_when_list_webviews_manager_fails() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        // Fail the very first adb_manager() call (inside list_webviews) --
+        // connect's own map_err closure around list_webviews runs.
+        ADB_MANAGER_FAIL_AT.store(1, Ordering::SeqCst);
+        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        assert!(err.contains("forced AdbManager"), "unexpected: {err}");
+    }
+
+    // --- connect: success + lifecycle ---
+
+    #[tokio::test]
+    async fn connect_installs_session_and_disconnect_cleans_up() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+
+        let package = WebViewSession::connect(Some("emulator-5554"), None)
+            .await
+            .unwrap();
+        assert_eq!(package, "com.example.app");
+        assert!(WebViewSession::is_connected().await);
+        let info = WebViewSession::connection_info().await.unwrap();
+        assert_eq!(info.0, "com.example.app");
+        assert_eq!(info.1, "com.example.app_devtools_remote");
+        assert!(info.2 > 0);
+        {
+            let guard = WebViewSession::lock().await.unwrap();
+            assert!(guard.is_some());
+        }
+
+        WebViewSession::disconnect().await.unwrap();
+        assert!(!WebViewSession::is_connected().await);
+        assert!(WebViewSession::connection_info().await.is_none());
+        assert!(adb.saw_request("forward --remove"));
+    }
+
+    #[tokio::test]
+    async fn connect_replaces_existing_session() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+
+        WebViewSession::connect(None, None).await.unwrap();
+        // Second connect replaces the first -- old session is cleaned up.
+        let package = WebViewSession::connect(None, None).await.unwrap();
+        assert_eq!(package, "com.example.app");
+        assert!(WebViewSession::is_connected().await);
+        WebViewSession::disconnect().await.unwrap();
+        assert!(!WebViewSession::is_connected().await);
+    }
+
+    #[tokio::test]
+    async fn disconnect_without_session_is_ok() {
+        let _sg = session_test_guard().await;
+        clear_session_for_test().await;
+        WebViewSession::disconnect().await.unwrap();
+        assert!(WebViewSession::lock().await.is_err());
+        assert!(!WebViewSession::is_connected().await);
+        assert!(WebViewSession::connection_info().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn install_session_replaces_and_clear_removes() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        clear_session_for_test().await;
+        install_session_for_test(make_session("com.one.app").await).await;
+        assert!(WebViewSession::is_connected().await);
+        // Second install replaces the first (cleanup_session on the old one).
+        install_session_for_test(make_session("com.two.app").await).await;
+        let info = WebViewSession::connection_info().await.unwrap();
+        assert_eq!(info.0, "com.two.app");
+        clear_session_for_test().await;
+        assert!(!WebViewSession::is_connected().await);
+    }
+
+    #[tokio::test]
+    async fn cleanup_session_survives_manager_error() {
+        // TestSession::connect() holds the session-test guard itself.
+        let session = TestSession::connect().await;
+        // cleanup_session's adb_manager() call is the next one -- fail it so
+        // the `else` (warn) branch runs.
+        reset_adb_manager_hook();
+        ADB_MANAGER_FAIL_AT.store(1, Ordering::SeqCst);
+        session.disconnect().await;
+        assert!(!WebViewSession::is_connected().await);
+    }
+
+    // --- http_get_json + helpers ---
+
+    #[tokio::test]
+    async fn http_get_json_content_length_and_no_length() {
+        let port = spawn_http_server(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n[{\"a\": 1}]",
+        );
+        let v = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap();
+        assert_eq!(v, json!([{"a": 1}]));
+
+        let port2 = spawn_http_server("HTTP/1.1 200 OK\r\nX-Custom: y\r\n\r\n{\"b\": 2}");
+        let v2 = http_get_json(&format!("http://127.0.0.1:{port2}/json"))
+            .await
+            .unwrap();
+        assert_eq!(v2, json!({"b": 2}));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_chunked_response() {
+        let port = spawn_http_server(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n0\r\n\r\n",
+        );
+        let v = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap();
+        assert_eq!(v, json!([]));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_chunked_invalid_json() {
+        // Valid chunk framing but a non-JSON body -> JSON parse error.
+        let port = spawn_http_server(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n8\r\nnot-json\r\n0\r\n\r\n",
+        );
+        let err = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap_err();
+        assert!(err.contains("JSON parse error"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn http_get_json_error_paths() {
+        // Non-200 status.
+        let port = spawn_http_server("HTTP/1.1 500 Broken\r\nContent-Length: 2\r\n\r\n[]");
+        let err = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap_err();
+        assert!(err.contains("HTTP request failed"), "unexpected: {err}");
+
+        // No header/body separator.
+        let port2 = spawn_http_server("HTTP/1.1 200 OK\r\nContent-Length: 2");
+        let err2 = http_get_json(&format!("http://127.0.0.1:{port2}/json"))
+            .await
+            .unwrap_err();
+        assert!(err2.contains("no body separator"), "unexpected: {err2}");
+
+        // Invalid JSON body.
+        let port3 = spawn_http_server("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nxyz");
+        let err3 = http_get_json(&format!("http://127.0.0.1:{port3}/json"))
+            .await
+            .unwrap_err();
+        assert!(err3.contains("JSON parse error"), "unexpected: {err3}");
+
+        // TCP connect refused.
+        let err4 = http_get_json("http://127.0.0.1:1/json").await.unwrap_err();
+        assert!(err4.contains("TCP connect error"), "unexpected: {err4}");
+
+        // CRLF in path rejected before connecting.
+        let err5 = http_get_json("http://127.0.0.1:80/a\r\nb")
+            .await
+            .unwrap_err();
+        assert!(
+            err5.contains("Invalid path characters"),
+            "unexpected: {err5}"
+        );
+
+        // https:// scheme is also accepted by parse_local_url.
+        let port6 = spawn_http_server("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]");
+        let v6 = http_get_json(&format!("https://127.0.0.1:{port6}/json"))
+            .await
+            .unwrap();
+        assert_eq!(v6, json!([]));
+    }
+
+    #[tokio::test]
+    async fn http_get_json_read_error_on_rst_after_request() {
+        // Server reads the request (proving the client write succeeded),
+        // then RSTs -- client's read_to_end fails deterministically.
+        let port = spawn_rst_server(true);
+        let err = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+            .await
+            .unwrap_err();
+        assert!(err.contains("HTTP read error"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn http_get_json_write_error_on_immediate_rst() {
+        // Delay the client's write so the server's linger-0 RST always lands
+        // first — the write then fails deterministically.
+        HTTP_WRITE_DELAY_MS.store(100, Ordering::SeqCst);
+        let mut saw_write_error = false;
+        for attempt in 0..10 {
+            // attempt 0 reads the request before resetting, yielding a
+            // deterministic read error — covers the loop's non-write-error
+            // branch. Later attempts RST before the delayed write lands.
+            let port = spawn_rst_server(attempt == 0);
+            let err = http_get_json(&format!("http://127.0.0.1:{port}/json"))
+                .await
+                .unwrap_err();
+            if err.contains("HTTP write error") {
+                saw_write_error = true;
+                break;
+            }
+        }
+        HTTP_WRITE_DELAY_MS.store(0, Ordering::SeqCst);
+        assert!(saw_write_error, "never observed an HTTP write error");
+    }
+
+    // --- parse_local_url / extract_content_length / dechunk ---
+
+    #[test]
+    fn parse_local_url_variants() {
+        enable_trace_logs();
+        assert_eq!(
+            parse_local_url("http://127.0.0.1:8080/json").unwrap(),
+            (8080, "/json".to_string())
+        );
+        assert_eq!(
+            parse_local_url("http://127.0.0.1:80").unwrap(),
+            (80, "/".to_string())
+        );
+        assert_eq!(
+            parse_local_url("https://127.0.0.1:443/x").unwrap(),
+            (443, "/x".to_string())
+        );
+        assert!(parse_local_url("ftp://127.0.0.1:21/x").is_err());
+        assert!(parse_local_url("http://127.0.0.1/x").is_err());
+        assert!(parse_local_url("http://127.0.0.1:abc/x").is_err());
+        assert!(parse_local_url("http://127.0.0.1:99999/x").is_err());
+    }
+
+    #[test]
+    fn extract_content_length_variants() {
+        enable_trace_logs();
+        assert_eq!(
+            extract_content_length("HTTP/1.1 200 OK\r\nContent-Length: 42\r\nX: y"),
+            Some(42)
+        );
+        assert_eq!(extract_content_length("a\r\ncontent-length: 7"), Some(7));
+        assert_eq!(extract_content_length("HTTP/1.1 200 OK\r\nX: y"), None);
+        assert_eq!(extract_content_length("Content-Length: abc"), None);
+        assert_eq!(
+            extract_content_length("Content-Length: 5\r\nContent-Length: 9"),
+            Some(5)
+        );
+    }
+
+    #[test]
+    fn dechunk_valid_and_invalid() {
+        enable_trace_logs();
+        assert_eq!(
+            dechunk("5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n").unwrap(),
+            "hello world"
+        );
+        assert_eq!(dechunk("2;ext=1\r\n[]\r\n0\r\n\r\n").unwrap(), "[]");
+        assert_eq!(dechunk("").unwrap(), "");
+        assert!(dechunk("zz\r\n").is_err());
+        assert!(dechunk("5").is_err());
+        assert!(dechunk("ff\r\nshort").is_err());
+        assert!(dechunk("5\r\nhelloX").is_err());
+    }
 }

@@ -131,6 +131,12 @@ mod tests {
             state: "stopping".to_string(),
         };
         assert_eq!(state.revision(), 7);
+
+        let adb = AppEvent::AdbRuntimeUpdate {
+            revision: 99,
+            runtime: crate::diagnostics::AdbRuntime::default(),
+        };
+        assert_eq!(adb.revision(), 99);
     }
 
     #[test]

@@ -62,6 +62,9 @@ pub(super) const TYPE_SET_CLIPBOARD: u8 = 0x08;
 pub(super) const TYPE_SET_SCREEN_POWER_MODE: u8 = 0x09;
 /// TYPE_ROTATE_DEVICE constant.
 pub(super) const TYPE_ROTATE_DEVICE: u8 = 0x0A;
+/// TYPE_RESET_VIDEO constant — restarts the encoder, emitting a fresh codec
+/// config + keyframe (scrcpy 2.x+, ControlMessage.java).
+pub(super) const TYPE_RESET_VIDEO: u8 = 0x11;
 
 // --- Android key/motion event constants ---
 
@@ -234,6 +237,16 @@ pub fn encode_inject_scroll_event(
 /// Binary format: `type:1` (no payload — the server toggles rotation).
 pub(super) fn encode_rotate_device() -> Vec<u8> {
     vec![TYPE_ROTATE_DEVICE]
+}
+
+/// Encode a reset-video message (TYPE_RESET_VIDEO).
+///
+/// Binary format: `type:1` (no payload). The server restarts its encoder —
+/// the stream resumes with a codec-config packet followed by a keyframe —
+/// which lets a client recover instantly instead of waiting for an IDR on
+/// a mostly-static screen.
+pub(super) fn encode_reset_video() -> Vec<u8> {
+    vec![TYPE_RESET_VIDEO]
 }
 
 /// Encode a set-screen-power-mode message (TYPE_SET_SCREEN_POWER_MODE).
@@ -514,6 +527,7 @@ mod tests {
             TYPE_SET_CLIPBOARD,
             TYPE_SET_SCREEN_POWER_MODE,
             TYPE_ROTATE_DEVICE,
+            TYPE_RESET_VIDEO,
         ];
         let unique: std::collections::HashSet<_> = codes.iter().collect();
         assert_eq!(unique.len(), codes.len(), "type codes must be unique");
@@ -525,5 +539,61 @@ mod tests {
         assert_eq!(ACTION_UP, 1);
         assert_eq!(ACTION_MOVE, 2);
         assert_eq!(ACTION_CANCEL, 3);
+    }
+
+    #[test]
+    fn encode_rotate_device_is_single_type_byte() {
+        assert_eq!(encode_rotate_device(), vec![TYPE_ROTATE_DEVICE]);
+    }
+
+    #[test]
+    fn encode_reset_video_is_single_type_byte() {
+        assert_eq!(encode_reset_video(), vec![TYPE_RESET_VIDEO]);
+    }
+
+    #[test]
+    fn encode_set_screen_power_mode_format() {
+        assert_eq!(
+            encode_set_screen_power_mode(SCREEN_POWER_MODE_ON),
+            vec![TYPE_SET_SCREEN_POWER_MODE, SCREEN_POWER_MODE_ON]
+        );
+        assert_eq!(
+            encode_set_screen_power_mode(SCREEN_POWER_MODE_OFF),
+            vec![TYPE_SET_SCREEN_POWER_MODE, SCREEN_POWER_MODE_OFF]
+        );
+    }
+
+    #[test]
+    fn encode_expand_notification_panel_is_single_type_byte() {
+        assert_eq!(
+            encode_expand_notification_panel(),
+            vec![TYPE_EXPAND_NOTIFICATION_PANEL]
+        );
+    }
+
+    #[test]
+    fn encode_collapse_notification_panel_is_single_type_byte() {
+        assert_eq!(
+            encode_collapse_notification_panel(),
+            vec![TYPE_COLLAPSE_NOTIFICATION_PANEL]
+        );
+    }
+
+    #[test]
+    fn extract_resolution_from_sps_finds_sps_nal() {
+        // Start code + NAL type 7 (SPS, 0x67) — parser bails out with None
+        // (resolution comes from `wm size` instead).
+        let data = [0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1E];
+        assert_eq!(extract_resolution_from_sps(&data), None);
+    }
+
+    #[test]
+    fn extract_resolution_from_sps_scans_past_non_sps_nals() {
+        // IDR slice first, then an SPS later in the stream.
+        let data = [
+            0x00, 0x00, 0x00, 0x01, 0x05, 0xAA, // NAL type 5
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, // NAL type 7
+        ];
+        assert_eq!(extract_resolution_from_sps(&data), None);
     }
 }

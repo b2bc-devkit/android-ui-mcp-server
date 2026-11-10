@@ -12,6 +12,13 @@ impl ScreenshotElementTool {
     }
 }
 
+/// Remote path for the `screencap -p` artifact. Fixed so fake-ADB
+/// `seed_file` can serve pull bytes deterministically in tests; the file
+/// is removed right after the pull.
+fn remote_screenshot_path() -> String {
+    "/sdcard/mcp_ui_element_shot.png".to_string()
+}
+
 /// Capture a full-device screenshot and return it as an `image::DynamicImage`.
 fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
     use crate::adb::AdbManager;
@@ -22,7 +29,7 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
     }
     let manager = AdbManager::new()?;
 
-    let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+    let remote_path = remote_screenshot_path();
     let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
     if !capture.success {
         return Err(capture

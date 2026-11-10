@@ -91,3 +91,73 @@ impl McpTool for ReversePortTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_serial_remote_and_local() {
+        let tool = ReversePortTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("serial is required"));
+
+        let result = tool.execute(&json!({"serial": "emu"})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("remote is required"));
+
+        let result = tool
+            .execute(&json!({"serial": "emu", "remote": "tcp:1"}))
+            .await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("local is required"));
+    }
+
+    #[tokio::test]
+    async fn reverses_and_fails() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let tool = ReversePortTool::new();
+
+        let result = tool
+            .execute(&json!({
+                "serial": "emu",
+                "remote": "tcp:8080",
+                "local": "tcp:9090",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["serial"], json!("emu"));
+        // Reverse rules never bind a host listener — just verify one was
+        // recorded as a reverse forward.
+        assert!(fake.forwards().iter().any(|f| f.reverse));
+
+        let result = tool
+            .execute(&json!({
+                "serial": "nope",
+                "remote": "tcp:1",
+                "local": "tcp:2",
+            }))
+            .await;
+        assert!(!result.success);
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = ReversePortTool::new();
+        let result = tool
+            .execute(&json!({"serial": "emu", "remote": "tcp:1", "local": "tcp:2"}))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

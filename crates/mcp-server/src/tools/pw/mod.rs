@@ -70,3 +70,31 @@ pub fn register_all(registry: &mut ToolRegistry) {
     ));
     registry.register(Arc::new(find_interactive::FindInteractiveTool::new()));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn register_all_registers_28_pw_tools() {
+        // ToolRegistry::new() already registers every tool category; calling
+        // pw::register_all again must be idempotent (no duplicate pw_ tools).
+        let mut registry = ToolRegistry::new();
+        register_all(&mut registry);
+        let pw_count = registry
+            .list_definitions()
+            .iter()
+            .filter(|d| d.name.starts_with("pw_"))
+            .count();
+        assert_eq!(pw_count, 28);
+        for name in [
+            "pw_health_check",
+            "pw_click",
+            "pw_eval",
+            "pw_wait_for_selector",
+            "pw_find_interactive",
+        ] {
+            assert!(registry.definition(name).is_some(), "missing {name}");
+        }
+    }
+}

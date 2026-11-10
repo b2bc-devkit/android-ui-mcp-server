@@ -19,6 +19,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [[bin]]
 name = "android-ui-mcp-installer"
 path = "src/main.rs"
+# No unit tests live in the binary target; disabling its test harness keeps
+# `cargo llvm-cov` from instrumenting a second, never-executed copy of the
+# library (compiled without cfg(test)) that would otherwise report every
+# #[cfg(not(test))] item as uncovered.
+test = false
 
 # Application crate: mirrors workspace lints minus the BeautifulRust [lib]
 # lints (missing_docs, missing_errors_doc, missing_panics_doc, print_*).
@@ -73,6 +78,7 @@ ignored = ["tauri-build"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+embed-resource = "3"
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -90,6 +96,8 @@ which = "8"
 # HTTP client — always available for ADB platform-tools download.
 # `stream` feature is added by the `online` feature for app-package download.
 reqwest = { version = "0.13", features = ["blocking"], default-features = false }
+# Required by download.rs's BoxStream signature (online feature).
+bytes = "1"
 tokio = { version = "1", features = ["full"], optional = true }
 futures-util = { version = "0.3", optional = true }
 toml = "1.1"
@@ -116,6 +124,12 @@ windows = { version = "0.62", features = [
 default = ["offline"]
 offline = []
 online = ["dep:tokio", "dep:futures-util", "reqwest/stream"]
+
+[dev-dependencies]
+tempfile = "3"
+# Enables tauri::test (mock_app/MockRuntime) for unit tests only — the
+# feature is not enabled for normal builds since dev-deps are ignored there.
+tauri = { version = "2", features = ["test"] }
 
 [profile.release]
 panic = "abort"

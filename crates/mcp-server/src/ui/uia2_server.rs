@@ -31,7 +31,12 @@ pub const DEVICE_PORT: u16 = 6790;
 pub const DISABLE_ENV: &str = "ANDROID_MCP_DISABLE_UIAUTOMATOR_SERVER";
 
 const REMOTE_APK_DIR: &str = "/data/local/tmp";
+#[cfg(not(test))]
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Test builds shrink startup/boot waits so timeout paths are exercisable
+/// in seconds instead of minutes.
+#[cfg(test)]
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(3);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(30);
 /// How often a healthy server gets the deep `/source` wedge probe. The
 /// probe dumps the entire accessibility tree on the device — far more
@@ -47,8 +52,37 @@ const MAX_BACKOFF: Duration = Duration::from_secs(300);
 /// `device` state — emulators report `device` as soon as adbd is up, long
 /// before the package/activity services exist (`pm`/`am` fail with
 /// "Can't find service: package" until then).
+#[cfg(not(test))]
 const BOOT_READY_TIMEOUT: Duration = Duration::from_secs(120);
+#[cfg(test)]
+const BOOT_READY_TIMEOUT: Duration = Duration::from_secs(3);
 const BOOT_READY_POLL: Duration = Duration::from_secs(1);
+
+/// Test hook: makes the next [`spawn_worker_thread`] call report an error
+/// once. OS thread-spawn failures are otherwise unreachable in tests, so
+/// the `Err` arms of `restart`/`spawn_worker`/`start_instrumentation` need
+/// this seam.
+#[cfg(test)]
+static SPAWN_FAIL_NEXT: AtomicBool = AtomicBool::new(false);
+
+/// Arm the [`spawn_worker_thread`] failure for the next call.
+#[cfg(test)]
+pub(crate) fn fail_next_thread_spawn() {
+    SPAWN_FAIL_NEXT.store(true, Ordering::SeqCst);
+}
+
+/// Spawn a named worker thread; under `cfg(test)` honours
+/// [`SPAWN_FAIL_NEXT`] to simulate an OS spawn failure.
+fn spawn_worker_thread(
+    name: String,
+    f: impl FnOnce() + Send + 'static,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    #[cfg(test)]
+    if SPAWN_FAIL_NEXT.swap(false, Ordering::SeqCst) {
+        return Err(std::io::Error::other("test-injected thread spawn failure"));
+    }
+    std::thread::Builder::new().name(name).spawn(f)
+}
 
 /// Lifecycle state of a device's UiAutomator2 server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -134,6 +168,7 @@ impl Entry {
     }
 }
 
+#[derive(Debug)]
 struct Ready {
     port: u16,
     session_id: String,
@@ -280,9 +315,9 @@ impl UiAutomatorServers {
         }
         self.changed.notify_one();
         let worker_serial = serial.to_string();
-        let spawned = std::thread::Builder::new()
-            .name(format!("uia2-restart-{serial}"))
-            .spawn(move || self.restart_worker(&worker_serial));
+        let spawned = spawn_worker_thread(format!("uia2-restart-{serial}"), move || {
+            self.restart_worker(&worker_serial);
+        });
         if let Err(e) = spawned {
             log::warn!("[UIA2] failed to spawn restart worker for {serial}: {e}");
             if let Some(entry) = self.entries.lock().get_mut(serial) {
@@ -379,9 +414,7 @@ impl UiAutomatorServers {
     fn spawn_worker(&'static self, serial: String) {
         let name = format!("uia2-{serial}");
         let worker_serial = serial.clone();
-        let spawned = std::thread::Builder::new()
-            .name(name)
-            .spawn(move || self.run_worker(&worker_serial));
+        let spawned = spawn_worker_thread(name, move || self.run_worker(&worker_serial));
         if let Err(e) = spawned {
             log::warn!("[UIA2] failed to spawn worker for {serial}: {e}");
             if let Some(entry) = self.entries.lock().get_mut(&serial) {
@@ -602,7 +635,7 @@ impl UiAutomatorServers {
             stop_device_server(&adb, serial, None);
         }
 
-        install_if_needed(&adb, serial, || {
+        install_if_needed(&adb, serial, &mut || {
             self.set_state(serial, UiAutomatorState::Installing, Some(port));
         })?;
         self.set_state(serial, UiAutomatorState::Starting, Some(port));
@@ -767,11 +800,27 @@ fn wait_for_boot(adb: &AdbManager, serial: &str) -> Result<(), String> {
     }
 }
 
+/// Extract an [`AdbResult`]'s error message, falling back to `fallback` when
+/// the result carries none (defensive — `AdbResult::err` always sets one, so
+/// the `None` arm is unreachable through the real ADB path). Centralized so
+/// the fallback arm is unit-testable instead of an inline `unwrap_or_else`
+/// closure coverage can never execute.
+fn adb_error_or(error: Option<String>, fallback: &str) -> String {
+    error.unwrap_or_else(|| fallback.to_string())
+}
+
+/// Error mapper for [`free_local_port`] — binding an ephemeral loopback port
+/// essentially never fails, so the mapping is a named fn (directly
+/// unit-tested) rather than an inline `map_err` closure.
+fn free_local_port_err(e: impl std::fmt::Display) -> String {
+    format!("no free local port: {e}")
+}
+
 fn free_local_port() -> Result<u16, String> {
     std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
-        .map_err(|e| format!("no free local port: {e}"))
+        .map_err(free_local_port_err)
 }
 
 fn forward(adb: &AdbManager, serial: &str, port: u16) -> Result<(), String> {
@@ -783,7 +832,7 @@ fn forward(adb: &AdbManager, serial: &str, port: u16) -> Result<(), String> {
     if r.success {
         Ok(())
     } else {
-        Err(r.error.unwrap_or_else(|| "adb forward failed".to_string()))
+        Err(adb_error_or(r.error, "adb forward failed"))
     }
 }
 
@@ -848,6 +897,10 @@ fn create_session(port: u16) -> Result<String, String> {
 /// before surfacing the error.
 fn create_session_retry(port: u16) -> Result<String, String> {
     const ATTEMPTS: u32 = 5;
+    #[cfg(not(test))]
+    const RETRY_DELAY: Duration = Duration::from_secs(1);
+    #[cfg(test)]
+    const RETRY_DELAY: Duration = Duration::from_millis(20);
     let mut last = String::new();
     for attempt in 0..ATTEMPTS {
         match create_session(port) {
@@ -855,7 +908,7 @@ fn create_session_retry(port: u16) -> Result<String, String> {
             Err(e) => {
                 last = e;
                 if attempt + 1 < ATTEMPTS {
-                    std::thread::sleep(Duration::from_secs(1));
+                    std::thread::sleep(RETRY_DELAY);
                 }
             }
         }
@@ -866,16 +919,23 @@ fn create_session_retry(port: u16) -> Result<String, String> {
 /// Quick `/source` sanity check used to verify a *reused* server still has a
 /// working `UiAutomation`. A transient "window busy" error is retried twice.
 fn source_works(port: u16, session_id: &str) -> bool {
-    for attempt in 0..3 {
+    #[cfg(not(test))]
+    const RETRY_DELAY: Duration = Duration::from_secs(1);
+    #[cfg(test)]
+    const RETRY_DELAY: Duration = Duration::from_millis(20);
+    // `loop` instead of `for` so the tail expression stays `!` — every match
+    // arm returns or continues, so the function needs no unreachable tail.
+    let mut attempt = 0u32;
+    loop {
         match fetch_source(port, session_id) {
             Ok(_) => return true,
             Err(SourceError::Other(_)) if attempt < 2 => {
-                std::thread::sleep(Duration::from_secs(1));
+                attempt += 1;
+                std::thread::sleep(RETRY_DELAY);
             }
             Err(SourceError::InvalidSession | SourceError::Other(_)) => return false,
         }
     }
-    false
 }
 
 fn parse_session_id(body: &Value) -> Option<String> {
@@ -896,6 +956,7 @@ fn error_message(body: &Value) -> String {
         .to_string()
 }
 
+#[derive(Debug)]
 enum SourceError {
     InvalidSession,
     Other(String),
@@ -1007,28 +1068,38 @@ fn stop_device_server(adb: &AdbManager, serial: &str, port: Option<u16>) {
         &format!("am force-stop {TEST_PACKAGE}; am force-stop {SERVER_PACKAGE}"),
     );
     if !r.success {
-        log::debug!(
-            "[UIA2] {serial}: force-stop failed ({})",
-            r.error.unwrap_or_else(|| "unknown".to_string())
-        );
+        // Hoisted out of `log::debug!` so the error mapping runs regardless of
+        // the log level — arguments inside the macro are only evaluated when
+        // debug logging is enabled.
+        let err = adb_error_or(r.error, "unknown");
+        log::debug!("[UIA2] {serial}: force-stop failed ({err})");
     }
     if let Some(port) = port {
         let r = adb.forward_remove(Some(serial), &format!("tcp:{port}"));
         if !r.success {
-            log::debug!(
-                "[UIA2] {serial}: forward_remove tcp:{port} failed ({})",
-                r.error.unwrap_or_else(|| "unknown".to_string())
-            );
+            let err = adb_error_or(r.error, "unknown");
+            log::debug!("[UIA2] {serial}: forward_remove tcp:{port} failed ({err})");
         }
     }
 }
 
+/// Test seam: when set, overrides the base directory [`apk_cache_path`]
+/// uses. Written once per test process by [`prepare_test_apk_cache`];
+/// never set in production builds, so the override costs one atomic load.
+static APK_CACHE_DIR_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Base directory for cached UiAutomator2 APKs.
 fn apk_cache_path(asset: &str) -> PathBuf {
-    crate::runtime_assets::data_dir().join(format!(
+    let dir = APK_CACHE_DIR_OVERRIDE
+        .get()
+        .cloned()
+        .unwrap_or_else(crate::runtime_assets::data_dir);
+    dir.join(format!(
         "uiautomator2-server-v{UIA2_SERVER_VERSION}-{asset}"
     ))
 }
 
+/// Release download URL for a UiAutomator2 APK asset.
 fn apk_url(asset: &str) -> String {
     format!(
         "https://github.com/appium/appium-uiautomator2-server/releases/download/v{UIA2_SERVER_VERSION}/{asset}"
@@ -1042,9 +1113,64 @@ const TEST_ASSET: &str = "appium-uiautomator2-server-debug-androidTest.apk";
 const SERVER_APK_SHA256: &str = "8ff760a2a86b487f53090fbdcd5b0360e67d02bb811887d527a9557b0d59c80d";
 const TEST_APK_SHA256: &str = "e6f729287d72351388fd66597c35b69988b9091a7011954bf92a55d416cb1e1c";
 
+/// Fixed body written by [`seed_fake_apk`] for every asset in test builds.
+#[cfg(test)]
+const FAKE_APK_BODY: &[u8] = b"android-mcp fake uiautomator2 apk";
+
+/// Point [`APK_CACHE_DIR_OVERRIDE`] at a per-process temp dir so APK
+/// caching stays hermetic — test builds only.
+#[cfg(test)]
+fn prepare_test_apk_cache() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let dir = std::env::temp_dir().join(format!("android-mcp-uia2-apk-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = APK_CACHE_DIR_OVERRIDE.set(dir);
+    });
+}
+
+/// Test builds: write the fixed fake APK to `path` so `download_cached`'s
+/// validated-cache early return accepts it — no network, deterministic
+/// bytes for `adb push` assertions.
+#[cfg(test)]
+fn seed_fake_apk(path: &std::path::Path) -> Result<(), String> {
+    // `apk_cache_path` always joins a file name onto a base dir, so the
+    // parent is never missing.
+    let dir = path.parent().expect("apk path always has a parent dir");
+    std::fs::create_dir_all(dir).map_err(|e| format!("test apk dir: {e}"))?;
+    std::fs::write(path, FAKE_APK_BODY).map_err(|e| format!("test apk write: {e}"))
+}
+
+// `#[cfg(test)]` thread-local: when set to an asset name, [`ensure_apk`]
+// reports an error for that asset so the `?` arms in [`install_if_needed`]
+// are reachable — `download_cached` is always satisfied by the seeded fake
+// APK in tests, so the real error path cannot be exercised without injection.
+// Thread-local (not a process-global atomic) because the suite runs tests in
+// parallel and a global flag could be consumed by an unrelated concurrent
+// install.
+#[cfg(test)]
+thread_local! {
+    static FAIL_ENSURE_APK_ASSET: std::cell::Cell<Option<&'static str>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Materialize the APK for `asset`: reuse the cache when a validated copy
+/// exists, otherwise download the pinned GitHub release asset. Test builds
+/// pre-seed a fake APK so the download path is never exercised.
 fn ensure_apk(asset: &str, sha256: &str) -> Result<PathBuf, String> {
+    #[cfg(test)]
+    if FAIL_ENSURE_APK_ASSET.with(|c| c.get().is_some_and(|a| a == asset)) {
+        return Err(format!("injected ensure_apk failure for {asset}"));
+    }
+    #[cfg(test)]
+    prepare_test_apk_cache();
     let path = apk_cache_path(asset);
-    crate::runtime_assets::download_cached(&path, &apk_url(asset), Some(sha256))?;
+    #[cfg(test)]
+    seed_fake_apk(&path)?;
+    // In test builds the seeded fake APK is accepted unconditionally — the
+    // release digests only exist to verify real downloads.
+    let expected = (!cfg!(test)).then_some(sha256);
+    crate::runtime_assets::download_cached(&path, &apk_url(asset), expected)?;
     Ok(path)
 }
 
@@ -1057,10 +1183,14 @@ fn parse_version_name(dumpsys: &str) -> Option<&str> {
         .filter(|v| !v.is_empty())
 }
 
+/// `on_install` is `&mut dyn FnMut` (not `impl FnOnce`) so every call site —
+/// production `ensure_running` and all tests — shares ONE monomorphization.
+/// Per-instantiation line coverage then aggregates across calls, letting the
+/// early-return, wrong-version-uninstall and partial-install paths combine.
 fn install_if_needed(
     adb: &AdbManager,
     serial: &str,
-    on_install: impl FnOnce(),
+    on_install: &mut dyn FnMut(),
 ) -> Result<(), String> {
     let probe = adb.shell(
         Some(serial),
@@ -1084,9 +1214,13 @@ fn install_if_needed(
     if !server_ok {
         install_apk(adb, serial, &server_apk, "uia2-server.apk")?;
     }
-    if !server_ok || !test_ok {
-        install_apk(adb, serial, &test_apk, "uia2-server-test.apk")?;
-    }
+    // Reaching this point means `!(server_ok && test_ok)` (early return
+    // above), so at least one APK is missing or mismatched. The test APK
+    // shares the server APK's signature — whenever the server had to be
+    // (re)installed the test APK must match it, and a lone missing test
+    // APK needs installing too. The install is therefore unconditional;
+    // an `if` here would be dead conditional code.
+    install_apk(adb, serial, &test_apk, "uia2-server-test.apk")?;
     Ok(())
 }
 
@@ -1099,7 +1233,7 @@ fn install_apk(
     let remote = format!("{REMOTE_APK_DIR}/{name}");
     let push = adb.push(Some(serial), &local.to_string_lossy(), &remote);
     if !push.success {
-        return Err(push.error.unwrap_or_else(|| "push failed".to_string()));
+        return Err(adb_error_or(push.error, "push failed"));
     }
     // `-g` (grant runtime permissions) is unsupported before Android 6.
     let mut result = String::new();
@@ -1134,33 +1268,30 @@ fn start_instrumentation(adb: &AdbManager, serial: &str) -> Result<(), String> {
     // for the server's lifetime; `stop_device_server` force-stops the
     // packages, `am` observes the finish and this thread exits.
     let serial_owned = serial.to_string();
-    let spawned = std::thread::Builder::new()
-        .name(format!("uia2-am-{serial}"))
-        .spawn(move || {
-            let adb = match AdbManager::new() {
-                Ok(adb) => adb,
-                Err(e) => {
-                    log::warn!("[UIA2] {serial_owned}: cannot open instrumentation shell: {e}");
-                    return;
-                }
-            };
-            let r = adb.shell(
-                Some(&serial_owned),
-                &format!("am instrument -w -e disableAnalytics true {INSTRUMENTATION} 2>&1"),
-            );
-            let out = r.output.unwrap_or_default();
-            let failed =
-                !r.success || out.contains("INSTRUMENTATION_FAILED") || out.contains("Error:");
-            log::info!(
-                "[UIA2] {serial_owned}: instrumentation shell exited{}{}",
-                if failed { " (failed)" } else { "" },
-                if failed {
-                    format!(": {}", r.error.unwrap_or(out).trim())
-                } else {
-                    String::new()
-                }
-            );
-        });
+    let spawned = spawn_worker_thread(format!("uia2-am-{serial}"), move || {
+        let adb = match AdbManager::new() {
+            Ok(adb) => adb,
+            Err(e) => {
+                log::warn!("[UIA2] {serial_owned}: cannot open instrumentation shell: {e}");
+                return;
+            }
+        };
+        let r = adb.shell(
+            Some(&serial_owned),
+            &format!("am instrument -w -e disableAnalytics true {INSTRUMENTATION} 2>&1"),
+        );
+        let out = r.output.unwrap_or_default();
+        let failed = !r.success || out.contains("INSTRUMENTATION_FAILED") || out.contains("Error:");
+        log::info!(
+            "[UIA2] {serial_owned}: instrumentation shell exited{}{}",
+            if failed { " (failed)" } else { "" },
+            if failed {
+                format!(": {}", r.error.unwrap_or(out).trim())
+            } else {
+                String::new()
+            }
+        );
+    });
     spawned.map_err(|e| format!("failed to spawn instrumentation thread: {e}"))?;
     Ok(())
 }
@@ -1183,6 +1314,10 @@ fn wait_ready(port: u16) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/MockUia2 are RAII guards that must stay alive for the whole test"
+    )]
     use super::*;
     use serde_json::json;
     use std::io::{Read, Write};
@@ -1236,14 +1371,53 @@ mod tests {
         assert!(matches!(other, Err(SourceError::Other(_))));
     }
 
+    /// Total request size in bytes once the head has arrived: position of
+    /// the `\r\n\r\n` terminator + 4 + the declared `Content-Length` body.
+    /// `None` while the head terminator is still missing.
+    fn request_len(buf: &[u8]) -> Option<usize> {
+        let p = buf.windows(4).position(|w| w == b"\r\n\r\n")?;
+        let head = String::from_utf8_lossy(&buf[..p]);
+        let len = head
+            .lines()
+            .find_map(|l| {
+                let (k, v) = l.split_once(':')?;
+                k.trim()
+                    .eq_ignore_ascii_case("content-length")
+                    .then(|| v.trim().parse::<usize>().ok())
+                    .flatten()
+            })
+            .unwrap_or(0);
+        Some(p + 4 + len)
+    }
+
+    /// True once `buf` holds the complete request (head + declared body).
+    fn request_complete(buf: &[u8]) -> bool {
+        request_len(buf).is_some_and(|want| buf.len() >= want)
+    }
+
+    /// Drain the request head + `Content-Length` body from `stream`.
+    /// Closing the socket with unread body bytes makes Windows send RST,
+    /// which can discard the reply before the client reads it (flaky os
+    /// error 10053) — so mocks must consume the whole request first.
+    fn drain_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        while buf.len() < (1 << 22) && !request_complete(&buf) {
+            match stream.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+        }
+        buf
+    }
+
     /// One-shot mock HTTP server returning `body` with HTTP `status`.
     fn mock_server(status: u16, body: &'static str) -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
-                let mut buf = [0u8; 4096];
-                let _ = stream.read(&mut buf);
+                let _buf = drain_request(&mut stream);
                 let reply = format!(
                     "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                     body.len()
@@ -1252,6 +1426,31 @@ mod tests {
             }
         });
         port
+    }
+
+    #[test]
+    fn mock_servers_tolerate_truncated_requests() {
+        // Complete head + declared Content-Length body that never arrives,
+        // then EOF: `drain_request` must give up on `Ok(0)` and the mock
+        // still writes its canned reply before closing.
+        for port in [mock_server(200, "{}"), MockUia2::bare().port] {
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.write_all(
+                b"POST /session/s/actions HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n",
+            )
+            .unwrap();
+            s.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut resp = Vec::new();
+            let mut b = [0u8; 512];
+            while let Ok(n) = s.read(&mut b) {
+                if n == 0 {
+                    break;
+                }
+                resp.extend_from_slice(&b[..n]);
+            }
+            let text = String::from_utf8_lossy(&resp);
+            assert!(text.starts_with("HTTP/1.1"), "port {port}: {text:?}");
+        }
     }
 
     #[test]
@@ -1307,5 +1506,2074 @@ mod tests {
         servers.reconcile(&["b".to_string()]);
         assert!(servers.status("a").is_none());
         assert!(servers.status("b").is_some());
+    }
+
+    // ---------- test infrastructure ----------
+
+    use crate::testutil::ShellReply;
+
+    /// Scriptable UiAutomator2 HTTP endpoint. Each accepted connection is
+    /// answered from the FIFO `script` first, then the first matching static
+    /// `route` (path substring → status, body). Every request line is
+    /// recorded as `"METHOD path"`.
+    struct MockUia2 {
+        port: u16,
+        inner: std::sync::Arc<std::sync::Mutex<MockInner>>,
+    }
+
+    #[derive(Default)]
+    struct MockInner {
+        script: std::collections::VecDeque<(u16, String)>,
+        /// Per-path FIFO scripts: `(path_substring, replies)` — consumed
+        /// before the global script and static routes, in request order.
+        path_scripts: Vec<(String, std::collections::VecDeque<(u16, String)>)>,
+        routes: Vec<(String, u16, String)>,
+        requests: Vec<String>,
+    }
+
+    impl MockUia2 {
+        /// Endpoint with the standard happy-path routes:
+        /// `/status` ready, `POST /session` → `sess-1`, `/source` → hierarchy
+        /// XML, `/screenshot` → base64 "hello", `/actions` → `{}`.
+        fn start() -> Self {
+            let this = Self::bare();
+            this.route("/source", 200, r#"{"value":"<hierarchy/>"}"#);
+            this.route("/screenshot", 200, r#"{"value":"aGVsbG8="}"#);
+            this.route("/actions", 200, "{}");
+            this.route(
+                "/status",
+                200,
+                r#"{"value":{"ready":true,"build":{"version":"10.6.6"}}}"#,
+            );
+            this.route(
+                "/session",
+                200,
+                r#"{"sessionId":"sess-1","value":{"capabilities":{}}}"#,
+            );
+            this
+        }
+
+        /// Endpoint with no routes — every request gets 404 unless scripted.
+        fn bare() -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let inner = std::sync::Arc::new(std::sync::Mutex::new(MockInner::default()));
+            let shared = std::sync::Arc::clone(&inner);
+            std::thread::spawn(move || {
+                // `map_while` stops at the first accept error — no `let-else`
+                // arm that tests could never reach.
+                for mut stream in listener.incoming().map_while(std::result::Result::ok) {
+                    let shared = std::sync::Arc::clone(&shared);
+                    std::thread::spawn(move || {
+                        // Drain head + body before replying — closing with
+                        // unread request bytes makes Windows send RST, which
+                        // can discard the response (flaky os error 10053).
+                        let buf = drain_request(&mut stream);
+                        let head = String::from_utf8_lossy(&buf);
+                        let request_line = head.lines().next().unwrap_or("").to_string();
+                        let path = request_line
+                            .split_whitespace()
+                            .nth(1)
+                            .unwrap_or("")
+                            .to_string();
+                        let (status, body) = {
+                            let mut st = shared.lock().unwrap();
+                            st.requests.push(request_line);
+                            // Per-path script first (path substring match),
+                            // then the global FIFO, then static routes.
+                            let pathed = st.path_scripts.iter_mut().find_map(|(sub, q)| {
+                                (path.contains(sub.as_str()) && !q.is_empty())
+                                    .then(|| q.pop_front())
+                                    .flatten()
+                            });
+                            if let Some((s, b)) = pathed {
+                                (s, b)
+                            } else if let Some((s, b)) = st.script.pop_front() {
+                                (s, b)
+                            } else {
+                                st.routes
+                                    .iter()
+                                    .find(|(sub, _, _)| path.contains(sub.as_str()))
+                                    .map_or_else(
+                                        || (404u16, "{}".to_string()),
+                                        |(_, s, b)| (*s, b.clone()),
+                                    )
+                            }
+                        };
+                        let reply = format!(
+                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = stream.write_all(reply.as_bytes());
+                    });
+                }
+            });
+            Self { port, inner }
+        }
+
+        fn route(&self, path_sub: &str, status: u16, body: &str) {
+            self.inner.lock().unwrap().routes.push((
+                path_sub.to_string(),
+                status,
+                body.to_string(),
+            ));
+        }
+
+        /// Queue FIFO replies consumed before routes, in request order.
+        fn script(&self, replies: &[(u16, &str)]) {
+            let mut st = self.inner.lock().unwrap();
+            for (s, b) in replies {
+                st.script.push_back((*s, (*b).to_string()));
+            }
+        }
+
+        /// Queue FIFO replies for requests whose path contains `path_sub`,
+        /// consumed before the global script and static routes.
+        fn script_for(&self, path_sub: &str, replies: &[(u16, &str)]) {
+            let mut st = self.inner.lock().unwrap();
+            let idx = st
+                .path_scripts
+                .iter()
+                .position(|(sub, _)| sub == path_sub)
+                .unwrap_or_else(|| {
+                    st.path_scripts
+                        .push((path_sub.to_string(), std::collections::VecDeque::new()));
+                    st.path_scripts.len() - 1
+                });
+            let q = &mut st.path_scripts[idx].1;
+            for (s, b) in replies {
+                q.push_back((*s, (*b).to_string()));
+            }
+        }
+
+        /// `SocketAddr` the mock listens on — for `map_device_endpoint`.
+        fn addr(&self) -> std::net::SocketAddr {
+            std::net::SocketAddr::from(([127, 0, 0, 1], self.port))
+        }
+
+        fn requests(&self) -> Vec<String> {
+            self.inner.lock().unwrap().requests.clone()
+        }
+
+        fn hits(&self, needle: &str) -> usize {
+            self.requests()
+                .iter()
+                .filter(|r| r.contains(needle))
+                .count()
+        }
+    }
+
+    /// Poll `cond` until it returns true or ~`timeout` elapses.
+    ///
+    /// Written as a single `satisfied` accumulator so every line runs on the
+    /// normal poll path — a trailing `cond()` after the loop would only run
+    /// on the timeout path and leave an uncoverable cold region.
+    fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut satisfied = cond();
+        while !satisfied && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+            satisfied = cond();
+        }
+        satisfied
+    }
+
+    #[test]
+    fn mock_uia2_drains_bodies_and_tolerates_truncated_peers() {
+        let mock = MockUia2::bare();
+
+        // (a) Head first, body trickling in afterwards → the drain loop's
+        // `Ok(n)` arm runs until Content-Length is satisfied; unrouted path
+        // → the 404 default arm.
+        {
+            let mut s = std::net::TcpStream::connect(mock.addr()).unwrap();
+            s.write_all(b"POST /drain-me HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n")
+                .unwrap();
+            s.write_all(&[b'a'; 40]).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            s.write_all(&[b'b'; 60]).unwrap();
+            let mut buf = [0u8; 256];
+            let _ = s.read(&mut buf); // 404 reply
+        }
+
+        // (b) Truncated body + close → drain loop hits `Ok(0) | Err(_) => break`.
+        {
+            let mut s = std::net::TcpStream::connect(mock.addr()).unwrap();
+            s.write_all(b"POST /cut-me HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\nshort")
+                .unwrap();
+            drop(s); // FIN → server read returns Ok(0) mid-drain
+        }
+
+        // (c) Connect + close with no bytes at all → header loop's
+        // `Ok(0) | Err(_) => break` arm.
+        {
+            let s = std::net::TcpStream::connect(mock.addr()).unwrap();
+            drop(s);
+        }
+
+        assert!(wait_until(Duration::from_secs(5), || {
+            mock.hits("POST /drain-me") >= 1 && mock.hits("POST /cut-me") >= 1
+        }));
+
+        // wait_until's post-loop `cond()` runs when the deadline expires false.
+        assert!(!wait_until(Duration::from_millis(60), || false));
+    }
+
+    #[test]
+    fn mock_script_for_reuses_and_adds_path_entries() {
+        let mock = MockUia2::bare();
+        // First call for a path → `position` misses on the empty list and
+        // `unwrap_or_else` pushes the entry; second call for the same path →
+        // `position` finds it (covers the lookup closure); a different path →
+        // `position` scans the existing entry and misses again.
+        mock.script_for("/alpha", &[(200, "{}")]);
+        mock.script_for("/alpha", &[(200, "{}")]);
+        mock.script_for("/beta", &[(200, "{}")]);
+        // Sanity: both scripted paths resolve through the per-path FIFO.
+        for path in ["/alpha", "/beta"] {
+            let resp =
+                uia2_http::request(mock.port, "GET", path, None, Duration::from_secs(2)).unwrap();
+            assert_eq!(resp.status, 200, "path {path}");
+        }
+    }
+
+    /// FakeAdb with one ready device whose `sys.boot_completed` reports 1.
+    fn adb_booted(serial: &str) -> crate::testutil::FakeAdb {
+        let adb =
+            crate::testutil::FakeAdb::start_with(vec![crate::testutil::FakeDevice::ready(serial)]);
+        adb.on_shell(
+            Some(serial),
+            "getprop sys.boot_completed",
+            ShellReply::text("1\n"),
+        );
+        adb
+    }
+
+    /// Insert a crafted Running entry pointing at `port`/`session`.
+    fn insert_running(servers: &UiAutomatorServers, serial: &str, port: u16, session: &str) {
+        let mut entries = servers.entries.lock();
+        let mut entry = Entry::new(true);
+        entry.status.state = UiAutomatorState::Running;
+        entry.port = Some(port);
+        entry.session_id = Some(session.to_string());
+        entries.insert(serial.to_string(), entry);
+    }
+
+    // ---------- registry basics ----------
+
+    #[test]
+    fn registry_new_exposes_enabled_flag_and_notify() {
+        let on = UiAutomatorServers::new(true);
+        assert!(on.is_enabled());
+        assert!(on.status("nope").is_none());
+        let _ = on.changed();
+        let off = UiAutomatorServers::new(false);
+        assert!(!off.is_enabled());
+    }
+
+    #[test]
+    fn set_enabled_flips_state_and_resets_disabled_entries() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Same-value flip is a no-op.
+        servers.set_enabled(true);
+        assert!(servers.is_enabled());
+
+        insert_running(servers, "dev", 40000, "s");
+        servers.set_enabled(false);
+        assert!(!servers.is_enabled());
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Disabled);
+        assert!(servers.entries.lock()["dev"].session_id.is_none());
+
+        servers.set_enabled(true);
+        assert!(servers.is_enabled());
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Stopped);
+        assert_eq!(servers.entries.lock()["dev"].failures, 0);
+    }
+
+    #[test]
+    fn set_enabled_disable_tears_down_devices_best_effort() {
+        let _adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 45678, "s");
+        servers.set_enabled(false);
+        // The detached teardown thread force-stops + removes the forward.
+        assert!(wait_until(Duration::from_secs(5), || {
+            _adb.saw_request("am force-stop") && _adb.saw_request("killforward")
+        }));
+    }
+
+    // ---------- restart / stop_all / set_state / finish_worker ----------
+
+    #[test]
+    fn restart_rejects_disabled_untracked_and_busy() {
+        let off: &'static UiAutomatorServers = Box::leak(Box::new(UiAutomatorServers::new(false)));
+        assert!(off.restart("dev").unwrap_err().contains("disabled"));
+
+        let on: &'static UiAutomatorServers = Box::leak(Box::new(UiAutomatorServers::new(true)));
+        assert!(on.restart("ghost").unwrap_err().contains("not tracked"));
+
+        {
+            let mut entries = on.entries.lock();
+            let mut entry = Entry::new(true);
+            entry.busy = true;
+            entries.insert("dev".to_string(), entry);
+        }
+        assert!(on.restart("dev").unwrap_err().contains("busy"));
+    }
+
+    #[test]
+    fn worker_spawn_failures_reset_busy_and_surface_errors() {
+        // No adb needed: the injected spawn failure fires before any worker
+        // I/O, and `reconcile`/`restart` call `spawn_worker_thread` inline.
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+
+        // reconcile creates the entry, marks it busy, then the armed
+        // spawn_worker_thread fails → the Err arm clears busy again.
+        fail_next_thread_spawn();
+        servers.reconcile(&["dev-spawn".to_string()]);
+        {
+            let entries = servers.entries.lock();
+            let entry = &entries["dev-spawn"];
+            assert!(!entry.busy, "busy must be reset after spawn failure");
+            assert_eq!(entry.status.state, UiAutomatorState::Stopped);
+        }
+
+        // restart hits the same seam → Err surfaces and busy is cleared.
+        fail_next_thread_spawn();
+        let err = servers.restart("dev-spawn").unwrap_err();
+        assert!(
+            err.contains("failed to spawn restart worker"),
+            "unexpected: {err}"
+        );
+        assert!(!servers.entries.lock()["dev-spawn"].busy);
+    }
+
+    #[test]
+    fn restart_spawns_worker_that_completes() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+
+        servers.restart("dev").unwrap();
+        assert!(wait_until(Duration::from_secs(15), || {
+            servers
+                .status("dev")
+                .is_some_and(|s| s.state == UiAutomatorState::Running)
+        }));
+        assert_eq!(
+            servers.status("dev").unwrap().version.as_deref(),
+            Some("10.6.6")
+        );
+    }
+
+    #[test]
+    fn stop_all_is_noop_when_empty_and_stops_tracked() {
+        let empty: &'static UiAutomatorServers = Box::leak(Box::new(UiAutomatorServers::new(true)));
+        empty.stop_all(); // returns before touching ADB
+
+        let adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 45679, "s");
+        servers.stop_all();
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am force-stop") && adb.saw_request("killforward")
+        }));
+    }
+
+    #[test]
+    fn set_state_updates_status_and_notifies() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+        servers.set_state("dev", UiAutomatorState::Installing, Some(1234));
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Installing);
+        assert_eq!(status.local_port, Some(1234));
+        // Unknown serial → no entry → no change, no panic.
+        servers.set_state("ghost", UiAutomatorState::Error, None);
+        assert!(servers.status("ghost").is_none());
+    }
+
+    #[test]
+    fn finish_worker_records_ready_and_error() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Missing entry → early return.
+        servers.finish_worker("ghost", Err("boom".to_string()));
+
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port: 1111,
+                session_id: "s1".to_string(),
+                version: "10.6.6".to_string(),
+            }),
+        );
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Running);
+        assert_eq!(status.local_port, Some(1111));
+        {
+            let entry = &servers.entries.lock()["dev"];
+            assert_eq!(entry.session_id.as_deref(), Some("s1"));
+            assert!(!entry.busy);
+            assert_eq!(entry.failures, 0);
+        }
+
+        // Second Ok while already Running → previous==Running → no info log.
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port: 2222,
+                session_id: "s2".to_string(),
+                version: "10.6.6".to_string(),
+            }),
+        );
+        assert_eq!(servers.status("dev").unwrap().local_port, Some(2222));
+
+        // Err → failures++, Error status, backoff scheduled.
+        servers.finish_worker("dev", Err("kaput".to_string()));
+        {
+            let entry = &servers.entries.lock()["dev"];
+            assert_eq!(entry.failures, 1);
+            assert!(entry.next_attempt > Instant::now());
+        }
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+        assert_eq!(status.message.as_deref(), Some("kaput"));
+        assert!(status.local_port.is_some());
+    }
+
+    #[test]
+    fn finish_worker_while_disabled_marks_disabled_and_tears_down() {
+        let adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 45680, "s");
+        servers.set_enabled(false);
+
+        // Err result while disabled → Disabled, no teardown needed.
+        servers.finish_worker("dev", Err("late failure".to_string()));
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Disabled
+        );
+
+        // Ok result while disabled → Disabled + best-effort teardown.
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port: 45680,
+                session_id: "s".to_string(),
+                version: "v".to_string(),
+            }),
+        );
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Disabled
+        );
+        assert!(servers.entries.lock()["dev"].session_id.is_none());
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am force-stop")
+        }));
+    }
+
+    // ---------- reconcile ----------
+
+    #[test]
+    fn reconcile_brings_up_due_device_through_mock_server() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+
+        servers.reconcile(&["dev".to_string()]);
+        assert!(wait_until(Duration::from_secs(15), || {
+            servers
+                .status("dev")
+                .is_some_and(|s| s.state == UiAutomatorState::Running)
+        }));
+        // Boot probe + status + session + source probe all hit the mock.
+        assert!(mock.hits("/status") >= 1);
+        assert!(mock.hits("/session") >= 1);
+        assert!(mock.hits("/source") >= 1);
+        assert!(adb.saw_request("forward"));
+    }
+
+    #[test]
+    fn reconcile_removes_vanished_devices_and_skips_busy() {
+        let adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 45681, "s");
+        // A busy entry for an online device is not scheduled.
+        {
+            let mut entries = servers.entries.lock();
+            let mut entry = Entry::new(true);
+            entry.busy = true;
+            entries.insert("busy".to_string(), entry);
+        }
+
+        servers.reconcile(&["busy".to_string()]);
+        // "dev" vanished → entry dropped + async cleanup runs.
+        assert!(servers.status("dev").is_none());
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am force-stop")
+        }));
+        // Busy entry untouched and still busy.
+        assert!(servers.entries.lock()["busy"].busy);
+    }
+
+    #[test]
+    fn reconcile_health_checks_running_entry_and_skips_source_probe() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", mock.port, "sess-1");
+        // Age last_check beyond HEALTH_INTERVAL but keep last_source_probe
+        // fresh → due for /status health check, deep probe skipped.
+        {
+            let mut entries = servers.entries.lock();
+            let entry = entries.get_mut("dev").unwrap();
+            entry.last_check = Instant::now()
+                .checked_sub(HEALTH_INTERVAL + Duration::from_secs(1))
+                .expect("test clock older than health interval");
+            entry.last_source_probe = Some(Instant::now());
+        }
+
+        servers.reconcile(&["dev".to_string()]);
+        assert!(wait_until(Duration::from_secs(15), || {
+            mock.hits("/status") >= 1
+        }));
+        // was_running && !source_probe_due → healthy without /source call.
+        assert_eq!(mock.hits("/source"), 0);
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Running
+        );
+    }
+
+    #[test]
+    fn reconcile_ignores_not_due_entries() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Fresh Stopped entry with next_attempt in the future → not due.
+        {
+            let mut entries = servers.entries.lock();
+            let mut entry = Entry::new(true);
+            entry.next_attempt = Instant::now() + Duration::from_secs(3600);
+            entries.insert("dev".to_string(), entry);
+        }
+        servers.reconcile(&["dev".to_string()]);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!servers.entries.lock()["dev"].busy);
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Stopped
+        );
+    }
+
+    // ---------- ensure_running paths (via reconcile/finish_worker) ----------
+
+    #[test]
+    fn ensure_running_fresh_start_after_failed_probe() {
+        let adb = adb_booted("dev");
+        // APKs already installed → install_if_needed returns early.
+        adb.on_shell(
+            Some("dev"),
+            "dumpsys package",
+            ShellReply::text("versionName=10.6.6\npackage:/data/app/x.apk\n"),
+        );
+        let mock = MockUia2::start();
+        // First /status (the have-forward probe happens only with a port, so
+        // the first HTTP hit is wait_ready's poll): fail once, then succeed.
+        mock.script(&[(500, "{}")]);
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+
+        servers.reconcile(&["dev".to_string()]);
+        assert!(wait_until(Duration::from_secs(20), || {
+            servers
+                .status("dev")
+                .is_some_and(|s| s.state == UiAutomatorState::Running)
+        }));
+        // Fresh path went through Starting (no Installing — APKs present).
+        assert!(mock.hits("/status") >= 2);
+        assert!(mock.hits("/session") >= 1);
+        // Instrumentation shell was spawned on the fake device.
+        assert!(adb.saw_request("am instrument"));
+    }
+
+    #[test]
+    fn ensure_running_marks_error_when_apk_download_fails() {
+        let mut env = crate::testutil::EnvGuard::new();
+        // Point HTTPS at a dead port → reqwest fails instantly.
+        env.set("HTTPS_PROXY", "http://127.0.0.1:9");
+        env.set("https_proxy", "http://127.0.0.1:9");
+        let adb = adb_booted("dev");
+        // Nothing installed → install path → ensure_apk → download fails.
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+
+        servers.reconcile(&["dev".to_string()]);
+        assert!(wait_until(Duration::from_secs(20), || {
+            servers
+                .status("dev")
+                .is_some_and(|s| s.state == UiAutomatorState::Error)
+        }));
+        let status = servers.status("dev").unwrap();
+        assert!(status.message.is_some());
+        let entry = &servers.entries.lock()["dev"];
+        assert_eq!(entry.failures, 1);
+    }
+
+    #[test]
+    fn wait_for_boot_returns_ok_when_prop_is_one() {
+        let _adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        wait_for_boot(&mgr, "dev").unwrap();
+    }
+
+    #[test]
+    fn free_local_port_returns_bindable_port() {
+        let port = free_local_port().unwrap();
+        assert!(port > 0);
+        // The port is free right after allocation.
+        std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    }
+
+    #[test]
+    fn forward_succeeds_and_fails_when_proxy_cannot_bind() {
+        let adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        let port = free_local_port().unwrap();
+        forward(&mgr, "dev", port).unwrap();
+        assert!(adb.saw_request("host:forward"));
+        // Occupy a port so the forward proxy cannot bind it → AdbResult err.
+        let blocker = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let busy_port = blocker.local_addr().unwrap().port();
+        assert!(forward(&mgr, "dev", busy_port).is_err());
+    }
+
+    #[test]
+    fn adb_error_or_uses_message_or_fallback() {
+        // `AdbResult::err` always sets `error`, so the `None` fallback arm is
+        // unreachable through the real path — exercise it directly.
+        assert_eq!(adb_error_or(Some("boom".to_string()), "fb"), "boom");
+        assert_eq!(adb_error_or(None, "fb"), "fb");
+    }
+
+    #[test]
+    fn free_local_port_err_formats_display_value() {
+        // Binding an ephemeral loopback port essentially never fails, so the
+        // `map_err` target is exercised directly with any `Display` value.
+        assert_eq!(free_local_port_err("boom"), "no free local port: boom");
+    }
+
+    // ---------- HTTP helper edge cases ----------
+
+    #[test]
+    fn server_status_rejects_non_200_and_bad_json() {
+        let mock = MockUia2::bare();
+        mock.route("/status", 500, "{}");
+        let err = server_status(mock.port).unwrap_err();
+        assert!(err.contains("HTTP 500"), "unexpected: {err}");
+
+        let mock = MockUia2::bare();
+        mock.route("/status", 200, "not json");
+        let err = server_status(mock.port).unwrap_err();
+        assert!(err.contains("invalid JSON"), "unexpected: {err}");
+
+        // ready:false surfaces as "server not ready".
+        let mock = MockUia2::bare();
+        mock.route("/status", 200, r#"{"value":{"ready":false}}"#);
+        let err = server_status(mock.port).unwrap_err();
+        assert_eq!(err, "server not ready");
+    }
+
+    #[test]
+    fn parse_status_version_covers_defaults() {
+        // No "value" wrapper → body itself is inspected.
+        assert_eq!(
+            parse_status_version(&json!({"ready": true, "build": {"version": "9.9"}})).unwrap(),
+            "9.9"
+        );
+        // Missing build/version → bundled default.
+        assert_eq!(
+            parse_status_version(&json!({"value": {"ready": true}})).unwrap(),
+            UIA2_SERVER_VERSION
+        );
+        // ready missing entirely → not false → proceeds.
+        assert_eq!(
+            parse_status_version(&json!({"value": {"build": {"version": "1.0"}}})).unwrap(),
+            "1.0"
+        );
+    }
+
+    #[test]
+    fn create_session_classifies_failures() {
+        // HTTP error status → error_message from body.
+        let mock = MockUia2::bare();
+        mock.route(
+            "/session",
+            500,
+            r#"{"value":{"error":"unknown error","message":"boom happened"}}"#,
+        );
+        let err = create_session(mock.port).unwrap_err();
+        assert!(err.contains("boom happened"), "unexpected: {err}");
+
+        // 200 but no sessionId → missing-id error.
+        let mock = MockUia2::bare();
+        mock.route("/session", 200, r#"{"value":{}}"#);
+        let err = create_session(mock.port).unwrap_err();
+        assert!(err.contains("missing sessionId"), "unexpected: {err}");
+
+        // Empty-string sessionId is filtered out too.
+        let mock = MockUia2::bare();
+        mock.route("/session", 200, r#"{"sessionId":""}"#);
+        assert!(create_session(mock.port).is_err());
+
+        // Unreachable port → transport error.
+        assert!(create_session(1).is_err());
+    }
+
+    #[test]
+    fn create_session_retry_gives_up_after_attempts() {
+        let mock = MockUia2::bare();
+        mock.route("/session", 500, r#"{"value":{"message":"still booting"}}"#);
+        let err = create_session_retry(mock.port).unwrap_err();
+        assert!(err.contains("still booting"), "unexpected: {err}");
+        assert_eq!(mock.hits("/session"), 5);
+    }
+
+    #[test]
+    fn source_works_classifies_probe_results() {
+        // Healthy source → true.
+        let mock = MockUia2::start();
+        assert!(source_works(mock.port, "sess-1"));
+
+        // Invalid session → false immediately (no retries).
+        let mock = MockUia2::bare();
+        mock.route(
+            "/source",
+            404,
+            r#"{"value":{"error":"invalid session id","message":"gone"}}"#,
+        );
+        assert!(!source_works(mock.port, "old"));
+        assert_eq!(mock.hits("/source"), 1);
+
+        // Other errors → retried twice then false (~2s of sleeps).
+        let mock = MockUia2::bare();
+        mock.route("/source", 500, r#"{"value":{"message":"window busy"}}"#);
+        assert!(!source_works(mock.port, "s"));
+        assert_eq!(mock.hits("/source"), 3);
+    }
+
+    #[test]
+    fn error_message_prefers_message_then_error_then_default() {
+        assert_eq!(
+            error_message(&json!({"value": {"message": "m1", "error": "e1"}})),
+            "m1"
+        );
+        assert_eq!(error_message(&json!({"value": {"error": "e2"}})), "e2");
+        assert_eq!(error_message(&json!({})), "unknown error");
+        // No "value" wrapper → body fields used directly.
+        assert_eq!(error_message(&json!({"message": "top"})), "top");
+    }
+
+    #[test]
+    fn is_invalid_session_only_for_bare_404s() {
+        let inv = json!({"value": {"error": "invalid session id"}});
+        assert!(is_invalid_session(404, &inv));
+        // Missing/empty error on 404 also counts as stale session.
+        assert!(is_invalid_session(404, &json!({"value": {}})));
+        assert!(is_invalid_session(404, &json!({"value": {"error": ""}})));
+        assert!(!is_invalid_session(
+            404,
+            &json!({"value": {"error": "other"}})
+        ));
+        assert!(!is_invalid_session(500, &inv));
+        assert!(!is_invalid_session(200, &inv));
+    }
+
+    #[test]
+    fn parse_source_response_covers_missing_value() {
+        let err = parse_source_response(200, json!({"value": 42})).unwrap_err();
+        assert!(matches!(err, SourceError::Other(_)));
+        let err = parse_source_response(200, json!({})).unwrap_err();
+        assert!(matches!(err, SourceError::Other(_)));
+        // Non-invalid 404 → Other with HTTP status + message.
+        let err = parse_source_response(
+            404,
+            json!({"value": {"error": "no such thing", "message": "missing"}}),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, SourceError::Other(ref m) if m.contains("HTTP 404") && m.contains("missing")),
+            "unexpected: {err:?}"
+        );
+    }
+
+    #[test]
+    fn touch_actions_builds_w3c_payload() {
+        let tap = touch_actions(10, 20, 10, 20, 0);
+        assert!(tap.contains(r#""x":10,"y":20"#), "unexpected: {tap}");
+        assert!(tap.contains(r#""pointerType":"touch""#));
+        assert!(tap.contains(r#""duration":0"#));
+        let swipe = touch_actions(1, 2, 3, 4, 500);
+        assert!(swipe.contains(r#""duration":500,"x":3,"y":4"#));
+    }
+
+    #[test]
+    fn post_actions_classifies_results() {
+        // Success.
+        let mock = MockUia2::bare();
+        mock.route("/actions", 200, "{}");
+        assert!(post_actions(mock.port, "s", "{}").is_ok());
+
+        // Invalid session.
+        let mock = MockUia2::bare();
+        mock.route(
+            "/actions",
+            404,
+            r#"{"value":{"error":"invalid session id"}}"#,
+        );
+        assert!(matches!(
+            post_actions(mock.port, "s", "{}"),
+            Err(SourceError::InvalidSession)
+        ));
+
+        // Other HTTP error.
+        let mock = MockUia2::bare();
+        mock.route("/actions", 500, r#"{"value":{"message":"denied"}}"#);
+        let err = post_actions(mock.port, "s", "{}").unwrap_err();
+        assert!(matches!(err, SourceError::Other(_)));
+
+        // Transport error.
+        assert!(matches!(
+            post_actions(1, "s", "{}"),
+            Err(SourceError::Other(_))
+        ));
+    }
+
+    #[test]
+    fn fetch_screenshot_decodes_and_classifies() {
+        // Valid base64 → bytes.
+        let mock = MockUia2::bare();
+        mock.route("/screenshot", 200, r#"{"value":"aGVsbG8="}"#);
+        assert_eq!(
+            fetch_screenshot(mock.port, "s").ok().as_deref(),
+            Some(b"hello".as_slice())
+        );
+
+        // Missing value.
+        let mock = MockUia2::bare();
+        mock.route("/screenshot", 200, r#"{"value":123}"#);
+        let err = fetch_screenshot(mock.port, "s").unwrap_err();
+        assert!(matches!(err, SourceError::Other(_)));
+
+        // Invalid base64.
+        let mock = MockUia2::bare();
+        mock.route("/screenshot", 200, r#"{"value":"!!!"}"#);
+        let err = fetch_screenshot(mock.port, "s").unwrap_err();
+        assert!(matches!(err, SourceError::Other(_)));
+
+        // Invalid session.
+        let mock = MockUia2::bare();
+        mock.route(
+            "/screenshot",
+            404,
+            r#"{"value":{"error":"invalid session id"}}"#,
+        );
+        assert!(matches!(
+            fetch_screenshot(mock.port, "s"),
+            Err(SourceError::InvalidSession)
+        ));
+
+        // Other HTTP error + transport error.
+        let mock = MockUia2::bare();
+        mock.route("/screenshot", 500, r#"{"value":{"message":"no"}}"#);
+        assert!(matches!(
+            fetch_screenshot(mock.port, "s"),
+            Err(SourceError::Other(_))
+        ));
+        assert!(matches!(
+            fetch_screenshot(1, "s"),
+            Err(SourceError::Other(_))
+        ));
+    }
+
+    #[test]
+    fn stop_device_server_runs_force_stop_and_forward_remove() {
+        let adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        stop_device_server(&mgr, "dev", Some(45682));
+        assert!(adb.saw_request("am force-stop"));
+        assert!(adb.saw_request("killforward"));
+
+        // force-stop failure is only logged.
+        adb.clear_shell_rules();
+        adb.on_shell(
+            Some("dev"),
+            "am force-stop",
+            ShellReply::fail("no such package"),
+        );
+        stop_device_server(&mgr, "dev", None);
+        assert!(adb.saw_request("am force-stop"));
+    }
+
+    // ---------- install helpers ----------
+
+    #[test]
+    fn parse_version_name_ignores_empty() {
+        assert_eq!(parse_version_name("versionName=\n"), None);
+        assert_eq!(
+            parse_version_name("  versionName= 10.6.6 \n"),
+            Some("10.6.6")
+        );
+    }
+
+    #[test]
+    fn install_if_needed_returns_early_when_apks_present() {
+        let adb = adb_booted("dev");
+        adb.on_shell(
+            Some("dev"),
+            "dumpsys package",
+            ShellReply::text("versionName=10.6.6\npackage:/data/app/t.apk\n"),
+        );
+        let mgr = AdbManager::new().unwrap();
+        let mut called = false;
+        install_if_needed(&mgr, "dev", &mut || called = true).unwrap();
+        assert!(!called, "on_install must not fire when APKs are present");
+    }
+
+    #[test]
+    fn install_if_needed_surfaces_install_failure() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(
+            Some("dev"),
+            "pm install",
+            ShellReply::text("Failure [INSTALL_FAILED]"),
+        );
+        let mgr = AdbManager::new().unwrap();
+        let mut called = false;
+        let err = install_if_needed(&mgr, "dev", &mut || called = true).unwrap_err();
+        assert!(called, "on_install must fire before the install attempt");
+        assert!(err.contains("install"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn install_if_needed_surfaces_test_apk_install_failure() {
+        let adb = adb_booted("dev");
+        // Nothing installed → both APKs install; only the test APK's
+        // `pm install` fails. Rules are first-match-wins, so the
+        // asset-specific rule must precede the generic `pm install` one —
+        // `uia2-server-test.apk` never appears in the server APK's command.
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(
+            Some("dev"),
+            "uia2-server-test.apk",
+            ShellReply::text("Failure [INSTALL_FAILED]"),
+        );
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let mgr = AdbManager::new().unwrap();
+        let err = install_if_needed(&mgr, "dev", &mut || {}).unwrap_err();
+        assert!(err.contains("uia2-server-test.apk"), "unexpected: {err}");
+        // The server APK installed fine before the test APK failed.
+        assert!(adb.pushed_file("/data/local/tmp/uia2-server.apk").is_some());
+    }
+
+    #[test]
+    fn install_if_needed_surfaces_server_apk_ensure_failure() {
+        // Nothing installed → proceeds to `ensure_apk(SERVER_ASSET)`; the
+        // thread-local hook makes that call fail so the first `?` arm is hit.
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        FAIL_ENSURE_APK_ASSET.with(|c| c.set(Some(SERVER_ASSET)));
+        let err = install_if_needed(&AdbManager::new().unwrap(), "dev", &mut || {}).unwrap_err();
+        assert!(
+            err.contains("injected ensure_apk failure"),
+            "unexpected: {err}"
+        );
+    }
+
+    #[test]
+    fn install_if_needed_surfaces_test_apk_ensure_failure() {
+        // Server APK materializes fine; only the test APK's `ensure_apk`
+        // fails → the second `?` arm is hit.
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        FAIL_ENSURE_APK_ASSET.with(|c| c.set(Some(TEST_ASSET)));
+        let err = install_if_needed(&AdbManager::new().unwrap(), "dev", &mut || {}).unwrap_err();
+        assert!(
+            err.contains("injected ensure_apk failure"),
+            "unexpected: {err}"
+        );
+    }
+
+    #[test]
+    fn ensure_apk_seeds_fake_apk_in_tests() {
+        // Test builds never touch the network: ensure_apk materializes a
+        // deterministic fake APK in the per-process cache dir, which
+        // `download_cached` accepts via its validated-cache early return.
+        let asset = format!("probe-{}.apk", uuid::Uuid::new_v4());
+        let path = ensure_apk(&asset, "00").unwrap();
+        assert!(path.exists(), "fake apk missing at {}", path.display());
+        assert_eq!(std::fs::read(&path).unwrap().as_slice(), FAKE_APK_BODY);
+    }
+
+    #[test]
+    fn seed_fake_apk_surfaces_dir_creation_failure() {
+        // Parent path is an existing FILE → `create_dir_all` fails → the
+        // `map_err` + `?` arms are exercised for real.
+        let file = std::env::temp_dir().join(format!("seed-fail-{}", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        let bad = file.join("apk");
+        let err = seed_fake_apk(&bad).unwrap_err();
+        assert!(err.contains("test apk dir"), "unexpected: {err}");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn seed_fake_apk_surfaces_write_failure() {
+        // `path` is an existing DIRECTORY → parent creates fine but
+        // `fs::write` fails → the `map_err` arm is exercised for real.
+        let dir = std::env::temp_dir().join(format!("seed-write-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let err = seed_fake_apk(&dir).unwrap_err();
+        assert!(err.contains("test apk write"), "unexpected: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn install_apk_pushes_installs_and_cleans_up() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let local = std::env::temp_dir().join("fake_uia2.apk");
+        std::fs::write(&local, b"fake-apk-bytes").unwrap();
+        let mgr = AdbManager::new().unwrap();
+        install_apk(&mgr, "dev", &local, "uia2-test.apk").unwrap();
+        assert_eq!(
+            adb.pushed_file("/data/local/tmp/uia2-test.apk").as_deref(),
+            Some(b"fake-apk-bytes".as_slice())
+        );
+        assert!(adb.saw_request("rm -f"));
+        let _ = std::fs::remove_file(&local);
+    }
+
+    #[test]
+    fn install_apk_retries_flags_and_reports_failure() {
+        let adb = adb_booted("dev");
+        // Both flag sets fail → error includes trimmed output.
+        adb.on_shell(
+            Some("dev"),
+            "pm install",
+            ShellReply::text("Failure [INSTALL_FAILED]"),
+        );
+        let local = std::env::temp_dir().join("fake_uia2_fail.apk");
+        std::fs::write(&local, b"x").unwrap();
+        let mgr = AdbManager::new().unwrap();
+        let err = install_apk(&mgr, "dev", &local, "uia2-fail.apk").unwrap_err();
+        assert!(
+            err.contains("install uia2-fail.apk failed"),
+            "unexpected: {err}"
+        );
+        // Two install attempts (one per flag set) + the rm.
+        assert!(adb.saw_request("pm install -r -t -g"));
+        // The fallback drops `-g`, so the second command has `-t ` before the path.
+        assert!(adb.saw_request("pm install -r -t /data"));
+        let _ = std::fs::remove_file(&local);
+    }
+
+    #[test]
+    fn install_apk_surfaces_push_failure() {
+        let _adb = adb_booted("dev");
+        let missing = std::path::Path::new("/definitely/not/here.apk");
+        let mgr = AdbManager::new().unwrap();
+        let err = install_apk(&mgr, "dev", missing, "x.apk").unwrap_err();
+        assert_ne!(err, "");
+    }
+
+    #[test]
+    fn start_instrumentation_spawns_shell_thread() {
+        let adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        start_instrumentation(&mgr, "dev").unwrap();
+        // The detached thread runs `am instrument -w ...` against FakeAdb.
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am instrument")
+        }));
+        // Force-stop of both packages was issued first.
+        assert!(adb.saw_request("am force-stop"));
+    }
+
+    #[test]
+    fn start_instrumentation_surfaces_spawn_failure() {
+        // The armed `spawn_worker_thread` fails → the `map_err` + `?` arms on
+        // the spawn result are exercised for real.
+        let adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        fail_next_thread_spawn();
+        let err = start_instrumentation(&mgr, "dev").unwrap_err();
+        assert!(
+            err.contains("failed to spawn instrumentation thread"),
+            "unexpected: {err}"
+        );
+        // The force-stop shell still ran before the spawn attempt.
+        assert!(adb.saw_request("am force-stop"));
+    }
+
+    #[test]
+    fn wait_ready_returns_version_once_status_ok() {
+        let mock = MockUia2::start();
+        assert_eq!(wait_ready(mock.port).unwrap(), "10.6.6");
+    }
+
+    // ---------- session_call paths ----------
+
+    #[test]
+    fn session_call_returns_none_without_running_session() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        assert_eq!(servers.page_source(Some("dev")), None);
+        assert_eq!(servers.tap(Some("dev"), 1, 1), None);
+        assert_eq!(servers.swipe(Some("dev"), 0, 0, 1, 1, 100), None);
+        assert_eq!(servers.screenshot(Some("dev")), None);
+
+        // Disabled registry → None even with a Running entry.
+        let off: &'static UiAutomatorServers = Box::leak(Box::new(UiAutomatorServers::new(false)));
+        insert_running(off, "dev", 1, "s");
+        assert_eq!(off.page_source(Some("dev")), None);
+    }
+
+    #[test]
+    fn running_session_picks_single_entry_or_named() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Stopped entry → not Running → None.
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+        assert_eq!(servers.page_source(None), None);
+
+        // Two Running entries + serial None → ambiguous → None.
+        let mock = MockUia2::start();
+        insert_running(servers, "a", mock.port, "s1");
+        insert_running(servers, "b", mock.port, "s2");
+        assert_eq!(servers.page_source(None), None);
+        // Named serial resolves.
+        assert_eq!(
+            servers.page_source(Some("a")).as_deref(),
+            Some("<hierarchy/>")
+        );
+
+        // Missing port or session → None.
+        {
+            let mut entries = servers.entries.lock();
+            entries.get_mut("a").unwrap().port = None;
+        }
+        assert_eq!(servers.page_source(Some("a")), None);
+        insert_running(servers, "a", mock.port, "s1");
+        servers.entries.lock().get_mut("a").unwrap().session_id = None;
+        assert_eq!(servers.page_source(Some("a")), None);
+    }
+
+    #[test]
+    fn session_call_retries_once_on_invalid_session() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "old-session");
+        // Request order: GET /source (404 invalid) → POST /session (new id)
+        // → GET /source (200).
+        mock.script(&[
+            (
+                404,
+                r#"{"value":{"error":"invalid session id","message":"gone"}}"#,
+            ),
+            (200, r#"{"sessionId":"fresh","value":{}}"#),
+            (200, r#"{"value":"<hierarchy>new</hierarchy>"}"#),
+        ]);
+
+        let xml = servers.page_source(Some("dev"));
+        assert_eq!(xml.as_deref(), Some("<hierarchy>new</hierarchy>"));
+        // Session id was refreshed in the entry.
+        assert_eq!(
+            servers.entries.lock()["dev"].session_id.as_deref(),
+            Some("fresh")
+        );
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Running
+        );
+    }
+
+    #[test]
+    fn session_call_marks_failed_when_session_cannot_be_recreated() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "old");
+        // /source → invalid session; /session → 500 → mark_failed.
+        mock.script(&[
+            (404, r#"{"value":{"error":"invalid session id"}}"#),
+            (500, r#"{"value":{"message":"no ui"}}"#),
+        ]);
+        assert_eq!(servers.page_source(Some("dev")), None);
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+        assert!(servers.entries.lock()["dev"].session_id.is_none());
+    }
+
+    #[test]
+    fn session_call_marks_failed_when_retry_session_invalid() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "old");
+        // source invalid → new session → source invalid again → mark_failed.
+        mock.script(&[
+            (404, r#"{"value":{"error":"invalid session id"}}"#),
+            (200, r#"{"sessionId":"fresh","value":{}}"#),
+            (404, r#"{"value":{"error":"invalid session id"}}"#),
+        ]);
+        assert_eq!(servers.page_source(Some("dev")), None);
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+        assert_eq!(
+            status.message.as_deref(),
+            Some("session rejected by server")
+        );
+    }
+
+    #[test]
+    fn session_call_marks_failed_on_other_errors() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::bare();
+        mock.route("/source", 500, r#"{"value":{"message":"wedged"}}"#);
+        insert_running(servers, "dev", mock.port, "s");
+        assert_eq!(servers.page_source(Some("dev")), None);
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+        assert!(status.message.unwrap().contains("wedged"));
+    }
+
+    #[test]
+    fn tap_swipe_screenshot_use_session_endpoints() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "sess-1");
+
+        assert!(servers.tap(Some("dev"), 10, 20).is_some());
+        assert!(servers.swipe(Some("dev"), 0, 0, 100, 100, 250).is_some());
+        assert_eq!(servers.screenshot(Some("dev")).unwrap(), b"hello");
+        assert!(mock.hits("/actions") >= 2);
+        assert!(mock.hits("/screenshot") >= 1);
+    }
+
+    #[test]
+    fn session_call_retries_actions_on_invalid_session() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "old");
+        // POST actions → 404 invalid → POST /session → POST actions → 200.
+        mock.script(&[
+            (404, r#"{"value":{"error":"invalid session id"}}"#),
+            (200, r#"{"sessionId":"fresh","value":{}}"#),
+            (200, "{}"),
+        ]);
+        assert!(servers.tap(Some("dev"), 1, 1).is_some());
+        assert_eq!(
+            servers.entries.lock()["dev"].session_id.as_deref(),
+            Some("fresh")
+        );
+    }
+
+    // ---------- small helpers / parsers ----------
+
+    #[test]
+    fn is_invalid_session_classification() {
+        let invalid = json!({"value": {"error": "invalid session id"}});
+        assert!(is_invalid_session(404, &invalid));
+        // 404 with no error payload also means stale session.
+        assert!(is_invalid_session(404, &json!({"value": {}})));
+        assert!(is_invalid_session(404, &json!({})));
+        // Other 404s and non-404s are real failures.
+        assert!(!is_invalid_session(
+            404,
+            &json!({"value": {"error": "no such window"}})
+        ));
+        assert!(!is_invalid_session(500, &invalid));
+        assert!(!is_invalid_session(200, &invalid));
+    }
+
+    #[test]
+    fn error_message_prefers_message_then_error_then_fallback() {
+        assert_eq!(error_message(&json!({"value": {"message": "m1"}})), "m1");
+        assert_eq!(error_message(&json!({"value": {"error": "e1"}})), "e1");
+        // No "value" wrapper → look at top level.
+        assert_eq!(error_message(&json!({"message": "top"})), "top");
+        assert_eq!(error_message(&json!({"value": {}})), "unknown error");
+        assert_eq!(error_message(&json!({})), "unknown error");
+    }
+
+    #[test]
+    fn parse_source_response_edge_shapes() {
+        // 200 with non-string value → Other("missing XML value").
+        let err = parse_source_response(200, json!({"value": 42}));
+        assert!(matches!(err, Err(SourceError::Other(ref m)) if m.contains("missing XML")));
+        let err = parse_source_response(200, json!({}));
+        assert!(matches!(err, Err(SourceError::Other(_))));
+        // 404 with unrelated error → Other, not InvalidSession.
+        let err =
+            parse_source_response(404, json!({"value": {"error": "other", "message": "gone"}}));
+        assert!(matches!(err, Err(SourceError::Other(ref m)) if m.contains("gone")));
+    }
+
+    #[test]
+    fn touch_actions_payload_contains_gesture_steps() {
+        let actions = touch_actions(1, 2, 3, 4, 250);
+        for needle in [
+            "pointerMove",
+            "pointerDown",
+            "pointerUp",
+            "\"x\":1",
+            "\"x\":3",
+            "\"duration\":250",
+            "viewport",
+        ] {
+            assert!(actions.contains(needle), "missing {needle} in {actions}");
+        }
+    }
+
+    #[test]
+    fn json_body_rejects_invalid_json() {
+        let port = mock_server(200, "this is not json");
+        let response = uia2_http::request(port, "GET", "/x", None, Duration::from_secs(2)).unwrap();
+        let err = json_body(&response).unwrap_err();
+        assert!(err.contains("invalid JSON"), "err: {err}");
+    }
+
+    #[test]
+    fn server_status_surfaces_http_and_readiness_errors() {
+        let port = mock_server(500, "{}");
+        let err = server_status(port).unwrap_err();
+        assert!(err.contains("/status returned HTTP 500"), "err: {err}");
+
+        let port = mock_server(200, "not json");
+        assert!(server_status(port).unwrap_err().contains("invalid JSON"));
+
+        let port = mock_server(200, r#"{"value":{"ready":false}}"#);
+        assert_eq!(server_status(port).unwrap_err(), "server not ready");
+
+        // No explicit build version → bundled version is assumed.
+        let port = mock_server(200, r#"{"value":{"ready":true}}"#);
+        assert_eq!(server_status(port).unwrap(), UIA2_SERVER_VERSION);
+        let port = mock_server(200, r#"{"value":{"build":{"version":"9.9.9"}}}"#);
+        assert_eq!(server_status(port).unwrap(), "9.9.9");
+    }
+
+    #[test]
+    fn create_session_surfaces_http_error_and_missing_id() {
+        let port = mock_server(500, r#"{"value":{"message":"boom"}}"#);
+        let err = create_session(port).unwrap_err();
+        assert!(
+            err.contains("create session failed (HTTP 500)"),
+            "err: {err}"
+        );
+        assert!(err.contains("boom"), "err: {err}");
+
+        // 200 but no sessionId anywhere → missing sessionId error.
+        let port = mock_server(200, r#"{"value":{}}"#);
+        assert_eq!(
+            create_session(port).unwrap_err(),
+            "create session: missing sessionId"
+        );
+        // Empty sessionId is filtered out too.
+        let port = mock_server(200, r#"{"sessionId":""}"#);
+        assert_eq!(
+            create_session(port).unwrap_err(),
+            "create session: missing sessionId"
+        );
+    }
+
+    #[test]
+    fn fetch_source_and_screenshot_classify_responses() {
+        // fetch_source: invalid JSON body → Other.
+        let port = mock_server(200, "garbage{");
+        assert!(matches!(
+            fetch_source(port, "s"),
+            Err(SourceError::Other(_))
+        ));
+
+        // fetch_screenshot: happy path, missing value, bad base64,
+        // invalid session, generic failure, invalid JSON.
+        let port = mock_server(200, r#"{"value":"aGVsbG8="}"#);
+        assert_eq!(fetch_screenshot(port, "s").unwrap(), b"hello");
+        let port = mock_server(200, r#"{"value":{}}"#);
+        assert!(matches!(
+            fetch_screenshot(port, "s"),
+            Err(SourceError::Other(ref m)) if m.contains("missing base64")
+        ));
+        let port = mock_server(200, r#"{"value":"%%%not-base64%%%"}"#);
+        assert!(matches!(
+            fetch_screenshot(port, "s"),
+            Err(SourceError::Other(ref m)) if m.contains("base64 decode")
+        ));
+        let port = mock_server(404, r#"{"value":{"error":"invalid session id"}}"#);
+        assert!(matches!(
+            fetch_screenshot(port, "s"),
+            Err(SourceError::InvalidSession)
+        ));
+        let port = mock_server(500, r#"{"value":{"message":"kaput"}}"#);
+        assert!(matches!(
+            fetch_screenshot(port, "s"),
+            Err(SourceError::Other(ref m)) if m.contains("screenshot failed") && m.contains("kaput")
+        ));
+        let port = mock_server(200, "not json");
+        assert!(matches!(
+            fetch_screenshot(port, "s"),
+            Err(SourceError::Other(_))
+        ));
+    }
+
+    #[test]
+    fn post_actions_classifies_responses() {
+        let port = mock_server(200, "{}");
+        assert!(post_actions(port, "s", "{}").is_ok());
+        let port = mock_server(404, r#"{"value":{"error":"invalid session id"}}"#);
+        assert!(matches!(
+            post_actions(port, "s", "{}"),
+            Err(SourceError::InvalidSession)
+        ));
+        // 404 without an error string is still a stale session.
+        let port = mock_server(404, r#"{"value":{}}"#);
+        assert!(matches!(
+            post_actions(port, "s", "{}"),
+            Err(SourceError::InvalidSession)
+        ));
+        let port = mock_server(404, r#"{"value":{"error":"no window"}}"#);
+        assert!(matches!(
+            post_actions(port, "s", "{}"),
+            Err(SourceError::Other(ref m)) if m.contains("actions failed")
+        ));
+        let port = mock_server(500, r#"{"value":{"message":"bad"}}"#);
+        assert!(matches!(
+            post_actions(port, "s", "{}"),
+            Err(SourceError::Other(ref m)) if m.contains("bad")
+        ));
+        let port = mock_server(500, "not json");
+        assert!(matches!(
+            post_actions(port, "s", "{}"),
+            Err(SourceError::Other(_))
+        ));
+    }
+
+    #[test]
+    fn forward_fails_when_local_port_is_occupied() {
+        let _adb = adb_booted("dev");
+        // Occupy the would-be local port so the fake adb's proxy bind fails.
+        let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = blocker.local_addr().unwrap().port();
+        let err = forward(&AdbManager::new().unwrap(), "dev", port).unwrap_err();
+        assert_ne!(err, "");
+    }
+
+    #[test]
+    fn install_apk_reports_push_and_pm_failures() {
+        let adb = adb_booted("dev");
+        // Missing local file → push fails before any shell call.
+        let missing = std::path::Path::new("/definitely/not/here.apk");
+        let err = install_apk(&AdbManager::new().unwrap(), "dev", missing, "x.apk").unwrap_err();
+        assert!(!err.is_empty(), "err: {err}");
+
+        // pm install never reports Success → Err after both flag attempts.
+        let tmp = tempfile::tempdir().unwrap();
+        let apk = tmp.path().join("fake.apk");
+        std::fs::write(&apk, b"apk-bytes").unwrap();
+        adb.on_shell(
+            Some("dev"),
+            "pm install",
+            ShellReply::text("Failure [INSTALL_FAILED_OLDER_SDK]"),
+        );
+        let err = install_apk(&AdbManager::new().unwrap(), "dev", &apk, "x.apk").unwrap_err();
+        assert!(err.contains("install x.apk failed"), "err: {err}");
+        assert!(err.contains("INSTALL_FAILED_OLDER_SDK"), "err: {err}");
+        assert!(adb.saw_request("rm -f"));
+    }
+
+    #[test]
+    fn install_apk_retries_without_grant_flag() {
+        let adb = adb_booted("dev");
+        // -g variant fails, plain variant succeeds → exercises the fallback.
+        adb.on_shell(
+            Some("dev"),
+            "pm install -r -t -g",
+            ShellReply::text("Failure [not granted]"),
+        );
+        adb.on_shell(
+            Some("dev"),
+            "pm install -r -t /",
+            ShellReply::text("Success"),
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let apk = tmp.path().join("fake.apk");
+        std::fs::write(&apk, b"apk-bytes").unwrap();
+        install_apk(&AdbManager::new().unwrap(), "dev", &apk, "x.apk").unwrap();
+    }
+
+    #[test]
+    fn install_if_needed_early_return_and_partial_install() {
+        let adb = adb_booted("dev");
+        // Everything already at the right version → no install work.
+        adb.on_shell(
+            Some("dev"),
+            "dumpsys package",
+            ShellReply::text("versionName=10.6.6\npackage:/data/app/x/base.apk\n"),
+        );
+        let mut installed = false;
+        install_if_needed(&AdbManager::new().unwrap(), "dev", &mut || installed = true).unwrap();
+        assert!(
+            !installed,
+            "on_install must not run when both APKs are present"
+        );
+        assert!(!adb.saw_request("pm install"));
+
+        // Server OK but test APK missing → only the test APK is installed.
+        // Rules are first-match-wins, so reset before re-registering.
+        adb.clear_shell_rules();
+        adb.on_shell(
+            Some("dev"),
+            "dumpsys package",
+            ShellReply::text("versionName=10.6.6\n"),
+        );
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let mut installed = false;
+        install_if_needed(&AdbManager::new().unwrap(), "dev", &mut || installed = true).unwrap();
+        assert!(installed);
+        // No uninstalls: the installed server version already matches.
+        assert!(!adb.saw_request("uninstall"));
+    }
+
+    #[test]
+    fn install_if_needed_wrong_version_uninstalls_both_apks() {
+        let adb = adb_booted("dev");
+        adb.on_shell(
+            Some("dev"),
+            "dumpsys package",
+            ShellReply::text("versionName=9.9.9\npackage:/data/app/x/base.apk\n"),
+        );
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let mut installed = false;
+        install_if_needed(&AdbManager::new().unwrap(), "dev", &mut || installed = true).unwrap();
+        assert!(installed);
+        // Both packages were uninstalled before reinstalling.
+        assert!(adb.saw_request("uninstall"));
+        // Both APKs pushed + installed.
+        assert!(adb.pushed_file("/data/local/tmp/uia2-server.apk").is_some());
+        assert!(
+            adb.pushed_file("/data/local/tmp/uia2-server-test.apk")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn ensure_running_reuses_healthy_server_without_reinstall() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Running entry with fresh deep probe → reuse, no install, no boot wait.
+        insert_running(servers, "dev", mock.port, "sess-1");
+        {
+            let mut entries = servers.entries.lock();
+            let entry = entries.get_mut("dev").unwrap();
+            entry.last_source_probe = Some(Instant::now());
+        }
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.port, mock.port);
+        assert_eq!(ready.session_id, "sess-1");
+        // /status probed once, /source skipped (probe not due), no installs.
+        assert!(mock.hits("/status") >= 1);
+        assert_eq!(mock.hits("/source"), 0);
+        assert!(!adb.saw_request("pm install"));
+    }
+
+    #[test]
+    fn ensure_running_deep_probes_and_reuses_when_source_works() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", mock.port, "sess-1");
+        // last_source_probe stays None → probe due → /source must answer 200.
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.session_id, "sess-1");
+        assert!(mock.hits("/source") >= 1);
+        assert!(!adb.saw_request("pm install"));
+    }
+
+    #[test]
+    fn ensure_running_recreates_session_when_entry_lacks_one() {
+        let _adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Running entry, port remembered, no session id → create_session_retry.
+        let mut entries = servers.entries.lock();
+        let mut entry = Entry::new(true);
+        entry.status.state = UiAutomatorState::Running;
+        entry.port = Some(mock.port);
+        entry.last_source_probe = Some(Instant::now());
+        entries.insert("dev".to_string(), entry);
+        drop(entries);
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.session_id, "sess-1");
+        assert!(mock.hits("/session") >= 1);
+    }
+
+    #[test]
+    fn ensure_running_restarts_stale_server_when_source_probe_fails() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        // Bare mock: /source always 500s → the reused server is stale.
+        // Route order matters — "/source" is listed before "/session" so
+        // /session/:id/source hits the failing route, not the session one.
+        let mock = MockUia2::bare();
+        mock.route(
+            "/status",
+            200,
+            r#"{"value":{"ready":true,"build":{"version":"10.6.6"}}}"#,
+        );
+        mock.route("/source", 500, r#"{"value":{"message":"wedged"}}"#);
+        mock.route("/session", 200, r#"{"sessionId":"sess-1","value":{}}"#);
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", mock.port, "sess-1");
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.port, mock.port);
+        // Stale server was force-stopped, APKs installed, instrumentation
+        // started and a fresh session opened on the same port.
+        assert!(adb.saw_request("am force-stop"));
+        assert!(adb.saw_request("pm install"));
+        // The `am instrument -w` shell runs on a detached thread.
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am instrument")
+        }));
+        assert!(mock.hits("/session") >= 1);
+    }
+
+    #[test]
+    fn ensure_running_restarts_when_session_create_keeps_failing() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let mock = MockUia2::start();
+        // First create_session_retry (reuse probe) burns 5 scripted 500s on
+        // /session only; /status stays on its happy-path route and the
+        // post-install retry falls through to the /session route.
+        mock.script_for(
+            "/session",
+            &[
+                (500, r#"{"value":{"message":"no uia"}}"#),
+                (500, r#"{"value":{"message":"no uia"}}"#),
+                (500, r#"{"value":{"message":"no uia"}}"#),
+                (500, r#"{"value":{"message":"no uia"}}"#),
+                (500, r#"{"value":{"message":"no uia"}}"#),
+            ],
+        );
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Running entry but session_id cleared → reuse attempt creates one.
+        let mut entries = servers.entries.lock();
+        let mut entry = Entry::new(true);
+        entry.status.state = UiAutomatorState::Running;
+        entry.port = Some(mock.port);
+        entries.insert("dev".to_string(), entry);
+        drop(entries);
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.session_id, "sess-1");
+    }
+
+    #[test]
+    fn ensure_running_treats_invalid_session_source_as_stale() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        let mock = MockUia2::bare();
+        mock.route(
+            "/status",
+            200,
+            r#"{"value":{"ready":true,"build":{"version":"10.6.6"}}}"#,
+        );
+        mock.route("/session", 200, r#"{"sessionId":"sess-1","value":{}}"#);
+        // /source → 404 invalid session → source_works returns false fast.
+        mock.route(
+            "/source",
+            404,
+            r#"{"value":{"error":"invalid session id"}}"#,
+        );
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", mock.port, "sess-1");
+        let ready = servers.ensure_running("dev").unwrap();
+        assert_eq!(ready.session_id, "sess-1");
+        assert!(adb.saw_request("pm install"));
+    }
+
+    #[test]
+    fn ensure_running_fails_when_server_never_becomes_ready() {
+        let adb = adb_booted("dev");
+        adb.on_shell(Some("dev"), "dumpsys package", ShellReply::text(""));
+        adb.on_shell(Some("dev"), "pm install", ShellReply::text("Success"));
+        // Bind-then-release a port: forwards/probes get connection refused.
+        let dead = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap().port()
+        };
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+        // Force the chosen port: pre-seed entry.port so ensure_running uses it.
+        servers.entries.lock().get_mut("dev").unwrap().port = Some(dead);
+        let err = servers.ensure_running("dev").err().unwrap();
+        assert!(err.contains("server not ready"), "err: {err}");
+        // Instrumentation was attempted and APKs were installed first.
+        assert!(adb.saw_request("pm install"));
+    }
+
+    #[test]
+    fn wait_for_boot_times_out_when_never_ready() {
+        // Raw fake (no adb_booted helper): only the "0" boot reply is
+        // registered so the first-match rule actually applies.
+        let adb =
+            crate::testutil::FakeAdb::start_with(vec![crate::testutil::FakeDevice::ready("dev")]);
+        adb.on_shell(
+            Some("dev"),
+            "getprop sys.boot_completed",
+            ShellReply::text("0\n"),
+        );
+        let err = wait_for_boot(&AdbManager::new().unwrap(), "dev").unwrap_err();
+        assert!(err.contains("did not finish booting"), "err: {err}");
+    }
+
+    #[test]
+    fn wait_ready_times_out_on_dead_port() {
+        let dead = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            l.local_addr().unwrap().port()
+        };
+        let err = wait_ready(dead).unwrap_err();
+        assert!(err.contains("server not ready"), "err: {err}");
+    }
+
+    #[test]
+    fn start_instrumentation_thread_survives_manager_and_shell_failures() {
+        let adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        // AdbManager::new fails inside the detached thread → warn + return.
+        // The manager for the argument must be built BEFORE arming the hook
+        // or this call would consume it.
+        crate::adb::adb_new_fail_next();
+        assert!(start_instrumentation(&mgr, "dev").is_ok());
+        // Give the detached thread a moment to consume the hook.
+        std::thread::sleep(Duration::from_millis(200));
+        crate::adb::adb_new_hook_clear();
+
+        // Instrumentation output containing a failure marker → failed arm.
+        adb.on_shell(
+            Some("dev"),
+            "am instrument",
+            ShellReply::text("INSTRUMENTATION_FAILED: no tests"),
+        );
+        assert!(start_instrumentation(&AdbManager::new().unwrap(), "dev").is_ok());
+        std::thread::sleep(Duration::from_millis(200));
+
+        // Clean exit output → success arm of the log line.
+        adb.on_shell(
+            Some("dev"),
+            "am instrument",
+            ShellReply::text("INSTRUMENTATION_STATUS: ok"),
+        );
+        assert!(start_instrumentation(&AdbManager::new().unwrap(), "dev").is_ok());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    // ---------- stop / disable / reconcile failure arms ----------
+
+    #[test]
+    fn stop_device_server_logs_force_stop_failure() {
+        let adb = adb_booted("dev");
+        adb.on_shell(
+            Some("dev"),
+            "am force-stop",
+            ShellReply::fail("device offline"),
+        );
+        // port = None → forward_remove is skipped entirely.
+        stop_device_server(&AdbManager::new().unwrap(), "dev", None);
+        // With a port, killforward still runs (best effort).
+        stop_device_server(&AdbManager::new().unwrap(), "dev", Some(45999));
+    }
+
+    #[test]
+    fn stop_all_returns_early_when_adb_is_unavailable() {
+        let _adb = adb_booted("dev"); // holds fake_adb_lock + addr override
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 46000, "s");
+        crate::adb::adb_new_fail_next();
+        servers.stop_all(); // AdbManager::new fails → early return
+        crate::adb::adb_new_hook_clear();
+        // Entry is untouched — still tracked.
+        assert!(servers.status("dev").is_some());
+    }
+
+    #[test]
+    fn disable_thread_tolerates_adb_failure() {
+        let _adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 46001, "s");
+        crate::adb::adb_new_fail_next();
+        servers.set_enabled(false);
+        // Detached thread's AdbManager::new fails → no teardown, entry stays
+        // Disabled from the main-thread state flip.
+        std::thread::sleep(Duration::from_millis(300));
+        crate::adb::adb_new_hook_clear();
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Disabled
+        );
+    }
+
+    #[test]
+    fn reconcile_cleanup_thread_tolerates_adb_failure() {
+        let _adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 46002, "s");
+        crate::adb::adb_new_fail_next();
+        // "dev" vanished → cleanup thread spawned; its AdbManager::new fails.
+        servers.reconcile(&[]);
+        std::thread::sleep(Duration::from_millis(300));
+        crate::adb::adb_new_hook_clear();
+        assert!(servers.status("dev").is_none());
+    }
+
+    #[test]
+    fn restart_worker_tolerates_adb_failure_during_teardown() {
+        let adb = adb_booted("dev");
+        let mock = MockUia2::start();
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Running entry pointing at the mock; restart keeps entry.port.
+        insert_running(servers, "dev", mock.port, "old-session");
+        crate::adb::adb_new_fail_next();
+        servers.restart("dev").unwrap();
+        crate::adb::adb_new_hook_clear();
+        // restart_worker's first AdbManager::new fails → teardown skipped;
+        // ensure_running then reuses the still-running mock server.
+        assert!(wait_until(Duration::from_secs(15), || {
+            servers
+                .status("dev")
+                .is_some_and(|s| s.state == UiAutomatorState::Running)
+        }));
+        assert_eq!(
+            servers.status("dev").unwrap().version.as_deref(),
+            Some("10.6.6")
+        );
+    }
+
+    // ---------- session_call / running_session edge arms ----------
+
+    #[test]
+    fn session_call_returns_none_when_disabled() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(false)));
+        insert_running(servers, "dev", 46010, "s");
+        assert_eq!(servers.page_source(Some("dev")), None);
+        assert!(servers.tap(Some("dev"), 1, 1).is_none());
+        assert!(servers.swipe(Some("dev"), 0, 0, 1, 1, 10).is_none());
+        assert!(servers.screenshot(Some("dev")).is_none());
+    }
+
+    #[test]
+    fn running_session_covers_none_arms() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        // Unknown serial.
+        assert_eq!(servers.page_source(Some("ghost")), None);
+
+        // Entry exists but is not Running.
+        servers
+            .entries
+            .lock()
+            .insert("dev".to_string(), Entry::new(true));
+        assert_eq!(servers.page_source(Some("dev")), None);
+
+        // Running but missing port.
+        {
+            let mut entries = servers.entries.lock();
+            let entry = entries.get_mut("dev").unwrap();
+            entry.status.state = UiAutomatorState::Running;
+            entry.port = None;
+            entry.session_id = Some("s".to_string());
+        }
+        assert_eq!(servers.page_source(Some("dev")), None);
+
+        // Running with port but no session id.
+        {
+            let mut entries = servers.entries.lock();
+            let entry = entries.get_mut("dev").unwrap();
+            entry.port = Some(46011);
+            entry.session_id = None;
+        }
+        assert_eq!(servers.page_source(Some("dev")), None);
+
+        // Two tracked devices + serial None → ambiguous → None.
+        insert_running(servers, "dev2", 46012, "s2");
+        // Fix dev's session so both are Running.
+        servers.entries.lock().get_mut("dev").unwrap().session_id = Some("s1".to_string());
+        assert_eq!(servers.page_source(None), None);
+        // Single-device lookup still works.
+        assert!(servers.page_source(Some("dev")).is_none()); // port 46011 dead → Other → None
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+    }
+
+    #[test]
+    fn mark_failed_on_unknown_serial_is_a_noop() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers.mark_failed("ghost", "nope".to_string());
+        assert!(servers.status("ghost").is_none());
+    }
+
+    #[test]
+    fn session_call_second_failure_after_fresh_session_is_other() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::bare();
+        // Request order: /source → 404 invalid → /session → fresh id →
+        // retried /source → 500 → SourceError::Other → mark_failed(e).
+        mock.script(&[
+            (404, r#"{"value":{"error":"invalid session id"}}"#),
+            (200, r#"{"sessionId":"fresh","value":{}}"#),
+            (500, r#"{"value":{"message":"wedged"}}"#),
+        ]);
+        insert_running(servers, "dev", mock.port, "old");
+        assert_eq!(servers.page_source(Some("dev")), None);
+        let status = servers.status("dev").unwrap();
+        assert_eq!(status.state, UiAutomatorState::Error);
+        assert!(status.message.unwrap().contains("wedged"));
+    }
+
+    // ---------- finish_worker disabled-notify arm ----------
+
+    #[test]
+    fn finish_worker_while_disabled_notifies_on_status_change() {
+        let adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 46020, "s");
+        servers.set_enabled(false);
+        // Force a non-Disabled status while disabled so finish_worker sees a
+        // real transition → notify + (for Ok) teardown attempt.
+        {
+            let mut entries = servers.entries.lock();
+            entries.get_mut("dev").unwrap().status =
+                UiAutomatorStatus::new(UiAutomatorState::Error);
+        }
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port: 46020,
+                session_id: "s".to_string(),
+                version: "v".to_string(),
+            }),
+        );
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Disabled
+        );
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am force-stop")
+        }));
+    }
+
+    #[test]
+    fn finish_worker_while_disabled_tolerates_adb_failure() {
+        let _adb = adb_booted("dev");
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        insert_running(servers, "dev", 46021, "s");
+        servers.set_enabled(false);
+        {
+            let mut entries = servers.entries.lock();
+            entries.get_mut("dev").unwrap().status =
+                UiAutomatorStatus::new(UiAutomatorState::Error);
+        }
+        crate::adb::adb_new_fail_next();
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port: 46021,
+                session_id: "s".to_string(),
+                version: "v".to_string(),
+            }),
+        );
+        crate::adb::adb_new_hook_clear();
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Disabled
+        );
+    }
+
+    #[test]
+    fn parse_version_name_ignores_empty_values() {
+        assert_eq!(parse_version_name("versionName=\n"), None);
+        assert_eq!(parse_version_name("versionName=  \n"), None);
+        assert_eq!(parse_version_name("versionName=1.2.3"), Some("1.2.3"));
     }
 }

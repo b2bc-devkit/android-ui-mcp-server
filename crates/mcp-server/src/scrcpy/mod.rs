@@ -32,3 +32,14 @@ static GLOBAL: LazyLock<ScrcpySessionManager> = LazyLock::new(ScrcpySessionManag
 pub fn scrcpy() -> &'static ScrcpySessionManager {
     &GLOBAL
 }
+
+#[cfg(test)]
+mod tests {
+    /// The global registry is a single shared instance.
+    #[test]
+    fn global_scrcpy_registry_is_shared() {
+        let a = super::scrcpy();
+        let b = super::scrcpy();
+        assert!(std::ptr::eq(a, b));
+    }
+}

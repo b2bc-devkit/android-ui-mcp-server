@@ -28,20 +28,19 @@ static README_FILES: &[(&str, &str)] = &[
     ("zh", include_str!("../../README.zh.md")),
 ];
 
+/// English README — the guaranteed fallback. Kept as a named constant so
+/// [`readme`] can return `&'static str` directly: the English translation is
+/// embedded unconditionally, so a lookup can never come up empty.
+const ENGLISH_README: &str = include_str!("../../README.md");
+
 /// Return the README content for the given locale, falling back to English.
 ///
 /// `locale` is validated by the caller (only alphanumeric + `-` allowed).
-pub(crate) fn readme(locale: &str) -> Option<&'static str> {
+pub(crate) fn readme(locale: &str) -> &'static str {
     README_FILES
         .iter()
         .find(|(code, _)| *code == locale)
-        .map(|(_, content)| *content)
-        .or_else(|| {
-            README_FILES
-                .iter()
-                .find(|(code, _)| *code == "en")
-                .map(|(_, c)| *c)
-        })
+        .map_or(ENGLISH_README, |(_, content)| *content)
 }
 
 /// Return the tool documentation Markdown for the given locale and tool name.
@@ -57,4 +56,55 @@ pub(crate) fn tool_doc(locale: &str, name: &str) -> Option<&'static str> {
             .get_file(format!("en/{name}.md"))
             .and_then(|f| f.contents_utf8())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every locale listed in [`README_FILES`] resolves to its own embedded
+    /// content (the `include_str!` paths are compile-time checked, so this
+    /// mainly guards against a locale being dropped from the table).
+    #[test]
+    fn readme_resolves_every_known_locale() {
+        for (locale, _) in README_FILES {
+            let content = readme(locale);
+            assert!(!content.is_empty(), "{locale} README is empty");
+        }
+    }
+
+    /// An unknown locale falls back to the English README rather than
+    /// returning `None` — the UI always gets renderable content.
+    #[test]
+    fn readme_unknown_locale_falls_back_to_english() {
+        assert_eq!(readme("xx"), readme("en"));
+        assert_eq!(readme(""), readme("en"));
+    }
+
+    /// A localized tool doc that exists in both locales returns the
+    /// requested locale's content (contents differ across translations).
+    #[test]
+    fn tool_doc_returns_localized_content() {
+        let en = tool_doc("en", "adb_devices").expect("en doc missing");
+        let pl = tool_doc("pl", "adb_devices").expect("pl doc missing");
+        assert_ne!(en, pl, "locales should embed distinct translations");
+    }
+
+    /// When the localized doc is absent but the English one exists, the
+    /// lookup falls back to English instead of failing.
+    #[test]
+    fn tool_doc_falls_back_to_english() {
+        // `adb_devices` exists for every locale; use a locale/tool pair that
+        // is guaranteed missing by probing a bogus locale first — the
+        // fallback must kick in and return the English doc.
+        let fallback = tool_doc("zz", "adb_devices").expect("en fallback missing");
+        assert_eq!(fallback, tool_doc("en", "adb_devices").unwrap());
+    }
+
+    /// A tool name with no doc in any locale returns `None`.
+    #[test]
+    fn tool_doc_missing_returns_none() {
+        assert!(tool_doc("en", "no_such_tool_zzz").is_none());
+        assert!(tool_doc("en", "").is_none());
+    }
 }

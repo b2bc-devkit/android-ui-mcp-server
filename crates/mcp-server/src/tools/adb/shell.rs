@@ -147,3 +147,154 @@ impl McpTool for ShellTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn rejects_missing_or_empty_command() {
+        let tool = ShellTool::new();
+        for args in [json!({}), json!({"command": ""}), json!({"command": 42})] {
+            let result = tool.execute(&args).await;
+            assert!(!result.success);
+            assert_eq!(result.error.as_deref(), Some("Command is required"));
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_run_as_package() {
+        let tool = ShellTool::new();
+        let result = tool
+            .execute(&json!({"command": "ls", "runAs": "bad;pkg"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid runAs package name"));
+    }
+
+    #[tokio::test]
+    async fn executes_with_run_as_serial_and_output() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        // The wrapped command is `run-as com.example.app sh -c "ls"`.
+        fake.shell_text("run-as com.example.app", "file1\nfile2\n");
+        let tool = ShellTool::new();
+        let result = tool
+            .execute(&json!({
+                "command": "ls",
+                "runAs": "com.example.app",
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("file1\nfile2\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+        assert_eq!(result.data["normalizedCommand"], json!("ls"));
+        assert_eq!(result.data["success"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn plain_command_without_optional_args() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("echo hi", "hello\n");
+        let tool = ShellTool::new();
+        let result = tool.execute(&json!({"command": "echo hi"})).await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("hello\n"));
+        assert!(result.data.get("serial").is_none());
+        assert!(result.data.get("warning").is_none());
+        assert!(result.data.get("error").is_none());
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = ShellTool::new();
+        let result = tool.execute(&json!({"command": "ls"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+
+    #[tokio::test]
+    async fn timeout_paths() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("echo fast", "fast\n");
+        fake.on_shell(
+            None,
+            "echo slow",
+            ShellReply::text("slow\n").delayed(Duration::from_millis(300)),
+        );
+        let tool = ShellTool::new();
+
+        // Fast command inside the timeout → Ok(Ok(r)).
+        let result = tool
+            .execute(&json!({"command": "echo fast", "timeoutMs": 10_000}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+
+        // `AdbManager::new` panics inside spawn_blocking → JoinError arm.
+        // The outer new() consumes the skip; the inner one panics.
+        crate::adb::adb_new_panic_after(1);
+        let result = tool
+            .execute(&json!({"command": "echo whatever", "timeoutMs": 10_000}))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Task join error"));
+
+        // `AdbManager::new` fails (not panics) inside spawn_blocking → the
+        // `Err(e) => AdbResult::err(e)` arm. Outer new() consumes the skip.
+        crate::adb::adb_new_fail_after(1);
+        let result = tool
+            .execute(&json!({"command": "echo whatever", "timeoutMs": 10_000}))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+
+        // Slow command → timeout arm.
+        let result = tool
+            .execute(&json!({"command": "echo slow", "timeoutMs": 1}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("timed out"));
+    }
+
+    #[tokio::test]
+    async fn surfaces_warning_and_error_keys() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let tool = ShellTool::new();
+
+        // success + error → "warning" key (only reachable via the test hook).
+        crate::adb::adb_shell_result_next(AdbResult {
+            success: true,
+            output: Some("partial".to_string()),
+            error: Some("soft-fail".to_string()),
+        });
+        let result = tool.execute(&json!({"command": "echo x"})).await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["warning"], json!("soft-fail"));
+        assert!(result.data.get("error").is_none());
+
+        // success=false + error → "error" key + ToolResult failure.
+        fake.on_shell(Some("emu"), "boom", ShellReply::fail("device exploded"));
+        let result = tool
+            .execute(&json!({"command": "boom", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        let err = result.error.clone().unwrap();
+        assert!(err.contains("device exploded"), "{err}");
+        // shell.rs mirrors the error into `data.error` as well.
+        assert_eq!(result.data["error"], json!(err));
+        assert!(result.data.get("warning").is_none());
+        assert_eq!(result.data["serial"], json!("emu"));
+    }
+}

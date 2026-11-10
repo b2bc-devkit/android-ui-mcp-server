@@ -77,3 +77,105 @@ fn current_user_install_dir() -> PathBuf {
 fn all_users_install_dir() -> PathBuf {
     PathBuf::from("/opt").join("android-ui-mcp-server")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{EnvVar, test_lock};
+
+    #[test]
+    fn cli_values() {
+        let _guard = test_lock();
+        assert_eq!(InstallScope::CurrentUser.cli_value(), "current-user");
+        assert_eq!(InstallScope::AllUsers.cli_value(), "all-users");
+    }
+
+    #[test]
+    fn serde_uses_camel_case() {
+        let _guard = test_lock();
+        assert_eq!(
+            serde_json::to_string(&InstallScope::CurrentUser).unwrap(),
+            "\"currentUser\""
+        );
+        assert_eq!(
+            serde_json::to_string(&InstallScope::AllUsers).unwrap(),
+            "\"allUsers\""
+        );
+        assert_eq!(
+            serde_json::from_str::<InstallScope>("\"currentUser\"").unwrap(),
+            InstallScope::CurrentUser
+        );
+        assert_eq!(
+            serde_json::from_str::<InstallScope>("\"allUsers\"").unwrap(),
+            InstallScope::AllUsers
+        );
+        assert_eq!(InstallScope::default(), InstallScope::CurrentUser);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn current_user_prefers_localappdata() {
+        let _guard = test_lock();
+        let dir = crate::test_support::temp_dir("scope-cu");
+        let _local = EnvVar::set("LOCALAPPDATA", dir.path());
+        let _profile = EnvVar::set("USERPROFILE", dir.path().join("profile"));
+        assert_eq!(
+            InstallScope::CurrentUser.default_install_dir(),
+            dir.path().join("Programs").join("Android UI MCP Server")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn current_user_falls_back_to_userprofile() {
+        let _guard = test_lock();
+        let dir = crate::test_support::temp_dir("scope-cufb");
+        let _local = EnvVar::unset("LOCALAPPDATA");
+        let _profile = EnvVar::set("USERPROFILE", dir.path());
+        assert_eq!(
+            InstallScope::CurrentUser.default_install_dir(),
+            dir.path()
+                .join("AppData")
+                .join("Local")
+                .join("Programs")
+                .join("Android UI MCP Server")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn current_user_falls_back_to_default_profile() {
+        let _guard = test_lock();
+        let _local = EnvVar::unset("LOCALAPPDATA");
+        let _profile = EnvVar::unset("USERPROFILE");
+        assert_eq!(
+            InstallScope::CurrentUser.default_install_dir(),
+            PathBuf::from("C:\\Users\\Default")
+                .join("Programs")
+                .join("Android UI MCP Server")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn all_users_uses_program_files() {
+        let _guard = test_lock();
+        let dir = crate::test_support::temp_dir("scope-au");
+        let _pf = EnvVar::set("ProgramFiles", dir.path());
+        assert_eq!(
+            InstallScope::AllUsers.default_install_dir(),
+            dir.path().join("Android UI MCP Server")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn all_users_falls_back_to_program_files() {
+        let _guard = test_lock();
+        let _pf = EnvVar::unset("ProgramFiles");
+        assert_eq!(
+            InstallScope::AllUsers.default_install_dir(),
+            PathBuf::from("C:\\Program Files").join("Android UI MCP Server")
+        );
+    }
+}

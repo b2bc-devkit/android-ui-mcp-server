@@ -88,3 +88,80 @@ impl McpTool for ForwardPortTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_serial_local_and_remote() {
+        let tool = ForwardPortTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("serial is required"));
+
+        let result = tool.execute(&json!({"serial": "emu"})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("local is required"));
+
+        let result = tool
+            .execute(&json!({"serial": "emu", "local": "tcp:1"}))
+            .await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("remote is required"));
+    }
+
+    #[tokio::test]
+    async fn forwards_and_fails() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let tool = ForwardPortTool::new();
+
+        // `localabstract:` local spec → the fake accepts without binding a
+        // real host port (a `tcp:` local would spawn a real listener).
+        let result = tool
+            .execute(&json!({
+                "serial": "emu",
+                "local": "localabstract:test",
+                "remote": "tcp:9090",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["serial"], json!("emu"));
+        assert_eq!(result.data["success"], json!(true));
+        assert!(
+            fake.forwards()
+                .iter()
+                .any(|f| !f.reverse && f.local == "localabstract:test" && f.remote == "tcp:9090")
+        );
+
+        // Unknown serial → transport selection fails.
+        let result = tool
+            .execute(&json!({
+                "serial": "nope",
+                "local": "tcp:1",
+                "remote": "tcp:2",
+            }))
+            .await;
+        assert!(!result.success);
+        assert_eq!(result.data["serial"], json!("nope"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = ForwardPortTool::new();
+        let result = tool
+            .execute(&json!({"serial": "emu", "local": "tcp:1", "remote": "tcp:2"}))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

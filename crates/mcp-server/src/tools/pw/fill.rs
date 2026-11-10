@@ -85,3 +85,77 @@ impl McpTool for FillTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_fill_definition() {
+        let tool = FillTool;
+        assert_eq!(tool.name(), "pw_fill");
+        assert_ne!(tool.description(), "");
+        assert_eq!(
+            tool.input_schema()["required"],
+            json!(["selector", "value"])
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_missing_or_invalid_args() {
+        let r = FillTool.execute(&json!({})).await;
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("selector is required"));
+        let r = FillTool.execute(&json!({"selector": "#i"})).await;
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("value is required"));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = FillTool
+            .execute(&json!({"selector": "#in", "value": "hello"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session = TestSession::with_rules(&[
+            ("1.0.0-rust", CdpReply::eval_string("payload ok")),
+            ("dispatchEvent", CdpReply::eval_bool(true)),
+        ])
+        .await;
+        let result = FillTool
+            .execute(&json!({"selector": "#in", "value": "hello"}))
+            .await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["success"], json!(true));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session = TestSession::with_rules(&[
+            ("1.0.0-rust", CdpReply::eval_string("payload ok")),
+            ("dispatchEvent", CdpReply::eval_bool(false)),
+        ])
+        .await;
+        let result = FillTool
+            .execute(&json!({"selector": "#in", "value": "hello"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Element not found"));
+        session.disconnect().await;
+    }
+}

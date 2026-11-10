@@ -85,3 +85,64 @@ impl McpTool for WaitForSelectorTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "session_test_guard/TestSession are RAII guards held for the whole test"
+    )]
+    use super::*;
+    use crate::webview::clear_session_for_test;
+    use crate::webview::testkit::{CdpReply, TestSession, session_test_guard};
+    use serde_json::json;
+
+    #[test]
+    fn exposes_ait_for_selector_definition() {
+        let tool = WaitForSelectorTool;
+        assert_eq!(tool.name(), "pw_wait_for_selector");
+        assert_ne!(tool.description(), "");
+        assert_eq!(tool.input_schema()["required"], json!(["selector"]));
+    }
+
+    #[tokio::test]
+    async fn rejects_missing_or_invalid_args() {
+        let r = WaitForSelectorTool.execute(&json!({})).await;
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("selector is required"));
+    }
+
+    #[tokio::test]
+    async fn errors_without_session() {
+        let _guard = session_test_guard().await;
+        clear_session_for_test().await;
+        let result = WaitForSelectorTool
+            .execute(&json!({"selector": "#el", "timeoutMs": 5000}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Not connected"));
+    }
+
+    #[tokio::test]
+    async fn succeeds() {
+        let session = TestSession::with_rules(&[("!== null", CdpReply::eval_bool(true))]).await;
+        let result = WaitForSelectorTool
+            .execute(&json!({"selector": "#el", "timeoutMs": 5000}))
+            .await;
+        assert!(result.success, "unexpected error: {:?}", result.error);
+        assert_eq!(result.data["success"], json!(true));
+        session.disconnect().await;
+    }
+
+    #[tokio::test]
+    async fn propagates_controller_error() {
+        let session =
+            TestSession::with_rules(&[("!== null", CdpReply::Error("cdp boom".to_string()))]).await;
+        let result = WaitForSelectorTool
+            .execute(&json!({"selector": "#el", "timeoutMs": 5000}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("cdp boom"));
+        session.disconnect().await;
+    }
+}

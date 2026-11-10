@@ -114,3 +114,102 @@ impl McpTool for BroadcastIntentTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_and_validates_action() {
+        let tool = BroadcastIntentTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("action is required"));
+
+        let result = tool.execute(&json!({"action": "bad action!"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid action"));
+    }
+
+    #[tokio::test]
+    async fn validates_extra_key_and_value_forms() {
+        let tool = BroadcastIntentTool::new();
+        // '=' present but key has illegal chars.
+        let result = tool
+            .execute(&json!({"action": "com.example.GO", "extra": "bad-key=v"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid extra key"));
+
+        // No '=' → whole string is the key; illegal chars rejected.
+        let result = tool
+            .execute(&json!({"action": "com.example.GO", "extra": "bad key"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid extra"));
+    }
+
+    #[tokio::test]
+    async fn broadcasts_with_key_value_and_bare_key_extras() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("am broadcast", "Broadcast completed\n");
+        let tool = BroadcastIntentTool::new();
+
+        // key=value form (value contains a quote → escaped).
+        let result = tool
+            .execute(&json!({
+                "action": "com.example.GO",
+                "extra": "msg=it's",
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("Broadcast completed\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+        assert!(
+            fake.requests()
+                .iter()
+                .any(|r| r.contains("--es msg 'it'\\''s'"))
+        );
+
+        // Bare key form → empty value.
+        let result = tool
+            .execute(&json!({"action": "com.example.GO", "extra": "flag"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert!(fake.requests().iter().any(|r| r.contains("--es flag ''")));
+    }
+
+    #[tokio::test]
+    async fn fails_when_shell_fails() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.on_shell(
+            Some("emu"),
+            "am broadcast",
+            ShellReply::fail("no receivers"),
+        );
+        let tool = BroadcastIntentTool::new();
+        let result = tool
+            .execute(&json!({"action": "com.example.GO", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("no receivers"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = BroadcastIntentTool::new();
+        let result = tool.execute(&json!({"action": "com.example.GO"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

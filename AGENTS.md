@@ -262,6 +262,15 @@ npm run cargo:dylint       # company custom lints (nightly-2026-04-16)
 npm run cargo:miri         # memory-safety / UB detection (nightly)
 npm run cargo:nightly      # both: cargo:dylint + cargo:miri (Wireit-cached)
 
+# Coverage gate (on demand / CI — requires cargo-llvm-cov + llvm-tools):
+npm run test:coverage            # llvm-cov both workspaces, fail unless 100% lines
+npm run test:coverage:main       # main workspace only
+npm run test:coverage:installer  # installer workspace only (Windows)
+# scripts/check-coverage.mjs also accepts pre-generated LCOV paths:
+#   node scripts/check-coverage.mjs target/llvm-cov-main.lcov [installer.lcov]
+# Test doubles live in mcp-server's `testutil` module (cfg(test) or the
+# `test-util` feature): FakeAdb (in-process ADB server), EnvGuard (env vars).
+
 # Benchmarks (on demand):
 npm run bench              # criterion CPU benchmarks
 npm run bench:baseline     # save baseline as "main"

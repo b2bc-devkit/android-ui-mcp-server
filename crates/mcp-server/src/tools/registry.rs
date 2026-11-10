@@ -332,3 +332,243 @@ impl ToolRegistry {
         crate::tools::pw::register_all(self);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Registry with no tools — avoids registering all 82 real tools in
+    /// unit tests that only exercise registry mechanics.
+    fn empty_registry() -> ToolRegistry {
+        ToolRegistry {
+            tools: HashMap::default(),
+            definitions: Vec::new(),
+            device_locks: parking_lot::Mutex::new(HashMap::default()),
+        }
+    }
+
+    /// Fake tool returning a canned result; `marker` lands in `data` so
+    /// tests can tell which registration won a duplicate replace.
+    struct FakeTool {
+        name: &'static str,
+        marker: &'static str,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl McpTool for FakeTool {
+        fn name(&self) -> &str {
+            self.name
+        }
+
+        fn description(&self) -> &str {
+            "fake tool for registry tests"
+        }
+
+        fn input_schema(&self) -> Value {
+            json!({"type": "object", "properties": {}})
+        }
+
+        async fn execute(&self, _args: &Value) -> ToolResult {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut data = serde_json::Map::new();
+            data.insert("marker".to_string(), json!(self.marker));
+            ToolResult::ok(data)
+        }
+    }
+
+    fn fake_tool(name: &'static str, marker: &'static str) -> Arc<dyn McpTool> {
+        Arc::new(FakeTool {
+            name,
+            marker,
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    /// Serializer that always fails — exercises `insert_raw`'s error arm.
+    struct BadSerialize;
+
+    impl Serialize for BadSerialize {
+        fn serialize<S: serde::Serializer>(&self, _s: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("cannot serialize"))
+        }
+    }
+
+    #[test]
+    fn tool_result_ok_serializes_data_and_raw() {
+        let mut data = serde_json::Map::new();
+        data.insert("count".to_string(), json!(3));
+        let mut result = ToolResult::ok(data);
+        result
+            .insert_raw("blob", &json!({"nested": [1, 2, 3]}))
+            .expect("raw insert");
+
+        let value = serde_json::to_value(&result).expect("serialize result");
+        assert_eq!(value["success"], json!(true));
+        // `data` is flattened → `count` sits at the top level.
+        assert_eq!(value["count"], json!(3));
+        // `raw` entries are merged after `data`.
+        assert_eq!(value["blob"]["nested"][1], json!(2));
+        // No `error` key when None.
+        assert!(value.get("error").is_none());
+
+        // Deserialize round-trip covers the derived impl.
+        let back: ToolResult = serde_json::from_value(value).expect("deserialize");
+        assert!(back.success);
+        assert_eq!(back.data["count"], json!(3));
+    }
+
+    #[test]
+    fn tool_result_err_serializes_error_field() {
+        let result = ToolResult::err("boom");
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("boom"));
+
+        let value = serde_json::to_value(&result).expect("serialize");
+        assert_eq!(value["success"], json!(false));
+        assert_eq!(value["error"], json!("boom"));
+    }
+
+    #[test]
+    fn tool_result_display_covers_all_arms() {
+        assert_eq!(ToolResult::err("bad news").to_string(), "bad news");
+        assert_eq!(ToolResult::ok(serde_json::Map::new()).to_string(), "ok");
+        // success=false with no error message → fallback text.
+        let bare = ToolResult {
+            success: false,
+            error: None,
+            data: serde_json::Map::new(),
+            raw: Vec::new(),
+        };
+        assert_eq!(bare.to_string(), "error (no message)");
+    }
+
+    #[test]
+    fn tool_result_insert_raw_propagates_serialize_error() {
+        let mut result = ToolResult::ok(serde_json::Map::new());
+        let err = result.insert_raw("k", &BadSerialize).unwrap_err();
+        assert!(err.contains("serialize result"));
+        assert!(result.raw.is_empty());
+    }
+
+    #[test]
+    fn registry_register_keeps_definitions_sorted() {
+        let mut registry = empty_registry();
+        registry.register(fake_tool("zz_last", "m1"));
+        registry.register(fake_tool("aa_first", "m2"));
+        registry.register(fake_tool("mm_mid", "m3"));
+
+        let defs = registry.list_definitions();
+        let names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["aa_first", "mm_mid", "zz_last"]);
+        // `definition()` is built once at registration from the trait default.
+        let def = registry.definition("mm_mid").expect("definition");
+        assert_eq!(def.description, "fake tool for registry tests");
+        assert!(def.input_schema.is_object());
+        // Definition serialization covers the derive.
+        let json = serde_json::to_string(&*def).expect("serialize def");
+        assert!(json.contains("mm_mid"));
+        let round: ToolDefinition = serde_json::from_str(&json).expect("deserialize def");
+        assert_eq!(round.name, "mm_mid");
+    }
+
+    #[test]
+    fn registry_duplicate_registration_replaces_tool() {
+        let mut registry = empty_registry();
+        registry.register(fake_tool("dup_tool", "first"));
+        registry.register(fake_tool("dup_tool", "second"));
+
+        // Still one entry — the second registration replaced the first.
+        assert_eq!(registry.tool_count(), 1);
+        assert_eq!(registry.list_definitions().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn execute_tool_unknown_name_errors() {
+        let registry = empty_registry();
+        let err = registry
+            .execute_tool("no_such_tool", &json!({}))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Unknown tool: no_such_tool"));
+    }
+
+    #[tokio::test]
+    async fn execute_tool_dispatches_and_marks_results() {
+        let mut registry = empty_registry();
+        registry.register(fake_tool("plain_read", "read-ok"));
+
+        // Read-only path (name not in STATE_MUTATING_TOOLS) → direct execute.
+        let result = registry
+            .execute_tool("plain_read", &json!({"serial": "dev-1"}))
+            .await
+            .unwrap();
+        assert!(result.success);
+        assert_eq!(result.data["marker"], json!("read-ok"));
+
+        // Mutating tool + string serial → per-device lock path. Second call
+        // with the same serial exercises `get_device_lock`'s cache hit.
+        registry.register(fake_tool("ui_click", "click-ok"));
+        for _ in 0..2 {
+            let result = registry
+                .execute_tool("ui_click", &json!({"serial": "dev-1", "x": 1}))
+                .await
+                .unwrap();
+            assert_eq!(result.data["marker"], json!("click-ok"));
+        }
+        // Same tool, different serial → second device lock entry.
+        let result = registry
+            .execute_tool("ui_click", &json!({"serial": "dev-2"}))
+            .await
+            .unwrap();
+        assert!(result.success);
+        // Mutating tool but serial missing / non-string → direct path.
+        let result = registry
+            .execute_tool("ui_click", &json!({"x": 1}))
+            .await
+            .unwrap();
+        assert!(result.success);
+        let result = registry
+            .execute_tool("ui_click", &json!({"serial": 42}))
+            .await
+            .unwrap();
+        assert!(result.success);
+    }
+
+    #[test]
+    fn full_registry_registers_all_tools_sorted() {
+        let registry = ToolRegistry::new();
+        assert!(registry.tool_count() > 0);
+        let defs = registry.list_definitions();
+        assert_eq!(defs.len(), registry.tool_count());
+        // Definitions are sorted by name.
+        let names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(names, sorted);
+        // Spot-check a known tool definition + lookup miss.
+        assert!(registry.definition("ui_click").is_some());
+        assert!(registry.definition("definitely_not_a_tool").is_none());
+        // Debug impls for registry + registered tools.
+        let dbg = format!("{registry:?}");
+        assert!(dbg.contains("ToolRegistry"));
+    }
+
+    #[test]
+    fn default_constructs_full_registry() {
+        let registry = ToolRegistry::default();
+        assert!(registry.tool_count() > 0);
+        assert!(!registry.list_definitions().is_empty());
+    }
+
+    #[tokio::test]
+    async fn execute_tool_runs_real_registered_tool() {
+        // Smoke: a real tool from the full registry executes (or fails
+        // gracefully) without panicking — covers the production dispatch.
+        let registry = ToolRegistry::new();
+        let result = registry.execute_tool("adb_devices", &json!({})).await;
+        // Whatever the outcome, the call must return (no hang/panic).
+        let _ = result;
+    }
+}

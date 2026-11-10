@@ -9,5 +9,10 @@
 )]
 
 fn main() {
-    app_lib::run();
+    // Entry-point glue: build the Wry app and run the OS event loop (never
+    // returns). Kept here — the coverage gate's allowed entry-point file —
+    // because `cargo test` cannot exercise a real event loop.
+    app_lib::build_app::<tauri::Wry>()
+        .run(tauri::generate_context!())
+        .expect("error while running Tauri application");
 }

@@ -80,3 +80,62 @@ impl McpTool for ClearAppDataTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_and_validates_package() {
+        let tool = ClearAppDataTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool.execute(&json!({"package": "bad;pkg"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+    }
+
+    #[tokio::test]
+    async fn pm_clear_success_and_failure() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("pm clear com.example.app", "Success\n");
+        fake.on_shell(
+            Some("emu"),
+            "pm clear com.missing.app",
+            ShellReply::fail("Failed"),
+        );
+        let tool = ClearAppDataTool::new();
+
+        let result = tool
+            .execute(&json!({"package": "com.example.app", "serial": "emu"}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["output"], json!("Success\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+
+        let result = tool
+            .execute(&json!({"package": "com.missing.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Failed"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = ClearAppDataTool::new();
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

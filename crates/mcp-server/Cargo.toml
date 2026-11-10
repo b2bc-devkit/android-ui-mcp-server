@@ -70,9 +70,14 @@ dhat = { version = "=0.3.3", optional = true }
 [dev-dependencies]
 criterion = "=0.8.2"
 gungraun = "0.20"
+tempfile = "3"
+socket2 = "0.6"
 
 [features]
 dhat-heap = ["dep:dhat"]
+# Exposes `testutil` (fake ADB server, fake CDP endpoint, env/path helpers)
+# to downstream crates' test builds (e.g. src-tauri unit tests).
+test-util = []
 
 [package.metadata.cargo-machete]
 # dhat is an optional profiling dependency activated by the `dhat-heap` feature.

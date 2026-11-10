@@ -85,3 +85,103 @@ impl McpTool for PullTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice};
+    use serde_json::json;
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("adb_pull_test_{name}_{}", uuid::Uuid::new_v4()))
+    }
+
+    #[tokio::test]
+    async fn requires_remote_and_local_paths() {
+        let tool = PullTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("remotePath is required"));
+
+        let result = tool.execute(&json!({"remotePath": "/sdcard/a"})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("localPath is required"));
+    }
+
+    #[tokio::test]
+    async fn pulls_file_from_device() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.seed_file("/sdcard/pull.bin", b"pull-payload");
+        let local = temp_path("out.bin");
+        let tool = PullTool::new();
+        let result = tool
+            .execute(&json!({
+                "remotePath": "/sdcard/pull.bin",
+                "localPath": local.to_str().unwrap(),
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["serial"], json!("emu"));
+        assert_eq!(std::fs::read(&local).unwrap(), b"pull-payload");
+        let _ = std::fs::remove_file(&local);
+    }
+
+    #[tokio::test]
+    async fn fails_when_remote_file_missing() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let local = temp_path("out2.bin");
+        let tool = PullTool::new();
+        let result = tool
+            .execute(&json!({
+                "remotePath": "/sdcard/missing.bin",
+                "localPath": local.to_str().unwrap(),
+            }))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("pull:"));
+        let _ = std::fs::remove_file(&local);
+    }
+
+    #[tokio::test]
+    async fn fails_when_local_path_unwritable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let bad = std::env::temp_dir()
+            .join("adb_pull_no_such_dir_xyz")
+            .join("out.bin");
+        let tool = PullTool::new();
+        let result = tool
+            .execute(&json!({
+                "remotePath": "/sdcard/x",
+                "localPath": bad.to_str().unwrap(),
+            }))
+            .await;
+        assert!(!result.success);
+        assert!(
+            result
+                .error
+                .unwrap()
+                .contains("Failed to create local file")
+        );
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = PullTool::new();
+        let result = tool
+            .execute(&json!({
+                "remotePath": "/sdcard/x",
+                "localPath": temp_path("out3.bin").to_str().unwrap(),
+            }))
+            .await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

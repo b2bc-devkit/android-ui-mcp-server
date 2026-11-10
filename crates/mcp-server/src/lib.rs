@@ -26,6 +26,9 @@ pub mod playwright;
 pub mod runtime_assets;
 pub mod scrcpy;
 pub mod setup;
+#[cfg(any(test, feature = "test-util"))]
+#[doc(hidden)]
+pub mod testutil;
 pub mod tools;
 pub mod ui;
 pub mod webview;

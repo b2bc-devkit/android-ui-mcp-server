@@ -51,3 +51,52 @@ pub fn register_all(registry: &mut ToolRegistry) {
     registry.register(Arc::new(app_logs::AppLogsTool::new()));
     registry.register(Arc::new(hot_reload::HotReloadTool::new()));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `register_all` wires every one of the 22 ADB tools into a registry.
+    /// Registration also builds each tool's `definition()` — which calls
+    /// `name()`, `description()` and `input_schema()` — so this exercises
+    /// the metadata methods of every ADB tool as well.
+    #[test]
+    fn register_all_registers_all_22_adb_tools() {
+        let mut registry = ToolRegistry::new();
+        register_all(&mut registry);
+        for name in [
+            "adb_app_logs",
+            "adb_broadcast_intent",
+            "adb_clear_app_data",
+            "adb_devices",
+            "adb_forward_port",
+            "adb_get_app_info",
+            "adb_get_memory_usage",
+            "adb_get_permissions",
+            "adb_hot_reload",
+            "adb_install",
+            "adb_logcat",
+            "adb_pull",
+            "adb_push",
+            "adb_reverse_port",
+            "adb_run_as_shell",
+            "adb_screenshot",
+            "adb_set_permission",
+            "adb_shell",
+            "adb_start_activity",
+            "adb_uninstall",
+            "adb_wifi_connect",
+            "adb_wifi_disconnect",
+        ] {
+            // `unwrap_or_else(|| panic!(..))` would leave a never-executed
+            // closure region on this line (an uncovered-line phantom in the
+            // LCOV report), so assert first and unwrap afterwards instead.
+            let definition = registry.definition(name);
+            assert!(definition.is_some(), "missing tool definition for {name}");
+            let definition = definition.unwrap();
+            assert_eq!(definition.name, name);
+            assert_ne!(definition.description, "");
+            assert_eq!(definition.input_schema["type"], serde_json::json!("object"));
+        }
+    }
+}

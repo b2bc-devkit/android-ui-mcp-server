@@ -116,3 +116,109 @@ impl McpTool for AppLogsTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn requires_and_validates_package() {
+        let tool = AppLogsTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("package is required"));
+
+        let result = tool.execute(&json!({"package": "bad;pkg"})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid package name"));
+    }
+
+    #[tokio::test]
+    async fn resolves_first_pid_and_fetches_logs() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        // pidof may return several PIDs — the first numeric one wins.
+        fake.shell_text("pidof com.example.app", "1234 5678\n");
+        fake.shell_text("logcat -d --pid=1234 -t 50", "log-line-1\nlog-line-2\n");
+        let tool = AppLogsTool::new();
+        let result = tool
+            .execute(&json!({
+                "package": "com.example.app",
+                "count": 50,
+                "serial": "emu",
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["pid"], json!("1234"));
+        assert_eq!(result.data["output"], json!("log-line-1\nlog-line-2\n"));
+        assert_eq!(result.data["serial"], json!("emu"));
+    }
+
+    #[tokio::test]
+    async fn pid_resolution_failures() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        // Empty pidof output → "Could not determine PID".
+        fake.shell_text("pidof com.empty.app", "   \n");
+        // pidof request failure → same error via the `_` match arm.
+        fake.on_shell(
+            Some("emu"),
+            "pidof com.fail.app",
+            ShellReply::fail("pidof exploded"),
+        );
+        // Non-numeric pid → "Invalid PID".
+        fake.shell_text("pidof com.badpid.app", "notapid\n");
+        let tool = AppLogsTool::new();
+
+        let result = tool
+            .execute(&json!({"package": "com.empty.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Could not determine PID"));
+
+        let result = tool
+            .execute(&json!({"package": "com.fail.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Could not determine PID"));
+
+        let result = tool
+            .execute(&json!({"package": "com.badpid.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Invalid PID"));
+    }
+
+    #[tokio::test]
+    async fn logcat_failure_after_pid_resolution() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        fake.shell_text("pidof com.example.app", "4321\n");
+        fake.on_shell(
+            Some("emu"),
+            "logcat -d --pid=4321",
+            ShellReply::fail("logcat died"),
+        );
+        let tool = AppLogsTool::new();
+        let result = tool
+            .execute(&json!({"package": "com.example.app", "serial": "emu"}))
+            .await;
+        assert!(!result.success);
+        assert_eq!(result.data["pid"], json!("4321"));
+        assert!(result.error.unwrap().contains("logcat died"));
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = AppLogsTool::new();
+        let result = tool.execute(&json!({"package": "com.example.app"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

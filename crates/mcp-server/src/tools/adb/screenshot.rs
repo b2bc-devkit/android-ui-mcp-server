@@ -201,6 +201,17 @@ fn screencap_or_file(
 /// file and read it back. Both temp files are always removed.
 fn capture_via_file(manager: &AdbManager, serial: Option<&str>) -> Result<Vec<u8>, Option<String>> {
     let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+    capture_via_file_at(manager, serial, &remote_path)
+}
+
+/// `capture_via_file` with an explicit remote path — split out so tests can
+/// seed the fake ADB filesystem (the production path embeds a random UUID
+/// that cannot be pre-seeded).
+fn capture_via_file_at(
+    manager: &AdbManager,
+    serial: Option<&str>,
+    remote_path: &str,
+) -> Result<Vec<u8>, Option<String>> {
     let cleanup_remote = || {
         let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
     };
@@ -212,15 +223,24 @@ fn capture_via_file(manager: &AdbManager, serial: Option<&str>) -> Result<Vec<u8
     }
     let local_tmp =
         std::env::temp_dir().join(format!("adb_screenshot_{}.png", uuid::Uuid::new_v4()));
-    let pull = manager.pull(serial, &remote_path, &local_tmp.to_string_lossy());
+    let local_tmp_str = local_tmp.to_string_lossy().into_owned();
+    let pull = manager.pull(serial, remote_path, &local_tmp_str);
     cleanup_remote();
     if !pull.success {
         log::error!("[adb_screenshot] pull failed: {:?}", pull.error);
         let _ = std::fs::remove_file(&local_tmp);
         return Err(pull.error);
     }
-    let read = std::fs::read(&local_tmp);
-    let _ = std::fs::remove_file(&local_tmp);
+    read_pulled_png(&local_tmp)
+}
+
+/// Read back the pulled screenshot bytes, removing the temp file. Split out
+/// so tests can exercise the read-failure mapping with a path that
+/// `std::fs::read` cannot open (a successful `pull` always leaves a readable
+/// file, so the failure is unreachable through `capture_via_file_at`).
+fn read_pulled_png(local_tmp: &std::path::Path) -> Result<Vec<u8>, Option<String>> {
+    let read = std::fs::read(local_tmp);
+    let _ = std::fs::remove_file(local_tmp);
     read.map_err(|e| {
         log::error!("[adb_screenshot] Failed to read pulled screenshot: {e}");
         Some(format!("Failed to read pulled screenshot: {e}"))
@@ -229,7 +249,22 @@ fn capture_via_file(manager: &AdbManager, serial: Option<&str>) -> Result<Vec<u8
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
     use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice, ShellReply};
+    use serde_json::json;
+
+    /// Minimal PNG: signature + IHDR-ish chunk + IEND (passes is_complete_png).
+    fn fake_png() -> Vec<u8> {
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDRdata");
+        png.extend_from_slice(PNG_IEND);
+        png
+    }
 
     #[test]
     fn png_validation_requires_signature_and_iend() {
@@ -243,5 +278,147 @@ mod tests {
         crlf[4] = 0x0A;
         assert!(!is_complete_png(&crlf));
         assert!(!is_complete_png(b""));
+    }
+
+    /// Serial unique to these tests — guarantees no UiAutomator2 session
+    /// registered by other tests can satisfy `servers().screenshot(serial)`.
+    const SERIAL: &str = "shot-emu";
+
+    #[tokio::test]
+    async fn execute_streams_complete_png() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        fake.on_shell(None, "screencap -p", ShellReply::bytes(fake_png()));
+        fake.shell_text("wm density", "440\n");
+        fake.shell_text("getprop ro.sf.lcd_density", "440\n");
+        let tool = ScreenshotTool::new();
+        let result = tool
+            .execute(&json!({
+                "serial": SERIAL,
+                "quality": 80,
+                "scale": 0.5,
+                "region": {"x": 1, "y": 2, "width": 3, "height": 4},
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        let data = &result.data;
+        assert_eq!(data["mimeType"], json!("image/png"));
+        assert_eq!(data["serial"], json!(SERIAL));
+        assert_eq!(data["wmDensity"], json!("440"));
+        assert_eq!(data["lcdDensity"], json!("440"));
+        assert_eq!(data["quality"], json!(80));
+        assert_eq!(data["scale"], json!(0.5));
+        assert_eq!(data["region"]["width"], json!(3));
+        // No outputPath → path is null.
+        assert!(data["path"].is_null());
+        // base64 decodes back to the PNG bytes.
+        let b64 = data["base64"].as_str().unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .unwrap();
+        assert_eq!(decoded, fake_png());
+    }
+
+    #[tokio::test]
+    async fn execute_writes_output_path_and_handles_density_edges() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        fake.on_shell(None, "screencap -p", ShellReply::bytes(fake_png()));
+        // Empty wm density → `wmDensity` is present but empty; the lcd
+        // density query has an explicit non-empty check → key stays absent.
+        fake.shell_text("wm density", "");
+        fake.shell_text("getprop ro.sf.lcd_density", "   \n");
+        let tool = ScreenshotTool::new();
+        let out = std::env::temp_dir().join(format!("adb_shot_test_{}.png", uuid::Uuid::new_v4()));
+        let result = tool
+            .execute(&json!({"serial": SERIAL, "outputPath": out.to_str().unwrap()}))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["path"], json!(out.to_str().unwrap()));
+        assert_eq!(result.data["wmDensity"], json!(""));
+        assert!(!result.data.contains_key("lcdDensity"));
+        assert_eq!(std::fs::read(&out).unwrap(), fake_png());
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[tokio::test]
+    async fn execute_fails_when_output_path_unwritable() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        fake.on_shell(None, "screencap -p", ShellReply::bytes(fake_png()));
+        let tool = ScreenshotTool::new();
+        let bad = std::env::temp_dir()
+            .join("adb_shot_no_such_dir_xyz")
+            .join("shot.png");
+        let result = tool
+            .execute(&json!({"serial": SERIAL, "outputPath": bad.to_str().unwrap()}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("Failed to write screenshot"));
+    }
+
+    #[tokio::test]
+    async fn execute_falls_back_to_file_when_stream_is_not_png() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        // In-memory capture returns garbage → file fallback → remote file is
+        // missing on the device → pull fails → tool reports failure.
+        // Register the more specific `/sdcard` needle first (first match wins).
+        fake.shell_text("screencap -p /sdcard", "ok");
+        fake.shell_text("screencap -p", "not-a-png");
+        let tool = ScreenshotTool::new();
+        let result = tool.execute(&json!({"serial": SERIAL})).await;
+        assert!(!result.success);
+        assert_eq!(result.data["serial"], json!(SERIAL));
+    }
+
+    #[tokio::test]
+    async fn execute_fails_when_screencap_fails() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        fake.on_shell(
+            Some(SERIAL),
+            "screencap -p",
+            ShellReply::fail("screencap exploded"),
+        );
+        let tool = ScreenshotTool::new();
+        let result = tool.execute(&json!({"serial": SERIAL})).await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("screencap exploded"));
+    }
+
+    #[tokio::test]
+    async fn capture_via_file_at_success_and_failures() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(SERIAL)]);
+        let mgr = AdbManager::new().unwrap();
+
+        // Pull succeeds when the remote file is seeded.
+        let remote = "/sdcard/known_shot.png";
+        fake.seed_file(remote, b"png-bytes");
+        fake.shell_text(&format!("screencap -p {remote}"), "ok");
+        let bytes = capture_via_file_at(&mgr, Some(SERIAL), remote).unwrap();
+        assert_eq!(bytes, b"png-bytes");
+
+        // screencap to the remote file fails → error propagates, cleanup runs.
+        fake.on_shell(
+            Some(SERIAL),
+            "screencap -p /sdcard/fail.png",
+            ShellReply::fail("cap fail"),
+        );
+        let err = capture_via_file_at(&mgr, Some(SERIAL), "/sdcard/fail.png").unwrap_err();
+        assert!(err.unwrap().contains("cap fail"));
+
+        // Remote file missing → pull fails → error propagates.
+        let err = capture_via_file_at(&mgr, Some(SERIAL), "/sdcard/missing.png").unwrap_err();
+        assert!(err.is_some());
+    }
+
+    #[test]
+    fn read_pulled_png_reports_read_failure() {
+        // A path `std::fs::read` cannot open — the pull-failure arm of
+        // `capture_via_file_at` returns earlier, so this mapping is only
+        // reachable through the helper directly.
+        let missing = std::env::temp_dir().join(format!(
+            "adb_screenshot_missing_{}.png",
+            uuid::Uuid::new_v4()
+        ));
+        let err = read_pulled_png(&missing).unwrap_err();
+        let msg = err.expect("read failure must produce an error message");
+        assert!(msg.contains("Failed to read pulled screenshot"), "{msg}");
     }
 }

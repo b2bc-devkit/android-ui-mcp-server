@@ -95,6 +95,10 @@ pub struct DeviceProfile {
 /// 2. Standard install locations (Windows: %LOCALAPPDATA%\Android\Sdk, etc.)
 /// 3. Path derived from `adb` location if adb is in PATH (sdk root is parent of platform-tools)
 fn sdk_root() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = sdk_root_override() {
+        return Some(dir);
+    }
     // 1. Env vars
     if let Some(path) =
         std::env::var_os("ANDROID_HOME").or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
@@ -106,7 +110,8 @@ fn sdk_root() -> Option<PathBuf> {
     }
 
     // 2. Standard install locations
-    let candidates: Vec<PathBuf> = if cfg!(windows) {
+    #[cfg(windows)]
+    let candidates: Vec<PathBuf> = {
         let local_appdata =
             std::env::var_os("LOCALAPPDATA").map_or_else(|| PathBuf::from(""), PathBuf::from);
         vec![
@@ -114,7 +119,9 @@ fn sdk_root() -> Option<PathBuf> {
             PathBuf::from(r"C:\Android\Sdk"),
             PathBuf::from(r"C:\Users\Public\Android\Sdk"),
         ]
-    } else {
+    };
+    #[cfg(not(windows))]
+    let candidates: Vec<PathBuf> = {
         let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from(""), PathBuf::from);
         vec![
             home.join("Library").join("Android").join("sdk"),
@@ -141,6 +148,17 @@ fn sdk_root() -> Option<PathBuf> {
     }
 
     None
+}
+
+/// `#[cfg(test)]` override for [`sdk_root`] — points SDK discovery at a
+/// fake SDK tree so tests don't juggle `ANDROID_HOME`/install locations.
+#[cfg(test)]
+static SDK_ROOT_OVERRIDE: LazyLock<parking_lot::Mutex<Option<PathBuf>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+#[cfg(test)]
+fn sdk_root_override() -> Option<PathBuf> {
+    SDK_ROOT_OVERRIDE.lock().clone()
 }
 
 /// Validate an AVD name — only alphanumeric, underscores, hyphens, and dots.
@@ -178,11 +196,10 @@ fn validate_package_path(package: &str) -> Result<(), String> {
 /// Find the `avdmanager` binary.
 fn avdmanager_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
-    let bin_name = if cfg!(windows) {
-        "avdmanager.bat"
-    } else {
-        "avdmanager"
-    };
+    #[cfg(windows)]
+    let bin_name = "avdmanager.bat";
+    #[cfg(not(windows))]
+    let bin_name = "avdmanager";
     let path = sdk
         .join("cmdline-tools")
         .join("latest")
@@ -199,11 +216,10 @@ fn avdmanager_path() -> Option<PathBuf> {
 /// Find the `emulator` binary.
 fn emulator_path() -> Option<PathBuf> {
     let sdk = sdk_root()?;
-    let bin_name = if cfg!(windows) {
-        "emulator.exe"
-    } else {
-        "emulator"
-    };
+    #[cfg(windows)]
+    let bin_name = "emulator.exe";
+    #[cfg(not(windows))]
+    let bin_name = "emulator";
     let path = sdk.join("emulator").join(bin_name);
     if path.exists() {
         Some(path)
@@ -325,6 +341,16 @@ fn list_avds_from_disk(sdk: Option<&std::path::Path>) -> Vec<EmulatorAvd> {
     avds
 }
 
+/// File stem of an `.ini` descriptor — the caller has already verified the
+/// `ini` extension, which guarantees a file name (and therefore a stem), so
+/// the `unwrap_or_default` fallback is unreachable in practice.
+fn ini_stem(ini_path: &std::path::Path) -> String {
+    ini_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default()
+}
+
 /// Build an `EmulatorAvd` from one `<name>.ini` descriptor: `path=` points
 /// at the `.avd` dir, its `config.ini` carries tag/ABI/target, and the
 /// system image referenced by `image.sysdir.1` has a `source.properties`
@@ -334,10 +360,9 @@ fn avd_from_ini(ini_path: &std::path::Path, sdk: Option<&std::path::Path>) -> Op
     if ini_path.extension().and_then(|e| e.to_str()) != Some("ini") {
         return None;
     }
-    let name = ini_path.file_stem()?.to_string_lossy().to_string();
-    if name.is_empty() {
-        return None;
-    }
+    // Extension == "ini" guarantees a non-empty stem: a bare ".ini" name is
+    // treated as a hidden file (no extension), so it never reaches here.
+    let name = ini_stem(ini_path);
     let ini = read_key_value_file(ini_path);
     let avd_dir = ini
         .get("path")
@@ -482,7 +507,10 @@ fn avd_home_dir() -> Option<PathBuf> {
     if let Some(sdk_home) = std::env::var_os("ANDROID_SDK_HOME") {
         return Some(PathBuf::from(sdk_home).join(".android").join("avd"));
     }
-    let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    #[cfg(windows)]
+    let home_var = "USERPROFILE";
+    #[cfg(not(windows))]
+    let home_var = "HOME";
     std::env::var_os(home_var).map(|h| PathBuf::from(h).join(".android").join("avd"))
 }
 
@@ -505,6 +533,33 @@ fn avd_home_dir() -> Option<PathBuf> {
 /// without a deadline the caller's thread blocks forever (which previously
 /// kept `refresh_lock` and the AVD list stuck on skeletons).
 const EMU_AVD_NAME_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// `#[cfg(test)]` override (milliseconds; 0 = use the real constant) so
+/// probe-timeout paths are testable without multi-second waits.
+#[cfg(test)]
+static EMU_AVD_NAME_TIMEOUT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+// Single function in both builds — statement-level `cfg` avoids an
+// uncoverable `#[cfg(not(test))]` twin (the non-test timeout getters are
+// only reached on rare failure paths that `src-tauri` tests do not drive).
+// The `cfg(test)` branch calls non-const atomic ops, but the lint only sees
+// the non-test body — expect it on non-test builds only.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn emu_avd_name_timeout() -> Duration {
+    #[cfg(test)]
+    let override_ms = EMU_AVD_NAME_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return Duration::from_millis(override_ms);
+    }
+    EMU_AVD_NAME_TIMEOUT
+}
 
 /// How long `emu avd name` keeps being retried for a serial whose console
 /// fails — the boot window in which the console may start answering.
@@ -549,14 +604,13 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
         }
     }
     let adb_path = which::which("adb").ok()?;
+    let timeout = emu_avd_name_timeout();
     let Some(output) = mcp_common::process::command_output_with_timeout(
         &adb_path,
         &["-s", serial, "emu", "avd", "name"],
-        EMU_AVD_NAME_TIMEOUT,
+        timeout,
     ) else {
-        log::warn!(
-            "[EMULATOR] adb emu avd name for {serial} timed out after {EMU_AVD_NAME_TIMEOUT:?}"
-        );
+        log::warn!("[EMULATOR] adb emu avd name for {serial} timed out after {timeout:?}");
         EMU_AVD_NAME_FAILURES
             .lock()
             .entry(serial.to_string())
@@ -578,24 +632,17 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
     log::trace!("[EMULATOR] adb emu avd name output for {serial}: {text:?}");
     // The emulator console may append an `OK` response line. Use
     // the first non-empty, non-protocol line as the AVD name.
+    // `find` only yields non-empty lines, so `name` is never empty here.
     let name = text
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty() && !line.eq_ignore_ascii_case("ok"))?
         .to_string();
-    if name.is_empty() {
-        EMU_AVD_NAME_FAILURES
-            .lock()
-            .entry(serial.to_string())
-            .or_insert_with(|| (std::time::Instant::now(), false));
-        None
-    } else {
-        EMU_AVD_NAME_FAILURES.lock().remove(serial);
-        EMU_AVD_NAMES
-            .lock()
-            .insert(serial.to_string(), name.clone());
-        Some(name)
-    }
+    EMU_AVD_NAME_FAILURES.lock().remove(serial);
+    EMU_AVD_NAMES
+        .lock()
+        .insert(serial.to_string(), name.clone());
+    Some(name)
 }
 
 /// Discover running emulator serials and their AVD names.
@@ -763,6 +810,29 @@ fn console_is_parked(serial: &str) -> bool {
 /// or fails fast, well under the deadline.
 const WEDGED_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// `#[cfg(test)]` override (milliseconds; 0 = use the real constant).
+#[cfg(test)]
+static WEDGED_PROBE_TIMEOUT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+// Single function in both builds — see `emu_avd_name_timeout` for why
+// statement-level `cfg` replaces `#[cfg]` twins here.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn wedged_probe_timeout() -> Duration {
+    #[cfg(test)]
+    let override_ms = WEDGED_PROBE_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return Duration::from_millis(override_ms);
+    }
+    WEDGED_PROBE_TIMEOUT
+}
+
 fn adbd_probe_hangs(serial: &str) -> bool {
     let Ok(adb) = which::which("adb") else {
         return false;
@@ -770,7 +840,7 @@ fn adbd_probe_hangs(serial: &str) -> bool {
     let hung = mcp_common::process::command_output_with_timeout(
         &adb,
         &["-s", serial, "shell", "getprop", "sys.boot_completed"],
-        WEDGED_PROBE_TIMEOUT,
+        wedged_probe_timeout(),
     )
     .is_none();
     if hung {
@@ -909,14 +979,12 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
         args.push("-dns-server".to_string());
         args.push(dns.join(","));
     }
-    for attempt in 0..2 {
-        let mut child = silent_command(&emulator)
-            .args(&args)
-            .envs(build_command_env())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Failed to start emulator: {e}"))?;
-        match wait_for_early_exit(&mut child).await {
+    // At most two attempts: the first may be retried once after killing a
+    // zombie AVD-lock holder; every other outcome returns from inside the
+    // loop, so there is no fall-through after it.
+    let mut attempt = 0u8;
+    loop {
+        match spawn_and_watch_emulator(&emulator, &args).await? {
             EarlyExit::Running => return Ok(()),
             EarlyExit::Failed(detail) => {
                 // A zombie emulator holding the AVD's .lock file makes a new
@@ -926,19 +994,42 @@ pub async fn start_avd(name: &str) -> Result<(), String> {
                     log::info!(
                         "[EMULATOR] start_avd({name:?}): killed zombie holding the AVD lock — retrying"
                     );
+                    attempt += 1;
                     continue;
                 }
                 return Err(format!("emulator failed to start: {detail}"));
             }
         }
     }
-    Ok(())
 }
 
 /// How long to watch a freshly spawned emulator for an instant exit —
 /// launch failures (AVD lock, missing image, bad flag) exit within ~1 s,
 /// while a healthy emulator stays running.
 const EARLY_EXIT_WINDOW: Duration = Duration::from_secs(3);
+
+/// `#[cfg(test)]` override (milliseconds; 0 = use the real constant).
+#[cfg(test)]
+static EARLY_EXIT_WINDOW_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+// Single function in both builds — see `emu_avd_name_timeout` for why
+// statement-level `cfg` replaces `#[cfg]` twins here.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn early_exit_window() -> Duration {
+    #[cfg(test)]
+    let override_ms = EARLY_EXIT_WINDOW_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return Duration::from_millis(override_ms);
+    }
+    EARLY_EXIT_WINDOW
+}
 
 enum EarlyExit {
     /// Still running after the watch window — launch looks healthy.
@@ -947,12 +1038,59 @@ enum EarlyExit {
     Failed(String),
 }
 
+/// Spawn the emulator binary and watch it briefly for an instant exit.
+/// Indirected through this helper so `#[cfg(test)]` tests can script launch
+/// outcomes — the real `emulator` binary cannot be faked cross-platform.
+async fn spawn_and_watch_emulator(
+    emulator: &std::path::Path,
+    args: &[String],
+) -> Result<EarlyExit, String> {
+    #[cfg(test)]
+    if let Some(result) = emulator_spawn_result() {
+        return result;
+    }
+    let mut child = silent_command(emulator)
+        .args(args)
+        .envs(build_command_env())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to start emulator: {e}"))?;
+    Ok(wait_for_early_exit(&mut child).await)
+}
+
+/// `#[cfg(test)]` scripted spawn results, consumed one per
+/// [`spawn_and_watch_emulator`] call; empty queue = real spawn.
+#[cfg(test)]
+static EMULATOR_SPAWN_RESULTS: LazyLock<
+    parking_lot::Mutex<std::collections::VecDeque<Result<EarlyExit, String>>>,
+> = LazyLock::new(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+
+#[cfg(test)]
+fn emulator_spawn_result() -> Option<Result<EarlyExit, String>> {
+    EMULATOR_SPAWN_RESULTS.lock().pop_front()
+}
+
+/// `try_wait` wrapper — the `#[cfg(test)]` hook injects one wait error so
+/// the "early-exit check failed" arm is reachable without a real OS failure.
+fn poll_child_exit(
+    child: &mut tokio::process::Child,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    #[cfg(test)]
+    if EMU_TRY_WAIT_FAIL.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err(std::io::Error::other("injected try_wait failure"));
+    }
+    child.try_wait()
+}
+
+#[cfg(test)]
+static EMU_TRY_WAIT_FAIL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Poll the spawned emulator briefly; a healthy emulator stays alive while
 /// fatal launch errors exit almost immediately with a reason on stderr.
 async fn wait_for_early_exit(child: &mut tokio::process::Child) -> EarlyExit {
-    let deadline = std::time::Instant::now() + EARLY_EXIT_WINDOW;
+    let deadline = std::time::Instant::now() + early_exit_window();
     loop {
-        match child.try_wait() {
+        match poll_child_exit(child) {
             Ok(Some(status)) => {
                 let mut stderr = String::new();
                 if let Some(mut pipe) = child.stderr.take() {
@@ -980,18 +1118,63 @@ async fn wait_for_early_exit(child: &mut tokio::process::Child) -> EarlyExit {
     }
 }
 
-/// Kill the emulator process running a specific AVD — identified by an
-/// `-avd <name>` cmdline argument. Used when a zombie emulator holds the
-/// AVD's `.lock` file and blocks a fresh launch.
-fn kill_avd_holder(avd_name: &str) -> bool {
+/// Process-table snapshot for emulator-process scans — cmdline + exe only,
+/// which is all the kill paths inspect. `#[cfg(test)]` hook can force
+/// `None` so the "cannot list processes" arms are reachable.
+fn emulator_process_snapshot() -> Option<sysinfo::System> {
     use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
-    let Ok(sys) = System::new_with_specifics(
+    #[cfg(test)]
+    if PROCESS_SNAPSHOT_FAIL.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    System::new_with_specifics(
         RefreshKind::nothing().with_processes(
             ProcessRefreshKind::nothing()
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         ),
-    ) else {
+    )
+    .ok()
+}
+
+/// `process.kill()` wrapper — the `#[cfg(test)]` hook forces failure for
+/// chosen pids so the "kill failed" arms are reachable.
+fn try_kill_process(process: &sysinfo::Process) -> bool {
+    #[cfg(test)]
+    {
+        let pid = process.pid().as_u32();
+        if KILL_FAIL_PIDS.lock().contains(&pid) {
+            return false;
+        }
+    }
+    process.kill()
+}
+
+#[cfg(test)]
+static PROCESS_SNAPSHOT_FAIL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+static KILL_FAIL_PIDS: LazyLock<parking_lot::Mutex<std::collections::HashSet<u32>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(std::collections::HashSet::new()));
+
+/// `#[cfg(test)]` scripted port→pid map consulted by
+/// [`pid_owning_tcp_port`] before the real `netstat`/`lsof` lookup — makes
+/// owner-present/owner-absent/foreign-owner arms deterministic.
+#[cfg(test)]
+static PORT_OWNER_OVERRIDE: LazyLock<parking_lot::Mutex<HashMap<u32, u32>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+#[cfg(test)]
+fn port_owner_override(port: u32) -> Option<u32> {
+    PORT_OWNER_OVERRIDE.lock().get(&port).copied()
+}
+
+/// Kill the emulator process running a specific AVD — identified by an
+/// `-avd <name>` cmdline argument. Used when a zombie emulator holds the
+/// AVD's `.lock` file and blocks a fresh launch.
+fn kill_avd_holder(avd_name: &str) -> bool {
+    let Some(sys) = emulator_process_snapshot() else {
         return false;
     };
     for process in sys.processes().values() {
@@ -1008,15 +1191,16 @@ fn kill_avd_holder(avd_name: &str) -> bool {
             .cmd()
             .windows(2)
             .any(|pair| pair[0] == "-avd" && pair[1] == avd_name);
-        if owns_avd {
-            let pid = process.pid();
-            if process.kill() {
-                log::info!("[EMULATOR] killed process pid={pid} ({name}) holding AVD {avd_name:?}");
-                return true;
-            }
-            log::warn!("[EMULATOR] found pid={pid} holding AVD {avd_name:?} but kill failed");
-            return false;
+        if !owns_avd {
+            continue;
         }
+        let pid = process.pid();
+        if try_kill_process(process) {
+            log::info!("[EMULATOR] killed process pid={pid} ({name}) holding AVD {avd_name:?}");
+            return true;
+        }
+        log::warn!("[EMULATOR] found pid={pid} holding AVD {avd_name:?} but kill failed");
+        return false;
     }
     log::warn!("[EMULATOR] no emulator process holds AVD {avd_name:?} (stale lock file?)");
     false
@@ -1051,7 +1235,7 @@ const FALLBACK_DNS_SERVERS: [&str; 2] = ["8.8.8.8", "1.1.1.1"];
 /// Up to 4 host DNS server addresses for `-dns-server`, falling back to
 /// public resolvers when none can be detected.
 fn host_dns_servers() -> Vec<String> {
-    let dns = detect_host_dns_servers();
+    let dns = detected_dns_servers();
     if dns.is_empty() {
         FALLBACK_DNS_SERVERS
             .iter()
@@ -1071,6 +1255,26 @@ fn parse_dns_server(candidate: &str) -> Option<String> {
         .ok()
         .map(|_| candidate.trim().to_string())
 }
+
+/// Host DNS detection with the `#[cfg(test)]` stub consulted first — lets
+/// tests script detected servers without touching the OS resolver config.
+fn detected_dns_servers() -> Vec<String> {
+    #[cfg(test)]
+    {
+        // Clone out of the guard first so the mutex is not held for the
+        // whole `if let` scrutinee.
+        let stub = DNS_SERVERS_STUB.lock().clone();
+        if let Some(dns) = stub {
+            return dns;
+        }
+    }
+    detect_host_dns_servers()
+}
+
+/// `#[cfg(test)]` scripted DNS-server list; `None` = real detection.
+#[cfg(test)]
+static DNS_SERVERS_STUB: LazyLock<parking_lot::Mutex<Option<Vec<String>>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
 
 /// Detect the host's configured DNS servers on Windows via
 /// `Get-DnsClientServerAddress` — locale-independent (unlike parsing
@@ -1104,19 +1308,25 @@ fn detect_host_dns_servers() -> Vec<String> {
 /// `/etc/resolv.conf` `nameserver` entries.
 #[cfg(not(windows))]
 fn detect_host_dns_servers() -> Vec<String> {
-    let mut servers: Vec<String> = std::fs::read_to_string("/etc/resolv.conf")
-        .unwrap_or_default()
-        .lines()
+    let mut servers =
+        parse_resolv_conf(&std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default());
+    servers.dedup();
+    log::debug!("[EMULATOR] detected host DNS servers: {servers:?}");
+    servers
+}
+
+/// Parse `nameserver` entries out of resolv.conf-style text (POSIX only —
+/// the file layout is a Unix convention).
+#[cfg(not(windows))]
+fn parse_resolv_conf(text: &str) -> Vec<String> {
+    text.lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             (fields.next() == Some("nameserver"))
                 .then(|| fields.next().and_then(parse_dns_server))
                 .flatten()
         })
-        .collect();
-    servers.dedup();
-    log::debug!("[EMULATOR] detected host DNS servers: {servers:?}");
-    servers
+        .collect()
 }
 
 /// Max time to wait for a freshly spawned emulator to show up in `adb devices`
@@ -1125,6 +1335,52 @@ const DEVICE_VISIBLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Max time to wait for `sys.boot_completed=1` once the device is visible
 /// (stage 2 of [`wait_for_emulator_boot`]).
 const BOOT_COMPLETED_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// `#[cfg(test)]` overrides (milliseconds; 0 = use the real constants) so
+/// boot-wait timeout paths are testable without minute-long waits.
+#[cfg(test)]
+static DEVICE_VISIBLE_TIMEOUT_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+static BOOT_COMPLETED_TIMEOUT_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+// Single function in both builds — see `emu_avd_name_timeout` for why
+// statement-level `cfg` replaces `#[cfg]` twins here.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn device_visible_timeout() -> Duration {
+    #[cfg(test)]
+    let override_ms = DEVICE_VISIBLE_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return Duration::from_millis(override_ms);
+    }
+    DEVICE_VISIBLE_TIMEOUT
+}
+
+// Single function in both builds — see `emu_avd_name_timeout`.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn boot_completed_timeout() -> Duration {
+    #[cfg(test)]
+    let override_ms = BOOT_COMPLETED_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return Duration::from_millis(override_ms);
+    }
+    BOOT_COMPLETED_TIMEOUT
+}
 /// Polling interval for `getprop sys.boot_completed` (Android has no push
 /// notification for boot completion; the property flip is the standard signal).
 const BOOT_COMPLETED_POLL: Duration = Duration::from_secs(1);
@@ -1224,7 +1480,8 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
     known_serials: &HashSet<String, S>,
     device_changes: &mut broadcast::Receiver<()>,
 ) -> Result<String, String> {
-    let deadline = tokio::time::Instant::now() + DEVICE_VISIBLE_TIMEOUT;
+    let device_visible_timeout = device_visible_timeout();
+    let deadline = tokio::time::Instant::now() + device_visible_timeout;
     let mut last_pending: Vec<(String, String)> = Vec::new();
     loop {
         let states = tokio::task::spawn_blocking(emulator_device_states)
@@ -1243,11 +1500,15 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
                     pending.push((serial, state));
                 }
                 // `track-devices` bursts several events per state transition —
-                // re-log only when the pending set actually changed.
+                // re-log only when the pending set actually changed. The
+                // changed-check is duplicated across the two `if`s (cheap Vec
+                // compare) so each condition's skip-edge stays reachable:
+                // merged into one `if`, the inner block's closing brace would
+                // only be hit on the rare pending→empty transition.
+                if pending != last_pending && !pending.is_empty() {
+                    log::debug!("[EMULATOR] new emulator(s) not ready yet: {pending:?}");
+                }
                 if pending != last_pending {
-                    if !pending.is_empty() {
-                        log::debug!("[EMULATOR] new emulator(s) not ready yet: {pending:?}");
-                    }
                     last_pending = pending;
                 }
             }
@@ -1258,7 +1519,7 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
         if now >= deadline {
             return Err(format!(
                 "emulator did not appear in `adb devices` within {}s",
-                DEVICE_VISIBLE_TIMEOUT.as_secs()
+                device_visible_timeout.as_secs()
             ));
         }
         let wait = (deadline - now).min(DEVICE_VISIBLE_FALLBACK_POLL);
@@ -1276,7 +1537,8 @@ async fn wait_for_new_emulator_device<S: BuildHasher + Sync>(
 
 /// Stage 2: poll `getprop sys.boot_completed` until the system reports `1`.
 async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
-    let deadline = tokio::time::Instant::now() + BOOT_COMPLETED_TIMEOUT;
+    let boot_completed_timeout = boot_completed_timeout();
+    let deadline = tokio::time::Instant::now() + boot_completed_timeout;
     loop {
         let serial_for_query = serial.to_string();
         let result = tokio::task::spawn_blocking(move || {
@@ -1291,7 +1553,7 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
         if tokio::time::Instant::now() >= deadline {
             return Err(format!(
                 "{serial}: sys.boot_completed not set within {}s",
-                BOOT_COMPLETED_TIMEOUT.as_secs()
+                boot_completed_timeout.as_secs()
             ));
         }
         tokio::time::sleep(BOOT_COMPLETED_POLL).await;
@@ -1304,6 +1566,30 @@ async fn wait_for_boot_completed(serial: &str) -> Result<(), String> {
 /// forever. The underlying blocking call may linger on the blocking pool,
 /// but the command future resolves promptly.
 const EMU_KILL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `#[cfg(test)]` override (milliseconds; 0 = use the real constant) so the
+/// `emu kill` timeout path is testable without a 30 s wait.
+#[cfg(test)]
+static EMU_KILL_TIMEOUT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+// Single function in both builds — see `emu_avd_name_timeout` for why
+// statement-level `cfg` replaces `#[cfg]` twins here.
+#[cfg_attr(
+    not(test),
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "the cfg(test) branch is not const-compatible"
+    )
+)]
+fn emu_kill_timeout() -> std::time::Duration {
+    #[cfg(test)]
+    let override_ms = EMU_KILL_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    if override_ms != 0 {
+        return std::time::Duration::from_millis(override_ms);
+    }
+    EMU_KILL_TIMEOUT
+}
 
 /// Whether a process looks like an Android emulator (QEMU or the
 /// `emulator` launcher frontend).
@@ -1325,6 +1611,11 @@ fn pid_owning_tcp_port(port: u32) -> Option<u32> {
     // Live socket states that prove the PID currently owns the port —
     // TIME_WAIT etc. are excluded since their owner may already be gone.
     const LIVE_STATES: [&str; 3] = ["LISTENING", "ESTABLISHED", "CLOSE_WAIT"];
+    #[cfg(test)]
+    if let Some(pid) = port_owner_override(port) {
+        // Test override: pid 0 means "no owner" — skip the real lookup.
+        return (pid != 0).then_some(pid);
+    }
     let netstat = which::which("netstat").ok()?;
     let output = mcp_common::process::command_output_with_timeout(
         &netstat,
@@ -1352,6 +1643,11 @@ fn pid_owning_tcp_port(port: u32) -> Option<u32> {
 /// POSIX variant via `lsof`.
 #[cfg(not(windows))]
 fn pid_owning_tcp_port(port: u32) -> Option<u32> {
+    #[cfg(test)]
+    if let Some(pid) = port_owner_override(port) {
+        // Test override: pid 0 means "no owner" — skip the real lookup.
+        return (pid != 0).then_some(pid);
+    }
     let lsof = which::which("lsof").ok()?;
     let spec = format!("-iTCP:{port}");
     let output = mcp_common::process::command_output_with_timeout(
@@ -1412,18 +1708,11 @@ fn kill_pid(pid: u32) -> Result<(), String> {
 ///    construction. Works even when the launcher cmdline carries no `-port`.
 /// 2. Fallback: scan cmdlines for an explicit `-port`/`-ports` argument.
 fn kill_emulator_process(serial: &str) -> Result<(), String> {
-    use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System, UpdateKind};
     let port: u32 = serial
         .strip_prefix("emulator-")
         .and_then(|num| num.parse().ok())
         .ok_or_else(|| format!("serial {serial:?} is not an emulator serial"))?;
-    let Ok(sys) = System::new_with_specifics(
-        RefreshKind::nothing().with_processes(
-            ProcessRefreshKind::nothing()
-                .with_cmd(UpdateKind::OnlyIfNotSet)
-                .with_exe(UpdateKind::OnlyIfNotSet),
-        ),
-    ) else {
+    let Some(sys) = emulator_process_snapshot() else {
         return Err("failed to list processes".to_string());
     };
     // The adb transport socket (console_port + 1) survives a dead console —
@@ -1433,7 +1722,7 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
         let Some(pid) = pid_owning_tcp_port(listened_port) else {
             continue;
         };
-        if let Some(process) = sys.process(Pid::from_u32(pid)) {
+        if let Some(process) = sys.process(sysinfo::Pid::from_u32(pid)) {
             // Verify before killing — refuse to kill an unrelated process
             // that happens to squat on the port.
             let name = process.name().to_string_lossy().to_lowercase();
@@ -1443,7 +1732,7 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
                 .map(|f| f.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
             if is_emulator_process(&name, &exe) {
-                if process.kill() {
+                if try_kill_process(process) {
                     log::info!(
                         "[EMULATOR] {serial}: killed emulator process pid={pid} ({name}, owner of :{listened_port})"
                     );
@@ -1483,19 +1772,20 @@ fn kill_emulator_process(serial: &str) -> Result<(), String> {
                     .split(',')
                     .any(|value| value.trim().parse::<u32>() == Ok(port))
         });
-        if owns_port {
-            if process.kill() {
-                log::info!(
-                    "[EMULATOR] {serial}: killed emulator process pid={} ({name}, -port match)",
-                    process.pid()
-                );
-                return Ok(());
-            }
-            return Err(format!(
-                "found emulator process pid={} but failed to kill it",
-                process.pid()
-            ));
+        if !owns_port {
+            continue;
         }
+        if try_kill_process(process) {
+            log::info!(
+                "[EMULATOR] {serial}: killed emulator process pid={} ({name}, -port match)",
+                process.pid()
+            );
+            return Ok(());
+        }
+        return Err(format!(
+            "found emulator process pid={} but failed to kill it",
+            process.pid()
+        ));
     }
     Err(format!(
         "no emulator process found for {serial} (checked :{}/{port} listeners and -port args)",
@@ -1547,14 +1837,31 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
         log::warn!("[EMULATOR] {serial_owned}: {emu_err} — falling back to process kill");
         kill_emulator_process(&serial_owned).map_err(|e| format!("{emu_err}; process kill: {e}"))
     });
-    match tokio::time::timeout(EMU_KILL_TIMEOUT, kill).await {
-        Ok(Ok(result)) => result,
-        Ok(Err(e)) => Err(format!("emu kill task failed: {e}")),
-        Err(_) => Err(format!(
-            "emu kill did not respond within {}s — the emulator may still be booting",
-            EMU_KILL_TIMEOUT.as_secs()
-        )),
-    }
+    let kill_timeout = emu_kill_timeout();
+    // `JoinError` (task panic) and the inner `Err` both surface as the
+    // same user-facing failure — merge them into one expression.
+    tokio::time::timeout(kill_timeout, kill)
+        .await
+        .map_or_else(|_| emu_kill_timeout_err(kill_timeout), unwrap_emu_kill_join)
+}
+
+/// Timeout arm of [`stop_avd`]'s kill wait — extracted so the message
+/// formatting is unit-testable without racing a real timeout.
+fn emu_kill_timeout_err(kill_timeout: Duration) -> Result<(), String> {
+    Err(format!(
+        "emu kill did not respond within {}s — the emulator may still be booting",
+        kill_timeout.as_secs()
+    ))
+}
+
+/// Unwrap the `emu kill` blocking task: a `JoinError` (task panic) and the
+/// inner `Err` both surface as the same user-facing failure.
+fn unwrap_emu_kill_join(
+    joined: Result<Result<(), String>, tokio::task::JoinError>,
+) -> Result<(), String> {
+    joined
+        .map_err(|e| format!("emu kill task failed: {e}"))
+        .and_then(|result| result)
 }
 
 /// Rename an AVD.
@@ -1648,11 +1955,10 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             log::warn!("[EMULATOR] sdk_root() returned None for list_system_images");
             return Err("ANDROID_HOME not set".to_string());
         };
-        let bin_name = if cfg!(windows) {
-            "sdkmanager.bat"
-        } else {
-            "sdkmanager"
-        };
+        #[cfg(windows)]
+        let bin_name = "sdkmanager.bat";
+        #[cfg(not(windows))]
+        let bin_name = "sdkmanager";
         let path = sdk
             .join("cmdline-tools")
             .join("latest")
@@ -1675,21 +1981,23 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
 
-    // sdkmanager --list output has sections: "Installed Items:", "Available Items:", "Available Updates:"
-    // We track which section we're in to set the `installed` flag.
+    // sdkmanager --list output has installed/available sections. Older
+    // versions print "Installed Items:" / "Available Items:", newer ones
+    // "Installed packages:" / "Available Packages:" — match on the leading
+    // keyword so both formats work. We track which section we're in to set
+    // the `installed` flag, and dedupe by path: the same package appears in
+    // both sections and must not produce a second (uninstalled) row.
     let mut in_installed_section = false;
-    let mut images = Vec::new();
+    let mut images: Vec<SystemImage> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
 
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("Installed Items:") {
+        if trimmed.starts_with("Installed") {
             in_installed_section = true;
             continue;
         }
-        if trimmed.starts_with("Available Items:")
-            || trimmed.starts_with("Available Updates:")
-            || trimmed.starts_with("done")
-        {
+        if trimmed.starts_with("Available") || trimmed.starts_with("done") {
             in_installed_section = false;
             continue;
         }
@@ -1697,11 +2005,9 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             continue;
         }
 
-        // Path is the first whitespace-delimited token
+        // Path is the first whitespace-delimited token (`trimmed` is
+        // non-empty here, so `next()` always yields one).
         let path = trimmed.split_whitespace().next().unwrap_or("").to_string();
-        if path.is_empty() {
-            continue;
-        }
 
         // Extract API level from path: "system-images;android-34;google_apis;x86_64" → 34
         // Preview/beta versions use codenames instead of numbers (e.g. "android-Baklava").
@@ -1738,6 +2044,14 @@ pub async fn list_system_images() -> Result<Vec<SystemImage>, String> {
             format!("Android {api_display}")
         };
 
+        if let Some(&index) = seen.get(&path) {
+            // Duplicate path (installed + catalog entry, or update listing):
+            // fold into the existing row, keeping installed=true if seen in
+            // the installed section.
+            images[index].installed |= in_installed_section;
+            continue;
+        }
+        seen.insert(path.clone(), images.len());
         images.push(SystemImage {
             path,
             api_level,
@@ -1776,11 +2090,10 @@ pub async fn install_system_image(package: &str) -> Result<(), String> {
             log::error!("[emulator_manager::install_system_image] ANDROID_HOME not set");
             "ANDROID_HOME not set".to_string()
         })?;
-        let bin_name = if cfg!(windows) {
-            "sdkmanager.bat"
-        } else {
-            "sdkmanager"
-        };
+        #[cfg(windows)]
+        let bin_name = "sdkmanager.bat";
+        #[cfg(not(windows))]
+        let bin_name = "sdkmanager";
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
@@ -1821,8 +2134,6 @@ pub async fn install_system_image_streaming<F>(package: &str, on_progress: F) ->
 where
     F: Fn(&str) + Send + 'static,
 {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-
     log::trace!(
         "[emulator_manager::install_system_image_streaming] entered with package={package:?}"
     );
@@ -1833,11 +2144,10 @@ where
             log::error!("[emulator_manager::install_system_image_streaming] ANDROID_HOME not set");
             "ANDROID_HOME not set".to_string()
         })?;
-        let bin_name = if cfg!(windows) {
-            "sdkmanager.bat"
-        } else {
-            "sdkmanager"
-        };
+        #[cfg(windows)]
+        let bin_name = "sdkmanager.bat";
+        #[cfg(not(windows))]
+        let bin_name = "sdkmanager";
         sdk.join("cmdline-tools")
             .join("latest")
             .join("bin")
@@ -1856,55 +2166,63 @@ where
         format!("Failed to spawn sdkmanager: {e}")
     })?;
 
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
+    // sdkmanager draws download progress as `\r`-redrawn fragments on stdout
+    // ("[===   ] 54% Downloading ...") — `\n` only appears once the download
+    // finishes, so line-based reads would buffer the whole progress stream
+    // until EOF and the UI would see nothing. Read raw chunks and split on
+    // both `\r` and `\n` so every redraw reaches the UI in real time.
+    let mut streams: Vec<Box<dyn tokio::io::AsyncRead + Send + Unpin>> = Vec::new();
+    // stdout/stderr are unconditionally piped above, so `take()` always yields
+    // `Some`; `extend` over the `Option` keeps the collection branch-free (an
+    // `if let … else` would leave an unreachable `None` arm for coverage).
+    streams.extend(
+        child
+            .stdout
+            .take()
+            .map(|s| -> Box<dyn tokio::io::AsyncRead + Send + Unpin> { Box::new(s) }),
+    );
+    streams.extend(
+        child
+            .stderr
+            .take()
+            .map(|s| -> Box<dyn tokio::io::AsyncRead + Send + Unpin> { Box::new(s) }),
+    );
 
-    // Merge stdout and stderr, forwarding each line to on_progress.
-    // sdkmanager prints download progress (%, speed, ETA) to stderr and
-    // informational messages to stdout.
-    let mut stdout_reader = stdout.map(|s| BufReader::new(s).lines());
-    let mut stderr_reader = stderr.map(|s| BufReader::new(s).lines());
-
-    loop {
-        tokio::select! {
-            // Read a line from stdout
-            line = async {
-                if let Some(ref mut reader) = stdout_reader {
-                    reader.next_line().await
-                } else {
-                    // No stdout — return None to signal EOF
-                    Ok::<Option<String>, std::io::Error>(None)
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    for mut stream in streams {
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            let mut pending: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            loop {
+                match tokio::io::AsyncReadExt::read(&mut stream, &mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => pending.extend_from_slice(&buf[..n]),
                 }
-            } => {
-                match line {
-                    Ok(Some(text)) => on_progress(&text),
-                    Ok(None) => { stdout_reader = None; }
-                    Err(e) => log::warn!("[emulator_manager::install_system_image_streaming] stdout read error: {e}"),
+                let mut start = 0;
+                for (i, &byte) in pending.iter().enumerate() {
+                    if byte == b'\r' || byte == b'\n' {
+                        emit_progress_segment(&pending[start..i], &tx);
+                        start = i + 1;
+                    }
+                }
+                pending.drain(..start);
+                // Unbounded growth guard for pathological no-separator output.
+                if pending.len() > 64 * 1024 {
+                    emit_progress_segment(&pending, &tx);
+                    pending.clear();
                 }
             }
-            // Read a line from stderr
-            line = async {
-                if let Some(ref mut reader) = stderr_reader {
-                    reader.next_line().await
-                } else {
-                    Ok::<Option<String>, std::io::Error>(None)
-                }
-            } => {
-                match line {
-                    Ok(Some(text)) => on_progress(&text),
-                    Ok(None) => { stderr_reader = None; }
-                    Err(e) => log::warn!("[emulator_manager::install_system_image_streaming] stderr read error: {e}"),
-                }
-            }
-        }
-
-        // Both streams exhausted — stop reading.
-        if stdout_reader.is_none() && stderr_reader.is_none() {
-            break;
-        }
+            emit_progress_segment(&pending, &tx);
+        });
+    }
+    // Both senders are owned by the stream tasks — recv ends once they drop.
+    drop(tx);
+    while let Some(segment) = rx.recv().await {
+        on_progress(&segment);
     }
 
-    let status = child.wait().await.map_err(|e| {
+    let status = sdkmanager_wait(&mut child).await.map_err(|e| {
         log::error!(
             "[emulator_manager::install_system_image_streaming] failed to wait for sdkmanager: {e}"
         );
@@ -1919,6 +2237,32 @@ where
             "[emulator_manager::install_system_image_streaming] sdkmanager exited with non-zero status: {status:?}"
         );
         Err("sdkmanager exited with non-zero status".to_string())
+    }
+}
+
+/// Wait for the sdkmanager child — indirection lets `#[cfg(test)]` inject
+/// a wait error so the "failed to wait" arm is reachable.
+async fn sdkmanager_wait(
+    child: &mut tokio::process::Child,
+) -> std::io::Result<std::process::ExitStatus> {
+    #[cfg(test)]
+    if SDKMANAGER_WAIT_FAIL.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err(std::io::Error::other("injected wait failure"));
+    }
+    child.wait().await
+}
+
+#[cfg(test)]
+static SDKMANAGER_WAIT_FAIL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Decode one `\r`/`\n`-delimited sdkmanager progress fragment and forward it
+/// to the UI channel. Empty/whitespace-only fragments are dropped.
+fn emit_progress_segment(bytes: &[u8], tx: &tokio::sync::mpsc::UnboundedSender<String>) {
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim();
+    if !trimmed.is_empty() {
+        let _ = tx.send(trimmed.to_string());
     }
 }
 
@@ -2029,6 +2373,14 @@ fn extract_quoted_or_numeric(line: &str) -> Option<String> {
 
 use crate::adb::AdbManager;
 
+/// Binary name for `java` — `java.exe` on Windows, `java` elsewhere.
+const fn java_exe_name() -> &'static str {
+    #[cfg(windows)]
+    return "java.exe";
+    #[cfg(not(windows))]
+    return "java";
+}
+
 /// Check if a `java` at the given JAVA_HOME (or PATH if None) is Java 17+.
 ///
 /// Runs `java -version` and parses the version string. The `java -version`
@@ -2036,8 +2388,7 @@ use crate::adb::AdbManager;
 fn check_java_version(java_home: Option<&str>) -> bool {
     log::trace!("[emulator_manager::check_java_version] entered with java_home={java_home:?}");
     let java_exe = if let Some(home) = java_home {
-        let exe = if cfg!(windows) { "java.exe" } else { "java" };
-        let path = PathBuf::from(home).join("bin").join(exe);
+        let path = PathBuf::from(home).join("bin").join(java_exe_name());
         if !path.exists() {
             log::debug!(
                 "[emulator_manager::check_java_version] java binary not found at: {}",
@@ -2051,14 +2402,7 @@ fn check_java_version(java_home: Option<&str>) -> bool {
         PathBuf::from("java")
     };
 
-    let mut cmd = std::process::Command::new(&java_exe);
-    cmd.arg("-version");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let output = match cmd.output() {
+    let output = match java_version_output(&java_exe) {
         Ok(o) => o,
         Err(e) => {
             log::debug!("[emulator_manager::check_java_version] failed to run java -version: {e}");
@@ -2066,11 +2410,7 @@ fn check_java_version(java_home: Option<&str>) -> bool {
         }
     };
     // `java -version` prints to stderr.
-    let combined = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let combined = format!("{}\n{}", output.stdout, output.stderr);
     let result = parse_java_major_version(&combined)
         .map(|major| {
             log::debug!(
@@ -2087,6 +2427,46 @@ fn check_java_version(java_home: Option<&str>) -> bool {
     result
 }
 
+/// Output of a `java -version` invocation — a struct (not `std::process::
+/// Output`) so the `#[cfg(test)]` stub can fabricate replies.
+struct JavaVersionOutput {
+    stdout: String,
+    stderr: String,
+}
+
+/// Run `java -version` against the given binary — indirection lets tests
+/// stub the reply (or force a spawn failure) without a real JDK.
+fn java_version_output(java_exe: &std::path::Path) -> std::io::Result<JavaVersionOutput> {
+    #[cfg(test)]
+    if let Some(result) = java_version_stub(java_exe) {
+        return result;
+    }
+    let mut cmd = std::process::Command::new(java_exe);
+    cmd.arg("-version");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd.output().map(|output| JavaVersionOutput {
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    })
+}
+
+/// `#[cfg(test)]` scripted `java -version` replies keyed by the java binary
+/// path; `None` inside = real spawn.
+#[cfg(test)]
+type JavaVersionStub = Box<dyn Fn(&std::path::Path) -> std::io::Result<JavaVersionOutput> + Send>;
+#[cfg(test)]
+static JAVA_VERSION_STUB: LazyLock<parking_lot::Mutex<Option<JavaVersionStub>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+#[cfg(test)]
+fn java_version_stub(java_exe: &std::path::Path) -> Option<std::io::Result<JavaVersionOutput>> {
+    JAVA_VERSION_STUB.lock().as_ref().map(|f| f(java_exe))
+}
+
 /// Parse the major version from `java -version` output.
 ///
 /// Format: `openjdk version "25.0.3"` or `java version "1.8.0_421"`.
@@ -2097,7 +2477,9 @@ fn parse_java_major_version(version_output: &str) -> Option<u32> {
     let version_line = version_output.lines().find(|l| l.contains("version"))?;
     let quoted = version_line.split('"').nth(1)?;
     let parts: Vec<&str> = quoted.split('.').collect();
-    let major: u32 = parts.first()?.parse().ok()?;
+    // `split` always yields at least one element, so `first()` cannot be
+    // `None` — fold it into `and_then` to keep a single `?` on the parse.
+    let major: u32 = parts.first().and_then(|s| s.parse().ok())?;
     // Pre-Java-9: "1.8.0" → real major is the second number (8).
     if major == 1 {
         return parts.get(1).and_then(|s| s.parse().ok());
@@ -2136,8 +2518,7 @@ pub fn find_java_17_plus() -> Option<PathBuf> {
         if let Some(cached) = cache.as_ref() {
             match &cached.home {
                 Some(home) => {
-                    let exe = if cfg!(windows) { "java.exe" } else { "java" };
-                    if home.join("bin").join(exe).exists() {
+                    if home.join("bin").join(java_exe_name()).exists() {
                         return Some(home.clone());
                     }
                     // Resolved home vanished (JDK removed) — re-detect below.
@@ -2182,47 +2563,7 @@ fn detect_java_17_plus() -> Option<PathBuf> {
     }
 
     // 3. Android Studio bundled JBR.
-    let jbr_candidates: Vec<PathBuf> = if cfg!(windows) {
-        let program_files = std::env::var_os("ProgramFiles")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
-        let program_files_x86 = std::env::var_os("ProgramFiles(x86)")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Program Files (x86)"));
-        let localappdata = std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        vec![
-            program_files
-                .join("Android")
-                .join("Android Studio")
-                .join("jbr"),
-            program_files_x86
-                .join("Android")
-                .join("Android Studio")
-                .join("jbr"),
-            localappdata
-                .join("Programs")
-                .join("Android Studio")
-                .join("jbr"),
-        ]
-    } else if cfg!(target_os = "macos") {
-        vec![PathBuf::from(
-            "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
-        )]
-    } else {
-        // Linux
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        vec![
-            home.join(".local")
-                .join("share")
-                .join("android-studio")
-                .join("jbr"),
-        ]
-    };
-    for jbr in &jbr_candidates {
+    for jbr in &jbr_candidates() {
         if jbr.exists() && check_java_version(Some(&jbr.to_string_lossy())) {
             log::debug!(
                 "[emulator_manager::detect_java_17_plus] using Android Studio JBR: {}",
@@ -2233,46 +2574,7 @@ fn detect_java_17_plus() -> Option<PathBuf> {
     }
 
     // 4. Common JDK install directories.
-    let jdk_roots: Vec<PathBuf> = if cfg!(windows) {
-        let program_files = std::env::var_os("ProgramFiles")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let localappdata = std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        vec![
-            program_files.join("Java"),
-            program_files.join("Eclipse Adoptium"),
-            program_files.join("Amazon Corretto"),
-            home.join("scoop").join("apps"),
-            localappdata.join("Programs").join("Eclipse Adoptium"),
-        ]
-    } else if cfg!(target_os = "macos") {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        vec![
-            PathBuf::from("/Library/Java/JavaVirtualMachines"),
-            home.join("Library")
-                .join("Java")
-                .join("JavaVirtualMachines"),
-        ]
-    } else {
-        // Linux
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        vec![
-            PathBuf::from("/usr/lib/jvm"),
-            home.join(".sdkman").join("candidates").join("java"),
-        ]
-    };
-
-    for root in &jdk_roots {
+    for root in &jdk_roots() {
         if !root.exists() {
             continue;
         }
@@ -2305,6 +2607,128 @@ fn detect_java_17_plus() -> Option<PathBuf> {
     None
 }
 
+/// Android Studio bundled-JBR candidate homes (per-OS install locations).
+fn jbr_candidates() -> Vec<PathBuf> {
+    #[cfg(test)]
+    if let Some(candidates) = jbr_candidates_override() {
+        return candidates;
+    }
+    #[cfg(windows)]
+    return {
+        let program_files = std::env::var_os("ProgramFiles")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
+        let program_files_x86 = std::env::var_os("ProgramFiles(x86)")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files (x86)"));
+        let localappdata = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            program_files
+                .join("Android")
+                .join("Android Studio")
+                .join("jbr"),
+            program_files_x86
+                .join("Android")
+                .join("Android Studio")
+                .join("jbr"),
+            localappdata
+                .join("Programs")
+                .join("Android Studio")
+                .join("jbr"),
+        ]
+    };
+    #[cfg(target_os = "macos")]
+    return vec![PathBuf::from(
+        "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+    )];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return {
+        // Linux
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            home.join(".local")
+                .join("share")
+                .join("android-studio")
+                .join("jbr"),
+        ]
+    };
+}
+
+/// Common JDK install roots scanned for Java 17+ (per-OS).
+fn jdk_roots() -> Vec<PathBuf> {
+    #[cfg(test)]
+    if let Some(roots) = jdk_roots_override() {
+        return roots;
+    }
+    #[cfg(windows)]
+    return {
+        let program_files = std::env::var_os("ProgramFiles")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Program Files"));
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let localappdata = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            program_files.join("Java"),
+            program_files.join("Eclipse Adoptium"),
+            program_files.join("Amazon Corretto"),
+            home.join("scoop").join("apps"),
+            localappdata.join("Programs").join("Eclipse Adoptium"),
+        ]
+    };
+    #[cfg(target_os = "macos")]
+    return {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            PathBuf::from("/Library/Java/JavaVirtualMachines"),
+            home.join("Library")
+                .join("Java")
+                .join("JavaVirtualMachines"),
+        ]
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return {
+        // Linux
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        vec![
+            PathBuf::from("/usr/lib/jvm"),
+            home.join(".sdkman").join("candidates").join("java"),
+        ]
+    };
+}
+
+/// `#[cfg(test)]` scripted JBR candidate list; `None` = real locations.
+#[cfg(test)]
+static JBR_CANDIDATES_OVERRIDE: LazyLock<parking_lot::Mutex<Option<Vec<PathBuf>>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+#[cfg(test)]
+fn jbr_candidates_override() -> Option<Vec<PathBuf>> {
+    JBR_CANDIDATES_OVERRIDE.lock().clone()
+}
+
+/// `#[cfg(test)]` scripted JDK roots; `None` = real locations.
+#[cfg(test)]
+static JDK_ROOTS_OVERRIDE: LazyLock<parking_lot::Mutex<Option<Vec<PathBuf>>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(None));
+
+#[cfg(test)]
+fn jdk_roots_override() -> Option<Vec<PathBuf>> {
+    JDK_ROOTS_OVERRIDE.lock().clone()
+}
+
 /// Resolve the JAVA_HOME for the `java` found in PATH, if it's Java 17+.
 fn resolve_java_home_from_path() -> Option<PathBuf> {
     log::trace!("[emulator_manager::resolve_java_home_from_path] entered");
@@ -2314,12 +2738,19 @@ fn resolve_java_home_from_path() -> Option<PathBuf> {
     }
     // Use `which java` to find the binary path, then walk up to the JDK root.
     let java_path = which::which("java").ok()?;
-    // java is at <java_home>/bin/java[.exe] → JAVA_HOME = dirname(dirname(java_path))
+    java_home_from_binary(&java_path)
+}
+
+/// Derive `JAVA_HOME` from a `java` binary path — `java` lives at
+/// `<java_home>/bin/java[.exe]`, so the home is two directories up, verified
+/// by the presence of `<java_home>/bin/java`. Returns `None` when the path
+/// has no grandparent (defensive — `which` yields absolute paths) or the
+/// expected binary is absent.
+fn java_home_from_binary(java_path: &std::path::Path) -> Option<PathBuf> {
     let bin_dir = java_path.parent()?;
     let home_dir = bin_dir.parent()?;
     // Verify it has bin/java.
-    let exe = if cfg!(windows) { "java.exe" } else { "java" };
-    let expected = home_dir.join("bin").join(exe);
+    let expected = home_dir.join("bin").join(java_exe_name());
     if expected.exists() {
         log::debug!(
             "[emulator_manager::resolve_java_home_from_path] resolved JAVA_HOME from PATH: {}",
@@ -2357,7 +2788,368 @@ fn build_command_env() -> std::collections::HashMap<String, String> {
 
 #[cfg(test)]
 mod tests {
+    // `emu_env()`/`EnvGuard`, tempdirs and test lock guards back env vars,
+    // fake-SDK files and process-global stubs that every assertion in the
+    // test depends on — they must stay alive until the test body ends, so
+    // "tightening" their drop would restore env vars or delete files early.
+    // `fake_adb_lock`/`EnvGuard` are `std` mutex guards deliberately held
+    // across `.await`s: releasing them mid-test would let a parallel test
+    // install a `FakeAdb` address override (which outranks the dead-port
+    // env var) or mutate env vars and corrupt this test's adb resolution.
+    #![expect(
+        clippy::significant_drop_tightening,
+        clippy::await_holding_lock,
+        reason = "EnvGuard/tempdir/lock guards must outlive every env-dependent assertion in the test"
+    )]
     use super::*;
+    use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply, fake_adb_lock};
+    use std::path::Path;
+    use std::sync::atomic::Ordering;
+
+    // =====================================================================
+    // Test helpers
+    // =====================================================================
+
+    /// Reset every process-global the emulator code touches. Must be called
+    /// while holding an [`EnvGuard`] (it serializes the tests that need it).
+    fn reset_emu_state() {
+        EMU_AVD_NAMES.lock().clear();
+        EMU_AVD_NAME_FAILURES.lock().clear();
+        MANUALLY_STOPPED.lock().clear();
+        WEDGED_RESTARTS.lock().clear();
+        *JAVA_HOME_CACHE.lock() = None;
+        SHARE_HOST_INTERNET.store(true, Ordering::Relaxed);
+        *SDK_ROOT_OVERRIDE.lock() = None;
+        EMULATOR_SPAWN_RESULTS.lock().clear();
+        EMU_TRY_WAIT_FAIL.store(false, Ordering::SeqCst);
+        EMU_AVD_NAME_TIMEOUT_MS.store(0, Ordering::Relaxed);
+        WEDGED_PROBE_TIMEOUT_MS.store(0, Ordering::Relaxed);
+        EARLY_EXIT_WINDOW_MS.store(0, Ordering::Relaxed);
+        DEVICE_VISIBLE_TIMEOUT_MS.store(0, Ordering::Relaxed);
+        BOOT_COMPLETED_TIMEOUT_MS.store(0, Ordering::Relaxed);
+        EMU_KILL_TIMEOUT_MS.store(0, Ordering::Relaxed);
+        PROCESS_SNAPSHOT_FAIL.store(false, Ordering::SeqCst);
+        KILL_FAIL_PIDS.lock().clear();
+        PORT_OWNER_OVERRIDE.lock().clear();
+        SDKMANAGER_WAIT_FAIL.store(false, Ordering::SeqCst);
+        *JAVA_VERSION_STUB.lock() = None;
+        *JBR_CANDIDATES_OVERRIDE.lock() = None;
+        *JDK_ROOTS_OVERRIDE.lock() = None;
+        *DNS_SERVERS_STUB.lock() = None;
+    }
+
+    /// Fresh [`EnvGuard`] with all emulator globals reset — the standard
+    /// preamble for tests that touch env vars or shared statics.
+    fn emu_env() -> EnvGuard {
+        // Enable all log levels so multi-line `log::*!` argument expressions
+        // are actually evaluated (LLVM line coverage counts them).
+        log::set_max_level(log::LevelFilter::Trace);
+        let env = EnvGuard::new();
+        reset_emu_state();
+        env
+    }
+
+    /// Point `sdk_root()` at `dir` for the rest of the test.
+    fn use_fake_sdk(dir: &Path) {
+        *SDK_ROOT_OVERRIDE.lock() = Some(dir.to_path_buf());
+    }
+
+    /// SDK root containing a NUL byte — every tool path derived from it
+    /// (`sdkmanager.bat`, …) makes `Command::spawn` fail with `InvalidInput`
+    /// on all platforms. Needed because a *missing* `.bat` still "spawns"
+    /// successfully on Windows (cmd.exe runs and exits 1), so the
+    /// spawn-error arms of the sdkmanager commands are otherwise
+    /// unreachable there.
+    fn nul_sdk_root() -> PathBuf {
+        #[cfg(windows)]
+        return PathBuf::from("C:\\sdk\0nul");
+        #[cfg(not(windows))]
+        return PathBuf::from("/sdk\0nul");
+    }
+
+    /// Directory holding the fake SDK's command-line tools.
+    fn sdk_bin_dir(sdk: &Path) -> PathBuf {
+        sdk.join("cmdline-tools").join("latest").join("bin")
+    }
+
+    /// Executable file name for `stem` — `stem.exe` on Windows.
+    fn exe_name(stem: &str) -> String {
+        #[cfg(windows)]
+        let name = format!("{stem}.exe");
+        #[cfg(not(windows))]
+        let name = stem.to_string();
+        name
+    }
+
+    /// Env var holding the per-user home dir for SDK discovery
+    /// (`LOCALAPPDATA` on Windows, `HOME` elsewhere).
+    fn sdk_home_var() -> &'static str {
+        #[cfg(windows)]
+        return "LOCALAPPDATA";
+        #[cfg(not(windows))]
+        return "HOME";
+    }
+
+    /// Env var holding the OS user profile dir
+    /// (`USERPROFILE` on Windows, `HOME` elsewhere).
+    fn user_home_var() -> &'static str {
+        #[cfg(windows)]
+        return "USERPROFILE";
+        #[cfg(not(windows))]
+        return "HOME";
+    }
+
+    /// PATH list separator on this platform.
+    fn path_sep() -> char {
+        #[cfg(windows)]
+        return ';';
+        #[cfg(not(windows))]
+        return ':';
+    }
+
+    /// Write a fake SDK command (`sdkmanager`, `avdmanager`, `adb`, ...).
+    /// Windows gets a `.bat` (Rust's `Command` auto-wraps batch files through
+    /// cmd.exe); Unix gets an executable shell script. `body` is the tool's
+    /// own script body — callers pass OS-appropriate syntax via the
+    /// [`bat`] / [`sh`] helpers or raw text.
+    fn write_fake_tool(bin_dir: &Path, tool: &str, body: &str) {
+        #[cfg(windows)]
+        {
+            std::fs::write(bin_dir.join(format!("{tool}.bat")), body).unwrap();
+        }
+        #[cfg(not(windows))]
+        {
+            let path = bin_dir.join(tool);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = std::fs::metadata(&path).unwrap().permissions();
+                perms.set_mode(0o755);
+                std::fs::set_permissions(&path, perms).unwrap();
+            }
+        }
+    }
+
+    /// Fake tool that `which()` finds but every spawn fails on — for the
+    /// "binary resolves but cannot exec" arms. Windows gets a junk `.exe`
+    /// (invalid PE → `CreateProcess` fails). Unix gets a `+x` file whose
+    /// shebang names a nonexistent interpreter (`execve` → `ENOENT`, a hard
+    /// spawn error): a *shebang-less* `+x` text file would instead fall back
+    /// to `/bin/sh` (Rust's `Command` ENOEXEC retry) and exit 127, which
+    /// surfaces as a non-zero exit rather than a spawn failure.
+    fn write_unspawnable_tool(dir: &Path, tool: &str) {
+        #[cfg(windows)]
+        std::fs::write(dir.join(format!("{tool}.exe")), "junk").unwrap();
+        #[cfg(not(windows))]
+        {
+            let path = dir.join(tool);
+            std::fs::write(&path, "#!/nonexistent-mcp-test-interpreter\n").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = std::fs::metadata(&path).unwrap().permissions();
+                perms.set_mode(0o755);
+                std::fs::set_permissions(&path, perms).unwrap();
+            }
+        }
+    }
+
+    /// Escape one line for `echo` inside a batch file: `%` doubles, cmd
+    /// metacharacters get `^`, so the echoed text comes out literally.
+    fn bat_echo_arg(line: &str) -> String {
+        let mut out = String::with_capacity(line.len() + 8);
+        for ch in line.chars() {
+            match ch {
+                '%' => out.push_str("%%"),
+                '|' | '&' | '<' | '>' | '^' => {
+                    out.push('^');
+                    out.push(ch);
+                }
+                _ => out.push(ch),
+            }
+        }
+        out
+    }
+
+    /// Multi-line tool output on **stderr** then exit `code` — needed for
+    /// commands whose error path returns `output.stderr`.
+    fn tool_output_stderr(lines: &[&str], code: i32) -> String {
+        use std::fmt::Write as _;
+        #[cfg(windows)]
+        let body = {
+            let mut body = String::from("@echo off\r\n");
+            for line in lines {
+                if line.is_empty() {
+                    body.push_str("echo. 1>&2\r\n");
+                } else {
+                    let _ = write!(body, "echo {} 1>&2\r\n", bat_echo_arg(line));
+                }
+            }
+            let _ = write!(body, "exit /b {code}\r\n");
+            body
+        };
+        #[cfg(not(windows))]
+        let body = {
+            let mut body = String::new();
+            for line in lines {
+                let _ = write!(body, "echo '{line}' >&2\n");
+            }
+            let _ = write!(body, "exit {code}\n");
+            body
+        };
+        body
+    }
+
+    /// Multi-line tool output body (one `echo`/`printf` per line).
+    fn tool_output(lines: &[&str], code: i32) -> String {
+        use std::fmt::Write as _;
+        #[cfg(windows)]
+        let body = {
+            let mut body = String::from("@echo off\r\n");
+            for line in lines {
+                if line.is_empty() {
+                    // `echo ` with trailing space prints "ECHO is off." —
+                    // `echo.` is the empty-line idiom.
+                    body.push_str("echo.\r\n");
+                } else {
+                    let _ = write!(body, "echo {}\r\n", bat_echo_arg(line));
+                }
+            }
+            let _ = write!(body, "exit /b {code}\r\n");
+            body
+        };
+        #[cfg(not(windows))]
+        let body = {
+            let mut body = String::new();
+            for line in lines {
+                let _ = write!(body, "printf '%s\\n' '{line}'\n");
+            }
+            let _ = write!(body, "exit {code}\n");
+            body
+        };
+        body
+    }
+
+    /// Prepend `dir` to PATH (original PATH kept — needed so .bat helpers
+    /// can still find `ping`, `cmd`, etc.).
+    fn prepend_path(env: &mut EnvGuard, dir: &Path) {
+        let sep = path_sep();
+        let current = std::env::var("PATH").unwrap_or_default();
+        let joined = format!("{}{sep}{current}", dir.display());
+        env.set("PATH", &joined);
+    }
+
+    /// Replace PATH with only `dir` — `which()` finds nothing outside it.
+    fn isolate_path(env: &mut EnvGuard, dir: &Path) {
+        let only = dir.display().to_string();
+        env.set("PATH", &only);
+    }
+
+    /// Point ADB device queries at a dead port so every `AdbManager` call
+    /// fails fast at connect time (no FakeAdb needed).
+    fn dead_adb(env: &mut EnvGuard) {
+        env.set("ANDROID_MCP_ADB_PORT", "1");
+    }
+
+    /// Write a minimal AVD under `avd_home`: `<name>.ini` + `<name>.avd/
+    /// config.ini`. Returns the `.avd` dir.
+    fn make_avd(avd_home: &Path, name: &str, config_ini: &str) -> PathBuf {
+        let dir = avd_home.join(format!("{name}.avd"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.ini"), config_ini).unwrap();
+        let ini = format!(
+            "avd.ini.encoding=UTF-8\npath={}\npath.rel=avd\\{name}.avd\ntarget=android-34\n",
+            dir.display()
+        );
+        std::fs::write(avd_home.join(format!("{name}.ini")), ini).unwrap();
+        dir
+    }
+
+    /// Write a system image `source.properties` under `sdk/sysdir`.
+    fn make_system_image(sdk: &Path, sysdir: &str, props: &str) {
+        let dir = sdk.join(sysdir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("source.properties"), props).unwrap();
+    }
+
+    /// Copy of the current test binary renamed to `emulator[.exe]` so
+    /// sysinfo reports an emulator-named process (hardlink when possible).
+    /// Retries for several seconds — AV scanners, linker locks and a
+    /// concurrently rebuilt test binary can transiently deny the copy on
+    /// Windows, and coverage runs make everything slower still.
+    fn emulator_exe_copy(dir: &Path) -> PathBuf {
+        let exe = std::env::current_exe().unwrap();
+        let name = exe_name("emulator");
+        let dst = dir.join(name);
+        for _ in 0..30 {
+            if std::fs::hard_link(&exe, &dst).is_ok() || std::fs::copy(&exe, &dst).is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(dst.exists(), "failed to stage emulator exe copy");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&dst).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&dst, perms).unwrap();
+        }
+        dst
+    }
+
+    /// Spawn the renamed test binary running the ignored
+    /// [`emulator_test_sleeper`] helper; `extra_args` land on the process
+    /// cmdline after `--` (used for `-avd`/`-port` sysinfo matching).
+    /// The child sleeps until killed — callers must kill it.
+    fn spawn_emulator_sleeper(dir: &Path, extra_args: &[&str]) -> std::process::Child {
+        let exe = emulator_exe_copy(dir);
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args([
+            "--ignored",
+            "emulator_test_sleeper",
+            "--test-threads=1",
+            "--",
+        ])
+        .args(extra_args)
+        .env("EMU_TEST_SLEEP_SECS", "60");
+        cmd.spawn().unwrap()
+    }
+
+    /// Fake `adb` script that answers `emu avd name` for `serial` with
+    /// `name_output` (or fails when `fail` is set). Installed into `dir`
+    /// and put first on PATH via `prepend_path`.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test-only helper; a single `fail` flag is clearer than a two-variant enum"
+    )]
+    fn write_avd_name_adb(dir: &Path, name_output: &str, fail: bool) {
+        #[cfg(windows)]
+        let body = {
+            // %1=-s %2=serial %3=emu %4=avd %5=name
+            if fail {
+                "@echo off\r\nif \"%3\"==\"emu\" (echo console dead 1>&2& exit /b 1)\r\nexit /b 0\r\n"
+                    .to_string()
+            } else {
+                format!(
+                    "@echo off\r\nif \"%3\"==\"emu\" (echo {name_output}& echo OK& exit /b 0)\r\nexit /b 0\r\n"
+                )
+            }
+        };
+        #[cfg(not(windows))]
+        let body = {
+            if fail {
+                "if [ \"$3\" = \"emu\" ]; then echo 'console dead' >&2; exit 1; fi\nexit 0"
+                    .to_string()
+            } else {
+                format!(
+                    "if [ \"$3\" = \"emu\" ]; then printf '%s\\nOK\\n' '{name_output}'; exit 0; fi\nexit 0"
+                )
+            }
+        };
+        write_fake_tool(dir, "adb", &body);
+    }
 
     #[test]
     fn validate_avd_name_accepts_valid_names() {
@@ -2516,5 +3308,3169 @@ Manufacturer: Samsung
             extract_quoted_or_numeric("id: 5 or \"unclosed Name: ..."),
             Some("5".to_string())
         );
+    }
+
+    #[test]
+    fn extract_quoted_or_numeric_empty_after_prefix() {
+        assert_eq!(extract_quoted_or_numeric("id:"), None);
+        assert_eq!(extract_quoted_or_numeric("idx: 5"), None);
+    }
+
+    #[test]
+    fn android_release_label_all_known_majors() {
+        // Every match arm 21..=36 plus a minor bump.
+        for major in 21..=36u32 {
+            let label = android_release_label(&major.to_string());
+            assert!(label.starts_with("Android "), "major {major} → {label}");
+        }
+        assert_eq!(android_release_label("29"), "Android 10.0 (QuinceTart)");
+        assert_eq!(
+            android_release_label("30.1"),
+            "Android 11.1 (RedVelvetCake)"
+        );
+    }
+
+    #[test]
+    fn parse_key_value_edge_cases() {
+        let map = parse_key_value("a=b=c\nempty=\n=novalue\n  spaced   =   v  \n#c\n");
+        assert_eq!(map.get("a").map(String::as_str), Some("b=c"));
+        assert_eq!(map.get("empty").map(String::as_str), Some(""));
+        assert_eq!(map.get("").map(String::as_str), Some("novalue"));
+        assert_eq!(map.get("spaced").map(String::as_str), Some("v"));
+    }
+
+    #[test]
+    fn parse_device_profiles_id_without_name_is_skipped() {
+        // An `id:` line with no `Name:` must not produce a profile, and a
+        // following valid id still parses.
+        let output = "id: 0\nManufacturer: Generic\nid: 1 Name: Real [id]\n";
+        let profiles = parse_device_profiles(output);
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, "1");
+        assert_eq!(profiles[0].name, "Real");
+    }
+
+    #[test]
+    fn parse_device_profiles_name_without_id_prefix() {
+        // `Name:` on a non-id line is ignored entirely.
+        let output = "Name: stray\nManufacturer: Acme\n";
+        assert!(parse_device_profiles(output).is_empty());
+    }
+
+    #[test]
+    fn parse_java_major_version_variants() {
+        assert_eq!(
+            parse_java_major_version("openjdk version \"17.0.1\" 2021"),
+            Some(17)
+        );
+        assert_eq!(
+            parse_java_major_version("java version \"1.8.0_421\""),
+            Some(8)
+        );
+        // No line contains "version" at all → `find` → `None` → `?`.
+        assert_eq!(parse_java_major_version("hello\nworld"), None);
+        assert_eq!(parse_java_major_version("no version line"), None);
+        assert_eq!(parse_java_major_version("version \"x.y\""), None);
+        assert_eq!(parse_java_major_version("version \"1\""), None);
+    }
+
+    #[test]
+    fn parse_dns_server_filters_non_ipv4() {
+        assert_eq!(parse_dns_server(" 8.8.8.8 "), Some("8.8.8.8".to_string()));
+        assert_eq!(parse_dns_server("2001:4860::8888"), None);
+        assert_eq!(parse_dns_server("not-an-ip"), None);
+        assert_eq!(parse_dns_server(""), None);
+    }
+
+    #[test]
+    fn is_emulator_process_names() {
+        assert!(is_emulator_process("qemu-system-x86_64", "qemu.exe"));
+        assert!(is_emulator_process("emulator", "emulator.exe"));
+        assert!(is_emulator_process("emulator64-x86", "foo.exe"));
+        assert!(is_emulator_process("notepad", "qemu-helper.dll.exe"));
+        assert!(!is_emulator_process("notepad.exe", "notepad.exe"));
+        assert!(!is_emulator_process("adb", "adb.exe"));
+    }
+
+    #[test]
+    fn emit_progress_segment_drops_empty() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        emit_progress_segment(b"   \r\n", &tx);
+        emit_progress_segment(b"", &tx);
+        emit_progress_segment(b" 50% done  ", &tx);
+        drop(tx);
+        let got: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(got, vec!["50% done".to_string()]);
+    }
+
+    #[test]
+    fn read_key_value_file_missing_returns_empty() {
+        let map = read_key_value_file(Path::new("definitely/not/here.ini"));
+        assert!(map.is_empty());
+    }
+
+    // =====================================================================
+    // sdk_root / avd_home_dir discovery
+    // =====================================================================
+
+    #[test]
+    fn sdk_root_env_android_home_wins() {
+        let mut _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk-a");
+        std::fs::create_dir_all(&sdk).unwrap();
+        _env.set("ANDROID_HOME", &sdk.display().to_string());
+        _env.set(
+            "ANDROID_SDK_ROOT",
+            &tmp.path().join("sdk-b").display().to_string(),
+        );
+        assert_eq!(sdk_root(), Some(sdk));
+    }
+
+    #[test]
+    fn sdk_root_env_sdk_root_used_when_home_unset() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk-b");
+        std::fs::create_dir_all(&sdk).unwrap();
+        env.remove("ANDROID_HOME");
+        env.set("ANDROID_SDK_ROOT", &sdk.display().to_string());
+        assert_eq!(sdk_root(), Some(sdk));
+    }
+
+    #[test]
+    fn sdk_root_ignores_non_dir_env_and_falls_through() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // ANDROID_HOME set but not a directory → env branch skipped entirely
+        // (ANDROID_SDK_ROOT is NOT consulted — `or_else` only fires when the
+        // var is unset).
+        env.set(
+            "ANDROID_HOME",
+            &tmp.path().join("nope").display().to_string(),
+        );
+        let local = tmp.path().join("local");
+        #[cfg(windows)]
+        let candidate = local.join("Android").join("Sdk");
+        #[cfg(not(windows))]
+        let candidate = local.join("Library").join("Android").join("sdk");
+        std::fs::create_dir_all(&candidate).unwrap();
+        let home_var = sdk_home_var();
+        env.set(home_var, &local.display().to_string());
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(sdk_root(), Some(candidate));
+    }
+
+    #[test]
+    fn sdk_root_derives_from_adb_in_path() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // <sdk>/platform-tools/adb — sdk_root must return <sdk>.
+        let platform_tools = tmp.path().join("sdk").join("platform-tools");
+        std::fs::create_dir_all(&platform_tools).unwrap();
+        write_fake_tool(&platform_tools, "adb", "exit 0");
+        isolate_path(&mut env, &platform_tools);
+        // Ensure no env var or standard-location candidate interferes.
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        let home_var = sdk_home_var();
+        env.set(
+            home_var,
+            &tmp.path().join("empty-home").display().to_string(),
+        );
+        // C:\Android\Sdk etc. are fixed paths — absent on CI/dev machines
+        // used for coverage; if one exists the assertion below would see it
+        // instead, which is still a valid sdk_root.
+        let root = sdk_root();
+        assert!(root.is_some());
+        assert_eq!(root.unwrap(), tmp.path().join("sdk"));
+    }
+
+    #[test]
+    fn sdk_root_none_when_nothing_found() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        let home_var = sdk_home_var();
+        env.set(home_var, &tmp.path().join("empty").display().to_string());
+        isolate_path(&mut env, tmp.path());
+        // Fixed candidates (C:\Android\Sdk, /opt/android-sdk) may exist on
+        // some machines — accept either outcome but prefer None assertion
+        // only when they are absent.
+        let root = sdk_root();
+        // C:\Android\Sdk / C:\Users\Public\Android\Sdk are fixed; they
+        // don't exist on this dev box or CI runners. Evaluate the fixed
+        // candidates unconditionally (a `||` chain would leave the RHS
+        // lines uncovered whenever `root` is None).
+        #[cfg(windows)]
+        let matches_fixed = [
+            PathBuf::from(r"C:\Android\Sdk"),
+            PathBuf::from(r"C:\Users\Public\Android\Sdk"),
+        ]
+        .iter()
+        .any(|c| root.as_ref() == Some(c));
+        #[cfg(windows)]
+        // `|` (not `||`) so `matches_fixed` is always evaluated — `||` would
+        // short-circuit on `root.is_none()` and leave it an uncovered region.
+        assert!(root.is_none() | matches_fixed);
+        #[cfg(not(windows))]
+        assert!(root.is_none() || root == Some(PathBuf::from("/opt/android-sdk")));
+    }
+
+    #[test]
+    fn sdk_root_override_wins() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        use_fake_sdk(tmp.path());
+        assert_eq!(sdk_root(), Some(tmp.path().to_path_buf()));
+    }
+
+    #[test]
+    fn sdk_root_default_localappdata_and_no_sdk() {
+        // LOCALAPPDATA unset → `map_or_else` default closure runs; with no
+        // env vars, no fixed candidates and no adb on PATH, discovery → None.
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        env.remove("LOCALAPPDATA");
+        isolate_path(&mut env, tmp.path());
+        *SDK_ROOT_OVERRIDE.lock() = None;
+        assert!(sdk_root().is_none());
+        // Same discovery → `avdmanager_path`'s `sdk_root()?` early-returns.
+        assert!(avdmanager_path().is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn jbr_jdk_candidates_env_fallbacks() {
+        // Strip every env var the candidate builders read so all
+        // `unwrap_or_else`/`or_else` fallbacks execute.
+        let mut env = emu_env();
+        env.remove("ProgramFiles");
+        env.remove("ProgramFiles(x86)");
+        env.remove("LOCALAPPDATA");
+        env.remove("HOME");
+        env.remove("USERPROFILE");
+        let _ = jbr_candidates();
+        let _ = jdk_roots();
+    }
+
+    #[test]
+    fn tool_paths_fall_back_to_path_lookup() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // SDK root exists but ships no tool binaries → which() fallback.
+        let sdk = tmp.path().join("sdk");
+        std::fs::create_dir_all(&sdk).unwrap();
+        use_fake_sdk(&sdk);
+        let tools = tmp.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        write_fake_tool(&tools, "avdmanager", "exit 0");
+        write_fake_tool(&tools, "emulator", "exit 0");
+        prepend_path(&mut env, &tools);
+        // Both resolvers return exactly what `which` finds on PATH.
+        assert_eq!(avdmanager_path(), which::which("avdmanager").ok());
+        assert_eq!(emulator_path(), which::which("emulator").ok());
+    }
+
+    #[test]
+    fn avd_home_dir_precedence() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd = tmp.path().join("avd-custom");
+        env.set("ANDROID_AVD_HOME", &avd.display().to_string());
+        assert_eq!(avd_home_dir(), Some(avd));
+        // ANDROID_SDK_HOME fallback.
+        env.remove("ANDROID_AVD_HOME");
+        let sdk_home = tmp.path().join("sdkhome");
+        env.set("ANDROID_SDK_HOME", &sdk_home.display().to_string());
+        assert_eq!(avd_home_dir(), Some(sdk_home.join(".android").join("avd")));
+        // ~/.android/avd fallback.
+        env.remove("ANDROID_SDK_HOME");
+        let home_var = user_home_var();
+        let home = tmp.path().join("home");
+        env.set(home_var, &home.display().to_string());
+        assert_eq!(avd_home_dir(), Some(home.join(".android").join("avd")));
+    }
+
+    #[test]
+    fn avd_home_dir_none_without_any_home() {
+        let mut env = emu_env();
+        env.remove("ANDROID_AVD_HOME");
+        env.remove("ANDROID_SDK_HOME");
+        let home_var = user_home_var();
+        env.remove(home_var);
+        assert_eq!(avd_home_dir(), None);
+    }
+
+    // =====================================================================
+    // AVD disk scan (list_avds_from_disk / avd_from_ini)
+    // =====================================================================
+
+    #[test]
+    fn avd_from_ini_full_metadata() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_system_image(
+            &sdk,
+            "system-images\\android-34\\google_apis\\x86_64",
+            "AndroidVersion.ApiLevel=34\nSystemImage.TagId=google_apis\nSystemImage.Abi=x86_64\nSystemImage.TagDisplay=Google APIs\nAddon.VendorDisplay=Google\n",
+        );
+        make_avd(
+            &avd_home,
+            "Pixel_7",
+            "tag.id=google_apis\nabi.type=x86_64\ntarget=android-34\nimage.sysdir.1=system-images\\android-34\\google_apis\\x86_64\\\n",
+        );
+        let ini = avd_home.join("Pixel_7.ini");
+        let avd = avd_from_ini(&ini, Some(&sdk)).unwrap();
+        assert_eq!(avd.name, "Pixel_7");
+        assert!(avd.path.as_deref().unwrap().contains("Pixel_7.avd"));
+        assert_eq!(avd.target.as_deref(), Some("Google APIs (Google)"));
+        assert_eq!(avd.based.as_deref(), Some("Android 14.0 (UpsideDownCake)"));
+        assert_eq!(avd.tag_abi.as_deref(), Some("google_apis/x86_64"));
+        assert!(!avd.running);
+        assert!(avd.serial.is_none());
+    }
+
+    #[test]
+    fn avd_from_ini_config_fallbacks() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        std::fs::create_dir_all(&sdk).unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        // No source.properties → config.ini supplies everything; target
+        // falls back to the raw `target=` value.
+        make_avd(
+            &avd_home,
+            "FallbackAvd",
+            "tag.id=default\nabi.type=arm64-v8a\ntarget=android-35\n",
+        );
+        let avd = avd_from_ini(&avd_home.join("FallbackAvd.ini"), Some(&sdk)).unwrap();
+        assert_eq!(avd.tag_abi.as_deref(), Some("default/arm64-v8a"));
+        assert_eq!(avd.target.as_deref(), Some("android-35"));
+        assert_eq!(avd.based.as_deref(), Some("Android 15.0 (VanillaIceCream)"));
+        // `path` is reported because the .avd dir exists.
+        assert!(avd.path.is_some());
+    }
+
+    #[test]
+    fn avd_from_ini_tag_display_without_vendor() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        // TagDisplay present but VendorDisplay absent → target is the bare
+        // display string (the `(Some, None)` arm of the vendor match).
+        make_system_image(
+            &sdk,
+            "system-images\\android-34\\google_apis\\x86_64",
+            "AndroidVersion.ApiLevel=34\nSystemImage.TagId=google_apis\nSystemImage.Abi=x86_64\nSystemImage.TagDisplay=Google APIs\n",
+        );
+        make_avd(
+            &avd_home,
+            "NoVendor",
+            "image.sysdir.1=system-images\\android-34\\google_apis\\x86_64\\\n",
+        );
+        let avd = avd_from_ini(&avd_home.join("NoVendor.ini"), Some(&sdk)).unwrap();
+        assert_eq!(avd.target.as_deref(), Some("Google APIs"));
+        assert_eq!(avd.tag_abi.as_deref(), Some("google_apis/x86_64"));
+        assert_eq!(avd.based.as_deref(), Some("Android 14.0 (UpsideDownCake)"));
+    }
+
+    #[test]
+    fn avd_from_ini_minimal_and_missing_dir() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        // .ini with no `path=` and no .avd dir → default sibling path, path=None.
+        // `target`/`based` are read from the .avd's config.ini — absent here,
+        // so both stay None even though the descriptor carries `target=`.
+        std::fs::write(
+            avd_home.join("Bare.ini"),
+            "avd.ini.encoding=UTF-8\ntarget=android-33\n",
+        )
+        .unwrap();
+        let avd = avd_from_ini(&avd_home.join("Bare.ini"), None).unwrap();
+        assert_eq!(avd.name, "Bare");
+        assert!(avd.path.is_none());
+        assert!(avd.target.is_none());
+        assert!(avd.based.is_none());
+        assert!(avd.tag_abi.is_none());
+    }
+
+    #[test]
+    fn avd_from_ini_rejects_non_ini_and_bad_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path();
+        std::fs::write(avd_home.join("notes.txt"), "x").unwrap();
+        assert!(avd_from_ini(&avd_home.join("notes.txt"), None).is_none());
+        // `.ini` file with an empty stem is impossible via file_stem, but a
+        // directory named `x.ini` still parses — feed it anyway.
+        std::fs::create_dir_all(avd_home.join("dir.ini")).unwrap();
+        // file_stem of "dir.ini" is "dir" → parses (read fails → defaults).
+        assert!(avd_from_ini(&avd_home.join("dir.ini"), None).is_some());
+    }
+
+    #[test]
+    fn avd_from_ini_empty_path_value_uses_default() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        let dir = avd_home.join("EmptyPath.avd");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            avd_home.join("EmptyPath.ini"),
+            "path=\npath.rel=avd\\EmptyPath.avd\n",
+        )
+        .unwrap();
+        let avd = avd_from_ini(&avd_home.join("EmptyPath.ini"), None).unwrap();
+        // `path=` empty → filtered → sibling default; dir exists → Some(path).
+        assert!(avd.path.is_some());
+    }
+
+    #[test]
+    fn avd_from_ini_default_path_when_sibling_dir_exists() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        // `.ini` with NO `path=` key → the `or_else` picks the sibling
+        // `<name>.avd`; the dir exists → `is_dir().then(...)` → Some(path).
+        std::fs::create_dir_all(avd_home.join("Sibling.avd")).unwrap();
+        std::fs::write(avd_home.join("Sibling.ini"), "avd.ini.encoding=UTF-8\n").unwrap();
+        let avd = avd_from_ini(&avd_home.join("Sibling.ini"), None).unwrap();
+        assert!(avd.path.is_some());
+    }
+
+    #[test]
+    fn ini_stem_extracts_and_defaults() {
+        assert_eq!(ini_stem(Path::new("Pixel_7.ini")), "Pixel_7");
+        // Stemless path → `unwrap_or_default` → "" (unreachable via `.ini`).
+        assert_eq!(ini_stem(Path::new("/")), "");
+    }
+
+    #[test]
+    fn list_avds_from_disk_sorts_and_skips_junk() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "Zeta", "target=android-34\n");
+        make_avd(&avd_home, "Alpha", "target=android-35\n");
+        // Non-.ini junk is skipped (a directory literally named `x.ini`
+        // still parses — covered by avd_from_ini_rejects_non_ini_and_bad_names).
+        std::fs::write(avd_home.join("random.bin"), "junk").unwrap();
+        std::fs::create_dir_all(avd_home.join("notes.txt")).unwrap();
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let avds = list_avds_from_disk(None);
+        let names: Vec<&str> = avds.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, vec!["Alpha", "Zeta"]);
+    }
+
+    #[test]
+    fn list_avds_from_disk_missing_and_unreadable_home() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        env.set(
+            "ANDROID_AVD_HOME",
+            &tmp.path().join("does-not-exist").display().to_string(),
+        );
+        assert_eq!(list_avds_from_disk(None), Vec::<EmulatorAvd>::new());
+        // A file (not dir) at the avd home → read_dir fails → empty.
+        let file = tmp.path().join("afile");
+        std::fs::write(&file, "x").unwrap();
+        env.set("ANDROID_AVD_HOME", &file.display().to_string());
+        assert_eq!(list_avds_from_disk(None), Vec::<EmulatorAvd>::new());
+    }
+
+    #[test]
+    fn list_avds_from_disk_no_home_env() {
+        let mut env = emu_env();
+        env.remove("ANDROID_AVD_HOME");
+        env.remove("ANDROID_SDK_HOME");
+        let home_var = user_home_var();
+        env.remove(home_var);
+        assert_eq!(list_avds_from_disk(None), Vec::<EmulatorAvd>::new());
+    }
+
+    #[tokio::test]
+    async fn list_avds_disk_only_with_dead_adb() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "Solo", "target=android-34\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        dead_adb(&mut env);
+        // Freeze `ADDR_OVERRIDE`: a concurrent `FakeAdb` would otherwise win
+        // `adb_server_addr()` resolution over the dead-port env var.
+        let _fake_adb = fake_adb_lock();
+        let avds = list_avds().await.unwrap();
+        assert_eq!(avds.len(), 1);
+        assert_eq!(avds[0].name, "Solo");
+        assert!(!avds[0].running);
+    }
+
+    // =====================================================================
+    // query_emu_avd_name (script-adb console command)
+    // =====================================================================
+
+    /// Install a fake `adb` answering `emu avd name` and put its dir first
+    /// on PATH. Returns the EnvGuard (keeps PATH mutation alive). The probe
+    /// deadline is raised — cmd.exe batch spawns can exceed the 3 s default
+    /// on a loaded Windows host.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test-only helper; a single `fail` flag is clearer than a two-variant enum"
+    )]
+    fn avd_name_adb_env(name_output: &str, fail: bool) -> (EnvGuard, tempfile::TempDir) {
+        let mut env = emu_env();
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        let tmp = tempfile::tempdir().unwrap();
+        write_avd_name_adb(tmp.path(), name_output, fail);
+        prepend_path(&mut env, tmp.path());
+        (env, tmp)
+    }
+
+    #[test]
+    fn emu_avd_name_success_and_memoized() {
+        let (_env, _tmp) = avd_name_adb_env("Pixel_8_Pro", false);
+        assert_eq!(
+            query_emu_avd_name("emulator-45990"),
+            Some("Pixel_8_Pro".to_string())
+        );
+        // Second call hits the EMU_AVD_NAMES memo — same result, no respawn.
+        assert_eq!(
+            query_emu_avd_name("emulator-45990"),
+            Some("Pixel_8_Pro".to_string())
+        );
+        assert_eq!(
+            EMU_AVD_NAMES.lock().get("emulator-45990").cloned(),
+            Some("Pixel_8_Pro".to_string())
+        );
+    }
+
+    #[test]
+    fn emu_avd_name_protocol_lines_filtered() {
+        // Leading blank lines and `OK` protocol lines are skipped.
+        let mut env = emu_env();
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        let tmp = tempfile::tempdir().unwrap();
+        write_fake_tool(
+            tmp.path(),
+            "adb",
+            &tool_output(&["", "OK", "RealName", "OK"], 0),
+        );
+        prepend_path(&mut env, tmp.path());
+        // The tool ignores args — every invocation returns the same lines.
+        assert_eq!(
+            query_emu_avd_name("emulator-1"),
+            Some("RealName".to_string())
+        );
+    }
+
+    #[test]
+    fn emu_avd_name_only_protocol_lines_gives_none() {
+        let mut env = emu_env();
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        let tmp = tempfile::tempdir().unwrap();
+        write_fake_tool(tmp.path(), "adb", &tool_output(&["OK", "", "ok"], 0));
+        prepend_path(&mut env, tmp.path());
+        assert_eq!(query_emu_avd_name("emulator-2"), None);
+        // A clean exit whose output has no usable name line is not a
+        // console failure — it does not feed the failure budget.
+        assert!(!EMU_AVD_NAME_FAILURES.lock().contains_key("emulator-2"));
+    }
+
+    #[test]
+    fn emu_avd_name_no_adb_binary() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(query_emu_avd_name("emulator-3"), None);
+    }
+
+    #[test]
+    fn emu_avd_name_nonzero_exit_records_failure() {
+        let (_env, _tmp) = avd_name_adb_env("", true);
+        assert_eq!(query_emu_avd_name("emulator-4"), None);
+        assert!(EMU_AVD_NAME_FAILURES.lock().contains_key("emulator-4"));
+    }
+
+    #[test]
+    fn emu_avd_name_spawn_failure_records_failure() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // adb that `which` finds but cannot exec → command_output None.
+        write_unspawnable_tool(tmp.path(), "adb");
+        prepend_path(&mut env, tmp.path());
+        EMU_AVD_NAME_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        assert_eq!(query_emu_avd_name("emulator-5"), None);
+        assert!(EMU_AVD_NAME_FAILURES.lock().contains_key("emulator-5"));
+    }
+
+    #[test]
+    fn emu_avd_name_timeout_records_failure() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // adb that hangs forever on `emu` — the probe deadline must fire.
+        #[cfg(windows)]
+        let body = "@echo off\r\nping -n 8 127.0.0.1 >nul\r\n".to_string();
+        #[cfg(not(windows))]
+        let body = "sleep 8".to_string();
+        write_fake_tool(tmp.path(), "adb", &body);
+        prepend_path(&mut env, tmp.path());
+        EMU_AVD_NAME_TIMEOUT_MS.store(300, Ordering::Relaxed);
+        assert_eq!(query_emu_avd_name("emulator-6"), None);
+        assert!(EMU_AVD_NAME_FAILURES.lock().contains_key("emulator-6"));
+    }
+
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test-only helper; `parked_logged` mirrors the bool stored in the EMU_AVD_NAME_FAILURES tuple"
+    )]
+    fn age_failure(serial: &str, age: Duration, parked_logged: bool) {
+        let first = std::time::Instant::now()
+            .checked_sub(age)
+            .unwrap_or_else(std::time::Instant::now);
+        EMU_AVD_NAME_FAILURES
+            .lock()
+            .insert(serial.to_string(), (first, parked_logged));
+    }
+
+    #[test]
+    fn emu_avd_name_failure_budget_parks_and_reprobes() {
+        let (_env, _tmp) = avd_name_adb_env("Comeback", false);
+        // Within grace → probes normally.
+        age_failure("emulator-7", Duration::from_secs(30), false);
+        assert_eq!(
+            query_emu_avd_name("emulator-7"),
+            Some("Comeback".to_string())
+        );
+        // Past grace but within park TTL → parked, no spawn.
+        age_failure(
+            "emulator-8",
+            EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
+            false,
+        );
+        assert_eq!(query_emu_avd_name("emulator-8"), None);
+        // parked_logged flag now set — second call skips the log branch too.
+        assert_eq!(query_emu_avd_name("emulator-8"), None);
+        // Past park TTL → entry removed, fresh probe runs.
+        age_failure(
+            "emulator-9",
+            EMU_NAME_PARK_TTL + Duration::from_secs(1),
+            true,
+        );
+        assert_eq!(
+            query_emu_avd_name("emulator-9"),
+            Some("Comeback".to_string())
+        );
+    }
+
+    #[test]
+    fn emu_avd_name_memo_skips_failure_budget() {
+        let (_env, _tmp) = avd_name_adb_env("Memoized", false);
+        assert_eq!(
+            query_emu_avd_name("emulator-10"),
+            Some("Memoized".to_string())
+        );
+        // Even with an aged failure entry the memo wins first.
+        age_failure(
+            "emulator-10",
+            EMU_NAME_PARK_TTL + Duration::from_secs(1),
+            false,
+        );
+        assert_eq!(
+            query_emu_avd_name("emulator-10"),
+            Some("Memoized".to_string())
+        );
+    }
+
+    // =====================================================================
+    // running_emulator_serials / known_emulator_serials / device states
+    // =====================================================================
+
+    #[test]
+    fn running_emulator_serials_adb_new_failure() {
+        let _env = emu_env();
+        crate::adb::adb_new_fail_next();
+        let excluded = HashSet::new();
+        assert!(running_emulator_serials(&excluded).is_err());
+        crate::adb::adb_new_hook_clear();
+    }
+
+    #[tokio::test]
+    async fn list_avds_adb_query_failure_still_returns_disk_avds() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "Kept", "target=android-34\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        crate::adb::adb_new_fail_next();
+        let avds = list_avds().await.unwrap();
+        crate::adb::adb_new_hook_clear();
+        assert_eq!(avds.len(), 1);
+        assert_eq!(avds[0].name, "Kept");
+    }
+
+    #[tokio::test]
+    async fn list_avds_running_query_join_error_surfaces() {
+        // Panic inside the `running_emulator_serials` blocking task →
+        // `JoinError` → the `map_err`/`?` on the spawn_blocking await.
+        let _env = emu_env();
+        crate::adb::adb_new_panic_after(0);
+        let err = list_avds().await.unwrap_err();
+        crate::adb::adb_new_hook_clear();
+        assert!(err.contains("Failed to query running emulators"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn list_avds_marks_running_avd_via_console_name() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "RunningAvd", "target=android-34\n");
+        make_avd(&avd_home, "IdleAvd", "target=android-35\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        // Console answer must arrive — the 3 s default can be exceeded by
+        // cmd.exe batch spawns on a loaded machine.
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-45990"),
+            FakeDevice::ready("physical-1"),
+        ]);
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "RunningAvd", false);
+        prepend_path(&mut env, &tool_dir);
+        let avds = list_avds().await.unwrap();
+        drop(fake);
+        let running = avds.iter().find(|a| a.name == "RunningAvd").unwrap();
+        assert!(running.running);
+        assert_eq!(running.serial.as_deref(), Some("emulator-45990"));
+        let idle = avds.iter().find(|a| a.name == "IdleAvd").unwrap();
+        assert!(!idle.running);
+    }
+
+    #[tokio::test]
+    async fn list_avds_unresolved_serial_heuristic_match() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "OnlyAvd", "target=android-34\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-45991")]);
+        // Console never answers → serial stays unresolved → sole-unclaimed
+        // heuristic attributes it to the only AVD.
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "", true);
+        prepend_path(&mut env, &tool_dir);
+        let avds = list_avds().await.unwrap();
+        drop(fake);
+        assert_eq!(avds.len(), 1);
+        assert!(avds[0].running);
+        assert_eq!(avds[0].serial.as_deref(), Some("emulator-45991"));
+    }
+
+    #[tokio::test]
+    async fn list_avds_heuristic_skips_when_multiple_unclaimed() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        // Two unclaimed AVDs + one unresolved serial → attribution is
+        // ambiguous, the heuristic must not fire.
+        make_avd(&avd_home, "AvdA", "target=android-34\n");
+        make_avd(&avd_home, "AvdB", "target=android-35\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-45996")]);
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "", true);
+        prepend_path(&mut env, &tool_dir);
+        let avds = list_avds().await.unwrap();
+        drop(fake);
+        assert_eq!(avds.len(), 2);
+        assert!(avds.iter().all(|a| !a.running));
+        assert!(avds.iter().all(|a| a.serial.is_none()));
+    }
+
+    #[tokio::test]
+    async fn list_avds_uses_global_diagnostics_exclusions() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "DiagAvd", "target=android-34\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "", true);
+        prepend_path(&mut env, &tool_dir);
+        // Force `try_global()` → None deterministically: `GLOBAL` is a
+        // `OnceLock` that parallel tests may already have initialized, so
+        // call ordering alone cannot reach the no-global-diagnostics arm.
+        // `dead_adb` keeps the adb cross-reference failing fast so the
+        // force-flag window stays a few milliseconds (ADDR_OVERRIDE still
+        // wins once `FakeAdb` starts below, so the second call is unaffected).
+        dead_adb(&mut env);
+        crate::diagnostics::Diagnostics::set_force_no_global(true);
+        let _ = list_avds().await;
+        crate::diagnostics::Diagnostics::set_force_no_global(false);
+        // Initialize the global Diagnostics → `try_global()` Some arm, and
+        // mark the serial manually disconnected → excluded from candidates.
+        let diag = crate::diagnostics::Diagnostics::init_logger("test-emu-diag");
+        diag.mark_manual_disconnect("emulator-45997").await;
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-45997")]);
+        let avds = list_avds().await.unwrap();
+        drop(fake);
+        assert_eq!(avds.len(), 1);
+        // Excluded serial is skipped before the console query → not running.
+        assert!(!avds[0].running);
+    }
+
+    #[tokio::test]
+    async fn list_avds_skips_offline_excluded_and_non_emulator() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        make_avd(&avd_home, "AnyAvd", "target=android-34\n");
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let mut offline = FakeDevice::ready("emulator-45992");
+        offline.state = "offline".to_string();
+        let mut unauthorized = FakeDevice::ready("emulator-45993");
+        unauthorized.state = "unauthorized".to_string();
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-45994"),
+            offline,
+            unauthorized,
+            FakeDevice::ready("physical-2"),
+        ]);
+        // Mark emulator-45994 as manually disconnected via global diagnostics
+        // if present; otherwise exercise `excluded` through the direct call.
+        let excluded: HashSet<String> = std::iter::once("emulator-45994".to_string()).collect();
+        let running = running_emulator_serials(&excluded);
+        drop(fake);
+        let running = running.unwrap();
+        assert_eq!(running.resolved, Vec::<(String, String)>::new());
+        assert_eq!(running.unresolved, Vec::<String>::new());
+        assert_eq!(running.wedged, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn list_avds_wedged_serial_invokes_self_heal() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Empty AVD home → the killed wedged serial cannot be attributed to
+        // an AVD, so heal_wedged_emulators exits via its ambiguous arm — but
+        // the `!wedged.is_empty()` dispatch inside list_avds still runs.
+        let avd_home = tmp.path().join("avd");
+        std::fs::create_dir_all(&avd_home).unwrap();
+        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-48100")]);
+        write_wedged_adb(tmp.path());
+        prepend_path(&mut env, tmp.path());
+        WEDGED_PROBE_TIMEOUT_MS.store(300, Ordering::Relaxed);
+        // Aged console failure → parked → adbd hangs → kill succeeds (fake
+        // taskkill/kill) → serial lands in `wedged`.
+        age_failure(
+            "emulator-48100",
+            EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
+            true,
+        );
+        PORT_OWNER_OVERRIDE.lock().insert(48101, u32::MAX);
+        #[cfg(windows)]
+        write_fake_tool(tmp.path(), "taskkill", "exit /b 0\r\n");
+        #[cfg(not(windows))]
+        write_fake_tool(tmp.path(), "kill", "exit 0\n");
+        let avds = list_avds().await.unwrap();
+        drop(fake);
+        assert_eq!(avds, Vec::<EmulatorAvd>::new());
+    }
+
+    #[test]
+    fn running_emulator_serials_device_state_filtering() {
+        let mut env = emu_env();
+        let mut offline = FakeDevice::ready("emulator-46001");
+        offline.state = "offline".to_string();
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-46000"),
+            offline,
+            FakeDevice::ready("emulator-46002"),
+        ]);
+        // adb binary missing → every candidate goes unresolved (console
+        // query returns None) but the serials are still collected.
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        let excluded = HashSet::new();
+        let running = running_emulator_serials(&excluded).unwrap();
+        drop(fake);
+        // emulator-46000/46002 are `device` state → candidates → unresolved
+        // (no adb binary for the console query); offline one skipped.
+        assert_eq!(running.resolved.len(), 0);
+        let mut un = running.unresolved;
+        un.sort();
+        assert_eq!(
+            un,
+            vec!["emulator-46000".to_string(), "emulator-46002".to_string()]
+        );
+    }
+
+    #[test]
+    fn running_emulator_serials_retains_populated_name_and_stop_caches() {
+        let mut env = emu_env();
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-46600")]);
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        // Seed the process-global caches so the `retain` calls in
+        // `running_emulator_serials` actually iterate their entries — on an
+        // empty map the closure bodies would never run.
+        EMU_AVD_NAMES
+            .lock()
+            .insert("emulator-46600".to_string(), "Kept".to_string());
+        EMU_AVD_NAMES
+            .lock()
+            .insert("emulator-46601".to_string(), "Stale".to_string());
+        MANUALLY_STOPPED
+            .lock()
+            .insert("emulator-46602".to_string(), std::time::Instant::now());
+        let _ = running_emulator_serials(&HashSet::new()).unwrap();
+        drop(fake);
+        // The retain dropped the serial that is no longer a device.
+        assert!(EMU_AVD_NAMES.lock().contains_key("emulator-46600"));
+        assert!(!EMU_AVD_NAMES.lock().contains_key("emulator-46601"));
+    }
+
+    #[test]
+    fn running_emulator_serials_resolves_avd_name() {
+        // Fake `adb` answers `emu avd name` → the resolved (Some) branch of
+        // the candidate loop; the sibling test above isolates PATH so every
+        // candidate stays unresolved.
+        let (_env, _tmp) = avd_name_adb_env("Pixel_Resolved", false);
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-46400")]);
+        let running = running_emulator_serials(&HashSet::new()).unwrap();
+        drop(fake);
+        assert_eq!(
+            running.resolved,
+            vec![("emulator-46400".to_string(), "Pixel_Resolved".to_string())]
+        );
+        assert_eq!(running.unresolved, Vec::<String>::new());
+        assert_eq!(running.wedged, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn known_emulator_serials_filters_prefix() {
+        let _env = emu_env();
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-46100"),
+            FakeDevice::ready("emulator-46101"),
+            FakeDevice::ready("physical-9"),
+        ]);
+        let serials = known_emulator_serials().await;
+        drop(fake);
+        assert!(serials.contains("emulator-46100"));
+        assert!(serials.contains("emulator-46101"));
+        assert!(!serials.contains("physical-9"));
+        assert_eq!(serials.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn known_emulator_serials_dead_adb_is_empty() {
+        let mut env = emu_env();
+        dead_adb(&mut env);
+        // Freeze `ADDR_OVERRIDE`: a concurrent `FakeAdb` would otherwise win
+        // `adb_server_addr()` resolution over the dead-port env var.
+        let _fake_adb = fake_adb_lock();
+        assert!(known_emulator_serials().await.is_empty());
+    }
+
+    #[test]
+    fn emulator_device_states_maps_serial_state() {
+        let _env = emu_env();
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-46200"),
+            FakeDevice::ready("physical-3"),
+        ]);
+        let states = emulator_device_states().unwrap();
+        drop(fake);
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].0, "emulator-46200");
+        assert_eq!(states[0].1, "device");
+    }
+
+    #[test]
+    fn emulator_device_states_dead_adb_err() {
+        let mut env = emu_env();
+        dead_adb(&mut env);
+        // Freeze `ADDR_OVERRIDE`: a concurrent `FakeAdb` would otherwise win
+        // `adb_server_addr()` resolution over the dead-port env var and make
+        // `list_devices` succeed.
+        let _fake_adb = fake_adb_lock();
+        assert!(emulator_device_states().is_err());
+    }
+
+    #[test]
+    fn emulator_device_states_adb_new_failure() {
+        // `AdbManager::new()?` itself errors — arm the one-shot new-failure
+        // hook. `dead_adb` + the fake-adb lock keep the assertion true even
+        // if a parallel test's `AdbManager::new` steals the one-shot hook:
+        // the call then fails later at `list_devices` on the dead port.
+        let mut env = emu_env();
+        dead_adb(&mut env);
+        let _fake_adb = fake_adb_lock();
+        crate::adb::adb_new_fail_next();
+        assert!(emulator_device_states().is_err());
+        crate::adb::adb_new_hook_clear();
+    }
+
+    #[test]
+    fn console_is_parked_boundaries() {
+        let _env = emu_env();
+        // No entry → not parked.
+        assert!(!console_is_parked("emulator-47000"));
+        // Fresh failure → within grace → not parked.
+        EMU_AVD_NAME_FAILURES.lock().insert(
+            "emulator-47001".to_string(),
+            (std::time::Instant::now(), false),
+        );
+        assert!(!console_is_parked("emulator-47001"));
+        // Aged past grace → parked.
+        age_failure(
+            "emulator-47002",
+            EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
+            true,
+        );
+        assert!(console_is_parked("emulator-47002"));
+    }
+
+    #[test]
+    fn adbd_probe_hangs_variants() {
+        let mut env = emu_env();
+        // No adb binary → cannot probe → not hung.
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        assert!(!adbd_probe_hangs("emulator-48000"));
+
+        // adb present but spawn fails (unspawnable fake) → command_output
+        // None → hung.
+        let tmp2 = tempfile::tempdir().unwrap();
+        write_unspawnable_tool(tmp2.path(), "adb");
+        prepend_path(&mut env, tmp2.path());
+        assert!(adbd_probe_hangs("emulator-48001"));
+
+        // adb that answers quickly → not hung.
+        let tmp3 = tempfile::tempdir().unwrap();
+        write_fake_tool(tmp3.path(), "adb", &tool_output(&["1"], 0));
+        isolate_path(&mut env, tmp3.path());
+        assert!(!adbd_probe_hangs("emulator-48002"));
+    }
+
+    /// Fake `adb` for wedged tests: `emu avd name` fails fast while
+    /// `shell getprop` sleeps past the (tiny) wedged-probe deadline.
+    fn write_wedged_adb(dir: &Path) {
+        #[cfg(windows)]
+        let body = "@echo off\r\nif \"%3\"==\"emu\" (exit /b 1)\r\nping -n 4 127.0.0.1 >nul\r\nexit /b 0\r\n"
+            .to_string();
+        #[cfg(not(windows))]
+        let body = "if [ \"$3\" = \"emu\" ]; then exit 1; fi\nsleep 3\nexit 0\n".to_string();
+        write_fake_tool(dir, "adb", &body);
+    }
+
+    #[test]
+    fn running_emulator_serials_wedged_kill_succeeds() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-48010")]);
+        write_wedged_adb(tmp.path());
+        prepend_path(&mut env, tmp.path());
+        WEDGED_PROBE_TIMEOUT_MS.store(300, Ordering::Relaxed);
+        // Aged console failure with parked_logged=false → the probe hits
+        // the park-log branch, then stays unresolved; adbd hangs → wedged.
+        age_failure(
+            "emulator-48010",
+            EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
+            false,
+        );
+        // Port owner invisible to sysinfo → kill_pid path → fake
+        // taskkill/kill exits 0 → kill succeeds → serial moved to wedged.
+        PORT_OWNER_OVERRIDE.lock().insert(48011, u32::MAX);
+        #[cfg(windows)]
+        write_fake_tool(tmp.path(), "taskkill", "exit /b 0\r\n");
+        #[cfg(not(windows))]
+        write_fake_tool(tmp.path(), "kill", "exit 0\n");
+        let running = running_emulator_serials(&HashSet::new()).unwrap();
+        drop(fake);
+        assert_eq!(running.resolved, Vec::<(String, String)>::new());
+        assert_eq!(running.unresolved, Vec::<String>::new());
+        assert_eq!(running.wedged, vec!["emulator-48010".to_string()]);
+    }
+
+    #[test]
+    fn running_emulator_serials_wedged_kill_failure_retains() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-48020")]);
+        write_wedged_adb(tmp.path());
+        prepend_path(&mut env, tmp.path());
+        WEDGED_PROBE_TIMEOUT_MS.store(300, Ordering::Relaxed);
+        age_failure(
+            "emulator-48020",
+            EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
+            true,
+        );
+        // Process snapshot fails → kill_emulator_process errs → the serial
+        // stays unresolved (still genuinely running) instead of wedged.
+        PROCESS_SNAPSHOT_FAIL.store(true, Ordering::SeqCst);
+        let running = running_emulator_serials(&HashSet::new()).unwrap();
+        PROCESS_SNAPSHOT_FAIL.store(false, Ordering::SeqCst);
+        drop(fake);
+        assert_eq!(running.resolved, Vec::<(String, String)>::new());
+        assert_eq!(running.unresolved, vec!["emulator-48020".to_string()]);
+        assert_eq!(running.wedged, Vec::<String>::new());
+    }
+
+    // =====================================================================
+    // heal_wedged_emulators
+    // =====================================================================
+
+    fn avd_named(name: &str) -> EmulatorAvd {
+        EmulatorAvd {
+            name: name.to_string(),
+            path: None,
+            target: None,
+            based: None,
+            tag_abi: None,
+            running: false,
+            serial: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn heal_wedged_empty_and_ambiguous() {
+        let _env = emu_env();
+        // Empty wedged list → early return.
+        heal_wedged_emulators(&[], &[]).await;
+        // Multiple wedged serials → ambiguous attribution → return.
+        heal_wedged_emulators(
+            &["emulator-49000".to_string(), "emulator-49001".to_string()],
+            &[],
+        )
+        .await;
+        // Single serial but zero or multiple unclaimed AVDs → ambiguous.
+        heal_wedged_emulators(&["emulator-49002".to_string()], &[]).await;
+        heal_wedged_emulators(
+            &["emulator-49003".to_string()],
+            &[avd_named("A"), avd_named("B")],
+        )
+        .await;
+        // One unclaimed AVD but it's already running → also ambiguous.
+        let mut running_avd = avd_named("Run");
+        running_avd.running = true;
+        heal_wedged_emulators(&["emulator-49004".to_string()], &[running_avd]).await;
+    }
+
+    #[tokio::test]
+    async fn heal_wedged_manually_stopped_not_restarted() {
+        let _env = emu_env();
+        MANUALLY_STOPPED
+            .lock()
+            .insert("emulator-49100".to_string(), std::time::Instant::now());
+        heal_wedged_emulators(&["emulator-49100".to_string()], &[avd_named("Solo")]).await;
+        // No restart was recorded.
+        assert!(!WEDGED_RESTARTS.lock().contains_key("Solo"));
+    }
+
+    #[tokio::test]
+    async fn heal_wedged_restart_cooldown() {
+        let _env = emu_env();
+        WEDGED_RESTARTS
+            .lock()
+            .insert("Solo".to_string(), std::time::Instant::now());
+        heal_wedged_emulators(&["emulator-49200".to_string()], &[avd_named("Solo")]).await;
+    }
+
+    /// Fake SDK whose `emulator` binary exists (never actually spawned —
+    /// the spawn stub intercepts first).
+    fn fake_sdk_with_emulator() -> (EnvGuard, tempfile::TempDir) {
+        let env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let emu_dir = sdk.join("emulator");
+        std::fs::create_dir_all(&emu_dir).unwrap();
+        std::fs::write(emu_dir.join(exe_name("emulator")), "x").unwrap();
+        use_fake_sdk(&sdk);
+        (env, tmp)
+    }
+
+    #[tokio::test]
+    async fn heal_wedged_restarts_avd() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        // start_avd succeeds via the spawn stub.
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Running));
+        heal_wedged_emulators(&["emulator-49300".to_string()], &[avd_named("RestartMe")]).await;
+        assert!(WEDGED_RESTARTS.lock().contains_key("RestartMe"));
+    }
+
+    #[tokio::test]
+    async fn heal_wedged_restart_failure_logged() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Err("spawn boom".to_string()));
+        heal_wedged_emulators(&["emulator-49400".to_string()], &[avd_named("RestartMe2")]).await;
+        assert!(WEDGED_RESTARTS.lock().contains_key("RestartMe2"));
+    }
+
+    // =====================================================================
+    // wait_for_early_exit (direct, with real child processes)
+    // =====================================================================
+
+    /// Spawn the current test binary with args that make libtest exit
+    /// quickly: `--ignored --exact <bogus>` runs zero tests and exits 0;
+    /// an unknown flag makes libtest print usage to stderr and exit 101.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "test-only helper; `stderr_variant` selects between the two libtest failure modes"
+    )]
+    fn spawn_fast_exit_child(stderr_variant: bool) -> tokio::process::Child {
+        let exe = std::env::current_exe().unwrap();
+        let mut cmd = tokio::process::Command::new(exe);
+        if stderr_variant {
+            cmd.arg("--definitely-not-a-flag");
+        } else {
+            cmd.args([
+                "--ignored",
+                "--exact",
+                "no_such_test_xyz",
+                "--test-threads=1",
+            ]);
+        }
+        cmd.spawn().unwrap()
+    }
+
+    /// Extract the failure detail from an [`EarlyExit`], panicking when the
+    /// child is still running. Centralised so the `Running` arm is covered by
+    /// a single `catch_unwind` test rather than an unreachable match arm in
+    /// every caller.
+    fn failed_detail(result: EarlyExit) -> String {
+        match result {
+            EarlyExit::Failed(detail) => detail,
+            EarlyExit::Running => panic!("expected early exit"),
+        }
+    }
+
+    /// Assert an [`EarlyExit`] is `Running`, panicking on `Failed`. Mirror of
+    /// [`failed_detail`] — the `Failed` arm is covered by a `catch_unwind`
+    /// test so callers don't each carry an unreachable match arm.
+    fn expect_running(result: EarlyExit) {
+        match result {
+            EarlyExit::Running => {}
+            EarlyExit::Failed(detail) => panic!("expected running, got failure: {detail}"),
+        }
+    }
+
+    #[test]
+    fn early_exit_assertion_helpers_cover_both_arms() {
+        // Drive the panic arms under `catch_unwind` so they count as covered
+        // without failing the suite.
+        assert_eq!(failed_detail(EarlyExit::Failed("boom".to_string())), "boom");
+        assert!(std::panic::catch_unwind(|| failed_detail(EarlyExit::Running)).is_err());
+        expect_running(EarlyExit::Running);
+        assert!(
+            std::panic::catch_unwind(|| expect_running(EarlyExit::Failed("x".to_string())))
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn early_exit_failed_with_stderr() {
+        let _env = emu_env();
+        let mut child = spawn_fast_exit_child(true);
+        let detail = failed_detail(wait_for_early_exit(&mut child).await);
+        assert_ne!(detail, "");
+    }
+
+    #[tokio::test]
+    async fn early_exit_failed_empty_stderr() {
+        let _env = emu_env();
+        let mut child = spawn_fast_exit_child(false);
+        let detail = failed_detail(wait_for_early_exit(&mut child).await);
+        assert!(detail.contains("exited immediately"));
+    }
+
+    #[tokio::test]
+    async fn early_exit_running_past_window() {
+        let _env = emu_env();
+        EARLY_EXIT_WINDOW_MS.store(250, Ordering::Relaxed);
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = emulator_exe_copy(tmp.path());
+        let mut child = tokio::process::Command::new(exe)
+            .args([
+                "--ignored",
+                "emulator_test_sleeper",
+                "--test-threads=1",
+                "--",
+            ])
+            .env("EMU_TEST_SLEEP_SECS", "30")
+            .spawn()
+            .unwrap();
+        let result = wait_for_early_exit(&mut child).await;
+        let _ = child.kill().await;
+        expect_running(result);
+    }
+
+    #[tokio::test]
+    async fn early_exit_try_wait_error_is_running() {
+        let _env = emu_env();
+        EMU_TRY_WAIT_FAIL.store(true, Ordering::SeqCst);
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = emulator_exe_copy(tmp.path());
+        let mut child = tokio::process::Command::new(exe)
+            .args([
+                "--ignored",
+                "emulator_test_sleeper",
+                "--test-threads=1",
+                "--",
+            ])
+            .env("EMU_TEST_SLEEP_SECS", "30")
+            .spawn()
+            .unwrap();
+        let result = wait_for_early_exit(&mut child).await;
+        let _ = child.kill().await;
+        expect_running(result);
+    }
+
+    #[tokio::test]
+    async fn spawn_and_watch_reports_stderr_detail() {
+        let _env = emu_env();
+        // Generous window: under a full-suite llvm-cov run hundreds of
+        // parallel tests compete for CPU, and the cmd.exe wrapping the .bat
+        // can take seconds just to be scheduled — the poll returns as soon
+        // as the child exits, so a long window costs nothing on success.
+        EARLY_EXIT_WINDOW_MS.store(15_000, Ordering::Relaxed);
+        let tmp = tempfile::tempdir().unwrap();
+        // Fake emulator binary that writes two stderr lines and exits 3 —
+        // exercises the non-empty-stderr arm of wait_for_early_exit.
+        #[cfg(windows)]
+        let body = "@echo off\r\necho first error 1>&2\r\necho second error 1>&2\r\nexit /b 3\r\n"
+            .to_string();
+        #[cfg(not(windows))]
+        let body = "echo 'first error' >&2\necho 'second error' >&2\nexit 3\n".to_string();
+        write_fake_tool(tmp.path(), "fakeemu", &body);
+        #[cfg(windows)]
+        let program = tmp.path().join("fakeemu.bat");
+        #[cfg(not(windows))]
+        let program = tmp.path().join("fakeemu");
+        let result = spawn_and_watch_emulator(&program, &["-avd".to_string(), "X".to_string()])
+            .await
+            .unwrap();
+        let detail = failed_detail(result);
+        // Multi-line stderr is joined with " | " (capped at 5).
+        assert!(detail.contains("first error"), "{detail}");
+        assert!(detail.contains("second error"), "{detail}");
+        assert!(detail.contains(" | "), "{detail}");
+    }
+
+    // =====================================================================
+    // start_avd
+    // =====================================================================
+
+    #[tokio::test]
+    async fn start_avd_invalid_name() {
+        let _env = emu_env();
+        assert!(start_avd("bad name!").await.is_err());
+        assert!(start_avd("").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn start_avd_emulator_not_found() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        let home_var = sdk_home_var();
+        env.set(home_var, &tmp.path().join("empty").display().to_string());
+        isolate_path(&mut env, tmp.path());
+        let err = start_avd("Pixel_7").await.unwrap_err();
+        assert!(err.contains("emulator not found"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn start_avd_spawn_failure() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        // emulator.exe exists but is a text file → spawn fails.
+        // (fake_sdk_with_emulator wrote "x" — not a valid PE on Windows,
+        // and not executable on Unix either.)
+        let err = start_avd("Pixel_7").await.unwrap_err();
+        assert!(err.contains("Failed to start emulator"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn start_avd_failed_exit_via_stub() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Failed("avd is already running".to_string())));
+        let err = start_avd("Pixel_7").await.unwrap_err();
+        assert!(err.contains("emulator failed to start"), "{err}");
+        assert!(err.contains("already running"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn start_avd_already_running_kill_holder_retries() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        // A real emulator-named sleeper holding `-avd Pixel_7` on its
+        // cmdline → kill_avd_holder finds and kills it → retry succeeds.
+        let tmp = tempfile::tempdir().unwrap();
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "Pixel_7"]);
+        // Give sysinfo a moment to see the process (it was just spawned).
+        std::thread::sleep(Duration::from_millis(300));
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Failed(
+                "emulator: ERROR: avd 'Pixel_7' is already running".to_string(),
+            )));
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Running));
+        let result = start_avd("Pixel_7").await;
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn start_avd_already_running_no_holder_fails() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        // "already running" but no emulator process holds the AVD →
+        // kill_avd_holder returns false → immediate error, no retry.
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Failed(
+                "emulator: avd Pixel_7 already running".to_string(),
+            )));
+        let err = start_avd("Pixel_7").await.unwrap_err();
+        assert!(err.contains("emulator failed to start"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn start_avd_running_ok() {
+        let (_env, _tmp) = fake_sdk_with_emulator();
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Running));
+        assert!(start_avd("Pixel_7").await.is_ok());
+    }
+
+    /// `whoami` fallback for picking a fast-exiting system binary — `hostname`
+    /// is preferred but is absent on some minimal Windows images.
+    #[cfg(windows)]
+    fn whoami_fallback(_: which::Error) -> Result<PathBuf, which::Error> {
+        which::which("whoami")
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn whoami_fallback_resolves_whoami() {
+        // `whoami.exe` ships with Windows — the fallback resolves on this host.
+        let err = which::which("definitely-not-a-real-binary-xyz-123").unwrap_err();
+        assert!(whoami_fallback(err).is_ok());
+    }
+
+    #[tokio::test]
+    async fn start_avd_real_spawn_fast_exit() {
+        // Real spawn path (no stub): emulator binary is a copy of a tiny
+        // system exe that exits immediately.
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let emu_dir = sdk.join("emulator");
+        std::fs::create_dir_all(&emu_dir).unwrap();
+        #[cfg(windows)]
+        let src = which::which("hostname").or_else(whoami_fallback).unwrap();
+        #[cfg(not(windows))]
+        let src = which::which("true").unwrap();
+        let dst = emu_dir.join(exe_name("emulator"));
+        std::fs::copy(&src, &dst).unwrap();
+        use_fake_sdk(&sdk);
+        // dns stub → deterministic args, and disable share to cover the
+        // no-dns branch too via a second call below.
+        *DNS_SERVERS_STUB.lock() = Some(vec!["9.9.9.9".to_string()]);
+        let err = start_avd("Pixel_7").await.unwrap_err();
+        assert!(err.contains("emulator failed to start"), "{err}");
+        // share_host_internet disabled → args built without -dns-server.
+        set_share_host_internet(false);
+        EMULATOR_SPAWN_RESULTS
+            .lock()
+            .push_back(Ok(EarlyExit::Running));
+        assert!(start_avd("Pixel_7").await.is_ok());
+        set_share_host_internet(true);
+    }
+
+    // =====================================================================
+    // kill_avd_holder / kill_emulator_process / pid_owning_tcp_port / kill_pid
+    // =====================================================================
+
+    #[test]
+    fn kill_avd_holder_finds_and_kills() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "HeldAvd"]);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(kill_avd_holder("HeldAvd"));
+        let _ = child.wait();
+        // Process is gone — second call finds nothing.
+        assert!(!kill_avd_holder("HeldAvd"));
+    }
+
+    #[test]
+    fn kill_avd_holder_kill_failure_and_snapshot_failure() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "StubbornAvd"]);
+        std::thread::sleep(Duration::from_millis(300));
+        // Force kill() to fail for this pid.
+        KILL_FAIL_PIDS.lock().insert(child.id());
+        assert!(!kill_avd_holder("StubbornAvd"));
+        KILL_FAIL_PIDS.lock().clear();
+        // Snapshot failure → false.
+        PROCESS_SNAPSHOT_FAIL.store(true, Ordering::SeqCst);
+        assert!(!kill_avd_holder("StubbornAvd"));
+        PROCESS_SNAPSHOT_FAIL.store(false, Ordering::SeqCst);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn kill_avd_holder_no_match() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // An emulator process holding a DIFFERENT AVD exercises the
+        // `!owns_avd → continue` arm of the scan before the no-match
+        // fallthrough (with no emulator process at all the `continue`
+        // line is never reached).
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "OtherAvd"]);
+        std::thread::sleep(Duration::from_millis(300));
+        // AVD name nobody holds.
+        assert!(!kill_avd_holder("NoSuchAvd_zzz"));
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn kill_emulator_process_bad_serial() {
+        let _env = emu_env();
+        assert!(kill_emulator_process("not-a-serial").is_err());
+        assert!(kill_emulator_process("emulator-abc").is_err());
+        assert!(kill_emulator_process("physical-1").is_err());
+    }
+
+    #[test]
+    fn kill_emulator_process_snapshot_failure() {
+        let _env = emu_env();
+        PROCESS_SNAPSHOT_FAIL.store(true, Ordering::SeqCst);
+        let err = kill_emulator_process("emulator-49500").unwrap_err();
+        assert!(err.contains("failed to list processes"), "{err}");
+    }
+
+    #[test]
+    fn kill_emulator_process_port_owner_kill() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // emulator-49510 → checks ports 49511 then 49510. Script the port
+        // owner to the sleeper's pid — no real listener/netstat needed.
+        let mut child = spawn_emulator_sleeper(tmp.path(), &[]);
+        std::thread::sleep(Duration::from_millis(300));
+        PORT_OWNER_OVERRIDE.lock().insert(49511, child.id());
+        let result = kill_emulator_process("emulator-49510");
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[test]
+    fn kill_emulator_process_port_owner_kill_fails() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut child = spawn_emulator_sleeper(tmp.path(), &[]);
+        std::thread::sleep(Duration::from_millis(300));
+        PORT_OWNER_OVERRIDE.lock().insert(49521, child.id());
+        KILL_FAIL_PIDS.lock().insert(child.id());
+        let err = kill_emulator_process("emulator-49520").unwrap_err();
+        KILL_FAIL_PIDS.lock().clear();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(err.contains("kill failed"), "{err}");
+    }
+
+    #[test]
+    fn kill_emulator_process_port_owner_not_emulator_refuses() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Same sleeper but named helperproc[.exe] — not an emulator name.
+        let exe = std::env::current_exe().unwrap();
+        let dst = tmp.path().join(exe_name("helperproc"));
+        // Pre-create dst so hard_link fails (AlreadyExists) and the copy
+        // fallback is exercised on every platform.
+        std::fs::write(&dst, "junk").unwrap();
+        if std::fs::hard_link(&exe, &dst).is_err() {
+            std::fs::copy(&exe, &dst).unwrap();
+        }
+        let mut cmd = std::process::Command::new(&dst);
+        cmd.args([
+            "--ignored",
+            "emulator_test_sleeper",
+            "--test-threads=1",
+            "--",
+        ])
+        .env("EMU_TEST_SLEEP_SECS", "60")
+        .args(["-port", "49530"]);
+        let mut child = cmd.spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        // Port 49531 owned by non-emulator → refuse; port 49530 scripted as
+        // ownerless → fall through to the -port cmdline scan, which also
+        // skips the non-emulator → final Err.
+        PORT_OWNER_OVERRIDE.lock().insert(49531, child.id());
+        PORT_OWNER_OVERRIDE.lock().insert(49530, 0);
+        let err = kill_emulator_process("emulator-49530").unwrap_err();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(err.contains("no emulator process found"), "{err}");
+    }
+
+    #[test]
+    fn kill_emulator_process_invisible_pid_via_override() {
+        let _env = emu_env();
+        // Port owner pid that sysinfo cannot see → kill_pid fallback.
+        // u32::MAX can never be a live pid → kill_pid fails → Err.
+        PORT_OWNER_OVERRIDE.lock().insert(49541, u32::MAX);
+        let err = kill_emulator_process("emulator-49540").unwrap_err();
+        assert_ne!(err, "");
+    }
+
+    #[test]
+    fn kill_emulator_process_cmdline_port_match() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Script both ports ownerless → the -port cmdline fallback must
+        // find the sleeper.
+        PORT_OWNER_OVERRIDE.lock().insert(49551, 0);
+        PORT_OWNER_OVERRIDE.lock().insert(49550, 0);
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49550"]);
+        std::thread::sleep(Duration::from_millis(300));
+        let result = kill_emulator_process("emulator-49550");
+        let _ = child.wait();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[test]
+    fn kill_emulator_process_cmdline_port_match_kill_fails() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        PORT_OWNER_OVERRIDE.lock().insert(49561, 0);
+        PORT_OWNER_OVERRIDE.lock().insert(49560, 0);
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49560"]);
+        std::thread::sleep(Duration::from_millis(300));
+        KILL_FAIL_PIDS.lock().insert(child.id());
+        let err = kill_emulator_process("emulator-49560").unwrap_err();
+        KILL_FAIL_PIDS.lock().clear();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(err.contains("failed to kill"), "{err}");
+    }
+
+    #[test]
+    fn kill_emulator_process_no_match_anywhere() {
+        let _env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Both ports scripted ownerless → the -port cmdline fallback runs.
+        PORT_OWNER_OVERRIDE.lock().insert(49601, 0);
+        PORT_OWNER_OVERRIDE.lock().insert(49600, 0);
+        // An emulator-named process whose -port does NOT match exercises the
+        // `!owns_port → continue` arm of the fallback scan.
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49699"]);
+        std::thread::sleep(Duration::from_millis(300));
+        let err = kill_emulator_process("emulator-49600").unwrap_err();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(err.contains("no emulator process found"), "{err}");
+    }
+
+    /// Fake `netstat` printing a canned TCP table — deterministic port-owner
+    /// parsing without depending on the host's real socket table (which can
+    /// take >10 s to dump on busy machines).
+    #[cfg(windows)]
+    fn write_fake_netstat(dir: &Path) {
+        write_fake_tool(
+            dir,
+            "netstat",
+            "@echo off\r\n\
+             echo   TCP    127.0.0.1:49888      0.0.0.0:0              LISTENING       4242\r\n\
+             echo   TCP    127.0.0.1:49889      127.0.0.1:5555          ESTABLISHED     5555\r\n\
+             echo   TCP    127.0.0.1:49890      0.0.0.0:0              CLOSE_WAIT      6666\r\n\
+             echo   TCP    127.0.0.1:49891      0.0.0.0:0              TIME_WAIT       7777\r\n\
+             echo   TCP    127.0.0.1:49892      0.0.0.0:0              LISTENING       notapid\r\n\
+             echo   TCP    127.0.0.1:49893      0.0.0.0:0              LISTENING       4242   EXTRA\r\n\
+             echo   UDP    127.0.0.1:49894      *:*                                    8888\r\n\
+             exit /b 0\r\n",
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pid_owning_tcp_port_parses_netstat_table() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_fake_netstat(tmp.path());
+        prepend_path(&mut env, tmp.path());
+        // LISTENING / ESTABLISHED / CLOSE_WAIT rows all count as live owners.
+        assert_eq!(pid_owning_tcp_port(49888), Some(4242));
+        assert_eq!(pid_owning_tcp_port(49889), Some(5555));
+        assert_eq!(pid_owning_tcp_port(49890), Some(6666));
+        // TIME_WAIT excluded; unparseable pid, wrong column count, non-TCP
+        // proto, and absent ports all → None.
+        assert_eq!(pid_owning_tcp_port(49891), None);
+        assert_eq!(pid_owning_tcp_port(49892), None);
+        assert_eq!(pid_owning_tcp_port(49893), None);
+        assert_eq!(pid_owning_tcp_port(49894), None);
+        assert_eq!(pid_owning_tcp_port(49999), None);
+    }
+
+    #[test]
+    fn pid_owning_tcp_port_unbound_and_override() {
+        let _env = emu_env();
+        // Scripted "no owner" (pid 0) skips the real lookup → None.
+        PORT_OWNER_OVERRIDE.lock().insert(49777, 0);
+        assert_eq!(pid_owning_tcp_port(49777), None);
+        // Scripted owner wins over everything.
+        PORT_OWNER_OVERRIDE.lock().insert(49778, 12345);
+        assert_eq!(pid_owning_tcp_port(49778), Some(12345));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pid_owning_tcp_port_windows_tool_failures() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // which(netstat) fails with empty PATH.
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(pid_owning_tcp_port(49800), None);
+        // Spawn failure: netstat.exe that isn't a real PE.
+        std::fs::write(tmp.path().join("netstat.exe"), "junk").unwrap();
+        prepend_path(&mut env, tmp.path());
+        assert_eq!(pid_owning_tcp_port(49801), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn pid_owning_tcp_port_posix_lsof_variants() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // which(lsof) fails.
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(pid_owning_tcp_port(49810), None);
+        // lsof printing a pid.
+        write_fake_tool(tmp.path(), "lsof", "echo 43210\nexit 0");
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(pid_owning_tcp_port(49811), Some(43210));
+        // lsof printing garbage → parse fails → None.
+        write_fake_tool(tmp.path(), "lsof", "echo notapid\nexit 0");
+        assert_eq!(pid_owning_tcp_port(49812), None);
+        // lsof printing nothing → None.
+        write_fake_tool(tmp.path(), "lsof", "exit 0");
+        assert_eq!(pid_owning_tcp_port(49813), None);
+        // lsof spawn failure (unspawnable fake → `?` on the None result).
+        write_unspawnable_tool(tmp.path(), "lsof");
+        assert_eq!(pid_owning_tcp_port(49814), None);
+    }
+
+    #[test]
+    fn kill_pid_variants() {
+        let mut env = emu_env();
+        let orig_path = std::env::var("PATH").unwrap_or_default();
+        let tmp = tempfile::tempdir().unwrap();
+        // which(taskkill|kill) fails.
+        isolate_path(&mut env, tmp.path());
+        assert!(kill_pid(49900).is_err());
+        // Real kill on a live sleeper pid → Ok.
+        let exe = std::env::current_exe().unwrap();
+        let sleeper = tmp.path().join(exe_name("sleeper"));
+        // Pre-create sleeper so hard_link fails (AlreadyExists) → the copy
+        // fallback is exercised on every platform.
+        std::fs::write(&sleeper, "junk").unwrap();
+        if std::fs::hard_link(&exe, &sleeper).is_err() {
+            std::fs::copy(&exe, &sleeper).unwrap();
+        }
+        let mut child = std::process::Command::new(&sleeper)
+            .args(["--ignored", "emulator_test_sleeper", "--test-threads=1"])
+            .env("EMU_TEST_SLEEP_SECS", "60")
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        // Restore the real PATH so taskkill/kill is found.
+        env.set("PATH", &orig_path);
+        let result = kill_pid(pid);
+        let _ = child.wait();
+        assert!(result.is_ok(), "{result:?}");
+        // Same pid is now dead → nonzero exit → Err.
+        assert!(kill_pid(pid).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn kill_pid_spawn_failure_via_fake_taskkill() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_unspawnable_tool(tmp.path(), "taskkill");
+        prepend_path(&mut env, tmp.path());
+        // command_output_with_timeout → spawn fails → None → "timed out" arm.
+        let err = kill_pid(49901).unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn kill_pid_spawn_failure_via_fake_kill() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_unspawnable_tool(tmp.path(), "kill");
+        prepend_path(&mut env, tmp.path());
+        let err = kill_pid(49902).unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+    }
+
+    // =====================================================================
+    // stop_avd (script-adb `emu kill` + process-kill fallback)
+    // =====================================================================
+
+    /// Fake `adb` whose `emu kill` exits `code` with optional stderr text.
+    fn write_emu_kill_adb(dir: &Path, code: i32, stderr_text: &str) {
+        // %1=-s %2=serial %3=emu %4=kill
+        use std::fmt::Write as _;
+        #[cfg(windows)]
+        let body = {
+            let mut b = String::from("@echo off\r\nif \"%3\"==\"emu\" (");
+            if !stderr_text.is_empty() {
+                let _ = write!(b, "echo {stderr_text} 1>&2& ");
+            }
+            let _ = write!(b, "exit /b {code})\r\nexit /b 0\r\n");
+            b
+        };
+        #[cfg(not(windows))]
+        let body = {
+            let mut b = String::new();
+            if !stderr_text.is_empty() {
+                let _ = write!(
+                    b,
+                    "if [ \"$3\" = \"emu\" ]; then echo '{stderr_text}' >&2; exit {code}; fi\n"
+                );
+            } else {
+                let _ = write!(b, "if [ \"$3\" = \"emu\" ]; then exit {code}; fi\n");
+            }
+            b.push_str("exit 0\n");
+            b
+        };
+        write_fake_tool(dir, "adb", &body);
+    }
+
+    #[tokio::test]
+    async fn unwrap_emu_kill_join_covers_all_arms() {
+        // A real `JoinError` from a panicking blocking task exercises the
+        // `map_err` arm; the `Ok`/`Err` inner results cover `and_then`.
+        let join_err = tokio::task::spawn_blocking(|| -> () { panic!("boom") })
+            .await
+            .unwrap_err();
+        let err = unwrap_emu_kill_join(Err(join_err)).unwrap_err();
+        assert!(err.contains("emu kill task failed"), "{err}");
+        assert!(unwrap_emu_kill_join(Ok(Ok(()))).is_ok());
+        assert!(unwrap_emu_kill_join(Ok(Err("inner".to_string()))).is_err());
+        // Timeout-arm helper.
+        let err = emu_kill_timeout_err(Duration::from_secs(9)).unwrap_err();
+        assert!(err.contains("did not respond"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_success() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_emu_kill_adb(tmp.path(), 0, "");
+        prepend_path(&mut env, tmp.path());
+        assert!(stop_avd("emulator-49700").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn stop_avd_no_adb_binary() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        let err = stop_avd("emulator-49701").await.unwrap_err();
+        assert!(err.contains("adb binary not found"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_spawn_failure() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // adb that `which` finds but cannot exec → spawn error arm.
+        write_unspawnable_tool(tmp.path(), "adb");
+        prepend_path(&mut env, tmp.path());
+        let err = stop_avd("emulator-49702").await.unwrap_err();
+        assert!(err.contains("emu kill"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_nonzero_with_stderr_falls_back_to_process_kill() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_emu_kill_adb(tmp.path(), 1, "emu kill refused");
+        prepend_path(&mut env, tmp.path());
+        // emulator-49710 → ports 49711/49710 scripted ownerless; sleeper
+        // carries `-port 49710` → cmdline fallback kills it → Ok.
+        PORT_OWNER_OVERRIDE.lock().insert(49711, 0);
+        PORT_OWNER_OVERRIDE.lock().insert(49710, 0);
+        let exe_dir = tmp.path().join("exe");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        let mut child = spawn_emulator_sleeper(&exe_dir, &["-port", "49710"]);
+        std::thread::sleep(Duration::from_millis(300));
+        let result = stop_avd("emulator-49710").await;
+        let _ = child.wait();
+        assert!(result.is_ok(), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_nonzero_empty_stderr_fallback_fails() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_emu_kill_adb(tmp.path(), 1, "");
+        prepend_path(&mut env, tmp.path());
+        // Ports ownerless, no emulator process → fallback kill fails.
+        PORT_OWNER_OVERRIDE.lock().insert(49721, 0);
+        PORT_OWNER_OVERRIDE.lock().insert(49720, 0);
+        let err = stop_avd("emulator-49720").await.unwrap_err();
+        assert!(err.contains("adb exited with"), "{err}");
+        assert!(err.contains("process kill"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_nonserial_fallback_error() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_emu_kill_adb(tmp.path(), 1, "denied");
+        prepend_path(&mut env, tmp.path());
+        // emu kill fails → fallback kill_emulator_process rejects the serial.
+        let err = stop_avd("emulator-notaport").await.unwrap_err();
+        assert!(err.contains("not an emulator serial"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_timeout() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // adb that hangs on `emu kill`.
+        #[cfg(windows)]
+        let body = "@echo off\r\nping -n 8 127.0.0.1 >nul\r\n".to_string();
+        #[cfg(not(windows))]
+        let body = "sleep 8".to_string();
+        write_fake_tool(tmp.path(), "adb", &body);
+        prepend_path(&mut env, tmp.path());
+        EMU_KILL_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        let err = stop_avd("emulator-49730").await.unwrap_err();
+        assert!(err.contains("did not respond"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn stop_avd_marks_manually_stopped() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        write_emu_kill_adb(tmp.path(), 0, "");
+        prepend_path(&mut env, tmp.path());
+        assert!(stop_avd("emulator-49740").await.is_ok());
+        assert!(MANUALLY_STOPPED.lock().contains_key("emulator-49740"));
+    }
+
+    // =====================================================================
+    // Test-helper self-checks (bat_echo_arg / tool_output empty lines /
+    // emulator_exe_copy fallbacks)
+    // =====================================================================
+
+    #[test]
+    fn bat_echo_arg_escapes_cmd_metachars() {
+        assert_eq!(bat_echo_arg("plain"), "plain");
+        assert_eq!(bat_echo_arg("100%"), "100%%");
+        assert_eq!(bat_echo_arg("a|b&c<d>e^f"), "a^|b^&c^<d^>e^^f");
+    }
+
+    #[test]
+    fn tool_output_helpers_emit_empty_lines() {
+        // Exercise the empty-line arms (`echo.` / `echo. 1>&2`) — callers
+        // pass "" to mean a blank output line.
+        let _ = tool_output(&["", "x"], 0);
+        let _ = tool_output_stderr(&["", "y"], 1);
+    }
+
+    #[test]
+    fn emulator_exe_copy_uses_copy_when_link_fails() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dst = tmp.path().join(exe_name("emulator"));
+        // Pre-create dst → hard_link fails (already exists) → fs::copy
+        // overwrites it with the real test binary.
+        std::fs::write(&dst, "junk").unwrap();
+        let got = emulator_exe_copy(tmp.path());
+        assert_eq!(got, dst);
+        assert!(std::fs::metadata(&dst).unwrap().len() > 4);
+    }
+
+    #[test]
+    #[should_panic(expected = "failed to stage emulator exe copy")]
+    fn emulator_exe_copy_panics_when_unwritable() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Missing parent dir → link and copy fail on every retry → assert.
+        emulator_exe_copy(&tmp.path().join("missing"));
+    }
+
+    // =====================================================================
+    // emulator_test_sleeper — ignored helper run by spawned test binaries
+    // =====================================================================
+
+    /// Sleeps for `EMU_TEST_SLEEP_SECS` (default 60) so spawned copies of the
+    /// test binary look like long-lived emulator processes to sysinfo scans.
+    /// `EMU_TEST_BIND_PORT` additionally binds a TCP listener so port-owner
+    /// lookups (`netstat`/`lsof`) find this process.
+    #[test]
+    #[ignore = "helper for process-table tests — spawned explicitly"]
+    fn emulator_test_sleeper() {
+        let secs = std::env::var("EMU_TEST_SLEEP_SECS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(60);
+        let _listener = std::env::var("EMU_TEST_BIND_PORT")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .and_then(|port| std::net::TcpListener::bind(("127.0.0.1", port)).ok());
+        std::thread::sleep(Duration::from_secs(secs));
+    }
+
+    /// The ignored helper above only runs inside spawned child processes
+    /// (usually killed before exit, so its profraw is never written). Invoke
+    /// it in-process with a zero sleep so its body lines are covered here.
+    #[test]
+    fn emulator_test_sleeper_direct_invocation() {
+        let mut env = emu_env();
+        env.set("EMU_TEST_SLEEP_SECS", "0");
+        // Port 0 → ephemeral bind always succeeds → covers the listener arm.
+        env.set("EMU_TEST_BIND_PORT", "0");
+        emulator_test_sleeper();
+    }
+
+    // =====================================================================
+    // avdmanager-backed commands: rename / delete / create / list device
+    // =====================================================================
+
+    /// Fake SDK with an `avdmanager` script installed in cmdline-tools bin.
+    fn fake_sdk_with_avdmanager(body: &str) -> (EnvGuard, tempfile::TempDir) {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let bin = sdk_bin_dir(&sdk);
+        std::fs::create_dir_all(&bin).unwrap();
+        write_fake_tool(&bin, "avdmanager", body);
+        use_fake_sdk(&sdk);
+        let _ = &mut env;
+        (env, tmp)
+    }
+
+    /// `avdmanager_path()` resolves (via the `which` fallback) but the spawn
+    /// fails: an empty fake SDK (no cmdline-tools tool) plus an unspawnable
+    /// `avdmanager` binary first on PATH — `Command` cannot exec it (invalid
+    /// PE on Windows, missing shebang interpreter on Unix). A directory named
+    /// `avdmanager.bat` does NOT work on Windows: cmd.exe still runs and
+    /// exits 1, which surfaces as a non-zero exit, not a spawn error.
+    fn avdmanager_spawn_failure_env() -> (EnvGuard, tempfile::TempDir) {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        std::fs::create_dir_all(sdk_bin_dir(&sdk)).unwrap();
+        use_fake_sdk(&sdk);
+        write_unspawnable_tool(tmp.path(), "avdmanager");
+        prepend_path(&mut env, tmp.path());
+        (env, tmp)
+    }
+
+    #[tokio::test]
+    async fn rename_avd_success_and_failure() {
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output(&["OK"], 0));
+            assert!(rename_avd("OldName", "NewName").await.is_ok());
+        }
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output_stderr(&["denied"], 3));
+            let err = rename_avd("OldName", "NewName").await.unwrap_err();
+            assert!(err.contains("denied"), "{err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn rename_avd_invalid_and_missing_tool() {
+        {
+            let _env = emu_env();
+            assert!(rename_avd("bad name", "NewName").await.is_err());
+            assert!(rename_avd("OldName", "bad name").await.is_err());
+        }
+        // SDK present but no avdmanager anywhere → not found.
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        use_fake_sdk(&tmp.path().join("empty-sdk"));
+        isolate_path(&mut env, tmp.path());
+        let err = rename_avd("OldName", "NewName").await.unwrap_err();
+        assert!(err.contains("avdmanager not found"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn rename_avd_spawn_failure_via_junk_binary() {
+        let (_env, _tmp) = avdmanager_spawn_failure_env();
+        let err = rename_avd("OldName", "NewName").await.unwrap_err();
+        assert!(err.contains("Failed to rename AVD"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn delete_avd_success_and_failure() {
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output(&["OK"], 0));
+            assert!(delete_avd("Doomed").await.is_ok());
+        }
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output_stderr(&["cannot delete"], 1));
+            let err = delete_avd("Doomed").await.unwrap_err();
+            assert!(err.contains("cannot delete"), "{err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_avd_invalid_and_missing_tool() {
+        {
+            let _env = emu_env();
+            assert!(delete_avd("bad name").await.is_err());
+        }
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        use_fake_sdk(&tmp.path().join("empty-sdk"));
+        isolate_path(&mut env, tmp.path());
+        let err = delete_avd("Doomed").await.unwrap_err();
+        assert!(err.contains("avdmanager not found"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn delete_avd_spawn_failure_via_junk_binary() {
+        let (_env, _tmp) = avdmanager_spawn_failure_env();
+        let err = delete_avd("Doomed").await.unwrap_err();
+        assert!(err.contains("Failed to delete AVD"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn create_avd_success_and_failure() {
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output(&["OK"], 0));
+            assert!(
+                create_avd(
+                    "NewAvd",
+                    "system-images;android-34;google_apis;x86_64",
+                    "pixel_6"
+                )
+                .await
+                .is_ok()
+            );
+        }
+        {
+            let (_env, _tmp) = fake_sdk_with_avdmanager(&tool_output_stderr(&["image missing"], 2));
+            let err = create_avd(
+                "NewAvd",
+                "system-images;android-34;google_apis;x86_64",
+                "pixel_6",
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("image missing"), "{err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn create_avd_validation_and_missing_tool() {
+        {
+            let _env = emu_env();
+            assert!(create_avd("bad name", "pkg", "dev").await.is_err());
+            assert!(create_avd("Ok", "bad pkg!", "dev").await.is_err());
+            assert!(create_avd("Ok", "pkg", "bad dev").await.is_err());
+        }
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        use_fake_sdk(&tmp.path().join("empty-sdk"));
+        isolate_path(&mut env, tmp.path());
+        let err = create_avd("Ok", "pkg", "dev").await.unwrap_err();
+        assert!(err.contains("avdmanager not found"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn create_avd_spawn_failure_via_junk_binary() {
+        let (_env, _tmp) = avdmanager_spawn_failure_env();
+        let err = create_avd("Ok", "pkg", "dev").await.unwrap_err();
+        assert!(err.contains("Failed to create AVD"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn list_device_profiles_parses_avdmanager_output() {
+        let body = tool_output(
+            &[
+                "Available device definitions:",
+                "id: 0 or \"pixel_6\" Name: Pixel 6 [id]",
+                "    Manufacturer: Google",
+                "id: 1 or \"tv_1080p\" Name: TV (1080p) [id]",
+                "    Manufacturer: Generic",
+                "",
+            ],
+            0,
+        );
+        let (_env, _tmp) = fake_sdk_with_avdmanager(&body);
+        let profiles = list_device_profiles().await.unwrap();
+        assert_eq!(profiles.len(), 2);
+        assert_eq!(profiles[0].id, "pixel_6");
+        assert_eq!(profiles[0].name, "Pixel 6");
+        assert_eq!(profiles[0].manufacturer, "Google");
+        assert_eq!(profiles[1].id, "tv_1080p");
+        assert_eq!(profiles[1].manufacturer, "Generic");
+    }
+
+    #[tokio::test]
+    async fn list_device_profiles_missing_and_spawn_failure() {
+        {
+            let mut env = emu_env();
+            let tmp = tempfile::tempdir().unwrap();
+            use_fake_sdk(&tmp.path().join("empty-sdk"));
+            isolate_path(&mut env, tmp.path());
+            let err = list_device_profiles().await.unwrap_err();
+            assert!(err.contains("avdmanager not found"), "{err}");
+        }
+        // Resolvable-but-unspawnable avdmanager → spawn failure.
+        let (_env2, _tmp2) = avdmanager_spawn_failure_env();
+        let err = list_device_profiles().await.unwrap_err();
+        assert!(err.contains("Failed to list devices"), "{err}");
+    }
+
+    // =====================================================================
+    // sdkmanager-backed commands: list_system_images / install / streaming
+    // =====================================================================
+
+    /// Fake SDK with an `sdkmanager` script installed in cmdline-tools bin.
+    fn fake_sdk_with_sdkmanager(body: &str) -> (EnvGuard, tempfile::TempDir) {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        let sdk = tmp.path().join("sdk");
+        let bin = sdk_bin_dir(&sdk);
+        std::fs::create_dir_all(&bin).unwrap();
+        write_fake_tool(&bin, "sdkmanager", body);
+        use_fake_sdk(&sdk);
+        let _ = &mut env;
+        (env, tmp)
+    }
+
+    #[tokio::test]
+    async fn list_system_images_parses_sections() {
+        let body = tool_output(
+            &[
+                "Installed packages:",
+                "  Path                 | Version | Description",
+                "  -------              | ------- | -----------",
+                "  system-images;android-34;google_apis;x86_64 | 14 | Google APIs",
+                "Available Packages:",
+                "  Path                 | Version | Description",
+                "  system-images;android-35;google_apis_playstore;x86_64 | 15 | Play",
+                "  system-images;android-UpsideDownCake;default;x86_64 | 14 | Preview",
+                "  platform-tools       | 35.0.0  | not an image",
+                "done",
+            ],
+            0,
+        );
+        let (_env, _tmp) = fake_sdk_with_sdkmanager(&body);
+        let images = list_system_images().await.unwrap();
+        // 999 preview sorts first, then 35, then 34.
+        assert_eq!(images.len(), 3);
+        assert_eq!(images[0].api_level, 999);
+        assert_eq!(images[0].api_display, "UpsideDownCake");
+        assert_eq!(images[1].api_level, 35);
+        assert_eq!(images[1].label, "Android 35 (google_apis_playstore x86_64)");
+        assert!(!images[1].installed);
+        assert_eq!(images[2].api_level, 34);
+        assert!(images[2].installed);
+    }
+
+    #[tokio::test]
+    async fn list_system_images_parser_edge_variants() {
+        let body = tool_output(
+            &[
+                "Installed packages:",
+                // Same path also listed under Available → dedup keeps one
+                // row and installed stays true.
+                "  system-images;android-34;google_apis;x86_64 | 14 | dup",
+                "Available Packages:",
+                "  system-images;android-34;google_apis;x86_64 | 14 | dup again",
+                // Tag but no ABI → label uses the tag alone.
+                "  system-images;android-34;google_apis | 14 | tag only",
+                // No tag/ABI parts → bare "Android N" label.
+                "  system-images;android-33 | 13 | no tag",
+                // No android- segment at all → api_level 0 / display "0".
+                "  system-images;foo;bar;baz | 1 | no android part",
+                "done",
+            ],
+            0,
+        );
+        let (_env, _tmp) = fake_sdk_with_sdkmanager(&body);
+        let images = list_system_images().await.unwrap();
+        assert_eq!(images.len(), 4);
+        // Dedup: exactly one row for the doubled path, installed=true.
+        let dups: Vec<&SystemImage> = images
+            .iter()
+            .filter(|i| i.path == "system-images;android-34;google_apis;x86_64")
+            .collect();
+        assert_eq!(dups.len(), 1);
+        assert!(dups[0].installed);
+        // Tag-only label.
+        let tag_only = images
+            .iter()
+            .find(|i| i.path == "system-images;android-34;google_apis")
+            .unwrap();
+        assert_eq!(tag_only.label, "Android 34 (google_apis)");
+        assert!(!tag_only.installed);
+        // No tag/ABI label.
+        let no_tag = images
+            .iter()
+            .find(|i| i.path == "system-images;android-33")
+            .unwrap();
+        assert_eq!(no_tag.label, "Android 33");
+        // Missing android- segment → level 0, display "0", tag/abi from
+        // positions 2/3 anyway.
+        let weird = images
+            .iter()
+            .find(|i| i.path == "system-images;foo;bar;baz")
+            .unwrap();
+        assert_eq!(weird.api_level, 0);
+        assert_eq!(weird.api_display, "0");
+        assert_eq!(weird.label, "Android 0 (bar baz)");
+    }
+
+    #[tokio::test]
+    async fn list_system_images_no_sdk_and_spawn_failure() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        let home_var = sdk_home_var();
+        env.set(home_var, &tmp.path().join("nohome").display().to_string());
+        let err = list_system_images().await.unwrap_err();
+        assert!(err.contains("ANDROID_HOME not set"), "{err}");
+        // SDK root whose tool paths can't spawn (NUL byte) → spawn failure.
+        use_fake_sdk(&nul_sdk_root());
+        let err = list_system_images().await.unwrap_err();
+        assert!(err.contains("Failed to run sdkmanager"), "{err}");
+    }
+
+    /// Point discovery at nothing: no SDK override, no env vars, isolated
+    /// PATH (no adb fallback), nonexistent standard-install dirs.
+    fn isolate_all_discovery(env: &mut EnvGuard, tmp: &tempfile::TempDir) {
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        let home_var = sdk_home_var();
+        env.set(home_var, &tmp.path().join("nohome").display().to_string());
+        isolate_path(env, tmp.path());
+        *SDK_ROOT_OVERRIDE.lock() = None;
+    }
+
+    #[tokio::test]
+    async fn install_system_image_success_failure_and_spawn() {
+        {
+            let (_env, _tmp) = fake_sdk_with_sdkmanager(&tool_output(&["done"], 0));
+            assert!(
+                install_system_image("system-images;android-34;google_apis;x86_64")
+                    .await
+                    .is_ok()
+            );
+        }
+        {
+            let (_env, _tmp) =
+                fake_sdk_with_sdkmanager(&tool_output_stderr(&["download failed"], 1));
+            let err = install_system_image("system-images;android-34;google_apis;x86_64")
+                .await
+                .unwrap_err();
+            assert!(err.contains("download failed"), "{err}");
+        }
+        // Invalid package → validation error before any spawn.
+        {
+            let _env = emu_env();
+            assert!(install_system_image("bad pkg!").await.is_err());
+        }
+        // sdkmanager path can't spawn (NUL byte in SDK root) → spawn failure.
+        {
+            let _env = emu_env();
+            use_fake_sdk(&nul_sdk_root());
+            let err = install_system_image("system-images;android-34;google_apis;x86_64")
+                .await
+                .unwrap_err();
+            assert!(err.contains("Failed to install system image"), "{err}");
+        }
+        // No SDK at all.
+        {
+            let mut env = emu_env();
+            let tmp = tempfile::tempdir().unwrap();
+            isolate_all_discovery(&mut env, &tmp);
+            let err = install_system_image("system-images;android-34;google_apis;x86_64")
+                .await
+                .unwrap_err();
+            assert!(err.contains("ANDROID_HOME not set"), "{err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn install_system_image_streaming_progress_and_status() {
+        // cmd echo lines → \n-separated segments; `%%` prints a literal
+        // `%` (a lone `%` is eaten by the batch parser).
+        #[cfg(windows)]
+        let body = "@echo off\r\necho [===   ] 54%% downloading\r\necho [===== ] 99%% done\r\nexit /b 0\r\n"
+            .to_string();
+        #[cfg(not(windows))]
+        let body =
+            "printf '[===   ] 54%% downloading\\r[===== ] 99%% done\\n'\nexit 0\n".to_string();
+        let (_env, _tmp) = fake_sdk_with_sdkmanager(&body);
+        let segments = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
+        let segs = std::sync::Arc::clone(&segments);
+        let result = install_system_image_streaming(
+            "system-images;android-34;google_apis;x86_64",
+            move |line| segs.lock().push(line.to_string()),
+        )
+        .await;
+        assert!(result.is_ok(), "{result:?}");
+        let segs = segments.lock();
+        assert!(segs.iter().any(|s| s.contains("54%")), "{segs:?}");
+        assert!(segs.iter().any(|s| s.contains("99%")), "{segs:?}");
+    }
+
+    /// No-op `on_progress` callback — a named fn (not a `|_| {}` literal) so
+    /// error paths that never invoke it don't leave an uncovered closure body.
+    fn discard_progress(_: &str) {}
+
+    #[tokio::test]
+    async fn install_system_image_streaming_nonzero_and_wait_fail() {
+        {
+            let (_env, _tmp) = fake_sdk_with_sdkmanager(&tool_output(&["boom"], 7));
+            let err = install_system_image_streaming(
+                "system-images;android-34;google_apis;x86_64",
+                discard_progress,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("non-zero status"), "{err}");
+        }
+        // Injected wait failure.
+        {
+            let (_env, _tmp) = fake_sdk_with_sdkmanager(&tool_output(&["ok"], 0));
+            SDKMANAGER_WAIT_FAIL.store(true, Ordering::SeqCst);
+            let err = install_system_image_streaming(
+                "system-images;android-34;google_apis;x86_64",
+                discard_progress,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("Failed to wait for sdkmanager"), "{err}");
+        }
+        // Spawn failure (sdkmanager path can't spawn — NUL byte in SDK root).
+        {
+            let _env = emu_env();
+            use_fake_sdk(&nul_sdk_root());
+            let err = install_system_image_streaming(
+                "system-images;android-34;google_apis;x86_64",
+                discard_progress,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("Failed to spawn sdkmanager"), "{err}");
+        }
+        // Validation + no-SDK arms.
+        {
+            let _env = emu_env();
+            assert!(
+                install_system_image_streaming("bad pkg!", discard_progress)
+                    .await
+                    .is_err()
+            );
+        }
+        {
+            let mut env = emu_env();
+            let tmp = tempfile::tempdir().unwrap();
+            isolate_all_discovery(&mut env, &tmp);
+            let err = install_system_image_streaming(
+                "system-images;android-34;google_apis;x86_64",
+                discard_progress,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("ANDROID_HOME not set"), "{err}");
+        }
+        // Success arm with the shared callback — every other call in this
+        // test exits early, so without this the `status.success()` branch is
+        // never executed for this monomorphization (per-instantiation line
+        // stats would leave the Ok(()) lines uncovered).
+        {
+            let (_env, _tmp) = fake_sdk_with_sdkmanager(&tool_output(&["done"], 0));
+            assert!(
+                install_system_image_streaming(
+                    "system-images;android-34;google_apis;x86_64",
+                    discard_progress,
+                )
+                .await
+                .is_ok()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn install_system_image_streaming_huge_segment_guard() {
+        // >64 KiB of separator-free output trips the pending-growth guard.
+        // Leading `echo` lines keep the `\r`/`\n` emit path exercised in this
+        // same monomorphization — sibling instantiations cover it too, but
+        // per-instantiation line stats need one callback type to span both.
+        #[cfg(windows)]
+        let body = "@echo off\r\necho seg-a\r\necho seg-b\r\npowershell -NoProfile -Command \"[Console]::Out.Write('x' * 70000)\"\r\nexit /b 0\r\n"
+            .to_string();
+        #[cfg(not(windows))]
+        let body = "printf 'seg-a\\nseg-b\\n'; head -c 70000 /dev/zero | tr '\\0' 'x'\nexit 0\n"
+            .to_string();
+        let (_env, _tmp) = fake_sdk_with_sdkmanager(&body);
+        let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = std::sync::Arc::clone(&count);
+        let result = install_system_image_streaming(
+            "system-images;android-34;google_apis;x86_64",
+            move |_| {
+                c.fetch_add(1, Ordering::Relaxed);
+            },
+        )
+        .await;
+        assert!(result.is_ok(), "{result:?}");
+        assert!(count.load(Ordering::Relaxed) >= 1);
+    }
+
+    // =====================================================================
+    // Java 17+ detection
+    // =====================================================================
+
+    /// Install a fake JDK home: `<home>/bin/java[.exe]` exists; version
+    /// replies come from `JAVA_VERSION_STUB`.
+    fn make_fake_jdk(parent: &Path, dir_name: &str) -> PathBuf {
+        let home = parent.join(dir_name);
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let java = bin.join(java_exe_name());
+        std::fs::write(&java, "x").unwrap();
+        // `which("java")` (used by `resolve_java_home_from_path`) requires
+        // the executable bit on Unix.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&java).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&java, perms).unwrap();
+        }
+        home
+    }
+
+    fn java_stub_ok(home_contains: &str) -> JavaVersionStub {
+        let needle = home_contains.to_string();
+        Box::new(move |exe| {
+            let path = exe.to_string_lossy();
+            if path.contains(&needle) {
+                Ok(JavaVersionOutput {
+                    stdout: String::new(),
+                    stderr: "openjdk version \"21.0.1\" 2023-10-17\n".to_string(),
+                })
+            } else {
+                Ok(JavaVersionOutput {
+                    stdout: String::new(),
+                    stderr: "openjdk version \"11.0.9\"\n".to_string(),
+                })
+            }
+        })
+    }
+
+    #[test]
+    fn check_java_version_paths() {
+        {
+            let _env = emu_env();
+            let tmp = tempfile::tempdir().unwrap();
+            // java_home without bin/java → false (filesystem check).
+            let bare = tmp.path().join("bare-jdk");
+            std::fs::create_dir_all(&bare).unwrap();
+            assert!(!check_java_version(Some(&bare.display().to_string())));
+            // Stubbed 21 → true; missing exe → false; spawn error → false.
+            let jdk = make_fake_jdk(tmp.path(), "jdk-21");
+            *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("jdk-21"));
+            assert!(check_java_version(Some(&jdk.display().to_string())));
+            assert!(!check_java_version(Some(
+                &tmp.path().join("other").display().to_string()
+            )));
+            *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| Err(std::io::Error::other("no java"))));
+            assert!(!check_java_version(Some(&jdk.display().to_string())));
+        }
+        // java_home=None → "java" from PATH; isolate → spawn fails → false.
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        assert!(!check_java_version(None));
+    }
+
+    #[test]
+    fn java_version_output_real_spawn_maps_output() {
+        let _env = emu_env();
+        // No JAVA_VERSION_STUB → the real `Command::output` + `.map` closure
+        // runs. The test binary itself is a valid executable; "-version" is
+        // not a libtest flag, so it prints usage and exits non-zero — the
+        // spawn still succeeds and both streams are captured.
+        let exe = std::env::current_exe().unwrap();
+        let out = java_version_output(&exe).unwrap();
+        assert!(!out.stdout.is_empty() || !out.stderr.is_empty());
+    }
+
+    #[test]
+    fn resolve_java_home_from_path_variants() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // No java in PATH → None.
+        isolate_path(&mut env, tmp.path());
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"21\"\n".to_string(),
+            })
+        }));
+        assert!(resolve_java_home_from_path().is_none());
+        // java in PATH at <home>/bin/java(.exe), version 17+ → Some(home).
+        let jdk = make_fake_jdk(tmp.path(), "path-jdk");
+        let bin = jdk.join("bin");
+        prepend_path(&mut env, &bin);
+        assert_eq!(resolve_java_home_from_path(), Some(jdk));
+        // Version too old → None.
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "java version \"1.8.0_202\"\n".to_string(),
+            })
+        }));
+        assert!(resolve_java_home_from_path().is_none());
+    }
+
+    #[test]
+    fn resolve_java_home_from_path_unresolvable_layout() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        // Version stub reports 21+ for any exe → check_java_version(None)
+        // passes even though no real java exists.
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"21\"\n".to_string(),
+            })
+        }));
+        // `which java` fails outright → None via the `?` on .ok().
+        assert!(resolve_java_home_from_path().is_none());
+        // `java` resolves but NOT under a `bin/` dir → the reconstructed
+        // <home>/bin/java[.exe] does not exist → None.
+        let tools = tmp.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        write_fake_tool(&tools, "java", "exit 0");
+        prepend_path(&mut env, &tools);
+        assert!(resolve_java_home_from_path().is_none());
+    }
+
+    #[test]
+    fn java_home_from_binary_walks_and_validates() {
+        let tmp = tempfile::tempdir().unwrap();
+        // No grandparent → the first `parent()?` returns None.
+        assert!(java_home_from_binary(Path::new("/")).is_none());
+        // Bare filename → `parent()` is `""`, whose own `parent()` is None →
+        // the second `parent()?` returns None.
+        assert!(java_home_from_binary(Path::new("java")).is_none());
+        // `<jdk>/bin/java` with the binary present → Some(<jdk>).
+        let jdk = make_fake_jdk(tmp.path(), "bin-jdk");
+        let java = jdk.join("bin").join(java_exe_name());
+        assert_eq!(java_home_from_binary(&java), Some(jdk));
+        // Same layout but the reconstructed `<jdk>/bin/java` is absent → None.
+        let absent = tmp.path().join("no-bin").join("bin").join(java_exe_name());
+        assert!(java_home_from_binary(&absent).is_none());
+    }
+
+    #[test]
+    fn detect_java_17_plus_search_order() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        env.remove("JAVA_HOME");
+        // JBR + JDK roots point into tmp; nothing exists yet.
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![tmp.path().join("no-jbr")]);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![tmp.path().join("no-jdk-root")]);
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"17\"\n".to_string(),
+            })
+        }));
+        assert!(detect_java_17_plus().is_none());
+        // JAVA_HOME wins when version ok.
+        let home = make_fake_jdk(tmp.path(), "env-jdk");
+        env.set("JAVA_HOME", &home.display().to_string());
+        assert_eq!(detect_java_17_plus(), Some(home));
+        // JAVA_HOME too old → falls to JBR.
+        let jbr = make_fake_jdk(tmp.path(), "jbr");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![jbr.clone(), tmp.path().join("nope")]);
+        *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("jbr"));
+        env.set(
+            "JAVA_HOME",
+            &tmp.path().join("env-jdk").display().to_string(),
+        );
+        assert_eq!(detect_java_17_plus(), Some(jbr));
+        // JBR missing → JDK roots scan. Each layout gets its own root dir so
+        // read_dir order can't pick a different winner.
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        let plant = |dir: &Path| {
+            let bin = dir.join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join(java_exe_name()), "x").unwrap();
+        };
+        // Direct layout: entry name has no "jdk"/"current" → entry itself.
+        let direct_root = tmp.path().join("roots-direct");
+        let direct = direct_root.join("temurin-21");
+        plant(&direct);
+        *JDK_ROOTS_OVERRIDE.lock() =
+            Some(vec![direct_root.clone(), tmp.path().join("missing-root")]);
+        *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("temurin-21"));
+        assert_eq!(detect_java_17_plus(), Some(direct));
+        // Scoop "current" layout: entry name contains "jdk" → entry/current.
+        let scoop_root = tmp.path().join("roots-scoop");
+        let scoop_home = scoop_root.join("myjdk-17").join("current");
+        plant(&scoop_home);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![scoop_root]);
+        *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("myjdk-17"));
+        assert_eq!(detect_java_17_plus(), Some(scoop_home));
+        // Entry literally named "current" → also entry/current.
+        let cur_root = tmp.path().join("roots-current");
+        let cur_home = cur_root.join("current").join("current");
+        plant(&cur_home);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![cur_root]);
+        *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("roots-current"));
+        assert_eq!(detect_java_17_plus(), Some(cur_home));
+        // macOS .jdk layout: entry/Contents/Home is tried first.
+        let mac_root = tmp.path().join("roots-mac");
+        let mac_home = mac_root.join("zulu-mac").join("Contents").join("Home");
+        plant(&mac_home);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![mac_root]);
+        *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("zulu-mac"));
+        assert_eq!(detect_java_17_plus(), Some(mac_home));
+        // All candidates exist but report Java 11 → None.
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![direct_root]);
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "java version \"1.8.0_202\"\n".to_string(),
+            })
+        }));
+        assert!(detect_java_17_plus().is_none());
+        // A root that exists but is a plain file → read_dir fails → the
+        // `if let Ok(entries)` skip-edge runs and the root is ignored.
+        let file_root = tmp.path().join("jdk-root-is-a-file");
+        std::fs::write(&file_root, "x").unwrap();
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![file_root]);
+        assert!(detect_java_17_plus().is_none());
+    }
+
+    #[test]
+    fn find_java_17_plus_cache_behaviour() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        env.remove("JAVA_HOME");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![]);
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = std::sync::Arc::clone(&calls);
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(move |_| {
+            c.fetch_add(1, Ordering::Relaxed);
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"21\"\n".to_string(),
+            })
+        }));
+        // Positive hit via JBR.
+        let jbr = make_fake_jdk(tmp.path(), "cached-jbr");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![jbr.clone()]);
+        assert_eq!(find_java_17_plus(), Some(jbr.clone()));
+        let after_first = calls.load(Ordering::Relaxed);
+        // Second call → cache hit (bin/java.exe still exists) → no re-detect.
+        assert_eq!(find_java_17_plus(), Some(jbr.clone()));
+        assert_eq!(calls.load(Ordering::Relaxed), after_first);
+        // Vanish the binary → cache invalidated → re-detect (JBR gone too).
+        std::fs::remove_file(jbr.join("bin").join(java_exe_name())).unwrap();
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        assert!(find_java_17_plus().is_none());
+        // Negative result cached → immediate second call doesn't re-detect.
+        let after_neg = calls.load(Ordering::Relaxed);
+        assert!(find_java_17_plus().is_none());
+        assert_eq!(calls.load(Ordering::Relaxed), after_neg);
+        // Age the negative entry past TTL → re-detects.
+        *JAVA_HOME_CACHE.lock() = Some(JavaHomeCache {
+            home: None,
+            negative_at: Instant::now()
+                .checked_sub(JAVA_HOME_NEGATIVE_TTL)
+                .and_then(|t| t.checked_sub(Duration::from_secs(1)))
+                .unwrap(),
+        });
+        assert!(find_java_17_plus().is_none());
+        assert!(calls.load(Ordering::Relaxed) > after_neg);
+    }
+
+    #[test]
+    fn build_command_env_sets_java_home() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        env.remove("JAVA_HOME");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![]);
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"21\"\n".to_string(),
+            })
+        }));
+        let jbr = make_fake_jdk(tmp.path(), "env-jbr");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![jbr.clone()]);
+        let cmd_env = build_command_env();
+        assert_eq!(
+            cmd_env.get("JAVA_HOME").map(String::as_str),
+            Some(jbr.to_string_lossy().as_ref())
+        );
+        // No Java anywhere → warn arm, JAVA_HOME absent from the map.
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        *JAVA_HOME_CACHE.lock() = None;
+        let cmd_env = build_command_env();
+        assert!(!cmd_env.contains_key("JAVA_HOME"));
+    }
+
+    // =====================================================================
+    // DNS detection
+    // =====================================================================
+
+    #[test]
+    fn host_dns_servers_stub_and_fallback() {
+        let _env = emu_env();
+        // Stubbed list wins (and is capped at 4).
+        *DNS_SERVERS_STUB.lock() = Some(vec![
+            "1.1.1.1".to_string(),
+            "8.8.8.8".to_string(),
+            "9.9.9.9".to_string(),
+            "4.4.4.4".to_string(),
+            "5.5.5.5".to_string(),
+        ]);
+        assert_eq!(
+            host_dns_servers(),
+            vec!["1.1.1.1", "8.8.8.8", "9.9.9.9", "4.4.4.4"]
+        );
+        // Empty stub → public fallback.
+        *DNS_SERVERS_STUB.lock() = Some(vec![]);
+        assert_eq!(host_dns_servers(), vec!["8.8.8.8", "1.1.1.1"]);
+        // Real detection — result is either detected servers or the
+        // fallback; never empty.
+        *DNS_SERVERS_STUB.lock() = None;
+        assert_ne!(host_dns_servers(), Vec::<String>::new());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn detect_host_dns_servers_powershell_variants() {
+        let mut env = emu_env();
+        // Real powershell run → parses IPv4 lines (or empty on odd output).
+        let servers = detect_host_dns_servers();
+        assert!(
+            servers
+                .iter()
+                .all(|s| s.parse::<std::net::Ipv4Addr>().is_ok())
+        );
+        // Isolated PATH → powershell unresolvable → None → empty vec.
+        let tmp = tempfile::tempdir().unwrap();
+        isolate_path(&mut env, tmp.path());
+        assert_eq!(detect_host_dns_servers(), Vec::<String>::new());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn parse_resolv_conf_filters() {
+        let _env = emu_env();
+        let text = "# comment\nnameserver 10.0.0.1\nnameserver\nnot nameserver 8.8.8.8\nnameserver not-an-ip\nnameserver 1.1.1.1 # tail\n  nameserver   9.9.9.9  \n";
+        assert_eq!(
+            parse_resolv_conf(text),
+            vec![
+                "10.0.0.1".to_string(),
+                "1.1.1.1".to_string(),
+                "9.9.9.9".to_string()
+            ]
+        );
+        assert!(parse_resolv_conf("").is_empty());
+        // Real detection reads /etc/resolv.conf — never panics.
+        let _ = detect_host_dns_servers();
+    }
+
+    // =====================================================================
+    // wait_for_emulator_boot
+    // =====================================================================
+
+    /// FakeAdb device states changeable mid-wait via `set_device_state`.
+    #[tokio::test]
+    async fn wait_for_emulator_boot_success() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Stage-3 console query must answer — allow for slow batch spawns.
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-47000")]);
+        fake.shell_text("sys.boot_completed", "1\n");
+        // Stage-3 console query via fake adb script.
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "BootedAvd", false);
+        prepend_path(&mut env, &tool_dir);
+        let known: HashSet<String> = HashSet::new();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let serial = wait_for_emulator_boot("BootedAvd", &known, &mut rx)
+            .await
+            .unwrap();
+        assert_eq!(serial, "emulator-47000");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_device_timeout_with_notifications() {
+        let env = emu_env();
+        DEVICE_VISIBLE_TIMEOUT_MS.store(500, Ordering::Relaxed);
+        // offline forever → never reaches `device` state; notifications
+        // keep arriving so the recv arm fires repeatedly.
+        let mut dev = FakeDevice::ready("emulator-47001");
+        dev.state = "offline".to_string();
+        let fake = FakeAdb::start_with(vec![dev]);
+        let known: HashSet<String> = HashSet::new();
+        let (tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let tx2 = tx.clone();
+        // Finish well inside the 500 ms wait deadline so the spawned task
+        // runs to completion (an aborted task would leave `});` uncovered).
+        tokio::spawn(async move {
+            for _ in 0..8 {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let _ = tx2.send(());
+            }
+        });
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("did not appear"), "{err}");
+        drop(fake);
+        drop(env);
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_closed_channel_falls_back_to_polling() {
+        let env = emu_env();
+        DEVICE_VISIBLE_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        let mut dev = FakeDevice::ready("emulator-47005");
+        dev.state = "offline".to_string();
+        let fake = FakeAdb::start_with(vec![dev]);
+        let known: HashSet<String> = HashSet::new();
+        let (tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        drop(tx); // all senders gone → recv yields Closed → sleep fallback
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("did not appear"), "{err}");
+        drop(fake);
+        drop(env);
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_known_serial_waits_for_new_one() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Stage-3 console query must answer — allow for slow batch spawns.
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        // Old emulator already known; a second ready device is the new one.
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("emulator-47010"),
+            FakeDevice::ready("emulator-47011"),
+        ]);
+        fake.shell_text("sys.boot_completed", "1\n");
+        let tool_dir = tmp.path().join("tools");
+        std::fs::create_dir_all(&tool_dir).unwrap();
+        write_avd_name_adb(&tool_dir, "NewAvd", false);
+        prepend_path(&mut env, &tool_dir);
+        let known: HashSet<String> = std::iter::once("emulator-47010".to_string()).collect();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        // 47010 is in known_serials → skipped; only 47011 is eligible.
+        let serial = wait_for_emulator_boot("NewAvd", &known, &mut rx)
+            .await
+            .unwrap();
+        assert_eq!(serial, "emulator-47011");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_completed_timeout() {
+        let env = emu_env();
+        BOOT_COMPLETED_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-47002")]);
+        // getprop never returns "1".
+        fake.shell_text("sys.boot_completed", "0\n");
+        let known: HashSet<String> = HashSet::new();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("sys.boot_completed"), "{err}");
+        drop(fake);
+        drop(env);
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_avd_name_mismatch_and_failure() {
+        let mut env = emu_env();
+        let tmp = tempfile::tempdir().unwrap();
+        // Part (a)'s console query must answer — allow for slow batch
+        // spawns (part (b) re-overrides with its own short timeout).
+        EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
+        // (a) console answers a different name → warn arm, still Ok(serial).
+        {
+            let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-47003")]);
+            fake.shell_text("sys.boot_completed", "1\n");
+            let tool_dir = tmp.path().join("tools-a");
+            std::fs::create_dir_all(&tool_dir).unwrap();
+            write_avd_name_adb(&tool_dir, "OtherAvd", false);
+            prepend_path(&mut env, &tool_dir);
+            let known: HashSet<String> = HashSet::new();
+            let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+            let serial = wait_for_emulator_boot("ExpectedAvd", &known, &mut rx)
+                .await
+                .unwrap();
+            assert_eq!(serial, "emulator-47003");
+            drop(fake);
+        }
+        // (b) console never answers → retry x2 → warn arm, still Ok.
+        {
+            let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-47004")]);
+            fake.shell_text("sys.boot_completed", "1\n");
+            let tool_dir = tmp.path().join("tools-b");
+            std::fs::create_dir_all(&tool_dir).unwrap();
+            write_avd_name_adb(&tool_dir, "", true);
+            // tools-a still first on PATH? prepend puts tools-b first.
+            prepend_path(&mut env, &tool_dir);
+            EMU_AVD_NAME_TIMEOUT_MS.store(200, Ordering::Relaxed);
+            let known: HashSet<String> = HashSet::new();
+            let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+            let serial = wait_for_emulator_boot("ExpectedAvd", &known, &mut rx)
+                .await
+                .unwrap();
+            assert_eq!(serial, "emulator-47004");
+            drop(fake);
+        }
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_adb_down_stage1() {
+        let mut env = emu_env();
+        DEVICE_VISIBLE_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        dead_adb(&mut env);
+        // Freeze `ADDR_OVERRIDE`: a concurrent `FakeAdb` would otherwise win
+        // `adb_server_addr()` resolution over the dead-port env var.
+        let _fake_adb = fake_adb_lock();
+        let known: HashSet<String> = HashSet::new();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("did not appear"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_stage1_join_error() {
+        // Panic inside the `emulator_device_states` blocking task → JoinError
+        // → the `map_err`/`?` on the spawn_blocking await in stage 1.
+        let _env = emu_env();
+        crate::adb::adb_new_panic_after(0);
+        let known: HashSet<String> = HashSet::new();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        crate::adb::adb_new_hook_clear();
+        assert!(err.contains("device query task failed"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn wait_for_boot_completed_join_and_inner_errors() {
+        // JoinError arm: panic inside the boot-query blocking task.
+        {
+            let _env = emu_env();
+            crate::adb::adb_new_panic_after(0);
+            let err = wait_for_boot_completed("emulator-47030").await.unwrap_err();
+            crate::adb::adb_new_hook_clear();
+            assert!(err.contains("boot query task failed"), "{err}");
+        }
+        // Inner-Err arm: `AdbManager::new()` fails inside the task → the
+        // second `?` propagates the adb error (not a JoinError).
+        {
+            let _env = emu_env();
+            crate::adb::adb_new_fail_next();
+            let err = wait_for_boot_completed("emulator-47031").await.unwrap_err();
+            crate::adb::adb_new_hook_clear();
+            assert_ne!(err, "");
+        }
+    }
+
+    #[tokio::test]
+    async fn wait_for_emulator_boot_shell_failure_stage2() {
+        let env = emu_env();
+        BOOT_COMPLETED_TIMEOUT_MS.store(400, Ordering::Relaxed);
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-47020")]);
+        // Request-level failure on the getprop shell → `?` propagates.
+        fake.on_shell(
+            Some("emulator-47020"),
+            "sys.boot_completed",
+            ShellReply::fail("device offline"),
+        );
+        let known: HashSet<String> = HashSet::new();
+        let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);
+        let err = wait_for_emulator_boot("AnyAvd", &known, &mut rx)
+            .await
+            .unwrap_err();
+        assert_ne!(err, "");
+        drop(fake);
+        drop(env);
     }
 }

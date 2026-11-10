@@ -88,3 +88,88 @@ impl McpTool for InstallTool {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
+    )]
+    use super::*;
+    use crate::testutil::{FakeAdb, FakeDevice};
+    use serde_json::json;
+
+    fn temp_apk(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "adb_install_test_{name}_{}.apk",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::write(&path, b"fake-apk").unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn requires_apk_path() {
+        let tool = InstallTool::new();
+        let result = tool.execute(&json!({})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("apkPath is required"));
+
+        let result = tool.execute(&json!({"apkPath": ""})).await;
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("apkPath is required"));
+    }
+
+    #[tokio::test]
+    async fn installs_apk() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let apk = temp_apk("app");
+        let tool = InstallTool::new();
+        let result = tool
+            .execute(&json!({
+                "apkPath": apk.to_str().unwrap(),
+                "serial": "emu",
+                "replace": true,
+            }))
+            .await;
+        assert!(result.success, "{:?}", result.error);
+        assert_eq!(result.data["success"], json!(true));
+        assert_eq!(result.data["serial"], json!("emu"));
+        let _ = std::fs::remove_file(&apk);
+    }
+
+    #[tokio::test]
+    async fn fails_when_apk_missing_or_device_bad() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let tool = InstallTool::new();
+
+        // Missing local APK → install error.
+        let result = tool
+            .execute(&json!({"apkPath": "/definitely/missing/app.apk"}))
+            .await;
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("install:"));
+
+        // Valid APK but unknown serial → transport error.
+        let apk = temp_apk("app2");
+        let result = tool
+            .execute(&json!({
+                "apkPath": apk.to_str().unwrap(),
+                "serial": "nope",
+            }))
+            .await;
+        assert!(!result.success);
+        let _ = std::fs::remove_file(&apk);
+    }
+
+    #[tokio::test]
+    async fn fails_when_manager_unavailable() {
+        let _fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        crate::adb::adb_new_fail_next();
+        let tool = InstallTool::new();
+        let result = tool.execute(&json!({"apkPath": "/tmp/x.apk"})).await;
+        crate::adb::adb_new_hook_clear();
+        assert!(!result.success);
+        assert!(result.error.unwrap().contains("test-injected"));
+    }
+}

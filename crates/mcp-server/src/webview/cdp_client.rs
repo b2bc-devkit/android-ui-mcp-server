@@ -202,7 +202,7 @@ impl CdpClient {
                 );
                 "CDP client closed".to_string()
             })?;
-        match tokio::time::timeout(std::time::Duration::from_secs(30), rx).await {
+        match tokio::time::timeout(send_timeout(), rx).await {
             Ok(Ok(result)) => {
                 log::trace!("[cdp_client::send] received response for {method:?}");
                 result
@@ -212,8 +212,11 @@ impl CdpClient {
                 Err("Response channel closed".to_string())
             }
             Err(_) => {
-                log::error!("[cdp_client::send] CDP request '{method}' timed out after 30s");
-                Err(format!("CDP request '{method}' timed out after 30s"))
+                log::error!("[cdp_client::send] CDP request '{method}' timed out");
+                Err(format!(
+                    "CDP request '{method}' timed out after {:?}",
+                    send_timeout()
+                ))
             }
         }
     }
@@ -284,4 +287,226 @@ impl CdpClient {
 fn next_id() -> u64 {
     static COUNTER: AtomicU64 = AtomicU64::new(1);
     COUNTER.fetch_add(1, Ordering::SeqCst)
+}
+
+/// CDP request timeout — 30s in production, shortened under `cfg(test)` so
+/// timeout paths are exercisable without waiting half a minute. The test
+/// value is kept generous: under `cargo llvm-cov` instrumentation with the
+/// full suite running in parallel, a healthy request/response roundtrip
+/// through the testkit WebSocket can exceed a few hundred ms — a tight
+/// timeout turns that scheduling jitter into flaky failures.
+///
+/// The value lives in a `cfg`-selected constant rather than an `if
+/// cfg!(test)` expression: a compile-time-folded branch would leave one arm
+/// as dead code that line coverage counts as never executed.
+#[cfg(test)]
+const SEND_TIMEOUT_MS: u64 = 2_000;
+#[cfg(not(test))]
+const SEND_TIMEOUT_MS: u64 = 30_000;
+
+const fn send_timeout() -> std::time::Duration {
+    std::time::Duration::from_millis(SEND_TIMEOUT_MS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::webview::testkit::{CdpReply, FakeCdp, connect_cdp};
+    use serde_json::json;
+    use tokio_tungstenite::tungstenite::Message;
+
+    #[tokio::test]
+    async fn connect_rejects_non_localhost_urls() {
+        for url in [
+            "ws://example.com:9222/devtools/page/1",
+            "ws://192.168.1.5:9222/",
+            "wss://127.0.0.1:9222/",
+            "ws://127.0.0.1",
+            "http://127.0.0.1:9222/",
+        ] {
+            let err = CdpClient::connect(url).await.unwrap_err();
+            assert!(err.contains("localhost-only"), "unexpected error: {err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn connect_fails_when_endpoint_unreachable() {
+        // Port 1 is reserved/closed � the WebSocket handshake must fail.
+        let err = CdpClient::connect("ws://127.0.0.1:1/devtools/page/1")
+            .await
+            .unwrap_err();
+        assert!(err.contains("WebSocket connect error"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn send_receives_result_and_error_replies() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("ok.method", CdpReply::Result(json!({"value": 42})));
+        server.add_rule("bad.method", CdpReply::Error("boom".to_string()));
+
+        let result = client.send("ok.method", json!({})).await.unwrap();
+        assert_eq!(result, json!({"value": 42}));
+
+        let err = client.send("bad.method", json!({})).await.unwrap_err();
+        assert!(err.contains("boom"), "unexpected error: {err}");
+
+        // The fake saw both requests with their methods.
+        let methods: Vec<String> = server
+            .requests()
+            .iter()
+            .filter_map(|r| r.get("method").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        assert!(methods.contains(&"ok.method".to_string()));
+        assert!(methods.contains(&"bad.method".to_string()));
+    }
+
+    #[tokio::test]
+    async fn evaluate_returns_inner_result_and_handles_exceptions() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("good.expr", CdpReply::eval_string("hello"));
+        server.add_rule(
+            "bad.expr",
+            CdpReply::eval_exception("ReferenceError: x is not defined"),
+        );
+        server.add_rule(
+            "noresult.expr",
+            CdpReply::Result(json!({"unrelated": true})),
+        );
+
+        let result = client.evaluate("good.expr").await.unwrap();
+        assert_eq!(result, json!({"value": "hello"}));
+
+        let err = client.evaluate("bad.expr").await.unwrap_err();
+        assert!(err.contains("ReferenceError"), "unexpected: {err}");
+
+        // A result object without a "result" key yields Null.
+        let result = client.evaluate("noresult.expr").await.unwrap();
+        assert_eq!(result, Value::Null);
+    }
+
+    #[tokio::test]
+    async fn query_selector_uses_dom_method() {
+        let (server, client) = connect_cdp().await;
+        // Rules are first-match-wins: the specific "#missing" needle must be
+        // registered before the generic method needle.
+        server.add_rule("#missing", CdpReply::Error("no node".to_string()));
+        server.add_rule(
+            "DOM.querySelector",
+            CdpReply::Result(json!({"nodeId": 7, "backendNodeId": 9})),
+        );
+        let result = client.query_selector("#btn").await.unwrap();
+        assert_eq!(result, json!({"nodeId": 7, "backendNodeId": 9}));
+
+        let err = client.query_selector("#missing").await.unwrap_err();
+        assert!(err.contains("no node"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn events_unknown_ids_and_garbage_are_ignored() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("ping.expr", CdpReply::eval_bool(true));
+
+        // Server-initiated traffic that must not disturb pending requests:
+        // an event (no id), a response with an unknown id, invalid JSON and
+        // a binary frame.
+        server.send_message(Message::Text(
+            json!({"method": "Runtime.consoleAPICalled", "params": {}})
+                .to_string()
+                .into(),
+        ));
+        server.send_message(Message::Text(
+            json!({"id": 999_999, "result": {}}).to_string().into(),
+        ));
+        server.send_message(Message::Text("this is not json".into()));
+        server.send_message(Message::Binary(vec![1, 2, 3].into()));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+        // The connection still works afterwards.
+        let result = client.evaluate("ping.expr").await.unwrap();
+        assert_eq!(result, json!({"value": true}));
+    }
+
+    #[tokio::test]
+    async fn pending_requests_fail_when_server_closes() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("hang.me", CdpReply::Hang);
+
+        let handle = tokio::spawn(async move { client.send("hang.me", json!({})).await });
+        // Give the request time to reach the server and register as pending.
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        server.close_all();
+
+        let err = handle.await.unwrap().unwrap_err();
+        assert!(err.contains("connection closed"), "unexpected error: {err}");
+    }
+
+    #[tokio::test]
+    async fn send_after_close_reports_error() {
+        let (server, client) = connect_cdp().await;
+        // Graceful WebSocket close from the server side.
+        server.close_all();
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+        // The next send must fail fast � either the write half reports the
+        // closed socket or the request times out; both are errors.
+        let result = client.send("anything", json!({})).await;
+        assert!(result.is_err(), "expected error, got {result:?}");
+    }
+
+    #[tokio::test]
+    async fn send_queued_behind_close_gets_dropped_sender() {
+        let (_server, client) = connect_cdp().await;
+        client.close();
+        // No await point between close() and send(): the Send command is
+        // queued behind Close on the current-thread runtime, then dropped
+        // with the channel when the writer exits → RecvError path.
+        let err = client.send("anything", json!({})).await.unwrap_err();
+        assert_eq!(err, "Response channel closed");
+    }
+
+    #[tokio::test]
+    async fn send_after_writer_exit_reports_client_closed() {
+        let (_server, client) = connect_cdp().await;
+        client.close();
+        // Let the writer task process Close and drop the command channel.
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        let err = client.send("anything", json!({})).await.unwrap_err();
+        assert!(err.contains("CDP client closed"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn send_times_out_when_server_never_replies() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("never.answer", CdpReply::Hang);
+        let err = client.send("never.answer", json!({})).await.unwrap_err();
+        assert!(err.contains("timed out"), "unexpected: {err}");
+    }
+
+    #[tokio::test]
+    async fn protocol_error_from_server_ends_connection() {
+        let (server, client) = connect_cdp().await;
+        server.add_rule("before.raw", CdpReply::eval_bool(true));
+        // Raw bytes that are not a valid WebSocket frame � client read error.
+        server.send_raw(b"\x83\x05hello");
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+
+        // The reader task is gone; pending/subsequent sends fail.
+        let result = client.send("after.raw", json!({})).await;
+        assert!(result.is_err(), "expected error, got {result:?}");
+
+        // evaluate() propagates the failure too.
+        let result = client.evaluate("before.raw").await;
+        assert!(result.is_err(), "expected error, got {result:?}");
+    }
+
+    #[tokio::test]
+    async fn localhost_hostname_is_accepted() {
+        let server = FakeCdp::start().await;
+        // `expect` runs unconditionally (unlike a lazy `assert!` message
+        // argument) and still surfaces the connect error on failure.
+        let _client =
+            CdpClient::connect(&format!("ws://localhost:{}/devtools/page/1", server.port()))
+                .await
+                .expect("localhost ws url rejected");
+    }
 }

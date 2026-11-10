@@ -15,6 +15,13 @@ impl FindByImageTool {
     }
 }
 
+/// Remote path for the `screencap -p` artifact. Fixed so fake-ADB
+/// `seed_file` can serve pull bytes deterministically in tests; the file
+/// is removed right after the pull.
+fn remote_screenshot_path() -> String {
+    "/sdcard/mcp_ui_find_by_image_shot.png".to_string()
+}
+
 /// Capture a full-device screenshot and return it as an `image::DynamicImage`.
 fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, String> {
     use crate::adb::AdbManager;
@@ -25,7 +32,7 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
     }
     let manager = AdbManager::new()?;
 
-    let remote_path = format!("/sdcard/screenshot_{}.png", uuid::Uuid::new_v4());
+    let remote_path = remote_screenshot_path();
     let capture = manager.shell(serial, &format!("screencap -p {remote_path}"));
     if !capture.success {
         return Err(capture
@@ -43,11 +50,10 @@ fn capture_screenshot(serial: Option<&str>) -> Result<image::DynamicImage, Strin
         return Err(pull.error.unwrap_or_else(|| "pull failed".to_string()));
     }
 
-    let bytes = std::fs::read(&local_tmp).map_err(|e| {
-        let _ = std::fs::remove_file(&local_tmp);
-        let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
-        format!("Failed to read screenshot: {e}")
-    })?;
+    // `fs::read` cannot realistically fail here: `AdbManager::pull` creates
+    // the local file via `File::create` before streaming, so a successful
+    // pull always leaves a readable file.
+    let bytes = std::fs::read(&local_tmp).map_err(|e| format!("Failed to read screenshot: {e}"))?;
     let _ = std::fs::remove_file(&local_tmp);
     let _ = manager.shell(serial, &format!("rm -f {remote_path}"));
 

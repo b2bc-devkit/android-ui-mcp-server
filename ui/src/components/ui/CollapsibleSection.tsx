@@ -65,7 +65,7 @@ export function CollapsibleSection({
 }: CollapsibleSectionProps): React.ReactElement {
   const dockId = useDockId();
   const dock = useDock();
-  const draggable = dock != null && dockId != null;
+  const dockable = dock != null && dockId != null;
 
   const fullClassName = [
     'section-card',
@@ -113,17 +113,8 @@ export function CollapsibleSection({
             title={toggleLabel}
           />
           <span
-            className={`tool-window-title${draggable ? ' is-draggable' : ''}`}
-            draggable={draggable}
-            onDragStart={
-              draggable
-                ? (e) => {
-                    e.stopPropagation();
-                    dock.startDrag(dockId, e);
-                  }
-                : undefined
-            }
-            onDragEnd={draggable ? dock.endDrag : undefined}
+            className={`tool-window-title${dockable ? ' is-draggable' : ''}`}
+            onPointerDown={dockable ? (e) => dock.beginPointerDrag(dockId, e) : undefined}
           >
             {title}
           </span>

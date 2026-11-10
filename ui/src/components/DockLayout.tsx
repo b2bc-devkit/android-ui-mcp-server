@@ -5,27 +5,33 @@
  * {@link DockLayout} map:
  *
  * ```text
- * ┌─────────────────── top row ───────────────────┐
- * │ left column │    center stack   │ right col.  │
- * └────────────────── bottom row ─────────────────┘
+ * ┌ strip ┬─ leftTop ────┬──────── center ────────┬─ rightTop ───┬ strip ┐
+ * │       ├─ leftBottom ─┤   (stacked sections)   ├─ rightBottom ┤       │
+ * └───────┴──────────────┴────────────────────────┴──────────────┴───────┘
  * ```
  *
- * - Left/right zones are vertical scroll columns (`dock-column`) inside a
- *   resizable `Panel`; the left one is additionally collapsible via the
- *   topbar toggle (`panelRef` + `collapsible`).
- * - Top/bottom zones are horizontal strips (`dock-row`) of equal-width
- *   section slots; each section body scrolls internally.
+ * - Each corner zone is a tabbed panel: exactly one section is visible at a
+ *   time (`.dock-tab`), switched by the edge icon strips. Inactive tabs stay
+ *   mounted but hidden so tool windows keep their state.
  * - The center zone stacks its sections as vertically resizable panels —
- *   the classic preview-over-logcat split is the default arrangement.
+ *   the classic preview-over-log split.
+ * - Left/right columns collapse to their edge icon strip via the topbar
+ *   toggle or by dragging the column separator to zero.
  *
- * Empty zones are not rendered at all, so separators never dangle.
+ * Empty panels and columns are not rendered at all, so separators never
+ * dangle.
  */
 
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
-import type { DockLayout as DockLayoutMap, DockZone } from './dock.js';
-import { DockStrip } from './DockStrip.js';
+import type {
+  DockLayout as DockLayoutMap,
+  DockPanelZone,
+  DockSide,
+} from './dock.js';
+import { SECTION_ICONS, SECTION_TITLE_KEYS, useDock } from './dock.js';
+import { DockStrip, type DockStripGroup } from './DockStrip.js';
 
 /** Canonical section order — preserved inside each dock zone. */
 export const SECTION_ORDER = [
@@ -48,28 +54,68 @@ export interface DockLayoutProps {
   elements: Record<string, React.ReactNode>;
   /** Section id → zone assignment. */
   layout: DockLayoutMap;
-  /** Zones currently collapsed to their edge icon strip. */
-  collapsedZones: ReadonlySet<DockZone>;
-  /** Collapse a zone (separator dragged to zero or topbar toggle). */
-  onZoneCollapse: (zone: DockZone) => void;
-  /** Icon-strip button click: (zone, sectionId). */
-  onStripIconClick: (zone: DockZone, id: string) => void;
+  /** Resolved active tab per panel zone (null = nothing to show). */
+  activeTabs: Record<DockPanelZone, string | null>;
+  /** Side columns currently collapsed to their edge icon strips. */
+  collapsedColumns: ReadonlySet<DockSide>;
+  /** Collapse a column (separator dragged to zero or topbar toggle). */
+  onColumnCollapse: (side: DockSide) => void;
+  /** Icon-strip button click: (panel zone, sectionId). */
+  onStripIconClick: (zone: DockPanelZone, id: string) => void;
   /** Translation function for strip button tooltips. */
   t: (key: string) => string;
 }
 
-/** Renders a vertical scroll column of docked sections. */
-function DockColumn({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <div className="pane-left-scroll dock-column">{children}</div>;
-}
-
-/** Renders a horizontal strip of docked sections. */
-function DockRow({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <div className="dock-row">{children}</div>;
+/**
+ * Renders a tabbed corner panel: every docked section stays mounted inside
+ * a `.dock-tab`, only the active one is visible. During a dock drag the
+ * panel draws its own drop overlay so the highlighted shape matches the
+ * real panel rect exactly.
+ */
+function DockPanel({
+  zone,
+  ids,
+  activeId,
+  elements,
+  className,
+  minSize,
+  defaultSize,
+}: {
+  zone: DockPanelZone;
+  ids: string[];
+  activeId: string | null;
+  elements: Record<string, React.ReactNode>;
+  className?: string;
+  minSize?: string | number;
+  defaultSize?: string | number;
+}): React.ReactElement {
+  const dock = useDock();
+  const draggingId = dock?.draggingId ?? null;
+  const isTarget = dock?.hoverZone === zone;
+  return (
+    <Panel
+      className={`dock-panel dock-panel-${zone}${className ? ` ${className}` : ''}`}
+      minSize={minSize}
+      defaultSize={defaultSize}
+    >
+      {ids.map((id) => (
+        <div key={id} className={`dock-tab${id === activeId ? ' is-active' : ''}`}>
+          {elements[id]}
+        </div>
+      ))}
+      {draggingId != null && (
+        <div
+          className={`dock-zone${isTarget ? ' is-target' : ''}`}
+          data-dock-zone={zone}
+          aria-hidden="true"
+        />
+      )}
+    </Panel>
+  );
 }
 
 /**
- * Renders the five-zone docked workspace.
+ * Renders the four-corner tabbed workspace around the center stack.
  *
  * @param props - The {@link DockLayoutProps} for the component.
  * @returns The pane layout element.
@@ -77,35 +123,67 @@ function DockRow({ children }: { children: React.ReactNode }): React.ReactElemen
 export function DockLayout({
   elements,
   layout,
-  collapsedZones,
-  onZoneCollapse,
+  activeTabs,
+  collapsedColumns,
+  onColumnCollapse,
   onStripIconClick,
   t,
 }: DockLayoutProps): React.ReactElement {
+  const draggingId = useDock()?.draggingId ?? null;
   const zoneIds = (zone: string) =>
     SECTION_ORDER.filter((id) => layout[id] === zone && elements[id] != null);
 
-  const leftIds = zoneIds('left');
-  const rightIds = zoneIds('right');
-  const topIds = zoneIds('top');
-  const bottomIds = zoneIds('bottom');
+  const leftTopIds = zoneIds('leftTop');
+  const leftBottomIds = zoneIds('leftBottom');
+  const rightTopIds = zoneIds('rightTop');
+  const rightBottomIds = zoneIds('rightBottom');
   const centerIds = zoneIds('center');
 
-  const leftCollapsed = collapsedZones.has('left');
-  const rightCollapsed = collapsedZones.has('right');
+  const leftIds = [...leftTopIds, ...leftBottomIds];
+  const rightIds = [...rightTopIds, ...rightBottomIds];
 
-  // Collapse a zone by dragging its separator to zero (IntelliJ hides the
-  // tool window when its edge is dragged shut).
+  const leftCollapsed = collapsedColumns.has('left');
+  const rightCollapsed = collapsedColumns.has('right');
+
+  // Left column initial width: 340px on small windows, scaling up with the
+  // window so wide tool windows (live-preview tabs, the scrcpy stream
+  // settings card) are not clipped when the app opens in fullscreen.
+  // Drag bounds below stay fixed, so manual resizing behaves as before.
+  const leftDefaultSize = useMemo(
+    () => Math.min(Math.max(Math.round(window.innerWidth * 0.25), 340), 560),
+    [],
+  );
+
+  // Collapse a column by dragging its separator to zero (IntelliJ hides the
+  // tool windows when the edge is dragged shut).
   const leftPanelRef = usePanelRef();
   const rightPanelRef = usePanelRef();
   const onLeftResize = useCallback(() => {
-    if (leftPanelRef.current?.isCollapsed()) onZoneCollapse('left');
-  }, [leftPanelRef, onZoneCollapse]);
+    if (leftPanelRef.current?.isCollapsed()) onColumnCollapse('left');
+  }, [leftPanelRef, onColumnCollapse]);
   const onRightResize = useCallback(() => {
-    if (rightPanelRef.current?.isCollapsed()) onZoneCollapse('right');
-  }, [rightPanelRef, onZoneCollapse]);
+    if (rightPanelRef.current?.isCollapsed()) onColumnCollapse('right');
+  }, [rightPanelRef, onColumnCollapse]);
 
-  // Middle row: [left strip] [left column?] | center | [right column?] [right strip]
+  // Strip tab groups: top panel icons at the strip's top, bottom panel's at
+  // its bottom edge.
+  const leftGroups = useMemo<DockStripGroup[]>(
+    () => [
+      { zone: 'leftTop', ids: leftTopIds, activeId: activeTabs.leftTop },
+      { zone: 'leftBottom', ids: leftBottomIds, activeId: activeTabs.leftBottom },
+    ],
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- id arrays are rebuilt every render; they are the inputs themselves
+    [layout, elements, activeTabs],
+  );
+  const rightGroups = useMemo<DockStripGroup[]>(
+    () => [
+      { zone: 'rightTop', ids: rightTopIds, activeId: activeTabs.rightTop },
+      { zone: 'rightBottom', ids: rightBottomIds, activeId: activeTabs.rightBottom },
+    ],
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- id arrays are rebuilt every render; they are the inputs themselves
+    [layout, elements, activeTabs],
+  );
+
   const middle: React.ReactNode[] = [];
   if (leftIds.length > 0 && !leftCollapsed) {
     middle.push(
@@ -115,12 +193,37 @@ export function DockLayout({
         panelRef={leftPanelRef}
         collapsible
         collapsedSize={0}
-        defaultSize={340}
+        defaultSize={leftDefaultSize}
         minSize={240}
         maxSize={560}
         onResize={onLeftResize}
       >
-        <DockColumn>{leftIds.map((id) => elements[id])}</DockColumn>
+        <Group orientation="vertical" className="pane-group">
+          {leftTopIds.length > 0 && (
+            <DockPanel
+              key="leftTop"
+              zone="leftTop"
+              ids={leftTopIds}
+              activeId={activeTabs.leftTop}
+              elements={elements}
+              defaultSize="50%"
+              minSize="15%"
+            />
+          )}
+          {leftTopIds.length > 0 && leftBottomIds.length > 0 && (
+            <Separator key="sep-leftTop" className="pane-separator" />
+          )}
+          {leftBottomIds.length > 0 && (
+            <DockPanel
+              key="leftBottom"
+              zone="leftBottom"
+              ids={leftBottomIds}
+              activeId={activeTabs.leftBottom}
+              elements={elements}
+              minSize="15%"
+            />
+          )}
+        </Group>
       </Panel>,
       <Separator key="sep-left" className="pane-separator" />,
     );
@@ -168,60 +271,69 @@ export function DockLayout({
         maxSize="55%"
         onResize={onRightResize}
       >
-        <DockColumn>{rightIds.map((id) => elements[id])}</DockColumn>
-      </Panel>,
-    );
-  }
-
-  // Outer stack: [top row?] / middle / [bottom row?]
-  const outer: React.ReactNode[] = [];
-  if (topIds.length > 0) {
-    outer.push(
-      <Panel key="top" className="dock-panel-edge dock-panel-top" defaultSize={200} minSize={120} maxSize="60%">
-        <DockRow>{topIds.map((id) => elements[id])}</DockRow>
-      </Panel>,
-      <Separator key="sep-top" className="pane-separator" />,
-    );
-  }
-  outer.push(
-    <Panel key="middle">
-      <div className="dock-middle">
-        {leftIds.length > 0 && (
-          <DockStrip
-            zone="left"
-            ids={leftIds}
-            collapsed={leftCollapsed}
-            onIconClick={onStripIconClick}
-            t={t}
-          />
-        )}
-        <Group orientation="horizontal" className="pane-group">
-          {middle}
+        <Group orientation="vertical" className="pane-group">
+          {rightTopIds.length > 0 && (
+            <DockPanel
+              key="rightTop"
+              zone="rightTop"
+              ids={rightTopIds}
+              activeId={activeTabs.rightTop}
+              elements={elements}
+              defaultSize="50%"
+              minSize="15%"
+            />
+          )}
+          {rightTopIds.length > 0 && rightBottomIds.length > 0 && (
+            <Separator key="sep-rightTop" className="pane-separator" />
+          )}
+          {rightBottomIds.length > 0 && (
+            <DockPanel
+              key="rightBottom"
+              zone="rightBottom"
+              ids={rightBottomIds}
+              activeId={activeTabs.rightBottom}
+              elements={elements}
+              minSize="15%"
+            />
+          )}
         </Group>
-        {rightIds.length > 0 && (
-          <DockStrip
-            zone="right"
-            ids={rightIds}
-            collapsed={rightCollapsed}
-            onIconClick={onStripIconClick}
-            t={t}
-          />
-        )}
-      </div>
-    </Panel>,
-  );
-  if (bottomIds.length > 0) {
-    outer.push(
-      <Separator key="sep-bottom" className="pane-separator" />,
-      <Panel key="bottom" className="dock-panel-edge dock-panel-bottom" defaultSize={200} minSize={120} maxSize="60%">
-        <DockRow>{bottomIds.map((id) => elements[id])}</DockRow>
       </Panel>,
     );
   }
 
   return (
-    <Group orientation="vertical" className="pane-group">
-      {outer}
-    </Group>
+    <div className="dock-middle">
+      {leftIds.length > 0 && (
+        <DockStrip
+          side="left"
+          groups={leftGroups}
+          collapsed={leftCollapsed}
+          onIconClick={onStripIconClick}
+          t={t}
+        />
+      )}
+      <div className="dock-panes">
+        <Group orientation="horizontal" className="pane-group">
+          {middle}
+        </Group>
+      </div>
+      {rightIds.length > 0 && (
+        <DockStrip
+          side="right"
+          groups={rightGroups}
+          collapsed={rightCollapsed}
+          onIconClick={onStripIconClick}
+          t={t}
+        />
+      )}
+      {draggingId != null && (
+        <div className="dock-drag-ghost" aria-hidden="true">
+          {SECTION_ICONS[draggingId] ?? null}
+          <span className="dock-drag-ghost-label">
+            {t(SECTION_TITLE_KEYS[draggingId] ?? draggingId)}
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

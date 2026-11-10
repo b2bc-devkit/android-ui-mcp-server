@@ -4,11 +4,10 @@
  * Renders the project README.md (fetched from the server's /readme
  * endpoint) as Markdown in a dedicated collapsible card.
  */
-import { Skeleton, Space, Typography } from 'antd';
+import { Skeleton, Typography } from 'antd';
 import type React from 'react';
 import { lazy, memo, Suspense } from 'react';
 import { Codicon, CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
-import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 // react-markdown + remark-gfm are heavy — lazy-load the renderer so it stays
 // out of the initial bundle.
@@ -18,7 +17,6 @@ const MarkdownRenderer = lazy(() =>
 
 const SKELETON_PARAGRAPH_CONFIG = { rows: 6 };
 const SKELETON_MD_FALLBACK = { rows: 4 };
-const SIMPLEBAR_STYLE: React.CSSProperties = { maxHeight: 400 };
 
 /**
  * Props for the {@link AboutSection} component.
@@ -61,7 +59,7 @@ export const AboutSection = memo(({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size="middle" style={FULL_WIDTH_STYLE}>
+      <div className="about-content">
         {appVersion ? (
           <Typography.Text type="secondary">
             {t('currentVersion')}: {appVersion}
@@ -70,7 +68,7 @@ export const AboutSection = memo(({
         {readme === null ? (
           <Skeleton active paragraph={SKELETON_PARAGRAPH_CONFIG} />
         ) : readme ? (
-          <ScrollArea style={SIMPLEBAR_STYLE} forceVisible={false}>
+          <ScrollArea className="about-readme-scroll" forceVisible={false}>
             <div className="info-readme">
               <Suspense fallback={<Skeleton active paragraph={SKELETON_MD_FALLBACK} />}>
                 <MarkdownRenderer>{readme}</MarkdownRenderer>
@@ -80,7 +78,7 @@ export const AboutSection = memo(({
         ) : (
           <Typography.Text type="danger">{t('readmeUnavailable')}</Typography.Text>
         )}
-      </Space>
+      </div>
     </CollapsibleSection>
   );
 });

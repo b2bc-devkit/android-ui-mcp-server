@@ -1,17 +1,19 @@
 /**
  * Header component for the admin UI — the Devin IDE-style top bar.
  *
- * A fixed 36px strip (`#191A1B`, `1px` bottom divider) that doubles as the
- * Tauri window drag region (`data-tauri-drag-region`). Left: app icon + title.
- * Right: IPC channel status indicator, compact MCP controls (stop / close to
- * tray), the language selector and the theme selector.
+ * A fixed strip (`#191A1B`, `1px` bottom divider) that doubles as the
+ * Tauri window drag region (`data-tauri-drag-region`). Left: left-pane
+ * toggle. Right: compact MCP controls (stop / close to tray), the
+ * language selector, the theme selector and the right-pane toggle.
+ * The app name/icon are intentionally omitted — the native window title
+ * bar already shows them.
  */
-import { Image, Select, Space, Tooltip } from 'antd';
+import { Select, Space } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { LocaleOption } from '../i18n/index.js';
-import type { ChannelState, ThemeMode } from '../types.js';
-import { Codicon, AppButton, IconButton, StatusDot, type StatusDotStatus } from './ui/index.js';
+import type { ThemeMode } from '../types.js';
+import { Codicon, AppButton, IconButton } from './ui/index.js';
 
 const LOCALE_SELECT_STYLE: React.CSSProperties = { minWidth: 120 };
 const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 88 };
@@ -42,16 +44,18 @@ export interface HeaderProps {
   onUninstall: () => void;
   /** Callback invoked when the user clicks "close to tray". */
   onCloseToTray: () => void;
-  /** App logo image URL. */
-  appLogo: string;
-  /** UI event channel state — drives the topbar status dot. */
-  channelState: ChannelState;
-  /** Human-readable channel state label. */
-  channelDisplay: string;
   /** Whether the left tool pane is collapsed. */
   leftPaneCollapsed: boolean;
   /** Toggle the left tool pane. */
   onToggleLeftPane: () => void;
+  /** Whether the right tool pane is collapsed. */
+  rightPaneCollapsed: boolean;
+  /** Toggle the right tool pane. */
+  onToggleRightPane: () => void;
+  /** Whether any docked section sits outside its default zone. */
+  dockRearranged: boolean;
+  /** Restore the default dock layout. */
+  onResetDockLayout: () => void;
 }
 
 /**
@@ -72,11 +76,12 @@ export function Header({
   uninstallAvailable,
   onUninstall,
   onCloseToTray,
-  appLogo,
-  channelState,
-  channelDisplay,
   leftPaneCollapsed,
   onToggleLeftPane,
+  rightPaneCollapsed,
+  onToggleRightPane,
+  dockRearranged,
+  onResetDockLayout,
 }: HeaderProps): React.ReactElement {
   const onThemeModeChange = useCallback(
     (value: string) => {
@@ -100,6 +105,11 @@ export function Header({
     console.debug('[Header] action: close to tray');
     onCloseToTray();
   }, [onCloseToTray]);
+
+  const onResetDockLayoutClick = useCallback(() => {
+    console.debug('[Header] action: reset dock layout');
+    onResetDockLayout();
+  }, [onResetDockLayout]);
 
   const onLocaleChange = useCallback(
     (value: string) => {
@@ -148,9 +158,6 @@ export function Header({
     [t],
   );
 
-  const status: StatusDotStatus =
-    channelState === 'connected' ? 'on' : channelState === 'connecting' ? 'connecting' : 'error';
-
   return (
     <header className="topbar top-meta-card" data-tauri-drag-region>
       <div className="topbar-brand">
@@ -161,20 +168,11 @@ export function Header({
           className={leftPaneCollapsed ? '' : 'is-active'}
           testId="toggle-left-pane"
         />
-        <Image className="header-logo" src={appLogo} alt={t('appLogoAlt')} preview={false} />
-        <span className="topbar-title">{t('title')}</span>
       </div>
 
       <div className="topbar-spacer" />
 
-      <Tooltip title={`${t('channel')}: ${channelDisplay}`}>
-        <span className="topbar-status">
-          <StatusDot status={status} className="topbar-status-dot" />
-          <span>{channelDisplay}</span>
-        </span>
-      </Tooltip>
-
-      <Space size={6} className="topbar-controls">
+      <Space size={12} className="topbar-controls">
         <AppButton
           className="mcp-shutdown-btn"
           danger
@@ -184,6 +182,16 @@ export function Header({
         >
           {t('stopMcpServer')}
         </AppButton>
+        {dockRearranged ? (
+          <AppButton
+            className="reset-dock-layout-btn"
+            icon={<Codicon name="discard" />}
+            onClick={onResetDockLayoutClick}
+            testId="reset-dock-layout"
+          >
+            {t('restoreDefaultLayout')}
+          </AppButton>
+        ) : null}
         {uninstallAvailable ? (
           <AppButton
             className="mcp-uninstall-btn"
@@ -228,6 +236,14 @@ export function Header({
             variant="borderless"
           />
         </span>
+
+        <IconButton
+          icon={<Codicon name="layout-sidebar-right" />}
+          onClick={onToggleRightPane}
+          title={rightPaneCollapsed ? 'Show tool window' : 'Hide tool window'}
+          className={rightPaneCollapsed ? '' : 'is-active'}
+          testId="toggle-right-pane"
+        />
       </Space>
     </header>
   );

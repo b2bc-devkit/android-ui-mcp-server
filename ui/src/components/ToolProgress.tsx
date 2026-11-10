@@ -2,8 +2,9 @@
  * `ToolProgress` — the "Tool calls" history tool window.
  *
  * A scrollable list of {@link ToolProgressEntryItem} rows with an
- * auto-scroll toggle (same pattern as the Diagnostics console). Returns
- * `null` when there are no entries.
+ * auto-scroll toggle (same pattern as the Diagnostics console). The card
+ * stays mounted when there are no entries — as a docked tool window its
+ * tab must keep rendering or the panel would look empty.
  */
 import { Divider, Space, Switch, Typography } from 'antd';
 import type React from 'react';
@@ -12,7 +13,7 @@ import type SimpleBarCore from 'simplebar-core';
 import SimpleBar from 'simplebar-react';
 import type { ToolProgressEntry } from '../types.js';
 import { ToolProgressEntryItem } from './ToolProgressEntry.js';
-import { Codicon, CollapsibleSection, SectionTitle } from './ui/index.js';
+import { Codicon, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
 const AUTO_SCROLL_BAR_STYLE: React.CSSProperties = {
@@ -52,7 +53,7 @@ export interface ToolProgressProps {
  * Tool calls history section of the admin UI.
  *
  * @param props - The {@link ToolProgressProps} for the component.
- * @returns The tool calls history card element, or `null` when there are no entries.
+ * @returns The tool calls history card element.
  */
 export const ToolProgress = memo(({
   t,
@@ -83,9 +84,7 @@ export const ToolProgress = memo(({
     [onToolProgressScroll],
   );
 
-  if (!toolProgress || toolProgress.length === 0) {
-    return null;
-  }
+  const hasEntries = !!toolProgress && toolProgress.length > 0;
 
   return (
     <CollapsibleSection
@@ -99,41 +98,45 @@ export const ToolProgress = memo(({
       onToggle={onToggleCollapse}
       t={t}
     >
-      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
-        <Space style={AUTO_SCROLL_BAR_STYLE} wrap>
-          <Space size={8}>
-            <Typography.Text>{t('autoScroll')}</Typography.Text>
-            <Switch
-              size="small"
-              checked={autoScrollEnabled}
-              onChange={onAutoScrollChange}
-              checkedChildren={t('on')}
-              unCheckedChildren={t('off')}
-            />
-          </Space>
-        </Space>
-
-        <Divider style={DIVIDER_STYLE} />
-
-        <SimpleBar
-          ref={toolProgressSimpleBarRef}
-          style={SIMPLEBAR_MAX_HEIGHT_STYLE}
-          autoHide={false}
-          scrollableNodeProps={scrollableNodeProps}
-        >
-          <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE}>
-            {toolProgress.map((entry) => (
-              <ToolProgressEntryItem
-                key={`${entry.invocationId}-${entry.toolName}`}
-                entry={entry}
-                t={t}
-                expandedCollapsedToolKeys={expandedCollapsedToolKeys}
-                setExpandedCollapsedToolKeys={setExpandedCollapsedToolKeys}
+      {hasEntries ? (
+        <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
+          <Space style={AUTO_SCROLL_BAR_STYLE} wrap>
+            <Space size={8}>
+              <Typography.Text>{t('autoScroll')}</Typography.Text>
+              <Switch
+                size="small"
+                checked={autoScrollEnabled}
+                onChange={onAutoScrollChange}
+                checkedChildren={t('on')}
+                unCheckedChildren={t('off')}
               />
-            ))}
+            </Space>
           </Space>
-        </SimpleBar>
-      </Space>
+
+          <Divider style={DIVIDER_STYLE} />
+
+          <SimpleBar
+            ref={toolProgressSimpleBarRef}
+            style={SIMPLEBAR_MAX_HEIGHT_STYLE}
+            autoHide={false}
+            scrollableNodeProps={scrollableNodeProps}
+          >
+            <Space direction="vertical" size={12} style={FULL_WIDTH_STYLE}>
+              {(toolProgress ?? []).map((entry) => (
+                <ToolProgressEntryItem
+                  key={`${entry.invocationId}-${entry.toolName}`}
+                  entry={entry}
+                  t={t}
+                  expandedCollapsedToolKeys={expandedCollapsedToolKeys}
+                  setExpandedCollapsedToolKeys={setExpandedCollapsedToolKeys}
+                />
+              ))}
+            </Space>
+          </SimpleBar>
+        </Space>
+      ) : (
+        <EmptyText>{t('noToolCalls')}</EmptyText>
+      )}
     </CollapsibleSection>
   );
 });

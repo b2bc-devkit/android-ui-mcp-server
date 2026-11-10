@@ -223,6 +223,12 @@
   color: var(--text-secondary);
 }
 
+/* Gap between a Codicon icon and the tag label — antd only spaces `.anticon`
+ * children, and `Codicon` renders a plain `codicon-*` span. */
+.ant-tag .codicon {
+  margin-inline-end: 6px;
+}
+
 .ant-tag-success,
 .ant-tag-green {
   background: rgba(134, 207, 134, 0.08) !important;

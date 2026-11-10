@@ -30,6 +30,8 @@ export interface AppButtonProps extends Omit<ButtonProps, 'icon'> {
   className?: string;
   /** Button content (label text or JSX). */
   children?: React.ReactNode;
+  /** Optional data-testid for e2e locators. */
+  testId?: string;
 }
 
 /**
@@ -42,11 +44,12 @@ export function AppButton({
   icon,
   className,
   children,
+  testId,
   ...rest
 }: AppButtonProps): React.ReactElement {
   const fullClassName = ['app-btn', className].filter(Boolean).join(' ');
   return (
-    <Button icon={icon} className={fullClassName} {...rest}>
+    <Button icon={icon} className={fullClassName} data-testid={testId} {...rest}>
       {children}
     </Button>
   );

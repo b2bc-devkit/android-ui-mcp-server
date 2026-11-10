@@ -24,6 +24,21 @@
   line-height: 1.6;
 }
 
+/* About card: the readme scroll area fills whatever height the docked panel
+   leaves below the version line (replaces the old fixed 400px cap). */
+.about-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.about-readme-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
 /* ─── ADB version widget (sessions header extra) ────────────────────────── */
 
 .adb-version-widget,

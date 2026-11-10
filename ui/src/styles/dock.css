@@ -1,8 +1,19 @@
-/* ─── Docking: draggable tool windows + edge drop zones ─────────────────── */
+/* ─── Docking: draggable tool windows + corner drop zones ───────────────── */
 
-/* The tool-window title is the drag handle (IntelliJ style). */
+/* The tool-window title is the drag handle (IntelliJ style). Dragging is a
+   custom pointer-event interaction — no `draggable` attr — so selection and
+   native gestures stay suppressed on the handles. */
 .tool-window-title.is-draggable {
   cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+/* While a dock drag is active the pointer shows the four-direction move
+   arrow everywhere — pointer drags don't use the OS drag cursor. */
+html.dock-drag-active,
+html.dock-drag-active * {
+  cursor: move !important;
 }
 
 /* The section being dragged is dimmed in place. */
@@ -10,103 +21,91 @@
   opacity: 0.4;
 }
 
-/* Drop-zone overlay — grid over .app-body shown during a dock drag. */
-.dock-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  grid-template:
-    'top top top' 22%
-    'left center right' 1fr
-    'bottom bottom bottom' 22%
-    / 25% 1fr 25%;
+/* Floating chip that follows the pointer during a dock drag (position is
+   written to the CSS vars on pointermove — no React re-render). */
+.dock-drag-ghost {
+  position: fixed;
+  left: var(--dock-drag-x, -200px);
+  top: var(--dock-drag-y, -200px);
+  transform: translate(-50%, -50%);
+  z-index: 200;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 20px;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-secondary);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
+.dock-drag-ghost-label {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Drop overlay drawn inside each corner panel while a drag is active —
+   rendered as a child of the panel so its rect always matches the real
+   panel bounds exactly. It stays hit-testable on purpose: drops resolve
+   via elementFromPoint → data-dock-zone. */
 .dock-zone {
-  margin: 6px;
-  border: 1px dashed var(--border-secondary);
-  border-radius: 6px;
+  position: absolute;
+  inset: 4px;
+  z-index: 50;
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
   background: var(--bg-drop-hint);
   transition:
     background 0.12s ease,
     border-color 0.12s ease;
 }
 
-.dock-zone-top {
-  grid-area: top;
-}
-.dock-zone-left {
-  grid-area: left;
-}
-.dock-zone-right {
-  grid-area: right;
-}
-.dock-zone-bottom {
-  grid-area: bottom;
-}
-.dock-zone-center {
-  grid-area: center;
-}
-
 .dock-zone.is-target {
   border-color: var(--accent);
+  border-style: solid;
   background: var(--bg-drop-target);
 }
 
-/* ─── Horizontal dock rows (top/bottom zones) ───────────────────────────── */
+/* ─── Tabbed corner panels ──────────────────────────────────────────────── */
 
-.dock-panel-edge {
+/* Each corner zone hosts all its sections in `.dock-tab` slots — only the
+   active tab is visible; the rest stay mounted so state is preserved. */
+.dock-panel {
+  position: relative;
   height: 100%;
   overflow: hidden;
   background: var(--bg-header);
 }
 
-.dock-row {
-  display: flex;
+.dock-tab {
   height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.dock-row > .section-card {
-  flex: 1 0 280px;
-  min-width: 240px;
+.dock-tab:not(.is-active) {
+  display: none;
+}
+
+/* The visible tab's section card fills the panel; its body scrolls. */
+.dock-tab > .section-card {
   height: 100%;
   border-bottom: none;
-  border-right: 1px solid var(--border-divider);
 }
 
-.dock-row > .section-card:last-child {
-  border-right: none;
+.dock-tab > .section-card.is-collapsed {
+  height: auto;
 }
-
-.dock-row .tool-window-body {
-  overflow-y: auto;
-}
-
-/* Fill-type sections keep their internal layout inside a row. */
-.dock-row > .section-card.is-fill {
-  height: 100%;
-}
-
-/* ─── Vertical dock columns (left/right zones) ──────────────────────────── */
 
 /* The right edge column mirrors the left pane's chrome (.pane-left stays
-   unique to the actual left zone for selectors/tests). */
+   unique to the actual left column for selectors/tests). */
 .dock-panel-right {
   height: 100%;
   background: var(--bg-header);
   overflow: hidden;
-}
-
-/* Fill-type sections (live preview, logcat) get a fixed useful height when
-   docked inside a scrolling column — they need a bounded parent to size
-   their internal flex content. */
-.dock-column > .section-card.is-fill {
-  height: 320px;
-  flex: none;
-  border-bottom: 1px solid var(--border-divider);
 }
 
 /* Empty center fallback (all center sections docked elsewhere). */
@@ -115,16 +114,25 @@
   background: var(--bg-canvas);
 }
 
-/* ─── Edge icon strips (IntelliJ tool-window buttons) ───────────────────── */
+/* ─── Edge icon strips (IntelliJ tool-window tabs) ──────────────────────── */
 
-/* Flex wrapper for the middle row: [left strip] [panes] [right strip]. */
+/* Flex wrapper: [left strip] [panes] [right strip]. */
 .dock-middle {
   display: flex;
   height: 100%;
   min-width: 0;
 }
 
-.dock-middle > .pane-group {
+/* Positions the drop overlay over the panes only — the edge strips stay
+   uncovered so their drop slots can receive dragged icons. */
+.dock-panes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  position: relative;
+}
+
+.dock-panes > .pane-group {
   flex: 1;
   min-width: 0;
 }
@@ -136,8 +144,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 14px;
+  padding: 10px 0;
   background: var(--bg-header);
   overflow-y: auto;
   overflow-x: hidden;
@@ -151,21 +159,67 @@
   border-left: 1px solid var(--border-divider);
 }
 
+/* One panel tab group inside a strip — mirrors the strip's own rhythm. */
+.dock-strip-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Pushes the bottom panel's icons to the strip's lower edge. */
+.dock-strip-spacer {
+  flex: 1;
+}
+
 /* Activity-bar sized icons, matching IDE sidebars. */
 .dock-strip-btn.icon-btn {
   width: 34px;
   height: 34px;
-  font-size: 22px;
+  font-size: 24px;
   color: var(--text-secondary);
+}
+
+/* The global codicon rule caps glyph size at 16px; the strip needs 24px. */
+.dock-strip-btn.icon-btn .codicon {
+  font-size: 24px;
 }
 
 .dock-strip-btn.icon-btn:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
-/* Expanded zone — every window in it is open, so its icons show the
-   active/pressed state like IntelliJ's tool-window buttons. */
-.dock-strip:not(.is-collapsed) .dock-strip-btn.icon-btn {
+/* The icon of each panel's visible section shows the active/pressed state
+   like IntelliJ's active tool-window button. */
+.dock-strip-btn.icon-btn.is-active {
   background: var(--bg-selected);
   color: var(--text-primary);
+}
+
+/* Drag handle wrapping a strip icon — plain span whose pointerdown arms
+   the custom dock drag (the button itself stays clickable). */
+.dock-strip-drag {
+  display: flex;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Drop slot appended to a strip group while dragging — the "move here"
+   affordance under the group's last icon. */
+.dock-strip-slot {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px dashed var(--border-secondary);
+  border-radius: 6px;
+  background: var(--bg-drop-hint);
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.dock-strip-slot.is-target {
+  border-color: var(--accent);
+  background: var(--bg-drop-target);
 }

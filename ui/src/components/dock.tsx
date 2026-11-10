@@ -1,6 +1,11 @@
 /**
  * Docking infrastructure — IntelliJ-style drag & drop of tool windows
- * between the left/right/top/bottom edge zones and the center area.
+ * between the four corner panels and the center area.
+ *
+ * Each side column holds two tabbed panels (`leftTop` / `leftBottom`,
+ * `rightTop` / `rightBottom`); exactly one section is visible per panel and
+ * the edge icon strips switch the active tab. `center` is the untabbed main
+ * content area (sections stack vertically).
  *
  * `DockSection` marks a rendered section with its stable id (picked up by
  * {@link CollapsibleSection} via {@link DockIdContext} to make its title a
@@ -11,23 +16,68 @@ import type React from 'react';
 import { createContext, useContext } from 'react';
 import { Codicon } from './ui/Codicon.js';
 
-/** A dock edge zone (`center` = the main content area). */
-export type DockZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
+/** A tabbed corner panel (`center` = the main content area). */
+export type DockPanelZone = 'leftTop' | 'leftBottom' | 'rightTop' | 'rightBottom';
+
+/** A dock zone: one of the four tabbed panels or the untabbed center. */
+export type DockZone = DockPanelZone | 'center';
+
+/** A side column (`left` | `right`) hosting two tabbed panels. */
+export type DockSide = 'left' | 'right';
+
+/** All tabbed panel zones, in layout order. */
+export const PANEL_ZONES: DockPanelZone[] = [
+  'leftTop',
+  'leftBottom',
+  'rightTop',
+  'rightBottom',
+];
+
+/** Which side column each tabbed panel belongs to. */
+export const PANEL_ZONE_SIDE: Record<DockPanelZone, DockSide> = {
+  leftTop: 'left',
+  leftBottom: 'left',
+  rightTop: 'right',
+  rightBottom: 'right',
+};
+
+/** Whether a dock zone is one of the four tabbed panels. */
+export function isPanelZone(zone: DockZone): zone is DockPanelZone {
+  return zone !== 'center';
+}
+
+/**
+ * Resolves which section a tabbed panel shows: the persisted user choice
+ * when it still lives in the panel, then the panel's default, then the
+ * first available section.
+ */
+export function resolveActiveTab(
+  ids: readonly string[],
+  chosen: string | undefined,
+  fallback: string | undefined,
+): string | null {
+  if (chosen != null && ids.includes(chosen)) return chosen;
+  if (fallback != null && ids.includes(fallback)) return fallback;
+  return ids[0] ?? null;
+}
 
 /** Per-section dock assignment: section id → zone. */
 export type DockLayout = Record<string, DockZone>;
 
 /**
- * Drag/drop callbacks provided by the app shell. `startDrag` receives the
- * native drag event so the handler can configure the `DataTransfer` payload.
+ * Drag/drop callbacks provided by the app shell. Docking uses a custom
+ * pointer-event drag (no `draggable` attributes): WebView2 runs real HTML5
+ * drags at the OLE level and never dispatches `dragenter`/`dragover`/`drop`
+ * to the DOM, so drop targets and hover feedback are resolved via
+ * `elementFromPoint` while pointer events stream normally.
  */
 export interface DockHandlers {
   /** Id of the section currently being dragged (null = idle). */
   draggingId: string | null;
-  /** Begin a drag for the given section id. */
-  startDrag: (id: string, e: React.DragEvent<HTMLElement>) => void;
-  /** End the current drag (drops handled separately). */
-  endDrag: () => void;
+  /** Zone currently hovered during a drag (drives target highlights). */
+  hoverZone: DockZone | null;
+  /** Begin a potential pointer drag for the given section id. */
+  beginPointerDrag: (id: string, e: React.PointerEvent<HTMLElement>) => void;
   /** Move a section into a zone. */
   moveTo: (id: string, zone: DockZone) => void;
 }
@@ -54,7 +104,7 @@ export function useDock(): DockHandlers | null {
  * components' `icon={…}` props.
  */
 export const SECTION_ICONS: Record<string, React.ReactNode> = {
-  sessions: <Codicon name="plug" />,
+  sessions: <Codicon name="vm-connect" />,
   wifiQuickConnect: <Codicon name="radio-tower" />,
   emulators: <Codicon name="device-mobile" />,
   wizard: <Codicon name="plug" />,

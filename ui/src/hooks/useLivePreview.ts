@@ -238,9 +238,16 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
   useEffect(() => {
     if (active && !activeRef.current) {
       awaitingKeyframeRef.current = true;
+      // Ask the encoder for a fresh IDR — on a static screen the next
+      // natural keyframe could be minutes away, leaving a black canvas.
+      if (startedRef.current) {
+        void nativeClient.requestKeyframe(serial).catch((error: unknown) => {
+          console.warn('[useLivePreview] request keyframe failed: ', error);
+        });
+      }
     }
     activeRef.current = active;
-  }, [active]);
+  }, [active, serial]);
 
   // Load the stored stream options for the bound device.
   // Falls back to the backend defaults when the query fails so the widget

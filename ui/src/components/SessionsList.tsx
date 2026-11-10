@@ -71,7 +71,7 @@ export const SessionsList = memo(({
     <CollapsibleSection
       className="stacked-section"
       title={
-        <SectionTitle icon={<Codicon name="plug" />} iconTone="sessions">
+        <SectionTitle icon={<Codicon name="vm-connect" />} iconTone="sessions">
           {t('activeSessions')}
         </SectionTitle>
       }

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from 'playwright';
 
 /// Discovery file published by the Tauri host (`android-mcp-host.json`) —
@@ -163,7 +164,7 @@ export async function ensureEnglish(page: Page): Promise<void> {
     Object.defineProperty(navigator, 'language', { get: () => 'en-US', configurable: true });
   });
   await page.reload();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 }
 
 /// Drop the persisted dock layout (`useDockLayout` localStorage keys) and
@@ -175,9 +176,31 @@ export async function resetDockLayout(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.localStorage.removeItem('dockLayout.v1');
     window.localStorage.removeItem('dockCollapsedZones.v1');
+    window.localStorage.removeItem('dockLayout.v2');
+    window.localStorage.removeItem('dockCollapsedColumns.v1');
+    window.localStorage.removeItem('dockActiveTabs.v1');
   });
   await page.reload();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
+}
+
+/// Make a docked section the visible tab of its corner panel. Every panel
+/// zone shows exactly one section at a time; the rest stay mounted but
+/// hidden. Clicking the section's edge-strip icon activates its tab (and
+/// restores a collapsed column). Safe to call when the section is already
+/// visible — it returns without clicking, so it never collapses a column by
+/// re-clicking the active tab.
+export async function showDockSection(page: Page, id: string): Promise<void> {
+  const card = page.locator(`.section-card[data-section-id="${id}"]`);
+  if (await card.isVisible()) return;
+  // Bounded action timeout — an unbounded wait here would burn the whole
+  // test timeout before the caller's assertion names the failing section.
+  await page.locator(`[data-testid="dock-strip-${id}"]`).click({ timeout: 10_000 });
+  await expect(card).toBeVisible({ timeout: 5_000 });
+  // Move off the strip icon — its tooltip stays open while hovered and can
+  // overlay the panel's card header, intercepting the next click.
+  const vp = page.viewportSize();
+  await page.mouse.move((vp?.width ?? 800) / 2, (vp?.height ?? 600) / 2);
 }
 
 /// `window.__E2E_INVOCATIONS__` is written by the browser-side Tauri shim in

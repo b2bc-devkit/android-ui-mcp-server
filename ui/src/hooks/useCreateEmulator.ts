@@ -247,8 +247,14 @@ export function useCreateEmulator({
       if (!data.success) throw new Error(data.error || 'Failed');
       if (mountedRef.current) {
         showSuccess(t('emulatorsCreateImageInstallOk'));
-        // Refresh images to mark as installed
-        await fetchImages();
+        // sdkmanager already confirmed the install — mark the image installed
+        // locally and advance. A full `sdkmanager --list` refresh can take
+        // over a minute, so it runs in the background.
+        setImages((prev) =>
+          prev.map((img) => (img.path === selectedImage ? { ...img, installed: true } : img)),
+        );
+        setStep(1);
+        void fetchImages();
       }
     } catch (error: unknown) {
       if (mountedRef.current) showError(t('emulatorsCreateImageInstallFail'), error, { t });

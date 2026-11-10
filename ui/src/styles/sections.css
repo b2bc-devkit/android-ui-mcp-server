@@ -13,9 +13,8 @@
 .section-card.ant-card > .tool-window-header {
   display: flex;
   align-items: center;
-  height: 28px;
   min-height: 28px;
-  padding: 0 8px;
+  padding: 5px 8px;
   margin-bottom: 0;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-divider);
@@ -90,7 +89,10 @@
 .section-card.ant-card > .tool-window-body {
   padding: 8px;
   min-height: 0;
-  overflow: hidden;
+  /* Vertical scroll when the docked panel is shrunk; horizontal clip so
+     wide rows stay inside the card (they can scroll internally). */
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   flex: 1;

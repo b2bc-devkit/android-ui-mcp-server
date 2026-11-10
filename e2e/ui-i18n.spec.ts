@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
+import { closeUi, connectUi, showDockSection } from './helpers.js';
 
 test('language switch and section collapse toggle', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 
   const sessionsTitle = page.locator('.ant-card-head-title', { hasText: /Devices|urządzenia/ });
   const enTitle = 'Connected Devices';
@@ -30,6 +30,8 @@ test('language switch and section collapse toggle', async () => {
 
   // Collapsed state is in-memory only (collapsedSections is React state), so
   // assert the toggle works both ways — no reload persistence check.
+  // Activate the Connected Devices tab first (hidden behind the wizard).
+  await showDockSection(page, 'sessions');
   const sessionsCard = page
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: enTitle }) });

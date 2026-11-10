@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closeUi, connectUi, ensureEnglish } from './helpers.js';
+import { closeUi, connectUi, ensureEnglish, showDockSection } from './helpers.js';
 
 test('dashboard renders over CDP with native IPC channel and relocated ADB widget', async () => {
   test.setTimeout(60_000);
@@ -26,7 +26,9 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await expect(header.locator('.mcp-close-to-tray-btn')).toContainText('Close to Tray');
   await expect(header.locator('.adb-version-widget')).toHaveCount(0);
 
-  // ADB widget lives in the Active sessions card head.
+  // ADB widget lives in the Active sessions card head — activate its
+  // top-left tab first (the wizard is the default tab without devices).
+  await showDockSection(page, 'sessions');
   const sessionsCard = page
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Connected Devices' }) });
@@ -44,8 +46,11 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await page.mouse.move(0, 0);
   await popover.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
 
-  // UiAutomator server widget sits next to the ADB widget.
-  const uiaWidget = sessionsCard.locator('.ant-card-extra .uia-status-widget');
+  // UiAutomator server widget sits next to the ADB widget (the Scrcpy
+  // widget shares the `uia-status-widget` style — scope by its label).
+  const uiaWidget = sessionsCard.locator('.ant-card-extra .uia-status-widget', {
+    hasText: 'UiAutomator',
+  });
   await expect(uiaWidget).toHaveCount(1);
   await expect(uiaWidget).toContainText('UiAutomator');
   await uiaWidget.hover();

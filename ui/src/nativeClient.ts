@@ -45,9 +45,9 @@ export const DEFAULT_LIVE_PREVIEW_OPTIONS: LivePreviewStreamOptions = {
   maxSize: 768,
   maxFps: 30,
   videoBitRate: 4_000_000,
-  stayAwake: false,
+  stayAwake: true,
   showTouches: true,
-  clipboardAutosync: false,
+  clipboardAutosync: true,
   shareHostInternet: true,
 };
 
@@ -182,6 +182,10 @@ export const nativeClient = {
 
   screenOff(serial: string): Promise<void> {
     return invoke('screen_off', { serial });
+  },
+
+  requestKeyframe(serial: string): Promise<void> {
+    return invoke('request_keyframe', { serial });
   },
 
   getLivePreviewOptions(serial: string): Promise<LivePreviewStreamOptions> {

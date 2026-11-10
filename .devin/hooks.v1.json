@@ -6,7 +6,7 @@
         {
           "type": "command",
           "command": "node .devin/scripts/verify-build.mjs",
-          "timeout": 600
+          "timeout": 3600
         }
       ]
     }

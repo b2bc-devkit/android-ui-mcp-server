@@ -4,7 +4,7 @@ import { closeUi, connectUi } from './helpers.js';
 test('live preview card renders empty state without a device', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 
   const card = page
     .locator('.section-card')
@@ -27,7 +27,9 @@ test('live preview card renders empty state without a device', async () => {
   await expect(addButton).toHaveCount(1);
   await expect(addButton).toContainText('New live preview');
   await addButton.click();
-  await expect(page.locator('.ant-dropdown-menu')).toContainText(
+  // Earlier tests may leave a stale hidden dropdown in the DOM — scope to
+  // the visible one.
+  await expect(page.locator('.ant-dropdown-menu:visible')).toContainText(
     'No connected devices. Connect a device or start an emulator to preview it here.',
   );
   await closeUi(browser);

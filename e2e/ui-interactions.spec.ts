@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { closeUi, connectUi, ensureEnglish, ipcJournalAvailable } from './helpers.js';
+import {
+  closeUi,
+  connectUi,
+  ensureEnglish,
+  ipcJournalAvailable,
+  showDockSection,
+} from './helpers.js';
 
 /// Full interaction sweep: every tool window is expanded, toggled, and its
 /// controls exercised. IPC side effects are verified through the bridge's
@@ -39,24 +45,31 @@ test('every section collapses via header click and expands via chevron', async (
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
-  const cards = page.locator('.section-card');
-  const count = await cards.count();
-  expect(count).toBeGreaterThanOrEqual(9);
+  // Tabbed panels keep inactive sections mounted but hidden — activate each
+  // section's tab before toggling its card.
+  const ids = (
+    await page
+      .locator('.section-card')
+      .evaluateAll((cards) => cards.map((c) => c.getAttribute('data-section-id')))
+  ).filter((id): id is string => id != null);
+  expect(ids.length).toBeGreaterThanOrEqual(9);
 
   /* oxlint-disable no-await-in-loop -- sections toggled one at a time on purpose */
-  for (let i = 0; i < count; i++) {
-    const card = cards.nth(i);
+  for (const id of ids) {
+    await showDockSection(page, id);
+    const card = page.locator(`.section-card[data-section-id="${id}"]`);
     const wasCollapsed = (await card.getAttribute('class'))?.includes('is-collapsed') ?? false;
 
-    // Header click (on the title, not the actions area) toggles.
-    await card.locator('.ant-card-head-title').click();
+    // Header click (on the title, not the actions area) toggles. Bounded
+    // action timeout so a stalled actionability check surfaces the id.
+    await card.locator('.ant-card-head-title').click({ timeout: 10_000 });
     const nowCollapsed = (await card.getAttribute('class'))?.includes('is-collapsed') ?? false;
-    expect(nowCollapsed, `section ${i} header click should toggle`).toBe(!wasCollapsed);
+    expect(nowCollapsed, `section ${id} header click should toggle`).toBe(!wasCollapsed);
 
     // Chevron button toggles back.
-    await card.locator('.section-collapse-btn').click();
+    await card.locator('.section-collapse-btn').click({ timeout: 10_000 });
     const restored = (await card.getAttribute('class'))?.includes('is-collapsed') ?? false;
-    expect(restored, `section ${i} chevron click should toggle back`).toBe(wasCollapsed);
+    expect(restored, `section ${id} chevron click should toggle back`).toBe(wasCollapsed);
   }
   /* oxlint-enable no-await-in-loop */
 
@@ -70,6 +83,7 @@ test('diagnostics controls: auto-scroll switch, log filter dropdown, clear log',
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'diagnostics');
   const diag = sectionByTitle(page, 'Diagnostics');
   await expect(diag).toHaveCount(1);
   if ((await diag.getAttribute('class'))?.includes('is-collapsed')) {
@@ -114,6 +128,7 @@ test('tools section lists catalogue and expanding a tool fetches docs over IPC',
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'tools');
   const tools = sectionByTitle(page, 'Tools');
   await expect(tools).toHaveCount(1);
   if ((await tools.getAttribute('class'))?.includes('is-collapsed')) {
@@ -149,6 +164,7 @@ test('setup section detects MCP clients via IPC when expanded', async () => {
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'setup');
   const setup = sectionByTitle(page, 'Setup Android MCP Server');
   await expect(setup).toHaveCount(1);
   if ((await setup.getAttribute('class'))?.includes('is-collapsed')) {
@@ -178,6 +194,7 @@ test('about section lazy-loads the markdown renderer', async () => {
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'about');
   const about = sectionByTitle(page, 'About this app');
   await expect(about).toHaveCount(1);
   if ((await about.getAttribute('class'))?.includes('is-collapsed')) {
@@ -199,6 +216,7 @@ test('emulators refresh button dispatches IPC', async () => {
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'emulators');
   const emulators = sectionByTitle(page, 'Emulators');
   await expect(emulators).toHaveCount(1);
   if ((await emulators.getAttribute('class'))?.includes('is-collapsed')) {
@@ -232,6 +250,7 @@ test('wizard section renders a step card', async () => {
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
 
+  await showDockSection(page, 'wizard');
   const wizard = sectionByTitle(page, 'Connect to device');
   await expect(wizard).toHaveCount(1);
   if ((await wizard.getAttribute('class'))?.includes('is-collapsed')) {
@@ -275,6 +294,10 @@ test('kebab menus open dropdown on emulator/session rows when present', async ()
   const { browser, page } = await connectUi();
   const errors = watchConsoleErrors(page);
   await ensureEnglish(page);
+
+  // Device/session rows live in the Emulators and Connected Devices tabs.
+  await showDockSection(page, 'emulators');
+  await showDockSection(page, 'sessions');
 
   const rows = page.locator(
     '.device-row button[aria-label="More actions"], .session-row button[aria-label="More actions"]',

@@ -5,8 +5,9 @@
  * (`useUiEvents`, `useSnapshotFeed`, `useWizard`, `useSessions`,
  * `useConnectLookup`, `useTools`, `useCollapsedSections`, `useDockLayout`,
  * …), and delegates rendering to dedicated components in `./components/` —
- * the 36px `Header` and the five-zone `DockLayout` grid (left/right/top/
- * bottom/center) hosting every section as a draggable tool window.
+ * the 36px `Header` and the `DockLayout` grid: four tabbed corner panels
+ * (leftTop/leftBottom/rightTop/rightBottom) around the center stack,
+ * hosting every section as a draggable tool window.
  *
  * The component is intentionally thin — all UI sections are rendered by
  * single-purpose components, and all stateful logic lives in hooks.
@@ -22,14 +23,19 @@ import {
   useRef,
   useState,
 } from 'react';
-import appLogo from '../../assets/icons/android-ui-mcp-server-64.png';
 import { AboutSection } from './components/AboutSection.js';
 import { AgentsList } from './components/AgentsList.js';
 import { Diagnostics } from './components/Diagnostics.js';
-import type { DockHandlers, DockZone } from './components/dock.js';
-import { DockContext, DockSection } from './components/dock.js';
+import type { DockHandlers, DockPanelZone, DockSide } from './components/dock.js';
+import {
+  DockContext,
+  DockSection,
+  isPanelZone,
+  PANEL_ZONE_SIDE,
+  PANEL_ZONES,
+  resolveActiveTab,
+} from './components/dock.js';
 import { DockLayout, SECTION_ORDER } from './components/DockLayout.js';
-import { DockOverlay } from './components/DockOverlay.js';
 import { EmulatorsSection } from './components/EmulatorsSection.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
@@ -240,58 +246,92 @@ export function App() {
     return toggles;
   }, [toggleSection]);
 
-  const onDockDrop = useCallback(
-    (zone: DockZone) => {
-      const draggingId = dock.draggingId;
-      if (draggingId != null) dock.moveTo(draggingId, zone);
-    },
-    [dock],
+  // ── Tabbed corner panels ───────────────────────────────────────────────
+  // Section ids per panel — mirrors DockLayout's `elements[id] != null`
+  // filter (only `wifiQuickConnect` renders conditionally).
+  const panelIds = useMemo(() => {
+    const pick = (zone: DockPanelZone) =>
+      SECTION_ORDER.filter(
+        (id) => dock.layout[id] === zone && (id !== 'wifiQuickConnect' || hasWifiSession),
+      );
+    return {
+      leftTop: pick('leftTop'),
+      leftBottom: pick('leftBottom'),
+      rightTop: pick('rightTop'),
+      rightBottom: pick('rightBottom'),
+    };
+  }, [dock.layout, hasWifiSession]);
+
+  // Default tab per panel: Connected Devices when a device is attached,
+  // otherwise the connect wizard; fixed defaults elsewhere.
+  const defaultTabs = useMemo<Record<DockPanelZone, string>>(
+    () => ({
+      leftTop: hasTrackedSessions ? 'sessions' : 'wizard',
+      leftBottom: 'agents',
+      rightTop: 'diagnostics',
+      rightBottom: 'emulators',
+    }),
+    [hasTrackedSessions],
   );
 
-  // ── Zone collapse / edge icon strips ───────────────────────────────────
-  // Icon click: collapsed zone → expand it and open that section; expanded
-  // zone → collapse it back to the strip (IntelliJ tool-window buttons).
+  // Effective tab = persisted manual choice → panel default → first section.
+  const effectiveTabs = useMemo(() => {
+    const tabs = {} as Record<DockPanelZone, string | null>;
+    for (const zone of PANEL_ZONES) {
+      tabs[zone] = resolveActiveTab(panelIds[zone], dock.activeTabs[zone], defaultTabs[zone]);
+    }
+    return tabs;
+  }, [panelIds, dock.activeTabs, defaultTabs]);
+
+  // ── Column collapse / edge icon strips ─────────────────────────────────
+  // Icon click on a collapsed column → expand it and open that tab; click on
+  // the panel's active tab → collapse the column to the strip; click on any
+  // other tab → switch the panel to it (IntelliJ tool-window buttons).
   const onStripIconClick = useCallback(
-    (zone: DockZone, id: string) => {
-      if (dock.isZoneCollapsed(zone)) {
-        dock.setZoneCollapsed(zone, false);
+    (zone: DockPanelZone, id: string) => {
+      const side = PANEL_ZONE_SIDE[zone];
+      if (dock.isColumnCollapsed(side)) {
+        dock.setColumnCollapsed(side, false);
+        dock.setActiveTab(zone, id);
         expandSection(id);
+      } else if (effectiveTabs[zone] === id) {
+        dock.setColumnCollapsed(side, true);
       } else {
-        dock.setZoneCollapsed(zone, true);
+        dock.setActiveTab(zone, id);
+        expandSection(id);
       }
     },
-    [dock, expandSection],
+    [dock, expandSection, effectiveTabs],
   );
 
-  const onZoneCollapse = useCallback(
-    (zone: DockZone) => dock.setZoneCollapsed(zone, true),
+  const onColumnCollapse = useCallback(
+    (side: DockSide) => dock.setColumnCollapsed(side, true),
     [dock],
   );
 
-  const onToggleLeftPane = useCallback(() => dock.toggleZone('left'), [dock]);
+  const onToggleLeftPane = useCallback(() => dock.toggleColumn('left'), [dock]);
+  const onToggleRightPane = useCallback(() => dock.toggleColumn('right'), [dock]);
+  const onResetDockLayout = useCallback(() => dock.resetLayout(), [dock]);
 
   // Memoized context value — without it every App render would publish a new
   // `dock` object and force every `CollapsibleSection` consumer to re-render,
   // defeating the memoized sections. Only the drag lifecycle is exposed.
-  const { draggingId, startDrag, endDrag, moveTo } = dock;
+  const { draggingId, hoverZone, beginPointerDrag, moveTo } = dock;
   const dockHandlers = useMemo<DockHandlers>(
-    () => ({ draggingId, startDrag, endDrag, moveTo }),
-    [draggingId, startDrag, endDrag, moveTo],
+    () => ({ draggingId, hoverZone, beginPointerDrag, moveTo }),
+    [draggingId, hoverZone, beginPointerDrag, moveTo],
   );
 
-  // Whether the left zone still hosts any rendered section — when it
+  // Whether the left column still hosts any rendered section — when it
   // empties, the collapsible left panel unmounts and the collapsed flag
   // resets so the topbar toggle stays in sync.
   const hasLeftSections = useMemo(
-    () =>
-      SECTION_ORDER.some(
-        (id) => dock.layout[id] === 'left' && (id !== 'wifiQuickConnect' || hasWifiSession),
-      ),
-    [dock.layout, hasWifiSession],
+    () => panelIds.leftTop.length + panelIds.leftBottom.length > 0,
+    [panelIds],
   );
 
   useEffect(() => {
-    if (!hasLeftSections) dock.setZoneCollapsed('left', false);
+    if (!hasLeftSections) dock.setColumnCollapsed('left', false);
   }, [hasLeftSections, dock]);
 
   // ── Snapshot data sources (bootstrap, polling, ADB runtime events) ────
@@ -520,7 +560,12 @@ export function App() {
 
   // Destructured so the callback deps stay referentially stable — the `dock`
   // object itself is rebuilt every render and would defeat memoization.
-  const { layout: dockLayout, isZoneCollapsed, setZoneCollapsed } = dock;
+  const {
+    layout: dockLayout,
+    isColumnCollapsed,
+    setColumnCollapsed,
+    setActiveTab,
+  } = dock;
   const openLivePreview = useCallback((serial: string) => {
     setLivePreviewSerials((prev) => (prev.includes(serial) ? prev : [...prev, serial]));
     setActiveLivePreview(serial);
@@ -554,14 +599,25 @@ export function App() {
     (serial: string) => {
       console.debug(`[App] onPreviewDevice: serial=${serial}`);
       openLivePreview(serial);
-      // Expanding the section alone is not enough when the dock zone hosting
-      // it is collapsed to its icon strip — reveal the zone too so the
-      // preview is actually visible.
+      // Expanding the section alone is not enough when livePreview was dragged
+      // into a tabbed panel — expand a collapsed column and make it the
+      // visible tab so the preview is actually shown.
       const zone = dockLayout.livePreview;
-      if (zone && isZoneCollapsed(zone)) setZoneCollapsed(zone, false);
+      if (zone && isPanelZone(zone)) {
+        const side = PANEL_ZONE_SIDE[zone];
+        if (isColumnCollapsed(side)) setColumnCollapsed(side, false);
+        setActiveTab(zone, 'livePreview');
+      }
       expandSection('livePreview');
     },
-    [expandSection, dockLayout, isZoneCollapsed, setZoneCollapsed, openLivePreview],
+    [
+      expandSection,
+      dockLayout,
+      isColumnCollapsed,
+      setColumnCollapsed,
+      setActiveTab,
+      openLivePreview,
+    ],
   );
 
   // A preview for a device that disappeared (emulator stopped, ADB gone) can
@@ -895,11 +951,12 @@ export function App() {
             uninstallAvailable={bootstrapData?.uninstallerAvailable ?? false}
             onUninstall={onUninstall}
             onCloseToTray={onCloseToTray}
-            appLogo={appLogo}
-            channelState={channelState}
-            channelDisplay={channelDisplay}
-            leftPaneCollapsed={dock.isZoneCollapsed('left')}
+            leftPaneCollapsed={dock.isColumnCollapsed('left')}
             onToggleLeftPane={onToggleLeftPane}
+            rightPaneCollapsed={dock.isColumnCollapsed('right')}
+            onToggleRightPane={onToggleRightPane}
+            dockRearranged={!dock.isDefaultLayout}
+            onResetDockLayout={onResetDockLayout}
           />
 
           <div className="app-body">
@@ -907,12 +964,12 @@ export function App() {
               <DockLayout
                 elements={sectionElements}
                 layout={dock.layout}
-                collapsedZones={dock.collapsedZones}
-                onZoneCollapse={onZoneCollapse}
+                activeTabs={effectiveTabs}
+                collapsedColumns={dock.collapsedColumns}
+                onColumnCollapse={onColumnCollapse}
                 onStripIconClick={onStripIconClick}
                 t={t}
               />
-              {dock.draggingId != null && <DockOverlay onDrop={onDockDrop} />}
             </DockContext.Provider>
           </div>
         </div>

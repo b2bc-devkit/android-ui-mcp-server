@@ -5,6 +5,7 @@ import {
   ensureEnglish,
   ipcJournalAvailable,
   resetDockLayout,
+  showDockSection,
 } from './helpers.js';
 
 /// Read a computed CSS property of the first element matching `selector`.
@@ -26,7 +27,7 @@ async function computedStyle(
 test('Devin IDE-style layout: no global scroll, docked panes, design tokens', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
   await resetDockLayout(page);
   await ensureEnglish(page);
 
@@ -43,15 +44,20 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   // ── Structural chrome ─────────────────────────────────────────────────
   await expect(page.locator('.topbar')).toHaveCount(1);
   const topbarBox = await page.locator('.topbar').boundingBox();
-  expect(topbarBox?.height).toBe(36);
+  expect(topbarBox?.height).toBeGreaterThanOrEqual(36);
+  expect(await computedStyle(page, '.topbar', 'padding-top')).toBe('5px');
+  expect(await computedStyle(page, '.topbar', 'padding-bottom')).toBe('5px');
+  // Connection status no longer rendered in the topbar.
+  await expect(page.locator('.topbar-status')).toHaveCount(0);
   // Devin Dark 2026: sideBar/titleBar border #2A2B2C.
   expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe('rgb(42, 43, 44)');
 
-  // Docked panes: left tool column + right split column, separated by a
-  // 1px divider (react-resizable-panels separator).
+  // Docked panes: left tool column + center + right split column, separated
+  // by 1px dividers — two column separators plus the inner top/bottom split
+  // inside each side column (react-resizable-panels separators).
   await expect(page.locator('.pane-left')).toHaveCount(1);
   await expect(page.locator('.pane-right')).toHaveCount(1);
-  await expect(page.locator('.pane-separator')).toHaveCount(2);
+  await expect(page.locator('.pane-separator')).toHaveCount(4);
 
   // ── Design tokens (computed styles) — Devin Dark 2026 palette ────────
   expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(18, 19, 20)');
@@ -59,7 +65,9 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(await computedStyle(page, '.tool-window-header', 'background-color')).toBe(
     'rgb(25, 26, 27)',
   );
-  expect(await computedStyle(page, '.tool-window-header', 'height')).toBe('28px');
+  // Headers keep a 28px minimum but add 5px vertical padding.
+  expect(await computedStyle(page, '.tool-window-header', 'padding-top')).toBe('5px');
+  expect(await computedStyle(page, '.tool-window-header', 'padding-bottom')).toBe('5px');
 
   // Buttons: compact height, 4px radius — never pill-shaped.
   const shutdownBtn = page.locator('.mcp-shutdown-btn');
@@ -69,6 +77,9 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(btnBox?.height).toBeLessThanOrEqual(26);
 
   // ── Tool-window headers collapse/expand ───────────────────────────────
+  // Connected Devices lives in the top-left tabbed panel — activate its tab
+  // first (the wizard is the default tab when no device is attached).
+  await showDockSection(page, 'sessions');
   const sessionsCard = page
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Connected Devices' }) });
@@ -106,6 +117,7 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
     );
 
   // Emulator "Refresh" icon button → ui_command(emulators.refresh).
+  await showDockSection(page, 'emulators');
   const emulatorsCard = page
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Emulators' }) });
@@ -142,6 +154,18 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   await expect
     .poll(async () => {
       const box = await page.locator('.pane-left').boundingBox();
+      return box?.width ?? -1;
+    })
+    .toBeGreaterThan(200);
+
+  // ── Right pane collapse via topbar toggle ────────────────────────────
+  await page.locator('[data-testid="toggle-right-pane"]').click();
+  await expect(page.locator('.dock-panel-right')).toHaveCount(0);
+  await expect(page.locator('.dock-strip-right')).toHaveCount(1);
+  await page.locator('[data-testid="toggle-right-pane"]').click();
+  await expect
+    .poll(async () => {
+      const box = await page.locator('.dock-panel-right').boundingBox();
       return box?.width ?? -1;
     })
     .toBeGreaterThan(200);

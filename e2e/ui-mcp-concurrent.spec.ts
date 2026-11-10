@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { closeUi, connectUi, mcpCall } from './helpers.js';
+import { closeUi, connectUi, mcpCall, showDockSection } from './helpers.js';
 
 test('UI is responsive while an MCP TCP client holds a session', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
   // Generous timeout: the bridge-launched Chromium page can take a while to
   // paint when the host is under load from earlier tests in the suite.
-  await page.waitForSelector('.section-card', { timeout: 45_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 45_000 });
 
   const [init, toolsList] = (await mcpCall([
     {
@@ -23,6 +23,7 @@ test('UI is responsive while an MCP TCP client holds a session', async () => {
   expect(tools.length).toBeGreaterThanOrEqual(1);
 
   // The UI Tools section lists the same catalogue while the MCP session ran.
+  await showDockSection(page, 'tools');
   const toolsCard = page
     .locator('.section-card')
     .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Tools' }) });

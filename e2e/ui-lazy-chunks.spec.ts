@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { closeUi, connectUi } from './helpers.js';
+import { closeUi, connectUi, showDockSection } from './helpers.js';
 
 test('heavy sections are split into lazy chunks', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
-  await page.waitForSelector('.section-card', { timeout: 15_000 });
+  await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
 
   const resourceNames = () =>
     page.evaluate(() =>
@@ -14,22 +14,25 @@ test('heavy sections are split into lazy chunks', async () => {
   // Collapsed sections don't render children, so their lazy imports never
   // fire. Expand every collapsed card (e.g. Tools auto-collapses when no tool
   // is in use) so MarkdownRenderer mounts inside AboutSection/ToolsList.
-  // Note: always click the *first* remaining collapsed toggle — the locator
-  // set shrinks as cards expand, so cached index locators go stale.
-  await expect
-    .poll(
-      async () => {
-        const toggle = page
-          .locator('.section-card.is-collapsed .section-collapse-btn')
-          .first();
-        if ((await toggle.count()) > 0) {
-          await toggle.click();
-        }
-        return page.locator('.section-card.is-collapsed').count();
-      },
-      { timeout: 15_000 },
-    )
-    .toBe(0);
+  // Tabbed panels keep inactive sections mounted but hidden — activate each
+  // section's tab before its collapse toggle can be clicked.
+  const sectionIds = (
+    await page
+      .locator('.section-card')
+      .evaluateAll((cards) => cards.map((c) => c.getAttribute('data-section-id')))
+  ).filter((id): id is string => id != null);
+
+  /* oxlint-disable no-await-in-loop -- tabs toggled one at a time on purpose */
+  for (const id of sectionIds) {
+    await showDockSection(page, id);
+    const card = page.locator(`.section-card[data-section-id="${id}"]`);
+    if ((await card.getAttribute('class'))?.includes('is-collapsed')) {
+      await card.locator('.section-collapse-btn').click();
+      await expect(card).not.toHaveClass(/is-collapsed/);
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+  await expect(page.locator('.section-card.is-collapsed')).toHaveCount(0);
 
   // The lazy chunk URLs become resource entries once the Suspense boundaries
   // resolve.

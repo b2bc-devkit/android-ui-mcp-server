@@ -44,7 +44,6 @@ jobs:
   changes:
     name: Detect Windows-relevant changes
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
     outputs:
       windows: ${{ steps.filter.outputs.windows }}
     steps:
@@ -53,7 +52,15 @@ jobs:
           fetch-depth: 0
       - id: filter
         run: |
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(installer/|src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
+          BASE=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            BASE="${{ github.event.before }}"
+          fi
+          if [ -z "$BASE" ] || \
+             ! DIFF=$(git diff --name-only "$BASE...HEAD" 2>/dev/null) || \
+             printf '%s\n' "$DIFF" | grep -qE '^(installer/|src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
             echo "windows=true" >> "$GITHUB_OUTPUT"
           else
             echo "windows=false" >> "$GITHUB_OUTPUT"
@@ -65,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
 
     steps:
       - name: Checkout
@@ -145,7 +152,7 @@ jobs:
     name: Build & Lint (Windows)
     runs-on: windows-2025-vs2026
     needs: changes
-    if: ${{ always() && (github.event_name == 'push' || needs.changes.outputs.windows == 'true') }}
+    if: ${{ always() && needs.changes.outputs.windows == 'true' }}
 
     steps:
       - name: Checkout
@@ -234,7 +241,7 @@ jobs:
     name: Coverage gate (installer)
     runs-on: windows-2025-vs2026
     needs: changes
-    if: ${{ always() && (github.event_name == 'push' || needs.changes.outputs.windows == 'true') }}
+    if: ${{ always() && needs.changes.outputs.windows == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5

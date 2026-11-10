@@ -6,6 +6,8 @@ members = [
     "crates/android-mcp-proxy",
     "src-tauri",
 ]
+# Vendored crates.io patches are path dependencies, not workspace members.
+exclude = ["vendor/tauri-winres"]
 
 [workspace.package]
 version = "3.0.0"

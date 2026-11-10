@@ -109,7 +109,7 @@ function report(name, lcovPath) {
   for (const a of allowed) {
     console.log(`  allowed  ${a.uncovered} uncovered  ${a.path}  (${a.reason})`);
   }
-  for (const f of failures.sort((a, b) => b.uncovered - a.uncovered)) {
+  for (const f of failures.toSorted((a, b) => b.uncovered - a.uncovered)) {
     console.log(`  FAIL     ${f.uncovered} uncovered  ${f.path}`);
   }
   return failures;
@@ -120,7 +120,7 @@ const positional = args.filter((a) => !a.startsWith('--'));
 const mainOnly = args.includes('--main-only');
 const installerOnly = args.includes('--installer-only');
 
-let failures = [];
+const failures = [];
 
 if (positional.length > 0) {
   const mainLcov = positional[0];

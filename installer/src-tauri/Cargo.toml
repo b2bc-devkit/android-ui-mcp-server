@@ -74,7 +74,7 @@ module_inception = "allow"
 enum_glob_use = "allow"
 
 [package.metadata.cargo-machete]
-ignored = ["tauri-build"]
+ignored = ["tauri-build", "embed-resource"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

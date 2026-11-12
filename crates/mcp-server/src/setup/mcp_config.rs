@@ -119,6 +119,8 @@ fn get_config_path(client_id: &str) -> Option<String> {
                 .to_string_lossy()
                 .to_string(),
         ),
+        "devin" => mcp_common::mcp_clients::devin_config_dir()
+            .map(|dir| dir.join("mcp_config.json").to_string_lossy().to_string()),
         "vscode" => Some(
             appdata?
                 .join("Code")
@@ -504,6 +506,13 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
         guard.set("APPDATA", &appdata.path().display().to_string());
         guard.set("USERPROFILE", &profile.path().display().to_string());
+        #[cfg(not(windows))]
+        guard.set("HOME", &profile.path().display().to_string());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        guard.set(
+            "XDG_CONFIG_HOME",
+            &profile.path().join(".config").display().to_string(),
+        );
         TestEnv {
             _guard: guard,
             appdata,
@@ -533,6 +542,14 @@ mod tests {
         let appdata = env.appdata();
         let profile = env.profile();
 
+        #[cfg(windows)]
+        let devin_config = appdata.join("devin").join("mcp_config.json");
+        #[cfg(not(windows))]
+        let devin_config = profile
+            .join(".config")
+            .join("devin")
+            .join("mcp_config.json");
+
         let cases: &[(&str, PathBuf)] = &[
             (
                 "claude-desktop",
@@ -547,6 +564,7 @@ mod tests {
                     .join("windsurf")
                     .join("mcp_config.json"),
             ),
+            ("devin", devin_config),
             ("vscode", appdata.join("Code").join("User").join("mcp.json")),
             (
                 "vscode-insiders",
@@ -637,11 +655,15 @@ mod tests {
         let mut env = EnvGuard::new();
         env.remove("APPDATA");
         env.remove("USERPROFILE");
+        env.remove("HOME");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        env.remove("XDG_CONFIG_HOME");
         for id in [
             "claude-desktop",
             "claude-code",
             "cursor",
             "windsurf",
+            "devin",
             "vscode",
             "vscode-insiders",
             "codex",
@@ -734,7 +756,7 @@ mod tests {
         );
 
         let clients = detect_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         let cursor = clients.iter().find(|c| c.id == "cursor").unwrap();
         assert_eq!(
             cursor.config_path.as_deref(),
@@ -759,7 +781,7 @@ mod tests {
         let json = serde_json::to_string(&clients).unwrap();
         assert!(json.contains("cursor"));
         let back: Vec<ClientConfig> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.len(), 10);
+        assert_eq!(back.len(), 11);
     }
 
     // ---------- apply_setup ----------

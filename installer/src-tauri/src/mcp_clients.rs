@@ -72,6 +72,27 @@ fn userprofile() -> PathBuf {
     }
 }
 
+/// Devin CLI config directory — `%APPDATA%\devin` on Windows and
+/// `~/.config/devin` (XDG) on macOS/Linux. Returns `None` when the
+/// platform's config env vars are unset.
+pub(crate) fn devin_config_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("devin"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("devin"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .map(|dir| dir.join("devin"))
+    }
+}
+
 /// All supported MCP clients and their installation detection paths.
 fn get_client_defs() -> Vec<McpClientDef> {
     let appdata = appdata();
@@ -97,6 +118,11 @@ fn get_client_defs() -> Vec<McpClientDef> {
             id: "windsurf",
             display_name: "Windsurf / Devin",
             detect_paths: vec![profile.join(".codeium").join("windsurf")],
+        },
+        McpClientDef {
+            id: "devin",
+            display_name: "Devin CLI",
+            detect_paths: devin_config_dir().into_iter().collect(),
         },
         McpClientDef {
             id: "vscode",
@@ -208,7 +234,7 @@ mod tests {
         let _guard = test_lock();
         let (_root, _appdata, _profile, _guards) = redirect_env("mcp-none");
         let clients = detect_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         assert!(clients.iter().all(|c| !c.installed));
         assert!(clients.iter().any(|c| c.id == "claude-desktop"));
         assert!(clients.iter().any(|c| c.id == "roo-code"));
@@ -275,13 +301,14 @@ mod tests {
                 .join("User")
                 .join("globalStorage")
                 .join("rooveterinaryinc.roo-cline"),
+            devin_config_dir().unwrap(),
         ];
         for dir in &dirs {
             fs::create_dir_all(dir).unwrap();
         }
 
         let clients = detect_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         assert!(clients.iter().all(|c| c.installed));
     }
 
@@ -313,7 +340,44 @@ mod tests {
         let _guard = test_lock();
         let (_root, _appdata, _profile, _guards) = redirect_env("mcp-defs");
         let defs = get_client_defs();
-        assert_eq!(defs.len(), 10);
+        assert_eq!(defs.len(), 11);
         assert!(defs.iter().all(|d| !d.detect_paths.is_empty()));
+    }
+
+    #[test]
+    fn devin_config_dir_uses_platform_config_home() {
+        let _guard = test_lock();
+        let (_root, appdata, home, _guards) = redirect_env("mcp-devin");
+        let expected = if cfg!(target_os = "macos") {
+            home.join(".config").join("devin")
+        } else {
+            appdata.join("devin")
+        };
+        assert_eq!(devin_config_dir(), Some(expected));
+    }
+
+    #[test]
+    fn devin_config_dir_none_when_env_missing() {
+        let _guard = test_lock();
+        #[cfg(windows)]
+        let _ag = EnvVar::unset("APPDATA");
+        #[cfg(target_os = "macos")]
+        let _hg = EnvVar::unset("HOME");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let (_hg, _xg) = (EnvVar::unset("HOME"), EnvVar::unset("XDG_CONFIG_HOME"));
+        assert_eq!(devin_config_dir(), None);
+    }
+
+    #[test]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn devin_config_dir_linux_home_fallback() {
+        let _guard = test_lock();
+        let home = crate::test_support::temp_dir("mcp-devin-home");
+        let _hg = EnvVar::set("HOME", home.path());
+        let _xg = EnvVar::unset("XDG_CONFIG_HOME");
+        assert_eq!(
+            devin_config_dir(),
+            Some(home.path().join(".config").join("devin"))
+        );
     }
 }

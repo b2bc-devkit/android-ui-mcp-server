@@ -432,6 +432,13 @@ mod unix_impl {
     /// On Linux, returns `~/.local/share/applications` (user) or
     /// `/usr/share/applications` (all users).
     fn applications_dir(scope: InstallScope) -> PathBuf {
+        // macOS protects ~/Applications (and /Applications) via TCC — a test
+        // binary touching the real paths gets EPERM. Reuse the shared
+        // shortcut-dirs override: slot `.0` stands in as the apps dir.
+        #[cfg(test)]
+        if let Some((dir, _)) = crate::test_support::shortcut_dirs() {
+            return dir;
+        }
         match scope {
             InstallScope::CurrentUser => {
                 #[cfg(target_os = "macos")]
@@ -476,7 +483,35 @@ mod unix_impl {
             let app_bundle = install_dir.join("Android UI MCP Server.app");
             let link_path = apps_dir.join("Android UI MCP Server.app");
             if app_bundle.exists() {
-                let _ = std::fs::remove_file(&link_path);
+                // An old symlink can be replaced atomically; a real .app
+                // bundle at the link path is a previous install that must
+                // be removed first — remove_file fails on directories.
+                match std::fs::symlink_metadata(&link_path) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        if std::fs::read_link(&link_path).ok() == Some(app_bundle.clone()) {
+                            return Ok(());
+                        }
+                        std::fs::remove_file(&link_path)
+                            .map_err(|e| format!("Failed to replace app symlink: {e}"))?;
+                    }
+                    Ok(meta) if meta.is_dir() => {
+                        std::fs::remove_dir_all(&link_path).map_err(|e| {
+                            format!(
+                                "Failed to remove existing app at {}: {e}. \
+                                 Remove it manually and retry.",
+                                link_path.display()
+                            )
+                        })?;
+                    }
+                    Ok(_) => {
+                        std::fs::remove_file(&link_path)
+                            .map_err(|e| format!("Failed to replace existing file: {e}"))?;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => {
+                        return Err(format!("Failed to inspect {}: {e}", link_path.display()));
+                    }
+                }
                 std::os::unix::fs::symlink(&app_bundle, &link_path)
                     .map_err(|e| format!("Failed to create app symlink: {e}"))?;
             }
@@ -519,24 +554,112 @@ mod unix_impl {
         #[cfg(target_os = "macos")]
         {
             let link_path = apps_dir.join("Android UI MCP Server.app");
-            if let Err(e) = std::fs::remove_file(&link_path) {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    return Err(format!("Failed to remove app symlink: {e}"));
-                }
+            if let Err(e) = std::fs::remove_file(&link_path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(format!("Failed to remove app symlink: {e}"));
             }
         }
 
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             let desktop_path = apps_dir.join("android-ui-mcp-server.desktop");
-            if let Err(e) = std::fs::remove_file(&desktop_path) {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    return Err(format!("Failed to remove .desktop file: {e}"));
-                }
+            if let Err(e) = std::fs::remove_file(&desktop_path)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(format!("Failed to remove .desktop file: {e}"));
             }
         }
 
         Ok(())
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests {
+        use super::*;
+        use crate::test_support::{temp_dir, test_lock};
+
+        fn arm_apps_dir(root: &Path) -> PathBuf {
+            let apps = root.join("apps");
+            crate::test_support::set_shortcut_dirs(Some((apps.clone(), root.join("unused"))));
+            apps
+        }
+
+        fn fake_install(root: &Path) -> PathBuf {
+            let install = root.join("Android UI MCP Server");
+            std::fs::create_dir_all(install.join("Android UI MCP Server.app/Contents/MacOS"))
+                .expect("create fake install");
+            install
+        }
+
+        #[test]
+        fn create_shortcuts_links_app_bundle() {
+            let _guard = test_lock();
+            let root = temp_dir("sc-macos");
+            let apps = arm_apps_dir(root.path());
+            let install = fake_install(root.path());
+
+            create_shortcuts(&install, InstallScope::CurrentUser).expect("should succeed");
+            let link = apps.join("Android UI MCP Server.app");
+            assert_eq!(
+                std::fs::read_link(&link).unwrap(),
+                install.join("Android UI MCP Server.app")
+            );
+            crate::test_support::set_shortcut_dirs(None);
+        }
+
+        /// Regression: a real .app bundle already at the link path is a
+        /// previous install — it must be removed, not treated as a file.
+        #[test]
+        fn create_shortcuts_replaces_existing_real_app() {
+            let _guard = test_lock();
+            let root = temp_dir("sc-macos-replace");
+            let apps = arm_apps_dir(root.path());
+            let install = fake_install(root.path());
+            // Real directory occupying the link path (previous install).
+            std::fs::create_dir_all(apps.join("Android UI MCP Server.app/Contents")).unwrap();
+
+            create_shortcuts(&install, InstallScope::CurrentUser).expect("should succeed");
+            let link = apps.join("Android UI MCP Server.app");
+            assert_eq!(
+                std::fs::read_link(&link).unwrap(),
+                install.join("Android UI MCP Server.app")
+            );
+            crate::test_support::set_shortcut_dirs(None);
+        }
+
+        #[test]
+        fn create_shortcuts_replaces_stale_symlink_and_is_idempotent() {
+            let _guard = test_lock();
+            let root = temp_dir("sc-macos-idem");
+            let apps = arm_apps_dir(root.path());
+            let install = fake_install(root.path());
+            // A symlink pointing somewhere else → replaced.
+            std::fs::create_dir_all(&apps).unwrap();
+            std::os::unix::fs::symlink("/tmp", apps.join("Android UI MCP Server.app")).unwrap();
+
+            create_shortcuts(&install, InstallScope::CurrentUser).expect("replace should succeed");
+            // Second run — link already points at the bundle → no-op.
+            create_shortcuts(&install, InstallScope::CurrentUser).expect("rerun should succeed");
+            crate::test_support::set_shortcut_dirs(None);
+        }
+
+        #[test]
+        fn remove_shortcuts_removes_symlink() {
+            let _guard = test_lock();
+            let root = temp_dir("sc-macos-rm");
+            let apps = arm_apps_dir(root.path());
+            let install = fake_install(root.path());
+            create_shortcuts(&install, InstallScope::CurrentUser).expect("should succeed");
+
+            remove_shortcuts(InstallScope::CurrentUser).expect("remove should succeed");
+            let link = apps.join("Android UI MCP Server.app");
+            assert_eq!(
+                std::fs::symlink_metadata(&link).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound
+            );
+            crate::test_support::set_shortcut_dirs(None);
+        }
     }
 }
 

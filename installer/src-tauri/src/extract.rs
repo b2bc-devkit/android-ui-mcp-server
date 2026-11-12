@@ -100,6 +100,20 @@ pub(crate) fn extract_zip<R: Runtime>(
                 .map_err(|e| format!("Failed to extract {}: {}", outpath.display(), e))?;
         }
 
+        // Preserve Unix permission bits stored in the archive — required for
+        // the .app bundle's Contents/MacOS executables on macOS. Zips created
+        // on Windows carry no modes, so this is a no-op there.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Some(mode) = entry.unix_mode() {
+                let _ = std::fs::set_permissions(
+                    &outpath,
+                    std::fs::Permissions::from_mode(mode & 0o7777),
+                );
+            }
+        }
+
         extracted += 1;
         let percent =
             (extracted * 100) / u64::try_from(total_files).expect("zip file count fits in u64");
@@ -310,6 +324,42 @@ mod tests {
             "nested-content"
         );
         assert!(dest.join("sub").is_dir());
+    }
+
+    /// Unix mode bits stored in the archive must be applied on extraction —
+    /// the .app bundle's Contents/MacOS executables rely on this.
+    #[test]
+    #[cfg(unix)]
+    fn extract_zip_preserves_unix_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = test_lock();
+        let dir = temp_dir("extract-perms");
+        let zip_path = dir.path().join("pkg.zip");
+        let file = File::create(&zip_path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("tool", options.unix_permissions(0o755))
+            .unwrap();
+        zip.write_all(b"#!/bin/sh\n").unwrap();
+        zip.start_file("data.txt", options.unix_permissions(0o644))
+            .unwrap();
+        zip.write_all(b"data").unwrap();
+        zip.finish().unwrap();
+
+        let dest = dir.path().join("dest");
+        let (_app, window) = mock_window();
+        extract_zip(&zip_path, &dest, &window).expect("extract should succeed");
+
+        let mode = |name: &str| {
+            std::fs::metadata(dest.join(name))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!(mode("tool"), 0o755);
+        assert_eq!(mode("data.txt"), 0o644);
     }
 
     #[test]

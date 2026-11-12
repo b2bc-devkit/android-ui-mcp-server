@@ -32,6 +32,27 @@ fn userprofile() -> PathBuf {
     std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
 }
 
+/// Devin CLI config directory — `%APPDATA%\devin` on Windows and
+/// `~/.config/devin` (XDG) on macOS/Linux. Returns `None` when the
+/// platform's config env vars are unset.
+pub fn devin_config_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("devin"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config").join("devin"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .map(|dir| dir.join("devin"))
+    }
+}
+
 fn get_client_defs() -> Vec<McpClientDef> {
     let appdata = appdata();
     let profile = userprofile();
@@ -60,6 +81,12 @@ fn get_client_defs() -> Vec<McpClientDef> {
             display_name: "Windsurf / Devin",
             kind: "ide",
             detect_paths: vec![profile.join(".codeium").join("windsurf")],
+        },
+        McpClientDef {
+            id: "devin",
+            display_name: "Devin CLI",
+            kind: "agent",
+            detect_paths: devin_config_dir().into_iter().collect(),
         },
         McpClientDef {
             id: "vscode",
@@ -150,9 +177,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         env.set("APPDATA", root.path());
         env.set("USERPROFILE", root.path());
+        env.set("HOME", root.path());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        env.set("XDG_CONFIG_HOME", root.path().join("xdg"));
 
         let clients = detect_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         // Nothing exists under the empty tempdir, so nothing is installed.
         assert!(clients.iter().all(|c| !c.installed));
 
@@ -166,9 +196,12 @@ mod tests {
         let mut env = EnvGuard::new();
         env.remove("APPDATA");
         env.remove("USERPROFILE");
+        env.remove("HOME");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        env.remove("XDG_CONFIG_HOME");
 
         let clients = detect_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         // The fallback `C:\Users\user` paths do not exist on test machines.
         assert!(clients.iter().all(|c| !c.installed));
     }
@@ -180,6 +213,9 @@ mod tests {
         let profile = tempfile::tempdir().unwrap();
         env.set("APPDATA", appdata.path());
         env.set("USERPROFILE", profile.path());
+        env.set("HOME", profile.path());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        env.set("XDG_CONFIG_HOME", profile.path().join("xdg"));
 
         // claude-desktop → <APPDATA>/Claude
         std::fs::create_dir(appdata.path().join("Claude")).unwrap();
@@ -205,5 +241,53 @@ mod tests {
         assert_eq!(installed_flag(&clients, "vscode-insiders"), Some(false));
         assert_eq!(installed_flag(&clients, "codex"), Some(false));
         assert_eq!(installed_flag(&clients, "roo-code"), Some(false));
+    }
+
+    #[test]
+    fn devin_config_dir_uses_platform_config_home() {
+        let mut env = EnvGuard::new();
+        let root = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        let expected = {
+            let appdata = root.path().join("appdata");
+            env.set("APPDATA", &appdata);
+            appdata.join("devin")
+        };
+        #[cfg(target_os = "macos")]
+        let expected = {
+            let home = root.path().join("home");
+            env.set("HOME", &home);
+            home.join(".config").join("devin")
+        };
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let expected = {
+            let xdg = root.path().join("xdg");
+            env.set("XDG_CONFIG_HOME", &xdg);
+            xdg.join("devin")
+        };
+        assert_eq!(devin_config_dir(), Some(expected));
+    }
+
+    #[test]
+    fn devin_config_dir_none_when_env_missing() {
+        let mut env = EnvGuard::new();
+        env.remove("APPDATA");
+        env.remove("HOME");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        env.remove("XDG_CONFIG_HOME");
+        assert_eq!(devin_config_dir(), None);
+    }
+
+    #[test]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn devin_config_dir_linux_home_fallback() {
+        let mut env = EnvGuard::new();
+        let home = tempfile::tempdir().unwrap();
+        env.set("HOME", home.path());
+        env.remove("XDG_CONFIG_HOME");
+        assert_eq!(
+            devin_config_dir(),
+            Some(home.path().join(".config").join("devin"))
+        );
     }
 }

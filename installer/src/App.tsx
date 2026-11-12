@@ -42,9 +42,10 @@ interface AdbCheckResult {
   found: boolean;
   path: string | null;
   downloadPath: string | null;
+  installMethod: string | null;
 }
 
-interface AdbDownloadProgress {
+interface AdbInstallProgress {
   stage: string;
   percent: number;
   message: string;
@@ -80,9 +81,9 @@ export default function App() {
   const [installError, setInstallError] = useState<string | null>(null);
   const [loadingClients, setLoadingClients] = useState(false);
   const [adbCheck, setAdbCheck] = useState<AdbCheckResult | null>(null);
-  const [adbDownloading, setAdbDownloading] = useState(false);
-  const [adbDownloadError, setAdbDownloadError] = useState<string | null>(null);
-  const [adbDownloadProgress, setAdbDownloadProgress] = useState<AdbDownloadProgress | null>(null);
+  const [adbInstalling, setAdbInstalling] = useState(false);
+  const [adbInstallError, setAdbInstallError] = useState<string | null>(null);
+  const [adbInstallProgress, setAdbInstallProgress] = useState<AdbInstallProgress | null>(null);
 
   const executeInstall = useCallback(async (request: InstallRequest) => {
     setLogLines([]);
@@ -148,42 +149,42 @@ export default function App() {
   // Check ADB availability when entering the adb-check step.
   useEffect(() => {
     if (step !== 'adb-check') return;
-    setAdbDownloadError(null);
+    setAdbInstallError(null);
     void invoke<AdbCheckResult>('check_adb')
       .then((result) => setAdbCheck(result))
-      .catch((error) => setAdbDownloadError(String(error)));
+      .catch((error) => setAdbInstallError(String(error)));
   }, [step]);
 
-  // Listen for ADB download progress events.
+  // Listen for ADB install progress events.
   useEffect(() => {
-    if (!adbDownloading) return;
+    if (!adbInstalling) return;
     let unlisten: UnlistenFn | undefined;
-    void listen<AdbDownloadProgress>('adb-download-progress', (event) => {
+    void listen<AdbInstallProgress>('adb-install-progress', (event) => {
       const data = event.payload;
-      setAdbDownloadProgress(data);
+      setAdbInstallProgress(data);
       if (data.stage === 'done') {
-        setAdbDownloading(false);
-        // Re-check ADB after download.
+        setAdbInstalling(false);
+        // Re-check ADB after install.
         void invoke<AdbCheckResult>('check_adb')
           .then((result) => setAdbCheck(result))
           .catch(() => {});
       } else if (data.stage === 'error') {
-        setAdbDownloading(false);
-        setAdbDownloadError(data.message);
+        setAdbInstalling(false);
+        setAdbInstallError(data.message);
       }
     }).then((fn) => { unlisten = fn; });
     return () => { unlisten?.(); };
-  }, [adbDownloading]);
+  }, [adbInstalling]);
 
-  const handleDownloadAdb = useCallback(async () => {
-    setAdbDownloading(true);
-    setAdbDownloadError(null);
-    setAdbDownloadProgress(null);
+  const handleInstallAdb = useCallback(async () => {
+    setAdbInstalling(true);
+    setAdbInstallError(null);
+    setAdbInstallProgress(null);
     try {
-      await invoke<string>('download_adb');
+      await invoke<string>('install_adb');
     } catch (error) {
-      setAdbDownloading(false);
-      setAdbDownloadError(typeof error === 'string' ? error : String(error));
+      setAdbInstalling(false);
+      setAdbInstallError(typeof error === 'string' ? error : String(error));
     }
   }, []);
 
@@ -298,10 +299,10 @@ export default function App() {
             {step === 'adb-check' && (
               <AdbCheckStep
                 adbCheck={adbCheck}
-                downloading={adbDownloading}
-                downloadProgress={adbDownloadProgress}
-                error={adbDownloadError}
-                onDownload={handleDownloadAdb}
+                installing={adbInstalling}
+                installProgress={adbInstallProgress}
+                error={adbInstallError}
+                onInstall={handleInstallAdb}
               />
             )}
             {step === 'path' && (
@@ -386,17 +387,23 @@ function WelcomeStep() {
 
 function AdbCheckStep({
   adbCheck,
-  downloading,
-  downloadProgress,
+  installing,
+  installProgress,
   error,
-  onDownload,
+  onInstall,
 }: {
   adbCheck: AdbCheckResult | null;
-  downloading: boolean;
-  downloadProgress: AdbDownloadProgress | null;
+  installing: boolean;
+  installProgress: AdbInstallProgress | null;
   error: string | null;
-  onDownload: () => void;
+  onInstall: () => void;
 }) {
+  const stageLabel =
+    installProgress?.stage === 'installing'
+      ? 'Installing...'
+      : installProgress?.stage === 'extracting'
+        ? 'Extracting...'
+        : 'Downloading...';
   if (!adbCheck && !error) {
     return <p className="step-desc">Checking for ADB...</p>;
   }
@@ -421,7 +428,7 @@ function AdbCheckStep({
           <div>
             <div className="alert-title">ADB not found</div>
             <div className="alert-detail">
-              ADB is not available on your PATH. You can download it now or install it manually later.
+              ADB is not available on your PATH. You can install it now or install it manually later.
             </div>
           </div>
         </div>
@@ -429,25 +436,30 @@ function AdbCheckStep({
 
       {!adbCheck?.found && (
         <div>
-          {downloading ? (
+          {installing ? (
             <div>
               <div className="progress-status" style={{ marginTop: '12px' }}>
-                <span>
-                  {downloadProgress?.stage === 'extracting' ? 'Extracting...' : 'Downloading...'}
-                </span>
-                <span className="percent">{downloadProgress?.percent ?? 0}%</span>
+                <span>{stageLabel}</span>
+                {installProgress?.stage !== 'installing' && (
+                  <span className="percent">{installProgress?.percent ?? 0}%</span>
+                )}
               </div>
-              <div className="progress-bar">
-                <div className="progress-fill" style={{ width: `${downloadProgress?.percent ?? 0}%` }} />
-              </div>
-              {downloadProgress?.message && (
-                <div className="adb-download-message">{downloadProgress.message}</div>
+              {installProgress?.stage !== 'installing' && (
+                <div className="progress-bar">
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${installProgress?.percent ?? 0}%` }}
+                  />
+                </div>
+              )}
+              {installProgress?.message && (
+                <div className="adb-download-message">{installProgress.message}</div>
               )}
             </div>
           ) : (
             <div style={{ marginTop: '12px' }}>
-              <button type="button" className="btn btn-primary" onClick={onDownload}>
-                Download ADB
+              <button type="button" className="btn btn-primary" onClick={onInstall}>
+                Install ADB{adbCheck?.installMethod ? ` with ${adbCheck.installMethod}` : ''}
               </button>
             </div>
           )}
@@ -455,7 +467,7 @@ function AdbCheckStep({
             <div className="alert is-error">
               <span className="codicon codicon-error" />
               <div>
-                <div className="alert-title">Download failed</div>
+                <div className="alert-title">Installation failed</div>
                 <div className="alert-detail">{error}</div>
               </div>
             </div>

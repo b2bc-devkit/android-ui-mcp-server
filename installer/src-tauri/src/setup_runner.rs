@@ -21,6 +21,7 @@ fn get_config_path(client_id: &str) -> Option<PathBuf> {
                 .join("windsurf")
                 .join("mcp_config.json"),
         ),
+        "devin" => crate::mcp_clients::devin_config_dir().map(|dir| dir.join("mcp_config.json")),
         "vscode" => Some(appdata?.join("Code").join("User").join("mcp.json")),
         "vscode-insiders" => Some(
             appdata?
@@ -320,6 +321,7 @@ pub(crate) fn remove_mcp_configs() {
         "claude-code",
         "cursor",
         "windsurf",
+        "devin",
         "vscode",
         "vscode-insiders",
         "codex",
@@ -464,6 +466,11 @@ mod tests {
         let _guard = test_lock();
         let (_root, appdata, home, _guards) = redirect_env("setup-paths");
 
+        #[cfg(not(target_os = "macos"))]
+        let devin_config = appdata.join("devin").join("mcp_config.json");
+        #[cfg(target_os = "macos")]
+        let devin_config = home.join(".config").join("devin").join("mcp_config.json");
+
         let cases: &[(&str, PathBuf)] = &[
             (
                 "claude-desktop",
@@ -477,6 +484,7 @@ mod tests {
                     .join("windsurf")
                     .join("mcp_config.json"),
             ),
+            ("devin", devin_config),
             ("vscode", appdata.join("Code").join("User").join("mcp.json")),
             (
                 "vscode-insiders",
@@ -534,6 +542,7 @@ mod tests {
                 "claude-code",
                 "cursor",
                 "windsurf",
+                "devin",
                 "vscode",
                 "vscode-insiders",
                 "codex",
@@ -551,6 +560,7 @@ mod tests {
             let _xg = EnvVar::unset("XDG_CONFIG_HOME");
             assert_eq!(get_config_path("claude-code"), None);
             assert_eq!(get_config_path("claude-desktop"), None);
+            assert_eq!(get_config_path("devin"), None);
         }
     }
 

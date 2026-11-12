@@ -235,7 +235,7 @@ pub(crate) fn launch_application(install_dir: &Path) {
     #[cfg(windows)]
     let exe_name = "Android UI MCP Server.exe";
     #[cfg(target_os = "macos")]
-    let exe_name = "Android UI MCP Server.app/Contents/MacOS/Android UI MCP Server";
+    let exe_name = "Android UI MCP Server.app/Contents/MacOS/android-ui-mcp-server";
     #[cfg(all(unix, not(target_os = "macos")))]
     let exe_name = "android-ui-mcp-server";
 

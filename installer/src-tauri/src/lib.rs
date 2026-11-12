@@ -69,7 +69,7 @@ fn check_adb() -> Result<adb::AdbCheckResult, String> {
 }
 
 #[tauri::command]
-async fn download_adb<R: Runtime>(window: Window<R>) -> Result<String, String> {
+async fn install_adb<R: Runtime>(window: Window<R>) -> Result<String, String> {
     let window = window.clone();
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(test)]
@@ -77,10 +77,10 @@ async fn download_adb<R: Runtime>(window: Window<R>) -> Result<String, String> {
             !crate::test_support::take_spawn_blocking_panic(),
             "test-injected spawn_blocking panic"
         );
-        adb::download_adb(&window)
+        adb::install_adb(&window)
     })
     .await
-    .map_err(|e| format!("ADB download task panicked: {e}"))?
+    .map_err(|e| format!("ADB install task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -150,7 +150,7 @@ pub fn run() {
             get_installer_context,
             detect_mcp_clients,
             check_adb,
-            download_adb,
+            install_adb,
             relaunch_elevated,
             start_install,
             close_app,
@@ -249,7 +249,7 @@ mod tests {
         // A panicking spawn_blocking task surfaces as JoinError → the
         // map_err closures on the async command wrappers run.
         crate::test_support::arm_spawn_blocking_panic();
-        let err = tauri::async_runtime::block_on(download_adb(window.clone()))
+        let err = tauri::async_runtime::block_on(install_adb(window.clone()))
             .expect_err("expected JoinError");
         assert!(err.contains("panicked"), "got: {err}");
 
@@ -281,7 +281,7 @@ mod tests {
         let _xg =
             crate::test_support::EnvVar::set("XDG_CONFIG_HOME", root.path().join("xdg-config"));
         let clients = detect_mcp_clients();
-        assert_eq!(clients.len(), 10);
+        assert_eq!(clients.len(), 11);
         assert!(clients.iter().all(|c| !c.installed));
     }
 
@@ -294,13 +294,16 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_command_runs_blocking_download() {
+    fn install_adb_command_runs_blocking_install() {
         let _guard = test_lock();
         let app = crate::test_support::mock_app();
         let window = crate::test_support::mock_window(&app);
         let root = temp_dir("lib-adbdl");
         let install_dir = root.path().join("adb-install");
         crate::test_support::set_adb_dir(Some(install_dir));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
 
         // Serve a real platform-tools zip from a local HTTP server.
         let zip_path = root.path().join("pt.zip");
@@ -324,9 +327,10 @@ mod tests {
         let port = crate::test_support::spawn_http_server("200 OK", &[], body, Some(len));
         crate::test_support::set_adb_url(Some(format!("http://127.0.0.1:{port}/pt.zip")));
 
-        let result = tauri::async_runtime::block_on(download_adb(window));
+        let result = tauri::async_runtime::block_on(install_adb(window));
         crate::test_support::set_adb_dir(None);
         crate::test_support::set_adb_url(None);
+        crate::test_support::set_adb_pm_override(None);
 
         let path = result.expect("download should succeed");
         assert!(std::path::Path::new(&path).exists());
@@ -448,12 +452,12 @@ mod tests {
     /// exercise the generated IPC wrappers via `tauri::test::get_ipc_response`
     /// — coverage that direct command calls skip.
     ///
-    /// `download_adb` is intentionally absent: its wrapper is the smallest of
+    /// `install_adb` is intentionally absent: its wrapper is the smallest of
     /// the three (single injected `Window` arg, no JSON params), so LLVM
     /// inlines it at every callsite and the outlined copy the coverage map
     /// attributes to the `#[tauri::command]` line is unreachable dead code.
     /// The command body itself is covered by
-    /// `download_adb_command_runs_blocking_download`, and the identical
+    /// `install_adb_command_runs_blocking_install`, and the identical
     /// wrapper pattern is exercised through the other two commands.
     fn ipc_app() -> tauri::App<tauri::test::MockRuntime> {
         tauri::test::mock_builder()
@@ -485,7 +489,7 @@ mod tests {
     }
 
     /// Drives the IPC-routed async commands through the real IPC dispatch
-    /// path (`download_adb` is covered by a direct call — see `ipc_app`).
+    /// path (`install_adb` is covered by a direct call — see `ipc_app`).
     /// Each uses a fast-failure branch so no downloads, elevation prompts,
     /// or full installs are needed — the goal is wrapper coverage only.
     #[test]

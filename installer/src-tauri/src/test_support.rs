@@ -298,6 +298,48 @@ pub(crate) fn set_adb_url(url: Option<String>) {
     *mutex_lock(&TEST_ADB_URL) = url;
 }
 
+/// How `adb::detect_package_manager` should behave under test.
+#[derive(Clone)]
+pub(crate) enum AdbPmOverride {
+    /// Pretend no package manager exists — forces the download fallback.
+    Disabled,
+    /// Run `argv[0]` with `argv[1..]` as the "package manager".
+    Command { name: String, argv: Vec<String> },
+}
+
+static TEST_ADB_PM: Mutex<Option<AdbPmOverride>> = Mutex::new(None);
+
+/// Forced result for `adb::find_adb` under test.
+#[derive(Clone)]
+pub(crate) enum AdbPathOverride {
+    /// `find_adb` reports "not found".
+    NotFound,
+    /// `find_adb` reports the given binary path.
+    Found(PathBuf),
+}
+
+static TEST_ADB_PATH: Mutex<Option<AdbPathOverride>> = Mutex::new(None);
+
+/// The `find_adb` override, if installed.
+pub(crate) fn adb_path_override() -> Option<AdbPathOverride> {
+    mutex_lock(&TEST_ADB_PATH).clone()
+}
+
+/// Installs (`Some`) or clears (`None`) the `find_adb` override.
+pub(crate) fn set_adb_path(path: Option<AdbPathOverride>) {
+    *mutex_lock(&TEST_ADB_PATH) = path;
+}
+
+/// The package-manager override, if installed.
+pub(crate) fn adb_pm_override() -> Option<AdbPmOverride> {
+    mutex_lock(&TEST_ADB_PM).clone()
+}
+
+/// Installs (`Some`) or clears (`None`) the package-manager override.
+pub(crate) fn set_adb_pm_override(over: Option<AdbPmOverride>) {
+    *mutex_lock(&TEST_ADB_PM) = over;
+}
+
 // ---------- extract.rs overrides ----------
 
 static TEST_BUNDLED_ZIP: Mutex<Option<PathBuf>> = Mutex::new(None);

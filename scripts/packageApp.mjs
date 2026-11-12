@@ -4,16 +4,26 @@
  *
  * The installer extracts this zip into the user's chosen install directory.
  * Expected contents:
- *   - Android UI MCP Server.exe  (the main Tauri app binary)
+ *   - Windows: Android UI MCP Server.exe  (the main Tauri app binary)
+ *   - macOS:   Android UI MCP Server.app (the full .app bundle)
  *   - ui/dist/                   (React UI static files, used as fallback by axum)
+ *   - docs/ + README*.md         (embedded docs served by tools.docs)
  *
  * Usage:
  *   node scripts/packageApp.mjs [--build]
  *
  * With `--build`, the script first builds the main Tauri app in release mode.
+ * On macOS that means `cargo tauri build --target universal-apple-darwin`
+ * (produces the .app bundle); on Windows `cargo build --release`.
  */
 import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +32,8 @@ import { ZipArchive } from 'archiver';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
+const IS_MACOS = process.platform === 'darwin';
+
 const APP_EXE = path.join(ROOT, 'target', 'release', 'android-ui-mcp-server.exe');
 const UI_DIST = path.join(ROOT, 'ui', 'dist');
 const RESOURCES_DIR = path.join(ROOT, 'installer', 'src-tauri', 'resources');
@@ -29,6 +41,16 @@ const ZIP_PATH = path.join(RESOURCES_DIR, 'app-package.zip');
 const README_FILENAME_RE = /^README(?:\.[a-z]+)?\.md$/;
 
 export { README_FILENAME_RE };
+
+// Candidate bundle dirs for the macOS .app, in preference order. A plain
+// `cargo tauri build` (no --target) lands in target/release/bundle; targeted
+// builds land under target/<triple>/release/bundle.
+const MACOS_BUNDLE_DIRS = [
+  'target/universal-apple-darwin/release/bundle/macos',
+  'target/aarch64-apple-darwin/release/bundle/macos',
+  'target/x86_64-apple-darwin/release/bundle/macos',
+  'target/release/bundle/macos',
+];
 
 const cliArgs = process.argv.slice(2);
 const shouldBuild = cliArgs.includes('--build');
@@ -52,7 +74,75 @@ function run(cmd, args, cwd) {
   });
 }
 
-async function main() {
+/// Locate the built `Android UI MCP Server.app` bundle, preferring the
+/// universal build. Returns the newest .app when several exist.
+export function findMacosAppBundle() {
+  for (const rel of MACOS_BUNDLE_DIRS) {
+    const dir = path.join(ROOT, rel);
+    if (!existsSync(dir)) {
+      continue;
+    }
+    const apps = readdirSync(dir)
+      .filter((name) => name.endsWith('.app'))
+      .map((name) => path.join(dir, name))
+      .filter((p) => statSync(p).isDirectory());
+    if (apps.length === 0) {
+      continue;
+    }
+    apps.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    return apps[0];
+  }
+  return null;
+}
+
+/// Shared zip writer: `payloads` are `[absolutePath, archiveName]` files or
+/// directories to add, followed by the common ui/dist + docs + README entries.
+async function writePackageZip(payloads) {
+  mkdirSync(RESOURCES_DIR, { recursive: true });
+
+  console.log('=== Packaging app for offline installer ===');
+  for (const [, archiveName] of payloads) {
+    console.log(`  ${archiveName}`);
+  }
+  console.log(`  UI:  ${UI_DIST}`);
+  console.log(`  Out: ${ZIP_PATH}`);
+
+  const output = createWriteStream(ZIP_PATH);
+  const archive = new ZipArchive({ zlib: { level: 9 } });
+
+  archive.on('warning', (err) => {
+    console.warn(`Archiver warning: ${err.message}`);
+  });
+
+  const archiveDone = new Promise((resolve, reject) => {
+    archive.on('error', reject);
+    output.on('close', resolve);
+    output.on('error', reject);
+  });
+
+  archive.pipe(output);
+  for (const [src, name] of payloads) {
+    const stat = statSync(src);
+    if (stat.isDirectory()) {
+      archive.directory(src, name);
+    } else {
+      archive.file(src, { name });
+    }
+  }
+  archive.directory(UI_DIST, 'ui/dist');
+  archive.directory(path.join(ROOT, 'docs'), 'docs');
+  for (const file of readdirSync(ROOT).filter((name) => README_FILENAME_RE.test(name))) {
+    archive.file(path.join(ROOT, file), { name: file });
+  }
+
+  await archive.finalize();
+  await archiveDone;
+
+  const size = statSync(ZIP_PATH).size;
+  console.log(`\nCreated ${ZIP_PATH} (${(size / 1024 / 1024).toFixed(2)} MB)`);
+}
+
+async function mainWindows() {
   if ((shouldBuild || !existsSync(APP_EXE)) && !existsSync(cargoExe)) {
     console.error(`cargo.exe not found at: ${cargoExe}`);
     console.error('Install the Rust toolchain via https://rustup.rs/');
@@ -77,39 +167,38 @@ async function main() {
     process.exit(1);
   }
 
-  mkdirSync(RESOURCES_DIR, { recursive: true });
+  await writePackageZip([[APP_EXE, 'Android UI MCP Server.exe']]);
+}
 
-  console.log('=== Packaging app for offline installer ===');
-  console.log(`  App: ${APP_EXE}`);
-  console.log(`  UI:  ${UI_DIST}`);
-  console.log(`  Out: ${ZIP_PATH}`);
-
-  const output = createWriteStream(ZIP_PATH);
-  const archive = new ZipArchive({ zlib: { level: 9 } });
-
-  archive.on('warning', (err) => {
-    console.warn(`Archiver warning: ${err.message}`);
-  });
-
-  const archiveDone = new Promise((resolve, reject) => {
-    archive.on('error', reject);
-    output.on('close', resolve);
-    output.on('error', reject);
-  });
-
-  archive.pipe(output);
-  archive.file(APP_EXE, { name: 'Android UI MCP Server.exe' });
-  archive.directory(UI_DIST, 'ui/dist');
-  archive.directory(path.join(ROOT, 'docs'), 'docs');
-  for (const file of readdirSync(ROOT).filter((name) => README_FILENAME_RE.test(name))) {
-    archive.file(path.join(ROOT, file), { name: file });
+async function mainMacos() {
+  let appBundle = findMacosAppBundle();
+  if (shouldBuild || !appBundle) {
+    console.log('=== Building main Tauri app bundle (macOS universal) ===');
+    // `cargo tauri build` also runs the app's beforeBuildCommand (build:ui).
+    await run('cargo', ['tauri', 'build', '--target', 'universal-apple-darwin'], ROOT);
+    appBundle = findMacosAppBundle();
   }
 
-  await archive.finalize();
-  await archiveDone;
+  if (!appBundle) {
+    console.error('Android UI MCP Server.app bundle not found.');
+    console.error('Run "cargo tauri build --target universal-apple-darwin" first.');
+    process.exit(1);
+  }
+  if (!existsSync(UI_DIST)) {
+    console.error(`UI dist not found: ${UI_DIST}. Run "npm run build:ui" first.`);
+    process.exit(1);
+  }
 
-  const size = statSync(ZIP_PATH).size;
-  console.log(`\nCreated ${ZIP_PATH} (${(size / 1024 / 1024).toFixed(2)} MB)`);
+  const bundleName = path.basename(appBundle);
+  await writePackageZip([[appBundle, bundleName]]);
+}
+
+async function main() {
+  if (IS_MACOS) {
+    await mainMacos();
+  } else {
+    await mainWindows();
+  }
 }
 
 // Run main only when invoked directly (not when imported by tests).

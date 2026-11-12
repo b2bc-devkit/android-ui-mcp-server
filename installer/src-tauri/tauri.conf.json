@@ -27,9 +27,6 @@
     "active": false,
     "targets": [],
     "icon": ["icons/android-ui-mcp-server.ico"],
-    "resources": {
-      "resources/app-package.zip": "resources/app-package.zip"
-    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"

@@ -103,7 +103,7 @@ ui/src/                        # React frontend (TypeScript — loaded by Tauri 
 ```
 
 ```
-installer/                    # Custom Tauri/Rust Windows installer
+installer/                    # Custom Tauri/Rust installer (Windows .exe / macOS .app+.dmg)
 ├── src/                      # React frontend — 5-step wizard (welcome → MCP clients → path → progress → finish)
 │   ├── App.tsx               # Wizard component with step state management
 │   └── styles.css            # Dark theme CSS
@@ -113,9 +113,11 @@ installer/                    # Custom Tauri/Rust Windows installer
     └── src/
         ├── main.rs           # Entry point — --uninstall flag check, else launches GUI
         ├── lib.rs            # Tauri app builder + command handlers
+        ├── adb.rs            # Detect ADB (PATH + known locations) + install via
+        │                     # brew/winget/pkexec package manager, zip download fallback
         ├── detect.rs         # Kill running instances + find/uninstall old versions
         ├── extract.rs        # Zip extraction with progress events
-        ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+        ├── mcp_clients.rs    # Detect 11 MCP clients (Claude, Cursor, Windsurf, Devin, etc.)
         ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
         ├── registry.rs       # Write/remove uninstall registry entries
         ├── setup_runner.rs   # Write MCP client config files (Rust, no Node.js)
@@ -305,6 +307,9 @@ See the [Windows Installer](#windows-installer) section below for details.
 npm run setup:rust-tools   # one-time: installs cargo-tauri + both Apple targets
 cargo tauri build --target universal-apple-darwin --bundles app,dmg
                            # universal .app + .dmg → src-tauri/target/universal-apple-darwin/release/bundle/
+
+npm run dist:macos         # macOS Setup installer (.app + .dmg of the
+                           # installer GUI) — see "macOS installer build" below
 ```
 
 `tauri.conf.json` `bundle.targets` lists only Windows installers (`nsis`,
@@ -397,17 +402,20 @@ installer/
 │   └── styles.css            # Dark theme CSS
 └── src-tauri/
     ├── Cargo.toml            # Rust deps (tauri, zip, winreg, sha2, reqwest for online)
-    ├── tauri.conf.json       # Tauri config (window size, CSP, resources)
-    ├── build.rs              # Tauri build script
+    ├── tauri.conf.json       # Tauri config (window size, CSP; bundle.active=false)
+    ├── tauri.macos.conf.json # macOS-only overrides — enables .app + .dmg bundling
+    ├── build.rs              # Tauri build script (+ empty app-package.zip placeholder)
     ├── capabilities/         # Tauri v2 permissions (shell, dialog, events)
     ├── icons/                # App icons (.ico, .png)
     ├── resources/            # app-package.zip (embedded via include_bytes! for offline)
     └── src/
         ├── main.rs           # Entry point — checks --uninstall flag, else launches GUI
         ├── lib.rs            # Tauri app builder + command handlers
+        ├── adb.rs            # Detect ADB (PATH + known locations) + install via
+        │                     # brew/winget/pkexec package manager, zip download fallback
         ├── detect.rs         # Kill running instances + find/uninstall old versions
         ├── extract.rs        # Zip extraction with progress events
-        ├── mcp_clients.rs    # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+        ├── mcp_clients.rs    # Detect 11 MCP clients (Claude, Cursor, Windsurf, Devin, etc.)
         ├── shortcuts.rs      # Create Desktop + Start Menu .lnk shortcuts
         ├── registry.rs       # Write/remove uninstall registry entries
         ├── setup_runner.rs   # Write MCP client config files (Rust, no Node.js)
@@ -429,6 +437,11 @@ npm run dist:tauri:online
 
 # Fast dev build (debug profile, no optimization)
 npm run dist:tauri:fast
+
+# macOS installer: builds main .app (universal) → app-package.zip →
+# "Android UI MCP Server Setup.app" + .dmg in installer bundle output,
+# copied to release/. Must be run on macOS.
+npm run dist:macos
 
 # Regenerate shortcut and Tauri icons from the master SVG
 npm run icons:generate
@@ -458,14 +471,49 @@ files during compilation. Setting `CARGO_TARGET_DIR` to a temp directory
 (e.g. `C:\temp\tauri-build`) avoids this. Alternatively, add a Defender
 exclusion for the target directory.
 
+### macOS installer build
+
+The same `installer/` project builds on macOS. Bundling is enabled only for
+macOS via `installer/src-tauri/tauri.macos.conf.json` (merged automatically
+by `tauri build` — enables `.app` + `.dmg` targets; `bundle.active` stays
+`false` for Windows so it still emits the bare `.exe`).
+
+```bash
+npm run dist:macos     # scripts/distMacos.mjs — full pipeline on macOS
+```
+
+The pipeline:
+1. `cargo tauri build --target universal-apple-darwin` — builds the main
+   app `.app` bundle (universal aarch64+x86_64) in
+   `target/universal-apple-darwin/release/bundle/macos/`.
+2. `scripts/packageApp.mjs` — on macOS zips the whole `.app` (Unix exec
+   permissions preserved) + `ui/dist` + `docs` + READMEs into
+   `installer/src-tauri/resources/app-package.zip`.
+3. `tauri build --features offline` in `installer/` — embeds the zip via
+   `include_bytes!` and bundles `Android UI MCP Server Setup.app` +
+   `Android UI MCP Server Setup_<version>_aarch64.dmg` in
+   `installer/src-tauri/target/release/bundle/`.
+4. The `.dmg` is copied to `release/` alongside the Windows `.exe`.
+
+Notes:
+- `build.rs` writes a minimal empty `app-package.zip` when absent so
+  `cargo check`/`cargo test` compile on a fresh checkout; real builds always
+  regenerate it via packageApp.mjs first.
+- `extract.rs` restores Unix file modes from the zip — required for the
+  `.app`'s `Contents/MacOS` executables to stay executable.
+- The dmg step (`bundle_dmg.sh`) opens a Finder window briefly to style the
+  volume (Application shortcut + icon positions) and requires Automation
+  permission for Finder; it fails if a same-named `.dmg` already exists in
+  `bundle/macos/` (leftover artifacts are not cleaned there).
+
 ### Install flow
 
 The installer wizard has 5 steps:
 
 1. **Welcome** — intro screen with "Next" button
-2. **MCP clients** — checkboxes for 10 detected AI tools (Claude Desktop,
+2. **MCP clients** — checkboxes for 11 detected AI tools (Claude Desktop,
    Claude Code, Cursor, Windsurf, VS Code, VS Code Insiders, Antigravity,
-   Codex, Cline, Roo Code). Uninstalled tools are disabled.
+   Codex, Cline, Roo Code, Devin CLI). Uninstalled tools are disabled.
 3. **Scope and path** — choose current-user installation under
    `%LOCALAPPDATA%\Programs` or all-users installation under `%ProgramFiles%`.
    The all-users option relaunches the installer through UAC and resumes the
@@ -734,8 +782,9 @@ crates/
 │       ├── scope.rs           # InstallScope (CurrentUser / AllUsers)
 │       ├── registry.rs        # Windows uninstall registry entries
 │       ├── shortcuts.rs       # Desktop + Start Menu .lnk creation
+│       ├── adb.rs             # Detect/install ADB via package manager (zip fallback)
 │       ├── detect.rs          # Find/remove existing installations
-│       ├── mcp_clients.rs     # Detect 10 MCP clients (Claude, Cursor, Windsurf, etc.)
+│       ├── mcp_clients.rs     # Detect 11 MCP clients (Claude, Cursor, Windsurf, Devin, etc.)
 │       └── privilege.rs       # UAC elevation (ShellExecuteW "runas")
 └── mcp-server/                # Main MCP server crate (82 tools, domain library)
     └── src/

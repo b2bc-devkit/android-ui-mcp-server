@@ -1,12 +1,19 @@
-//! ADB platform-tools detection and downloader for the installer.
+//! ADB detection and installation for the installer.
 //!
-//! Checks whether `adb` is available on the system PATH. If not, downloads
-//! the official Google platform-tools archive for the current platform,
-//! extracts it to a persistent directory, and returns the path to the
-//! `adb` binary.
+//! Detection goes beyond `which` because GUI apps on macOS inherit a minimal
+//! launchd `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) that hides `adb` in
+//! Homebrew prefixes and SDK `platform-tools` directories. Candidates:
+//! `PATH`, `ANDROID_HOME`/`ANDROID_SDK_ROOT`, a previous installer download,
+//! and platform well-known locations (Homebrew prefixes, WinGet Links,
+//! Android SDK dirs).
+//!
+//! Installation prefers the platform's native package manager — Homebrew on
+//! macOS, winget on Windows, the distro manager via `pkexec` on Linux — and
+//! falls back to downloading the official Google platform-tools archive.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
 use tauri::{Emitter, Runtime, Window};
 
 #[cfg(target_os = "windows")]
@@ -56,8 +63,8 @@ const fn adb_binary_name() -> &'static str {
     "adb"
 }
 
-/// Install directory used by `download_adb` — test-overridable so tests
-/// never touch the real `~/.android-ui-mcp-server` location.
+/// Install directory used by `download_platform_tools` — test-overridable
+/// so tests never touch the real `~/.android-ui-mcp-server` location.
 fn adb_install_dir() -> Option<PathBuf> {
     #[cfg(test)]
     {
@@ -68,8 +75,8 @@ fn adb_install_dir() -> Option<PathBuf> {
     default_install_dir()
 }
 
-/// Download URL used by `download_adb` — test-overridable so tests can
-/// point at a local HTTP server instead of dl.google.com.
+/// Download URL used by `download_platform_tools` — test-overridable so
+/// tests can point at a local HTTP server instead of dl.google.com.
 fn adb_download_url() -> String {
     #[cfg(test)]
     {
@@ -84,41 +91,320 @@ fn adb_download_url() -> String {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AdbCheckResult {
-    /// Whether `adb` was found on the system PATH.
+    /// Whether `adb` was found on the system PATH or a known location.
     pub(crate) found: bool,
     /// Resolved path to the `adb` binary (if found).
     pub(crate) path: Option<String>,
     /// Path where ADB would be installed if downloaded.
     pub(crate) download_path: Option<String>,
+    /// Package manager `install_adb` will use (None → direct download).
+    pub(crate) install_method: Option<String>,
 }
 
-/// Check whether `adb` is available on the system PATH.
+/// Candidate `adb` locations beyond `PATH`, in priority order: previous
+/// installer download, SDK env vars, then platform well-known locations.
+fn adb_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(dir) = adb_install_dir() {
+        candidates.push(dir.join("platform-tools").join(adb_binary_name()));
+    }
+    for var in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Some(root) = std::env::var_os(var) {
+            candidates.push(
+                PathBuf::from(root)
+                    .join("platform-tools")
+                    .join(adb_binary_name()),
+            );
+        }
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from));
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(PathBuf::from("/opt/homebrew/bin/adb"));
+        candidates.push(PathBuf::from("/usr/local/bin/adb"));
+        if let Some(home) = &home {
+            candidates.push(home.join("Library/Android/sdk/platform-tools/adb"));
+            candidates.push(home.join("Android/Sdk/platform-tools/adb"));
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(home) = &home {
+            candidates.push(home.join("Android/Sdk/platform-tools/adb"));
+        }
+        candidates.push(PathBuf::from("/opt/android-sdk/platform-tools/adb"));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+            candidates.push(local.join("Android/Sdk/platform-tools/adb.exe"));
+            candidates.push(local.join("Microsoft/WinGet/Links/adb.exe"));
+        }
+        candidates.push(PathBuf::from(r"C:\Android\Sdk\platform-tools\adb.exe"));
+    }
+    candidates
+}
+
+/// Locate an `adb` binary: `PATH` first (respects an explicit user setup),
+/// then [`adb_candidates`]. Returns `None` when adb is truly absent.
+pub(crate) fn find_adb() -> Option<PathBuf> {
+    #[cfg(test)]
+    match crate::test_support::adb_path_override() {
+        Some(crate::test_support::AdbPathOverride::Found(path)) => return Some(path),
+        Some(crate::test_support::AdbPathOverride::NotFound) => return None,
+        None => {}
+    }
+    if let Ok(path) = which::which("adb") {
+        return Some(path);
+    }
+    adb_candidates().into_iter().find(|path| path.is_file())
+}
+
+/// Check whether `adb` is available on the system.
 pub(crate) fn check_adb() -> AdbCheckResult {
-    let found = which::which("adb").ok();
-    let path = found.as_ref().map(|p| p.to_string_lossy().into_owned());
+    let found = find_adb();
+    let path = found.map(|p| p.to_string_lossy().into_owned());
     let download_path = default_install_dir()
         .map(|d| d.join("platform-tools").join(adb_binary_name()))
         .map(|p| p.to_string_lossy().into_owned());
     AdbCheckResult {
-        found: found.is_some(),
+        found: path.is_some(),
         path,
         download_path,
+        install_method: detect_package_manager().map(|pm| pm.name),
     }
 }
 
-/// Progress event emitted to the frontend during ADB download.
+/// A package manager that can install platform-tools, already resolved to
+/// an executable plus the full install argument list.
+struct PmSpec {
+    /// Display name shown in the UI ("Homebrew", "winget", "apt", …).
+    name: String,
+    /// Resolved executable (brew / winget / pkexec).
+    program: PathBuf,
+    /// Arguments implementing `install platform-tools`.
+    args: Vec<String>,
+}
+
+/// Detect the platform's native package manager for installing ADB.
+///
+/// - macOS: `brew install --cask android-platform-tools` — Homebrew is
+///   looked up in `PATH` plus `/opt/homebrew/bin` and `/usr/local/bin`,
+///   which the minimal launchd `PATH` does not cover.
+/// - Windows: `winget install Google.PlatformTools` — resolves via `PATH`
+///   or the WindowsApps app-execution-alias directory.
+/// - Linux: the first available distro package manager, run through
+///   `pkexec` for a graphical elevation prompt. Debian-family systems get
+///   `adb || android-tools-adb` (the package was renamed in Debian 12 /
+///   Ubuntu 22.10); everything else installs `android-tools`.
+///
+/// Returns `None` when no usable manager exists — the caller falls back to
+/// the platform-tools zip download.
+fn detect_package_manager() -> Option<PmSpec> {
+    #[cfg(test)]
+    match crate::test_support::adb_pm_override() {
+        Some(crate::test_support::AdbPmOverride::Disabled) => return None,
+        Some(crate::test_support::AdbPmOverride::Command { name, argv }) => {
+            let (program, args) = argv.split_first()?;
+            return Some(PmSpec {
+                name,
+                program: PathBuf::from(program),
+                args: args.to_vec(),
+            });
+        }
+        None => {}
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let brew = which::which("brew").ok().or_else(|| {
+            ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+                .iter()
+                .map(PathBuf::from)
+                .find(|path| path.is_file())
+        })?;
+        Some(PmSpec {
+            name: "Homebrew".to_string(),
+            program: brew,
+            args: ["install", "--cask", "android-platform-tools"]
+                .iter()
+                .map(|arg| (*arg).to_string())
+                .collect(),
+        })
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let winget = which::which("winget").ok().or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .map(|dir| dir.join("Microsoft/WindowsApps/winget.exe"))
+                .filter(|path| path.is_file())
+        })?;
+        Some(PmSpec {
+            name: "winget".to_string(),
+            program: winget,
+            args: [
+                "install",
+                "--id",
+                "Google.PlatformTools",
+                "-e",
+                "--accept-package-agreements",
+                "--accept-source-agreements",
+                "--disable-interactivity",
+            ]
+            .iter()
+            .map(|arg| (*arg).to_string())
+            .collect(),
+        })
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let pkexec = which::which("pkexec").ok()?;
+        const MANAGERS: [(&str, &str); 6] = [
+            ("apt-get", "apt"),
+            ("dnf", "dnf"),
+            ("yum", "yum"),
+            ("pacman", "pacman"),
+            ("zypper", "zypper"),
+            ("apk", "apk"),
+        ];
+        for (binary, name) in MANAGERS {
+            let Ok(program) = which::which(binary) else {
+                continue;
+            };
+            let args = if binary == "apt-get" {
+                vec![
+                    "/bin/sh".to_string(),
+                    "-c".to_string(),
+                    "apt-get install -y adb || apt-get install -y android-tools-adb".to_string(),
+                ]
+            } else {
+                let rest: Vec<&str> = match binary {
+                    "dnf" | "yum" => vec!["install", "-y", "android-tools"],
+                    "pacman" => vec!["-S", "--noconfirm", "--needed", "android-tools"],
+                    "zypper" => vec!["--non-interactive", "install", "android-tools"],
+                    _ => vec!["add", "android-tools"],
+                };
+                std::iter::once(program.to_string_lossy().into_owned())
+                    .chain(rest.iter().map(|arg| (*arg).to_string()))
+                    .collect()
+            };
+            return Some(PmSpec {
+                name: name.to_string(),
+                program: pkexec,
+                args,
+            });
+        }
+        None
+    }
+}
+
+/// Progress event emitted to the frontend during ADB installation.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AdbDownloadProgress {
+struct AdbInstallProgress {
     stage: String,
     percent: u64,
     message: String,
 }
 
+fn emit_progress<R: Runtime>(window: &Window<R>, stage: &str, percent: u64, message: String) {
+    let _ = window.emit(
+        "adb-install-progress",
+        AdbInstallProgress {
+            stage: stage.to_string(),
+            percent,
+            message,
+        },
+    );
+}
+
+/// Install ADB for the user. Prefers the platform's native package manager
+/// (Homebrew / winget / distro manager via `pkexec`); when none is available
+/// or it fails, falls back to downloading the official platform-tools zip.
+/// Progress is emitted to the frontend via `adb-install-progress` events.
+/// Returns the resolved path to the `adb` binary.
+pub(crate) fn install_adb<R: Runtime>(window: &Window<R>) -> Result<String, String> {
+    let mut failures: Vec<String> = Vec::new();
+
+    if let Some(pm) = detect_package_manager() {
+        emit_progress(
+            window,
+            "installing",
+            0,
+            format!("Installing platform-tools via {}...", pm.name),
+        );
+        match run_package_manager(&pm, window) {
+            Err(spawn_error) => failures.push(format!("{}: {spawn_error}", pm.name)),
+            Ok(status) => match find_adb() {
+                Some(path) => {
+                    let path = path.to_string_lossy().into_owned();
+                    emit_progress(window, "done", 100, format!("ADB installed to {path}"));
+                    return Ok(path);
+                }
+                None => failures.push(format!(
+                    "{}: exited with {status} but adb was not found afterwards",
+                    pm.name
+                )),
+            },
+        }
+    }
+
+    match download_platform_tools(window) {
+        Ok(path) => Ok(path),
+        Err(download_error) => {
+            failures.push(format!("download: {download_error}"));
+            Err(failures.join("; "))
+        }
+    }
+}
+
+/// Runs the package manager command, forwarding each output line to the
+/// frontend as an `installing` progress event. Returns the exit status —
+/// a non-zero exit is not an error here because a partial success (e.g.
+/// "already installed") may still leave a working `adb` behind.
+fn run_package_manager<R: Runtime>(pm: &PmSpec, window: &Window<R>) -> Result<ExitStatus, String> {
+    use std::io::{BufRead, BufReader};
+
+    let mut child = Command::new(&pm.program)
+        .args(&pm.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to launch: {e}"))?;
+
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "stderr pipe missing".to_string())?;
+    let stderr_window = window.clone();
+    let stderr_reader = std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let line = line.trim();
+            if !line.is_empty() {
+                emit_progress(&stderr_window, "installing", 0, line.to_string());
+            }
+        }
+    });
+
+    if let Some(stdout) = child.stdout.take() {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let line = line.trim();
+            if !line.is_empty() {
+                emit_progress(window, "installing", 0, line.to_string());
+            }
+        }
+    }
+    let _ = stderr_reader.join();
+    child.wait().map_err(|e| format!("failed to wait: {e}"))
+}
+
 /// Download the official platform-tools zip, extract it, and return the
-/// path to the `adb` binary. Progress is emitted to the frontend via
-/// Tauri events.
-pub(crate) fn download_adb<R: Runtime>(window: &Window<R>) -> Result<String, String> {
+/// path to the `adb` binary. Used when no package manager is available.
+fn download_platform_tools<R: Runtime>(window: &Window<R>) -> Result<String, String> {
     use std::io::Read;
 
     let install_dir = adb_install_dir().ok_or("Could not determine install directory")?;
@@ -127,13 +413,11 @@ pub(crate) fn download_adb<R: Runtime>(window: &Window<R>) -> Result<String, Str
 
     let zip_path = install_dir.join("platform-tools.zip");
 
-    let _ = window.emit(
-        "adb-download-progress",
-        AdbDownloadProgress {
-            stage: "downloading".to_string(),
-            percent: 0,
-            message: "Downloading platform-tools...".to_string(),
-        },
+    emit_progress(
+        window,
+        "downloading",
+        0,
+        "Downloading platform-tools...".to_string(),
     );
 
     // Use a blocking HTTP client since we're already in spawn_blocking.
@@ -174,26 +458,22 @@ pub(crate) fn download_adb<R: Runtime>(window: &Window<R>) -> Result<String, Str
             let percent = (downloaded * 100) / t.max(1);
             if percent != last_percent {
                 last_percent = percent;
-                let _ = window.emit(
-                    "adb-download-progress",
-                    AdbDownloadProgress {
-                        stage: "downloading".to_string(),
-                        percent,
-                        message: format!("Downloaded {downloaded} / {t} bytes"),
-                    },
+                emit_progress(
+                    window,
+                    "downloading",
+                    percent,
+                    format!("Downloaded {downloaded} / {t} bytes"),
                 );
             }
         }
     }
     drop(zip_file);
 
-    let _ = window.emit(
-        "adb-download-progress",
-        AdbDownloadProgress {
-            stage: "extracting".to_string(),
-            percent: 0,
-            message: "Extracting platform-tools...".to_string(),
-        },
+    emit_progress(
+        window,
+        "extracting",
+        0,
+        "Extracting platform-tools...".to_string(),
     );
 
     let extract_result = extract_zip(&zip_path, &install_dir);
@@ -208,13 +488,11 @@ pub(crate) fn download_adb<R: Runtime>(window: &Window<R>) -> Result<String, Str
         ));
     }
 
-    let _ = window.emit(
-        "adb-download-progress",
-        AdbDownloadProgress {
-            stage: "done".to_string(),
-            percent: 100,
-            message: format!("ADB installed to {}", adb_path.display()),
-        },
+    emit_progress(
+        window,
+        "done",
+        100,
+        format!("ADB installed to {}", adb_path.display()),
     );
 
     Ok(adb_path.to_string_lossy().into_owned())
@@ -386,7 +664,9 @@ mod tests {
         }
     }
 
-    /// Points the ADB overrides at `install_dir` + a local server port.
+    /// Points the ADB overrides at `install_dir` + a local server port, and
+    /// disables the package-manager path so `install_adb` deterministically
+    /// exercises the download fallback on every dev machine.
     fn arm_download(
         install_dir: &Path,
         status: &str,
@@ -394,6 +674,10 @@ mod tests {
         content_length: Option<u64>,
     ) -> u16 {
         crate::test_support::set_adb_dir(Some(install_dir.to_path_buf()));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
+        crate::test_support::set_adb_path(Some(crate::test_support::AdbPathOverride::NotFound));
         let port = crate::test_support::spawn_http_server(status, &[], body, content_length);
         crate::test_support::set_adb_url(Some(format!("http://127.0.0.1:{port}/pt.zip")));
         port
@@ -402,10 +686,12 @@ mod tests {
     fn disarm_download() {
         crate::test_support::set_adb_dir(None);
         crate::test_support::set_adb_url(None);
+        crate::test_support::set_adb_pm_override(None);
+        crate::test_support::set_adb_path(None);
     }
 
     #[test]
-    fn download_adb_success_end_to_end() {
+    fn install_adb_success_end_to_end() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-ok");
         let install_dir = root.path().join("adb-install");
@@ -414,7 +700,7 @@ mod tests {
         arm_download(&install_dir, "200 OK", zip_bytes, Some(len));
 
         let (_app, window) = mock_window();
-        let result = download_adb(&window).expect("download should succeed");
+        let result = install_adb(&window).expect("download should succeed");
 
         let expected = install_dir.join("platform-tools").join(adb_binary_name());
         assert_eq!(result, expected.to_string_lossy());
@@ -425,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_succeeds_without_content_length() {
+    fn install_adb_succeeds_without_content_length() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-nolen");
         let install_dir = root.path().join("adb-install");
@@ -435,7 +721,7 @@ mod tests {
         arm_download(&install_dir, "200 OK", zip_bytes, None);
 
         let (_app, window) = mock_window();
-        let result = download_adb(&window).expect("download should succeed");
+        let result = install_adb(&window).expect("download should succeed");
 
         let expected = install_dir.join("platform-tools").join(adb_binary_name());
         assert_eq!(result, expected.to_string_lossy());
@@ -444,29 +730,33 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_fails_on_http_error() {
+    fn install_adb_fails_on_http_error() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-404");
         let install_dir = root.path().join("adb-install");
         arm_download(&install_dir, "404 Not Found", b"nope".to_vec(), Some(4));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("404"), "got: {err}");
         disarm_download();
     }
 
     #[test]
-    fn download_adb_fails_when_host_unreachable() {
+    fn install_adb_fails_when_host_unreachable() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-refused");
         let install_dir = root.path().join("adb-install");
         crate::test_support::set_adb_dir(Some(install_dir));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
+        crate::test_support::set_adb_path(Some(crate::test_support::AdbPathOverride::NotFound));
         let port = crate::test_support::unused_port();
         crate::test_support::set_adb_url(Some(format!("http://127.0.0.1:{port}/pt.zip")));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(
             err.contains("Failed to download platform-tools"),
             "got: {err}"
@@ -475,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_fails_when_install_dir_blocked() {
+    fn install_adb_fails_when_install_dir_blocked() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-blocked");
         // install_dir path goes through an existing FILE → create_dir_all fails.
@@ -483,17 +773,20 @@ mod tests {
         std::fs::write(&blocker, b"x").unwrap();
         let install_dir = blocker.join("adb-install");
         crate::test_support::set_adb_dir(Some(install_dir));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
         // URL never reached — dir creation fails first; point anywhere.
         crate::test_support::set_adb_url(Some("http://127.0.0.1:9/x.zip".to_string()));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("install directory"), "got: {err}");
         disarm_download();
     }
 
     #[test]
-    fn download_adb_fails_when_zip_path_is_dir() {
+    fn install_adb_fails_when_zip_path_is_dir() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-zipdir");
         let install_dir = root.path().join("adb-install");
@@ -506,7 +799,7 @@ mod tests {
         arm_download(&install_dir, "200 OK", body, Some(len));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("Failed to create zip file"), "got: {err}");
         disarm_download();
     }
@@ -519,7 +812,7 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_fails_when_stream_breaks() {
+    fn install_adb_fails_when_stream_breaks() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-cut");
         let install_dir = root.path().join("adb-install");
@@ -528,7 +821,7 @@ mod tests {
         arm_download(&install_dir, "200 OK", b"short".to_vec(), Some(1_000_000));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(is_download_stream_error(&err), "got: {err}");
         // Cover both `||` operands: the bare phrasing (left false → right
         // runs) and a complete non-match (both false).
@@ -538,7 +831,7 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_fails_when_adb_missing_after_extract() {
+    fn install_adb_fails_when_adb_missing_after_extract() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-noadb");
         let install_dir = root.path().join("adb-install");
@@ -559,7 +852,7 @@ mod tests {
         arm_download(&install_dir, "200 OK", zip_bytes, Some(len));
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("ADB binary not found"), "got: {err}");
         disarm_download();
     }
@@ -665,35 +958,42 @@ mod tests {
     }
 
     #[test]
-    fn download_adb_fails_without_install_dir() {
+    fn install_adb_fails_without_install_dir() {
         let _guard = test_lock();
         crate::test_support::set_adb_dir(None);
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
         // Neither USERPROFILE nor HOME → default_install_dir() → None.
         let _up = crate::test_support::EnvVar::unset("USERPROFILE");
         let _home = crate::test_support::EnvVar::unset("HOME");
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("install directory"), "got: {err}");
+        crate::test_support::set_adb_pm_override(None);
     }
 
     #[test]
-    fn download_adb_fails_when_http_client_cannot_build() {
+    fn install_adb_fails_when_http_client_cannot_build() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-client");
         let install_dir = root.path().join("adb-install");
         crate::test_support::set_adb_dir(Some(install_dir));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
         crate::test_support::set_adb_url(Some("http://127.0.0.1:9/x.zip".to_string()));
         crate::test_support::arm_http_client_fail();
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("HTTP client"), "got: {err}");
         disarm_download();
     }
 
     #[test]
-    fn download_adb_fails_when_zip_write_fails() {
+    fn install_adb_fails_when_zip_write_fails() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-writefail");
         let install_dir = root.path().join("adb-install");
@@ -703,13 +1003,13 @@ mod tests {
         crate::test_support::arm_zip_write_fail();
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("zip chunk"), "got: {err}");
         disarm_download();
     }
 
     #[test]
-    fn download_adb_fails_when_downloaded_zip_is_invalid() {
+    fn install_adb_fails_when_downloaded_zip_is_invalid() {
         let _guard = test_lock();
         let root = temp_dir("adb-dl-badzip");
         let install_dir = root.path().join("adb-install");
@@ -723,7 +1023,7 @@ mod tests {
         );
 
         let (_app, window) = mock_window();
-        let err = download_adb(&window).expect_err("should fail");
+        let err = install_adb(&window).expect_err("should fail");
         assert!(err.contains("zip"), "got: {err}");
         disarm_download();
     }
@@ -798,5 +1098,214 @@ mod tests {
         let err = extract_zip(&zip_path, &dir.path().join("dest"))
             .expect_err("corrupt entry data should fail");
         assert!(err.contains("Failed to extract"), "got: {err}");
+    }
+
+    // ---------- find_adb / package-manager tests ----------
+
+    /// A fake package manager that "installs" adb into `install_dir`'s
+    /// platform-tools folder — the download-install location, which
+    /// `find_adb` checks before platform well-known paths.
+    fn pm_installing_adb(install_dir: &Path) -> crate::test_support::AdbPmOverride {
+        let target = install_dir.join("platform-tools");
+        let adb = target.join(adb_binary_name());
+        #[cfg(unix)]
+        let argv = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            format!(
+                "mkdir -p '{}' && printf adb > '{}'",
+                target.display(),
+                adb.display()
+            ),
+        ];
+        #[cfg(windows)]
+        let argv = vec![
+            "cmd".to_string(),
+            "/C".to_string(),
+            format!(
+                "mkdir \"{}\" & echo adb > \"{}\"",
+                target.display(),
+                adb.display()
+            ),
+        ];
+        crate::test_support::AdbPmOverride::Command {
+            name: "fake-pm".to_string(),
+            argv,
+        }
+    }
+
+    /// A fake package manager that runs, prints output and exits with
+    /// `code` without producing an adb binary.
+    fn noop_pm(code: i32) -> crate::test_support::AdbPmOverride {
+        #[cfg(unix)]
+        let argv = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            format!("echo 'reading package lists'; exit {code}"),
+        ];
+        #[cfg(windows)]
+        let argv = vec![
+            "cmd".to_string(),
+            "/C".to_string(),
+            format!("echo reading package lists & exit {code}"),
+        ];
+        crate::test_support::AdbPmOverride::Command {
+            name: "fake-pm".to_string(),
+            argv,
+        }
+    }
+
+    #[test]
+    fn find_adb_honors_override() {
+        let _guard = test_lock();
+        let fake = PathBuf::from("/somewhere/adb");
+        crate::test_support::set_adb_path(Some(crate::test_support::AdbPathOverride::Found(
+            fake.clone(),
+        )));
+        assert_eq!(find_adb(), Some(fake));
+        crate::test_support::set_adb_path(Some(crate::test_support::AdbPathOverride::NotFound));
+        assert_eq!(find_adb(), None);
+        crate::test_support::set_adb_path(None);
+    }
+
+    #[test]
+    fn adb_candidates_prefers_install_dir_then_sdk_env() {
+        let _guard = test_lock();
+        let dir = temp_dir("adb-cand");
+        crate::test_support::set_adb_dir(Some(dir.path().to_path_buf()));
+        let sdk = temp_dir("adb-cand-sdk");
+        let _env = crate::test_support::EnvVar::set("ANDROID_HOME", sdk.path());
+
+        let candidates = adb_candidates();
+        assert_eq!(
+            candidates[0],
+            dir.path().join("platform-tools").join(adb_binary_name())
+        );
+        assert_eq!(
+            candidates[1],
+            sdk.path().join("platform-tools").join(adb_binary_name())
+        );
+
+        crate::test_support::set_adb_dir(None);
+    }
+
+    #[test]
+    fn check_adb_reports_install_method() {
+        let _guard = test_lock();
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
+        assert_eq!(check_adb().install_method, None);
+
+        crate::test_support::set_adb_pm_override(Some(noop_pm(0)));
+        assert_eq!(check_adb().install_method.as_deref(), Some("fake-pm"));
+        crate::test_support::set_adb_pm_override(None);
+    }
+
+    #[test]
+    fn package_manager_override_builds_spec() {
+        let _guard = test_lock();
+        crate::test_support::set_adb_pm_override(Some(noop_pm(0)));
+        let pm = detect_package_manager().expect("fake pm expected");
+        assert_eq!(pm.name, "fake-pm");
+        assert!(pm.program.is_absolute());
+        assert_eq!(pm.args.len(), 2);
+
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Disabled,
+        ));
+        assert!(detect_package_manager().is_none());
+
+        // An empty argv is a broken override → treated as "no pm".
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Command {
+                name: "empty".to_string(),
+                argv: vec![],
+            },
+        ));
+        assert!(detect_package_manager().is_none());
+        crate::test_support::set_adb_pm_override(None);
+    }
+
+    #[test]
+    fn install_adb_via_package_manager() {
+        let _guard = test_lock();
+        let root = temp_dir("adb-pm");
+        let install_dir = root.path().join("adb-install");
+        crate::test_support::set_adb_dir(Some(install_dir.clone()));
+        crate::test_support::set_adb_pm_override(Some(pm_installing_adb(&install_dir)));
+
+        // Force find_adb's result for machine independence; the pm script
+        // must still produce the file for the assertion below.
+        let expected = install_dir.join("platform-tools").join(adb_binary_name());
+        crate::test_support::set_adb_path(Some(crate::test_support::AdbPathOverride::Found(
+            expected.clone(),
+        )));
+
+        let (_app, window) = mock_window();
+        let result = install_adb(&window).expect("pm install should succeed");
+        assert_eq!(result, expected.to_string_lossy());
+        assert!(expected.is_file(), "fake pm did not create {expected:?}");
+        disarm_download();
+    }
+
+    #[test]
+    fn install_adb_falls_back_to_download_when_pm_finds_nothing() {
+        let _guard = test_lock();
+        let root = temp_dir("adb-pm-fallback");
+        let install_dir = root.path().join("adb-install");
+        let zip_bytes = platform_tools_zip(root.path());
+        let len = u64::try_from(zip_bytes.len()).unwrap();
+        arm_download(&install_dir, "200 OK", zip_bytes, Some(len));
+        // PM runs and exits cleanly, but adb stays undetected → fallback.
+        crate::test_support::set_adb_pm_override(Some(noop_pm(0)));
+
+        let (_app, window) = mock_window();
+        let result = install_adb(&window).expect("download fallback should succeed");
+        let expected = install_dir.join("platform-tools").join(adb_binary_name());
+        assert_eq!(result, expected.to_string_lossy());
+        disarm_download();
+    }
+
+    #[test]
+    fn install_adb_falls_back_to_download_when_pm_cannot_launch() {
+        let _guard = test_lock();
+        let root = temp_dir("adb-pm-spawn");
+        let install_dir = root.path().join("adb-install");
+        let zip_bytes = platform_tools_zip(root.path());
+        let len = u64::try_from(zip_bytes.len()).unwrap();
+        arm_download(&install_dir, "200 OK", zip_bytes, Some(len));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Command {
+                name: "missing-pm".to_string(),
+                argv: vec!["./definitely-not-a-real-package-manager".to_string()],
+            },
+        ));
+
+        let (_app, window) = mock_window();
+        let result = install_adb(&window).expect("download fallback should succeed");
+        let expected = install_dir.join("platform-tools").join(adb_binary_name());
+        assert_eq!(result, expected.to_string_lossy());
+        disarm_download();
+    }
+
+    #[test]
+    fn install_adb_reports_pm_and_download_failures() {
+        let _guard = test_lock();
+        let root = temp_dir("adb-pm-both-fail");
+        let install_dir = root.path().join("adb-install");
+        arm_download(&install_dir, "404 Not Found", b"nope".to_vec(), Some(4));
+        crate::test_support::set_adb_pm_override(Some(
+            crate::test_support::AdbPmOverride::Command {
+                name: "missing-pm".to_string(),
+                argv: vec!["./definitely-not-a-real-package-manager".to_string()],
+            },
+        ));
+
+        let (_app, window) = mock_window();
+        let err = install_adb(&window).expect_err("should fail");
+        assert!(err.contains("missing-pm"), "got: {err}");
+        assert!(err.contains("404"), "got: {err}");
+        disarm_download();
     }
 }

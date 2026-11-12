@@ -25,6 +25,8 @@
     "dist:tauri:fast": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:fast:wireit",
     "dist:tauri:fast:wireit": "wireit",
     "dist:tauri:finalize": "wireit",
+    "dist:macos": "cross-env WIREIT_LOGGER=metrics npm run dist:macos:wireit",
+    "dist:macos:wireit": "wireit",
     "lint:check": "wireit",
     "readme-nav": "wireit",
     "start": "cargo run --release -p android-ui-mcp-server-app",
@@ -466,6 +468,52 @@
       ],
       "output": [
         "release/Android-UI-MCP-Server-Setup-*.exe"
+      ]
+    },
+    "dist:macos:wireit": {
+      "command": "node scripts/distMacos.mjs",
+      "files": [
+        "scripts/distMacos.mjs",
+        "scripts/packageApp.mjs",
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/**/Cargo.toml",
+        "crates/**/src/**/*.rs",
+        "src-tauri/Cargo.toml",
+        "src-tauri/src/**/*.rs",
+        "src-tauri/tauri.conf.json",
+        "src-tauri/build.rs",
+        "src-tauri/capabilities/**",
+        "src-tauri/icons/**",
+        "ui/src/**/*",
+        "ui/index.html",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "installer/src/**/*",
+        "installer/index.html",
+        "installer/vite.config.ts",
+        "installer/tsconfig.json",
+        "installer/package.json",
+        "installer/package-lock.json",
+        "installer/src-tauri/Cargo.toml",
+        "installer/src-tauri/Cargo.lock",
+        "installer/src-tauri/src/**/*.rs",
+        "installer/src-tauri/tauri.conf.json",
+        "installer/src-tauri/tauri.macos.conf.json",
+        "installer/src-tauri/build.rs",
+        "installer/src-tauri/capabilities/**",
+        "installer/src-tauri/icons/**",
+        "docs/**",
+        "README.md",
+        "README.*.md",
+        "package.json",
+        "package-lock.json"
+      ],
+      "output": [
+        "installer/src-tauri/resources/app-package.zip",
+        "installer/src-tauri/target/release/bundle/dmg/*.dmg",
+        "installer/src-tauri/target/release/bundle/macos/*.app",
+        "release/*.dmg"
       ]
     },
     "kill:instances": {

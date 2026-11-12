@@ -19,9 +19,9 @@
     },
     {
       "label": "Build: macOS installer",
-      "detail": "Builds the macOS installer (.dmg). Must be run on macOS. Builds UI + Rust + Tauri .dmg bundle.",
+      "detail": "Builds the macOS Setup installer (.app + .dmg) which installs the main app and configures MCP clients. Must be run on macOS.",
       "type": "shell",
-      "command": "npm run build:ui && cargo tauri build --target universal-apple-darwin",
+      "command": "npm run dist:macos",
       "group": "build",
       "problemMatcher": []
     },

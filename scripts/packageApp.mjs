@@ -52,6 +52,17 @@ const MACOS_BUNDLE_DIRS = [
   'target/release/bundle/macos',
 ];
 
+// Raw cargo binaries the .app bundle is produced from. A leftover .app whose
+// inner binary is older than the newest raw binary is stale and must never be
+// packaged — bundling only runs for `bundle.targets` matching the platform, so
+// a config that skips macOS targets leaves an outdated .app behind.
+const MACOS_RAW_BINARIES = [
+  'target/universal-apple-darwin/release/android-ui-mcp-server',
+  'target/aarch64-apple-darwin/release/android-ui-mcp-server',
+  'target/x86_64-apple-darwin/release/android-ui-mcp-server',
+  'target/release/android-ui-mcp-server',
+];
+
 const cliArgs = process.argv.slice(2);
 const shouldBuild = cliArgs.includes('--build');
 
@@ -93,6 +104,42 @@ export function findMacosAppBundle() {
     return apps[0];
   }
   return null;
+}
+
+/// Executable inside a `.app` bundle (`Contents/MacOS/` holds exactly one).
+function bundledBinaryPath(appBundle) {
+  const macosDir = path.join(appBundle, 'Contents', 'MacOS');
+  const binaries = existsSync(macosDir)
+    ? readdirSync(macosDir)
+        .map((name) => path.join(macosDir, name))
+        .filter((p) => statSync(p).isFile())
+    : [];
+  return binaries.length === 1 ? binaries[0] : null;
+}
+
+/// Whether the located .app bundle is stale — its bundled binary is older
+/// than the newest raw cargo binary. Such a bundle predates the latest
+/// compile and packaging it would ship outdated code.
+///
+/// Within one `cargo tauri build` the bundled copy is written a few hundred
+/// ms before the CLI's binary-patching step rewrites the raw binary in
+/// place, so same-build drift is sub-second; a leftover bundle from an
+/// earlier build lags by minutes or more. The 30 s tolerance separates the
+/// two.
+const STALE_BUNDLE_TOLERANCE_MS = 30_000;
+
+function isAppBundleStale(appBundle) {
+  const bundled = bundledBinaryPath(appBundle);
+  if (!bundled) {
+    // No executable inside — broken bundle, counts as stale so it rebuilds.
+    return true;
+  }
+  const bundledMtime = statSync(bundled).mtimeMs;
+  const newestRaw = MACOS_RAW_BINARIES.map((rel) => path.join(ROOT, rel))
+    .filter((p) => existsSync(p))
+    .map((p) => statSync(p).mtimeMs)
+    .reduce((max, mtime) => Math.max(max, mtime), 0);
+  return newestRaw - bundledMtime > STALE_BUNDLE_TOLERANCE_MS;
 }
 
 /// Shared zip writer: `payloads` are `[absolutePath, archiveName]` files or
@@ -172,7 +219,11 @@ async function mainWindows() {
 
 async function mainMacos() {
   let appBundle = findMacosAppBundle();
-  if (shouldBuild || !appBundle) {
+  const stale = appBundle !== null && isAppBundleStale(appBundle);
+  if (stale) {
+    console.log(`Located ${appBundle} is not up to date — rebuilding.`);
+  }
+  if (shouldBuild || !appBundle || stale) {
     console.log('=== Building main Tauri app bundle (macOS universal) ===');
     // `cargo tauri build` also runs the app's beforeBuildCommand (build:ui).
     await run('cargo', ['tauri', 'build', '--target', 'universal-apple-darwin'], ROOT);
@@ -182,6 +233,20 @@ async function mainMacos() {
   if (!appBundle) {
     console.error('Android UI MCP Server.app bundle not found.');
     console.error('Run "cargo tauri build --target universal-apple-darwin" first.');
+    process.exit(1);
+  }
+  if (!bundledBinaryPath(appBundle)) {
+    console.error(
+      `${appBundle} has no single executable in Contents/MacOS — refusing to package.`,
+    );
+    process.exit(1);
+  }
+  if (isAppBundleStale(appBundle)) {
+    console.error(
+      `${appBundle} is older than the raw cargo binary — ` +
+        'the bundler did not refresh it (check bundle.targets in tauri.conf.json). ' +
+        'Refusing to package a stale app.',
+    );
     process.exit(1);
   }
   if (!existsSync(UI_DIST)) {

@@ -19,8 +19,12 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
+  renameSync,
+  rmSync,
 } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +46,63 @@ function run(command, args, cwd = ROOT) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
   if (result.status !== 0) {
     process.exit(result.status ?? 1);
+  }
+}
+
+function hdiutil(args) {
+  const result = spawnSync('hdiutil', args, { stdio: 'inherit' });
+  if (result.status !== 0) {
+    throw new Error(`hdiutil ${args.join(' ')} exited with ${result.status}`);
+  }
+}
+
+/**
+ * Remove the `/Applications` drop-link from a built `.dmg`.
+ *
+ * tauri-bundler always passes `--app-drop-link` to `bundle_dmg`, so every dmg
+ * gets the "drag onto /Applications" affordance. That makes sense for a plain
+ * app but not for this installer — it is run straight from the mounted dmg
+ * and installs the application itself.
+ *
+ * `UDZO` images are read-only, so: convert → attach → delete symlink →
+ * detach → convert back. The original file is replaced only on success.
+ */
+function stripApplicationsLink(dmgPath) {
+  const work = `${dmgPath}.rw.dmg`;
+  const out = `${dmgPath}.stripped.dmg`;
+  const mountPoint = mkdtempSync(path.join(os.tmpdir(), 'dmg-mount-'));
+  let mounted = false;
+  try {
+    hdiutil(['convert', dmgPath, '-format', 'UDRW', '-o', work]);
+    hdiutil(['attach', work, '-nobrowse', '-mountpoint', mountPoint]);
+    mounted = true;
+    rmSync(path.join(mountPoint, 'Applications'), { force: true });
+    hdiutil(['detach', mountPoint]);
+    mounted = false;
+    hdiutil([
+      'convert',
+      work,
+      '-format',
+      'UDZO',
+      '-imagekey',
+      'zlib-level=9',
+      '-o',
+      out,
+    ]);
+    renameSync(out, dmgPath);
+  } finally {
+    // A mounted image that refuses to detach keeps its mountpoint — leaving
+    // the empty temp dir behind is harmless, deleting into a live volume is
+    // not.
+    const stillMounted =
+      mounted &&
+      spawnSync('hdiutil', ['detach', mountPoint, '-force'], { stdio: 'ignore' })
+        .status !== 0;
+    rmSync(work, { force: true });
+    rmSync(out, { force: true });
+    if (!stillMounted) {
+      rmSync(mountPoint, { recursive: true, force: true });
+    }
   }
 }
 
@@ -85,7 +146,10 @@ function main() {
   }
   mkdirSync(RELEASE_DIR, { recursive: true });
   for (const dmg of dmgs) {
-    copyFileSync(path.join(DMG_DIR, dmg), path.join(RELEASE_DIR, dmg));
+    const dmgPath = path.join(DMG_DIR, dmg);
+    console.log(`[dist:macos] removing /Applications drop-link from ${dmg}`);
+    stripApplicationsLink(dmgPath);
+    copyFileSync(dmgPath, path.join(RELEASE_DIR, dmg));
     console.log(`[dist:macos] ${dmg} → release/`);
   }
   for (const app of apps) {

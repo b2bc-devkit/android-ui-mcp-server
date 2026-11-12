@@ -482,6 +482,7 @@
         "src-tauri/Cargo.toml",
         "src-tauri/src/**/*.rs",
         "src-tauri/tauri.conf.json",
+        "src-tauri/tauri.macos.conf.json",
         "src-tauri/build.rs",
         "src-tauri/capabilities/**",
         "src-tauri/icons/**",

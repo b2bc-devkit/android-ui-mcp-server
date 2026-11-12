@@ -1,6 +1,11 @@
 {
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"]
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "dmg": {
+        "appPosition": { "x": 330, "y": 170 }
+      }
+    }
   }
 }

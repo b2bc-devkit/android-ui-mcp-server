@@ -82,6 +82,7 @@ crates/
 src-tauri/                     # Tauri desktop app (the backend host)
 ├── Cargo.toml                 # Rust deps (tauri, tauri-plugin-single-instance, base64)
 ├── tauri.conf.json            # Tauri config (window, CSP, frontendDist, resources)
+├── tauri.macos.conf.json      # macOS-only override — bundle.targets=["app"] so macOS builds produce the .app
 ├── capabilities/default.json  # Tauri v2 permissions (core:default + window show/hide/focus)
 └── src/
     ├── main.rs                # Entry point — windows_subsystem attribute + run()
@@ -313,8 +314,10 @@ npm run dist:macos         # macOS Setup installer (.app + .dmg of the
 ```
 
 `tauri.conf.json` `bundle.targets` lists only Windows installers (`nsis`,
-`msi`), so pass `--bundles app,dmg` explicitly on macOS to also get the `.dmg`
-installer (the `.app` alone is produced without it). Requires
+`msi`), so on macOS the platform override `src-tauri/tauri.macos.conf.json`
+replaces it with `["app"]` — a plain `cargo tauri build` produces the `.app`
+needed by `dist:macos`; pass `--bundles app,dmg` explicitly to also get the
+`.dmg` installer. Requires
 `aarch64-apple-darwin` + `x86_64-apple-darwin` Rust targets — both are
 provisioned by `setup:rust-tools` on macOS.
 
@@ -493,7 +496,10 @@ The pipeline:
    `include_bytes!` and bundles `Android UI MCP Server Setup.app` +
    `Android UI MCP Server Setup_<version>_aarch64.dmg` in
    `installer/src-tauri/target/release/bundle/`.
-4. The `.dmg` is copied to `release/` alongside the Windows `.exe`.
+4. The `.dmg`'s `/Applications` drop-link is removed (UDZO→UDRW→UDZO round
+   trip in `stripApplicationsLink`) — the installer is run from the mounted
+   image, not dragged anywhere; tauri-bundler has no config to skip the link.
+   The `.dmg` is then copied to `release/` alongside the Windows `.exe`.
 
 Notes:
 - `build.rs` writes a minimal empty `app-package.zip` when absent so

@@ -9,6 +9,9 @@
  *   - dylint-link     — linker shim required by cargo-dylint
  *   - cargo-flamegraph — CPU profiling (flamegraph generation)
  *   - samply          — CPU profiling (sampling profiler)
+ *   - tauri-cli       — `cargo tauri build` for macOS .app/.dmg bundles
+ *   - on macOS: Rust targets `aarch64-apple-darwin` + `x86_64-apple-darwin`
+ *     (required for `--target universal-apple-darwin` builds)
  *   - nightly Rust toolchain `nightly-2026-04-16` with `rustc-dev`,
  *     `llvm-tools-preview` (required by dylint)
  *   - latest nightly Rust toolchain with `miri`, `rust-src` (required by
@@ -29,6 +32,8 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import process from 'node:process';
 
 const FORCE = process.argv.includes('--force');
@@ -44,6 +49,8 @@ const TOOLS = [
   { name: 'cargo-dylint', version: '6.0.4' },
   { name: 'dylint-link', version: '6.0.4' },
   { name: 'samply', version: '0.13.1' },
+  // Crate `tauri-cli` provides the `cargo-tauri` binary (`cargo tauri ...`).
+  { name: 'tauri-cli', bin: 'cargo-tauri', version: '2.12.4' },
 ];
 // cargo-flamegraph has no binstall package; built from source.
 const FLAMEGRAPH_VERSION = '0.6.14';
@@ -84,6 +91,27 @@ function hasBinary(name) {
   }
 }
 
+/** Warn when `cargo` on PATH bypasses the rustup shim — rustup target and
+ *  toolchain selection (`cargo +nightly`, cross-compile std such as
+ *  x86_64-apple-darwin) silently won't apply. */
+function checkCargoShim() {
+  const which = process.platform === 'win32' ? 'where' : 'which';
+  let cargoPath;
+  try {
+    cargoPath = execFileSync(which, ['cargo'], { encoding: 'utf8' }).split('\n')[0].trim();
+  } catch {
+    return; // a missing cargo is already a hard failure in main()
+  }
+  const cargoHome = process.env.CARGO_HOME ?? join(homedir(), '.cargo');
+  const shimDir = resolve(join(cargoHome, 'bin')) + sep;
+  if (!resolve(cargoPath).startsWith(shimDir)) {
+    warn(
+      `\`cargo\` resolves to ${cargoPath}, not the rustup shim in ${shimDir}. ` +
+        'rustup targets/toolchains will not apply — put the rustup bin dir first in PATH.'
+    );
+  }
+}
+
 /** Detect whether cargo-binstall is available; install it if missing. */
 function ensureBinstall() {
   if (hasBinary('cargo-binstall')) {
@@ -99,9 +127,10 @@ function ensureBinstall() {
 }
 
 /** Install a single tool via cargo-binstall (preferred) or cargo install. */
-function installTool({ name, version }) {
+function installTool({ name, version, bin }) {
+  const binary = bin ?? name;
   const label = `${name}@${version}`;
-  if (!FORCE && hasBinary(name)) {
+  if (!FORCE && hasBinary(binary)) {
     log(`${label} already installed (use --force to reinstall)`);
     return;
   }
@@ -142,6 +171,20 @@ function installFlamegraph() {
   }
 }
 
+/** Ensure the Rust targets needed for `universal-apple-darwin` builds. */
+function ensureMacosTargets() {
+  if (process.platform !== 'darwin') return;
+  for (const target of ['aarch64-apple-darwin', 'x86_64-apple-darwin']) {
+    log(`Ensuring Rust target ${target}`);
+    try {
+      // `rustup target add` is idempotent — a no-op when already installed.
+      run('rustup', ['target', 'add', target]);
+    } catch (e) {
+      fail(`Failed to add Rust target ${target}: ${e.message}`);
+    }
+  }
+}
+
 /** Install a Rust toolchain with components, idempotently. */
 function installToolchain(toolchain, components) {
   log(`Ensuring toolchain ${toolchain} with components: ${components.join(', ')}`);
@@ -166,6 +209,7 @@ function main() {
   if (!hasBinary('rustup')) {
     fail('rustup not found on PATH. Install via https://rustup.rs first.');
   }
+  checkCargoShim();
 
   ensureBinstall();
 
@@ -183,6 +227,8 @@ function main() {
   } else {
     log('Skipping miri nightly toolchain (--no-miri / --no-nightly)');
   }
+
+  ensureMacosTargets();
 
   log('All Rust quality, profiling and analysis tools are ready.');
   log('Available npm scripts:');

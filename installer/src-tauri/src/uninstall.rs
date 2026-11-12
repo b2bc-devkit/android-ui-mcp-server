@@ -202,7 +202,6 @@ fn schedule_install_dir_removal(install_dir: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scope::InstallScope;
     use crate::test_support::{temp_dir, test_lock};
 
     /// Polls until `path` no longer exists, best-effort deleting whatever is
@@ -260,6 +259,7 @@ mod tests {
         crate::test_support::set_runas_result(usize::MAX);
     }
 
+    #[cfg(windows)]
     #[test]
     fn under_system_dir_checks_env_roots() {
         let _guard = test_lock();
@@ -295,6 +295,7 @@ mod tests {
         let _ = std::fs::remove_file(&port_file);
     }
 
+    #[cfg(windows)]
     #[test]
     fn uninstall_fails_when_shortcut_removal_fails() {
         let _guard = test_lock();
@@ -440,6 +441,7 @@ mod tests {
 
     /// `registry::remove_uninstall_entry` fails for real when the test key
     /// still has a subkey — Windows refuses to delete non-empty keys.
+    #[cfg(windows)]
     #[test]
     fn uninstall_fails_when_registry_removal_fails() {
         let _guard = test_lock();

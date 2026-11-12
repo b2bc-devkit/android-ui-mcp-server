@@ -1655,10 +1655,13 @@ fn device_watcher_adb_addr() -> std::net::SocketAddrV4 {
     #[cfg(not(test))]
     let override_addr: Option<std::net::SocketAddrV4> = None;
     override_addr.unwrap_or_else(|| {
-        std::net::SocketAddrV4::new(
-            std::net::Ipv4Addr::LOCALHOST,
-            if cfg!(test) { 1 } else { 5037 },
-        )
+        std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, {
+            if cfg!(any(test, feature = "test-util")) {
+                1
+            } else {
+                5037
+            }
+        })
     })
 }
 
@@ -1776,7 +1779,10 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
                         panic!("test-induced device watcher panic");
                     }
                 }
-                let mut server = ADBServer::new(device_watcher_adb_addr());
+                let mut server = ADBServer::new_from_path(
+                    device_watcher_adb_addr(),
+                    crate::adb::adb_server_adb_path(),
+                );
                 server.track_devices(|_device| {
                     // Notify the broadcaster that the device list changed.
                     // Ignore send errors (broadcaster may have exited).
@@ -1972,19 +1978,21 @@ fn adb_process_alive(pid: i64) -> bool {
 
 /// Detect the path to the `adb` binary.
 ///
-/// Checks `which::which("adb")` — finds `adb` in the system PATH
-/// (Android SDK, platform-tools, etc.)
+/// Resolves via [`crate::adb::adb_binary_path`] — `adb` on `PATH`, else the
+/// Android SDK `platform-tools` copy (GUI apps on macOS don't inherit a
+/// login-shell `PATH`, so the SDK fallback is what finds adb there).
 ///
 /// Returns the path as a string, or `None` if not found.
 fn detect_adb_path() -> Option<String> {
     // SAFETY: `_` lifetime elision is intentional here; this is an
     // internal helper.
-    if let Ok(path) = which::which("adb") {
-        log::trace!("[ADB] binary found on PATH: {}", path.display());
-        return Some(path.to_string_lossy().into_owned());
+    let path = crate::adb::adb_binary_path();
+    if let Some(p) = &path {
+        log::trace!("[ADB] binary found: {}", p.display());
+    } else {
+        log::trace!("[ADB] no adb binary found");
     }
-    log::trace!("[ADB] no adb binary found on PATH");
-    None
+    path.map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Detect the PID of the ADB server process.
@@ -2895,8 +2903,11 @@ mod tests {
         let mut env = EnvGuard::new();
         let dir = tempfile::tempdir().unwrap();
 
-        // No adb on the stripped PATH → None.
+        // No adb on the stripped PATH → None. Point the SDK env vars at the
+        // empty dir too so the platform-tools fallback finds nothing.
         env.set("PATH", dir.path().to_str().unwrap());
+        env.set("ANDROID_HOME", dir.path().to_str().unwrap());
+        env.set("ANDROID_SDK_ROOT", dir.path().to_str().unwrap());
         assert_eq!(detect_adb_path(), None);
 
         // Drop fake adb binaries for each platform into the dir.
@@ -3128,10 +3139,11 @@ mod tests {
     #[tokio::test]
     async fn refresh_active_sessions_handles_device_list_failure() {
         use crate::testutil::{EnvGuard, fake_adb_lock};
+        // Canonical test-lock order is ENV -> FAKE (see testutil).
+        let mut env = EnvGuard::new();
         // Hold the fake-adb lock so no FakeAdb override is installed and the
         // env-var port is authoritative.
         let _lock = fake_adb_lock();
-        let mut env = EnvGuard::new();
         env.set("ANDROID_MCP_ADB_PORT", "1"); // nothing listens on port 1
 
         let diag = test_diagnostics_quiet();
@@ -3158,6 +3170,14 @@ mod tests {
         let diag = test_diagnostics_quiet();
         {
             let _lock = fake_adb_lock();
+            // Point adb at a dead port: the global new() hooks can be stolen
+            // by a concurrently running test (e.g. a leaked uia2 worker), and
+            // without the override a real `AdbManager` would reach the live
+            // adb server on this machine and report its actual devices.
+            crate::testutil::set_adb_addr_override(Some(std::net::SocketAddrV4::new(
+                std::net::Ipv4Addr::LOCALHOST,
+                1,
+            )));
             // Err path: AdbManager::new returns Err → Ok(Err) arm.
             adb_new_fail_next();
             refresh_active_sessions(&diag).await;
@@ -3165,6 +3185,7 @@ mod tests {
             adb_new_panic_after(0);
             refresh_active_sessions(&diag).await;
             adb_new_hook_clear();
+            crate::testutil::set_adb_addr_override(None);
         }
         let snap = diag.build_snapshot().await;
         assert_eq!(snap.active_sessions, Vec::<ActiveSession>::new());
@@ -3543,8 +3564,9 @@ mod tests {
         // AdbManager-based refreshes fail at connect time.
         set_device_watcher_addr_override(None);
         drop(fake);
-        let _lock = crate::testutil::fake_adb_lock();
+        // Canonical test-lock order is ENV -> FAKE (see testutil).
         let mut env = crate::testutil::EnvGuard::new();
+        let _lock = crate::testutil::fake_adb_lock();
         env.set("ANDROID_MCP_ADB_PORT", "1");
         let deadline = Instant::now() + Duration::from_secs(4);
         while Instant::now() < deadline {

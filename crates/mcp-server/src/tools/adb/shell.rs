@@ -274,12 +274,17 @@ mod tests {
         let tool = ShellTool::new();
 
         // success + error → "warning" key (only reachable via the test hook).
-        crate::adb::adb_shell_result_next(AdbResult {
-            success: true,
-            output: Some("partial".to_string()),
-            error: Some("soft-fail".to_string()),
-        });
-        let result = tool.execute(&json!({"command": "echo x"})).await;
+        crate::adb::adb_shell_result_next(
+            "emu",
+            AdbResult {
+                success: true,
+                output: Some("partial".to_string()),
+                error: Some("soft-fail".to_string()),
+            },
+        );
+        let result = tool
+            .execute(&json!({"command": "echo x", "serial": "emu"}))
+            .await;
         assert!(result.success, "{:?}", result.error);
         assert_eq!(result.data["warning"], json!("soft-fail"));
         assert!(result.data.get("error").is_none());

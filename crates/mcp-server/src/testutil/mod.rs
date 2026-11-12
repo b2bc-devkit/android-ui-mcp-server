@@ -36,6 +36,12 @@ static ADDR_OVERRIDE: Mutex<Option<SocketAddrV4>> = Mutex::new(None);
 /// Serializes [`FakeAdb`] instances — the address override is process-global,
 /// so only one fake ADB server may be active at a time. `FakeAdb::start`
 /// blocks until any previous fake is dropped.
+///
+/// Canonical test-lock order: [`EnvGuard`] (ENV_LOCK) BEFORE this lock —
+/// i.e. `emu_env()`/`EnvGuard::new()`/`jar_env()` first, then
+/// `FakeAdb::start*`/`fake_adb_lock()`. Acquiring them in the reverse order
+/// deadlocks: a test holding FAKE_ADB_LOCK blocks on ENV_LOCK while an
+/// emulator-style test holding ENV_LOCK blocks on FAKE_ADB_LOCK.
 static FAKE_ADB_LOCK: Mutex<()> = Mutex::new(());
 
 /// Recover the guard even when a previous holder panicked (poisoned mutex) —
@@ -149,6 +155,10 @@ pub fn remove_env(key: &str) {
 
 /// RAII guard that holds the process-wide env lock and restores touched
 /// variables on drop. Use for any test that mutates the environment.
+///
+/// Lock-order rule: acquire ENV_LOCK before [`FAKE_ADB_LOCK`] (see its doc
+/// comment). In `src-tauri` tests the outer guards (`scrcpy_test_lock`,
+/// `adb_test_lock`) still come first — ENV then FAKE, `uia2_test_lock` last.
 #[derive(Debug)]
 pub struct EnvGuard {
     _lock: MutexGuard<'static, ()>,

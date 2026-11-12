@@ -204,6 +204,8 @@ fn verify_install_dir_writable(install_dir: &Path) -> Result<(), String> {
 
 /// `std::env::current_exe` wrapper with test-only failure injection —
 /// shared seam shape with the other modules that resolve the exe path.
+/// Only the Windows uninstaller-copy path calls it.
+#[cfg(windows)]
 fn current_exe() -> std::io::Result<PathBuf> {
     #[cfg(test)]
     {
@@ -409,6 +411,7 @@ mod tests {
         assert!(err.contains("already running"), "got: {err}");
     }
 
+    #[cfg(windows)]
     #[test]
     fn run_install_requires_elevation_for_all_users() {
         let _guard = test_lock();
@@ -527,6 +530,7 @@ mod tests {
         disarm_install();
     }
 
+    #[cfg(windows)]
     #[test]
     fn run_install_fails_when_existing_install_removal_fails() {
         let _guard = test_lock();
@@ -575,20 +579,23 @@ mod tests {
 
         // Zip contents extracted.
         assert!(install_dir.join("Android UI MCP Server.exe").exists());
-        // Uninstaller binary copied (the test exe itself).
-        assert!(
-            install_dir
-                .join("Uninstall Android UI MCP Server.exe")
-                .exists()
-        );
-        // Registry entry written to the HKCU test key.
-        // Shortcuts created under the overridden dirs.
-        assert!(
-            root.path()
-                .join("desktop")
-                .join("Android UI MCP Server.lnk")
-                .exists()
-        );
+        #[cfg(windows)]
+        {
+            // Uninstaller binary copied (the test exe itself).
+            assert!(
+                install_dir
+                    .join("Uninstall Android UI MCP Server.exe")
+                    .exists()
+            );
+            // Registry entry written to the HKCU test key.
+            // Shortcuts created under the overridden dirs.
+            assert!(
+                root.path()
+                    .join("desktop")
+                    .join("Android UI MCP Server.lnk")
+                    .exists()
+            );
+        }
         // State flag reset.
         assert!(!state.lock().unwrap().installing);
 
@@ -599,6 +606,7 @@ mod tests {
         disarm_install();
     }
 
+    #[cfg(windows)]
     #[test]
     fn run_install_fails_when_registry_write_fails() {
         let _guard = test_lock();
@@ -772,6 +780,7 @@ mod tests {
 
     /// A Desktop `.lnk` path that is a DIRECTORY makes
     /// `create_shortcuts` fail → its `?` propagates.
+    #[cfg(windows)]
     #[test]
     fn run_install_fails_when_shortcut_creation_fails() {
         let _guard = test_lock();
@@ -813,6 +822,7 @@ mod tests {
 
     /// `current_exe` failure and an uninstaller destination that is a
     /// DIRECTORY must each surface their own error.
+    #[cfg(windows)]
     #[test]
     fn install_uninstaller_and_registry_surfaces_failures() {
         let _guard = test_lock();
@@ -840,6 +850,7 @@ mod tests {
     /// The `current_exe` path override supplies the uninstaller source —
     /// a small stand-in file is copied into the install dir and the
     /// registry entry is written (HKCU test key under `cfg(test)`).
+    #[cfg(windows)]
     #[test]
     fn install_uninstaller_uses_current_exe_path_override() {
         let _guard = test_lock();

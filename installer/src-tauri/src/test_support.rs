@@ -8,6 +8,13 @@
 //! whole duration so parallel tests cannot observe each other's
 //! overrides.
 
+// Each seam is consumed only by the platform-gated tests that need it —
+// on any given OS a subset of these helpers is unused.
+#![allow(
+    dead_code,
+    reason = "test seams are consumed only by platform-gated tests; each platform uses a subset"
+)]
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};

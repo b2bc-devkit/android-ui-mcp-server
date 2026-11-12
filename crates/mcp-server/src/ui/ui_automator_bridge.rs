@@ -642,11 +642,14 @@ mod tests {
         // `success: false` with `error: None` is unreachable via FakeAdb
         // shell replies — inject it through the shell-result override so the
         // `unwrap_or_else` fallback in `dump_ui` runs.
-        crate::adb::adb_shell_result_next(crate::adb::AdbResult {
-            success: false,
-            output: None,
-            error: None,
-        });
+        crate::adb::adb_shell_result_next(
+            "dev-x",
+            crate::adb::AdbResult {
+                success: false,
+                output: None,
+                error: None,
+            },
+        );
         let err = bridge().dump_ui(Some("dev-x")).unwrap_err();
         assert_eq!(err, "UI dump failed");
     }

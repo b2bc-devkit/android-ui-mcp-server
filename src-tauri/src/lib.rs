@@ -419,9 +419,12 @@ fn app_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> 
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let port = port
-                .parse::<u16>()
-                .unwrap_or_else(|_| panic!("{E2E_CDP_PORT_ENV} must be a TCP port, got {port:?}"));
+            let port = port.parse::<u16>().map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("{E2E_CDP_PORT_ENV} must be a TCP port, got {port:?}"),
+                )
+            })?;
             log::warn!("[APP] E2E: starting UI IPC bridge on port {port}");
             let runtime = runtime.clone();
             tauri::async_runtime::spawn(async move {

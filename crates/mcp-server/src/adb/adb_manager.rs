@@ -67,26 +67,30 @@ pub(crate) fn adb_new_hook_clear() {
 }
 
 /// Test-only override for [`AdbManager::shell`]'s return value: when armed,
-/// the next `shell()` call returns it verbatim. `AdbResult::ok` never carries
-/// an error in production, so results like `success: true` + `error: Some`
-/// (surfaced by tools as a `warning`) are unreachable without this seam.
-/// The `usize` is a skip count: `skip` shell calls pass through to the real
-/// implementation before the override fires once, then disarms.
+/// the next `shell()` call *for the same device serial* returns it verbatim.
+/// `AdbResult::ok` never carries an error in production, so results like
+/// `success: true` + `error: Some` (surfaced by tools as a `warning`) are
+/// unreachable without this seam. The `usize` is a skip count: `skip`
+/// matching shell calls pass through to the real implementation before the
+/// override fires once, then disarms. The serial key keeps a concurrently
+/// running test from consuming an override armed by another test.
 #[cfg(test)]
-static SHELL_RESULT_OVERRIDE: parking_lot::Mutex<Option<(usize, AdbResult)>> =
+static SHELL_RESULT_OVERRIDE: parking_lot::Mutex<Option<(usize, String, AdbResult)>> =
     parking_lot::Mutex::new(None);
 
-/// Arm the [`AdbManager::shell`] result override for the next call.
+/// Arm the [`AdbManager::shell`] result override for the next `shell()` call
+/// on `serial`.
 #[cfg(test)]
-pub(crate) fn adb_shell_result_next(result: AdbResult) {
-    adb_shell_result_after(0, result);
+pub(crate) fn adb_shell_result_next(serial: &str, result: AdbResult) {
+    adb_shell_result_after(serial, 0, result);
 }
 
 /// Arm the [`AdbManager::shell`] result override so it fires on the
-/// `skip + 1`-th `shell()` call (earlier calls hit the real implementation).
+/// `skip + 1`-th `shell()` call on `serial` (earlier calls for that serial
+/// hit the real implementation).
 #[cfg(test)]
-pub(crate) fn adb_shell_result_after(skip: usize, result: AdbResult) {
-    *SHELL_RESULT_OVERRIDE.lock() = Some((skip, result));
+pub(crate) fn adb_shell_result_after(serial: &str, skip: usize, result: AdbResult) {
+    *SHELL_RESULT_OVERRIDE.lock() = Some((skip, serial.to_string(), result));
 }
 
 /// Test-only: panic inside the next [`AdbManager::shell`] call. Tools that
@@ -110,17 +114,21 @@ pub(crate) fn adb_shell_panic_clear() {
 }
 
 /// Test-only override for [`AdbManager::pull`]'s return value: when armed, the
-/// next `pull()` call returns it verbatim *before* `File::create` runs, so a
-/// `success: true` result leaves no local file for the caller to read. This
-/// exercises error arms (e.g. `fs::read` failure, `error: None` fallbacks)
-/// that the real pull path cannot reach.
+/// next `pull()` call *for the same device serial* returns it verbatim
+/// *before* `File::create` runs, so a `success: true` result leaves no local
+/// file for the caller to read. This exercises error arms (e.g. `fs::read`
+/// failure, `error: None` fallbacks) that the real pull path cannot reach.
+/// The serial key keeps a concurrently running test from consuming an
+/// override armed by another test.
 #[cfg(test)]
-static PULL_RESULT_OVERRIDE: parking_lot::Mutex<Option<AdbResult>> = parking_lot::Mutex::new(None);
+static PULL_RESULT_OVERRIDE: parking_lot::Mutex<Option<(String, AdbResult)>> =
+    parking_lot::Mutex::new(None);
 
-/// Arm the [`AdbManager::pull`] result override for the next call.
+/// Arm the [`AdbManager::pull`] result override for the next `pull()` call on
+/// `serial`.
 #[cfg(test)]
-pub(crate) fn adb_pull_result_next(result: AdbResult) {
-    *PULL_RESULT_OVERRIDE.lock() = Some(result);
+pub(crate) fn adb_pull_result_next(serial: &str, result: AdbResult) {
+    *PULL_RESULT_OVERRIDE.lock() = Some((serial.to_string(), result));
 }
 
 /// Resolve the ADB server address.
@@ -129,7 +137,11 @@ pub(crate) fn adb_pull_result_next(result: AdbResult) {
 /// 1. Test override installed by `testutil::FakeAdb` (cfg test / `test-util`).
 /// 2. `ANDROID_MCP_ADB_PORT` env var — lets users point at an adb server on a
 ///    non-standard port (equivalent to `adb -P <port>`).
-/// 3. Default `127.0.0.1:5037`.
+/// 3. Default `127.0.0.1:5037` — except in test builds, where the default is
+///    a dead port: a stray call that escaped `FakeAdb` isolation must fail
+///    fast instead of reaching a real adb server on the developer's machine
+///    (and hanging on real device I/O). Same convention as
+///    `diagnostics::device_watcher_adb_addr`.
 fn adb_server_addr() -> SocketAddrV4 {
     #[cfg(any(test, feature = "test-util"))]
     if let Some(addr) = crate::testutil::adb_addr_override() {
@@ -141,7 +153,60 @@ fn adb_server_addr() -> SocketAddrV4 {
     {
         return SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
     }
-    ADB_ADDR
+    if cfg!(any(test, feature = "test-util")) {
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1)
+    } else {
+        ADB_ADDR
+    }
+}
+
+/// Resolve the `adb` binary path.
+///
+/// GUI apps on macOS inherit a minimal launchd `PATH`
+/// (`/usr/bin:/bin:/usr/sbin:/sbin`), so `adb` under
+/// `~/Library/Android/sdk/platform-tools` is invisible to both `which`
+/// and `Command::new("adb")` — the SDK fallback is what lets `adb
+/// start-server` and direct `adb` invocations (`emu avd name`,
+/// `emu kill`, …) work when the app is launched from Finder or Dock.
+///
+/// Order: `adb` on `PATH` first (respects an explicit user setup), then
+/// `<sdk-root>/platform-tools/adb` for each SDK root candidate.
+///
+/// Returns `None` when no adb binary exists anywhere.
+pub(crate) fn adb_binary_path() -> Option<std::path::PathBuf> {
+    if let Ok(path) = which::which("adb") {
+        return Some(path);
+    }
+    let sdk = crate::emulator::sdk_root()?;
+    #[cfg(windows)]
+    let exe = "adb.exe";
+    #[cfg(not(windows))]
+    let exe = "adb";
+    let candidate = sdk.join("platform-tools").join(exe);
+    candidate.is_file().then_some(candidate)
+}
+
+/// `adb_path` argument for [`ADBServer::new_from_path`].
+///
+/// `adb_client`'s `ADBServer::connect` spawns `adb start-server` on every
+/// server command whenever the address is loopback. Test builds point at
+/// a guaranteed-missing binary so the spawn fails instantly and tests
+/// stay fast and offline (same trick `AdbManager::new` used inline
+/// before); production resolves the real binary — `adb` on `PATH`, else
+/// the SDK `platform-tools` copy — so the spawn succeeds instead of
+/// logging `error while starting adb server: No such file or directory`
+/// on every poll, and can actually auto-start a stopped server.
+pub(crate) fn adb_server_adb_path() -> Option<String> {
+    #[cfg(test)]
+    let path = Some(
+        std::env::temp_dir()
+            .join("android-ui-mcp-no-such-adb-binary")
+            .to_string_lossy()
+            .into_owned(),
+    );
+    #[cfg(not(test))]
+    let path = adb_binary_path().map(|p| p.to_string_lossy().into_owned());
+    path
 }
 
 /// Last reported ADB-server reachability — the 10 s health poll calls
@@ -282,22 +347,10 @@ impl AdbManager {
         }
         // `adb_client`'s `ADBServer::connect` runs `adb start-server` (a real
         // subprocess, ~0.5–1.2 s) on every call whenever the server address is
-        // loopback — which it always is for `FakeAdb`/dead-port tests. Point
-        // the helper at a guaranteed-missing binary so the spawn fails
-        // instantly and tests stay fast and offline; production keeps the
-        // default `adb`-from-PATH behaviour.
-        #[cfg(test)]
-        let server = ADBServer::new_from_path(
-            adb_server_addr(),
-            Some(
-                std::env::temp_dir()
-                    .join("android-ui-mcp-no-such-adb-binary")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
-        );
-        #[cfg(not(test))]
-        let server = ADBServer::new(adb_server_addr());
+        // loopback — which it always is for `FakeAdb`/dead-port tests.
+        // `adb_server_adb_path` keeps tests fast and offline while production
+        // resolves the real binary (PATH, then SDK platform-tools).
+        let server = ADBServer::new_from_path(adb_server_addr(), adb_server_adb_path());
         Ok(Self {
             server: Mutex::new(server),
         })
@@ -395,11 +448,15 @@ impl AdbManager {
                 "test-injected AdbManager::shell panic"
             );
             let mut override_slot = SHELL_RESULT_OVERRIDE.lock();
-            if let Some((skip, result)) = override_slot.take() {
-                if skip == 0 {
-                    return result;
+            if let Some((skip, want, result)) = override_slot.take() {
+                if want.as_str() == serial.unwrap_or_default() {
+                    if skip == 0 {
+                        return result;
+                    }
+                    *override_slot = Some((skip - 1, want, result));
+                } else {
+                    *override_slot = Some((skip, want, result));
                 }
-                *override_slot = Some((skip - 1, result));
             }
         }
         let mut device = Self::make_device(serial);
@@ -502,9 +559,12 @@ impl AdbManager {
     pub fn pull(&self, serial: Option<&str>, remote_path: &str, local_path: &str) -> AdbResult {
         #[cfg(test)]
         {
-            let override_result = PULL_RESULT_OVERRIDE.lock().take();
-            if let Some(result) = override_result {
-                return result;
+            let mut override_slot = PULL_RESULT_OVERRIDE.lock();
+            if let Some((want, result)) = override_slot.take() {
+                if want.as_str() == serial.unwrap_or_default() {
+                    return result;
+                }
+                *override_slot = Some((want, result));
             }
         }
         let mut device = Self::make_device(serial);
@@ -786,7 +846,11 @@ impl AdbManager {
     pub fn start_server(&self, adb_path: Option<&std::path::Path>) -> AdbResult {
         log::info!("[ADB] start_server(adb_path={adb_path:?})");
         let envs = std::collections::HashMap::<String, String>::new();
-        let path: Option<String> = adb_path.map(|p| p.to_string_lossy().into_owned());
+        // `adb_path: None` resolves like `AdbManager::new` — real binary in
+        // production, guaranteed-missing one under `cfg(test)`.
+        let path: Option<String> = adb_path
+            .map(|p| p.to_string_lossy().into_owned())
+            .or_else(adb_server_adb_path);
         ADBServer::start(&envs, &path);
         // Verify the server actually started — ADBServer::start is fire-and-forget
         // and logs errors internally without returning a result.
@@ -880,20 +944,26 @@ mod tests {
 
     #[test]
     fn addr_env_port_and_default() {
+        // EnvGuard before fake_adb_lock — canonical test-lock order is
+        // ENV -> FAKE (see testutil); the reverse order can deadlock
+        // against emulator tests that hold ENV while waiting on FAKE.
+        let mut env = EnvGuard::new();
         // Holding the fake-ADB lock guarantees no FakeAdb override is active.
         let _lock = crate::testutil::fake_adb_lock();
-        let mut env = EnvGuard::new();
         env.set("ANDROID_MCP_ADB_PORT", "59999");
         assert_eq!(
             adb_server_addr(),
             SocketAddrV4::new(Ipv4Addr::LOCALHOST, 59999)
         );
+        // Test builds fall back to a dead port instead of the real default
+        // so nothing can reach a live adb server on this machine.
+        let test_default = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1);
         env.set("ANDROID_MCP_ADB_PORT", "not-a-port");
-        assert_eq!(adb_server_addr(), ADB_ADDR);
+        assert_eq!(adb_server_addr(), test_default);
         env.set("ANDROID_MCP_ADB_PORT", "0");
-        assert_eq!(adb_server_addr(), ADB_ADDR);
+        assert_eq!(adb_server_addr(), test_default);
         env.remove("ANDROID_MCP_ADB_PORT");
-        assert_eq!(adb_server_addr(), ADB_ADDR);
+        assert_eq!(adb_server_addr(), test_default);
     }
 
     #[test]
@@ -1288,11 +1358,14 @@ mod tests {
         let mgr = AdbManager::new().unwrap();
         // A success result that also carries an error — unreachable through
         // the real protocol; tools surface `error` as a `warning`.
-        adb_shell_result_next(AdbResult {
-            success: true,
-            output: Some("warn-out".to_string()),
-            error: Some("warn-err".to_string()),
-        });
+        adb_shell_result_next(
+            "emu",
+            AdbResult {
+                success: true,
+                output: Some("warn-out".to_string()),
+                error: Some("warn-err".to_string()),
+            },
+        );
         let r = mgr.shell(Some("emu"), "anything");
         assert!(r.success);
         assert_eq!(r.output.as_deref(), Some("warn-out"));
@@ -1306,5 +1379,56 @@ mod tests {
         assert!(validate_package_name("bad-name").is_err());
         assert!(validate_package_name("bad name").is_err());
         assert!(validate_package_name("bad;name").is_err());
+    }
+
+    /// Drop a fake `adb` binary into `dir` (executable on unix so `which`
+    /// accepts it on the PATH branch).
+    fn write_fake_adb(dir: &std::path::Path) -> std::path::PathBuf {
+        #[cfg(windows)]
+        let name = "adb.exe";
+        #[cfg(not(windows))]
+        let name = "adb";
+        let path = dir.join(name);
+        std::fs::write(&path, b"#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+
+    #[test]
+    fn adb_binary_path_prefers_path_then_none() {
+        let mut env = EnvGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        // Empty PATH + SDK env pointing at the same empty dir → no adb
+        // anywhere (covers the `is_file` miss and the no-SDK arms).
+        env.set("PATH", dir.path().to_str().unwrap());
+        env.set("ANDROID_HOME", dir.path().to_str().unwrap());
+        env.set("ANDROID_SDK_ROOT", dir.path().to_str().unwrap());
+        assert_eq!(adb_binary_path(), None);
+
+        // adb on PATH wins over everything else.
+        let adb = write_fake_adb(dir.path());
+        assert_eq!(adb_binary_path().as_deref(), Some(adb.as_path()));
+    }
+
+    #[test]
+    fn adb_binary_path_falls_back_to_sdk_platform_tools() {
+        let mut env = EnvGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        // PATH holds only the (adb-less) tempdir → `which` misses.
+        env.set("PATH", dir.path().to_str().unwrap());
+        let sdk = dir.path().join("sdk");
+        let platform_tools = sdk.join("platform-tools");
+        std::fs::create_dir_all(&platform_tools).unwrap();
+        env.set("ANDROID_HOME", sdk.to_str().unwrap());
+        env.set("ANDROID_SDK_ROOT", sdk.to_str().unwrap());
+        // platform-tools exists but has no adb yet → still None.
+        assert_eq!(adb_binary_path(), None);
+
+        let adb = write_fake_adb(&platform_tools);
+        assert_eq!(adb_binary_path().as_deref(), Some(adb.as_path()));
     }
 }

@@ -3112,13 +3112,14 @@ mod tests {
     #[tokio::test]
     async fn ui_command_inner_emulator_error_paths() {
         let _adb_guard = adb_test_lock();
+        // Canonical test-lock order is ENV -> FAKE (see mcp-server testutil).
+        let mut env = EnvGuard::new();
         let _fake = FakeAdb::start();
         let (runtime, _codes) = test_runtime();
 
         // No usable SDK: ANDROID_HOME points at an existing but empty dir so
         // `sdk_root()` returns it while every tool lookup misses — and PATH
         // is isolated so `which()` fallbacks find nothing either.
-        let mut env = EnvGuard::new();
         let empty_sdk = tempfile::tempdir().unwrap();
         let empty_path = tempfile::tempdir().unwrap();
         env.set("ANDROID_HOME", &empty_sdk.path().display().to_string());
@@ -4928,11 +4929,11 @@ mod tests {
     #[tokio::test]
     async fn ui_command_inner_uiautomator_restart() {
         // Canonical lock order: `scrcpy_test_lock` BEFORE `adb_test_lock`,
-        // then the leaf `uia2_test_lock`.
+        // then FAKE, then the leaf `uia2_test_lock`.
         let _scrcpy_guard = scrcpy_test_lock();
         let _adb_guard = adb_test_lock();
-        let _uia2_guard = uia2_test_lock();
         let fake = FakeAdb::start();
+        let _uia2_guard = uia2_test_lock();
         let (runtime, _codes) = test_runtime();
         let servers = mcp_server::ui::uia2_server::servers();
         let was_enabled = servers.is_enabled();

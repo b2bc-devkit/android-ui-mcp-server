@@ -727,6 +727,29 @@ mod tests {
         adb
     }
 
+    /// `connect` grabs an ephemeral local port (bind → drop → ADB forward
+    /// rebind); under parallel test load another listener can claim the port
+    /// in the gap, and a global `AdbManager::new` hook armed by a concurrent
+    /// test can be consumed here — both surface as transport-shaped errors
+    /// instead of the deterministic outcome under test. Retries past those;
+    /// any other result (success or a deterministic error) returns at once.
+    async fn connect_retry_transient(serial: Option<&str>) -> Result<String, String> {
+        const TRANSIENT: &[&str] = &[
+            "Failed to query DevTools endpoint",
+            "ADB port-forward failed",
+            "test-injected AdbManager::new",
+        ];
+        let mut last = Err(String::from("connect_retry_transient: no attempt run"));
+        for _ in 0..8 {
+            match WebViewSession::connect(serial, None).await {
+                Err(e) if TRANSIENT.iter().any(|t| e.contains(t)) => last = Err(e),
+                result => return result,
+            }
+            tokio::task::yield_now().await;
+        }
+        last
+    }
+
     /// Build a minimal [`WebViewSession`] for install/clear tests. The backing
     /// FakeCdp is dropped immediately -- no CDP calls are made on these
     /// sessions, only lifecycle cleanup.
@@ -935,7 +958,7 @@ mod tests {
         let cdp = FakeCdp::start().await;
         cdp.set_pages(json!({"not": "an array"}));
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
-        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        let err = connect_retry_transient(None).await.unwrap_err();
         assert!(err.contains("non-array"), "unexpected: {err}");
     }
 
@@ -947,7 +970,7 @@ mod tests {
         let cdp = FakeCdp::start().await;
         cdp.set_pages(json!([]));
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
-        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        let err = connect_retry_transient(None).await.unwrap_err();
         assert!(err.contains("No debuggable pages"), "unexpected: {err}");
     }
 
@@ -959,7 +982,7 @@ mod tests {
         let cdp = FakeCdp::start().await;
         cdp.set_pages(json!([{"title": "no ws url"}]));
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
-        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        let err = connect_retry_transient(None).await.unwrap_err();
         assert!(err.contains("webSocketDebuggerUrl"), "unexpected: {err}");
     }
 
@@ -974,7 +997,7 @@ mod tests {
             "webSocketDebuggerUrl": "ws://127.0.0.1:1/devtools/page/1",
         }]));
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
-        let err = WebViewSession::connect(None, None).await.unwrap_err();
+        let err = connect_retry_transient(None).await.unwrap_err();
         assert!(err.contains("WebSocket connect error"), "unexpected: {err}");
     }
 
@@ -1045,7 +1068,7 @@ mod tests {
         let cdp = FakeCdp::start().await;
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
 
-        let package = WebViewSession::connect(Some("emulator-5554"), None)
+        let package = connect_retry_transient(Some("emulator-5554"))
             .await
             .unwrap();
         assert_eq!(package, "com.example.app");
@@ -1073,9 +1096,9 @@ mod tests {
         let cdp = FakeCdp::start().await;
         adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
 
-        WebViewSession::connect(None, None).await.unwrap();
+        connect_retry_transient(None).await.unwrap();
         // Second connect replaces the first -- old session is cleaned up.
-        let package = WebViewSession::connect(None, None).await.unwrap();
+        let package = connect_retry_transient(None).await.unwrap();
         assert_eq!(package, "com.example.app");
         assert!(WebViewSession::is_connected().await);
         WebViewSession::disconnect().await.unwrap();

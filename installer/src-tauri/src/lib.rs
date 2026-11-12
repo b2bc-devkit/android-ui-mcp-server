@@ -189,6 +189,7 @@ mod tests {
         crate::test_support::set_existing_installations(None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn installer_context_picks_up_resume_request() {
         let _guard = test_lock();
@@ -215,6 +216,7 @@ mod tests {
         crate::test_support::set_existing_installations(None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn installer_context_surfaces_resume_parse_failure() {
         let _guard = test_lock();
@@ -270,6 +272,14 @@ mod tests {
         let root = temp_dir("lib-clients");
         let _ag = crate::test_support::EnvVar::set("APPDATA", root.path().join("appdata"));
         let _pg = crate::test_support::EnvVar::set("USERPROFILE", root.path().join("profile"));
+        // Unix detection reads HOME (and XDG_CONFIG_HOME on Linux), not the
+        // Windows vars above — redirect those too or real client installs
+        // on the host leak into the assertions.
+        let home = root.path().join("home");
+        let _hg = crate::test_support::EnvVar::set("HOME", &home);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let _xg =
+            crate::test_support::EnvVar::set("XDG_CONFIG_HOME", root.path().join("xdg-config"));
         let clients = detect_mcp_clients();
         assert_eq!(clients.len(), 10);
         assert!(clients.iter().all(|c| !c.installed));
@@ -322,6 +332,7 @@ mod tests {
         assert!(std::path::Path::new(&path).exists());
     }
 
+    #[cfg(windows)]
     #[test]
     fn relaunch_elevated_command_uses_stubbed_runas() {
         let _guard = test_lock();

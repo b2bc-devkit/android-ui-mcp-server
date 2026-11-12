@@ -3532,11 +3532,14 @@ mod tests {
         // success=false + error=None → the "adb shell keyevent failed"
         // fallback closure runs (unreachable via FakeAdb shell replies,
         // which always carry an error on failure).
-        adb_shell_result_next(AdbResult {
-            success: false,
-            output: None,
-            error: None,
-        });
+        adb_shell_result_next(
+            "emu-key2",
+            AdbResult {
+                success: false,
+                output: None,
+                error: None,
+            },
+        );
         let err = adb_shell_keyevent("emu-key2", 26).unwrap_err();
         assert_eq!(err, "adb shell keyevent failed");
         drop(fake);
@@ -3586,8 +3589,8 @@ mod tests {
     #[tokio::test]
     async fn session_start_push_jar_success() {
         let serial = "emu-push";
-        let fake = ready_fake(serial);
         let _env = jar_env();
+        let fake = ready_fake(serial);
         let adb = AdbManager::new().unwrap();
         let options = ScrcpyStreamOptions::default();
         let (res, peer) = start_with_peer(
@@ -3639,8 +3642,8 @@ mod tests {
     #[tokio::test]
     async fn session_start_push_failure_when_device_vanishes() {
         let serial = "emu-pushfail";
-        let fake = ready_fake(serial);
         let _env = jar_env();
+        let fake = ready_fake(serial);
         let adb = AdbManager::new().unwrap();
         let options = ScrcpyStreamOptions::default();
         // Remove the device right after the readiness getprop → the push's
@@ -3870,6 +3873,7 @@ mod tests {
     #[tokio::test]
     async fn session_start_join_errors_via_panics() {
         let serial = "emu-panic";
+        let _env = jar_env();
         let fake = ready_fake(serial);
         let adb = AdbManager::new().unwrap();
         let options = ScrcpyStreamOptions::default();
@@ -3877,7 +3881,6 @@ mod tests {
         // new() order (Push): probe#1, push#2 → fail_after(1) makes #2 panic? No —
         // panic hook: adb_new_panic_after(1) → #1 ok, #2 panics.
         adb_new_panic_after(1);
-        let _env = jar_env();
         let mut on_phase = |_: ScrcpyStartupPhase, _: Option<String>| {};
         let err = ScrcpySession::start(&adb, serial, &options, &mut on_phase, ServerJar::Push)
             .await
@@ -3894,11 +3897,11 @@ mod tests {
         // own `spawn_blocking join error` map_err arm runs.
         for (skip, label) in [(2usize, "wm-size"), (3, "reverse"), (4, "launch")] {
             let serial = format!("emu-panic-{label}");
+            let _env = jar_env();
             let fake = ready_fake(&serial);
             let adb = AdbManager::new().unwrap();
             let options = ScrcpyStreamOptions::default();
             adb_new_panic_after(skip);
-            let _env = jar_env();
             let mut on_phase = |_: ScrcpyStartupPhase, _: Option<String>| {};
             let err = ScrcpySession::start(&adb, &serial, &options, &mut on_phase, ServerJar::Push)
                 .await
@@ -4093,8 +4096,8 @@ mod tests {
     #[tokio::test]
     async fn manager_start_stop_and_status() {
         let serial = "emulator-5554"; // emulator- prefix → share_host_internet path
-        let fake = ready_fake(serial);
         let _env = jar_env();
+        let fake = ready_fake(serial);
         let manager = ScrcpySessionManager::new();
         assert!(manager.get(serial).await.is_none());
         assert!(manager.status(serial).is_none());
@@ -4134,8 +4137,8 @@ mod tests {
     #[tokio::test]
     async fn manager_start_reuse_jar_after_stop() {
         let serial = "emu-reuse";
-        let fake = ready_fake(serial);
         let _env = jar_env();
+        let fake = ready_fake(serial);
         let manager = ScrcpySessionManager::new();
         let (res1, _p1) = manager_start_with_peer(&manager, serial, &fake, 1).await;
         res1.unwrap();
@@ -4156,8 +4159,8 @@ mod tests {
     #[tokio::test]
     async fn manager_start_retries_on_video_timeout_then_succeeds() {
         let serial = "emu-retry";
-        let fake = ready_fake(serial);
         let _env = jar_env();
+        let fake = ready_fake(serial);
         let manager = ScrcpySessionManager::new();
         // Attempt 1: no peer → video timeout → transparent retry (Push again).
         // Attempt 2: peer connects on the second reverse record.
@@ -4552,6 +4555,7 @@ mod tests {
         fake.clear_shell_rules();
         fake.shell_text("wm size", "Physical size: 1080x1920\n");
         adb_shell_result_after(
+            serial,
             3,
             AdbResult {
                 success: false,

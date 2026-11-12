@@ -36,7 +36,7 @@ const CHANNEL_PREFIX: &str = "__CHANNEL__:";
 
 /// Listen on `127.0.0.1:port` forever, spawning a task per connection.
 /// Returns only on bind failure — the task is tied to the app lifecycle.
-pub async fn serve(runtime: AppRuntime, port: u16) {
+pub(crate) async fn serve(runtime: AppRuntime, port: u16) {
     let listener = match TcpListener::bind(("127.0.0.1", port)).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -95,7 +95,10 @@ fn channel_id(args: &Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("channel argument '{key}' is missing or invalid"))
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "single linear dispatch mirroring the Tauri invoke handler one command at a time"
+)]
 async fn dispatch(
     runtime: &AppRuntime,
     cmd: &str,

@@ -94,7 +94,7 @@ pub struct DeviceProfile {
 /// 1. ANDROID_HOME / ANDROID_SDK_ROOT env vars
 /// 2. Standard install locations (Windows: %LOCALAPPDATA%\Android\Sdk, etc.)
 /// 3. Path derived from `adb` location if adb is in PATH (sdk root is parent of platform-tools)
-fn sdk_root() -> Option<PathBuf> {
+pub(crate) fn sdk_root() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(dir) = sdk_root_override() {
         return Some(dir);
@@ -603,7 +603,7 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
             }
         }
     }
-    let adb_path = which::which("adb").ok()?;
+    let adb_path = crate::adb::adb_binary_path()?;
     let timeout = emu_avd_name_timeout();
     let Some(output) = mcp_common::process::command_output_with_timeout(
         &adb_path,
@@ -834,7 +834,7 @@ fn wedged_probe_timeout() -> Duration {
 }
 
 fn adbd_probe_hangs(serial: &str) -> bool {
-    let Ok(adb) = which::which("adb") else {
+    let Some(adb) = crate::adb::adb_binary_path() else {
         return false;
     };
     let hung = mcp_common::process::command_output_with_timeout(
@@ -1816,7 +1816,8 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
         // Android shell and the legacy `shell:` service does not report the
         // command's exit code, so the emulator kept running while the stop
         // action reported success.
-        let adb_path = which::which("adb").map_err(|e| format!("adb binary not found: {e}"))?;
+        let adb_path =
+            crate::adb::adb_binary_path().ok_or_else(|| "adb binary not found".to_string())?;
         let output = mcp_common::process::silent_command(&adb_path)
             .args(["-s", &serial_owned, "emu", "kill"])
             .output()
@@ -2983,19 +2984,19 @@ mod tests {
                 if line.is_empty() {
                     body.push_str("echo. 1>&2\r\n");
                 } else {
-                    let _ = write!(body, "echo {} 1>&2\r\n", bat_echo_arg(line));
+                    let _ = writeln!(body, "echo {} 1>&2\r", bat_echo_arg(line));
                 }
             }
-            let _ = write!(body, "exit /b {code}\r\n");
+            let _ = writeln!(body, "exit /b {code}\r");
             body
         };
         #[cfg(not(windows))]
         let body = {
             let mut body = String::new();
             for line in lines {
-                let _ = write!(body, "echo '{line}' >&2\n");
+                let _ = writeln!(body, "echo '{line}' >&2");
             }
-            let _ = write!(body, "exit {code}\n");
+            let _ = writeln!(body, "exit {code}");
             body
         };
         body
@@ -3013,19 +3014,19 @@ mod tests {
                     // `echo.` is the empty-line idiom.
                     body.push_str("echo.\r\n");
                 } else {
-                    let _ = write!(body, "echo {}\r\n", bat_echo_arg(line));
+                    let _ = writeln!(body, "echo {}\r", bat_echo_arg(line));
                 }
             }
-            let _ = write!(body, "exit /b {code}\r\n");
+            let _ = writeln!(body, "exit /b {code}\r");
             body
         };
         #[cfg(not(windows))]
         let body = {
             let mut body = String::new();
             for line in lines {
-                let _ = write!(body, "printf '%s\\n' '{line}'\n");
+                let _ = writeln!(body, "printf '%s\\n' '{line}'");
             }
-            let _ = write!(body, "exit {code}\n");
+            let _ = writeln!(body, "exit {code}");
             body
         };
         body
@@ -3535,6 +3536,10 @@ Manufacturer: Samsung
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         env.remove("LOCALAPPDATA");
+        // HOME must point at an empty dir too — on dev machines
+        // `~/Library/Android/sdk` exists and would be found as the
+        // standard install location.
+        env.set("HOME", &tmp.path().display().to_string());
         isolate_path(&mut env, tmp.path());
         *SDK_ROOT_OVERRIDE.lock() = None;
         assert!(sdk_root().is_none());
@@ -5171,19 +5176,19 @@ Manufacturer: Samsung
             if !stderr_text.is_empty() {
                 let _ = write!(b, "echo {stderr_text} 1>&2& ");
             }
-            let _ = write!(b, "exit /b {code})\r\nexit /b 0\r\n");
+            let _ = writeln!(b, "exit /b {code})\r\nexit /b 0\r");
             b
         };
         #[cfg(not(windows))]
         let body = {
             let mut b = String::new();
-            if !stderr_text.is_empty() {
-                let _ = write!(
-                    b,
-                    "if [ \"$3\" = \"emu\" ]; then echo '{stderr_text}' >&2; exit {code}; fi\n"
-                );
+            if stderr_text.is_empty() {
+                let _ = writeln!(b, "if [ \"$3\" = \"emu\" ]; then exit {code}; fi");
             } else {
-                let _ = write!(b, "if [ \"$3\" = \"emu\" ]; then exit {code}; fi\n");
+                let _ = writeln!(
+                    b,
+                    "if [ \"$3\" = \"emu\" ]; then echo '{stderr_text}' >&2; exit {code}; fi"
+                );
             }
             b.push_str("exit 0\n");
             b
@@ -5220,6 +5225,12 @@ Manufacturer: Samsung
     async fn stop_avd_no_adb_binary() {
         let mut env = emu_env();
         let tmp = tempfile::tempdir().unwrap();
+        // Hide the real SDK as well: `adb_binary_path` falls back to
+        // `<sdk>/platform-tools/adb`, and on dev machines sdk_root()
+        // resolves `~/Library/Android/sdk` or ANDROID_HOME to a real adb.
+        env.remove("ANDROID_HOME");
+        env.remove("ANDROID_SDK_ROOT");
+        env.set("HOME", &tmp.path().display().to_string());
         isolate_path(&mut env, tmp.path());
         let err = stop_avd("emulator-49701").await.unwrap_err();
         assert!(err.contains("adb binary not found"), "{err}");
@@ -6237,7 +6248,7 @@ Manufacturer: Samsung
                 "9.9.9.9".to_string()
             ]
         );
-        assert!(parse_resolv_conf("").is_empty());
+        assert_eq!(parse_resolv_conf(""), Vec::<String>::new());
         // Real detection reads /etc/resolv.conf — never panics.
         let _ = detect_host_dns_servers();
     }
@@ -6422,6 +6433,10 @@ Manufacturer: Samsung
         // Panic inside the `emulator_device_states` blocking task → JoinError
         // → the `map_err`/`?` on the spawn_blocking await in stage 1.
         let _env = emu_env();
+        // Freeze `ADDR_OVERRIDE`: without the fake-adb lock a concurrent
+        // FakeAdb's device list could make the wait *succeed* (observed
+        // `Ok("emulator-5554")` leaking in from a scrcpy test).
+        let _fake_adb = fake_adb_lock();
         crate::adb::adb_new_panic_after(0);
         let known: HashSet<String> = HashSet::new();
         let (_tx, mut rx) = tokio::sync::broadcast::channel::<()>(8);

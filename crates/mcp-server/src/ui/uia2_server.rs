@@ -549,7 +549,7 @@ impl UiAutomatorServers {
         // server was already running: boot completion cannot revert while
         // the device stays in `device` state.
         if !was_running {
-            wait_for_boot(&adb, serial)?;
+            wait_for_boot(&adb, serial, &|| self.entries.lock().contains_key(serial))?;
         }
         // `entry.port` is only recorded after a successful forward, so a
         // remembered port means the adb forward rule most likely still
@@ -641,7 +641,7 @@ impl UiAutomatorServers {
         self.set_state(serial, UiAutomatorState::Starting, Some(port));
         log::debug!("[UIA2] {serial}: starting instrumentation");
         start_instrumentation(&adb, serial)?;
-        let version = wait_ready(port)?;
+        let version = wait_ready(port, &|| self.entries.lock().contains_key(serial))?;
         let session_id = create_session_retry(port)?;
         Ok(Ready {
             port,
@@ -782,10 +782,19 @@ impl UiAutomatorServers {
 
 /// Block until the device reports `sys.boot_completed=1` or
 /// [`BOOT_READY_TIMEOUT`] elapses. Runs on the worker's blocking thread —
-/// `adb_client` is synchronous I/O.
-fn wait_for_boot(adb: &AdbManager, serial: &str) -> Result<(), String> {
+/// `adb_client` is synchronous I/O. `still_present` is re-checked every
+/// poll so a device that disconnects mid-wait aborts immediately instead
+/// of burning the whole timeout on shell calls that can only fail.
+fn wait_for_boot(
+    adb: &AdbManager,
+    serial: &str,
+    still_present: &dyn Fn() -> bool,
+) -> Result<(), String> {
     let deadline = Instant::now() + BOOT_READY_TIMEOUT;
     loop {
+        if !still_present() {
+            return Err(format!("device {serial} is no longer connected"));
+        }
         let r = adb.shell(Some(serial), "getprop sys.boot_completed");
         if r.success && r.output.as_deref().map(str::trim) == Some("1") {
             return Ok(());
@@ -1296,9 +1305,12 @@ fn start_instrumentation(adb: &AdbManager, serial: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn wait_ready(port: u16) -> Result<String, String> {
+fn wait_ready(port: u16, still_present: &dyn Fn() -> bool) -> Result<String, String> {
     let deadline = Instant::now() + STARTUP_TIMEOUT;
     loop {
+        if !still_present() {
+            return Err("device is no longer connected".to_string());
+        }
         match server_status(port) {
             Ok(version) => return Ok(version),
             Err(e) if Instant::now() >= deadline => {
@@ -2162,7 +2174,17 @@ mod tests {
     fn wait_for_boot_returns_ok_when_prop_is_one() {
         let _adb = adb_booted("dev");
         let mgr = AdbManager::new().unwrap();
-        wait_for_boot(&mgr, "dev").unwrap();
+        wait_for_boot(&mgr, "dev", &|| true).unwrap();
+    }
+
+    #[test]
+    fn wait_for_boot_aborts_when_device_leaves() {
+        let _adb = adb_booted("dev");
+        let mgr = AdbManager::new().unwrap();
+        // `still_present` false → the very first poll exits, no shell call,
+        // no boot-timeout wait.
+        let err = wait_for_boot(&mgr, "dev", &|| false).unwrap_err();
+        assert!(err.contains("no longer connected"), "err: {err}");
     }
 
     #[test]
@@ -2658,7 +2680,7 @@ mod tests {
     #[test]
     fn wait_ready_returns_version_once_status_ok() {
         let mock = MockUia2::start();
-        assert_eq!(wait_ready(mock.port).unwrap(), "10.6.6");
+        assert_eq!(wait_ready(mock.port, &|| true).unwrap(), "10.6.6");
     }
 
     // ---------- session_call paths ----------
@@ -3293,7 +3315,7 @@ mod tests {
             "getprop sys.boot_completed",
             ShellReply::text("0\n"),
         );
-        let err = wait_for_boot(&AdbManager::new().unwrap(), "dev").unwrap_err();
+        let err = wait_for_boot(&AdbManager::new().unwrap(), "dev", &|| true).unwrap_err();
         assert!(err.contains("did not finish booting"), "err: {err}");
     }
 
@@ -3303,8 +3325,23 @@ mod tests {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             l.local_addr().unwrap().port()
         };
-        let err = wait_ready(dead).unwrap_err();
+        let err = wait_ready(dead, &|| true).unwrap_err();
         assert!(err.contains("server not ready"), "err: {err}");
+    }
+
+    #[test]
+    fn wait_ready_aborts_when_device_leaves() {
+        // A live mock proves the abort wins over a would-be successful
+        // status poll — `still_present` is checked before every request.
+        let mock = MockUia2::bare();
+        mock.route(
+            "/status",
+            200,
+            r#"{"value":{"ready":true,"build":{"version":"10.6.6"}}}"#,
+        );
+        let err = wait_ready(mock.port, &|| false).unwrap_err();
+        assert!(err.contains("no longer connected"), "err: {err}");
+        assert_eq!(mock.hits("/status"), 0);
     }
 
     #[test]

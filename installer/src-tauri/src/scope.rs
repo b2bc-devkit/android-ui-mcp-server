@@ -17,6 +17,12 @@ impl InstallScope {
         }
     }
 
+    /// Only the Windows registry implementation consumes this; kept
+    /// compiled everywhere for the cross-platform `cli_values` test.
+    #[allow(
+        dead_code,
+        reason = "consumed by the Windows registry implementation and unit tests"
+    )]
     pub(crate) const fn cli_value(self) -> &'static str {
         match self {
             Self::CurrentUser => "current-user",
@@ -81,7 +87,9 @@ fn all_users_install_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{EnvVar, test_lock};
+    #[cfg(windows)]
+    use crate::test_support::EnvVar;
+    use crate::test_support::test_lock;
 
     #[test]
     fn cli_values() {

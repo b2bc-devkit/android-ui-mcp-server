@@ -545,6 +545,12 @@ mod tests {
 
     #[tokio::test]
     async fn ocr_execute_end_to_end_with_fake_tesseract() {
+        // EnvGuard before FakeAdb — canonical test-lock order is ENV -> FAKE.
+        let mut env = EnvGuard::new();
+        install_fake_tesseract(&mut env);
+        env.set("MCP_TEST_TESSERACT_TSV", FAKE_TSV);
+        env.remove("MCP_TEST_TESSERACT_EXIT");
+
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr")]);
         // 100x50 framebuffer → capture without any shell/screencap.
         let mut rgba = vec![0u8; 100 * 50 * 4];
@@ -552,11 +558,6 @@ mod tests {
             px.copy_from_slice(&[200, 200, 200, 255]);
         }
         adb.set_framebuffer(100, 50, rgba);
-
-        let mut env = EnvGuard::new();
-        install_fake_tesseract(&mut env);
-        env.set("MCP_TEST_TESSERACT_TSV", FAKE_TSV);
-        env.remove("MCP_TEST_TESSERACT_EXIT");
 
         let r = OcrTool::new()
             .execute(&json!({
@@ -586,6 +587,11 @@ mod tests {
 
     #[tokio::test]
     async fn ocr_screencap_fallback_and_tesseract_failure() {
+        // EnvGuard before FakeAdb — canonical test-lock order is ENV -> FAKE.
+        let mut env = EnvGuard::new();
+        install_fake_tesseract(&mut env);
+        env.set("MCP_TEST_TESSERACT_EXIT", "3");
+
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr2")]);
         // No framebuffer → screencap+pull path; seed the deterministic
         // remote path with a real PNG.
@@ -598,10 +604,6 @@ mod tests {
         img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
         adb.seed_file(remote_screenshot_path().as_str(), png);
-
-        let mut env = EnvGuard::new();
-        install_fake_tesseract(&mut env);
-        env.set("MCP_TEST_TESSERACT_EXIT", "3");
 
         let r = OcrTool::new().execute(&json!({"serial": "dev-ocr2"})).await;
         assert!(!r.success);
@@ -657,7 +659,7 @@ mod tests {
         // No framebuffer → via_screencap; screencap is the first shell call.
         {
             let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr8")]);
-            adb_shell_result_next(no_err());
+            adb_shell_result_next("dev-ocr8", no_err());
             let r = OcrTool::new().execute(&json!({"serial": "dev-ocr8"})).await;
             assert!(!r.success);
             assert!(
@@ -673,7 +675,7 @@ mod tests {
         // pull fails with error=None → "pull failed" fallback (screencap ok).
         {
             let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr9")]);
-            adb_pull_result_next(no_err());
+            adb_pull_result_next("dev-ocr9", no_err());
             let r = OcrTool::new().execute(&json!({"serial": "dev-ocr9"})).await;
             assert!(!r.success);
             assert!(
@@ -697,7 +699,7 @@ mod tests {
         // Each FakeAdb is scoped so the next `start_with` can take the lock.
         {
             let _adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr6")]);
-            adb_pull_result_next(AdbResult::ok("pulled"));
+            adb_pull_result_next("dev-ocr6", AdbResult::ok("pulled"));
             let r = OcrTool::new().execute(&json!({"serial": "dev-ocr6"})).await;
             assert!(!r.success);
             assert!(
@@ -729,6 +731,18 @@ mod tests {
 
     #[tokio::test]
     async fn ocr_tesseract_spawn_failure_non_not_found() {
+        // A *directory* named `tesseract` in PATH → spawn fails with a
+        // non-NotFound io error → the "Failed to spawn tesseract" arm.
+        let dir = std::env::temp_dir().join(format!("mcp-bad-tesseract-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("bad tesseract dir");
+        std::fs::create_dir_all(dir.join(TESSERACT_EXE)).expect("tesseract dir entry");
+        // EnvGuard before FakeAdb — canonical test-lock order is ENV -> FAKE.
+        let mut env = EnvGuard::new();
+        // PATH must contain ONLY the bad dir: the spawn search skips the
+        // EACCES directory entry and would otherwise find a real
+        // `tesseract` later in PATH on hosts that have one installed.
+        env.set("PATH", &dir.display().to_string());
+
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr5")]);
         // Framebuffer supplies the screenshot without shell/screencap.
         let mut rgba = vec![0u8; 4 * 4 * 4];
@@ -736,19 +750,6 @@ mod tests {
             px.copy_from_slice(&[255, 255, 255, 255]);
         }
         adb.set_framebuffer(4, 4, rgba);
-
-        // A *directory* named `tesseract` in PATH → spawn fails with a
-        // non-NotFound io error → the "Failed to spawn tesseract" arm.
-        let dir = std::env::temp_dir().join(format!("mcp-bad-tesseract-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("bad tesseract dir");
-        std::fs::create_dir_all(dir.join(TESSERACT_EXE)).expect("tesseract dir entry");
-        let mut env = EnvGuard::new();
-        let mut paths = vec![dir.clone()];
-        paths.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        ));
-        let joined = std::env::join_paths(paths).expect("join PATH");
-        env.set("PATH", &joined.to_string_lossy());
 
         let r = OcrTool::new().execute(&json!({"serial": "dev-ocr5"})).await;
         assert!(!r.success);

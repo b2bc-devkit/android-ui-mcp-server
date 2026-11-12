@@ -249,7 +249,9 @@ npm run build:tauri           # cargo build --release -p android-ui-mcp-server-a
 ```
 npm run setup:rust-tools   # cross-platform bootstrap — installs all tools below
                             # (cargo-deny, cargo-machete, cargo-dylint, dylint-link,
-                            #  cargo-flamegraph, samply, nightly toolchains for dylint/miri)
+                            #  cargo-flamegraph, samply, tauri-cli, nightly toolchains
+                            #  for dylint/miri; on macOS also ensures the
+                            #  aarch64 + x86_64 apple-darwin Rust targets)
 
 # Blocking gates (run by `npm run build` via wireit):
 npm run cargo:fmt          # cargo fmt --check (formatting)
@@ -296,6 +298,28 @@ npm run build:tauri           # cargo build --release -p android-ui-mcp-installe
 ```
 
 See the [Windows Installer](#windows-installer) section below for details.
+
+### macOS bundle build
+
+```
+npm run setup:rust-tools   # one-time: installs cargo-tauri + both Apple targets
+cargo tauri build --target universal-apple-darwin --bundles app,dmg
+                           # universal .app + .dmg → src-tauri/target/universal-apple-darwin/release/bundle/
+```
+
+`tauri.conf.json` `bundle.targets` lists only Windows installers (`nsis`,
+`msi`), so pass `--bundles app,dmg` explicitly on macOS to also get the `.dmg`
+installer (the `.app` alone is produced without it). Requires
+`aarch64-apple-darwin` + `x86_64-apple-darwin` Rust targets — both are
+provisioned by `setup:rust-tools` on macOS.
+
+The build must run under a **rustup-managed toolchain**: `cargo` on PATH has
+to be the rustup shim (`~/.cargo/bin/cargo`), otherwise the x86_64 std that
+rustup installed is invisible (e.g. Homebrew's `rust` formula only ships the
+host target and shadows rustup when `/opt/homebrew/bin` precedes
+`~/.cargo/bin` in PATH — `brew shellenv` in `.zprofile` does exactly that).
+If `which cargo` doesn't point into `~/.cargo/bin`, fix PATH order or run
+`rustup run stable cargo tauri build --target universal-apple-darwin`.
 
 ### Wireit build system
 

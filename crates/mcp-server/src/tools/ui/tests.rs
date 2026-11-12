@@ -1158,7 +1158,7 @@ async fn screenshot_capture_read_and_decode_failures() {
     let template = png_b64(8, 8, [1, 2, 3, 255]);
 
     // --- fs::read failure (pull override: success, but no local file). ---
-    adb_pull_result_next(AdbResult::ok("pulled"));
+    adb_pull_result_next("dev-t", AdbResult::ok("pulled"));
     let r = find_by_image::FindByImageTool::new()
         .execute(&json!({"templateBase64": template, "serial": "dev-t"}))
         .await;
@@ -1172,7 +1172,7 @@ async fn screenshot_capture_read_and_decode_failures() {
         r.error
     );
 
-    adb_pull_result_next(AdbResult::ok("pulled"));
+    adb_pull_result_next("dev-t", AdbResult::ok("pulled"));
     let r = screenshot_region::ScreenshotRegionTool::new()
         .execute(&json!({"x": 0, "y": 0, "width": 4, "height": 4, "serial": "dev-t"}))
         .await;
@@ -1186,7 +1186,7 @@ async fn screenshot_capture_read_and_decode_failures() {
         r.error
     );
 
-    adb_pull_result_next(AdbResult::ok("pulled"));
+    adb_pull_result_next("dev-t", AdbResult::ok("pulled"));
     let r = screenshot_element::ScreenshotElementTool::new()
         .execute(&json!({"xpath": "//node[@text='Btn']", "serial": "dev-t"}))
         .await;
@@ -1264,7 +1264,7 @@ async fn screenshot_capture_error_none_fallbacks() {
 
     // screencap fails with error=None → "screencap failed" fallback.
     // find_by_image + screenshot_region: screencap is the first shell call.
-    adb_shell_result_next(no_err());
+    adb_shell_result_next("dev-t", no_err());
     let r = find_by_image::FindByImageTool::new()
         .execute(&json!({"templateBase64": template, "serial": "dev-t"}))
         .await;
@@ -1278,7 +1278,7 @@ async fn screenshot_capture_error_none_fallbacks() {
         r.error
     );
 
-    adb_shell_result_next(no_err());
+    adb_shell_result_next("dev-t", no_err());
     let r = screenshot_region::ScreenshotRegionTool::new()
         .execute(&json!({"x": 0, "y": 0, "width": 4, "height": 4, "serial": "dev-t"}))
         .await;
@@ -1293,7 +1293,7 @@ async fn screenshot_capture_error_none_fallbacks() {
     );
 
     // screenshot_element: dump is the first shell call, screencap the second.
-    adb_shell_result_after(1, no_err());
+    adb_shell_result_after("dev-t", 1, no_err());
     let r = screenshot_element::ScreenshotElementTool::new()
         .execute(&json!({"xpath": "//node[@text='Btn']", "serial": "dev-t"}))
         .await;
@@ -1308,7 +1308,7 @@ async fn screenshot_capture_error_none_fallbacks() {
     );
 
     // pull fails with error=None → "pull failed" fallback (screencap succeeds).
-    adb_pull_result_next(no_err());
+    adb_pull_result_next("dev-t", no_err());
     let r = find_by_image::FindByImageTool::new()
         .execute(&json!({"templateBase64": template, "serial": "dev-t"}))
         .await;
@@ -1322,7 +1322,7 @@ async fn screenshot_capture_error_none_fallbacks() {
         r.error
     );
 
-    adb_pull_result_next(no_err());
+    adb_pull_result_next("dev-t", no_err());
     let r = screenshot_region::ScreenshotRegionTool::new()
         .execute(&json!({"x": 0, "y": 0, "width": 4, "height": 4, "serial": "dev-t"}))
         .await;
@@ -1336,7 +1336,7 @@ async fn screenshot_capture_error_none_fallbacks() {
         r.error
     );
 
-    adb_pull_result_next(no_err());
+    adb_pull_result_next("dev-t", no_err());
     let r = screenshot_element::ScreenshotElementTool::new()
         .execute(&json!({"xpath": "//node[@text='Btn']", "serial": "dev-t"}))
         .await;

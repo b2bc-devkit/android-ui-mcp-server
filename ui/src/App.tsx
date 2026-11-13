@@ -13,7 +13,7 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { ConfigProvider, Modal } from 'antd';
+import { App as AntdApp, ConfigProvider } from 'antd';
 import {
   lazy,
   Suspense,
@@ -100,6 +100,7 @@ const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
  * @returns The full admin UI wrapped in an Ant Design `ConfigProvider`.
  */
 export function App() {
+  const { modal: confirmModal } = AntdApp.useApp();
   // ── Core snapshot state ────────────────────────────────────────────────
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
   const [qrImage, setQrImage] = useState('');
@@ -525,7 +526,7 @@ export function App() {
   }, [sessions]);
 
   const onUninstall = useCallback(() => {
-    Modal.confirm({
+    confirmModal.confirm({
       title: t('uninstallConfirmTitle'),
       content: t('uninstallConfirmContent'),
       okText: t('uninstall'),
@@ -540,7 +541,7 @@ export function App() {
         }
       },
     });
-  }, [t, showError]);
+  }, [t, showError, confirmModal]);
 
   const onCloseToTray = useCallback(async () => {
     console.debug('[App] onCloseToTray: hiding window to tray');

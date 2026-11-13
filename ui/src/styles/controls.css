@@ -514,7 +514,8 @@
   background: var(--bg-panel) !important;
 }
 
-.ant-modal .ant-modal-content {
+/* antd 6 renamed the modal surface to `-container` (was `-content` in v5). */
+.ant-modal .ant-modal-container {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-divider);
   border-radius: 8px;
@@ -535,6 +536,39 @@
 
 .ant-modal .ant-modal-close {
   color: var(--text-muted);
+}
+
+/* Confirm dialogs (modal.confirm/error/etc.) — same text hierarchy as the
+   rest of the chrome, so they don't fall back to antd defaults. */
+.ant-modal .ant-modal-confirm-title {
+  color: var(--text-primary) !important;
+}
+
+.ant-modal .ant-modal-confirm-content {
+  color: var(--text-primary) !important;
+}
+
+/* antd's 22px confirm icon is oversized for the dense chrome. */
+.ant-modal .ant-modal-confirm-body > .anticon {
+  font-size: 18px;
+}
+
+/* Error-details block inside the error toast's "Details" modal — recessed
+   code panel matching the markdown code background. */
+.error-details-pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--md-code-bg);
+  border: 1px solid var(--border-divider);
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  max-height: 60vh;
 }
 
 /* Progress */

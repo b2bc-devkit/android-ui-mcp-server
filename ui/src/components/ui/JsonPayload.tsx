@@ -17,7 +17,7 @@ const LABEL_STYLE: React.CSSProperties = {
 const PRE_STYLE: React.CSSProperties = {
   margin: '4px 0 0',
   padding: 8,
-  background: 'rgba(0,0,0,0.25)',
+  background: 'var(--md-code-bg)',
   borderRadius: 4,
   fontSize: 12,
   whiteSpace: 'pre-wrap',

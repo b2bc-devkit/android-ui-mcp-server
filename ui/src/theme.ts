@@ -28,6 +28,7 @@ export const LIGHT_THEME: ThemeConfig = {
     Select: { colorBgContainer: '#ffffff' },
     Progress: { defaultColor: '#0069CC', remainingColor: 'rgba(0,0,0,0.06)' },
     Tooltip: { colorBgSpotlight: '#FAFAFD' },
+    Modal: { titleFontSize: 13 },
   },
 };
 
@@ -54,5 +55,6 @@ export const DARK_THEME: ThemeConfig = {
     Select: { colorBgContainer: '#191A1B' },
     Progress: { defaultColor: '#3994BC', remainingColor: '#2A2B2C' },
     Tooltip: { colorBgSpotlight: '#202122' },
+    Modal: { titleFontSize: 13 },
   },
 };

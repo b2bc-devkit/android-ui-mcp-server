@@ -41,6 +41,7 @@
     "test:unit": "wireit",
     "test:unit:run": "vitest run --config ui/vite.config.ts",
     "test:unit:watch": "vitest --config ui/vite.config.ts",
+    "test:rust": "cargo nextest run --workspace",
     "test:scripts": "wireit",
     "test:scripts:run": "vitest run --config vitest.scripts.config.ts",
     "test:scripts:watch": "vitest --config vitest.scripts.config.ts",

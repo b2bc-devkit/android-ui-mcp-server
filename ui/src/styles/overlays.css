@@ -20,18 +20,61 @@
   background: var(--scroll-thumb-hover);
 }
 
-/* ─── Toast / notification chrome (antd App) ────────────────────────────── */
+/* ─── Toast / notification chrome (antd App) ──────────────────────────────
+   antd 6 renders `message` toasts through the same `-notice` classes, so both
+   get the panel chrome and dense 13px typography here. */
 
-.ant-notification .ant-notification-notice {
+.ant-notification .ant-notification-notice,
+.ant-message .ant-message-notice {
   background: var(--bg-panel) !important;
   border: 1px solid var(--border-divider);
   border-radius: 8px;
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
+  color: var(--text-primary) !important;
 }
 
-.ant-notification .ant-notification-notice-message,
-.ant-notification .ant-notification-notice-description {
+.ant-notification .ant-notification-notice-title,
+.ant-notification .ant-notification-notice-description,
+.ant-message .ant-message-notice-title,
+.ant-message .ant-message-notice-description {
   color: var(--text-primary) !important;
+  font-size: 13px;
+}
+
+.ant-notification .ant-notification-notice-title {
+  font-weight: 600;
+}
+
+/* antd's 24px status icon is oversized for the dense chrome. */
+.ant-notification .ant-notification-notice-icon,
+.ant-message .ant-message-notice-icon {
+  font-size: 18px;
+}
+
+.ant-notification .ant-notification-notice-close {
+  color: var(--text-muted);
+}
+
+.ant-notification .ant-notification-notice-close:hover {
+  color: var(--text-primary);
+  background: var(--btn-bg);
+}
+
+/* Status accents on the left edge — same convention as `.ant-alert`. */
+.ant-notification .ant-notification-notice-error {
+  border-left: 2px solid var(--status-error) !important;
+}
+
+.ant-notification .ant-notification-notice-success {
+  border-left: 2px solid var(--status-success) !important;
+}
+
+.ant-notification .ant-notification-notice-info {
+  border-left: 2px solid var(--status-info) !important;
+}
+
+.ant-notification .ant-notification-notice-warning {
+  border-left: 2px solid var(--status-warning) !important;
 }
 
 .ant-tooltip .ant-tooltip-inner {

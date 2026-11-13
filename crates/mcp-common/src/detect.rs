@@ -252,11 +252,23 @@ mod imp {
 pub use imp::*;
 
 /// Returns `true` when an all-users (per-machine) installation exists.
+#[cfg(windows)]
 pub fn has_per_machine_installation() -> bool {
     log::trace!("has_per_machine_installation()");
     find_existing_installations()
         .iter()
         .any(|install| install.scope == InstallScope::AllUsers)
+}
+
+/// Returns `true` when an all-users (per-machine) installation exists.
+///
+/// Non-Windows `find_existing_installations` is a `const fn` returning an
+/// empty vec, so the `.any` closure above could never execute — a
+/// `#[cfg]`-split keeps the unreachable line out of coverage.
+#[cfg(not(windows))]
+pub fn has_per_machine_installation() -> bool {
+    log::trace!("has_per_machine_installation()");
+    false
 }
 
 #[cfg(test)]

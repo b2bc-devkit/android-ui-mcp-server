@@ -405,6 +405,7 @@ mod tests {
     )]
     use super::{
         CropRegion, OcrTool, framebuffer_to_image, parse_region, parse_tsv, remote_screenshot_path,
+        run_tesseract,
     };
     use crate::adb::{AdbResult, adb_pull_result_next, adb_shell_result_next};
     use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply};
@@ -759,6 +760,19 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_tesseract_reports_missing_binary() {
+        // An empty PATH → the spawn search finds no `tesseract` → the
+        // `ErrorKind::NotFound` install-hint arm.
+        let mut env = EnvGuard::new();
+        env.set("PATH", "");
+        let err = run_tesseract("whatever.png", "eng").unwrap_err();
+        assert!(
+            err.contains("tesseract binary not found"),
+            "expected NotFound hint, got: {err}"
+        );
     }
 
     #[test]

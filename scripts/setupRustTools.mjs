@@ -7,6 +7,7 @@
  *   - cargo-machete   — unused dependency detection
  *   - cargo-dylint    — custom lint runner
  *   - dylint-link     — linker shim required by cargo-dylint
+ *   - cargo-nextest   — process-per-test runner (~6x faster than cargo test)
  *   - cargo-flamegraph — CPU profiling (flamegraph generation)
  *   - samply          — CPU profiling (sampling profiler)
  *   - tauri-cli       — `cargo tauri build` for macOS .app/.dmg bundles
@@ -48,6 +49,7 @@ const TOOLS = [
   { name: 'cargo-machete', version: '0.9.2' },
   { name: 'cargo-dylint', version: '6.0.4' },
   { name: 'dylint-link', version: '6.0.4' },
+  { name: 'cargo-nextest', version: '0.9.150' },
   { name: 'samply', version: '0.13.1' },
   // Crate `tauri-cli` provides the `cargo-tauri` binary (`cargo tauri ...`).
   { name: 'tauri-cli', bin: 'cargo-tauri', version: '2.12.4' },

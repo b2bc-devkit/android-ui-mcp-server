@@ -299,19 +299,29 @@ where
     Ok(Value::Null)
 }
 
+/// Drains the outbound queue into `writer` until the queue closes or a write
+/// fails. Split out of `handle_connection` so the write-failure edge is
+/// unit-testable without a socket (any `AsyncWrite` works).
+async fn drain_outbound<W>(writer: &mut W, out_rx: &mut mpsc::UnboundedReceiver<String>)
+where
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    while let Some(line) = out_rx.recv().await {
+        if writer.write_all(line.as_bytes()).await.is_err()
+            || writer.write_all(b"\n").await.is_err()
+        {
+            break;
+        }
+    }
+}
+
 async fn handle_connection(stream: TcpStream, runtime: AppRuntime) {
     let (reader, mut writer) = stream.into_split();
     // All outbound frames (responses + channel pushes) go through this queue
     // so a single task owns the write half and lines never interleave.
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
     let writer_task = tauri::async_runtime::spawn(async move {
-        while let Some(line) = out_rx.recv().await {
-            if writer.write_all(line.as_bytes()).await.is_err()
-                || writer.write_all(b"\n").await.is_err()
-            {
-                break;
-            }
-        }
+        drain_outbound(&mut writer, &mut out_rx).await;
     });
 
     let mut lines = BufReader::new(reader).lines();
@@ -349,6 +359,12 @@ async fn handle_connection(stream: TcpStream, runtime: AppRuntime) {
 
 #[cfg(test)]
 mod tests {
+    // `std::sync::Mutex` test locks are deliberately held across `.await`s —
+    // that is the serialization they provide (mirrors commands.rs tests).
+    #![expect(
+        clippy::await_holding_lock,
+        reason = "test locks are held across awaits on purpose; they serialize process-global state for the entire test"
+    )]
     use super::*;
 
     #[test]
@@ -386,5 +402,432 @@ mod tests {
     #[test]
     fn channel_prefix_matches_tauri_ipc_marker() {
         assert_eq!(CHANNEL_PREFIX, "__CHANNEL__:");
+    }
+
+    fn bridge_runtime() -> (AppRuntime, Arc<std::sync::Mutex<Vec<i32>>>) {
+        let codes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let spy: Arc<dyn Fn(i32) + Send + Sync> = {
+            let codes = Arc::clone(&codes);
+            Arc::new(move |code: i32| codes.lock().unwrap().push(code))
+        };
+        (AppRuntime::for_test(spy), codes)
+    }
+
+    /// Poll `f` until it returns `Some`, with a hard deadline — bridge
+    /// traffic runs on Tauri's async runtime, so responses are
+    /// asynchronous even for commands that dispatch synchronously.
+    async fn wait_for<T>(deadline: std::time::Duration, mut f: impl FnMut() -> Option<T>) -> T {
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(value) = f() {
+                return value;
+            }
+            assert!(
+                start.elapsed() < deadline,
+                "timed out waiting for bridge response"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_read_commands_return_ok() {
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        for cmd in [
+            "get_bootstrap",
+            "get_snapshot",
+            "get_adb_runtime",
+            "list_tools",
+        ] {
+            let result = dispatch(&runtime, cmd, &json!({}), &tx).await;
+            assert!(result.is_ok(), "{cmd}: {result:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_rejects_when_shutting_down() {
+        let (runtime, _codes) = bridge_runtime();
+        assert!(runtime.request_shutdown());
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let err = dispatch(&runtime, "get_snapshot", &json!({}), &tx)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "Application is shutting down");
+    }
+
+    #[tokio::test]
+    async fn dispatch_ui_command_validates_and_runs() {
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let err = dispatch(&runtime, "ui_command", &json!({"request": "nope"}), &tx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("invalid ui_command request"), "{err}");
+        let ok = dispatch(
+            &runtime,
+            "ui_command",
+            &json!({"request": {"operation": "uiautomator.status"}}),
+            &tx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok["success"], true);
+    }
+
+    #[tokio::test]
+    async fn dispatch_subscribe_ui_events_pushes_through_channel() {
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let err = dispatch(&runtime, "subscribe_ui_events", &json!({}), &tx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("channel"), "{err}");
+        let ok = dispatch(
+            &runtime,
+            "subscribe_ui_events",
+            &json!({"channel": "__CHANNEL__:7"}),
+            &tx,
+        )
+        .await
+        .unwrap();
+        assert!(ok.is_null());
+        let push: Value = serde_json::from_str(
+            &tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+                .await
+                .expect("initial channel push")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(push["ch"], "7");
+        assert_eq!(push["seq"], 0);
+        assert!(push["data"].is_object(), "{push}");
+    }
+
+    #[tokio::test]
+    async fn dispatch_request_app_shutdown_exits_with_code_zero() {
+        // The spawned cleanup task calls `stop_all` on the global scrcpy
+        // session manager — serialize against other scrcpy users.
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let ok = dispatch(&runtime, "request_app_shutdown", &json!({}), &tx)
+            .await
+            .unwrap();
+        assert!(ok.is_null());
+        wait_for(std::time::Duration::from_secs(30), || {
+            let guard = codes.lock().unwrap();
+            (!guard.is_empty()).then(|| guard.clone())
+        })
+        .await;
+        assert_eq!(codes.lock().unwrap().as_slice(), &[0]);
+    }
+
+    #[tokio::test]
+    async fn dispatch_scrcpy_commands_validate_serial() {
+        // `scrcpy_call` reaches the global session manager.
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        for cmd in [
+            "stop_live_preview",
+            "inject_back",
+            "inject_home",
+            "inject_app_switch",
+            "inject_power",
+            "inject_volume_up",
+            "inject_volume_down",
+            "inject_screenshot",
+            "rotate_device",
+            "screen_on",
+            "screen_off",
+            "request_keyframe",
+        ] {
+            let err = dispatch(&runtime, cmd, &json!({}), &tx).await.unwrap_err();
+            assert!(err.contains("serial"), "{cmd}: {err}");
+            let err = dispatch(&runtime, cmd, &json!({"serial": "bad serial!"}), &tx)
+                .await
+                .unwrap_err();
+            assert_eq!(err, "Invalid serial format", "{cmd}");
+        }
+        // `stop` is idempotent for absent sessions — exercises the
+        // `scrcpy_call` success tail.
+        let ok = dispatch(
+            &runtime,
+            "stop_live_preview",
+            &json!({"serial": "emulator-5554"}),
+            &tx,
+        )
+        .await
+        .unwrap();
+        assert!(ok.is_null());
+        // Every other scrcpy command with a valid serial reaches the
+        // session-manager closure body, then propagates its "no session"
+        // error through `?`.
+        for cmd in [
+            "inject_back",
+            "inject_home",
+            "inject_app_switch",
+            "inject_power",
+            "inject_volume_up",
+            "inject_volume_down",
+            "inject_screenshot",
+            "rotate_device",
+            "screen_on",
+            "screen_off",
+            "request_keyframe",
+        ] {
+            let err = dispatch(&runtime, cmd, &json!({"serial": "emulator-5554"}), &tx)
+                .await
+                .unwrap_err();
+            assert_ne!(err, "", "{cmd}");
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_inject_touch_validates_input() {
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        assert!(
+            dispatch(&runtime, "inject_touch", &json!({}), &tx)
+                .await
+                .is_err()
+        );
+        let err = dispatch(&runtime, "inject_touch", &json!({"serial": "!!"}), &tx)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "Invalid serial format");
+        let err = dispatch(
+            &runtime,
+            "inject_touch",
+            &json!({"serial": "emulator-5554", "input": "nope"}),
+            &tx,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("invalid touch input"), "{err}");
+        let err = dispatch(
+            &runtime,
+            "inject_touch",
+            &json!({"serial": "emulator-5554", "input": {"action": "hover", "x": 1, "y": 2}}),
+            &tx,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("Invalid touch action"), "{err}");
+        // A valid touch on a missing session propagates the scrcpy error.
+        for action in ["down", "move", "up", "cancel"] {
+            let err = dispatch(
+                &runtime,
+                "inject_touch",
+                &json!({"serial": "emulator-5554", "input": {"action": action, "x": 1, "y": 2}}),
+                &tx,
+            )
+            .await
+            .unwrap_err();
+            assert_ne!(err, "", "{action}");
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_live_preview_and_unknown_command_arms() {
+        // `start_live_preview_inner`/`scrcpy_call` use the global manager
+        // and per-serial locks — serialize against concurrent scrcpy tests.
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, _codes) = bridge_runtime();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let err = dispatch(&runtime, "start_live_preview", &json!({}), &tx)
+            .await
+            .unwrap_err();
+        assert!(err.contains("serial"), "{err}");
+        let err = dispatch(
+            &runtime,
+            "start_live_preview",
+            &json!({"serial": "emulator-5554"}),
+            &tx,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("channel"), "{err}");
+        // `scrcpy.start` on a live manager would poll the dead test ADB port
+        // until DEVICE_READY_TIMEOUT — and mcp-server is a dependency here,
+        // so its cfg(test) short constants are off (120 s). Latching the
+        // manager shutdown flag makes `start` fail instantly instead; the
+        // arm's `?`-error propagation is still covered.
+        let scrcpy = mcp_server::scrcpy::scrcpy();
+        scrcpy.clear_shutdown_for_test();
+        scrcpy.stop_all().await;
+        let err = dispatch(
+            &runtime,
+            "start_live_preview",
+            &json!({"serial": "emulator-5554", "channel": "__CHANNEL__:3"}),
+            &tx,
+        )
+        .await
+        .unwrap_err();
+        assert_ne!(err, "");
+        scrcpy.clear_shutdown_for_test();
+        let err = dispatch(&runtime, "no_such_cmd", &json!({}), &tx)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "unsupported e2e bridge command: no_such_cmd");
+    }
+
+    #[tokio::test]
+    async fn serve_returns_on_bind_failure() {
+        let (runtime, _codes) = bridge_runtime();
+        let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = occupied.local_addr().unwrap().port();
+        // `serve` must return (not hang) when the port is taken.
+        tokio::time::timeout(std::time::Duration::from_secs(5), serve(runtime, port))
+            .await
+            .expect("serve should return on bind failure");
+    }
+
+    /// End-to-end framing check: real TCP client ↔ `serve` →
+    /// `handle_connection` — covers request parsing, per-request dispatch
+    /// tasks, error frames, channel pushes, and the EOF exit path.
+    #[tokio::test]
+    async fn serve_roundtrips_requests_and_pushes() {
+        // The `inject_touch` request reaches the global scrcpy manager.
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, _codes) = bridge_runtime();
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        tauri::async_runtime::spawn(serve(runtime, port));
+
+        // Wait for the listener to come up, then connect.
+        let stream = wait_for(std::time::Duration::from_secs(10), || {
+            std::net::TcpStream::connect(("127.0.0.1", port)).ok()
+        })
+        .await;
+        stream.set_nonblocking(true).unwrap();
+        let stream = TcpStream::from_std(stream).unwrap();
+        let (reader, mut writer) = stream.into_split();
+        let mut lines = BufReader::new(reader).lines();
+
+        writer
+            .write_all(b"\nnot json\n{\"id\":1,\"cmd\":\"get_snapshot\"}\n")
+            .await
+            .unwrap();
+        writer
+            .write_all(
+                b"{\"id\":2,\"cmd\":\"bogus_cmd\",\"args\":{}}\n\
+                  {\"id\":3,\"cmd\":\"inject_touch\",\"args\":{\"serial\":\"emulator-5554\",\"input\":{\"action\":\"down\",\"x\":0,\"y\":0}}}\n\
+                  {\"id\":4,\"cmd\":\"subscribe_ui_events\",\"args\":{\"channel\":\"__CHANNEL__:9\"}}\n",
+            )
+            .await
+            .unwrap();
+
+        // Responses are produced by per-request tasks — unordered. Collect
+        // until every request id and a channel push have arrived.
+        let mut seen_ids = std::collections::BTreeMap::<u64, Value>::new();
+        let mut saw_push = false;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while (seen_ids.len() < 5 || !saw_push) && std::time::Instant::now() < deadline {
+            let line = tokio::time::timeout(std::time::Duration::from_secs(5), lines.next_line())
+                .await
+                .expect("bridge response line")
+                .expect("read error")
+                .expect("connection closed early");
+            let frame: Value = serde_json::from_str(&line).unwrap();
+            if frame.get("ch").is_some() {
+                assert_eq!(frame["ch"], "9");
+                saw_push = true;
+            } else {
+                seen_ids.insert(frame["id"].as_u64().unwrap(), frame);
+            }
+        }
+        // `assert!` formats its message lazily — keep every frame index on
+        // the predicate line so the lazy message args cannot leave a
+        // never-evaluated line.
+        assert!(seen_ids[&0]["err"].is_string());
+        assert!(seen_ids[&1].get("ok").is_some());
+        let unsupported = seen_ids[&2]["err"].as_str().unwrap_or_default();
+        assert!(unsupported.contains("unsupported"), "{unsupported}");
+        assert!(seen_ids[&3]["err"].is_string());
+        assert!(seen_ids[&4].get("ok").is_some());
+        assert!(saw_push, "no channel push arrived");
+
+        // EOF path: closing the writer ends the read loop; the
+        // connection task drains the outbound queue and exits.
+        writer.shutdown().await.unwrap();
+        drop(writer);
+    }
+
+    /// A client that disconnects right after a request → `handle_connection`'s
+    /// read loop breaks on EOF, `drop(out_tx)` runs, the writer task drains
+    /// and the function returns (unreachable in `serve_roundtrips` because the
+    /// ui-events forwarder keeps an `out_tx` clone alive for the runtime's
+    /// lifetime).
+    #[tokio::test]
+    async fn handle_connection_returns_when_client_disconnects() {
+        let _scrcpy_guard = mcp_server::testutil::scrcpy_test_lock();
+        let (runtime, _codes) = bridge_runtime();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accept = tauri::async_runtime::spawn(async move { listener.accept().await.unwrap().0 });
+        let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let server = accept.await.unwrap();
+        let handle = tauri::async_runtime::spawn(handle_connection(server, runtime));
+        drop(client);
+        tokio::time::timeout(std::time::Duration::from_secs(10), handle)
+            .await
+            .expect("handle_connection never returned")
+            .expect("task panicked");
+    }
+
+    /// A writer that fails every write → `drain_outbound` breaks out after the
+    /// first queued line (the write-failure edge).
+    struct FailingWriter;
+    impl tokio::io::AsyncWrite for FailingWriter {
+        fn poll_write(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+            _buf: &[u8],
+        ) -> std::task::Poll<std::io::Result<usize>> {
+            std::task::Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "test writer always fails",
+            )))
+        }
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn drain_outbound_breaks_on_write_failure() {
+        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        tx.send("one".to_string()).unwrap();
+        tx.send("two".to_string()).unwrap();
+        let mut writer = FailingWriter;
+        drain_outbound(&mut writer, &mut rx).await;
+        // The failed write broke the loop — the second line was never read.
+        assert_eq!(rx.recv().await.as_deref(), Some("two"));
+        // Exercise the flush/shutdown impls too — they never fail.
+        writer.flush().await.unwrap();
+        writer.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn drain_outbound_runs_queue_empty() {
+        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        tx.send("hello".to_string()).unwrap();
+        drop(tx);
+        let mut sink = Vec::<u8>::new();
+        drain_outbound(&mut sink, &mut rx).await;
+        assert_eq!(sink, b"hello\n");
     }
 }

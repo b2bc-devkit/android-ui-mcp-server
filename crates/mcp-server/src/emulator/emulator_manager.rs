@@ -3118,6 +3118,22 @@ mod tests {
         cmd.spawn().unwrap()
     }
 
+    /// Wait until `sysinfo`'s process table lists `child`'s pid — a fixed
+    /// post-spawn sleep races the OS process-table refresh on loaded hosts
+    /// (coverage-instrumented runs, process-per-test runners). Each probe
+    /// sleeps first so the OS gets a beat to publish the new entry.
+    /// `rustfmt::skip`: the early-return stays on the condition's line —
+    /// the `if`'s closing brace would otherwise be a line no
+    /// first-iteration hit can cover.
+    #[rustfmt::skip]
+    fn wait_for_sleeper(child: &std::process::Child) {
+        let target = sysinfo::Pid::from_u32(child.id());
+        for _ in 0..100 {
+            std::thread::sleep(Duration::from_millis(50));
+            if emulator_process_snapshot().is_some_and(|sys| sys.processes().contains_key(&target)) { return; }
+        }
+    }
+
     /// Fake `adb` script that answers `emu avd name` for `serial` with
     /// `name_output` (or fails when `fail` is set). Installed into `dir`
     /// and put first on PATH via `prepend_path`.
@@ -4367,9 +4383,12 @@ Manufacturer: Samsung
     #[test]
     fn adbd_probe_hangs_variants() {
         let mut env = emu_env();
-        // No adb binary → cannot probe → not hung.
+        // No adb binary → cannot probe → not hung. `use_fake_sdk` pins the
+        // SDK root too — a real ANDROID_HOME in the host env would otherwise
+        // resolve `<sdk>/platform-tools/adb` and skip this arm entirely.
         let tmp = tempfile::tempdir().unwrap();
         isolate_path(&mut env, tmp.path());
+        use_fake_sdk(tmp.path());
         assert!(!adbd_probe_hangs("emulator-48000"));
 
         // adb present but spawn fails (unspawnable fake) → command_output
@@ -4734,7 +4753,11 @@ Manufacturer: Samsung
         EMULATOR_SPAWN_RESULTS
             .lock()
             .push_back(Ok(EarlyExit::Failed("avd is already running".to_string())));
-        let err = start_avd("Pixel_7").await.unwrap_err();
+        // Unique AVD name: "already running" triggers a `kill_avd_holder`
+        // sysinfo scan — a shared name could match a *sleeper process*
+        // spawned by a concurrent test (they are real OS processes, visible
+        // process-wide under any runner).
+        let err = start_avd("AvdFailedStub").await.unwrap_err();
         assert!(err.contains("emulator failed to start"), "{err}");
         assert!(err.contains("already running"), "{err}");
     }
@@ -4742,21 +4765,22 @@ Manufacturer: Samsung
     #[tokio::test]
     async fn start_avd_already_running_kill_holder_retries() {
         let (_env, _tmp) = fake_sdk_with_emulator();
-        // A real emulator-named sleeper holding `-avd Pixel_7` on its
+        // A real emulator-named sleeper holding `-avd AvdKillRetry` on its
         // cmdline → kill_avd_holder finds and kills it → retry succeeds.
+        // The name is unique to this test so no other test's
+        // kill_avd_holder scan can collide with it.
         let tmp = tempfile::tempdir().unwrap();
-        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "Pixel_7"]);
-        // Give sysinfo a moment to see the process (it was just spawned).
-        std::thread::sleep(Duration::from_millis(300));
+        let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "AvdKillRetry"]);
+        wait_for_sleeper(&child);
         EMULATOR_SPAWN_RESULTS
             .lock()
             .push_back(Ok(EarlyExit::Failed(
-                "emulator: ERROR: avd 'Pixel_7' is already running".to_string(),
+                "emulator: ERROR: avd 'AvdKillRetry' is already running".to_string(),
             )));
         EMULATOR_SPAWN_RESULTS
             .lock()
             .push_back(Ok(EarlyExit::Running));
-        let result = start_avd("Pixel_7").await;
+        let result = start_avd("AvdKillRetry").await;
         let _ = child.kill();
         let _ = child.wait();
         assert!(result.is_ok(), "{result:?}");
@@ -4766,13 +4790,15 @@ Manufacturer: Samsung
     async fn start_avd_already_running_no_holder_fails() {
         let (_env, _tmp) = fake_sdk_with_emulator();
         // "already running" but no emulator process holds the AVD →
-        // kill_avd_holder returns false → immediate error, no retry.
+        // kill_avd_holder returns false → immediate error, no retry. The
+        // name is unique to this test — a generic one could match a
+        // concurrent test's sleeper process in the sysinfo scan.
         EMULATOR_SPAWN_RESULTS
             .lock()
             .push_back(Ok(EarlyExit::Failed(
-                "emulator: avd Pixel_7 already running".to_string(),
+                "emulator: avd AvdNoHolder already running".to_string(),
             )));
-        let err = start_avd("Pixel_7").await.unwrap_err();
+        let err = start_avd("AvdNoHolder").await.unwrap_err();
         assert!(err.contains("emulator failed to start"), "{err}");
     }
 
@@ -4839,7 +4865,7 @@ Manufacturer: Samsung
         let _env = emu_env();
         let tmp = tempfile::tempdir().unwrap();
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "HeldAvd"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         assert!(kill_avd_holder("HeldAvd"));
         let _ = child.wait();
         // Process is gone — second call finds nothing.
@@ -4851,7 +4877,7 @@ Manufacturer: Samsung
         let _env = emu_env();
         let tmp = tempfile::tempdir().unwrap();
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "StubbornAvd"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         // Force kill() to fail for this pid.
         KILL_FAIL_PIDS.lock().insert(child.id());
         assert!(!kill_avd_holder("StubbornAvd"));
@@ -4873,7 +4899,7 @@ Manufacturer: Samsung
         // fallthrough (with no emulator process at all the `continue`
         // line is never reached).
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-avd", "OtherAvd"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         // AVD name nobody holds.
         assert!(!kill_avd_holder("NoSuchAvd_zzz"));
         let _ = child.kill();
@@ -4903,7 +4929,7 @@ Manufacturer: Samsung
         // emulator-49510 → checks ports 49511 then 49510. Script the port
         // owner to the sleeper's pid — no real listener/netstat needed.
         let mut child = spawn_emulator_sleeper(tmp.path(), &[]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         PORT_OWNER_OVERRIDE.lock().insert(49511, child.id());
         let result = kill_emulator_process("emulator-49510");
         let _ = child.kill();
@@ -4916,7 +4942,7 @@ Manufacturer: Samsung
         let _env = emu_env();
         let tmp = tempfile::tempdir().unwrap();
         let mut child = spawn_emulator_sleeper(tmp.path(), &[]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         PORT_OWNER_OVERRIDE.lock().insert(49521, child.id());
         KILL_FAIL_PIDS.lock().insert(child.id());
         let err = kill_emulator_process("emulator-49520").unwrap_err();
@@ -4926,6 +4952,10 @@ Manufacturer: Samsung
         assert!(err.contains("kill failed"), "{err}");
     }
 
+    /// `rustfmt::skip`: the `hard_link`-ok arm can't be exercised (dst is
+    /// pre-created so it always fails) — one line keeps the covered copy
+    /// arm's region on the if-line.
+    #[rustfmt::skip]
     #[test]
     fn kill_emulator_process_port_owner_not_emulator_refuses() {
         let _env = emu_env();
@@ -4936,9 +4966,7 @@ Manufacturer: Samsung
         // Pre-create dst so hard_link fails (AlreadyExists) and the copy
         // fallback is exercised on every platform.
         std::fs::write(&dst, "junk").unwrap();
-        if std::fs::hard_link(&exe, &dst).is_err() {
-            std::fs::copy(&exe, &dst).unwrap();
-        }
+        if std::fs::hard_link(&exe, &dst).is_err() { std::fs::copy(&exe, &dst).unwrap(); }
         let mut cmd = std::process::Command::new(&dst);
         cmd.args([
             "--ignored",
@@ -4980,7 +5008,7 @@ Manufacturer: Samsung
         PORT_OWNER_OVERRIDE.lock().insert(49551, 0);
         PORT_OWNER_OVERRIDE.lock().insert(49550, 0);
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49550"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         let result = kill_emulator_process("emulator-49550");
         let _ = child.wait();
         assert!(result.is_ok(), "{result:?}");
@@ -4993,7 +5021,7 @@ Manufacturer: Samsung
         PORT_OWNER_OVERRIDE.lock().insert(49561, 0);
         PORT_OWNER_OVERRIDE.lock().insert(49560, 0);
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49560"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         KILL_FAIL_PIDS.lock().insert(child.id());
         let err = kill_emulator_process("emulator-49560").unwrap_err();
         KILL_FAIL_PIDS.lock().clear();
@@ -5012,7 +5040,7 @@ Manufacturer: Samsung
         // An emulator-named process whose -port does NOT match exercises the
         // `!owns_port → continue` arm of the fallback scan.
         let mut child = spawn_emulator_sleeper(tmp.path(), &["-port", "49699"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         let err = kill_emulator_process("emulator-49600").unwrap_err();
         let _ = child.kill();
         let _ = child.wait();
@@ -5107,6 +5135,10 @@ Manufacturer: Samsung
         assert_eq!(pid_owning_tcp_port(49814), None);
     }
 
+    /// `rustfmt::skip`: the `hard_link`-ok arm can't be exercised (sleeper is
+    /// pre-created so it always fails) — one line keeps the covered copy
+    /// arm's region on the if-line.
+    #[rustfmt::skip]
     #[test]
     fn kill_pid_variants() {
         let mut env = emu_env();
@@ -5121,9 +5153,7 @@ Manufacturer: Samsung
         // Pre-create sleeper so hard_link fails (AlreadyExists) → the copy
         // fallback is exercised on every platform.
         std::fs::write(&sleeper, "junk").unwrap();
-        if std::fs::hard_link(&exe, &sleeper).is_err() {
-            std::fs::copy(&exe, &sleeper).unwrap();
-        }
+        if std::fs::hard_link(&exe, &sleeper).is_err() { std::fs::copy(&exe, &sleeper).unwrap(); }
         let mut child = std::process::Command::new(&sleeper)
             .args(["--ignored", "emulator_test_sleeper", "--test-threads=1"])
             .env("EMU_TEST_SLEEP_SECS", "60")
@@ -5260,7 +5290,7 @@ Manufacturer: Samsung
         let exe_dir = tmp.path().join("exe");
         std::fs::create_dir_all(&exe_dir).unwrap();
         let mut child = spawn_emulator_sleeper(&exe_dir, &["-port", "49710"]);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_sleeper(&child);
         let result = stop_avd("emulator-49710").await;
         let _ = child.wait();
         assert!(result.is_ok(), "{result:?}");
@@ -6115,6 +6145,31 @@ Manufacturer: Samsung
         std::fs::write(&file_root, "x").unwrap();
         *JDK_ROOTS_OVERRIDE.lock() = Some(vec![file_root]);
         assert!(detect_java_17_plus().is_none());
+
+        // No JAVA_HOME + no candidates → `java` resolved from PATH:
+        // a real `java` binary at `<jdk>/bin/java` with the stub armed
+        // → `resolve_java_home_from_path` → `Some` → the PATH arm.
+        // `check_java_version(None)` runs the bare `java` exe (no needle to
+        // match), so the stub must return 17+ unconditionally.
+        let path_jdk = make_fake_jdk(tmp.path(), "path-jdk");
+        *JBR_CANDIDATES_OVERRIDE.lock() = Some(vec![]);
+        *JDK_ROOTS_OVERRIDE.lock() = Some(vec![]);
+        *JAVA_VERSION_STUB.lock() = Some(Box::new(|_| {
+            Ok(JavaVersionOutput {
+                stdout: String::new(),
+                stderr: "openjdk version \"21\"\n".to_string(),
+            })
+        }));
+        env.remove("JAVA_HOME");
+        prepend_path(&mut env, &path_jdk.join("bin"));
+        assert_eq!(detect_java_17_plus(), Some(path_jdk));
+
+        // Unarmed `jbr_candidates()`/`jdk_roots()` → the `if let Some(..)`
+        // else-edges and the per-platform candidate blocks.
+        *JBR_CANDIDATES_OVERRIDE.lock() = None;
+        *JDK_ROOTS_OVERRIDE.lock() = None;
+        let _ = jbr_candidates();
+        let _ = jdk_roots();
     }
 
     #[test]

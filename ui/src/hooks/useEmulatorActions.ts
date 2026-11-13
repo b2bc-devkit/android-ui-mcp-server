@@ -14,7 +14,7 @@
  * list reflects the target state — or a failsafe timeout expires.
  */
 
-import { Modal } from 'antd';
+import { App as AntdApp } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
 import { debugLog } from '../utils/debugLog.js';
@@ -118,6 +118,7 @@ export function useEmulatorActions({
   avds,
   onStarted,
 }: UseEmulatorActionsArgs): EmulatorActions {
+  const { modal: confirmModal } = AntdApp.useApp();
   const [pendingActions, setPendingActions] = useState<ReadonlySet<string>>(new Set());
   const [renameTarget, setRenameTarget] = useState<EmulatorAvd | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -284,10 +285,10 @@ export function useEmulatorActions({
   const handleDelete = useCallback(
     (avd: EmulatorAvd) => {
       debugLog('[useEmulatorActions] delete confirm dialog: ', avd.name);
-      Modal.confirm({
+      confirmModal.confirm({
         title: t('emulatorsDeleteConfirmTitle'),
         content: formatTemplate(t('emulatorsDeleteConfirmContent'), { name: avd.name }),
-        okType: 'danger',
+        okButtonProps: { danger: true },
         okText: t('emulatorsDelete'),
         cancelText: t('close'),
         onOk: async () => {
@@ -312,7 +313,7 @@ export function useEmulatorActions({
         },
       });
     },
-    [showSuccess, onRefresh, showError, t, setPending, clearPending],
+    [showSuccess, onRefresh, showError, t, setPending, clearPending, confirmModal],
   );
 
   const openRenameModal = useCallback((avd: EmulatorAvd) => {

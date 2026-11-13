@@ -178,10 +178,25 @@ struct FakeState {
     request_hooks: Vec<(String, String)>,
     /// Body returned for `host:connect:*` (default: success + adds device).
     connect_reply: Option<String>,
+    /// Stage-2 reply for `host:pair:*` — `Ok` → `OKAY`+body, `Err` →
+    /// `FAIL`+body (default: `Successfully paired to <addr>`).
+    pair_reply: Option<Result<String, String>>,
+    /// When set, `host:pair:*` fails at the request-envelope stage
+    /// (`FAIL`+msg instead of the bare `OKAY` that precedes stage 2).
+    pair_request_fail: Option<String>,
+    /// Body served by `host:mdns:services` (default: empty listing).
+    mdns_services_body: Option<String>,
+    /// When set, `host:mdns:check`/`host:mdns:services` fail at request
+    /// level (`FAIL`+msg).
+    mdns_fail: Option<String>,
     /// When set, `host:version` fails at request level.
     version_fail: bool,
     /// When set, `host:devices`/`host:devices-l` fail at request level.
     devices_fail: bool,
+    /// When set, `host:kill` replies OKAY but the fake keeps listening —
+    /// simulates the server coming back (e.g. for `adb start-server`
+    /// flows that probe `host:version` right after a kill).
+    survive_kill: bool,
     /// Framebuffer served by `framebuffer:` (width, height, rgba pixels).
     framebuffer: Option<(u32, u32, Vec<u8>)>,
     /// Per-connection shutdown flags for forward proxy threads.
@@ -246,8 +261,13 @@ impl FakeAdb {
             requests: Vec::new(),
             request_hooks: Vec::new(),
             connect_reply: None,
+            pair_reply: None,
+            pair_request_fail: None,
+            mdns_services_body: None,
+            mdns_fail: None,
             version_fail: false,
             devices_fail: false,
+            survive_kill: false,
             framebuffer: None,
             proxy_shutdowns: Vec::new(),
             proxy_listeners: Vec::new(),
@@ -377,10 +397,43 @@ impl FakeAdb {
         lock_state(&self.state).devices_fail = true;
     }
 
+    /// Make `host:kill` reply OKAY without shutting the fake down — the
+    /// server "restarts" in place. Default (false) matches real adb: the
+    /// fake exits after the OKAY.
+    pub fn set_survive_kill(&self, enabled: bool) {
+        lock_state(&self.state).survive_kill = enabled;
+    }
+
     /// Make `host:connect:*` return `reply` verbatim (e.g. an error string
     /// the client rejects). `None` restores the default success behaviour.
     pub fn set_connect_reply(&self, reply: Option<String>) {
         lock_state(&self.state).connect_reply = reply;
+    }
+
+    /// Override the stage-2 `host:pair:*` reply: `Ok(body)` → `OKAY`+body,
+    /// `Err(msg)` → `FAIL`+body. `None` restores the default
+    /// `Successfully paired to <addr>` success.
+    pub fn set_pair_reply(&self, reply: Option<Result<String, String>>) {
+        lock_state(&self.state).pair_reply = reply;
+    }
+
+    /// Make `host:pair:*` fail at the request-envelope stage — `FAIL`+msg
+    /// instead of the bare `OKAY` preceding the stage-2 result frame.
+    /// `None` restores normal two-stage behavior.
+    pub fn set_pair_request_fail(&self, msg: Option<String>) {
+        lock_state(&self.state).pair_request_fail = msg;
+    }
+
+    /// Body served by `host:mdns:services` — one `name\treg-type\tip:port`
+    /// line per discovered service. `None` restores the empty listing.
+    pub fn set_mdns_services(&self, body: Option<String>) {
+        lock_state(&self.state).mdns_services_body = body;
+    }
+
+    /// Make `host:mdns:check` and `host:mdns:services` fail at request
+    /// level (`FAIL`+msg). `None` restores normal replies.
+    pub fn set_mdns_fail(&self, msg: Option<String>) {
+        lock_state(&self.state).mdns_fail = msg;
     }
 
     /// Seed a file visible to `sync:` RECV/STAT/LIST (pull source).
@@ -683,25 +736,62 @@ fn dispatch(
     }
     if let Some(rest) = request.strip_prefix("host:pair:") {
         // host:pair:{code}:{addr}
-        let addr = rest.rsplit(':').next().unwrap_or(rest);
-        let body = format!("Successfully paired to {addr}\n");
-        return write_okay_body(stream, body.as_bytes()).is_ok();
+        let (request_fail, reply) = {
+            let st = lock_state(state);
+            let addr = rest.rsplit(':').next().unwrap_or(rest);
+            (
+                st.pair_request_fail.clone(),
+                st.pair_reply
+                    .clone()
+                    .unwrap_or_else(|| Ok(format!("Successfully paired to {addr}\n"))),
+            )
+        };
+        // Real adb answers pair in two stages: `OKAY` for the request
+        // envelope, then a second `OKAY`/`FAIL`+body once pairing resolves.
+        if let Some(msg) = request_fail {
+            return write_fail(stream, &msg).is_ok();
+        }
+        if write_okay(stream).is_err() {
+            return false;
+        }
+        return match reply {
+            Ok(body) => write_okay(stream).is_ok() && write_body(stream, body.as_bytes()).is_ok(),
+            Err(msg) => write_fail(stream, &msg).is_ok(),
+        };
     }
     if request == "host:kill" {
         // Real adb replies OKAY then quits the server; the fake shuts down
         // entirely. The OKAY must precede the shutdown or clients see EOF
-        // instead of a successful kill.
+        // instead of a successful kill. `survive_kill` keeps the listener
+        // alive for kill→start (restart) flows under test.
         let _ = write_okay(stream);
         let _ = stream.flush();
+        if lock_state(state).survive_kill {
+            return true;
+        }
         shutdown.store(true, Ordering::SeqCst);
         let _ = stream.shutdown(std::net::Shutdown::Both);
         return false;
     }
     if request == "host:mdns:check" {
+        let mdns_fail = lock_state(state).mdns_fail.clone();
+        if let Some(msg) = mdns_fail {
+            return write_fail(stream, &msg).is_ok();
+        }
         return write_okay_body(stream, b"mdns daemon version [adb discovery 0.0.0]\n").is_ok();
     }
     if request == "host:mdns:services" {
-        return write_okay_body(stream, b"").is_ok();
+        let (fail, body) = {
+            let st = lock_state(state);
+            (st.mdns_fail.clone(), st.mdns_services_body.clone())
+        };
+        if let Some(msg) = fail {
+            return write_fail(stream, &msg).is_ok();
+        }
+        return match body {
+            Some(body) => write_okay_body(stream, body.as_bytes()).is_ok(),
+            None => write_okay_body(stream, b"").is_ok(),
+        };
     }
     if request == "host:server-status" {
         return write_okay_body(stream, b"OKAY\n").is_ok();

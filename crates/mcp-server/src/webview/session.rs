@@ -1105,6 +1105,36 @@ mod tests {
         assert!(!WebViewSession::is_connected().await);
     }
 
+    /// The first attempt fails with a TRANSIENT-classified `AdbManager::new`
+    /// error → the `last = Err(e)` arm and `yield_now`; the retry then
+    /// connects normally → the `return result` arm.
+    #[tokio::test]
+    async fn connect_retry_transient_retries_then_succeeds() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let adb = adb_with_webview();
+        let cdp = FakeCdp::start().await;
+        adb.map_device_endpoint("localabstract:com.example.app_devtools_remote", cdp.addr());
+        crate::adb::adb_new_fail_next();
+        let package = connect_retry_transient(None).await.unwrap();
+        assert_eq!(package, "com.example.app");
+        WebViewSession::disconnect().await.unwrap();
+    }
+
+    /// Every attempt transient (forward succeeds, no CDP endpoint answers
+    /// the DevTools query) → the loop exhausts and returns `last`.
+    #[tokio::test]
+    async fn connect_retry_transient_exhausts_on_persistent_failure() {
+        let _sg = session_test_guard().await;
+        reset_adb_manager_hook();
+        let _adb = adb_with_webview();
+        let err = connect_retry_transient(None).await.unwrap_err();
+        assert!(
+            err.contains("Failed to query DevTools endpoint"),
+            "unexpected: {err}"
+        );
+    }
+
     #[tokio::test]
     async fn disconnect_without_session_is_ok() {
         let _sg = session_test_guard().await;

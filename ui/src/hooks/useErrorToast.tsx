@@ -38,13 +38,7 @@ function DetailsButton({
     notification.destroy();
   }, [openDetailsModal, title, detailsText, closeLabel, notification]);
   return (
-    <AppButton
-      size="small"
-      type="primary"
-      danger
-      icon={<Codicon name="info" />}
-      onClick={handleClick}
-    >
+    <AppButton size="small" icon={<Codicon name="info" />} onClick={handleClick}>
       {detailsLabel}
     </AppButton>
   );
@@ -97,24 +91,7 @@ export function useErrorToast() {
     modalInstanceRef.current.error({
       title,
       width: 600,
-      content: (
-        <pre
-          style={{
-            margin: 0,
-            padding: 12,
-            background: 'rgba(0,0,0,0.25)',
-            borderRadius: 6,
-            fontSize: 13,
-            lineHeight: 1.5,
-            overflowX: 'auto',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            maxHeight: '60vh',
-          }}
-        >
-          {detailsText}
-        </pre>
-      ),
+      content: <pre className="error-details-pre">{detailsText}</pre>,
       okText: closeLabel,
       okButtonProps: { type: 'default' },
     });
@@ -135,11 +112,11 @@ export function useErrorToast() {
       const detailsText = details !== undefined ? normalizeDetails(details) : title;
 
       notification.error({
-        message: title,
+        title,
         description: detailsText.length > 120 ? `${detailsText.slice(0, 120)}…` : detailsText,
         duration: 0,
         placement: 'bottomRight',
-        btn: (
+        actions: (
           <DetailsButton
             title={title}
             detailsText={detailsText}

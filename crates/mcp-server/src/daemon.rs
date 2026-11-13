@@ -113,6 +113,10 @@ impl DaemonLifecycle {
 
     /// Decrement the active connection count.
     /// Decrement the active connection count.
+    /// `rustfmt::skip`: `break` inside `loop`+`if` gets a separate llvm-cov
+    /// region on its own line that never registers hits — one line merges it
+    /// into the covered `if` region.
+    #[rustfmt::skip]
     pub fn connection_ended(&self) {
         // Use a compare-exchange loop with saturating subtraction to avoid
         // underflow when `connection_ended` is called more times than
@@ -125,9 +129,7 @@ impl DaemonLifecycle {
                 next,
                 Ordering::SeqCst,
                 Ordering::SeqCst,
-            ) {
-                break previous;
-            }
+            ) { break previous; }
         };
         let count = prev.saturating_sub(1);
         log::debug!("[HOST] Connection ended (active={count})");

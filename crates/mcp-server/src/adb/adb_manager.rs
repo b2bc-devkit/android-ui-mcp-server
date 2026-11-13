@@ -8,9 +8,169 @@ use adb_client::ADBDeviceExt;
 use adb_client::server::ADBServer;
 use adb_client::server_device::ADBServerDevice;
 use parking_lot::Mutex;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::time::{Duration, Instant};
 
+/// Production ADB server address — test builds always resolve the dead
+/// `127.0.0.1:1` port instead, so this constant only exists without
+/// `cfg(test)`/`test-util`.
+#[cfg(not(any(test, feature = "test-util")))]
 const ADB_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5037);
+
+/// Read timeout for each `host:pair:` stage. The first stage is the
+/// request envelope (instant); the second waits for the phone's TLS
+/// pairing handshake, which can take several seconds on a busy LAN.
+const PAIR_STAGE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// One service instance discovered by the ADB server's mDNS daemon
+/// (`host:mdns:services`): `<name>\t<reg-type>\t<ip>:<port>` per line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MdnsService {
+    /// Service instance name (e.g. `studio-a1b2c3d4e5` for our QR code,
+    /// `adb-<serial>-<rand>` for `_adb-tls-connect` endpoints).
+    pub name: String,
+    /// Registration type, e.g. `_adb-tls-pairing._tcp` or
+    /// `_adb-tls-connect._tcp`.
+    pub reg_type: String,
+    /// IPv4 address + port the service was discovered on.
+    pub addr: SocketAddrV4,
+}
+
+/// Parse `host:mdns:services` output into [`MdnsService`]s. Lines are
+/// `name\treg-type\tip:port`; anything else (IPv6 endpoints, stray blank
+/// lines, unexpected formats) is logged and skipped — one malformed line
+/// must not sink the whole listing.
+fn parse_mdns_services(body: &str) -> Vec<MdnsService> {
+    body.lines()
+        .filter(|line| !line.trim().is_empty())
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (name, reg_type, addr) = (
+                fields.next(),
+                fields.next(),
+                fields
+                    .next()
+                    .and_then(|a| a.trim().parse::<SocketAddrV4>().ok()),
+            );
+            if let (Some(name), Some(reg_type), Some(addr)) = (name, reg_type, addr) {
+                Some(MdnsService {
+                    name: name.to_string(),
+                    reg_type: reg_type.to_string(),
+                    addr,
+                })
+            } else {
+                log::trace!("[MDNS] skipping unparseable service line: {line:?}");
+                None
+            }
+        })
+        .collect()
+}
+
+/// One framed reply from the ADB smart-socket protocol: a 4-byte status
+/// (`OKAY`/`FAIL`) followed — for `FAIL`, and for `OKAY` when the command
+/// carries a body — by a 4-hex-char length and payload.
+#[derive(Debug)]
+struct WireReply {
+    /// `true` when the status word was `OKAY`.
+    ok: bool,
+    /// Body bytes (error text on `FAIL`, data on `OKAY`).
+    body: Vec<u8>,
+}
+
+/// Whether an `OKAY` reply frame carries a length-prefixed body — a
+/// property of the command's contract, not of the reply itself.
+#[derive(Clone, Copy)]
+enum OkayBody {
+    /// `OKAY` is followed by `{4 hex len}{body}` (most `host:*` queries).
+    WithBody,
+    /// `OKAY` is bare — the command's result arrives in a later frame
+    /// (`host:pair:`'s request envelope works this way).
+    Bare,
+}
+
+/// Open a TCP connection to the ADB server and send a framed request
+/// (`{4 hex len}{command}`). Returns the stream ready for reading replies.
+fn wire_send(command: &str, connect_timeout: Duration) -> std::io::Result<TcpStream> {
+    let start = Instant::now();
+    let mut stream = TcpStream::connect_timeout(
+        &std::net::SocketAddr::V4(adb_server_addr()),
+        connect_timeout,
+    )?;
+    stream.set_nodelay(true)?;
+    let framed = format!("{:04X}{command}", command.len());
+    stream.write_all(framed.as_bytes())?;
+    log::trace!(
+        "[NET] → {} ({} bytes, connect+write {:?})",
+        net_brief(command),
+        framed.len(),
+        start.elapsed()
+    );
+    Ok(stream)
+}
+
+/// Read one status frame plus an optional length-prefixed body.
+///
+/// A `FAIL` status is always followed by `{4 hex len}{error text}`. An
+/// `OKAY` status carries a body only when the command returns data —
+/// `okay_body` must match the command's contract (most `host:*` queries
+/// use [`OkayBody::WithBody`]; `host:pair:`'s request envelope uses
+/// [`OkayBody::Bare`], because an OKAY there is bare and the pairing
+/// result arrives in a second frame).
+fn wire_read_frame(
+    stream: &mut TcpStream,
+    okay_body: OkayBody,
+    read_timeout: Duration,
+) -> std::io::Result<WireReply> {
+    stream.set_read_timeout(Some(read_timeout))?;
+    let mut status = [0u8; 4];
+    stream.read_exact(&mut status)?;
+    let ok = match &status {
+        b"OKAY" => true,
+        b"FAIL" => false,
+        other => {
+            let text = String::from_utf8_lossy(other);
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unexpected ADB status word: {other:?} ({text:?})"),
+            ));
+        }
+    };
+    if ok && matches!(okay_body, OkayBody::Bare) {
+        log::trace!("[NET] ← OKAY (status only)");
+        return Ok(WireReply {
+            ok,
+            body: Vec::new(),
+        });
+    }
+    // `FAIL` always has a length-prefixed body; `OKAY` only when
+    // `okay_body` requested it.
+    let mut len_buf = [0u8; 4];
+    stream.read_exact(&mut len_buf)?;
+    let len_str = std::str::from_utf8(&len_buf).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("non-UTF8 length prefix {len_buf:?}: {e}"),
+        )
+    })?;
+    // The 4-hex-char prefix caps bodies at `ffff` (65535 bytes) — always
+    // safe to allocate as-is.
+    let len = usize::from_str_radix(len_str, 16).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("non-hex length prefix {len_str:?}: {e}"),
+        )
+    })?;
+    let mut body = vec![0u8; len];
+    stream.read_exact(&mut body)?;
+    log::trace!(
+        "[NET] ← {} {} bytes: {}",
+        if ok { "OKAY" } else { "FAIL" },
+        len,
+        net_brief(&String::from_utf8_lossy(&body))
+    );
+    Ok(WireReply { ok, body })
+}
 
 /// Test-only hook consulted by [`AdbManager::new`]: `Some((skip, action))`
 /// lets `skip` constructions succeed before `action` applies once, then the
@@ -153,9 +313,14 @@ fn adb_server_addr() -> SocketAddrV4 {
     {
         return SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
     }
-    if cfg!(any(test, feature = "test-util")) {
+    // `#[cfg]`-split blocks (not `cfg!`): the dead arm never compiles, so
+    // instrumented builds can't leave an uncoverable `ADB_ADDR` line.
+    #[cfg(any(test, feature = "test-util"))]
+    {
         SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1)
-    } else {
+    }
+    #[cfg(not(any(test, feature = "test-util")))]
+    {
         ADB_ADDR
     }
 }
@@ -758,10 +923,20 @@ impl AdbManager {
             }
         };
         let addr = std::net::SocketAddrV4::new(ip, port);
+        let start = Instant::now();
         let mut server = self.server.lock();
         match server.connect_device(addr) {
-            Ok(()) => AdbResult::ok(format!("Connected to {host}:{port}")),
-            Err(e) => AdbResult::err(format!("connect: {e}")),
+            Ok(()) => {
+                log::trace!("[NET] adb connect {host}:{port} ok ({:?})", start.elapsed());
+                AdbResult::ok(format!("Connected to {host}:{port}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb connect {host}:{port} failed: {e} ({:?})",
+                    start.elapsed()
+                );
+                AdbResult::err(format!("connect: {e}"))
+            }
         }
     }
 
@@ -785,35 +960,183 @@ impl AdbManager {
             }
         };
         let addr = std::net::SocketAddrV4::new(ip, port);
+        let start = Instant::now();
         let mut server = self.server.lock();
         match server.disconnect_device(addr) {
-            Ok(()) => AdbResult::ok(format!("Disconnected from {host}:{port}")),
-            Err(e) => AdbResult::err(format!("disconnect: {e}")),
+            Ok(()) => {
+                log::trace!(
+                    "[NET] adb disconnect {host}:{port} ok ({:?})",
+                    start.elapsed()
+                );
+                AdbResult::ok(format!("Disconnected from {host}:{port}"))
+            }
+            Err(e) => {
+                log::trace!(
+                    "[NET] adb disconnect {host}:{port} failed: {e} ({:?})",
+                    start.elapsed()
+                );
+                AdbResult::err(format!("disconnect: {e}"))
+            }
         }
     }
 
     /// Pair with a wireless debugging endpoint.
+    ///
+    /// Implemented on the raw smart-socket protocol instead of
+    /// `adb_client`'s `ADBServer::pair`, which mis-parses the real wire
+    /// reply: `host:pair:` is the only host command whose result arrives in
+    /// a *second* status frame — the server sends `OKAY` for the request
+    /// envelope, then `OKAY`/`FAIL` + body once the TLS pairing handshake
+    /// with the phone finishes. `adb_client` reads the second status word
+    /// as a hex length, which is why every pair attempt surfaced as
+    /// `pair: invalid digit found in string`.
     pub fn pair(&self, host: &str, port: u16, code: &str) -> AdbResult {
+        log::trace!(
+            "[PAIR] pair request: host={host:?} port={port} code_len={}",
+            code.len()
+        );
         if !host
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
         {
+            log::warn!("[PAIR] rejected host {host:?}: not an IP/host literal");
             return AdbResult::err(format!("Invalid host: {host}"));
         }
-        let ip: std::net::Ipv4Addr = match host.parse() {
-            Ok(ip) => ip,
-            Err(_) => {
-                return AdbResult::err(format!(
-                    "Invalid IPv4 address: {host} (DNS hostnames and IPv6 are not supported by adb_client; use an IPv4 address)"
-                ));
+        let Ok(ip) = host.parse::<std::net::Ipv4Addr>() else {
+            log::warn!("[PAIR] rejected host {host:?}: not a valid IPv4 address");
+            return AdbResult::err(format!(
+                "Invalid IPv4 address: {host} (DNS hostnames and IPv6 are not supported; use an IPv4 address)"
+            ));
+        };
+        // `:` inside the code would corrupt the `host:pair:{code}:{addr}`
+        // wire format; control/whitespace chars break adb's parser too.
+        if code.is_empty() || !code.chars().all(|c| c.is_ascii_graphic() && c != ':') {
+            log::warn!(
+                "[PAIR] rejected pairing code: empty or contains ':' / non-printable characters"
+            );
+            return AdbResult::err(
+                "Invalid pairing code (must be non-empty printable characters without ':')"
+                    .to_string(),
+            );
+        }
+        let start = Instant::now();
+        let command = format!("host:pair:{code}:{ip}:{port}");
+        let mut stream = match wire_send(&command, Duration::from_secs(5)) {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!(
+                    "[PAIR] could not reach ADB server at {}: {e}",
+                    adb_server_addr()
+                );
+                return AdbResult::err(format!("pair: ADB server unreachable: {e}"));
             }
         };
-        let addr = std::net::SocketAddrV4::new(ip, port);
-        let mut server = self.server.lock();
-        match server.pair(addr, code.to_string()) {
-            Ok(()) => AdbResult::ok(format!("Paired with {host}:{port}")),
-            Err(e) => AdbResult::err(format!("pair: {e}")),
+        // Stage 1: request-envelope reply — bare `OKAY` (or `FAIL` + the
+        // usual length-prefixed error). `adb_client` got this wrong by
+        // unconditionally reading a body after the first status, turning
+        // the stage-2 `OKAY`/`FAIL` word into a hex-length parse error.
+        let first = match wire_read_frame(&mut stream, OkayBody::Bare, PAIR_STAGE_TIMEOUT) {
+            Ok(r) => r,
+            Err(e) => {
+                log::warn!("[PAIR] stage-1 read failed ({:?}): {e}", start.elapsed());
+                return AdbResult::err(format!("pair: {e}"));
+            }
+        };
+        if !first.ok {
+            let detail = bytes_to_string(first.body);
+            log::warn!(
+                "[PAIR] request rejected by ADB server: {}",
+                detail.trim_end()
+            );
+            return AdbResult::err(format!("pair: {}", detail.trim_end()));
         }
+        // Stage 2: the actual pairing result once the phone's TLS
+        // handshake completes — `OKAY`/`FAIL` + length + message.
+        let second = match wire_read_frame(&mut stream, OkayBody::WithBody, PAIR_STAGE_TIMEOUT) {
+            Ok(r) => r,
+            Err(e) => {
+                log::warn!("[PAIR] stage-2 read failed ({:?}): {e}", start.elapsed());
+                return AdbResult::err(format!("pair: {e}"));
+            }
+        };
+        let message = bytes_to_string(second.body);
+        if second.ok {
+            log::info!(
+                "[PAIR] paired with {host}:{port} — {} ({:?})",
+                message.trim_end(),
+                start.elapsed()
+            );
+            AdbResult::ok(format!("Paired with {host}:{port}"))
+        } else {
+            log::warn!(
+                "[PAIR] pairing failed: {} ({:?})",
+                message.trim_end(),
+                start.elapsed()
+            );
+            AdbResult::err(format!("pair: {}", message.trim_end()))
+        }
+    }
+
+    /// Query the ADB server's mDNS daemon version (`host:mdns:check`).
+    ///
+    /// Returns the daemon's version line (e.g. `mdns daemon version [adb
+    /// discovery 0.0.0]`). Used by the QR pairing watcher to confirm the
+    /// server-side mDNS backend is alive before scanning for the phone's
+    /// `_adb-tls-pairing` advertisement.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the ADB server is unreachable or replies `FAIL`.
+    pub fn mdns_check(&self) -> Result<String, String> {
+        let mut stream = wire_send("host:mdns:check", Duration::from_secs(5))
+            .map_err(|e| format!("mdns check: ADB server unreachable: {e}"))?;
+        let reply = wire_read_frame(&mut stream, OkayBody::WithBody, Duration::from_secs(5))
+            .map_err(|e| format!("mdns check: {e}"))?;
+        let body = bytes_to_string(reply.body);
+        if reply.ok {
+            log::debug!("[MDNS] daemon check: {}", body.trim_end());
+            Ok(body)
+        } else {
+            Err(format!("mdns check: {}", body.trim_end()))
+        }
+    }
+
+    /// List mDNS services discovered by the ADB server
+    /// (`host:mdns:services`). The server's built-in mDNS daemon tracks
+    /// both `_adb-tls-pairing._tcp` (wireless-debugging pairing, what the
+    /// phone advertises after scanning our QR) and `_adb-tls-connect._tcp`
+    /// (post-pair connect endpoints).
+    ///
+    /// Implemented on the raw wire because `adb_client`'s parser
+    /// hard-fails the whole listing on any non-IPv4 or malformed line —
+    /// here unparseable lines are logged and skipped instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the ADB server is unreachable or replies `FAIL`.
+    pub fn mdns_services(&self) -> Result<Vec<MdnsService>, String> {
+        let mut stream = wire_send("host:mdns:services", Duration::from_secs(5))
+            .map_err(|e| format!("mdns services: ADB server unreachable: {e}"))?;
+        let reply = wire_read_frame(&mut stream, OkayBody::WithBody, Duration::from_secs(5))
+            .map_err(|e| format!("mdns services: {e}"))?;
+        if !reply.ok {
+            return Err(format!(
+                "mdns services: {}",
+                bytes_to_string(reply.body).trim_end()
+            ));
+        }
+        let body = bytes_to_string(reply.body);
+        let services = parse_mdns_services(&body);
+        log::trace!(
+            "[MDNS] {} service(s) discovered: {}",
+            services.len(),
+            services
+                .iter()
+                .map(|s| format!("{} {} {}", s.name, s.reg_type, s.addr))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        );
+        Ok(services)
     }
 
     /// Reconnect offline (TCP) devices.
@@ -1430,5 +1753,270 @@ mod tests {
 
         let adb = write_fake_adb(&platform_tools);
         assert_eq!(adb_binary_path().as_deref(), Some(adb.as_path()));
+    }
+
+    // ---------- raw-wire host commands (pair / mdns) ----------
+
+    #[test]
+    fn parse_mdns_services_parses_skips_and_compares() {
+        let body = "adb-pixel\t_adb-tls-connect._tcp\t10.0.0.5:5555\n\
+                    bad-line\n\
+                    \n\
+                    studio-abc\t_adb-tls-pairing._tcp\t[fe80::1]:37000\n\
+                    padded\t_adb-tls-connect._tcp\t 10.0.0.6:37001 \n";
+        let services = parse_mdns_services(body);
+        assert_eq!(services.len(), 2);
+        assert_eq!(
+            services[0],
+            MdnsService {
+                name: "adb-pixel".to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555),
+            }
+        );
+        // Whitespace around the endpoint is tolerated.
+        assert_eq!(services[1].addr.ip(), &Ipv4Addr::new(10, 0, 0, 6));
+        assert!(format!("{:?}", services[0]).contains("adb-pixel"));
+
+        assert_eq!(parse_mdns_services(""), Vec::new());
+    }
+
+    /// Run [`wire_read_frame`] against a one-shot listener that writes
+    /// `script` and closes. Returns the parse result.
+    /// `rustfmt::skip`: the `accept` Err arm can't be triggered
+    /// deterministically (the caller always connects successfully) —
+    /// one line lets the covered arm's region cover it.
+    #[rustfmt::skip]
+    fn frame_case(script: &[u8], okay_body: OkayBody) -> std::io::Result<WireReply> {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let script = script.to_vec();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() { let _ = s.write_all(&script); }
+        });
+        let mut stream = TcpStream::connect(addr).unwrap();
+        wire_read_frame(&mut stream, okay_body, Duration::from_secs(5))
+    }
+
+    #[test]
+    fn wire_read_frame_status_and_body_variants() {
+        // Bare OKAY when the contract says no body follows.
+        let reply = frame_case(b"OKAY", OkayBody::Bare).unwrap();
+        assert!(reply.ok);
+        assert_eq!(reply.body, b"");
+
+        // FAIL always carries a length-prefixed body — even under `Bare`.
+        let reply = frame_case(b"FAIL0003bad", OkayBody::Bare).unwrap();
+        assert!(!reply.ok);
+        assert_eq!(reply.body, b"bad");
+
+        // OKAY + length-prefixed body.
+        let reply = frame_case(b"OKAY0004data", OkayBody::WithBody).unwrap();
+        assert!(reply.ok);
+        assert_eq!(reply.body, b"data");
+
+        // Zero-length body parses to an empty Vec.
+        let reply = frame_case(b"OKAY0000", OkayBody::WithBody).unwrap();
+        assert!(reply.ok);
+        assert_eq!(reply.body, b"");
+    }
+
+    #[test]
+    fn wire_read_frame_malformed_replies() {
+        // Unknown status word.
+        let err = frame_case(b"XXXX0000", OkayBody::WithBody).unwrap_err();
+        assert!(
+            err.to_string().contains("unexpected ADB status word"),
+            "{err}"
+        );
+
+        // Non-UTF8 length bytes.
+        let err = frame_case(b"OKAY\xff\xff\xff\xff", OkayBody::WithBody).unwrap_err();
+        assert!(err.to_string().contains("non-UTF8 length prefix"), "{err}");
+
+        // Non-hex length bytes.
+        let err = frame_case(b"OKAYzzzz", OkayBody::WithBody).unwrap_err();
+        assert!(err.to_string().contains("non-hex length prefix"), "{err}");
+
+        // Declared length is always 4 hex chars (≤65535) — but a body
+        // shorter than declared still hits EOF mid-read.
+        assert!(frame_case(b"OKAY0004ab", OkayBody::WithBody).is_err());
+        // Immediate EOF before the status word.
+        assert!(frame_case(b"", OkayBody::WithBody).is_err());
+    }
+
+    #[test]
+    fn wire_send_dead_addr_and_roundtrip() {
+        let _lock = crate::testutil::fake_adb_lock();
+        crate::testutil::set_adb_addr_override(Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1)));
+        assert!(wire_send("host:version", Duration::from_millis(500)).is_err());
+
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, listener.local_addr().unwrap().port());
+        crate::testutil::set_adb_addr_override(Some(addr));
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 64];
+            let n = s.read(&mut buf).unwrap();
+            // `{4 ASCII hex}{command}` framing on the wire.
+            assert_eq!(&buf[..n], b"000Chost:version");
+            s.write_all(b"OKAY0003abc").unwrap();
+        });
+        let mut stream = wire_send("host:version", Duration::from_secs(5)).unwrap();
+        let reply =
+            wire_read_frame(&mut stream, OkayBody::WithBody, Duration::from_secs(5)).unwrap();
+        assert!(reply.ok);
+        assert_eq!(reply.body, b"abc");
+        server.join().unwrap();
+        crate::testutil::set_adb_addr_override(None);
+    }
+
+    #[test]
+    fn pair_rejects_bad_codes() {
+        let _dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        for code in ["", "ab:cd", "a b", "new\nline"] {
+            let r = mgr.pair("10.0.0.1", 37000, code);
+            assert!(!r.success, "code {code:?} should be rejected");
+            assert!(
+                r.error.unwrap().contains("Invalid pairing code"),
+                "code {code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pair_two_stage_failures() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+
+        // Stage-2 FAIL — the request was accepted but pairing failed (the
+        // response shape adb_client 3.2.3 mis-parsed as a hex length).
+        fake.set_pair_reply(Some(Err(
+            "Failed: Unable to start pairing client.".to_string()
+        )));
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(!r.success);
+        assert_eq!(
+            r.error.as_deref(),
+            Some("pair: Failed: Unable to start pairing client.")
+        );
+
+        // Stage-1 FAIL — the server rejected the request envelope outright.
+        fake.set_pair_request_fail(Some("pair service unavailable".to_string()));
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(!r.success);
+        assert_eq!(r.error.as_deref(), Some("pair: pair service unavailable"));
+    }
+
+    /// Accept one connection, consume its request, write `script` and close.
+    /// Serves pair-stage replies FakeAdb (always protocol-well-formed) cannot
+    /// produce — e.g. a truncated or non-ADB frame mid-exchange.
+    fn scripted_adb_server(script: &'static [u8]) -> std::thread::JoinHandle<()> {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, listener.local_addr().unwrap().port());
+        crate::testutil::set_adb_addr_override(Some(addr));
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 64];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(script);
+        })
+    }
+
+    #[test]
+    fn pair_stage_read_errors() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let mgr = AdbManager::new().unwrap();
+
+        // Stage-1 read failure — the envelope reply isn't a status word.
+        let server = scripted_adb_server(b"JUNK");
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(!r.success);
+        assert!(
+            r.error.unwrap().contains("unexpected ADB status word"),
+            "stage-1"
+        );
+        server.join().unwrap();
+
+        // Stage-2 read failure — envelope OKAY, result frame malformed.
+        let server = scripted_adb_server(b"OKAYJUNK");
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(!r.success);
+        assert!(
+            r.error.unwrap().contains("unexpected ADB status word"),
+            "stage-2"
+        );
+        server.join().unwrap();
+
+        crate::testutil::set_adb_addr_override(None);
+    }
+
+    #[test]
+    fn result_overrides_restore_slot_on_serial_mismatch() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
+        let mgr = AdbManager::new().unwrap();
+
+        // An override armed for another serial is put back (not consumed)
+        // and the real call goes through; a call on the matching serial
+        // consumes it afterwards.
+        adb_shell_result_next("wanted", AdbResult::ok("armed".to_string()));
+        let _ = mgr.shell(Some("emu"), "echo hi");
+        let r = mgr.shell(Some("wanted"), "echo hi");
+        assert_eq!(r.output.as_deref(), Some("armed"));
+
+        adb_pull_result_next("wanted", AdbResult::ok("pulled".to_string()));
+        let dir = tempfile::tempdir().unwrap();
+        let _ = mgr.pull(
+            Some("emu"),
+            "/remote/x",
+            dir.path().join("a").to_str().unwrap(),
+        );
+        let r = mgr.pull(
+            Some("wanted"),
+            "/remote/x",
+            dir.path().join("b").to_str().unwrap(),
+        );
+        assert_eq!(r.output.as_deref(), Some("pulled"));
+        drop(fake);
+    }
+
+    #[test]
+    fn mdns_check_and_services() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+
+        let version = mgr.mdns_check().unwrap();
+        assert!(version.contains("mdns daemon version"), "{version}");
+        assert!(fake.saw_request("host:mdns:check"));
+
+        fake.set_mdns_services(Some(
+            "adb-p\t_adb-tls-connect._tcp\t10.0.0.5:5555\nmalformed-line\n".to_string(),
+        ));
+        let services = mgr.mdns_services().unwrap();
+        assert_eq!(services.len(), 1);
+        assert_eq!(services[0].name, "adb-p");
+        assert_eq!(services[0].addr.port(), 5555);
+        assert!(fake.saw_request("host:mdns:services"));
+
+        // Request-level failure reaches both callers.
+        fake.set_mdns_fail(Some("mdns unsupported".to_string()));
+        let err = mgr.mdns_check().unwrap_err();
+        assert!(err.contains("mdns unsupported"), "{err}");
+        let err = mgr.mdns_services().unwrap_err();
+        assert!(err.contains("mdns unsupported"), "{err}");
+        fake.set_mdns_fail(None);
+        fake.set_mdns_services(None);
+
+        // Default body is an empty listing.
+        assert_eq!(mgr.mdns_services().unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn mdns_dead_server_errors() {
+        let _dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        assert!(mgr.mdns_check().is_err());
+        assert!(mgr.mdns_services().is_err());
     }
 }

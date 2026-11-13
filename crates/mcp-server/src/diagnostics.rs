@@ -16,6 +16,7 @@ use chrono::Utc;
 use log::Log;
 use serde::Serialize;
 use std::collections::{HashSet, VecDeque};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::sync::{
     Arc, Mutex as StdMutex, OnceLock,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -343,6 +344,23 @@ pub struct Diagnostics {
     /// (`EmulatorCache` broadcaster, emulator start detection) subscribe via
     /// [`subscribe_device_changes`](Self::subscribe_device_changes).
     device_change_tx: Arc<broadcast::Sender<()>>,
+    /// QR pairing attempt state — regenerated credentials + the mDNS
+    /// watcher task. Lives outside `DiagnosticsInner` so the one-time
+    /// password never lands in the serialized snapshot-comparison key.
+    qr: Arc<Mutex<QrPairingState>>,
+}
+
+/// Live state of the QR pairing watcher (see [`qr_pairing_task`]).
+struct QrPairingState {
+    /// Monotonic attempt counter — bumped on every start/stop so a stale
+    /// task notices it was superseded and exits without touching state.
+    epoch: u64,
+    /// mDNS service instance name inside the current QR payload.
+    service_name: String,
+    /// One-time pairing password inside the current QR payload.
+    password: String,
+    /// Background watcher task; aborted on stop/supersede.
+    task: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl std::fmt::Debug for Diagnostics {
@@ -358,6 +376,7 @@ impl std::fmt::Debug for Diagnostics {
             .field("last_snapshot_json", &self.last_snapshot_json)
             .field("last_adb_runtime", &self.last_adb_runtime)
             .field("device_change_tx", &"broadcast::Sender")
+            .field("qr", &"Arc<Mutex<QrPairingState>>")
             .finish()
     }
 }
@@ -375,6 +394,7 @@ impl Clone for Diagnostics {
             last_snapshot_json: Arc::clone(&self.last_snapshot_json),
             last_adb_runtime: Arc::clone(&self.last_adb_runtime),
             device_change_tx: Arc::clone(&self.device_change_tx),
+            qr: Arc::clone(&self.qr),
         }
     }
 }
@@ -433,7 +453,25 @@ fn snapshot_from_inner_with_logs(inner: &DiagnosticsInner) -> Snapshot {
     }
 }
 
-fn generate_qr_payload(_service_name: &str) -> String {
+/// Credentials embedded in (and advertised back by) the pairing QR code.
+/// The phone reads `WIFI:T:ADB;S:<service>;P:<password>` and advertises an
+/// `_adb-tls-pairing._tcp` mDNS instance named `<service>`; we complete the
+/// pairing with `adb pair <ip>:<port> <password>`.
+#[derive(Clone, Debug)]
+struct QrCredentials {
+    /// mDNS service instance name the phone will advertise (`studio-xxxx`).
+    service_name: String,
+    /// One-time pairing password.
+    password: String,
+}
+
+/// Password charset for the QR payload — alphanumeric only. A `:` would
+/// corrupt the `host:pair:{code}:{addr}` wire format (the server splits on
+/// `:`), and whitespace breaks `adb pair` argument parsing.
+const QR_PASSWORD_ALPHABET: &[u8] =
+    b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+fn generate_qr_credentials() -> QrCredentials {
     let service_suffix: String = uuid::Uuid::new_v4()
         .to_string()
         .replace('-', "")
@@ -442,11 +480,23 @@ fn generate_qr_payload(_service_name: &str) -> String {
         .collect();
     let password: String = (0..12)
         .map(|_| {
-            char::from_u32(u32::from(b'!' + rand::random::<u8>() % 86))
-                .expect("u8 value is always a valid Unicode scalar value")
+            char::from(
+                QR_PASSWORD_ALPHABET
+                    [usize::from(rand::random::<u8>()) % QR_PASSWORD_ALPHABET.len()],
+            )
         })
         .collect();
-    format!("WIFI:T:ADB;S:studio-{service_suffix};P:{password};;")
+    QrCredentials {
+        service_name: format!("studio-{service_suffix}"),
+        password,
+    }
+}
+
+fn qr_payload(credentials: &QrCredentials) -> String {
+    format!(
+        "WIFI:T:ADB;S:{};P:{};;",
+        credentials.service_name, credentials.password
+    )
 }
 
 #[expect(
@@ -473,12 +523,16 @@ fn generate_qr_data_url(payload: &'_ str) -> String {
 
 impl Diagnostics {
     /// Create a new diagnostics state and the associated log capture channel.
-    pub fn new(service_name: &str) -> Self {
+    ///
+    /// `_service_name` is retained for API compatibility — the QR service
+    /// name is generated per attempt (`studio-<random>`), not derived from
+    /// the app name.
+    pub fn new(_service_name: &str) -> Self {
         let (log_tx, log_rx) = mpsc::channel(LOG_CHANNEL_CAPACITY);
         let (event_tx, _) = broadcast::channel(APP_EVENT_CAPACITY);
         let (device_change_tx, _) = broadcast::channel(DEVICE_CHANGE_CAPACITY);
-        let payload = generate_qr_payload(service_name);
-        let qr = generate_qr_data_url(&payload);
+        let credentials = generate_qr_credentials();
+        let qr = generate_qr_data_url(&qr_payload(&credentials));
         let inner = DiagnosticsInner {
             phase: String::from("init"),
             status_level: String::from("info"),
@@ -513,6 +567,12 @@ impl Diagnostics {
             last_snapshot_json: Arc::new(Mutex::new(None)),
             last_adb_runtime: Arc::new(Mutex::new(None)),
             device_change_tx: Arc::new(device_change_tx),
+            qr: Arc::new(Mutex::new(QrPairingState {
+                epoch: 0,
+                service_name: credentials.service_name,
+                password: credentials.password,
+                task: None,
+            })),
         }
         // SAFETY: `event_tx: Arc::new(event_tx)` and `device_change_tx: Arc::new(device_change_tx)`
         // wrap the broadcast senders in `Arc` so each `Diagnostics` clone owns its own
@@ -1234,15 +1294,89 @@ impl Diagnostics {
     /// Build the bootstrap payload used by the React UI on first load.
     pub async fn build_bootstrap_payload(&self) -> serde_json::Value {
         let qr_image_data_url = self.qr_image_data_url().await;
+        let service_name = self.qr_service_name().await;
         let adb = self.build_adb_runtime().await;
         let snapshot = self.build_snapshot().await;
         serde_json::json!({
             "qrImageDataUrl": qr_image_data_url,
-            "serviceName": "android-ui-mcp-server",
+            "serviceName": service_name,
             "appVersion": env!("CARGO_PKG_VERSION"),
             "adb": adb,
             "diagnostics": snapshot,
         })
+    }
+
+    /// mDNS service name inside the current QR pairing payload — the name
+    /// the phone advertises after scanning the code.
+    pub async fn qr_service_name(&self) -> String {
+        self.qr.lock().await.service_name.clone()
+    }
+
+    /// Begin (or restart) a QR pairing attempt: regenerate the pairing
+    /// credentials + QR image, then spawn [`qr_pairing_task`] — the mDNS
+    /// watcher that pairs the phone and suggests its connect endpoint.
+    /// Any previous attempt is aborted (fresh credentials, new epoch).
+    pub async fn start_qr_pairing(&self) {
+        let credentials = generate_qr_credentials();
+        let data_url = generate_qr_data_url(&qr_payload(&credentials));
+        {
+            let mut qr = self.qr.lock().await;
+            if let Some(task) = qr.task.take() {
+                task.abort();
+            }
+            qr.epoch += 1;
+            qr.service_name.clone_from(&credentials.service_name);
+            qr.password = credentials.password;
+            // The task is spawned while the lock is still held, so its
+            // first epoch check can never observe `task: None`.
+            let epoch = qr.epoch;
+            qr.task = Some(tokio::spawn(qr_pairing_task(self.clone(), epoch)));
+        }
+        log::info!("Scanning mDNS for QR service: {}", credentials.service_name);
+        {
+            let mut inner = self.inner.write().await;
+            inner.qr_image_data_url = data_url;
+            // A stale suggestion from a previous attempt must not
+            // auto-submit — the watcher sets a fresh one after pairing.
+            inner.suggested_connect_address = None;
+        }
+        self.emit_snapshot().await;
+    }
+
+    /// Abort the QR pairing watcher — called when the user switches to
+    /// manual pairing, changes transport, resets the wizard, or shuts down.
+    /// Bumping the epoch also tells a mid-flight task it was superseded.
+    pub async fn stop_qr_pairing(&self) {
+        let mut qr = self.qr.lock().await;
+        qr.epoch += 1;
+        if let Some(task) = qr.task.take() {
+            log::trace!("[WIZARD] QR pairing watcher stopped");
+            task.abort();
+        }
+    }
+
+    /// Whether the QR pairing watcher is currently running. A watcher that
+    /// completed on its own (paired, timed out, errored) does not count —
+    /// its finished `JoinHandle` stays stored until the next start/stop.
+    pub async fn qr_scanning(&self) -> bool {
+        self.qr
+            .lock()
+            .await
+            .task
+            .as_ref()
+            .is_some_and(|t| !t.is_finished())
+    }
+
+    /// Spawn `_adb-tls-connect` endpoint discovery after a *manual* pair —
+    /// fills `suggested_connect_address` when the phone's service appears,
+    /// letting the wizard auto-submit the connect step. The task is
+    /// untracked: it exits on its own once the wizard phase leaves the
+    /// connect-discovery states or the discovery window elapses.
+    pub fn spawn_connect_discovery(&self, ip: Option<Ipv4Addr>) {
+        let diagnostics = self.clone();
+        tokio::spawn(async move {
+            discover_connect_endpoint(&diagnostics, ip, None).await;
+        });
     }
 
     /// Get the current pairing/connection phase.
@@ -1449,6 +1583,24 @@ const fn stale_reaper_enabled() -> bool {
     true
 }
 
+/// Wizard phases in which a newly connected device is attributed to the
+/// wizard (`source: "wizard"`) — everything from the transport choice
+/// through `finished`. The frontend auto-resets the wizard once such a
+/// session comes online after `finished`/`completed`.
+fn wizard_in_progress(phase: &str) -> bool {
+    matches!(
+        phase,
+        "waiting-pairing-method"
+            | "discovering-pairing-endpoint"
+            | "pairing"
+            | "discovering-connect-endpoint"
+            | "waiting-connect-endpoint"
+            | "waiting-manual-fallback"
+            | "connecting"
+            | "finished"
+    )
+}
+
 /// Recompute which client sessions are active after the device list changes.
 ///
 /// Spawns a blocking task to query adb devices, updates the snapshot, and
@@ -1457,6 +1609,7 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
     // SAFETY: `_` lifetime elision on `diagnostics: &Diagnostics` is
     // intentional here to keep the pub API intact.
     let manual = diagnostics.manual_disconnects.read().await.clone();
+    let wizard_active = wizard_in_progress(&diagnostics.inner.read().await.phase);
     let result = tokio::task::spawn_blocking(move || {
         let manager = AdbManager::new()?;
         // `list_devices()` success is the primary "ADB installed" signal;
@@ -1509,7 +1662,11 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                         } else {
                             "pending".to_string()
                         },
-                        source: Some(String::from("detected")),
+                        source: Some(String::from(if wizard_active {
+                            "wizard"
+                        } else {
+                            "detected"
+                        })),
                         label: d
                             .model
                             .clone()
@@ -1656,9 +1813,14 @@ fn device_watcher_adb_addr() -> std::net::SocketAddrV4 {
     let override_addr: Option<std::net::SocketAddrV4> = None;
     override_addr.unwrap_or_else(|| {
         std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, {
-            if cfg!(any(test, feature = "test-util")) {
+            // `#[cfg]`-split blocks (not `cfg!`): the dead arm never compiles,
+            // so instrumented builds can't leave an uncoverable `5037` line.
+            #[cfg(any(test, feature = "test-util"))]
+            {
                 1
-            } else {
+            }
+            #[cfg(not(any(test, feature = "test-util")))]
+            {
                 5037
             }
         })
@@ -1833,6 +1995,329 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
+}
+
+/// How long the QR watcher scans for the phone's `_adb-tls-pairing`
+/// advertisement before giving up.
+const QR_SCAN_TIMEOUT: Duration = Duration::from_secs(120);
+/// `host:mdns:services` poll cadence while scanning / discovering.
+const MDNS_POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// Window for the post-pair `_adb-tls-connect` endpoint to appear.
+const CONNECT_DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
+/// Scan duration without a pairing endpoint before the subnet diagnostic
+/// hint is logged once.
+const MDNS_DIAG_DELAY: Duration = Duration::from_secs(15);
+/// Pair attempts allowed on one discovered endpoint before the QR attempt
+/// fails (a wrong/stale password won't fix itself by retrying forever).
+const QR_PAIR_MAX_ATTEMPTS: u32 = 3;
+/// Cooldown between `host:pair:` attempts on the same advertised endpoint.
+const QR_PAIR_RETRY: Duration = Duration::from_secs(5);
+
+/// Millisecond overrides for the QR watcher / connect-discovery timings —
+/// `0` = use the production constant. Tests shrink the seconds-to-minutes
+/// production waits to milliseconds so timeout and retry paths are
+/// exercisable without slowing the suite down.
+static QR_SCAN_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
+static MDNS_POLL_INTERVAL_MS: AtomicU64 = AtomicU64::new(0);
+static CONNECT_DISCOVERY_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
+static MDNS_DIAG_DELAY_MS: AtomicU64 = AtomicU64::new(0);
+static QR_PAIR_RETRY_MS: AtomicU64 = AtomicU64::new(0);
+
+/// Read `override_ms` as a [`Duration`] — `0` keeps `default`.
+fn duration_or(override_ms: &AtomicU64, default: Duration) -> Duration {
+    let ms = override_ms.load(Ordering::Relaxed);
+    if ms == 0 {
+        default
+    } else {
+        Duration::from_millis(ms)
+    }
+}
+
+/// `true` while `epoch` is still the live QR attempt — every
+/// start/stop bumps `QrPairingState::epoch` and re-arms `task`, so a
+/// superseded task exits here instead of writing stale state. A naturally
+/// finished task no longer counts as active.
+async fn qr_attempt_active(diagnostics: &Diagnostics, epoch: u64) -> bool {
+    let qr = diagnostics.qr.lock().await;
+    qr.epoch == epoch && qr.task.as_ref().is_some_and(|t| !t.is_finished())
+}
+
+/// `Some(endpoint)` when an online WiFi (ip:port-serial) session already
+/// exists — the "already paired" shortcut for the QR flow.
+async fn wifi_session_endpoint(diagnostics: &Diagnostics) -> Option<String> {
+    let inner = diagnostics.inner.read().await;
+    inner
+        .active_sessions
+        .iter()
+        .find(|s| s.transport == "wifi" && s.online == Some(true))
+        .and_then(|s| s.endpoint.clone().or_else(|| s.serial.clone()))
+}
+
+/// Whether `svc_name` (an mDNS instance name from `host:mdns:services`)
+/// refers to `expected`. The daemon may append a `.local` suffix.
+fn service_name_matches(svc_name: &str, expected: &str) -> bool {
+    svc_name == expected || svc_name.trim_end_matches(".local").trim_end_matches('.') == expected
+}
+
+/// Local IPv4 subnet for the mDNS "different subnet?" hint. A UDP
+/// `connect` picks the outbound interface without sending traffic; the
+/// /24 guess is a hint, not a netmask lookup.
+fn local_ipv4_hint() -> String {
+    let addr = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|socket| {
+        socket.connect((Ipv4Addr::new(8, 8, 8, 8), 80))?;
+        socket.local_addr()
+    });
+    subnet_hint_from_addr(addr.map(|a| a.ip()))
+}
+
+/// Format the mDNS subnet diagnostic for a resolved outbound address.
+fn subnet_hint_from_addr(addr: std::io::Result<IpAddr>) -> String {
+    match addr {
+        Ok(IpAddr::V4(ip)) => {
+            let [a, b, c, _] = ip.octets();
+            format!("{a}.{b}.{c}.0/24")
+        }
+        Ok(IpAddr::V6(ip)) => format!("IPv6-only route ({ip})"),
+        Err(_) => "unknown".to_string(),
+    }
+}
+
+/// Run `f` on a blocking thread and flatten the `JoinHandle` result —
+/// shared by every QR-watcher ADB call (all synchronous `AdbManager` work)
+/// so the panic/`JoinError` arm lives in exactly one place. Tests exercise
+/// it via `adb::adb_new_panic_after`, which panics inside `f()`.
+async fn qr_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("QR worker task failed: {e}"))
+}
+
+/// List mDNS services via [`AdbManager`] on a blocking thread — the raw
+/// wire client is synchronous.
+async fn mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
+    qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_services())).await?
+}
+
+/// Run `adb pair` for `password` on `addr` via [`AdbManager`] on a
+/// blocking thread. Returns the manager's [`crate::adb::AdbResult`].
+async fn pair_blocking(
+    addr: SocketAddrV4,
+    password: String,
+) -> Result<crate::adb::AdbResult, String> {
+    qr_blocking(move || {
+        AdbManager::new().map(|m| m.pair(&addr.ip().to_string(), addr.port(), &password))
+    })
+    .await?
+}
+
+/// Poll `host:mdns:services` for `_adb-tls-connect` endpoints (up to
+/// [`CONNECT_DISCOVERY_TIMEOUT`]), preferring `preferred_ip` — the host we
+/// just paired. On a match the address becomes `suggested_connect_address`
+/// and the frontend auto-submits `wizard.connect` for it.
+///
+/// The loop exits early when the wizard moved on (phase left the
+/// connect-discovery states — reset, transport switch, etc.) or, for QR
+/// scans, when `qr_epoch` was superseded. Returns the discovered endpoint.
+async fn discover_connect_endpoint(
+    diagnostics: &Diagnostics,
+    preferred_ip: Option<Ipv4Addr>,
+    qr_epoch: Option<u64>,
+) -> Option<SocketAddrV4> {
+    if let Some(ip) = preferred_ip {
+        log::info!("Searching for _adb-tls-connect endpoint for host {ip} (retry up to 15s)...");
+    }
+    let deadline =
+        Instant::now() + duration_or(&CONNECT_DISCOVERY_TIMEOUT_MS, CONNECT_DISCOVERY_TIMEOUT);
+    loop {
+        let phase_ok = {
+            let inner = diagnostics.inner.read().await;
+            matches!(
+                inner.phase.as_str(),
+                "discovering-connect-endpoint" | "waiting-connect-endpoint"
+            )
+        };
+        let epoch_ok = match qr_epoch {
+            Some(epoch) => {
+                let qr = diagnostics.qr.lock().await;
+                qr.epoch == epoch && qr.task.as_ref().is_some_and(|t| !t.is_finished())
+            }
+            None => true,
+        };
+        let active = phase_ok && epoch_ok;
+        if !active {
+            log::trace!("[WIZARD] connect-endpoint discovery cancelled");
+            return None;
+        }
+        if let Ok(services) = mdns_services_blocking().await {
+            let chosen = services
+                .iter()
+                .filter(|s| s.reg_type.contains("_adb-tls-connect"))
+                .reduce(|best, s| {
+                    if preferred_ip.is_some_and(|ip| ip == *s.addr.ip()) {
+                        s
+                    } else {
+                        best
+                    }
+                });
+            if let Some(svc) = chosen {
+                let addr = svc.addr.to_string();
+                log::info!("Suggested connect endpoint: {addr}");
+                diagnostics.set_suggested_connect_address(Some(addr)).await;
+                return Some(svc.addr);
+            }
+        }
+        if Instant::now() >= deadline {
+            log::info!("Could not auto-detect connect endpoint.");
+            return None;
+        }
+        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+    }
+}
+
+/// Background task behind [`Diagnostics::start_qr_pairing`]: scans the ADB
+/// server's mDNS listing for the phone's `_adb-tls-pairing` advertisement
+/// (the `studio-xxxx` instance name embedded in the QR), runs `adb pair`
+/// with the QR password, then looks for the post-pair `_adb-tls-connect`
+/// endpoint and hands it to the wizard as `suggested_connect_address`
+/// (the frontend auto-submits `wizard.connect` with it).
+///
+/// All user-visible milestones go through `log::info!` using the exact
+/// English sentences the frontend's `logHelpers` translator recognizes;
+/// wire-level detail stays on `log::trace!` (`[MDNS]`/`[PAIR]`/`[NET]`).
+async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
+    let (service_name, password) = {
+        let qr = diagnostics.qr.lock().await;
+        (qr.service_name.clone(), qr.password.clone())
+    };
+    log::trace!("[WIZARD] qr_pairing_task started (epoch={epoch}, service={service_name})");
+    let scan_start = Instant::now();
+    let scan_deadline = scan_start + duration_or(&QR_SCAN_TIMEOUT_MS, QR_SCAN_TIMEOUT);
+    let mut pair_attempts = 0u32;
+    let mut last_attempt = scan_start;
+    let mut diag_emitted = false;
+
+    // One-time daemon check — the server's mDNS backend must be alive for
+    // anything below to work, so failures get a warn-level line.
+    let check = qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_check()))
+        .await
+        .and_then(|r| r);
+    if let Err(e) = check {
+        log::warn!("mDNS DIAG: adb mdns check failed: {e}");
+    }
+
+    let paired_addr: SocketAddrV4 = loop {
+        if !qr_attempt_active(&diagnostics, epoch).await {
+            log::trace!("[WIZARD] qr_pairing_task superseded (epoch={epoch}) — exiting");
+            return;
+        }
+        if Instant::now() >= scan_deadline {
+            if let Some(endpoint) = wifi_session_endpoint(&diagnostics).await {
+                log::info!(
+                    "QR endpoint not detected, but device is already connected via WiFi ({endpoint}). Skipping adb pair."
+                );
+                diagnostics.set_phase("finished").await;
+            } else {
+                log::info!("QR pairing endpoint was not detected before timeout.");
+                diagnostics
+                    .set_status(
+                        "error",
+                        "QR pairing endpoint was not detected before timeout.",
+                    )
+                    .await;
+                diagnostics.set_phase("timeout").await;
+            }
+            return;
+        }
+        if !diag_emitted
+            && scan_start.elapsed() >= duration_or(&MDNS_DIAG_DELAY_MS, MDNS_DIAG_DELAY)
+        {
+            diag_emitted = true;
+            // The frontend translator only recognizes this exact Polish
+            // sentence (MDNS_SUBNET_HINT_RE in logHelpers) — keep it
+            // verbatim so the hint renders in every UI locale.
+            log::warn!(
+                "mDNS DIAG: Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera (lub sieć gościnna/AP isolation). Host widzi lokalne zakresy: {}. Upewnij się, że telefon jest w tym samym segmencie LAN.",
+                local_ipv4_hint()
+            );
+        }
+        match mdns_services_blocking().await {
+            Ok(services) => {
+                if let Some(svc) = services.iter().find(|s| {
+                    s.reg_type.contains("_adb-tls-pairing")
+                        && service_name_matches(&s.name, &service_name)
+                }) && (pair_attempts == 0
+                    || last_attempt.elapsed() >= duration_or(&QR_PAIR_RETRY_MS, QR_PAIR_RETRY))
+                {
+                    pair_attempts += 1;
+                    last_attempt = Instant::now();
+                    log::info!(
+                        "Pairing endpoint detected: {}. Starting adb pair...",
+                        svc.addr
+                    );
+                    diagnostics.set_phase("pairing").await;
+                    let addr = svc.addr;
+                    let result = pair_blocking(addr, password.clone()).await;
+                    match result {
+                        Ok(res) if res.success => {
+                            log::info!(
+                                "QR pairing successful: {}",
+                                res.output.unwrap_or_else(|| "OK".to_string())
+                            );
+                            break addr;
+                        }
+                        Ok(res) => {
+                            log::info!(
+                                "QR pairing failed: {}.",
+                                res.error.unwrap_or_else(|| "unknown error".to_string())
+                            );
+                        }
+                        Err(e) => {
+                            log::info!("QR pairing failed: {e}.");
+                        }
+                    }
+                    if pair_attempts >= QR_PAIR_MAX_ATTEMPTS {
+                        log::warn!(
+                            "[WIZARD] {QR_PAIR_MAX_ATTEMPTS} pair attempts failed — giving up"
+                        );
+                        diagnostics
+                            .set_status(
+                                "error",
+                                "QR pairing failed. Reset the wizard and try again.",
+                            )
+                            .await;
+                        diagnostics.set_phase("error").await;
+                        return;
+                    }
+                    // Back to scanning — the phone may keep (or
+                    // re-start) advertising after a failed attempt.
+                    diagnostics.set_phase("discovering-pairing-endpoint").await;
+                }
+            }
+            Err(e) => {
+                log::trace!("[MDNS] services poll failed: {e}");
+            }
+        }
+        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+    };
+
+    // The device is paired — its adbd now advertises `_adb-tls-connect`.
+    // Find that endpoint and let the wizard auto-connect to it.
+    diagnostics.set_phase("discovering-connect-endpoint").await;
+    let found = discover_connect_endpoint(&diagnostics, Some(*paired_addr.ip()), Some(epoch)).await;
+    if !qr_attempt_active(&diagnostics, epoch).await {
+        log::trace!("[WIZARD] qr_pairing_task superseded (epoch={epoch}) — exiting");
+        return;
+    }
+    if found.is_some() {
+        log::info!("Connect endpoint detected automatically. Finalizing connection...");
+    } else {
+        log::info!("Step 4: Provide final connection IP/PORT and confirm using the button.");
+    }
+    diagnostics.set_phase("waiting-connect-endpoint").await;
 }
 
 /// Settle window after a `track-devices` notification: a booting emulator
@@ -2491,7 +2976,11 @@ mod tests {
         assert!(payload.get("qrImageDataUrl").is_some());
         assert!(payload.get("adb").is_some());
         assert!(payload.get("diagnostics").is_some());
-        assert_eq!(payload["serviceName"], "android-ui-mcp-server");
+        // Bootstrap exposes the mDNS instance name inside the current QR
+        // payload — the phone advertises it as `_adb-tls-pairing`.
+        let service_name = payload["serviceName"].as_str().expect("serviceName");
+        assert!(service_name.starts_with("studio-"));
+        assert_eq!(service_name, diag.qr_service_name().await);
     }
 
     #[tokio::test]
@@ -2674,14 +3163,28 @@ mod tests {
     }
 
     #[test]
-    fn qr_payload_and_data_url() {
-        let payload = generate_qr_payload("svc");
-        assert!(payload.starts_with("WIFI:T:ADB;S:studio-"));
-        assert!(payload.ends_with(";;"));
-        // studio- + 10 chars + ;P: + 12 chars + ;;
+    fn qr_credentials_payload_and_data_url() {
+        let credentials = generate_qr_credentials();
+        assert!(credentials.service_name.starts_with("studio-"));
+        // studio- + 10 chars.
+        assert_eq!(credentials.service_name.len(), "studio-".len() + 10);
+        assert_eq!(credentials.password.len(), 12);
+        // The password must stay `:`-free — it lands inside the
+        // `host:pair:{code}:{addr}` wire format which splits on `:`.
+        assert!(
+            credentials
+                .password
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric())
+        );
+
+        let payload = qr_payload(&credentials);
         assert_eq!(
-            payload.len(),
-            "WIFI:T:ADB;S:studio-".len() + 10 + ";P:".len() + 12 + 2
+            payload,
+            format!(
+                "WIFI:T:ADB;S:{};P:{};;",
+                credentials.service_name, credentials.password
+            )
         );
 
         let url = generate_qr_data_url(&payload);
@@ -2861,9 +3364,16 @@ mod tests {
         let alive_case = |proc: Option<FakeAdbProcess>| {
             if let Some(proc) = proc {
                 let pid = i64::from(proc.child.id());
-                // Give sysinfo a moment to see the process.
-                std::thread::sleep(Duration::from_millis(100));
-                assert!(adb_process_alive(pid), "fake adb process must be seen");
+                // Poll until sysinfo's process table sees the spawn —
+                // a fixed sleep is not enough under coverage-instrumented
+                // or otherwise loaded hosts.
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let mut seen = false;
+                while !seen && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(50));
+                    seen = adb_process_alive(pid);
+                }
+                assert!(seen, "fake adb process must be seen");
                 *ADB_HOST_INFO.lock() = Some(AdbHostInfo {
                     path: Some("alive-path".to_string()),
                     pid: Some(pid),
@@ -3475,6 +3985,16 @@ mod tests {
 
     // ---------- snapshot_broadcaster (full start_broadcaster) ----------
 
+    /// `start_broadcaster_inner` with `log_rx` already consumed (a `Clone`
+    /// takes it out of the original) → the `if let Some(log_rx)` else-edge:
+    /// no `log_consumer` task is spawned.
+    #[tokio::test]
+    async fn broadcaster_without_log_rx_skips_consumer() {
+        let diag = Diagnostics::new("broadcaster-no-log-rx");
+        let _clone = diag.clone();
+        diag.start_broadcaster_no_device_watcher();
+    }
+
     #[tokio::test]
     async fn broadcaster_full_cycle_with_fake_adb() {
         use crate::testutil::{FakeAdb, FakeDevice};
@@ -3574,5 +4094,525 @@ mod tests {
         }
         drop(env);
         drop(_lock);
+    }
+
+    // ---------- QR pairing watcher ----------
+
+    /// Shrink every QR watcher timing to test-friendly values; production
+    /// defaults are restored on drop.
+    struct QrTimingGuard;
+
+    impl QrTimingGuard {
+        fn fast() -> Self {
+            QR_SCAN_TIMEOUT_MS.store(5_000, Ordering::Relaxed);
+            MDNS_POLL_INTERVAL_MS.store(10, Ordering::Relaxed);
+            CONNECT_DISCOVERY_TIMEOUT_MS.store(2_000, Ordering::Relaxed);
+            // The subnet diagnostic hint is suppressed unless a test opts
+            // into it (it would otherwise fire inside long scans).
+            MDNS_DIAG_DELAY_MS.store(60_000, Ordering::Relaxed);
+            QR_PAIR_RETRY_MS.store(20, Ordering::Relaxed);
+            Self
+        }
+    }
+
+    impl Drop for QrTimingGuard {
+        fn drop(&mut self) {
+            for atomic in [
+                &QR_SCAN_TIMEOUT_MS,
+                &MDNS_POLL_INTERVAL_MS,
+                &CONNECT_DISCOVERY_TIMEOUT_MS,
+                &MDNS_DIAG_DELAY_MS,
+                &QR_PAIR_RETRY_MS,
+            ] {
+                atomic.store(0, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Generous condition bound for the QR task tests — normal runs finish
+    /// in ms, but llvm-cov instrumentation plus a saturated
+    /// `spawn_blocking` pool can delay task progress by seconds.
+    const WAIT_BOUND: Duration = Duration::from_secs(30);
+
+    /// Poll `check` every 10 ms until it holds or `bound` elapses.
+    /// `&mut dyn` shares one monomorphization: llvm-cov merges coverage per
+    /// instantiation by max, so a generic `impl FnMut` would leave each
+    /// call site's copy partially uncovered.
+    async fn wait_for(check: &mut dyn FnMut() -> bool, bound: Duration) -> bool {
+        let start = Instant::now();
+        loop {
+            if check() {
+                return true;
+            }
+            if start.elapsed() >= bound {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// Sync-readable diagnostics predicates for `wait_for` checks.
+    fn phase_is(diag: &Diagnostics, phase: &str) -> bool {
+        diag.inner.try_read().is_ok_and(|i| i.phase == phase)
+    }
+
+    fn suggested_is_some(diag: &Diagnostics) -> bool {
+        diag.inner
+            .try_read()
+            .is_ok_and(|i| i.suggested_connect_address.is_some())
+    }
+
+    #[test]
+    fn service_name_matches_variants() {
+        assert!(service_name_matches("studio-abc", "studio-abc"));
+        // The mDNS daemon may append `.local` / a trailing dot.
+        assert!(service_name_matches("studio-abc.local", "studio-abc"));
+        assert!(service_name_matches("studio-abc.", "studio-abc"));
+        assert!(!service_name_matches("studio-other", "studio-abc"));
+        assert!(!service_name_matches(
+            "studio-abc.localdomain",
+            "studio-abc"
+        ));
+    }
+
+    #[test]
+    fn subnet_hint_from_addr_formats() {
+        assert_eq!(
+            subnet_hint_from_addr(Ok(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 42)))),
+            "192.168.1.0/24"
+        );
+        assert_eq!(
+            subnet_hint_from_addr(Ok("fe80::1".parse::<IpAddr>().unwrap())),
+            "IPv6-only route (fe80::1)"
+        );
+        assert_eq!(
+            subnet_hint_from_addr(Err(std::io::Error::new(
+                std::io::ErrorKind::NotConnected,
+                "no route"
+            ))),
+            "unknown"
+        );
+        // The live resolver just exercises the UDP-connect path.
+        let _ = local_ipv4_hint();
+    }
+
+    #[tokio::test]
+    async fn wifi_session_endpoint_prefers_endpoint_then_serial() {
+        let diag = test_diagnostics_quiet();
+        assert!(wifi_session_endpoint(&diag).await.is_none());
+
+        let wifi = |endpoint: Option<&str>, serial: Option<&str>| ActiveSession {
+            id: "s".into(),
+            transport: "wifi".into(),
+            online: Some(true),
+            endpoint: endpoint.map(str::to_string),
+            serial: serial.map(str::to_string),
+            ..Default::default()
+        };
+        diag.set_active_sessions(vec![wifi(Some("10.0.0.7:5555"), Some("ser"))])
+            .await;
+        assert_eq!(
+            wifi_session_endpoint(&diag).await.as_deref(),
+            Some("10.0.0.7:5555")
+        );
+
+        // No endpoint → fall back to the serial.
+        diag.set_active_sessions(vec![wifi(None, Some("10.0.0.8:5555"))])
+            .await;
+        assert_eq!(
+            wifi_session_endpoint(&diag).await.as_deref(),
+            Some("10.0.0.8:5555")
+        );
+
+        // Non-wifi and offline sessions don't count.
+        let offline = ActiveSession {
+            transport: "wifi".into(),
+            online: Some(false),
+            endpoint: Some("10.0.0.9:5555".into()),
+            ..Default::default()
+        };
+        let usb = ActiveSession {
+            transport: "usb".into(),
+            online: Some(true),
+            endpoint: Some("usb-ep".into()),
+            ..Default::default()
+        };
+        diag.set_active_sessions(vec![offline, usb]).await;
+        assert!(wifi_session_endpoint(&diag).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn qr_pairing_lifecycle_and_debug() {
+        let _adb = crate::testutil::fake_adb_lock();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        assert!(!diag.qr_scanning().await);
+        assert!(format!("{diag:?}").contains("Diagnostics"));
+        let first_name = diag.qr_service_name().await;
+        assert!(first_name.starts_with("studio-"));
+
+        diag.start_qr_pairing().await;
+        assert!(diag.qr_scanning().await);
+        assert!(
+            diag.qr_image_data_url()
+                .await
+                .starts_with("data:image/svg+xml;base64,")
+        );
+
+        // Restart regenerates credentials (new service name) and re-arms.
+        diag.start_qr_pairing().await;
+        assert!(diag.qr_scanning().await);
+        let second_name = diag.qr_service_name().await;
+        assert!(second_name.starts_with("studio-"));
+        assert_ne!(first_name, second_name);
+
+        diag.stop_qr_pairing().await;
+        assert!(!diag.qr_scanning().await);
+        // Idempotent stop.
+        diag.stop_qr_pairing().await;
+        assert!(!diag.qr_scanning().await);
+    }
+
+    #[tokio::test]
+    async fn qr_task_full_flow_pairs_and_suggests() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        diag.start_qr_pairing().await;
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n"
+        )));
+
+        // The watcher finds the pairing endpoint and runs adb pair with
+        // the QR password: host:pair:{password}:{ip}:{port}.
+        assert!(wait_for(&mut || fake.saw_request("host:pair:"), WAIT_BOUND).await);
+        assert!(
+            fake.requests()
+                .iter()
+                .any(|r| r.starts_with("host:pair:") && r.ends_with(":10.9.9.9:37001"))
+        );
+
+        // Post-pair the phone advertises `_adb-tls-connect` — the watcher
+        // must surface it as the suggested connect endpoint. A second,
+        // non-matching connect service exercises the reduce's keep-best arm.
+        fake.set_mdns_services(Some(
+            "adb-p\t_adb-tls-connect._tcp\t10.9.9.9:5555\n\
+             adb-q\t_adb-tls-connect._tcp\t10.9.9.10:5555\n"
+                .to_string(),
+        ));
+        assert!(wait_for(&mut || suggested_is_some(&diag), WAIT_BOUND).await);
+        assert_eq!(
+            diag.build_snapshot()
+                .await
+                .suggested_connect_address
+                .as_deref(),
+            Some("10.9.9.9:5555")
+        );
+        assert!(
+            wait_for(
+                &mut || phase_is(&diag, "waiting-connect-endpoint"),
+                WAIT_BOUND
+            )
+            .await
+        );
+
+        // The watcher finished on its own — `qr_scanning` reports false.
+        assert!(
+            wait_for(
+                &mut || {
+                    diag.qr.try_lock().is_ok_and(|q| {
+                        q.task
+                            .as_ref()
+                            .is_none_or(tokio::task::JoinHandle::is_finished)
+                    })
+                },
+                WAIT_BOUND
+            )
+            .await
+        );
+        assert!(!diag.qr_scanning().await);
+        // `QrTimingGuard` resets the shared timing statics on drop — it must
+        // run while this test still holds `fake_adb_lock` (inside `fake`),
+        // or a queued waiter can start and be clobbered by the reset.
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_times_out_without_endpoint() {
+        // fake_adb_lock guarantees no concurrent FakeAdb — the QR task's
+        // mDNS polls hit the dead test address and time out.
+        let _adb = crate::testutil::fake_adb_lock();
+        let _timing = QrTimingGuard::fast();
+        QR_SCAN_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        MDNS_DIAG_DELAY_MS.store(50, Ordering::Relaxed); // exercise the diag hint
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        diag.start_qr_pairing().await;
+        assert!(wait_for(&mut || phase_is(&diag, "timeout"), WAIT_BOUND).await);
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.status_level, "error");
+        assert!(snap.status_message.contains("QR pairing endpoint"));
+    }
+
+    #[tokio::test]
+    async fn qr_task_timeout_shortcuts_to_existing_wifi_session() {
+        // Serve the WiFi device through FakeAdb — a `:`-serial maps to
+        // `wifi` transport, and `refresh_active_sessions` keeps reporting
+        // it online instead of wiping an injected session on the next tick.
+        let fake = crate::testutil::FakeAdb::start_with(vec![crate::testutil::FakeDevice {
+            serial: "10.0.0.7:5555".to_string(),
+            state: "device".to_string(),
+            product: None,
+            model: None,
+            device_codename: None,
+            transport_id: 1,
+        }]);
+        let _timing = QrTimingGuard::fast();
+        QR_SCAN_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.set_active_sessions(vec![ActiveSession {
+            id: "10.0.0.7:5555".into(),
+            transport: "wifi".into(),
+            state: "connected".into(),
+            online: Some(true),
+            endpoint: Some("10.0.0.7:5555".into()),
+            serial: Some("10.0.0.7:5555".into()),
+            ..Default::default()
+        }])
+        .await;
+
+        diag.start_qr_pairing().await;
+        // Already connected over WiFi → finish instead of timing out.
+        assert!(wait_for(&mut || phase_is(&diag, "finished"), WAIT_BOUND).await);
+
+        // A refresh during a wizard phase tags detected sessions
+        // `source: "wizard"` (the frontend auto-resets on it).
+        refresh_active_sessions(&diag).await;
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.active_sessions[0].source.as_deref(), Some("wizard"));
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_pair_failures_end_in_error_phase() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        QR_PAIR_RETRY_MS.store(10, Ordering::Relaxed);
+        fake.set_pair_reply(Some(Err("Failed: bad code".to_string())));
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        diag.start_qr_pairing().await;
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n"
+        )));
+
+        assert!(wait_for(&mut || phase_is(&diag, "error"), WAIT_BOUND).await);
+        let attempts = fake
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with("host:pair:"))
+            .count();
+        assert_eq!(attempts, usize::try_from(QR_PAIR_MAX_ATTEMPTS).unwrap());
+        let snap = diag.build_snapshot().await;
+        assert_eq!(snap.status_level, "error");
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_pair_worker_panic_is_a_pair_failure() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        // Seed the watcher session directly (like the superseded test) so
+        // the mDNS listing is in place before the task's first poll — that
+        // makes the `AdbManager::new()` calls deterministic: #1 mdns_check,
+        // #2 first services poll, #3 the one inside `pair_blocking` — which
+        // is where the panic lands → JoinError → the task's `Err(e)` arm.
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.epoch = 1;
+            qr.task = Some(tokio::spawn(std::future::pending::<()>()));
+            qr.service_name = "studio-panic".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-panic\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n\
+             adb-p\t_adb-tls-connect._tcp\t10.9.9.9:5555\n"
+                .to_string(),
+        ));
+        crate::adb::adb_new_panic_after(2);
+        let stale = tokio::spawn(qr_pairing_task(diag.clone(), 1));
+
+        // The panic counts as attempt #1; the retry pairs for real (default
+        // FakeAdb reply is success) and the listed connect endpoint becomes
+        // the suggestion.
+        assert!(wait_for(&mut || fake.saw_request("host:pair:"), WAIT_BOUND).await);
+        assert!(wait_for(&mut || suggested_is_some(&diag), WAIT_BOUND).await);
+        assert!(
+            wait_for(
+                &mut || phase_is(&diag, "waiting-connect-endpoint"),
+                WAIT_BOUND
+            )
+            .await
+        );
+        stale.await.expect("stale qr task must exit cleanly");
+        // Retire the never-ending placeholder handle.
+        diag.stop_qr_pairing().await;
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_superseded_after_pair_exits_without_state_writes() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        // Store a dummy never-ending task on a fixed epoch and drive a
+        // second, unattached `qr_pairing_task` on the same epoch — a stale
+        // watcher whose handle `stop_qr_pairing` cannot see. With no real
+        // watcher competing, the stale task alone runs the flow.
+        let epoch = 1u64;
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.epoch = epoch;
+            qr.task = Some(tokio::spawn(std::future::pending::<()>()));
+            qr.service_name = "studio-stale".to_string();
+            qr.password = "pw".to_string();
+        }
+        let stale = tokio::spawn(qr_pairing_task(diag.clone(), epoch));
+        fake.set_mdns_services(Some(
+            "studio-stale\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n".to_string(),
+        ));
+
+        // Pair succeeds → the task enters connect-endpoint discovery.
+        assert!(
+            wait_for(
+                &mut || phase_is(&diag, "discovering-connect-endpoint"),
+                WAIT_BOUND
+            )
+            .await
+        );
+        diag.stop_qr_pairing().await;
+        stale.await.expect("stale qr task must exit cleanly");
+        assert!(!diag.qr_scanning().await);
+        // The superseded task must not have written a suggested endpoint.
+        assert!(!suggested_is_some(&diag));
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_bogus_epoch_exits_immediately() {
+        let _adb = crate::testutil::fake_adb_lock();
+        let diag = test_diagnostics_quiet();
+        // Epoch 999 matches nothing and no task is stored → the
+        // superseded guard exits on the first poll.
+        qr_pairing_task(diag.clone(), 999).await;
+    }
+
+    #[tokio::test]
+    async fn qr_task_no_connect_endpoint_prompts_manual_entry() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        CONNECT_DISCOVERY_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        // The phone advertises pairing but never `_adb-tls-connect` — the
+        // task must land on manual IP/PORT entry, not suggest a stale or
+        // empty endpoint.
+        diag.start_qr_pairing().await;
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n"
+        )));
+
+        assert!(wait_for(&mut || fake.saw_request("host:pair:"), WAIT_BOUND).await);
+        assert!(
+            wait_for(
+                &mut || phase_is(&diag, "waiting-connect-endpoint"),
+                WAIT_BOUND
+            )
+            .await
+        );
+        assert!(!suggested_is_some(&diag));
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn wait_for_returns_false_past_bound() {
+        assert!(!wait_for(&mut || false, Duration::from_millis(1)).await);
+    }
+
+    #[tokio::test]
+    async fn discover_connect_endpoint_arms() {
+        let _adb = crate::testutil::fake_adb_lock();
+        let _timing = QrTimingGuard::fast();
+        CONNECT_DISCOVERY_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+
+        // Phase outside the connect-discovery states → cancelled.
+        diag.set_phase("init").await;
+        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 0, 0, 9)), None).await;
+        assert!(found.is_none());
+
+        // Stale QR epoch → epoch guard cancels.
+        diag.set_phase("waiting-connect-endpoint").await;
+        let found = discover_connect_endpoint(&diag, None, Some(999)).await;
+        assert!(found.is_none());
+
+        // No service inside the deadline → gives up (also covers the
+        // preferred-IP log arm and the mDNS-poll failure path).
+        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 0, 0, 9)), None).await;
+        assert!(found.is_none());
+    }
+
+    #[tokio::test]
+    async fn discover_connect_endpoint_finds_and_prefers_ip() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("waiting-connect-endpoint").await;
+
+        // Two connect endpoints — the non-preferred listed first; the
+        // preferred IP must still win.
+        fake.set_mdns_services(Some(
+            "adb-other\t_adb-tls-connect._tcp\t10.9.9.1:5555\n\
+             adb-mine\t_adb-tls-connect._tcp\t10.9.9.9:5555\n"
+                .to_string(),
+        ));
+        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 9, 9, 9)), None).await;
+        assert_eq!(
+            found,
+            Some(SocketAddrV4::new(Ipv4Addr::new(10, 9, 9, 9), 5555))
+        );
+        assert_eq!(
+            diag.build_snapshot()
+                .await
+                .suggested_connect_address
+                .as_deref(),
+            Some("10.9.9.9:5555")
+        );
+
+        // `spawn_connect_discovery` — the manual-pair wrapper.
+        diag.set_suggested_connect_address(None).await;
+        diag.spawn_connect_discovery(Some(Ipv4Addr::new(10, 9, 9, 9)));
+        assert!(wait_for(&mut || suggested_is_some(&diag), WAIT_BOUND).await);
+        drop(_timing);
+        drop(fake);
     }
 }

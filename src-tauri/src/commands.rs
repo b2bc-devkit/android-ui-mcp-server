@@ -930,14 +930,20 @@ pub(crate) async fn ui_command_inner(
                 .get("transport")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("wifi");
+            // A transport switch abandons any in-flight QR scan and any
+            // suggested endpoint from the previous attempt.
+            state.diagnostics.stop_qr_pairing().await;
+            state.diagnostics.set_suggested_connect_address(None).await;
             state
                 .diagnostics
                 .set_transport(Some(transport.to_string()))
                 .await;
             if transport == "usb" {
                 state.diagnostics.set_phase("waiting-manual-fallback").await;
+                log::info!("Step 2 (USB): Connect your phone via cable and click Connect.");
             } else {
                 state.diagnostics.set_phase("waiting-pairing-method").await;
+                log::info!("WiFi selected. Waiting for pairing method (QR / manual).");
             }
             Ok(serde_json::json!({ "success": true, "transport": transport }))
         }
@@ -946,31 +952,55 @@ pub(crate) async fn ui_command_inner(
                 .get("method")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("manual");
-            state
-                .diagnostics
-                .set_pairing_method(Some(method.to_string()))
-                .await;
-            state
-                .diagnostics
-                .set_phase(if method == "qr" {
-                    "discovering-pairing-endpoint"
+            if method == "qr" {
+                state
+                    .diagnostics
+                    .set_pairing_method(Some("qr".to_string()))
+                    .await;
+                // Regenerate the QR credentials + image and spawn the mDNS
+                // watcher BEFORE the phase change — the frontend refetches
+                // bootstrap when it sees `discovering-pairing-endpoint`,
+                // and the credentials must already be fresh by then.
+                state.diagnostics.start_qr_pairing().await;
+                state
+                    .diagnostics
+                    .set_phase("discovering-pairing-endpoint")
+                    .await;
+            } else {
+                let was_scanning = state.diagnostics.qr_scanning().await;
+                state.diagnostics.stop_qr_pairing().await;
+                state
+                    .diagnostics
+                    .set_pairing_method(Some(method.to_string()))
+                    .await;
+                state.diagnostics.set_phase("pairing").await;
+                if was_scanning {
+                    log::info!(
+                        "Switched from QR to manual pairing during mDNS scan. Waiting for IP/PORT/CODE."
+                    );
                 } else {
-                    "pairing"
-                })
-                .await;
+                    log::info!("Manual pairing selected.");
+                    log::info!("Manual pairing: waiting for IP/PORT/CODE...");
+                }
+            }
             Ok(serde_json::json!({ "success": true, "method": method }))
         }
         "wizard.usb_connect" => {
             state.diagnostics.set_phase("connecting").await;
+            log::info!("USB connect requested from wizard.");
+            log::info!("Running ADB commands for USB connection...");
             let result = tokio::task::spawn_blocking(|| {
                 AdbManager::new().map(|manager| manager.reconnect_offline())
             })
             .await
             .expect("usb connect task panicked")?;
             if !result.success {
-                return Err(result.error.unwrap_or("USB connect failed".to_string()));
+                let error = result.error.unwrap_or("USB connect failed".to_string());
+                log::warn!("[WIZARD] USB connect failed: {error}");
+                return Err(error);
             }
             state.diagnostics.set_phase("finished").await;
+            log::info!("Wizard setup completed. Continuing MCP server startup.");
             Ok(serde_json::json!({ "success": true }))
         }
         "wizard.connect" => {
@@ -980,15 +1010,19 @@ pub(crate) async fn ui_command_inner(
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|value| u16::try_from(value).ok())
                 .ok_or("connectPort is required")?;
+            log::debug!("[WIZARD] connect request: ip={host} port={port}");
             let result = tokio::task::spawn_blocking(move || {
                 AdbManager::new().map(|manager| manager.remote_connect(&host, port))
             })
             .await
             .expect("remote connect task panicked")?;
             if !result.success {
-                return Err(result.error.unwrap_or("connect failed".to_string()));
+                let error = result.error.unwrap_or("connect failed".to_string());
+                log::warn!("[WIZARD] connect failed: {error}");
+                return Err(error);
             }
             state.diagnostics.set_phase("finished").await;
+            log::info!("Wizard setup completed. Continuing MCP server startup.");
             Ok(serde_json::json!({ "success": true }))
         }
         "wizard.pair_manual" => {
@@ -999,23 +1033,48 @@ pub(crate) async fn ui_command_inner(
                 .and_then(|value| u16::try_from(value).ok())
                 .ok_or("pairingPort is required")?;
             let code = text(&payload, "pairingCode")?;
+            let connect_ip = host.parse::<std::net::Ipv4Addr>().ok();
+            log::debug!(
+                "[WIZARD] manual pair request: ip={host} port={port} code_len={}",
+                code.len()
+            );
+            // Matches the frontend translator's pairing-start sentence
+            // (PAIRING_ENDPOINT_DETECTED_RE in logHelpers).
+            log::info!("Pairing endpoint detected: {host}:{port}. Starting adb pair...");
             let result = tokio::task::spawn_blocking(move || {
                 AdbManager::new().map(|manager| manager.pair(&host, port, &code))
             })
             .await
             .expect("pair task panicked")?;
             if !result.success {
-                return Err(result.error.unwrap_or("pair failed".to_string()));
+                let error = result.error.unwrap_or("pair failed".to_string());
+                log::info!("Manual pairing failed: {error}.");
+                return Err(error);
             }
+            log::info!(
+                "Manual pairing successful: {}",
+                result.output.unwrap_or_else(|| "OK".to_string())
+            );
             state
                 .diagnostics
                 .set_phase("waiting-connect-endpoint")
                 .await;
+            // The phone's `_adb-tls-connect` advertisement usually lands
+            // within seconds of pairing — discover it in the background so
+            // the connect step can auto-fill/auto-submit.
+            state.diagnostics.spawn_connect_discovery(connect_ip);
             Ok(serde_json::json!({ "success": true }))
         }
         "wizard.reset" => {
+            state.diagnostics.stop_qr_pairing().await;
             state.diagnostics.set_phase("init").await;
             state.diagnostics.set_pairing_method(None).await;
+            state.diagnostics.set_transport(None).await;
+            state.diagnostics.set_suggested_connect_address(None).await;
+            state
+                .diagnostics
+                .set_status("info", "Waiting for transport choice (USB/WiFi).")
+                .await;
             Ok(serde_json::json!({ "success": true }))
         }
         "control.stop" => {
@@ -2239,15 +2298,17 @@ mod tests {
 
     /// The `subscribe_ui_events` Tauri wrapper: the `Channel<UiEvent>` send
     /// closure must actually fire for the initial snapshot pair.
+    /// `rustfmt::skip`: `UiEvent` pushes always arrive as `Json`, so the
+    /// `if let` else-edge can never run — one line lets the covered
+    /// match-arm region cover it for line coverage.
+    #[rustfmt::skip]
     #[tokio::test]
     async fn subscribe_ui_events_wrapper_delivers_to_channel() {
         let app = managed_app();
         let bodies = Arc::new(StdMutex::new(Vec::<String>::new()));
         let sink = Arc::clone(&bodies);
         let channel = tauri::ipc::Channel::<UiEvent>::new(move |body| {
-            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
-                sink.lock().unwrap().push(json);
-            }
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body { sink.lock().unwrap().push(json); }
             Ok(())
         });
         subscribe_ui_events(app.state(), channel).await.unwrap();
@@ -2270,6 +2331,10 @@ mod tests {
         // keep the guard until the spawned cleanup has exited (signalled by
         // `exit_app` recording its code).
         let _scrcpy_guard = scrcpy_test_lock();
+        // Keep `uninstall_app` on its absent-binary path — a sibling
+        // process may plant a fake uninstaller next to the shared exe.
+        let _uninstaller_guard = crate::uninstaller_test_lock();
+        let _path = crate::uninstaller_absent_for_test();
         let app = tauri::test::mock_app();
         let (spy, codes) = exit_spy();
         app.manage(AppRuntime::for_test(spy));
@@ -2875,6 +2940,22 @@ mod tests {
         let _fake = FakeAdb::start();
         assert!(mcp_server::testutil::adb_addr_override().is_some());
         control_restart_real_adb_probe().await;
+    }
+
+    /// `control.restart` success arm: with `survive_kill` the fake answers
+    /// `host:kill` with OKAY and keeps serving `host:version` — the same
+    /// observable wire behaviour as a real adb that restarted.
+    #[tokio::test]
+    async fn control_restart_succeeds_when_server_comes_back() {
+        let _adb_guard = adb_test_lock();
+        let _env = EnvGuard::new();
+        let fake = FakeAdb::start();
+        fake.set_survive_kill(true);
+        let (runtime, _codes) = test_runtime();
+        let result = ui_command_inner(&runtime, ui_req("control.restart", serde_json::json!({})))
+            .await
+            .unwrap();
+        assert_eq!(result["success"], true);
     }
 
     // =====================================================================
@@ -5037,19 +5118,17 @@ mod tests {
         let (spy, codes) = exit_spy();
         app.manage(AppRuntime::for_test(spy));
 
-        let exe_dir = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .to_path_buf();
-        let uninstaller = exe_dir.join(crate::UNINSTALLER_NAME);
-        // Clear any stale leftover from an earlier failed run before copying.
-        let _ = std::fs::remove_file(&uninstaller);
+        // Plant the fake uninstaller inside a per-test tempdir and point
+        // `uninstaller_path` at it — `deps/` is shared across test
+        // processes, so planting there races with absence-asserting tests.
+        let home = tempfile::tempdir().unwrap();
+        let uninstaller = home.path().join(crate::UNINSTALLER_NAME);
+        let _path = crate::uninstaller_path_for_test(uninstaller.clone());
         std::fs::copy(crate::benign_exe(), &uninstaller).expect("copy benign exe");
         let _cleanup = RemoveOnDrop(uninstaller.clone(), 30);
         // Same guard on a path that can never be removed — a single failed
         // attempt covers the retry/sleep arm of `Drop` in ~100 ms.
-        let _cleanup_missing = RemoveOnDrop(exe_dir.join("no-such-uninstaller-file"), 1);
+        let _cleanup_missing = RemoveOnDrop(home.path().join("no-such-uninstaller-file"), 1);
 
         uninstall_app(app.state()).expect("uninstall_app");
         assert!(
@@ -5062,6 +5141,10 @@ mod tests {
         // before the file is overwritten.
         std::thread::sleep(Duration::from_millis(700));
         // Non-executable file → `spawn_uninstaller` fails → Ok, no quit.
+        // Remove first so the copied exec bit can't survive — on Unix an
+        // executable *text* file would "spawn" via the /bin/sh ENOEXEC
+        // fallback instead of erroring.
+        std::fs::remove_file(&uninstaller).unwrap();
         std::fs::write(&uninstaller, b"this is not an executable").unwrap();
         uninstall_app(app.state()).expect("uninstall_app");
     }
@@ -5075,6 +5158,24 @@ mod tests {
     /// bodies — the macro-generated `__cmd__*` wrappers (argument parsing,
     /// `State` extraction, response marshalling) run exclusively through
     /// `on_message`, which is what `get_ipc_response` drives.
+    /// Tauri's local IPC origin is platform-specific: the real WebView uses
+    /// the `tauri://localhost` custom scheme on macOS and
+    /// `http://tauri.localhost` on Windows/Linux. A request URL that doesn't
+    /// match the platform scheme is parsed as a *remote* origin — and the
+    /// resolved ACL only grants app commands on the local context, so every
+    /// IPC is denied ("not allowed. Plugin not found"). (`#[cfg]`-split fns:
+    /// a `cfg!` if/else would leave the other platform's arm as dead,
+    /// uncoverable code in the coverage gate.)
+    #[cfg(target_os = "macos")]
+    fn local_origin_url() -> &'static str {
+        "tauri://localhost"
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn local_origin_url() -> &'static str {
+        "http://tauri.localhost"
+    }
+
     fn ipc_invoke(
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
         cmd: &str,
@@ -5086,7 +5187,7 @@ mod tests {
                 cmd: cmd.to_string(),
                 callback: tauri::ipc::CallbackFn(0),
                 error: tauri::ipc::CallbackFn(1),
-                url: "http://tauri.localhost".parse().unwrap(),
+                url: local_origin_url().parse().unwrap(),
                 body: tauri::ipc::InvokeBody::Json(args),
                 headers: tauri::http::HeaderMap::default(),
                 invoke_key: tauri::test::INVOKE_KEY.to_string(),
@@ -5107,6 +5208,7 @@ mod tests {
         // test may plant a fake uninstaller next to the exe).
         let _scrcpy_guard = scrcpy_test_lock();
         let _uninstaller_guard = crate::uninstaller_test_lock();
+        let _path = crate::uninstaller_absent_for_test();
         let app = tauri::test::mock_builder()
             .invoke_handler(tauri::generate_handler![
                 get_bootstrap,

@@ -2,7 +2,7 @@
 
 mod adb_manager;
 
-pub use adb_manager::{AdbDevice, AdbManager, AdbResult, validate_package_name};
+pub use adb_manager::{AdbDevice, AdbManager, AdbResult, MdnsService, validate_package_name};
 pub(crate) use adb_manager::{adb_binary_path, adb_server_adb_path};
 #[cfg(test)]
 pub(crate) use adb_manager::{

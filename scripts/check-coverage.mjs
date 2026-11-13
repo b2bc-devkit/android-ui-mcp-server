@@ -41,6 +41,44 @@ const ALLOWED_UNCOVERED = [
     max: Number.POSITIVE_INFINITY,
     reason: 'test-support utilities (cfg(test)/test-util only)',
   },
+  {
+    // e2e_bridge: the `accept()` error arm has no failure seam (serve owns the
+    // listener), and the live-preview/inject-touch success tails need a real
+    // scrcpy session — the 60-line fake-session rig in commands.rs' lp_rig is
+    // not reachable from this module. ~6 additional LF-only lines are llvm-lcov
+    // skipped-instantiation artifacts (they emit no DA records at all).
+    match: /e2e_bridge\.rs$/,
+    max: 13,
+    reason: 'accept-err arm + live-session success tails — no test seam; rest are llvm-lcov export artifacts',
+  },
+  {
+    // commands.rs: one LF-only line emits no DA record — a skipped generic
+    // instantiation (llvm-cov's region view reports zero missing lines).
+    match: /src[\\/]commands\.rs$/,
+    max: 1,
+    reason: 'llvm-lcov skipped-instantiation artifact — line has no DA record; llvm-cov region view shows full coverage',
+  },
+  {
+    // adb_manager.rs: two LF-only lines emit no DA record — skipped generic
+    // instantiations (llvm-cov's region view reports zero missing lines).
+    match: /adb_manager\.rs$/,
+    max: 2,
+    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
+  },
+  {
+    // diagnostics.rs: two LF-only lines emit no DA record — skipped generic
+    // instantiations (llvm-cov's region view reports zero missing lines).
+    match: /diagnostics\.rs$/,
+    max: 2,
+    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
+  },
+  {
+    // emulator_manager.rs: one LF-only line emits no DA record — a skipped
+    // generic instantiation (llvm-cov's region view reports zero missing).
+    match: /emulator_manager\.rs$/,
+    max: 1,
+    reason: 'llvm-lcov skipped-instantiation artifact — line has no DA record; llvm-cov region view shows full coverage',
+  },
 ];
 
 function parseLcov(text) {

@@ -27,7 +27,7 @@ const LAST_CALL_LABEL_STYLE: React.CSSProperties = {
 const JSON_PRE_STYLE: React.CSSProperties = {
   marginTop: 4,
   padding: 8,
-  background: 'rgba(0,0,0,0.25)',
+  background: 'var(--md-code-bg)',
   borderRadius: 4,
   fontSize: 12,
   whiteSpace: 'pre-wrap',

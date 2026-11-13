@@ -40,6 +40,48 @@
   flex: 1;
 }
 
+/* Header language/theme selectors — icon + borderless Select combined into
+   one button-like control (same chrome as .ant-btn: 26px, bordered). */
+.top-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  border-radius: 4px;
+}
+
+.top-control:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-secondary);
+}
+
+.top-control:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.top-control .header-selector-icon {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* The Select stays borderless inside the bordered wrapper. */
+.top-control .ant-select,
+.top-control .ant-select .ant-select-selector {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.top-control .ant-select .ant-select-selector:hover,
+.top-control .ant-select .ant-select-selector:focus-within {
+  border: none !important;
+  box-shadow: none !important;
+}
+
 /* Resizable pane chrome (react-resizable-panels v4). */
 .pane-group {
   height: 100%;

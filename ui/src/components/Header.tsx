@@ -42,8 +42,6 @@ export interface HeaderProps {
   uninstallAvailable?: boolean;
   /** Callback invoked when the user clicks "uninstall". */
   onUninstall: () => void;
-  /** Callback invoked when the user clicks "close to tray". */
-  onCloseToTray: () => void;
   /** Whether the left tool pane is collapsed. */
   leftPaneCollapsed: boolean;
   /** Toggle the left tool pane. */
@@ -75,7 +73,6 @@ export function Header({
   onShutdownServer,
   uninstallAvailable,
   onUninstall,
-  onCloseToTray,
   leftPaneCollapsed,
   onToggleLeftPane,
   rightPaneCollapsed,
@@ -100,11 +97,6 @@ export function Header({
     console.debug('[Header] action: uninstall');
     onUninstall();
   }, [onUninstall]);
-
-  const onCloseToTrayClick = useCallback(() => {
-    console.debug('[Header] action: close to tray');
-    onCloseToTray();
-  }, [onCloseToTray]);
 
   const onResetDockLayoutClick = useCallback(() => {
     console.debug('[Header] action: reset dock layout');
@@ -203,14 +195,6 @@ export function Header({
             {t('uninstall')}
           </AppButton>
         ) : null}
-        <AppButton
-          className="mcp-close-to-tray-btn"
-          icon={<Codicon name="dash" />}
-          onClick={onCloseToTrayClick}
-        >
-          {t('closeToTray')}
-        </AppButton>
-
         <span className="top-control top-control-language">
           <Codicon name="globe" className="header-selector-icon" />
           <Select

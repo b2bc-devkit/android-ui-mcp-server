@@ -183,7 +183,6 @@ export const fr = {
   sessionOnlineNo: 'hors ligne',
   stopMcpServer: 'Arrêter le serveur MCP',
   restoreDefaultLayout: 'Restaurer la disposition par défaut',
-  closeToTray: 'Réduire dans la barre',
   uninstall: 'Désinstaller',
   cancel: 'Annuler',
   uninstallConfirmTitle: 'Désinstaller Android UI MCP Server ?',

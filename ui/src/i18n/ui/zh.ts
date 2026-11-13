@@ -166,7 +166,6 @@ export const zh = {
   sessionOnlineNo: '离线',
   stopMcpServer: '停止 MCP 服务器',
   restoreDefaultLayout: '恢复默认布局',
-  closeToTray: '最小化到托盘',
   uninstall: '卸载',
   cancel: '取消',
   uninstallConfirmTitle: '卸载 Android UI MCP Server？',

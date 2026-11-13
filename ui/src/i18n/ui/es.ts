@@ -180,7 +180,6 @@ export const es = {
   sessionOnlineNo: 'desconectado',
   stopMcpServer: 'Detener servidor MCP',
   restoreDefaultLayout: 'Restaurar diseño predeterminado',
-  closeToTray: 'Cerrar a la bandeja',
   uninstall: 'Desinstalar',
   cancel: 'Cancelar',
   uninstallConfirmTitle: '¿Desinstalar Android UI MCP Server?',

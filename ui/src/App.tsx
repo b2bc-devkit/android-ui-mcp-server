@@ -543,21 +543,6 @@ export function App() {
     });
   }, [t, showError, confirmModal]);
 
-  const onCloseToTray = useCallback(async () => {
-    console.debug('[App] onCloseToTray: hiding window to tray');
-    try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      await getCurrentWindow().hide();
-    } catch (error) {
-      console.error('[App] onCloseToTray: Tauri hide failed:', error);
-      // Non-Tauri environment (e.g. browser dev) — fallback to minimize
-      try {
-        window.close();
-      } catch {
-        /* no-op */
-      }
-    }
-  }, []);
 
   // Destructured so the callback deps stay referentially stable — the `dock`
   // object itself is rebuilt every render and would defeat memoization.
@@ -951,7 +936,6 @@ export function App() {
             onShutdownServer={onShutdownServer}
             uninstallAvailable={bootstrapData?.uninstallerAvailable ?? false}
             onUninstall={onUninstall}
-            onCloseToTray={onCloseToTray}
             leftPaneCollapsed={dock.isColumnCollapsed('left')}
             onToggleLeftPane={onToggleLeftPane}
             rightPaneCollapsed={dock.isColumnCollapsed('right')}

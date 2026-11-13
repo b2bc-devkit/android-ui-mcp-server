@@ -172,7 +172,6 @@ export const ar = {
   sessionOnlineNo: 'غير متصل',
   stopMcpServer: 'إيقاف خادم MCP',
   restoreDefaultLayout: 'استعادة التخطيط الافتراضي',
-  closeToTray: 'إغلاق إلى الشريط',
   uninstall: 'إلغاء التثبيت',
   cancel: 'إلغاء',
   uninstallConfirmTitle: 'إلغاء تثبيت Android UI MCP Server؟',

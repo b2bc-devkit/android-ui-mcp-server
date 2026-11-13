@@ -172,7 +172,6 @@ export const hi = {
   sessionOnlineNo: 'ऑफलाइन',
   stopMcpServer: 'MCP सर्वर बंद करें',
   restoreDefaultLayout: 'डिफ़ॉल्ट लेआउट पुनर्स्थापित करें',
-  closeToTray: 'ट्रे में छिपाएं',
   uninstall: 'अनइंस्टॉल करें',
   cancel: 'रद्द करें',
   uninstallConfirmTitle: 'Android UI MCP Server को अनइंस्टॉल करें?',

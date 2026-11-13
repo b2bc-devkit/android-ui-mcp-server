@@ -175,7 +175,6 @@ export const ja = {
   sessionOnlineNo: 'オフライン',
   stopMcpServer: 'MCPサーバーを停止',
   restoreDefaultLayout: 'デフォルトレイアウトに戻す',
-  closeToTray: 'トレイに最小化',
   uninstall: 'アンインストール',
   cancel: 'キャンセル',
   uninstallConfirmTitle: 'Android UI MCP Server をアンインストールしますか？',

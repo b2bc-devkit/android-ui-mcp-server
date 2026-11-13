@@ -94,7 +94,6 @@ export const en = {
   sessionOnlineNo: 'offline',
   stopMcpServer: 'Stop MCP Server',
   restoreDefaultLayout: 'Restore default layout',
-  closeToTray: 'Close to Tray',
   uninstall: 'Uninstall',
   cancel: 'Cancel',
   uninstallConfirmTitle: 'Uninstall Android UI MCP Server?',

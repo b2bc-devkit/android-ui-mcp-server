@@ -23,7 +23,6 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await expect(header.getByText('Stop ADB Server')).toHaveCount(0);
   await expect(header.getByText('Restart ADB Server')).toHaveCount(0);
   await expect(header.locator('.mcp-shutdown-btn')).toContainText('Stop MCP Server');
-  await expect(header.locator('.mcp-close-to-tray-btn')).toContainText('Close to Tray');
   await expect(header.locator('.adb-version-widget')).toHaveCount(0);
 
   // ADB widget lives in the Active sessions card head — activate its

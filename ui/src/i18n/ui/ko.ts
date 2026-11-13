@@ -171,7 +171,6 @@ export const ko = {
   sessionOnlineNo: '오프라인',
   stopMcpServer: 'MCP 서버 중지',
   restoreDefaultLayout: '기본 레이아웃 복원',
-  closeToTray: '트레이로 최소화',
   uninstall: '제거',
   cancel: '취소',
   uninstallConfirmTitle: 'Android UI MCP Server를 제거하시겠습니까?',

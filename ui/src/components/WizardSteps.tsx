@@ -28,7 +28,7 @@ import {
 } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
-import { Codicon, AppButton, EmptyText } from './ui/index.js';
+import { Codicon, AppButton, EmptyText, IconButton } from './ui/index.js';
 import { WizardStepCard } from './WizardStepCard.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
 
@@ -276,14 +276,34 @@ export interface QrStepProps {
   t: Translate;
   qrImage: string;
   serviceName: string;
+  /** Regenerate the QR pairing code (fresh credentials + image). */
+  onRegenerateQr: () => void;
+  /** Whether a QR regeneration request is currently in flight. */
+  regenerating: boolean;
 }
 
 /** Physical path (WiFi + QR) — show the pairing QR code and service name. */
-export function QrStep({ t, qrImage, serviceName }: QrStepProps): React.ReactElement {
+export function QrStep({
+  t,
+  qrImage,
+  serviceName,
+  onRegenerateQr,
+  regenerating,
+}: QrStepProps): React.ReactElement {
   return (
     <WizardStepCard title={t('qrStep')}>
       {qrImage ? (
-        <Image className="qr" src={qrImage} alt={t('qrImageAlt')} preview={false} />
+        <div className="qr-wrap">
+          <Image className="qr" src={qrImage} alt={t('qrImageAlt')} preview={false} />
+          <IconButton
+            className="qr-refresh"
+            icon={<Codicon name="refresh" />}
+            onClick={onRegenerateQr}
+            title={t('qrRefresh')}
+            loading={regenerating}
+            testId="qr-refresh"
+          />
+        </div>
       ) : (
         <Alert type="info" showIcon message={t('loadingQr')} />
       )}

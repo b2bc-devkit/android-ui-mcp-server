@@ -356,7 +356,16 @@ export function App() {
   }, [snapshot.transport, transportRef]);
 
   // ── Wizard hook ────────────────────────────────────────────────────────
-  const wizard = useWizard(snapshot, t, setSnapshot, showError, showSuccess, showInfo);
+  const wizard = useWizard(
+    snapshot,
+    t,
+    setSnapshot,
+    showError,
+    showSuccess,
+    showInfo,
+    setQrImage,
+    setServiceName,
+  );
 
   // ── Sessions hook ──────────────────────────────────────────────────────
   const sessions = useSessions(snapshot, t, setSnapshot, showSuccess, showInfo, showError);
@@ -793,6 +802,7 @@ export function App() {
           onSubmitManualPair={wizard.onSubmitManualPair}
           onSubmitConnect={wizard.onSubmitConnect}
           onSubmitUsbConnect={wizard.onSubmitUsbConnect}
+          onRegenerateQr={wizard.onRegenerateQr}
           wizardLocked={wizardLocked}
           pairingMethodSelectionDisabled={pairingMethodSelectionDisabled}
           showConnectStep={connectDiscovery.showConnectStep}

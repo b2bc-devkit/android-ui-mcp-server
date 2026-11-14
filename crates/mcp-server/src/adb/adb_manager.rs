@@ -67,6 +67,130 @@ fn parse_mdns_services(body: &str) -> Vec<MdnsService> {
         .collect()
 }
 
+/// Suffix marking an mDNS auto-connected transport serial
+/// (`adb-<id>._adb-tls-connect._tcp`).
+const MDNS_CONNECT_SUFFIX: &str = "._adb-tls-connect._tcp";
+
+/// Parse the `host:devices-l` reply body into [`AdbDevice`]s.
+///
+/// Deliberately lenient — `adb_client`'s `DeviceLong` regex hard-fails the
+/// whole listing on any line it cannot match (a `(no serial number)`
+/// transport mid-handshake, or a `product:`/`model:` group missing
+/// `device:`), which surfaced as `list_devices: Regex parsing error:
+/// missing field` and emptied the session list. Here each line parses
+/// independently; unparseable lines are logged and skipped.
+fn parse_devices_long(body: &str) -> Vec<AdbDevice> {
+    body.lines()
+        .filter(|line| !line.trim().is_empty())
+        .filter_map(|line| {
+            let line = line.trim_end();
+            parse_devices_long_line(line).or_else(|| {
+                log::trace!("[ADB] devices-l: skipping unparseable line: {line:?}");
+                None
+            })
+        })
+        .collect()
+}
+
+/// Parse one `host:devices-l` line: `<serial> <state> [devpath]
+/// [product:…] [model:…] [device:…] [transport_id:N]`. adb pads the serial
+/// column with spaces and may emit a leading `usb:…`/numeric devpath —
+/// both collapse under whitespace tokenization; unknown tokens are skipped
+/// so future `key:value` fields cannot break parsing.
+fn parse_devices_long_line(line: &str) -> Option<AdbDevice> {
+    // adb separates fields with spaces; normalize tabs (the fake test
+    // server emits them) so the `key:` marker scans see one separator
+    // shape.
+    let line = line.trim().replace('\t', " ");
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('*') {
+        return None;
+    }
+    // `(no serial number)` — a transport still inside its TLS/mDNS
+    // handshake. It has no usable serial (and `adb -s` cannot target it),
+    // so it is skipped rather than surfaced as an untargetable session.
+    if line.starts_with("(no serial number)") {
+        return None;
+    }
+    let serial_end = line.find(char::is_whitespace)?;
+    let serial = &line[..serial_end];
+    let rest = line[serial_end..].trim_start();
+    let state_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let state = &rest[..state_end];
+    let mut cursor = rest[state_end..].trim_start();
+
+    let mut product = None;
+    let mut model = None;
+    let mut device = None;
+    while !cursor.is_empty() {
+        if let Some(value) = cursor.strip_prefix("product:") {
+            let (v, next) = take_field_value(value, &[" model:", " device:", " transport_id:"]);
+            product = Some(v);
+            cursor = next;
+        } else if let Some(value) = cursor.strip_prefix("model:") {
+            let (v, next) = take_field_value(value, &[" device:", " transport_id:"]);
+            model = Some(v);
+            cursor = next;
+        } else if let Some(value) = cursor.strip_prefix("device:") {
+            let (v, next) = take_field_value(value, &[" transport_id:"]);
+            device = Some(v);
+            cursor = next;
+        } else {
+            // Devpath or unknown token — skip to the next whitespace run.
+            match cursor.find(char::is_whitespace) {
+                Some(i) => cursor = &cursor[i..],
+                None => break,
+            }
+        }
+        cursor = cursor.trim_start();
+    }
+
+    Some(AdbDevice {
+        serial: serial.to_string(),
+        // Multi-word states (`no permissions`) degrade to their first
+        // word — the device stays listed instead of sinking the parse.
+        state: state.to_string(),
+        product: product.and_then(reported),
+        model: model.and_then(reported),
+        device: device.and_then(reported),
+    })
+}
+
+/// Split a `key:value` field's value from the remainder of the line: the
+/// value runs until the earliest `marker` (each carries its leading space)
+/// or end of input. The returned cursor starts at the marker so the next
+/// `key:` prefix is still recognizable.
+fn take_field_value<'a>(value: &'a str, markers: &[&str]) -> (String, &'a str) {
+    let end = markers
+        .iter()
+        .filter_map(|m| value.find(m))
+        .min()
+        .unwrap_or(value.len());
+    (value[..end].trim().to_string(), &value[end..])
+}
+
+/// `Some(ip)` when `serial` is an explicit `IPv4:port` adb endpoint — the
+/// serial adb assigns to `adb connect ip:port`. mDNS serials
+/// (`adb-…​._adb-tls-connect._tcp`) and USB/emulator serials return `None`.
+fn explicit_endpoint_ip(serial: &str) -> Option<Ipv4Addr> {
+    let (host, port) = serial.rsplit_once(':')?;
+    if port.parse::<u16>().is_err() {
+        return None;
+    }
+    host.parse::<Ipv4Addr>().ok()
+}
+
+/// Whether an mDNS instance `name` (the daemon may append `.local` or a
+/// trailing dot) refers to `instance`.
+fn mdns_name_matches(name: &str, instance: &str) -> bool {
+    name == instance
+        || name
+            .trim_end_matches('.')
+            .trim_end_matches(".local")
+            .trim_end_matches('.')
+            == instance
+}
+
 /// One framed reply from the ADB smart-socket protocol: a 4-byte status
 /// (`OKAY`/`FAIL`) followed — for `FAIL`, and for `OKAY` when the command
 /// carries a body — by a 4-hex-char length and payload.
@@ -92,11 +216,19 @@ enum OkayBody {
 /// Open a TCP connection to the ADB server and send a framed request
 /// (`{4 hex len}{command}`). Returns the stream ready for reading replies.
 fn wire_send(command: &str, connect_timeout: Duration) -> std::io::Result<TcpStream> {
+    wire_send_to(adb_server_addr(), command, connect_timeout)
+}
+
+/// [`wire_send`] against an explicit server address — callers whose
+/// address is not [`adb_server_addr`] (the device watcher has its own
+/// test override) go through here.
+fn wire_send_to(
+    addr: SocketAddrV4,
+    command: &str,
+    connect_timeout: Duration,
+) -> std::io::Result<TcpStream> {
     let start = Instant::now();
-    let mut stream = TcpStream::connect_timeout(
-        &std::net::SocketAddr::V4(adb_server_addr()),
-        connect_timeout,
-    )?;
+    let mut stream = TcpStream::connect_timeout(&std::net::SocketAddr::V4(addr), connect_timeout)?;
     stream.set_nodelay(true)?;
     let framed = format!("{:04X}{command}", command.len());
     stream.write_all(framed.as_bytes())?;
@@ -170,6 +302,35 @@ fn wire_read_frame(
         net_brief(&String::from_utf8_lossy(&body))
     );
     Ok(WireReply { ok, body })
+}
+
+/// Read one length-prefixed data frame (`{4 hex chars}{body}`) carrying no
+/// status word — the frame shape `host:track-devices` streams after its
+/// initial `OKAY` acknowledgement.
+fn wire_read_data_frame(
+    stream: &mut TcpStream,
+    read_timeout: Duration,
+) -> std::io::Result<Vec<u8>> {
+    stream.set_read_timeout(Some(read_timeout))?;
+    let mut len_buf = [0u8; 4];
+    stream.read_exact(&mut len_buf)?;
+    let len_str = std::str::from_utf8(&len_buf).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("non-UTF8 length prefix {len_buf:?}: {e}"),
+        )
+    })?;
+    // The 4-hex-char prefix caps bodies at `ffff` (65535 bytes) — always
+    // safe to allocate as-is.
+    let len = usize::from_str_radix(len_str, 16).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("non-hex length prefix {len_str:?}: {e}"),
+        )
+    })?;
+    let mut body = vec![0u8; len];
+    stream.read_exact(&mut body)?;
+    Ok(body)
 }
 
 /// Test-only hook consulted by [`AdbManager::new`]: `Some((skip, action))`
@@ -554,41 +715,37 @@ impl AdbManager {
 
     /// List all connected devices with extended metadata.
     ///
+    /// Implemented on the raw smart-socket protocol (`host:devices-l`)
+    /// instead of `adb_client`'s `devices_long`, whose `DeviceLong` regex
+    /// hard-fails the whole listing on transitional lines (a
+    /// `(no serial number)` transport mid-handshake, or a
+    /// `product:`/`model:` group missing `device:`) — that used to surface
+    /// as `list_devices: Regex parsing error: missing field` and empty the
+    /// session list. [`parse_devices_long`] skips only the offending
+    /// lines.
+    ///
     /// # Errors
     ///
     /// Returns `Err` if the ADB server device-list query fails.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, String> {
-        let mut server = self.server.lock();
-        let start = std::time::Instant::now();
-        let devices = match server.devices_long() {
-            Ok(devices) => {
-                log::trace!(
-                    "[NET] adb devices_long → {} device(s) ({:?})",
-                    devices.len(),
-                    start.elapsed()
-                );
-                devices
-            }
-            Err(e) => {
-                log::trace!(
-                    "[NET] adb devices_long → failed: {e} ({:?})",
-                    start.elapsed()
-                );
-                return Err(format!("list_devices: {e}"));
-            }
-        };
-        drop(server);
-
-        Ok(devices
-            .into_iter()
-            .map(|d| AdbDevice {
-                serial: d.identifier,
-                state: format!("{:?}", d.state).to_lowercase(),
-                product: reported(d.product),
-                model: reported(d.model),
-                device: reported(d.device),
-            })
-            .collect())
+        let start = Instant::now();
+        let mut stream = wire_send("host:devices-l", Duration::from_secs(5))
+            .map_err(|e| format!("list_devices: ADB server unreachable: {e}"))?;
+        let reply = wire_read_frame(&mut stream, OkayBody::WithBody, Duration::from_secs(5))
+            .map_err(|e| format!("list_devices: {e}"))?;
+        if !reply.ok {
+            return Err(format!(
+                "list_devices: {}",
+                bytes_to_string(reply.body).trim_end()
+            ));
+        }
+        let devices = parse_devices_long(&bytes_to_string(reply.body));
+        log::trace!(
+            "[NET] adb devices-l → {} device(s) ({:?})",
+            devices.len(),
+            start.elapsed()
+        );
+        Ok(devices)
     }
 
     /// Create an ADBServerDevice for a specific serial (or autodetect if None).
@@ -980,6 +1137,89 @@ impl AdbManager {
         }
     }
 
+    /// Disconnect an ADB transport by serial (`host:disconnect:<serial>`).
+    ///
+    /// Unlike [`Self::remote_disconnect`] — which only addresses `ip:port`
+    /// endpoints — this accepts any serial, including mDNS
+    /// auto-connected transports (`adb-<id>._adb-tls-connect._tcp`).
+    pub fn disconnect_serial(&self, serial: &str) -> AdbResult {
+        // The serial is interpolated verbatim into the host command —
+        // reject control characters (they would corrupt the framed
+        // request) but allow everything else, including the dots,
+        // underscores and spaces mDNS instance names can carry.
+        if serial.is_empty() || serial.chars().any(char::is_control) {
+            return AdbResult::err(format!("Invalid serial: {serial:?}"));
+        }
+        let start = Instant::now();
+        let command = format!("host:disconnect:{serial}");
+        let result = wire_send(&command, Duration::from_secs(5)).and_then(|mut stream| {
+            wire_read_frame(&mut stream, OkayBody::WithBody, Duration::from_secs(5))
+        });
+        match result {
+            Ok(reply) if reply.ok => {
+                log::info!("[ADB] disconnected {serial} ({:?})", start.elapsed());
+                AdbResult::ok(format!("Disconnected {serial}"))
+            }
+            Ok(reply) => {
+                let detail = bytes_to_string(reply.body);
+                log::warn!("[ADB] disconnect {serial} failed: {}", detail.trim_end());
+                AdbResult::err(format!("disconnect: {}", detail.trim_end()))
+            }
+            Err(e) => {
+                log::warn!("[ADB] disconnect {serial} failed: {e}");
+                AdbResult::err(format!("disconnect: {e}"))
+            }
+        }
+    }
+
+    /// Disconnect `_adb-tls-connect._tcp` transports that duplicate an
+    /// explicit `ip:port` connection to the same phone.
+    ///
+    /// adb's mDNS autoconnect re-adds these transports on its own — a
+    /// one-shot `adb disconnect` only lasts until the next mDNS
+    /// announcement — so callers run this on every device-list refresh.
+    /// A transport is dropped only when an *online* (`device` state)
+    /// `IPv4:port` serial exists for the same IP; otherwise the mDNS link
+    /// is the only working path and is kept.
+    ///
+    /// Returns the serials that were disconnected.
+    pub fn disconnect_mdns_duplicates(&self, devices: &[AdbDevice]) -> Vec<String> {
+        let explicit_ips: std::collections::HashSet<Ipv4Addr> = devices
+            .iter()
+            .filter(|d| d.state == "device")
+            .filter_map(|d| explicit_endpoint_ip(&d.serial))
+            .collect();
+        if explicit_ips.is_empty() {
+            return Vec::new();
+        }
+        let Ok(services) = self.mdns_services() else {
+            return Vec::new();
+        };
+        let mut dropped = Vec::new();
+        for device in devices {
+            let Some(instance) = device.serial.strip_suffix(MDNS_CONNECT_SUFFIX) else {
+                continue;
+            };
+            let Some(svc) = services.iter().find(|s| {
+                s.reg_type.contains("_adb-tls-connect") && mdns_name_matches(&s.name, instance)
+            }) else {
+                continue;
+            };
+            if !explicit_ips.contains(svc.addr.ip()) {
+                continue;
+            }
+            if self.disconnect_serial(&device.serial).success {
+                log::info!(
+                    "[ADB] dropped duplicate mDNS connection {} (explicit {} endpoint present)",
+                    device.serial,
+                    svc.addr
+                );
+                dropped.push(device.serial.clone());
+            }
+        }
+        dropped
+    }
+
     /// Pair with a wireless debugging endpoint.
     ///
     /// Implemented on the raw smart-socket protocol instead of
@@ -1197,6 +1437,59 @@ impl AdbManager {
     }
 }
 
+/// Read timeout for each `host:track-devices` frame. The stream is idle
+/// between device changes (often for minutes), so the timeout only exists
+/// to surface a silently dead connection — timeouts are retried, not
+/// treated as stream failures.
+const TRACK_DEVICES_FRAME_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Stream `host:track-devices` notifications from the ADB server at `addr`.
+///
+/// Implemented on the raw wire because `adb_client`'s `track_devices`
+/// parses each line with the same fragile regex as `devices_long` — one
+/// transitional line (`(no serial number)\tconnecting`) used to kill the
+/// whole watcher. Here the frame body is delivered raw; callers only need
+/// "the device list changed".
+///
+/// `on_frame` is invoked once per update frame with the raw body
+/// (`serial<TAB>state` lines). Blocks until the stream fails — the
+/// watcher treats any `Err` as "reconnect".
+///
+/// # Errors
+///
+/// Returns `Err` when the server is unreachable, rejects the request, or
+/// the stream ends/fails.
+pub(crate) fn track_devices(
+    addr: SocketAddrV4,
+    on_frame: impl Fn(&[u8]) + Send,
+) -> Result<(), String> {
+    let mut stream = wire_send_to(addr, "host:track-devices", Duration::from_secs(5))
+        .map_err(|e| format!("track-devices: ADB server unreachable: {e}"))?;
+    // The request envelope is acknowledged with a bare `OKAY`; the device
+    // list then streams as `{4 hex len}{body}` frames.
+    let reply = wire_read_frame(&mut stream, OkayBody::Bare, Duration::from_secs(5))
+        .map_err(|e| format!("track-devices: {e}"))?;
+    if !reply.ok {
+        return Err(format!(
+            "track-devices: {}",
+            bytes_to_string(reply.body).trim_end()
+        ));
+    }
+    loop {
+        match wire_read_data_frame(&mut stream, TRACK_DEVICES_FRAME_TIMEOUT) {
+            Ok(body) => {
+                if !body.is_empty() {
+                    on_frame(&body);
+                }
+            }
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(e) => return Err(format!("track-devices: {e}")),
+        }
+    }
+}
+
 /// Validate that a string is a safe Android package name or similar identifier.
 ///
 /// Only allows alphanumeric + dot + underscore to prevent command injection
@@ -1404,6 +1697,247 @@ mod tests {
         let err = mgr.list_devices().unwrap_err();
         assert!(err.starts_with("list_devices:"), "{err}");
         drop(dead);
+    }
+
+    #[test]
+    fn parse_devices_long_handles_real_and_transitional_lines() {
+        // Shapes observed from a real `adb devices -l` (space-padded
+        // serials, optional `usb:` devpath) plus the transitional lines
+        // that used to sink `adb_client`'s `DeviceLong` regex.
+        let body = "\
+emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1
+192.168.5.117:5555     device usb:1-5 product:OnePlus6T model:ONEPLUS_A6013 device:OnePlus6T transport_id:40
+adb-bf0cc339-36xZEv._adb-tls-connect._tcp device product:OnePlus6T model:ONEPLUS_A6013 device:OnePlus6T transport_id:41
+xyz                   connecting product:OnePlus6T model:ONEPLUS_A6013 transport_id:9
+partial               device product:OnlyProduct model:OnlyModel device:OnlyDevice transport_id:7
+off-1                 offline transport_id:2
+(no serial number)    device transport_id:4
+*garbage from scrcpy
+\temu\tdevice\tproduct:P\tmodel:M\tdevice:D\ttransport_id:3
+";
+        let devices = parse_devices_long(body);
+        // `(no serial number)` and the `*`-prefixed garbage line are skipped.
+        assert_eq!(devices.len(), 7, "{devices:?}");
+
+        let emu = &devices[0];
+        assert_eq!(emu.serial, "emulator-5554");
+        assert_eq!(emu.state, "device");
+        assert_eq!(emu.product.as_deref(), Some("sdk_gphone64_arm64"));
+        assert_eq!(emu.model.as_deref(), Some("sdk_gphone64_arm64"));
+        assert_eq!(emu.device.as_deref(), Some("emu64a"));
+
+        let wifi = &devices[1];
+        assert_eq!(wifi.serial, "192.168.5.117:5555");
+        assert_eq!(wifi.device.as_deref(), Some("OnePlus6T"));
+
+        // The mDNS auto-connect serial parses like any other device.
+        assert_eq!(
+            devices[2].serial,
+            "adb-bf0cc339-36xZEv._adb-tls-connect._tcp"
+        );
+        assert_eq!(devices[2].state, "device");
+
+        // Transitional `connecting` line with product/model but no
+        // `device:` — the exact shape that broke adb_client's regex.
+        let conn = &devices[3];
+        assert_eq!(conn.serial, "xyz");
+        assert_eq!(conn.state, "connecting");
+        assert_eq!(conn.product.as_deref(), Some("OnePlus6T"));
+        assert_eq!(conn.model.as_deref(), Some("ONEPLUS_A6013"));
+        assert!(conn.device.is_none());
+
+        let partial = &devices[4];
+        assert_eq!(partial.serial, "partial");
+        assert_eq!(partial.product.as_deref(), Some("OnlyProduct"));
+        assert_eq!(partial.model.as_deref(), Some("OnlyModel"));
+        assert_eq!(partial.device.as_deref(), Some("OnlyDevice"));
+
+        // Non-`device` states carry no metadata fields.
+        let off = &devices[5];
+        assert_eq!(off.serial, "off-1");
+        assert_eq!(off.state, "offline");
+        assert!(off.product.is_none() && off.model.is_none() && off.device.is_none());
+
+        // Tab-separated fake-server line parses identically.
+        let tab = &devices[6];
+        assert_eq!(tab.serial, "emu");
+        assert_eq!(tab.state, "device");
+        assert_eq!(tab.product.as_deref(), Some("P"));
+        assert_eq!(tab.model.as_deref(), Some("M"));
+        assert_eq!(tab.device.as_deref(), Some("D"));
+    }
+
+    #[test]
+    fn parse_devices_long_field_value_boundaries() {
+        // Values may contain spaces; each runs to the next known marker.
+        let devices = parse_devices_long(
+            "s1 device product:my product name model:m1 device:d1 transport_id:9\n",
+        );
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].product.as_deref(), Some("my product name"));
+        assert_eq!(devices[0].model.as_deref(), Some("m1"));
+        assert_eq!(devices[0].device.as_deref(), Some("d1"));
+
+        // `Unk` sentinels and empty values map to None.
+        let devices =
+            parse_devices_long("s2 device product:Unk model:Unk device:Unk transport_id:1\n");
+        assert!(devices[0].product.is_none());
+        assert!(devices[0].model.is_none());
+        assert!(devices[0].device.is_none());
+
+        // A bare serial+state line (no metadata at all) still parses.
+        let devices = parse_devices_long("lonely device\n");
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].serial, "lonely");
+        assert_eq!(devices[0].state, "device");
+        assert!(devices[0].product.is_none());
+
+        // Garbage-only bodies yield an empty list, not an error.
+        assert!(parse_devices_long("").is_empty());
+        assert!(parse_devices_long("\n\n  \n").is_empty());
+        assert!(parse_devices_long("*noise\n").is_empty());
+    }
+
+    #[test]
+    fn explicit_endpoint_ip_and_mdns_name_matching() {
+        assert_eq!(
+            explicit_endpoint_ip("192.168.5.117:5555"),
+            Some(Ipv4Addr::new(192, 168, 5, 117))
+        );
+        assert_eq!(
+            explicit_endpoint_ip("10.0.0.1:0"),
+            Some(Ipv4Addr::new(10, 0, 0, 1))
+        );
+        // Non-endpoint serials.
+        assert_eq!(explicit_endpoint_ip("emulator-5554"), None);
+        assert_eq!(explicit_endpoint_ip("adb-x._adb-tls-connect._tcp"), None);
+        assert_eq!(explicit_endpoint_ip("[::1]:5555"), None);
+        assert_eq!(explicit_endpoint_ip("host:notaport"), None);
+        assert_eq!(explicit_endpoint_ip(""), None);
+
+        assert!(mdns_name_matches("adb-x", "adb-x"));
+        assert!(mdns_name_matches("adb-x.local", "adb-x"));
+        assert!(mdns_name_matches("adb-x.local.", "adb-x"));
+        assert!(!mdns_name_matches("adb-y", "adb-x"));
+        assert!(!mdns_name_matches("adb-x2", "adb-x"));
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_drops_alias_for_same_ip() {
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("192.168.5.117:5555"),
+            FakeDevice {
+                serial: "adb-bf0cc339-36xZEv._adb-tls-connect._tcp".to_string(),
+                state: "device".to_string(),
+                product: Some("OnePlus6T".to_string()),
+                model: Some("ONEPLUS_A6013".to_string()),
+                device_codename: Some("OnePlus6T".to_string()),
+                transport_id: 0,
+            },
+        ]);
+        fake.set_mdns_services(Some(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t192.168.5.117:40337\n".to_string(),
+        ));
+        let mgr = AdbManager::new().unwrap();
+
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(devices.len(), 2);
+
+        let dropped = mgr.disconnect_mdns_duplicates(&devices);
+        assert_eq!(
+            dropped,
+            vec!["adb-bf0cc339-36xZEv._adb-tls-connect._tcp".to_string()]
+        );
+
+        // The transport is really gone from the (fake) adb server.
+        let remaining = mgr.list_devices().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].serial, "192.168.5.117:5555");
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_keeps_mismatched_ip() {
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready("192.168.5.117:5555"),
+            FakeDevice {
+                serial: "adb-bf0cc339-36xZEv._adb-tls-connect._tcp".to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+        ]);
+        // mDNS service resolves to a DIFFERENT phone's IP.
+        fake.set_mdns_services(Some(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t10.9.9.9:40337\n".to_string(),
+        ));
+        let mgr = AdbManager::new().unwrap();
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(
+            mgr.disconnect_mdns_duplicates(&devices),
+            Vec::<String>::new()
+        );
+        assert_eq!(mgr.list_devices().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_keeps_when_explicit_offline() {
+        let fake = FakeAdb::start_with(vec![
+            // Explicit endpoint exists but is offline — the mDNS link is
+            // the only working path and must be kept.
+            FakeDevice {
+                serial: "192.168.5.117:5555".to_string(),
+                state: "offline".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+            FakeDevice {
+                serial: "adb-bf0cc339-36xZEv._adb-tls-connect._tcp".to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+        ]);
+        fake.set_mdns_services(Some(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t192.168.5.117:40337\n".to_string(),
+        ));
+        let mgr = AdbManager::new().unwrap();
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(
+            mgr.disconnect_mdns_duplicates(&devices),
+            Vec::<String>::new()
+        );
+        assert_eq!(mgr.list_devices().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn track_devices_streams_frames_then_errors_on_close() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu-track")]);
+        let addr = fake.addr();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            track_devices(addr, move |body| {
+                let _ = tx.send(body.to_vec());
+            })
+        });
+
+        // The fake pushes its device list immediately on subscribe.
+        let body = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("first track-devices frame");
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("emu-track\tdevice"), "{text}");
+
+        // Dropping the fake closes the socket → the stream errors → the
+        // watcher loop treats it as "reconnect".
+        drop(fake);
+        let result = handle.join().expect("track_devices thread");
+        assert!(result.is_err(), "closed stream must surface an error");
     }
 
     #[test]

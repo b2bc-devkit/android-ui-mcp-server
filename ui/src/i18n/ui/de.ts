@@ -3,6 +3,7 @@ export const de = {
   title: 'Android UI MCP Server',
   appLogoAlt: 'Android UI MCP Server Logo',
   qrImageAlt: 'ADB WiFi Pairing-QR-Code',
+  qrRefresh: 'Neuen QR-Code generieren',
   light: 'Hell',
   dark: 'Dunkel',
   wizard: 'Assistent',

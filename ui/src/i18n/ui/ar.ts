@@ -3,6 +3,7 @@ export const ar = {
   title: 'Android UI MCP Server',
   appLogoAlt: 'شعار Android UI MCP Server',
   qrImageAlt: 'رمز QR لاقتران ADB WiFi',
+  qrRefresh: 'إنشاء رمز QR جديد',
   light: 'فاتح',
   dark: 'داكن',
   wizard: 'المعالج',

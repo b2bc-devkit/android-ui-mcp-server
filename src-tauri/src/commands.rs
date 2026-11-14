@@ -985,6 +985,17 @@ pub(crate) async fn ui_command_inner(
             }
             Ok(serde_json::json!({ "success": true, "method": method }))
         }
+        "wizard.regenerate_qr" => {
+            // Fresh QR credentials + image on demand; `start_qr_pairing`
+            // also restarts the mDNS watcher under the new service name
+            // and clears any stale suggested connect endpoint.
+            state.diagnostics.start_qr_pairing().await;
+            Ok(serde_json::json!({
+                "success": true,
+                "qrImageDataUrl": state.diagnostics.qr_image_data_url().await,
+                "serviceName": state.diagnostics.qr_service_name().await,
+            }))
+        }
         "wizard.usb_connect" => {
             state.diagnostics.set_phase("connecting").await;
             log::info!("USB connect requested from wizard.");
@@ -2719,6 +2730,28 @@ mod tests {
                 .await
                 .expect(&msg);
         }
+
+        // QR regeneration returns the fresh image + service name so the
+        // frontend can update without a bootstrap re-fetch.
+        let qr = ui_command_inner(
+            &runtime,
+            ui_req("wizard.regenerate_qr", serde_json::json!({})),
+        )
+        .await
+        .expect("wizard.regenerate_qr failed");
+        assert_eq!(qr["success"], true);
+        assert!(
+            qr["qrImageDataUrl"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("data:image/svg+xml;base64,")),
+            "{qr}"
+        );
+        assert!(
+            qr["serviceName"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("studio-")),
+            "{qr}"
+        );
 
         let status = ui_command_inner(
             &runtime,

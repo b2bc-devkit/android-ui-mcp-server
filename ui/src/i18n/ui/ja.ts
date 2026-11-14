@@ -3,6 +3,7 @@ export const ja = {
   title: 'Android UI MCP Server',
   appLogoAlt: 'Android UI MCP Server ロゴ',
   qrImageAlt: 'ADB WiFi ペアリング QR コード',
+  qrRefresh: '新しいQRコードを生成',
   light: 'ライト',
   dark: 'ダーク',
   wizard: 'ウィザード',

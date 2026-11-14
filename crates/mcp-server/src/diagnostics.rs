@@ -1615,7 +1615,15 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
         // `list_devices()` success is the primary "ADB installed" signal;
         // `version()` can fail transiently even when the server is healthy.
         let (installed, version, devices) = match manager.list_devices() {
-            Ok(devices) => {
+            Ok(mut devices) => {
+                // adb's mDNS autoconnect can hold a second transport to
+                // the same phone (`*_adb-tls-connect._tcp` next to the
+                // explicit ip:port endpoint) — drop the duplicates so
+                // sessions and tools see exactly one device.
+                let dropped = manager.disconnect_mdns_duplicates(&devices);
+                if !dropped.is_empty() {
+                    devices.retain(|d| !dropped.contains(&d.serial));
+                }
                 let (_, version, _) = manager.get_adb_info();
                 (true, version, devices)
             }
@@ -1926,7 +1934,6 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
             let diagnostics = diagnostics.clone();
             let tracked = Arc::clone(&tracked);
             move || {
-                use adb_client::server::ADBServer;
                 #[cfg(test)]
                 {
                     // Test-only failure injection for the JoinError /
@@ -1941,17 +1948,15 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
                         panic!("test-induced device watcher panic");
                     }
                 }
-                let mut server = ADBServer::new_from_path(
-                    device_watcher_adb_addr(),
-                    crate::adb::adb_server_adb_path(),
-                );
-                server.track_devices(|_device| {
+                // Raw-wire `host:track-devices` — `adb_client`'s parser
+                // hard-fails the whole stream on transitional lines, which
+                // used to kill this watcher in a 2 s retry loop.
+                crate::adb::track_devices(device_watcher_adb_addr(), |_body| {
                     // Notify the broadcaster that the device list changed.
                     // Ignore send errors (broadcaster may have exited).
                     tracked.store(true, Ordering::Relaxed);
                     let _ = tx.try_send(());
                     diagnostics.notify_device_change();
-                    Ok(())
                 })
             }
         })
@@ -2554,6 +2559,10 @@ mod tests {
     #![expect(
         clippy::await_holding_lock,
         reason = "test locks serialize process-global fake-ADB/watcher state for the whole test body"
+    )]
+    #![allow(
+        clippy::significant_drop_tightening,
+        reason = "FakeAdb/EnvGuard/fake_adb_lock are RAII guards that must stay alive for the whole test"
     )]
     use super::*;
     use crate::app_event::AppEvent;
@@ -3644,6 +3653,65 @@ mod tests {
         // Serializing sessions exercises the ActiveSession serde paths.
         let json = serde_json::to_string(&snap.active_sessions).unwrap();
         assert!(json.contains("emulator-covtest1"));
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_dedupes_mdns_alias() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        // Same phone reachable twice: the explicit `ip:port` endpoint the
+        // wizard connected, plus adb's mDNS auto-connect transport.
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|s| fake_device(&s, "device"))
+            .collect();
+        devices.extend([
+            fake_device("192.168.5.117:5555", "device"),
+            FakeDevice {
+                serial: "adb-bf0cc339-36xZEv._adb-tls-connect._tcp".to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device_codename: None,
+                transport_id: 0,
+            },
+        ]);
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t192.168.5.117:40337\n".to_string(),
+        ));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+
+        let snap = diag.build_snapshot().await;
+        // The mDNS alias was disconnected during the refresh and is not
+        // published as a session — only the explicit endpoint remains.
+        assert!(
+            snap.active_sessions
+                .iter()
+                .any(|s| s.id == "192.168.5.117:5555"),
+            "{snap:?}"
+        );
+        assert!(
+            !snap
+                .active_sessions
+                .iter()
+                .any(|s| s.id.contains("_adb-tls-connect")),
+            "{snap:?}"
+        );
+        // The pad serials remain untouched.
+        assert!(
+            snap.active_sessions
+                .iter()
+                .any(|s| s.id == "cov-pad-serial")
+        );
+        // The alias was really disconnected on the adb server.
+        assert!(
+            fake.saw_request("host:disconnect:adb-bf0cc339-36xZEv._adb-tls-connect._tcp"),
+            "{:?}",
+            fake.requests()
+        );
     }
 
     #[tokio::test]

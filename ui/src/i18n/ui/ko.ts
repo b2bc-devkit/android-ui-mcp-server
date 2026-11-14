@@ -3,6 +3,7 @@ export const ko = {
   title: 'Android UI MCP Server',
   appLogoAlt: 'Android UI MCP Server 로고',
   qrImageAlt: 'ADB WiFi 페어링 QR 코드',
+  qrRefresh: '새 QR 코드 생성',
   light: '라이트',
   dark: '다크',
   wizard: '마법사',

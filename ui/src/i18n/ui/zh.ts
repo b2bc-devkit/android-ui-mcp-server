@@ -3,6 +3,7 @@ export const zh = {
   title: 'Android UI MCP Server',
   appLogoAlt: 'Android UI MCP Server 标志',
   qrImageAlt: 'ADB WiFi 配对二维码',
+  qrRefresh: '生成新二维码',
   light: '浅色',
   dark: '深色',
   wizard: '向导',

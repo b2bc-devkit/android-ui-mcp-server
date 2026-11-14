@@ -70,6 +70,8 @@ export interface WizardProps {
   onSubmitConnect: () => void;
   /** Submit handler for the USB connect action. */
   onSubmitUsbConnect: () => void;
+  /** Regenerate the QR pairing code (fresh credentials + image). */
+  onRegenerateQr: () => void;
   /** Whether the wizard is locked because sessions are active. */
   wizardLocked: boolean;
   /** Whether the pairing method radio group is disabled. */
@@ -138,6 +140,7 @@ export const Wizard = memo(({
   onSubmitManualPair,
   onSubmitConnect,
   onSubmitUsbConnect,
+  onRegenerateQr,
   wizardLocked,
   pairingMethodSelectionDisabled,
   showConnectStep,
@@ -249,7 +252,13 @@ export const Wizard = memo(({
             {isPhysical &&
               transport === 'wifi' &&
               pairingMethod === 'qr' && (
-                <QrStep t={t} qrImage={qrImage} serviceName={serviceName} />
+                <QrStep
+                  t={t}
+                  qrImage={qrImage}
+                  serviceName={serviceName}
+                  onRegenerateQr={onRegenerateQr}
+                  regenerating={wizardActionInFlight === 'regenerate-qr'}
+                />
               )}
 
             {isPhysical &&

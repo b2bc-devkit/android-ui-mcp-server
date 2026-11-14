@@ -23,6 +23,8 @@
  * @param t - Translation function used for human-readable status messages.
  * @param setSnapshot - Setter for the snapshot state (currently unused by this
  *   hook but accepted to keep the wiring symmetric with other hooks).
+ * @param setQrImage - Setter for the QR image data URL (regenerate-QR response).
+ * @param setServiceName - Setter for the mDNS service name (regenerate-QR response).
  * @returns An object containing the wizard form state, setters, the
  *   `autoSubmittedConnectEndpointRef` ref, and the async API handlers.
  */
@@ -40,6 +42,12 @@ const postJson = async (url: string, body: Record<string, unknown>) => {
   return nativeClient.command(operation, body);
 };
 
+/** Response payload of `wizard.regenerate_qr`. */
+interface RegenerateQrResponse {
+  qrImageDataUrl?: string;
+  serviceName?: string;
+}
+
 export function useWizard(
   snapshot: Snapshot,
   t: (key: string) => string,
@@ -51,6 +59,8 @@ export function useWizard(
   ) => void,
   showSuccess: (title: string) => void,
   showInfo: (title: string) => void,
+  setQrImage: (value: string) => void,
+  setServiceName: (value: string) => void,
 ): {
   pairingIp: string;
   setPairingIp: React.Dispatch<React.SetStateAction<string>>;
@@ -65,10 +75,10 @@ export function useWizard(
   autoSubmittedConnectEndpointRef: React.RefObject<string | null>;
   /**
    * Key of the wizard action currently in flight (`'transport'` /
-   * `'pairing-method'` / `'manual-pair'` / `'connect'` / `'usb-connect'`),
-   * or null when idle. Step buttons show a spinner while their own action
-   * is in flight and stay disabled while any action is in flight, so a
-   * slow request can't be submitted twice.
+   * `'pairing-method'` / `'manual-pair'` / `'connect'` / `'usb-connect'` /
+   * `'regenerate-qr'`), or null when idle. Step buttons show a spinner
+   * while their own action is in flight and stay disabled while any
+   * action is in flight, so a slow request can't be submitted twice.
    */
   wizardActionInFlight: string | null;
   onSelectTransport: (transport: 'usb' | 'wifi') => Promise<void>;
@@ -76,6 +86,7 @@ export function useWizard(
   onSubmitManualPair: () => Promise<void>;
   onSubmitConnect: () => Promise<void>;
   onSubmitUsbConnect: () => Promise<void>;
+  onRegenerateQr: () => Promise<void>;
 } {
   const [pairingIp, setPairingIp] = useState('');
   const [pairingPort, setPairingPort] = useState('');
@@ -189,6 +200,29 @@ export function useWizard(
     try {
       await postJson('/wizard/usb-connect', {});
       if (mountedRef.current) showInfo(t('logUsbConnectRequested'));
+    } catch (error) {
+      if (mountedRef.current) showError(String(error), error, { t });
+    } finally {
+      if (mountedRef.current) setWizardActionInFlight(null);
+    }
+  };
+
+  /**
+   * Regenerate the QR pairing code on demand.
+   *
+   * The backend mints fresh credentials, restarts the mDNS pairing watcher
+   * under the new service name and returns the new QR image + service name
+   * in the response — applied directly so the code updates without waiting
+   * for a bootstrap re-fetch.
+   */
+  const onRegenerateQr = async () => {
+    setWizardActionInFlight('regenerate-qr');
+    try {
+      const res = (await postJson('/wizard/regenerate-qr', {})) as RegenerateQrResponse;
+      if (mountedRef.current) {
+        if (res.qrImageDataUrl) setQrImage(res.qrImageDataUrl);
+        if (res.serviceName) setServiceName(res.serviceName);
+      }
     } catch (error) {
       if (mountedRef.current) showError(String(error), error, { t });
     } finally {
@@ -317,5 +351,6 @@ export function useWizard(
     onSubmitManualPair,
     onSubmitConnect,
     onSubmitUsbConnect,
+    onRegenerateQr,
   };
 }

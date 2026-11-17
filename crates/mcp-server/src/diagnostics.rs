@@ -205,6 +205,11 @@ pub struct Snapshot {
     /// Suggested connect address from mDNS.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_connect_address: Option<String>,
+    /// Suggested pairing endpoint (`ip:port`) from the phone's
+    /// `_adb-tls-pairing._tcp` mDNS advertisement — auto-fills the manual
+    /// pairing form so only the 6-digit code must be typed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_pairing_address: Option<String>,
     /// Active ADB sessions.
     pub active_sessions: Vec<ActiveSession>,
     /// Active MCP tools.
@@ -259,6 +264,8 @@ struct DiagnosticsInner {
     pairing_method: Option<String>,
     /// Suggested connect address from mDNS.
     suggested_connect_address: Option<String>,
+    /// Suggested pairing endpoint (`ip:port`) discovered via mDNS.
+    suggested_pairing_address: Option<String>,
     /// Active ADB sessions.
     active_sessions: Vec<ActiveSession>,
     /// Active MCP tools.
@@ -420,6 +427,7 @@ fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
         transport: inner.transport.clone(),
         pairing_method: inner.pairing_method.clone(),
         suggested_connect_address: inner.suggested_connect_address.clone(),
+        suggested_pairing_address: inner.suggested_pairing_address.clone(),
         active_sessions: inner.active_sessions.clone(),
         active_tools: inner.active_tools.clone(),
         ai_agents: inner.ai_agents.clone(),
@@ -445,6 +453,7 @@ fn snapshot_from_inner_with_logs(inner: &DiagnosticsInner) -> Snapshot {
         transport: inner.transport.clone(),
         pairing_method: inner.pairing_method.clone(),
         suggested_connect_address: inner.suggested_connect_address.clone(),
+        suggested_pairing_address: inner.suggested_pairing_address.clone(),
         active_sessions: inner.active_sessions.clone(),
         active_tools: inner.active_tools.clone(),
         ai_agents: inner.ai_agents.clone(),
@@ -540,6 +549,7 @@ impl Diagnostics {
             transport: None,
             pairing_method: None,
             suggested_connect_address: None,
+            suggested_pairing_address: None,
             active_sessions: Vec::new(),
             active_tools: Vec::new(),
             ai_agents: Vec::new(),
@@ -983,6 +993,18 @@ impl Diagnostics {
         self.emit_snapshot().await;
     }
 
+    /// Set the pairing endpoint suggested by mDNS discovery.
+    pub async fn set_suggested_pairing_address(&self, address: Option<String>) {
+        // SAFETY: `_` lifetime elision on the `Option<String>` param is
+        // intentional here to keep the pub API intact for callers in
+        // `src-tauri/commands.rs`.
+        {
+            let mut inner = self.inner.write().await;
+            inner.suggested_pairing_address = address;
+        }
+        self.emit_snapshot().await;
+    }
+
     /// Replace the captured log buffer.
     pub async fn set_logs(&self, logs: Vec<String>) {
         let mut inner = self.inner.write().await;
@@ -1376,6 +1398,18 @@ impl Diagnostics {
         let diagnostics = self.clone();
         tokio::spawn(async move {
             discover_connect_endpoint(&diagnostics, ip, None).await;
+        });
+    }
+
+    /// Spawn `_adb-tls-pairing` endpoint discovery for manual pairing —
+    /// fills `suggested_pairing_address` when the phone's pairing service
+    /// appears, so the wizard form only needs the 6-digit code. The task is
+    /// untracked: it exits on its own once the wizard phase leaves the
+    /// manual-pairing state or the discovery window elapses.
+    pub fn spawn_pairing_discovery(&self) {
+        let diagnostics = self.clone();
+        tokio::spawn(async move {
+            manual_pairing_discovery(&diagnostics).await;
         });
     }
 
@@ -2009,6 +2043,10 @@ const QR_SCAN_TIMEOUT: Duration = Duration::from_secs(120);
 const MDNS_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// Window for the post-pair `_adb-tls-connect` endpoint to appear.
 const CONNECT_DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
+/// Window for the manual-pairing `_adb-tls-pairing` endpoint to appear —
+/// generous because the user may take a while to open the phone's pairing
+/// dialog after selecting manual pairing.
+const MANUAL_PAIR_DISCOVERY_TIMEOUT: Duration = Duration::from_secs(600);
 /// Scan duration without a pairing endpoint before the subnet diagnostic
 /// hint is logged once.
 const MDNS_DIAG_DELAY: Duration = Duration::from_secs(15);
@@ -2025,6 +2063,7 @@ const QR_PAIR_RETRY: Duration = Duration::from_secs(5);
 static QR_SCAN_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
 static MDNS_POLL_INTERVAL_MS: AtomicU64 = AtomicU64::new(0);
 static CONNECT_DISCOVERY_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
+static MANUAL_PAIR_DISCOVERY_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
 static MDNS_DIAG_DELAY_MS: AtomicU64 = AtomicU64::new(0);
 static QR_PAIR_RETRY_MS: AtomicU64 = AtomicU64::new(0);
 
@@ -2323,6 +2362,129 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
         log::info!("Step 4: Provide final connection IP/PORT and confirm using the button.");
     }
     diagnostics.set_phase("waiting-connect-endpoint").await;
+}
+
+/// Service-name prefix of QR pairing credentials minted by
+/// [`generate_qr_credentials`] (`studio-<random>`). A `studio-*`
+/// `_adb-tls-pairing` advertisement carries the QR password — it must not
+/// be offered to the manual-pairing form, which expects the 6-digit code
+/// shown on the phone.
+const QR_SERVICE_PREFIX: &str = "studio-";
+
+/// Normalize an mDNS instance name for comparison — the daemon may append
+/// a `.local` suffix or trailing dot (same rule as
+/// [`service_name_matches`]).
+fn mdns_name_key(name: &str) -> &str {
+    name.trim_end_matches(".local").trim_end_matches('.')
+}
+
+/// Choose the `_adb-tls-pairing` endpoint for manual pairing from an mDNS
+/// listing.
+///
+/// The phone advertises its pairing service under the same instance name
+/// as its `_adb-tls-connect` service (`adb-<guid>`), so preferring a
+/// name-match with a connect service skips `studio-*` QR advertisements
+/// and unrelated pairing endpoints. When no connect sibling exists (e.g.
+/// the connect advertisement hasn't landed yet), fall back to the first
+/// non-QR pairing service.
+fn pick_manual_pairing_endpoint(services: &[crate::adb::MdnsService]) -> Option<SocketAddrV4> {
+    let connect_names: HashSet<&str> = services
+        .iter()
+        .filter(|s| s.reg_type.contains("_adb-tls-connect"))
+        .map(|s| mdns_name_key(s.name.as_str()))
+        .collect();
+    services
+        .iter()
+        .filter(|s| s.reg_type.contains("_adb-tls-pairing"))
+        .filter(|s| connect_names.contains(mdns_name_key(s.name.as_str())))
+        .map(|s| s.addr)
+        .next()
+        .or_else(|| {
+            services
+                .iter()
+                .filter(|s| s.reg_type.contains("_adb-tls-pairing"))
+                .filter(|s| !s.name.starts_with(QR_SERVICE_PREFIX))
+                .map(|s| s.addr)
+                .next()
+        })
+}
+
+/// Background task behind [`Diagnostics::spawn_pairing_discovery`]: while
+/// the wizard waits for manual pairing credentials, polls the ADB server's
+/// mDNS listing for the phone's `_adb-tls-pairing._tcp` advertisement and
+/// publishes the endpoint as `suggested_pairing_address` so the frontend
+/// auto-fills IP/port — the user only types the 6-digit pairing code.
+///
+/// Runs until the wizard leaves `phase == "pairing"` with
+/// `pairing_method == "manual"` (QR switch, transport change, reset,
+/// successful pair) or [`MANUAL_PAIR_DISCOVERY_TIMEOUT`] elapses. The
+/// suggestion is refreshed whenever the advertised endpoint changes —
+/// reopening the pairing dialog on the phone mints a new port.
+async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
+    log::info!("Searching for _adb-tls-pairing endpoint (retry up to 10min)...");
+    let scan_start = Instant::now();
+    let deadline = Instant::now()
+        + duration_or(
+            &MANUAL_PAIR_DISCOVERY_TIMEOUT_MS,
+            MANUAL_PAIR_DISCOVERY_TIMEOUT,
+        );
+    let mut last_addr: Option<SocketAddrV4> = None;
+    let mut diag_emitted = false;
+
+    // One-time daemon check — the server's mDNS backend must be alive for
+    // anything below to work, so failures get a warn-level line.
+    let check = qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_check()))
+        .await
+        .and_then(|r| r);
+    if let Err(e) = check {
+        log::warn!("mDNS DIAG: adb mdns check failed: {e}");
+    }
+
+    loop {
+        let active = {
+            let inner = diagnostics.inner.read().await;
+            inner.phase == "pairing" && inner.pairing_method.as_deref() == Some("manual")
+        };
+        if !active {
+            log::trace!("[WIZARD] manual pairing discovery cancelled");
+            return;
+        }
+        if Instant::now() >= deadline {
+            log::info!("Could not auto-detect pairing endpoint.");
+            return;
+        }
+        if !diag_emitted
+            && scan_start.elapsed() >= duration_or(&MDNS_DIAG_DELAY_MS, MDNS_DIAG_DELAY)
+        {
+            diag_emitted = true;
+            // The frontend translator only recognizes this exact Polish
+            // sentence (MDNS_SUBNET_HINT_RE in logHelpers) — keep it
+            // verbatim so the hint renders in every UI locale.
+            log::warn!(
+                "mDNS DIAG: Najczęstsza przyczyna to inna podsieć WiFi telefonu i komputera (lub sieć gościnna/AP isolation). Host widzi lokalne zakresy: {}. Upewnij się, że telefon jest w tym samym segmencie LAN.",
+                local_ipv4_hint()
+            );
+        }
+        match mdns_services_blocking().await {
+            Ok(services) => {
+                if let Some(addr) = pick_manual_pairing_endpoint(&services)
+                    && last_addr != Some(addr)
+                {
+                    last_addr = Some(addr);
+                    log::info!(
+                        "Pairing endpoint auto-detected: {addr}. Enter the pairing code shown on your phone."
+                    );
+                    diagnostics
+                        .set_suggested_pairing_address(Some(addr.to_string()))
+                        .await;
+                }
+            }
+            Err(e) => {
+                log::trace!("[MDNS] services poll failed: {e}");
+            }
+        }
+        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+    }
 }
 
 /// Settle window after a `track-devices` notification: a booting emulator
@@ -4175,6 +4337,7 @@ mod tests {
             QR_SCAN_TIMEOUT_MS.store(5_000, Ordering::Relaxed);
             MDNS_POLL_INTERVAL_MS.store(10, Ordering::Relaxed);
             CONNECT_DISCOVERY_TIMEOUT_MS.store(2_000, Ordering::Relaxed);
+            MANUAL_PAIR_DISCOVERY_TIMEOUT_MS.store(2_000, Ordering::Relaxed);
             // The subnet diagnostic hint is suppressed unless a test opts
             // into it (it would otherwise fire inside long scans).
             MDNS_DIAG_DELAY_MS.store(60_000, Ordering::Relaxed);
@@ -4189,6 +4352,7 @@ mod tests {
                 &QR_SCAN_TIMEOUT_MS,
                 &MDNS_POLL_INTERVAL_MS,
                 &CONNECT_DISCOVERY_TIMEOUT_MS,
+                &MANUAL_PAIR_DISCOVERY_TIMEOUT_MS,
                 &MDNS_DIAG_DELAY_MS,
                 &QR_PAIR_RETRY_MS,
             ] {
@@ -4241,6 +4405,66 @@ mod tests {
             "studio-abc.localdomain",
             "studio-abc"
         ));
+    }
+
+    fn mdns_svc(name: &str, reg_type: &str, port: u16) -> crate::adb::MdnsService {
+        crate::adb::MdnsService {
+            name: name.to_string(),
+            reg_type: reg_type.to_string(),
+            addr: SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), port),
+        }
+    }
+
+    #[test]
+    fn pick_manual_pairing_endpoint_prefers_connect_name_match() {
+        // The phone advertises pairing + connect under the same
+        // `adb-<guid>` instance name — that match wins over a `studio-*`
+        // QR advertisement and over unrelated pairing services.
+        let services = vec![
+            mdns_svc("studio-abc123", "_adb-tls-pairing._tcp", 40001),
+            mdns_svc("adb-guid1", "_adb-tls-connect._tcp", 37357),
+            mdns_svc("adb-guid1", "_adb-tls-pairing._tcp", 40002),
+            mdns_svc("adb-other", "_adb-tls-pairing._tcp", 40003),
+        ];
+        assert_eq!(
+            pick_manual_pairing_endpoint(&services),
+            Some(SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), 40002))
+        );
+    }
+
+    #[test]
+    fn pick_manual_pairing_endpoint_connect_name_match_ignores_local_suffix() {
+        let services = vec![
+            mdns_svc("adb-guid1.local", "_adb-tls-connect._tcp", 37357),
+            mdns_svc("adb-guid1", "_adb-tls-pairing._tcp", 40002),
+        ];
+        assert_eq!(
+            pick_manual_pairing_endpoint(&services),
+            Some(SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), 40002))
+        );
+    }
+
+    #[test]
+    fn pick_manual_pairing_endpoint_falls_back_to_non_qr_service() {
+        // No `_adb-tls-connect` sibling yet — still offer the non-QR
+        // pairing service so the form auto-fills early.
+        let services = vec![
+            mdns_svc("studio-abc123", "_adb-tls-pairing._tcp", 40001),
+            mdns_svc("adb-guid1", "_adb-tls-pairing._tcp", 40002),
+        ];
+        assert_eq!(
+            pick_manual_pairing_endpoint(&services),
+            Some(SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), 40002))
+        );
+    }
+
+    #[test]
+    fn pick_manual_pairing_endpoint_rejects_qr_only_listing() {
+        // Only a QR (`studio-*`) pairing advertisement — nothing for the
+        // manual form.
+        let services = vec![mdns_svc("studio-abc123", "_adb-tls-pairing._tcp", 40001)];
+        assert_eq!(pick_manual_pairing_endpoint(&services), None);
+        assert_eq!(pick_manual_pairing_endpoint(&[]), None);
     }
 
     #[test]

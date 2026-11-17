@@ -96,6 +96,7 @@ export function useWizard(
   const [wizardActionInFlight, setWizardActionInFlight] = useState<string | null>(null);
 
   const autoSubmittedConnectEndpointRef = useRef<string | null>(null);
+  const lastAppliedPairingEndpointRef = useRef<string | null>(null);
   const wizardAutoResetSessionRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -276,6 +277,35 @@ export function useWizard(
     showSuccess,
   ]);
 
+  // Auto-fill the pairing IP/port when mDNS discovers the phone's
+  // `_adb-tls-pairing` endpoint — the advertised port changes every time
+  // the pairing dialog is reopened, so each fresh suggestion wins. The
+  // 6-digit code still has to be typed by hand. Applied once per unique
+  // `ip:port` so repeated snapshot updates don't clobber manual edits.
+  useEffect(() => {
+    if (snapshot.transport !== 'wifi') return;
+    if (snapshot.phase !== 'pairing') return;
+    if (snapshot.pairingMethod !== 'manual') return;
+
+    const suggestedAddress = snapshot.suggestedPairingAddress?.trim();
+    if (!suggestedAddress?.includes(':')) return;
+
+    const [ip, port] = suggestedAddress.split(':');
+    if (!ip || !port) return;
+
+    const endpointKey = `${ip}:${port}`;
+    if (lastAppliedPairingEndpointRef.current === endpointKey) return;
+    lastAppliedPairingEndpointRef.current = endpointKey;
+
+    setPairingIp(ip);
+    setPairingPort(port);
+  }, [
+    snapshot.transport,
+    snapshot.phase,
+    snapshot.pairingMethod,
+    snapshot.suggestedPairingAddress,
+  ]);
+
   // Dedup key for all wizard-sourced, connected, online sessions. Used to
   // detect when a new session has finished connecting so the wizard can be
   // auto-reset exactly once per session set.
@@ -320,6 +350,7 @@ export function useWizard(
     setConnectIp('');
     setConnectPort('');
     autoSubmittedConnectEndpointRef.current = null;
+    lastAppliedPairingEndpointRef.current = null;
 
     let active = true;
     void postJson('/wizard/reset', {}).catch((error) => {

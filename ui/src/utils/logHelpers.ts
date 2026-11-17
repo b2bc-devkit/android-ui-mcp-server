@@ -37,6 +37,13 @@ const SUGGESTED_CONNECT_ENDPOINT_RE =
   /^(?:Suggested connect endpoint|Sugerowany endpoint connect):\s*(.+)$/i;
 const CONNECT_ENDPOINT_NOT_FOUND_PL_RE = /^Nie udało się automatycznie wykryć endpointu connect\./i;
 const CONNECT_ENDPOINT_NOT_FOUND_EN_RE = /^Could not auto-detect connect endpoint\./i;
+const SEARCHING_PAIRING_ENDPOINT_RE =
+  /^(?:Szukam endpointu _adb-tls-pairing|Searching for _adb-tls-pairing endpoint)\s*\((?:retry do|retry up to)\s*10min\)\.\.\.$/i;
+const PAIRING_ENDPOINT_DISCOVERED_RE =
+  /^(?:Wykryto endpoint parowania automatycznie|Pairing endpoint auto-detected):\s*(.+?)\.\s*(?:Wpisz kod parowania widoczny na telefonie\.|Enter the pairing code shown on your phone\.)$/i;
+const PAIRING_ENDPOINT_NOT_FOUND_PL_RE =
+  /^Nie udało się automatycznie wykryć endpointu parowania\. Wpisz ręcznie IP\/PORT\.$/i;
+const PAIRING_ENDPOINT_NOT_FOUND_EN_RE = /^Could not auto-detect pairing endpoint\./i;
 const STEP4_PROMPT_RE =
   /^(?:Krok 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Podaj końcowe IP\/PORT połączenia i zatwierdź przyciskiem\.|Step 4: Provide final connection IP\/PORT and confirm using the button\.)$/i;
 const AUTO_CONNECT_ENDPOINT_DETECTED_RE =
@@ -300,6 +307,24 @@ export const translateUiLogMessage = (
     CONNECT_ENDPOINT_NOT_FOUND_EN_RE.test(trimmed)
   ) {
     return t('logConnectEndpointNotFound');
+  }
+
+  if (SEARCHING_PAIRING_ENDPOINT_RE.test(trimmed)) {
+    return t('logSearchingPairingEndpoint');
+  }
+
+  const pairingEndpointDiscoveredMatch = trimmed.match(PAIRING_ENDPOINT_DISCOVERED_RE);
+  if (pairingEndpointDiscoveredMatch) {
+    return formatTemplate(t('logPairingEndpointDiscovered'), {
+      endpoint: pairingEndpointDiscoveredMatch[1],
+    });
+  }
+
+  if (
+    PAIRING_ENDPOINT_NOT_FOUND_PL_RE.test(trimmed) ||
+    PAIRING_ENDPOINT_NOT_FOUND_EN_RE.test(trimmed)
+  ) {
+    return t('logPairingEndpointNotFound');
   }
 
   if (STEP4_PROMPT_RE.test(trimmed)) {

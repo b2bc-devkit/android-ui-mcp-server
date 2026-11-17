@@ -189,6 +189,10 @@ export interface Snapshot {
   transport: TransportChoice;
   pairingMethod: PairingMethodChoice;
   suggestedConnectAddress?: string;
+  /** Pairing endpoint (`ip:port`) auto-detected via the phone's
+   * `_adb-tls-pairing._tcp` mDNS advertisement — pre-fills the manual
+   * pairing form; only the 6-digit code still needs typing. */
+  suggestedPairingAddress?: string;
   activeSessions: ActiveSession[];
   activeTools: ActiveTool[];
   aiAgents: AiAgent[];

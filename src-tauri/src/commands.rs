@@ -934,6 +934,7 @@ pub(crate) async fn ui_command_inner(
             // suggested endpoint from the previous attempt.
             state.diagnostics.stop_qr_pairing().await;
             state.diagnostics.set_suggested_connect_address(None).await;
+            state.diagnostics.set_suggested_pairing_address(None).await;
             state
                 .diagnostics
                 .set_transport(Some(transport.to_string()))
@@ -953,6 +954,7 @@ pub(crate) async fn ui_command_inner(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("manual");
             if method == "qr" {
+                state.diagnostics.set_suggested_pairing_address(None).await;
                 state
                     .diagnostics
                     .set_pairing_method(Some("qr".to_string()))
@@ -974,6 +976,11 @@ pub(crate) async fn ui_command_inner(
                     .set_pairing_method(Some(method.to_string()))
                     .await;
                 state.diagnostics.set_phase("pairing").await;
+                // Auto-detect the phone's `_adb-tls-pairing` endpoint so
+                // the form only needs the 6-digit code — the advertised
+                // port changes every time the pairing dialog is reopened.
+                state.diagnostics.set_suggested_pairing_address(None).await;
+                state.diagnostics.spawn_pairing_discovery();
                 if was_scanning {
                     log::info!(
                         "Switched from QR to manual pairing during mDNS scan. Waiting for IP/PORT/CODE."
@@ -1066,6 +1073,7 @@ pub(crate) async fn ui_command_inner(
                 "Manual pairing successful: {}",
                 result.output.unwrap_or_else(|| "OK".to_string())
             );
+            state.diagnostics.set_suggested_pairing_address(None).await;
             state
                 .diagnostics
                 .set_phase("waiting-connect-endpoint")
@@ -1082,6 +1090,7 @@ pub(crate) async fn ui_command_inner(
             state.diagnostics.set_pairing_method(None).await;
             state.diagnostics.set_transport(None).await;
             state.diagnostics.set_suggested_connect_address(None).await;
+            state.diagnostics.set_suggested_pairing_address(None).await;
             state
                 .diagnostics
                 .set_status("info", "Waiting for transport choice (USB/WiFi).")

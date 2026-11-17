@@ -208,6 +208,12 @@ export const en = {
   logSuggestedConnectEndpoint: 'Suggested connect endpoint: {endpoint}',
   logConnectEndpointNotFound:
     'Could not auto-detect connect endpoint. Enter IP/PORT manually in step 4.',
+  logSearchingPairingEndpoint:
+    'Searching for _adb-tls-pairing endpoint (retry up to 10min)...',
+  logPairingEndpointDiscovered:
+    'Pairing endpoint auto-detected: {endpoint}. Enter the pairing code shown on your phone.',
+  logPairingEndpointNotFound:
+    'Could not auto-detect pairing endpoint. Enter IP/PORT manually.',
   logStep4Prompt: 'Step 4: Provide final connection IP/PORT and confirm using the button.',
   logAutoConnectEndpointDetected:
     'Connect endpoint detected automatically. Finalizing connection...',

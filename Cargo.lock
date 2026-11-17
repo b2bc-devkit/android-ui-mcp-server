@@ -1721,6 +1721,8 @@ version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da0e4dd2a88388a1f4ccc7c9ce104604dab68d9f408dc34cd45823d5a9069095"
 dependencies = [
+ "futures-core",
+ "futures-sink",
  "spin",
 ]
 
@@ -3147,6 +3149,7 @@ dependencies = [
  "imageproc",
  "log",
  "mcp-common",
+ "mdns-sd",
  "parking_lot 0.13.0",
  "phf 0.14.0",
  "qrcode",

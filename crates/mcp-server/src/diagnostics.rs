@@ -2140,10 +2140,148 @@ where
         .map_err(|e| format!("QR worker task failed: {e}"))
 }
 
-/// List mDNS services via [`AdbManager`] on a blocking thread — the raw
-/// wire client is synchronous.
+/// ADB wireless-debugging mDNS service types browsed via the system
+/// Bonjour daemon. Same advertisements `host:mdns:services` reports, but
+/// browsed by `mdns-sd` inside *this* process via raw multicast sockets —
+/// on macOS that traffic is attributed to the app bundle, which is what
+/// deterministically surfaces the Local Network permission prompt (the
+/// adb server's own browse does not reliably do so).
+const ADB_BONJOUR_TYPES: [&str; 2] = [
+    "_adb-tls-pairing._tcp.local.",
+    "_adb-tls-connect._tcp.local.",
+];
+
+/// How long one Bonjour browse collects resolved services. The poll loops
+/// call this roughly once per second, so the window should stay short —
+/// but long enough for query → response → SRV/A resolution on a busy
+/// WiFi LAN (~2s observed; 2.5s gives margin; missed polls just retry).
+const BONJOUR_BROWSE_WINDOW: Duration = Duration::from_millis(2500);
+
+/// Browse [`ADB_BONJOUR_TYPES`] through the system Bonjour daemon and map
+/// each resolved instance to one [`crate::adb::MdnsService`] per IPv4
+/// address. Blocking — `mdns-sd` is callback/thread driven; callers run it
+/// via [`qr_blocking`].
+#[cfg(not(test))]
+fn bonjour_mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
+    bonjour_browse_for(BONJOUR_BROWSE_WINDOW)
+}
+
+/// Test stub — unit tests must stay deterministic: a real browse does
+/// live multicast I/O and would leak whatever LAN services happen to
+/// exist into fake-ADB tests. The `#[ignore]`d live-network probe calls
+/// [`bonjour_browse_for`] directly instead.
+#[cfg(test)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "signature must match the non-test implementation used by qr_blocking"
+)]
+const fn bonjour_mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
+    Ok(Vec::new())
+}
+
+/// Browse [`ADB_BONJOUR_TYPES`] for `window` and collect resolved
+/// services. Split from [`bonjour_mdns_services_blocking`] so the
+/// `#[ignore]`d live-network probe can pass its own window under `cfg(test)`.
+fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, String> {
+    use mdns_sd::{ServiceDaemon, ServiceEvent};
+
+    let daemon = ServiceDaemon::new().map_err(|e| format!("Bonjour daemon failed: {e}"))?;
+    let mut receivers = Vec::with_capacity(ADB_BONJOUR_TYPES.len());
+    for ty in ADB_BONJOUR_TYPES {
+        let rx = daemon
+            .browse(ty)
+            .map_err(|e| format!("Bonjour browse {ty} failed: {e}"))?;
+        receivers.push((ty, rx));
+    }
+
+    let deadline = Instant::now() + window;
+    let mut out: Vec<crate::adb::MdnsService> = Vec::new();
+    while Instant::now() < deadline {
+        let mut progressed = false;
+        for (_ty, rx) in &receivers {
+            while let Ok(event) = rx.try_recv() {
+                progressed = true;
+                if let ServiceEvent::ServiceResolved(svc) = event {
+                    for entry in bonjour_service_entries(
+                        &svc.fullname,
+                        &svc.ty_domain,
+                        svc.port,
+                        svc.get_addresses_v4(),
+                    ) {
+                        if !out.contains(&entry) {
+                            out.push(entry);
+                        }
+                    }
+                }
+            }
+        }
+        if !progressed {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    Ok(out)
+}
+
+/// Map one resolved Bonjour service to [`crate::adb::MdnsService`]s — one
+/// entry per IPv4 address, mirroring the `name<TAB>reg-type<TAB>ip:port`
+/// lines `host:mdns:services` produces. `fullname` looks like
+/// `name._adb-tls-connect._tcp.local.`; the instance name is its first
+/// DNS label.
+fn bonjour_service_entries(
+    fullname: &str,
+    ty_domain: &str,
+    port: u16,
+    addresses_v4: HashSet<Ipv4Addr>,
+) -> Vec<crate::adb::MdnsService> {
+    let name = fullname.split('.').next().unwrap_or_default().to_string();
+    addresses_v4
+        .into_iter()
+        .map(|ip| crate::adb::MdnsService {
+            name: name.clone(),
+            reg_type: ty_domain.to_string(),
+            addr: SocketAddrV4::new(ip, port),
+        })
+        .collect()
+}
+
+/// List mDNS services on a blocking thread, merging two sources:
+///
+/// - `host:mdns:services` via [`AdbManager`] — the adb daemon's own view,
+///   which is what `host:pair`/`host:connect` will actually use.
+/// - A direct system Bonjour browse in *this* process — reliable where
+///   the adb daemon's mDNS backend is flaky, and on macOS it is what
+///   deterministically surfaces the Local Network permission prompt under
+///   the app's own identity (the adb server's browse does not reliably
+///   do so, especially when the daemon was spawned by another app).
+///
+/// Both run concurrently; results are deduplicated, Bonjour first.
 async fn mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
-    qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_services())).await?
+    let adb_fut = qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_services()));
+    let bonjour_fut = qr_blocking(bonjour_mdns_services_blocking);
+    let (adb, bonjour) = tokio::join!(adb_fut, bonjour_fut);
+
+    let adb_svcs = match adb.and_then(|r| r) {
+        Ok(s) => s,
+        Err(e) => {
+            log::trace!("adb host:mdns:services failed: {e}");
+            Vec::new()
+        }
+    };
+    let bonjour_svcs = match bonjour.and_then(|r| r) {
+        Ok(s) => s,
+        Err(e) => {
+            log::trace!("system Bonjour browse failed: {e}");
+            Vec::new()
+        }
+    };
+
+    let mut out: Vec<crate::adb::MdnsService> = Vec::new();
+    for svc in bonjour_svcs.into_iter().chain(adb_svcs) {
+        if !out.contains(&svc) {
+            out.push(svc);
+        }
+    }
+    Ok(out)
 }
 
 /// Run `adb pair` for `password` on `addr` via [`AdbManager`] on a
@@ -4405,6 +4543,59 @@ mod tests {
             "studio-abc.localdomain",
             "studio-abc"
         ));
+    }
+
+    /// Live-network smoke test for the system Bonjour browse — ignored by
+    /// default; run with `cargo test -p mcp-server mdns_probe -- --ignored`.
+    #[test]
+    #[ignore = "requires a real LAN with mDNS services"]
+    fn mdns_probe_lists_adb_services() {
+        let services = bonjour_browse_for(BONJOUR_BROWSE_WINDOW * 2).unwrap();
+        eprintln!("bonjour services: {services:#?}");
+        assert!(services.iter().all(|s| s.reg_type.contains("_adb-tls-")));
+    }
+
+    #[test]
+    fn bonjour_service_entries_maps_addresses() {
+        let addrs: HashSet<Ipv4Addr> = HashSet::from([Ipv4Addr::new(192, 168, 5, 117)]);
+        let entries = bonjour_service_entries(
+            "adb-deadbeef._adb-tls-connect._tcp.local.",
+            "_adb-tls-connect._tcp",
+            38137,
+            addrs,
+        );
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "adb-deadbeef");
+        assert_eq!(entries[0].reg_type, "_adb-tls-connect._tcp");
+        assert_eq!(
+            entries[0].addr,
+            SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), 38137)
+        );
+
+        // Multiple addresses → one entry each; empty set → no entries.
+        let addrs: HashSet<Ipv4Addr> =
+            [Ipv4Addr::new(192, 168, 5, 117), Ipv4Addr::new(10, 0, 0, 2)]
+                .into_iter()
+                .collect();
+        assert_eq!(
+            bonjour_service_entries(
+                "svc._adb-tls-pairing._tcp.local.",
+                "_adb-tls-pairing._tcp",
+                1,
+                addrs
+            )
+            .len(),
+            2
+        );
+        assert_eq!(
+            bonjour_service_entries(
+                "svc._adb-tls-pairing._tcp.local.",
+                "_adb-tls-pairing._tcp",
+                1,
+                HashSet::new()
+            ),
+            Vec::<crate::adb::MdnsService>::new()
+        );
     }
 
     fn mdns_svc(name: &str, reg_type: &str, port: u16) -> crate::adb::MdnsService {

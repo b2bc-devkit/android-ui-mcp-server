@@ -3,6 +3,7 @@ yanked = "deny"
 unmaintained = "workspace"
 ignore = [
     { id = "RUSTSEC-2023-0071", reason = "No fix is available upstream; adb_client uses RSA only for the local Android Debug Bridge transport." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained upstream with no safe upgrade; used only for log/snapshot timestamps. Migrating to jiff or time is a separate effort." },
 ]
 
 [bans]

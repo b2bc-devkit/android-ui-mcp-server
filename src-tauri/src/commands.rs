@@ -1,4 +1,4 @@
-use mcp_server::adb::AdbManager;
+use mcp_server::adb::{AdbManager, AdbResult};
 use mcp_server::app_event::{AppEvent, ImageInstallKind};
 use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
 use mcp_server::emulator::{self, EmulatorCache};
@@ -655,6 +655,47 @@ pub(crate) fn is_valid_serial(serial: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
 }
 
+/// How long to wait after restarting the ADB server before retrying the
+/// failed operation — `ADBServer::start` returns once the daemon forks,
+/// but its wire listener can lag a fraction of a second behind.
+const ADB_SERVER_RESTART_SETTLE: std::time::Duration = std::time::Duration::from_millis(700);
+
+/// Retry `op` once after restarting the ADB server when the first attempt
+/// fails with an error that indicates the server/OS stack is broken
+/// ([`AdbManager::error_indicates_server_fault`]). The adb server is a
+/// machine-wide singleton shared by every adb client on the machine, so
+/// it can wedge in ways the app cannot prevent — a stale
+/// responsible-process identity (macOS Local Network attributes the
+/// server's LAN traffic to whoever spawned it), a dead mDNS backend, or
+/// exhausted fds. A fresh server spawned from *this* process runs under
+/// the app's network context — the same repair a manual
+/// `adb kill-server` + `adb start-server` performs. Endpoint `FAIL`s
+/// (`cannot connect`, `incorrect pairing code`) and client-side
+/// validation errors (`Invalid …`) are returned as-is.
+fn adb_with_server_repair(
+    manager: &AdbManager,
+    op: impl Fn(&AdbManager) -> AdbResult,
+) -> AdbResult {
+    let first = op(manager);
+    let retry_worthy = first
+        .error
+        .as_deref()
+        .is_some_and(|e| !e.starts_with("Invalid ") && AdbManager::error_indicates_server_fault(e));
+    if first.success || !retry_worthy {
+        return first;
+    }
+    log::info!(
+        "[ADB] {} — restarting ADB server and retrying",
+        first.error.as_deref().unwrap_or("operation failed")
+    );
+    if !manager.restart_server().success {
+        log::warn!("[ADB] server restart failed — reporting the original error");
+        return first;
+    }
+    std::thread::sleep(ADB_SERVER_RESTART_SETTLE);
+    op(manager)
+}
+
 #[tauri::command]
 pub(crate) async fn ui_command(
     state: State<'_, AppRuntime>,
@@ -1030,7 +1071,9 @@ pub(crate) async fn ui_command_inner(
                 .ok_or("connectPort is required")?;
             log::debug!("[WIZARD] connect request: ip={host} port={port}");
             let result = tokio::task::spawn_blocking(move || {
-                AdbManager::new().map(|manager| manager.remote_connect(&host, port))
+                AdbManager::new().map(|manager| {
+                    adb_with_server_repair(&manager, |m| m.remote_connect(&host, port))
+                })
             })
             .await
             .expect("remote connect task panicked")?;
@@ -1060,7 +1103,8 @@ pub(crate) async fn ui_command_inner(
             // (PAIRING_ENDPOINT_DETECTED_RE in logHelpers).
             log::info!("Pairing endpoint detected: {host}:{port}. Starting adb pair...");
             let result = tokio::task::spawn_blocking(move || {
-                AdbManager::new().map(|manager| manager.pair(&host, port, &code))
+                AdbManager::new()
+                    .map(|manager| adb_with_server_repair(&manager, |m| m.pair(&host, port, &code)))
             })
             .await
             .expect("pair task panicked")?;

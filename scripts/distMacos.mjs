@@ -116,6 +116,40 @@ function main() {
   //    runs the app's beforeBuildCommand (build:ui) first.
   run('cargo', ['tauri', 'build', '--target', 'universal-apple-darwin']);
 
+  // 1b. Optional stable code signature for the main .app. macOS Local
+  //     Network permission binds to the app's *code identity*: an adhoc
+  //     signature gets a fresh cdhash on every build, so a granted
+  //     permission silently stops matching after reinstall/update —
+  //     mDNS multicast and `adb pair`/`connect` then die with
+  //     EHOSTUNREACH while the Settings toggle still looks ON. Signing
+  //     with a stable Developer ID / Apple Development identity keeps
+  //     the identity constant across builds. Set APPLE_SIGNING_IDENTITY
+  //     (e.g. "Apple Development: Name (TEAMID)" or a Developer ID
+  //     Application cert) to enable.
+  const appBundle = path.join(
+    ROOT,
+    'target',
+    'universal-apple-darwin',
+    'release',
+    'bundle',
+    'macos',
+    'Android UI MCP Server.app',
+  );
+  const signingIdentity = process.env.APPLE_SIGNING_IDENTITY;
+  if (signingIdentity) {
+    if (!existsSync(appBundle)) {
+      console.error(`[dist:macos] Cannot sign — app bundle missing: ${appBundle}`);
+      process.exit(1);
+    }
+    run('codesign', ['--force', '--deep', '--sign', signingIdentity, appBundle]);
+    run('codesign', ['--verify', '--deep', '--strict', appBundle]);
+  } else {
+    console.warn(
+      '[dist:macos] APPLE_SIGNING_IDENTITY not set — the .app ships adhoc-signed; ' +
+        'macOS Local Network permission will silently break after rebuilds/updates.',
+    );
+  }
+
   // 2. Package the .app + assets into the offline-installer resource zip.
   //    Must run before the installer compile — the zip is embedded via
   //    include_bytes! in extract.rs.
@@ -130,8 +164,17 @@ function main() {
   }
   run(INSTALLER_TAURI, ['build', '--features', 'offline'], INSTALLER_DIR);
 
-  // 4. Publish the .dmg into release/ alongside the Windows artifacts.
+  // 3b. Sign the Setup .app with the same identity — the online variant
+  //     does network I/O and the installed app inherits its launch
+  //     context, so a stable identity keeps TCC attribution sane too.
   const appDir = path.join(DMG_DIR, '..', 'macos');
+  if (signingIdentity && existsSync(appDir)) {
+    for (const app of readdirSync(appDir).filter((name) => name.endsWith('.app'))) {
+      run('codesign', ['--force', '--deep', '--sign', signingIdentity, path.join(appDir, app)]);
+    }
+  }
+
+  // 4. Publish the .dmg into release/ alongside the Windows artifacts.
   if (!existsSync(DMG_DIR)) {
     console.error(`[dist:macos] No bundle output dir: ${DMG_DIR}`);
     process.exit(1);

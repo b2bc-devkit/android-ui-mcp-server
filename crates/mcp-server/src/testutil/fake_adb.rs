@@ -410,9 +410,9 @@ impl FakeAdb {
         lock_state(&self.state).connect_reply = reply;
     }
 
-    /// Override the stage-2 `host:pair:*` reply: `Ok(body)` → `OKAY`+body,
-    /// `Err(msg)` → `FAIL`+body. `None` restores the default
-    /// `Successfully paired to <addr>` success.
+    /// Override the stage-2 `host:pair:*` reply: `Ok(body)` → bare
+    /// `{len}{body}` (the real success frame), `Err(msg)` → `FAIL`+body.
+    /// `None` restores the default `Successfully paired to <addr>` success.
     pub fn set_pair_reply(&self, reply: Option<Result<String, String>>) {
         lock_state(&self.state).pair_reply = reply;
     }
@@ -747,7 +747,9 @@ fn dispatch(
             )
         };
         // Real adb answers pair in two stages: `OKAY` for the request
-        // envelope, then a second `OKAY`/`FAIL`+body once pairing resolves.
+        // envelope, then an asymmetric result — `FAIL`+len+body on
+        // failure but a bare `{len}{body}` (no status word) on success
+        // (verified on adb server 1.0.41).
         if let Some(msg) = request_fail {
             return write_fail(stream, &msg).is_ok();
         }
@@ -755,7 +757,7 @@ fn dispatch(
             return false;
         }
         return match reply {
-            Ok(body) => write_okay(stream).is_ok() && write_body(stream, body.as_bytes()).is_ok(),
+            Ok(body) => write_body(stream, body.as_bytes()).is_ok(),
             Err(msg) => write_fail(stream, &msg).is_ok(),
         };
     }

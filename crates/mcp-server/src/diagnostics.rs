@@ -2182,10 +2182,32 @@ const fn bonjour_mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>
 /// Browse [`ADB_BONJOUR_TYPES`] for `window` and collect resolved
 /// services. Split from [`bonjour_mdns_services_blocking`] so the
 /// `#[ignore]`d live-network probe can pass its own window under `cfg(test)`.
-fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, String> {
-    use mdns_sd::{ServiceDaemon, ServiceEvent};
+/// Process-wide Bonjour daemon shared by every browse. `ServiceDaemon` is
+/// designed to be reused — `browse()` only registers a query on its existing
+/// per-interface multicast sockets. Spawning one per poll leaked the whole
+/// socket set each call (daemon teardown lags behind the ~1s poll cadence),
+/// which exhausted the 256-fd launchd soft limit within minutes and broke
+/// `adb pair`/`connect` with `EMFILE`.
+static BONJOUR_DAEMON: OnceLock<Result<mdns_sd::ServiceDaemon, String>> = OnceLock::new();
 
-    let daemon = ServiceDaemon::new().map_err(|e| format!("Bonjour daemon failed: {e}"))?;
+fn shared_bonjour_daemon() -> Result<&'static mdns_sd::ServiceDaemon, String> {
+    BONJOUR_DAEMON
+        .get_or_init(|| {
+            mdns_sd::ServiceDaemon::new().map_err(|e| format!("Bonjour daemon failed: {e}"))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, String> {
+    use mdns_sd::ServiceEvent;
+
+    let started = Instant::now();
+    log::trace!(
+        "[MDNS] bonjour browse start: types={ADB_BONJOUR_TYPES:?} window={window:?} local={}",
+        local_ipv4_hint()
+    );
+    let daemon = shared_bonjour_daemon()?;
     let mut receivers = Vec::with_capacity(ADB_BONJOUR_TYPES.len());
     for ty in ADB_BONJOUR_TYPES {
         let rx = daemon
@@ -2194,14 +2216,17 @@ fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, 
         receivers.push((ty, rx));
     }
 
-    let deadline = Instant::now() + window;
+    let deadline = started + window;
     let mut out: Vec<crate::adb::MdnsService> = Vec::new();
+    let mut resolved_events = 0u32;
+    let mut other_events = 0u32;
     while Instant::now() < deadline {
         let mut progressed = false;
         for (_ty, rx) in &receivers {
             while let Ok(event) = rx.try_recv() {
                 progressed = true;
                 if let ServiceEvent::ServiceResolved(svc) = event {
+                    resolved_events += 1;
                     for entry in bonjour_service_entries(
                         &svc.fullname,
                         &svc.ty_domain,
@@ -2209,9 +2234,17 @@ fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, 
                         svc.get_addresses_v4(),
                     ) {
                         if !out.contains(&entry) {
+                            log::trace!(
+                                "[MDNS] bonjour resolved: {} {} {}",
+                                entry.name,
+                                entry.reg_type,
+                                entry.addr
+                            );
                             out.push(entry);
                         }
                     }
+                } else {
+                    other_events += 1;
                 }
             }
         }
@@ -2219,6 +2252,11 @@ fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, 
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+    log::trace!(
+        "[MDNS] bonjour browse done: {} service(s), {resolved_events} resolved + {other_events} other event(s) in {:?}",
+        out.len(),
+        started.elapsed()
+    );
     Ok(out)
 }
 
@@ -2275,12 +2313,18 @@ async fn mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String
         }
     };
 
+    let adb_count = adb_svcs.len();
+    let bonjour_count = bonjour_svcs.len();
     let mut out: Vec<crate::adb::MdnsService> = Vec::new();
     for svc in bonjour_svcs.into_iter().chain(adb_svcs) {
         if !out.contains(&svc) {
             out.push(svc);
         }
     }
+    log::trace!(
+        "[MDNS] services poll: bonjour={bonjour_count} adb={adb_count} merged={} {out:?}",
+        out.len()
+    );
     Ok(out)
 }
 
@@ -2351,6 +2395,10 @@ async fn discover_connect_endpoint(
                 diagnostics.set_suggested_connect_address(Some(addr)).await;
                 return Some(svc.addr);
             }
+            log::trace!(
+                "[MDNS] connect-endpoint poll: no _adb-tls-connect among {} service(s)",
+                services.len()
+            );
         }
         if Instant::now() >= deadline {
             log::info!("Could not auto-detect connect endpoint.");
@@ -2381,6 +2429,11 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
     let mut pair_attempts = 0u32;
     let mut last_attempt = scan_start;
     let mut diag_emitted = false;
+    // One-time self-repair flag: a wedged adb server fails `host:pair`
+    // server-side; restarting it under this process fixes the network
+    // context. Done once per QR attempt — the loop retries pair anyway.
+    let mut adb_restarted = false;
+    let mut last_pair_error = String::new();
 
     // One-time daemon check — the server's mDNS backend must be alive for
     // anything below to work, so failures get a warn-level line.
@@ -2452,14 +2505,20 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
                             break addr;
                         }
                         Ok(res) => {
-                            log::info!(
-                                "QR pairing failed: {}.",
-                                res.error.unwrap_or_else(|| "unknown error".to_string())
-                            );
+                            last_pair_error =
+                                res.error.unwrap_or_else(|| "unknown error".to_string());
+                            log::info!("QR pairing failed: {last_pair_error}.");
                         }
                         Err(e) => {
+                            last_pair_error.clone_from(&e);
                             log::info!("QR pairing failed: {e}.");
                         }
+                    }
+                    if !adb_restarted && AdbManager::error_indicates_server_fault(&last_pair_error)
+                    {
+                        adb_restarted = true;
+                        log::info!("Restarting ADB server after failed pair attempt...");
+                        let _ = qr_blocking(|| AdbManager::new().map(|m| m.restart_server())).await;
                     }
                     if pair_attempts >= QR_PAIR_MAX_ATTEMPTS {
                         log::warn!(
@@ -2604,10 +2663,8 @@ async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
             );
         }
         match mdns_services_blocking().await {
-            Ok(services) => {
-                if let Some(addr) = pick_manual_pairing_endpoint(&services)
-                    && last_addr != Some(addr)
-                {
+            Ok(services) => match pick_manual_pairing_endpoint(&services) {
+                Some(addr) if last_addr != Some(addr) => {
                     last_addr = Some(addr);
                     log::info!(
                         "Pairing endpoint auto-detected: {addr}. Enter the pairing code shown on your phone."
@@ -2616,7 +2673,14 @@ async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
                         .set_suggested_pairing_address(Some(addr.to_string()))
                         .await;
                 }
-            }
+                Some(_) => {}
+                None => {
+                    log::trace!(
+                        "[MDNS] manual pairing poll: no _adb-tls-pairing endpoint among {} service(s)",
+                        services.len()
+                    );
+                }
+            },
             Err(e) => {
                 log::trace!("[MDNS] services poll failed: {e}");
             }

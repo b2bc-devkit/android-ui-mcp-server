@@ -230,25 +230,40 @@ fn remove_write_probe(probe: &Path) -> std::io::Result<()> {
 }
 
 pub(crate) fn launch_application(install_dir: &Path) {
-    // After the Tauri migration, the installed app is a single Tauri binary
-    // (no Electron launcher.cjs). Just spawn the exe directly.
-    #[cfg(windows)]
-    let exe_name = "Android UI MCP Server.exe";
+    // On macOS launch through LaunchServices (`open`) instead of spawning
+    // the binary directly: a spawned child inherits the installer's TCC
+    // "responsible process" identity (e.g. Local Network permission would
+    // be attributed to com.androidmcp.uiserver.installer on the DMG, not
+    // to the app itself). `open` makes the app its own responsible process.
     #[cfg(target_os = "macos")]
-    let exe_name = "Android UI MCP Server.app/Contents/MacOS/android-ui-mcp-server";
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let exe_name = "android-ui-mcp-server";
+    {
+        let app_path = install_dir.join("Android UI MCP Server.app");
+        match std::process::Command::new("open").arg(&app_path).spawn() {
+            Ok(_) => log::info!("Launched application via open: {}", app_path.display()),
+            Err(e) => log::error!("Failed to launch application {}: {}", app_path.display(), e),
+        }
+    }
 
-    let exe_path = install_dir.join(exe_name);
-    let mut cmd = std::process::Command::new(&exe_path);
-    // NOTE: do not set `current_dir` to the install dir — the launched app
-    // would hold a working-directory handle on it, so a later reinstall
-    // could not delete the directory while the app runs.
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW — prevent console flash
-    match cmd.spawn() {
-        Ok(_) => log::info!("Launched application: {}", exe_path.display()),
-        Err(e) => log::error!("Failed to launch application {}: {}", exe_path.display(), e),
+    // After the Tauri migration, the installed app is a single Tauri binary
+    // (no Electron launcher.cjs).
+    #[cfg(not(target_os = "macos"))]
+    {
+        #[cfg(windows)]
+        let exe_name = "Android UI MCP Server.exe";
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let exe_name = "android-ui-mcp-server";
+
+        let exe_path = install_dir.join(exe_name);
+        let mut cmd = std::process::Command::new(&exe_path);
+        // NOTE: do not set `current_dir` to the install dir — the launched
+        // app would hold a working-directory handle on it, so a later
+        // reinstall could not delete the directory while the app runs.
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW — prevent console flash
+        match cmd.spawn() {
+            Ok(_) => log::info!("Launched application: {}", exe_path.display()),
+            Err(e) => log::error!("Failed to launch application {}: {}", exe_path.display(), e),
+        }
     }
 }
 

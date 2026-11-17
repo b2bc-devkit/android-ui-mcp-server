@@ -304,6 +304,54 @@ fn wire_read_frame(
     Ok(WireReply { ok, body })
 }
 
+/// Read the *result* frame of `host:pair:` — asymmetric on the wire:
+/// a successful pairing arrives as a bare `{4 hex len}{body}` with NO
+/// status word, while a failed one is `FAIL` + `{4 hex len}{body}`
+/// (captured live: `OKAY0045Successfully paired…` vs
+/// `OKAYFAIL0027Failed: …`). `OKAY`+len+body is accepted too in case a
+/// server version reports success with an explicit status word.
+fn wire_read_pair_result_frame(
+    stream: &mut TcpStream,
+    read_timeout: Duration,
+) -> std::io::Result<WireReply> {
+    stream.set_read_timeout(Some(read_timeout))?;
+    let mut word = [0u8; 4];
+    stream.read_exact(&mut word)?;
+    let mut len_buf = word;
+    let ok = match &word {
+        b"OKAY" => {
+            stream.read_exact(&mut len_buf)?;
+            true
+        }
+        b"FAIL" => {
+            stream.read_exact(&mut len_buf)?;
+            false
+        }
+        _ => true,
+    };
+    let len_str = std::str::from_utf8(&len_buf).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("non-UTF8 pair result prefix {len_buf:?}: {e}"),
+        )
+    })?;
+    let len = usize::from_str_radix(len_str, 16).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("unexpected pair result word {word:?} ({len_str:?}): {e}"),
+        )
+    })?;
+    let mut body = vec![0u8; len];
+    stream.read_exact(&mut body)?;
+    log::trace!(
+        "[NET] ← pair result {} {} bytes: {}",
+        if ok { "OKAY" } else { "FAIL" },
+        len,
+        net_brief(&String::from_utf8_lossy(&body))
+    );
+    Ok(WireReply { ok, body })
+}
+
 /// Read one length-prefixed data frame (`{4 hex chars}{body}`) carrying no
 /// status word — the frame shape `host:track-devices` streams after its
 /// initial `OKAY` acknowledgement.
@@ -1225,11 +1273,16 @@ impl AdbManager {
     /// Implemented on the raw smart-socket protocol instead of
     /// `adb_client`'s `ADBServer::pair`, which mis-parses the real wire
     /// reply: `host:pair:` is the only host command whose result arrives in
-    /// a *second* status frame — the server sends `OKAY` for the request
-    /// envelope, then `OKAY`/`FAIL` + body once the TLS pairing handshake
-    /// with the phone finishes. `adb_client` reads the second status word
-    /// as a hex length, which is why every pair attempt surfaced as
-    /// `pair: invalid digit found in string`.
+    /// a *second* frame — the server sends `OKAY` for the request envelope,
+    /// then the result once the TLS pairing handshake with the phone
+    /// finishes. The result frame is asymmetric: **failure** is
+    /// `FAIL` + `{len}{body}`, while **success** is a bare `{len}{body}`
+    /// with no status word at all (verified against adb server 1.0.41:
+    /// `OKAY0045Successfully paired to …` vs `OKAYFAIL0027Failed: …`).
+    /// `adb_client` reads the result as an `OKAY`/`FAIL` status frame,
+    /// which is why every pair attempt surfaced as
+    /// `pair: invalid digit found in string` — or, after fixing the
+    /// envelope read, `unexpected ADB status word "0045"` on success.
     pub fn pair(&self, host: &str, port: u16, code: &str) -> AdbResult {
         log::trace!(
             "[PAIR] pair request: host={host:?} port={port} code_len={}",
@@ -1291,8 +1344,9 @@ impl AdbManager {
             return AdbResult::err(format!("pair: {}", detail.trim_end()));
         }
         // Stage 2: the actual pairing result once the phone's TLS
-        // handshake completes — `OKAY`/`FAIL` + length + message.
-        let second = match wire_read_frame(&mut stream, OkayBody::WithBody, PAIR_STAGE_TIMEOUT) {
+        // handshake completes — asymmetric framing, see
+        // [`wire_read_pair_result_frame`].
+        let second = match wire_read_pair_result_frame(&mut stream, PAIR_STAGE_TIMEOUT) {
             Ok(r) => r,
             Err(e) => {
                 log::warn!("[PAIR] stage-2 read failed ({:?}): {e}", start.elapsed());
@@ -1424,6 +1478,46 @@ impl AdbManager {
             log::warn!("[ADB] ADB server failed to start — check ANDROID_HOME and adb binary");
             AdbResult::err("ADB server failed to start — check ANDROID_HOME and adb binary")
         }
+    }
+
+    /// Whether `error` points at the local adb server / OS network stack
+    /// rather than the remote endpoint — i.e. whether an adb-server
+    /// restart is the plausible repair. Clean server `FAIL` replies like
+    /// `cannot connect to device` or `incorrect pairing code` are *not*
+    /// matched: the endpoint answered, so killing the server would fix
+    /// nothing (and in tests would needlessly kill the FakeAdb).
+    pub fn error_indicates_server_fault(error: &str) -> bool {
+        const MARKERS: &[&str] = &[
+            "unreachable",
+            "no route to host",
+            "host is down",
+            "operation not permitted",
+            "too many open files",
+            "network is unreachable",
+            "protocol fault",
+            "unable to start pairing client",
+        ];
+        let lower = error.to_lowercase();
+        MARKERS.iter().any(|marker| lower.contains(marker))
+    }
+
+    /// Restart the local ADB server (kill + start). The server is a
+    /// machine-wide singleton shared by every adb client, so it can wedge
+    /// in ways the app cannot prevent — a stale responsible-process
+    /// identity (macOS Local Network denies LAN traffic it attributes to
+    /// whoever spawned it), a dead mDNS backend, or exhausted fds. A fresh
+    /// server spawned from *this* process inherits the app's network
+    /// context, which is what `host:pair`/`host:connect` need to work.
+    pub fn restart_server(&self) -> AdbResult {
+        log::info!("[ADB] restart_server() — killing wedged server and starting a new one");
+        let kill = self.kill_server();
+        if !kill.success {
+            log::warn!(
+                "[ADB] restart_server: kill failed: {}",
+                kill.error.unwrap_or_default()
+            );
+        }
+        self.start_server(None)
     }
 
     /// Get a global instance (lazy static).
@@ -2478,7 +2572,7 @@ off-1                 offline transport_id:2
         let r = mgr.pair("10.0.0.5", 37000, "999888");
         assert!(!r.success);
         assert!(
-            r.error.unwrap().contains("unexpected ADB status word"),
+            r.error.unwrap().contains("unexpected pair result word"),
             "stage-2"
         );
         server.join().unwrap();

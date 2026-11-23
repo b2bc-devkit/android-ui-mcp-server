@@ -12,7 +12,6 @@
 /trivy-report.json
 /trivy-report.html
 /.wireit/
-/graphify-out/
 /test-results/
 /playwright-report/
 /tmp/

@@ -137,7 +137,7 @@
       "output": []
     },
     "trivy:scan": {
-      "command": "npx @b2bc-devkit/trivy-scan fs --config trivy.yaml .",
+      "command": "node scripts/trivyScan.mjs fs --config trivy.yaml .",
       "files": [
         "trivy.yaml",
         "package-lock.json",

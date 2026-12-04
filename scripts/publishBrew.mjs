@@ -85,11 +85,17 @@ console.log(`[brew-publish] wrote ${formulaPath}`);
 console.log(`[brew-publish] version ${version}, sha256 ${sha256}`);
 
 // The cask is superseded by the formula — drop it so `brew info` and
-// upgrades stop resolving to the quarantined `.app` installation.
-const caskPath = path.join(tapDir, 'Casks', 'android-ui-mcp-server.rb');
-if (existsSync(caskPath)) {
-  rmSync(caskPath);
-  console.log('[brew-publish] removed superseded cask');
+// upgrades stop resolving to the quarantined `.app` installation. The
+// private download strategy is dead weight since the repositories went
+// public.
+for (const obsolete of [
+  path.join(tapDir, 'Casks', 'android-ui-mcp-server.rb'),
+  path.join(tapDir, 'lib', 'github_private_release_download_strategy.rb'),
+]) {
+  if (existsSync(obsolete)) {
+    rmSync(obsolete);
+    console.log(`[brew-publish] removed obsolete ${path.basename(obsolete)}`);
+  }
 }
 
 if (push) {

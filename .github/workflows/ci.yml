@@ -244,28 +244,42 @@ jobs:
         run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
 
   security-reports:
-    name: Generate Trivy CVE reports
+    name: Trivy CVE gate and reports
     runs-on: ubuntu-latest
-    # Generate JSON/HTML reports independently; the build gate already runs
-    # the blocking trivy-scan via Wireit in the test matrix above.
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      # The blocking gate — official Trivy action rather than the npx
+      # wrapper, so CI never depends on the tool it happens to scan.
+      - name: Trivy vulnerability gate
+        uses: aquasecurity/trivy-action@0.36.0
         with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+          scan-type: fs
+          scan-ref: .
+          trivy-config: trivy.yaml
+          exit-code: '1'
 
       - name: Generate JSON vulnerability report
-        run: npx @b2bc-devkit/trivy-scan fs --config trivy.yaml --exit-code 0 --format json --output trivy-report.json .
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          trivy-config: trivy.yaml
+          exit-code: '0'
+          format: json
+          output: trivy-report.json
 
       - name: Generate HTML vulnerability report
-        run: npx @b2bc-devkit/trivy-scan fs --config trivy.yaml --exit-code 0 --format template --template scripts/trivy-html.tpl --output trivy-report.html .
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          trivy-config: trivy.yaml
+          exit-code: '0'
+          format: template
+          template: scripts/trivy-html.tpl
+          output: trivy-report.html
 
       - name: Upload Trivy reports
         if: always()

@@ -39,10 +39,11 @@ cargo test --workspace
 1. Update the version in `package.json` and `src-tauri/tauri.conf.json`.
 2. Update `CHANGELOG.md`.
 3. Tag `vX.Y.Z`.
-4. `release-macos.yml` builds `Android-UI-MCP-Server-X.Y.Z-universal.zip`,
-   uploads it to the private GitHub release and updates the private Homebrew tap
-   through the `b2bc-devkit-homebrew-tap-release` GitHub App. The app must stay
-   installed on `b2bc-devkit/homebrew-tap`, with `BREW_TAP_APP_CLIENT_ID` as a
-   repo variable and `BREW_TAP_APP_PRIVATE_KEY` as a repo secret.
+4. `release.yml` builds the macOS universal tarball and the Windows zip,
+   uploads them to the GitHub release and updates the Homebrew tap and the
+   Scoop bucket through the `b2bc-devkit-release` GitHub App. The app must stay
+   installed on `b2bc-devkit/homebrew-tap` and `b2bc-devkit/scoop-bucket`, with
+   `BREW_TAP_APP_CLIENT_ID` as a repo variable and `BREW_TAP_APP_PRIVATE_KEY`
+   as a repo secret.
 
 Issues: https://github.com/b2bc-devkit/android-ui-mcp-server/issues

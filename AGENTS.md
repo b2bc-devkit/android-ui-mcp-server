@@ -93,11 +93,11 @@ node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 ```
 
 `.github/workflows/release.yml` builds both artifacts on `v*` tags and publishes the tap and bucket.
-CI uses the org-owned GitHub App `b2bc-devkit-homebrew-tap-release` to update
+CI uses the org-owned GitHub App `b2bc-devkit-release` to update
 both. The app is installed on `b2bc-devkit/homebrew-tap` and
 `b2bc-devkit/scoop-bucket` with contents write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and
 `BREW_TAP_APP_PRIVATE_KEY` is a repo Actions secret; the workflow exchanges
-them for a one-hour installation token scoped to the tap repository.
+them for a one-hour installation token scoped to the target repository.
 
 ## Conventions
 

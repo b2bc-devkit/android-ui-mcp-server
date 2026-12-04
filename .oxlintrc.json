@@ -121,7 +121,6 @@
     "eslint/init-declarations": "off"
   },
   "ignorePatterns": [
-    "installer/**",
     "src-tauri/gen/**",
     "src-tauri/target/**",
     "target/**",

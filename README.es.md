@@ -71,14 +71,13 @@ Todas las puertas de build y calidad están conectadas a través de [Wireit](htt
 
 ```
 npm run verify             # VERIFICACIÓN completa (caché de Wireit):
-                            #   puertas de calidad (build) + builds de release (rust, tauri, installer)
+                            #   puertas de calidad (build) + builds de release (rust, tauri)
 npm run build              # solo puertas de calidad:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # solo construye el bundle de la UI de administración (vite)
 npm run build:rust         # cargo build --release -p mcp-server (backend en Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (app Tauri)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -114,7 +113,6 @@ npm run profile:dhat       # perfilado de heap (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # pruebas unitarias de Rust
-cargo test -p mcp-common    # pruebas del crate compartido
 npm run test:e2e            # build:rust (Wireit) + pruebas e2e de Playwright
 cargo run -p mcp-server --example uia2_live
                             # verificación end-to-end en vivo de UiAutomator2 en un
@@ -156,7 +154,6 @@ El proyecto está construido sobre una cadena de herramientas moderna y conscien
 | [samply](https://github.com/mstange/samply) | 0.13.x | Muestreador de CPU (profiler) |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Perfilado de heap + análisis de sitios de asignación |
 
-Todos los pasos del build (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) y las builds de release (`build:rust`, `build:tauri`, `build:installer`) están conectados a través de Wireit y se ejecutan como un único `npm run build` / `npm run verify` con caché por hash de contenido. El análisis solo para nightly (dylint, miri) se ejecuta en un workflow de CI `rust-analysis.yml` separado.
 
 ## Configuración de WiFi en el inicio
 

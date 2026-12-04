@@ -3119,17 +3119,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mcp-common"
-version = "3.0.0"
-dependencies = [
- "log",
- "serde",
- "tempfile",
- "windows",
- "winreg",
-]
-
-[[package]]
 name = "mcp-server"
 version = "3.0.0"
 dependencies = [
@@ -3148,7 +3137,6 @@ dependencies = [
  "image",
  "imageproc",
  "log",
- "mcp-common",
  "mdns-sd",
  "parking_lot 0.13.0",
  "phf 0.14.0",

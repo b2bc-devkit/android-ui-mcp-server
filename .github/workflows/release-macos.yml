@@ -1,0 +1,47 @@
+name: Release macOS
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2.12.4
+      - run: npm ci
+      - name: Build universal app zip
+        run: npm run dist:macos
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          asset="release/Android-UI-MCP-Server-${tag#v}-universal.zip"
+          gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag "$asset"
+      - name: Update private Homebrew tap
+        if: startsWith(github.ref, 'refs/tags/v') && env.BREW_TAP_TOKEN != ''
+        env:
+          BREW_TAP_TOKEN: ${{ secrets.BREW_TAP_TOKEN }}
+          GH_TOKEN: ${{ secrets.BREW_TAP_TOKEN }}
+        run: |
+          gh repo clone b2bc-devkit/homebrew-tap homebrew-tap
+          node scripts/publishBrew.mjs --tap-dir homebrew-tap

@@ -25,6 +25,7 @@ mod fake_adb;
 
 pub use fake_adb::{FakeAdb, FakeDevice, ShellReply};
 
+use std::ffi::OsString;
 use std::net::SocketAddrV4;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -140,7 +141,7 @@ impl Drop for StaleReaperGuard {
 /// `std::env::set_var` is `unsafe` on edition 2024 because env mutation is
 /// process-global; tests that need it must hold [`env_lock`] so parallel
 /// tests don't observe torn state.
-pub fn set_env(key: &str, value: &str) {
+pub fn set_env(key: &str, value: impl AsRef<std::ffi::OsStr>) {
     // SAFETY: callers must hold `env_lock()` for the duration of the
     // mutation's effect; this helper documents the requirement but cannot
     // enforce it — see `EnvGuard`.
@@ -162,7 +163,7 @@ pub fn remove_env(key: &str) {
 #[derive(Debug)]
 pub struct EnvGuard {
     _lock: MutexGuard<'static, ()>,
-    saved: Vec<(String, Option<String>)>,
+    saved: Vec<(String, Option<OsString>)>,
 }
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -178,9 +179,9 @@ impl EnvGuard {
     }
 
     /// Set `key` to `value`, remembering the previous value for restore.
-    pub fn set(&mut self, key: &str, value: &str) {
+    pub fn set(&mut self, key: &str, value: impl AsRef<std::ffi::OsStr>) {
         if !self.saved.iter().any(|(k, _)| k == key) {
-            self.saved.push((key.to_string(), std::env::var(key).ok()));
+            self.saved.push((key.to_string(), std::env::var_os(key)));
         }
         set_env(key, value);
     }
@@ -188,7 +189,7 @@ impl EnvGuard {
     /// Remove `key`, remembering the previous value for restore.
     pub fn remove(&mut self, key: &str) {
         if !self.saved.iter().any(|(k, _)| k == key) {
-            self.saved.push((key.to_string(), std::env::var(key).ok()));
+            self.saved.push((key.to_string(), std::env::var_os(key)));
         }
         remove_env(key);
     }
@@ -204,7 +205,10 @@ impl Drop for EnvGuard {
     fn drop(&mut self) {
         for (key, value) in self.saved.drain(..).rev() {
             match value {
-                Some(v) => set_env(&key, &v),
+                Some(v) => {
+                    // SAFETY: the environment lock is still held while the guard drops.
+                    unsafe { std::env::set_var(&key, &v) };
+                }
                 None => remove_env(&key),
             }
         }

@@ -71,14 +71,13 @@ Wszystkie etapy builda i bramy jakości są połączone przez [Wireit](https://g
 
 ```
 npm run verify             # PEŁNA weryfikacja (buforowana Wireit):
-                            #   bramy jakości (build) + buildy release (rust, tauri, installer)
+                            #   bramy jakości (build) + buildy release (rust, tauri)
 npm run build              # tylko bramy jakości:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # tylko zbuduj paczkę panelu administracyjnego (vite)
 npm run build:rust         # cargo build --release -p mcp-server (backend Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (aplikacja Tauri)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (instalator)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -114,7 +113,6 @@ npm run profile:dhat       # profilowanie sterty (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # testy jednostkowe Rust
-cargo test -p mcp-common    # testy współdzielonego crate'a
 npm run test:e2e            # build:rust (Wireit) + testy e2e Playwright
 cargo run -p mcp-server --example uia2_live
                             # weryfikacja UiAutomator2 end-to-end na żywo na podłączonym
@@ -156,7 +154,6 @@ Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Klucz
 | [samply](https://github.com/mstange/samply) | 0.13.x | Profiler próbkujący CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Profilowanie sterty + analiza miejsc alokacji |
 
-Wszystkie etapy builda (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) oraz buildy release (`build:rust`, `build:tauri`, `build:installer`) są połączone przez Wireit i uruchamiane jako jeden `npm run build` / `npm run verify` z buforowaniem opartym na hashu treści. Analiza tylko nightly (dylint, miri) uruchamiana jest w osobnym workflow CI `rust-analysis.yml`.
 
 ## Konfiguracja WiFi przy uruchomieniu
 

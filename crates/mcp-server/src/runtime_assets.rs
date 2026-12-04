@@ -233,7 +233,7 @@ mod tests {
         env.set("HOME", &home_str);
         env.set(
             "USERPROFILE",
-            &tmp.path().join("profile").display().to_string(),
+            tmp.path().join("profile").display().to_string(),
         );
         assert_eq!(data_dir(), home.join(".android-mcp-server"));
         assert_eq!(home_dir(), home);
@@ -242,7 +242,7 @@ mod tests {
         env.remove("HOME");
         let profile = tmp.path().join("profile");
         std::fs::create_dir_all(&profile).unwrap();
-        env.set("USERPROFILE", &profile.display().to_string());
+        env.set("USERPROFILE", profile.display().to_string());
         assert_eq!(home_dir(), profile);
         assert_eq!(data_dir(), profile.join(".android-mcp-server"));
 

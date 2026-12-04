@@ -1,7 +1,7 @@
 {
   "name": "android-mcp-server",
   "version": "3.0.0",
-  "description": "Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition — 100% Rust backend",
+  "description": "Android MCP Server with UIAutomator2 UI Automation, WebView support, OCR and Image Recognition \u2014 100% Rust backend",
   "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJBbmRyb2lkIFVJIE1DUCBTZXJ2ZXIiPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iOTYiIGZpbGw9IiMwRjE3MkEiLz4KICA8cmVjdCB4PSI5NiIgeT0iMTQwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjI1MiIgcng9IjY0IiBmaWxsPSIjMjJDNTVFIi8+CiAgPHJlY3QgeD0iMTM2IiB5PSIxODAiIHdpZHRoPSIyNDAiIGhlaWdodD0iMTcyIiByeD0iNDgiIGZpbGw9IiMwQjEyMjAiLz4KICA8Y2lyY2xlIGN4PSIxOTYiIGN5PSIyMzYiIHI9IjE4IiBmaWxsPSIjMjJDNTVFIi8+CiAgPGNpcmNsZSBjeD0iMzE2IiBjeT0iMjM2IiByPSIxOCIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjIxNiIgeT0iMjgwIiB3aWR0aD0iODAiIGhlaWdodD0iMjQiIHJ4PSIxMiIgZmlsbD0iIzIyQzU1RSIvPgogIDxyZWN0IHg9IjE1NiIgeT0iMTA0IiB3aWR0aD0iNTYiIGhlaWdodD0iMjgiIHJ4PSIxNCIgZmlsbD0iIzIyQzU1RSIgdHJhbnNmb3JtPSJyb3RhdGUoLTMwIDE1NiAxMDgpIi8+CiAgPHJlY3QgeD0iMzAwIiB5PSIxMDgiIHdpZHRoPSI1NiIgaGVpZ2h0PSIyOCIgcng9IjE0IiBmaWxsPSIjMjJDNTVFIiB0cmFuc2Zvcm09InJvdGF0ZSgzMCAzMDAgMTA4KSIvPgo8L3N2Zz4K",
   "type": "module",
   "scripts": {
@@ -10,27 +10,16 @@
     "build:ui": "wireit",
     "build:rust": "wireit",
     "build:tauri": "wireit",
-    "build:installer": "wireit",
-    "build:installer:ui": "wireit",
     "verify": "cross-env WIREIT_LOGGER=metrics npm run verify:wireit",
     "verify:wireit": "wireit",
     "verify:quick": "cross-env WIREIT_LOGGER=metrics npm run verify:quick:wireit",
     "verify:quick:wireit": "wireit",
-    "check:installer": "wireit",
-    "icons:generate": "node scripts/generateIcons.mjs",
-    "dist:tauri:offline": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:offline:wireit",
-    "dist:tauri:offline:wireit": "wireit",
-    "dist:tauri:online": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:online:wireit",
-    "dist:tauri:online:wireit": "wireit",
-    "dist:tauri:fast": "cross-env WIREIT_LOGGER=metrics npm run dist:tauri:fast:wireit",
-    "dist:tauri:fast:wireit": "wireit",
-    "dist:tauri:finalize": "wireit",
     "dist:macos": "cross-env WIREIT_LOGGER=metrics npm run dist:macos:wireit",
     "dist:macos:wireit": "wireit",
     "lint:check": "wireit",
     "readme-nav": "wireit",
     "start": "cargo run --release -p android-ui-mcp-server-app",
-    "clean": "node -e \"const fs=require('fs');['.wireit','ui/dist','installer/dist'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
+    "clean": "node -e \"const fs=require('fs');['.wireit','ui/dist'].forEach(d=>{fs.rmSync(d,{recursive:true,force:true})})\"",
     "prepare": "npm run build",
     "lint:fix": "oxlint --fix",
     "lint": "oxlint",
@@ -64,13 +53,9 @@
     "profile:flamegraph": "cargo flamegraph -p mcp-server --bench xml_parser",
     "profile:samply": "samply record cargo bench -p mcp-server --bench xml_parser",
     "profile:dhat": "cargo run --release -p mcp-server --features dhat-heap",
-    "publish:scoop": "node scripts/publishScoop.mjs",
-    "publish:winget": "node scripts/publishWinget.mjs",
     "publish:brew": "node scripts/publishBrew.mjs",
-    "publish:all": "node scripts/publishScoop.mjs && node scripts/publishWinget.mjs && node scripts/publishBrew.mjs",
     "test:coverage": "node scripts/check-coverage.mjs",
-    "test:coverage:main": "node scripts/check-coverage.mjs --main-only",
-    "test:coverage:installer": "node scripts/check-coverage.mjs --installer-only"
+    "test:coverage:main": "node scripts/check-coverage.mjs --main-only"
   },
   "wireit": {
     "build:wireit": {
@@ -106,8 +91,7 @@
         "Cargo.lock",
         "deny.toml",
         "crates/**/Cargo.toml",
-        "src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.toml"
+        "src-tauri/Cargo.toml"
       ],
       "output": []
     },
@@ -121,9 +105,7 @@
         "crates/**/benches/**/*.rs",
         "crates/**/tests/**/*.rs",
         "src-tauri/Cargo.toml",
-        "src-tauri/src/**/*.rs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/src/**/*.rs"
+        "src-tauri/src/**/*.rs"
       ],
       "output": []
     },
@@ -134,9 +116,7 @@
         "crates/**/Cargo.toml",
         "crates/**/src/**/*.rs",
         "src-tauri/Cargo.toml",
-        "src-tauri/src/**/*.rs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/src/**/*.rs"
+        "src-tauri/src/**/*.rs"
       ],
       "output": []
     },
@@ -150,8 +130,6 @@
         "crates/**/tests/**/*.rs",
         "src-tauri/Cargo.toml",
         "src-tauri/src/**/*.rs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/src/**/*.rs",
         "tools/dylint/**/Cargo.toml",
         "tools/dylint/**/*.rs"
       ],
@@ -198,8 +176,6 @@
       "files": [
         "Cargo.toml",
         "Cargo.lock",
-        "crates/mcp-common/Cargo.toml",
-        "crates/mcp-common/src/**/*.rs",
         "crates/android-mcp-proxy/Cargo.toml",
         "crates/android-mcp-proxy/src/**/*.rs",
         "crates/mcp-server/Cargo.toml",
@@ -208,7 +184,6 @@
         "crates/mcp-server/tests/**/*.rs"
       ],
       "output": [
-        "target/release/android-mcp-server*",
         "target/release/android-mcp-proxy*"
       ],
       "dependencies": [
@@ -220,8 +195,6 @@
       "files": [
         "Cargo.toml",
         "Cargo.lock",
-        "crates/mcp-common/Cargo.toml",
-        "crates/mcp-common/src/**/*.rs",
         "crates/mcp-server/Cargo.toml",
         "crates/mcp-server/src/**/*.rs",
         "src-tauri/Cargo.toml",
@@ -236,46 +209,11 @@
         "docs/tools/**"
       ],
       "output": [
-        "target/release/android-ui-mcp-server-app*"
+        "target/release/android-ui-mcp-server*"
       ],
       "dependencies": [
         "build:ui",
         "kill:instances"
-      ]
-    },
-    "build:installer": {
-      "command": "node scripts/buildInstaller.mjs",
-      "files": [
-        "scripts/buildInstaller.mjs",
-        "scripts/packageApp.mjs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/build.rs",
-        "installer/src-tauri/capabilities/**",
-        "installer/src-tauri/resources/app-package.zip"
-      ],
-      "output": [
-        "installer/src-tauri/target/release/android-ui-mcp-installer*"
-      ],
-      "dependencies": [
-        "build:installer:ui",
-        "kill:instances"
-      ]
-    },
-    "build:installer:ui": {
-      "command": "npm run build --prefix installer",
-      "files": [
-        "installer/src/**/*",
-        "installer/index.html",
-        "installer/vite.config.ts",
-        "installer/tsconfig.json",
-        "installer/package.json",
-        "installer/package-lock.json"
-      ],
-      "output": [
-        "installer/dist/**"
       ]
     },
     "verify:wireit": {
@@ -283,7 +221,6 @@
         "build:wireit",
         "build:rust",
         "build:tauri",
-        "build:installer",
         "test:unit",
         "test:scripts"
       ]
@@ -291,24 +228,7 @@
     "verify:quick:wireit": {
       "dependencies": [
         "build:wireit",
-        "test:scripts",
-        "check:installer"
-      ]
-    },
-    "check:installer": {
-      "command": "cargo check --manifest-path installer/src-tauri/Cargo.toml --all-targets",
-      "files": [
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/build.rs",
-        "installer/src-tauri/capabilities/**",
-        "installer/dist/**"
-      ],
-      "output": [],
-      "dependencies": [
-        "build:installer:ui"
+        "test:scripts"
       ]
     },
     "test:unit": {
@@ -341,16 +261,12 @@
       "files": [
         "Cargo.toml",
         "Cargo.lock",
-        "crates/mcp-common/Cargo.toml",
-        "crates/mcp-common/src/**/*.rs",
         "crates/mcp-server/Cargo.toml",
         "crates/mcp-server/src/**/*.rs",
         "crates/mcp-server/benches/**/*.rs",
         "crates/mcp-server/tests/**/*.rs",
         "src-tauri/Cargo.toml",
         "src-tauri/src/**/*.rs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/src/**/*.rs",
         "tools/dylint/company_lints/Cargo.toml",
         "tools/dylint/company_lints/src/**/*.rs"
       ],
@@ -362,8 +278,6 @@
         "crates/mcp-server/Cargo.toml",
         "crates/mcp-server/src/**/*.rs",
         "crates/mcp-server/tests/**/*.rs",
-        "crates/mcp-common/Cargo.toml",
-        "crates/mcp-common/src/**/*.rs",
         "Cargo.toml",
         "Cargo.lock"
       ],
@@ -390,92 +304,10 @@
         "playwright-report/**"
       ]
     },
-    "dist:tauri:offline:wireit": {
-      "command": "node scripts/packageApp.mjs --build && node scripts/buildTauri.mjs offline && node scripts/finalizeTauri.mjs",
-      "files": [
-        "scripts/packageApp.mjs",
-        "scripts/buildTauri.mjs",
-        "scripts/finalizeTauri.mjs",
-        "Cargo.toml",
-        "Cargo.lock",
-        "crates/**/Cargo.toml",
-        "crates/**/src/**/*.rs",
-        "src-tauri/Cargo.toml",
-        "src-tauri/src/**/*.rs",
-        "src-tauri/tauri.conf.json",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/capabilities/**",
-        "ui/dist/**",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/Android-UI-MCP-Server-Setup-*.exe",
-        "installer/src-tauri/target/release/android-ui-mcp-installer*",
-        "installer/src-tauri/resources/app-package.zip"
-      ]
-    },
-    "dist:tauri:online:wireit": {
-      "command": "node scripts/buildTauri.mjs online && node scripts/finalizeTauri.mjs",
-      "files": [
-        "scripts/buildTauri.mjs",
-        "scripts/finalizeTauri.mjs",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/capabilities/**",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/Android-UI-MCP-Server-Setup-*.exe",
-        "installer/src-tauri/target/release/android-ui-mcp-installer*"
-      ]
-    },
-    "dist:tauri:fast:wireit": {
-      "command": "node scripts/packageApp.mjs --build && node scripts/buildTauri.mjs offline --debug && node scripts/finalizeTauri.mjs --debug",
-      "files": [
-        "scripts/packageApp.mjs",
-        "scripts/buildTauri.mjs",
-        "scripts/finalizeTauri.mjs",
-        "Cargo.toml",
-        "Cargo.lock",
-        "crates/**/Cargo.toml",
-        "crates/**/src/**/*.rs",
-        "src-tauri/Cargo.toml",
-        "src-tauri/src/**/*.rs",
-        "src-tauri/tauri.conf.json",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/capabilities/**",
-        "ui/dist/**",
-        "package-lock.json"
-      ],
-      "output": [
-        "release/Android-UI-MCP-Server-Setup-*-debug.exe",
-        "installer/src-tauri/target/debug/android-ui-mcp-installer*",
-        "installer/src-tauri/resources/app-package.zip"
-      ]
-    },
-    "dist:tauri:finalize": {
-      "command": "node scripts/finalizeTauri.mjs",
-      "files": [
-        "scripts/finalizeTauri.mjs",
-        "installer/src-tauri/target/release/android-ui-mcp-installer*"
-      ],
-      "output": [
-        "release/Android-UI-MCP-Server-Setup-*.exe"
-      ]
-    },
     "dist:macos:wireit": {
       "command": "node scripts/distMacos.mjs",
       "files": [
         "scripts/distMacos.mjs",
-        "scripts/packageApp.mjs",
         "Cargo.toml",
         "Cargo.lock",
         "crates/**/Cargo.toml",
@@ -491,20 +323,6 @@
         "ui/index.html",
         "ui/vite.config.ts",
         "ui/tsconfig.json",
-        "installer/src/**/*",
-        "installer/index.html",
-        "installer/vite.config.ts",
-        "installer/tsconfig.json",
-        "installer/package.json",
-        "installer/package-lock.json",
-        "installer/src-tauri/Cargo.toml",
-        "installer/src-tauri/Cargo.lock",
-        "installer/src-tauri/src/**/*.rs",
-        "installer/src-tauri/tauri.conf.json",
-        "installer/src-tauri/tauri.macos.conf.json",
-        "installer/src-tauri/build.rs",
-        "installer/src-tauri/capabilities/**",
-        "installer/src-tauri/icons/**",
         "docs/**",
         "README.md",
         "README.*.md",
@@ -512,10 +330,7 @@
         "package-lock.json"
       ],
       "output": [
-        "installer/src-tauri/resources/app-package.zip",
-        "installer/src-tauri/target/release/bundle/dmg/*.dmg",
-        "installer/src-tauri/target/release/bundle/macos/*.app",
-        "release/*.dmg"
+        "release/Android-UI-MCP-Server-*-universal.zip"
       ]
     },
     "kill:instances": {
@@ -540,11 +355,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/marcin-uliasz/android-ui-mcp-server.git"
+    "url": "git+https://github.com/b2bc-devkit/android-ui-mcp-server.git"
   },
-  "homepage": "https://github.com/marcin-uliasz/android-ui-mcp-server#readme",
+  "homepage": "https://github.com/b2bc-devkit/android-ui-mcp-server#readme",
   "bugs": {
-    "url": "https://github.com/marcin-uliasz/android-ui-mcp-server/issues"
+    "url": "https://github.com/b2bc-devkit/android-ui-mcp-server/issues"
   },
   "files": [
     "ui/dist/**",

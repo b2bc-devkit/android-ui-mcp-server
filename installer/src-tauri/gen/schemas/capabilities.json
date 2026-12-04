@@ -1,1 +1,0 @@
-{"default":{"identifier":"default","description":"Default capability for the installer","local":true,"windows":["main"],"permissions":["core:default","shell:allow-open","dialog:allow-open","dialog:allow-message","dialog:allow-ask","core:window:allow-close","core:window:allow-set-title","core:event:default"]}}

@@ -6,7 +6,6 @@ on:
     paths:
       - 'crates/**'
       - 'src-tauri/**'
-      - 'installer/src-tauri/**'
       - 'tools/dylint/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -17,7 +16,6 @@ on:
     paths:
       - 'crates/**'
       - 'src-tauri/**'
-      - 'installer/src-tauri/**'
       - 'tools/dylint/**'
       - 'Cargo.toml'
       - 'Cargo.lock'

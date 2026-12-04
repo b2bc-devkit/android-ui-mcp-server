@@ -6,7 +6,7 @@ import process from 'node:process';
  * workspace produces so release builds can overwrite them.
  *
  * Windows locks a running executable's image file: `cargo build --release`
- * (and the installer packaging step that rewrites the exe) then fails with
+ * then fails with
  * "Access denied (os error 5)" whenever the tray app or a spawned MCP proxy
  * is still up. The Devin `verify-build` stop hook can run `npm run verify`
  * at the end of agent sessions (VERIFY_FULL=1) — exactly when a test
@@ -15,11 +15,10 @@ import process from 'node:process';
  * process is not an error.
  */
 
-/** Binaries under target/release (and the installer target dir). */
+/** Binaries under target/release. */
 const BINARIES = [
   'android-ui-mcp-server',
   'android-mcp-proxy',
-  'android-ui-mcp-installer',
 ];
 
 const isWindows = process.platform === 'win32';

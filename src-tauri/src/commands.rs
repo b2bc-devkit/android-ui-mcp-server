@@ -125,7 +125,7 @@ impl AppRuntime {
     }
 
     /// Coordinated quit requested from the tray menu, tray icon, the
-    /// uninstaller flow, or `request_app_shutdown`: mark the runtime as
+    /// `request_app_shutdown`: mark the runtime as
     /// shutting down (idempotent), stop every background resource, remove
     /// the MCP discovery file, then exit the process through `exit_app`.
     pub(crate) fn request_quit(&self) {
@@ -372,18 +372,7 @@ pub(crate) async fn get_bootstrap(
     if state.is_shutting_down() {
         return Err("Application is shutting down".to_string());
     }
-    let mut payload = state.diagnostics.build_bootstrap_payload().await;
-    // The header only offers "Uninstall" for installed builds — a dev
-    // run has no uninstaller exe next to the app binary.
-    // `build_bootstrap_payload` always returns a JSON object; a non-object
-    // payload would be a diagnostics bug, so insert unconditionally.
-    payload
-        .as_object_mut()
-        .expect("bootstrap payload is a JSON object")
-        .insert(
-            "uninstallerAvailable".to_string(),
-            crate::uninstaller_path().is_some().into(),
-        );
+    let payload = state.diagnostics.build_bootstrap_payload().await;
     Ok(payload)
 }
 
@@ -546,23 +535,6 @@ async fn forward_ui_events(
 // with the always-executed body call — see the `Closed` arm note above.
 #[rustfmt::skip]
 #[tauri::command] pub(crate) async fn request_app_shutdown(state: State<'_, AppRuntime>) -> Result<(), String> { request_app_shutdown_inner(&state).await }
-
-/// Launches the bundled uninstaller (`Uninstall Android UI MCP Server.exe
-/// --uninstall`) and quits — the uninstaller takes over removal while the
-/// app's own shutdown releases file handles. The frontend calls this from
-/// the header's "Uninstall" button after user confirmation.
-#[tauri::command]
-pub(crate) fn uninstall_app(state: State<'_, AppRuntime>) -> Result<(), String> {
-    if crate::uninstaller_path().is_none() {
-        return Err("Uninstaller not found next to the application executable.".to_string());
-    }
-    // Only quit when the uninstaller actually launched — a spawn failure
-    // leaves the app running so the user can retry.
-    if crate::spawn_uninstaller() {
-        state.request_quit();
-    }
-    Ok(())
-}
 
 /// Transport-neutral implementation of `request_app_shutdown` — resolves the
 /// `AppHandle` from the runtime so the e2e bridge can call it without Tauri
@@ -909,7 +881,7 @@ pub(crate) async fn ui_command_inner(
             let server_command = payload
                 .get("command")
                 .and_then(serde_json::Value::as_str)
-                .unwrap_or("android-mcp-server")
+                .unwrap_or("android-mcp-proxy")
                 .to_owned();
             let server_name = payload
                 .get("name")
@@ -2386,26 +2358,19 @@ mod tests {
         app.state::<AppRuntime>().inner().request_shutdown();
     }
 
-    /// `request_app_shutdown` and `uninstall_app` wrappers (the latter's
-    /// error arm — no uninstaller exe exists next to the test binary).
+    /// `request_app_shutdown` wrapper (idempotent success path).
     #[tokio::test]
-    async fn shutdown_and_uninstall_wrappers() {
+    async fn shutdown_wrapper() {
         // `request_app_shutdown` → `stop_scrcpy_sessions` → `stop_all` on the
         // global session manager — serialize against session-owning tests and
         // keep the guard until the spawned cleanup has exited (signalled by
         // `exit_app` recording its code).
         let _scrcpy_guard = scrcpy_test_lock();
-        // Keep `uninstall_app` on its absent-binary path — a sibling
-        // process may plant a fake uninstaller next to the shared exe.
-        let _uninstaller_guard = crate::uninstaller_test_lock();
-        let _path = crate::uninstaller_absent_for_test();
         let app = tauri::test::mock_app();
         let (spy, codes) = exit_spy();
         app.manage(AppRuntime::for_test(spy));
         request_app_shutdown(app.state()).await.unwrap();
         request_app_shutdown(app.state()).await.unwrap(); // idempotent Ok
-        let err = uninstall_app(app.state()).unwrap_err();
-        assert!(err.contains("Uninstaller"), "{err}");
         assert!(
             wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
             "shutdown cleanup never reached exit_app"
@@ -2417,7 +2382,6 @@ mod tests {
         let app = managed_app();
         let bootstrap = get_bootstrap(app.state()).await.unwrap();
         assert!(bootstrap["serviceName"].is_string());
-        assert!(bootstrap["uninstallerAvailable"].is_boolean());
         let _ = get_snapshot(app.state()).await.unwrap();
         let _ = get_adb_runtime(app.state()).await.unwrap();
         let tools = list_tools(app.state()).await.unwrap();
@@ -3146,9 +3110,9 @@ mod tests {
         .unwrap();
 
         let mut env = env;
-        env.set("ANDROID_HOME", &sdk.display().to_string());
-        env.set("ANDROID_SDK_ROOT", &sdk.display().to_string());
-        env.set("ANDROID_AVD_HOME", &avd.display().to_string());
+        env.set("ANDROID_HOME", sdk.display().to_string());
+        env.set("ANDROID_SDK_ROOT", sdk.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd.display().to_string());
         // Prepend tools dir so `which("adb")`/`which("emulator")` resolve to
         // the fakes (real PATH kept — cmd.exe etc. still reachable).
         let sep = if cfg!(windows) { ';' } else { ':' };
@@ -3289,13 +3253,13 @@ mod tests {
         // is isolated so `which()` fallbacks find nothing either.
         let empty_sdk = tempfile::tempdir().unwrap();
         let empty_path = tempfile::tempdir().unwrap();
-        env.set("ANDROID_HOME", &empty_sdk.path().display().to_string());
+        env.set("ANDROID_HOME", empty_sdk.path().display().to_string());
         env.remove("ANDROID_SDK_ROOT");
         env.set(
             "ANDROID_AVD_HOME",
-            &tempfile::tempdir().unwrap().path().display().to_string(),
+            tempfile::tempdir().unwrap().path().display().to_string(),
         );
-        env.set("PATH", &empty_path.path().display().to_string());
+        env.set("PATH", empty_path.path().display().to_string());
 
         // `emulators.images` shells out to `sdkmanager --list` via an
         // unconditional `Command::new` on `<sdk>/cmdline-tools/latest/bin/
@@ -3971,8 +3935,8 @@ mod tests {
             .collect();
         let mut env = EnvGuard::new();
         let home = tempfile::tempdir().unwrap();
-        env.set("HOME", &home.path().display().to_string());
-        env.set("USERPROFILE", &home.path().display().to_string());
+        env.set("HOME", home.path().display().to_string());
+        env.set("USERPROFILE", home.path().display().to_string());
         seed_scrcpy_jar(home.path(), &real_homes);
 
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("live-device")]);
@@ -4143,8 +4107,8 @@ mod tests {
             .collect();
         let mut env = EnvGuard::new();
         let home = tempfile::tempdir().unwrap();
-        env.set("HOME", &home.path().display().to_string());
-        env.set("USERPROFILE", &home.path().display().to_string());
+        env.set("HOME", home.path().display().to_string());
+        env.set("USERPROFILE", home.path().display().to_string());
         seed_scrcpy_jar(home.path(), &real_homes);
         let fake = FakeAdb::start_with(vec![FakeDevice::ready(serial)]);
         fake.shell_text("getprop sys.boot_completed", "1\n");
@@ -5176,65 +5140,6 @@ mod tests {
         SHUTDOWN_GRACE_MS.store(0, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// `uninstall_app` with the uninstaller present next to the test exe:
-    /// a spawnable binary → `state.request_quit()`; a non-executable file
-    /// → spawn fails → plain `Ok(())` and no quit. The absent case is
-    /// covered by the IPC dispatch test (no file planted there).
-    #[tokio::test]
-    async fn uninstall_app_spawn_and_failure_paths() {
-        struct RemoveOnDrop(std::path::PathBuf, u32);
-        impl Drop for RemoveOnDrop {
-            fn drop(&mut self) {
-                // Windows locks a running exe's image — retry briefly so a
-                // just-exited `whoami` doesn't leave a locked leftover.
-                for _ in 0..self.1 {
-                    if std::fs::remove_file(&self.0).is_ok() {
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-        }
-        // `request_quit` reaches `scrcpy.stop_all()` on the global manager.
-        let _scrcpy_guard = scrcpy_test_lock();
-        let _uninstaller_guard = crate::uninstaller_test_lock();
-        let app = tauri::test::mock_builder()
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        let (spy, codes) = exit_spy();
-        app.manage(AppRuntime::for_test(spy));
-
-        // Plant the fake uninstaller inside a per-test tempdir and point
-        // `uninstaller_path` at it — `deps/` is shared across test
-        // processes, so planting there races with absence-asserting tests.
-        let home = tempfile::tempdir().unwrap();
-        let uninstaller = home.path().join(crate::UNINSTALLER_NAME);
-        let _path = crate::uninstaller_path_for_test(uninstaller.clone());
-        std::fs::copy(crate::benign_exe(), &uninstaller).expect("copy benign exe");
-        let _cleanup = RemoveOnDrop(uninstaller.clone(), 30);
-        // Same guard on a path that can never be removed — a single failed
-        // attempt covers the retry/sleep arm of `Drop` in ~100 ms.
-        let _cleanup_missing = RemoveOnDrop(home.path().join("no-such-uninstaller-file"), 1);
-
-        uninstall_app(app.state()).expect("uninstall_app");
-        assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
-            "uninstall_app never reached exit_app"
-        );
-        assert_eq!(*codes.lock().unwrap(), vec![0]);
-
-        // Let the spawned `whoami` child exit so the image lock is released
-        // before the file is overwritten.
-        std::thread::sleep(Duration::from_millis(700));
-        // Non-executable file → `spawn_uninstaller` fails → Ok, no quit.
-        // Remove first so the copied exec bit can't survive — on Unix an
-        // executable *text* file would "spawn" via the /bin/sh ENOEXEC
-        // fallback instead of erroring.
-        std::fs::remove_file(&uninstaller).unwrap();
-        std::fs::write(&uninstaller, b"this is not an executable").unwrap();
-        uninstall_app(app.state()).expect("uninstall_app");
-    }
-
     // =====================================================================
     // IPC dispatch — covers the `#[tauri::command]` wrapper entry points
     // =====================================================================
@@ -5289,12 +5194,8 @@ mod tests {
     fn ipc_dispatch_covers_command_wrappers() {
         // The trailing `request_app_shutdown` invoke reaches
         // `scrcpy.stop_all()` on the global session manager — hold the shared
-        // lock until its spawned cleanup has exited (below). The uninstaller
-        // lock keeps `uninstall_app` on its absent-binary path (a concurrent
-        // test may plant a fake uninstaller next to the exe).
+        // lock until its spawned cleanup has exited (below).
         let _scrcpy_guard = scrcpy_test_lock();
-        let _uninstaller_guard = crate::uninstaller_test_lock();
-        let _path = crate::uninstaller_absent_for_test();
         let app = tauri::test::mock_builder()
             .invoke_handler(tauri::generate_handler![
                 get_bootstrap,
@@ -5303,7 +5204,6 @@ mod tests {
                 list_tools,
                 subscribe_ui_events,
                 request_app_shutdown,
-                uninstall_app,
                 ui_command,
                 start_live_preview,
                 stop_live_preview,
@@ -5340,7 +5240,6 @@ mod tests {
                 "subscribe_ui_events",
                 serde_json::json!({"channel": "__CHANNEL__:0"}),
             ),
-            ("uninstall_app", serde_json::json!({})),
             (
                 "ui_command",
                 serde_json::json!({"request": {"operation": "control.log.clear"}}),
@@ -5466,7 +5365,6 @@ mod tests {
                 list_tools,
                 subscribe_ui_events,
                 request_app_shutdown,
-                uninstall_app,
                 ui_command,
                 start_live_preview,
                 stop_live_preview,
@@ -5500,7 +5398,6 @@ mod tests {
                 "subscribe_ui_events",
                 serde_json::json!({"channel": "__CHANNEL__:0"}),
             ),
-            ("uninstall_app", serde_json::json!({})),
             (
                 "ui_command",
                 serde_json::json!({"request": {"operation": "control.log.clear"}}),
@@ -5587,8 +5484,8 @@ mod tests {
             .collect();
         let mut env = EnvGuard::new();
         let home = tempfile::tempdir().unwrap();
-        env.set("HOME", &home.path().display().to_string());
-        env.set("USERPROFILE", &home.path().display().to_string());
+        env.set("HOME", home.path().display().to_string());
+        env.set("USERPROFILE", home.path().display().to_string());
         seed_scrcpy_jar(home.path(), &real_homes);
 
         let serial = "ipc-live-device".to_string();

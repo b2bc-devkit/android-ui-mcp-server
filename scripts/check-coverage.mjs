@@ -5,13 +5,8 @@
  * coverage, LCOV output).
  *
  * Usage:
- *   node scripts/check-coverage.mjs                 # run llvm-cov for both workspaces, then check
- *   node scripts/check-coverage.mjs <main.lcov> [<installer.lcov>]
- *                                                    # check existing LCOV reports only
- *   node scripts/check-coverage.mjs --main-only     # skip the installer workspace
- *
- * The installer is a standalone Cargo workspace that only builds on Windows;
- * on other platforms its check is skipped unless an LCOV path is supplied.
+ *   node scripts/check-coverage.mjs           # run llvm-cov for the workspace, then check
+ *   node scripts/check-coverage.mjs <main.lcov> # check an existing LCOV report only
  */
 
 import { execFileSync } from 'node:child_process';
@@ -155,52 +150,20 @@ function report(name, lcovPath) {
 
 const args = process.argv.slice(2);
 const positional = args.filter((a) => !a.startsWith('--'));
-const mainOnly = args.includes('--main-only');
-const installerOnly = args.includes('--installer-only');
 
 const failures = [];
 
 if (positional.length > 0) {
   const mainLcov = positional[0];
   failures.push(...report('main workspace', resolve(ROOT, mainLcov)));
-  if (positional[1]) {
-    failures.push(...report('installer', resolve(ROOT, positional[1])));
-  }
-} else if (installerOnly) {
-  if (process.platform === 'win32') {
-    const instLcov = runLcov(
-      'installer',
-      ['--manifest-path', 'installer/src-tauri/Cargo.toml', '--locked'],
-      'installer/target/llvm-cov-installer.lcov',
-    );
-    failures.push(...report('installer', instLcov));
-  } else {
-    console.log('Installer coverage requires Windows; skipping.');
-  }
 } else {
-  const isWindows = process.platform === 'win32';
-  const mainLcov = runLcov(
+    const mainLcov = runLcov(
     'main workspace',
     ['--workspace', '--locked'],
     'target/llvm-cov-main.lcov',
   );
   failures.push(...report('main workspace', mainLcov));
 
-  if (mainOnly) {
-    console.log('\n--main-only: skipping installer coverage.');
-  } else if (isWindows) {
-    const instLcov = runLcov(
-      'installer',
-      ['--manifest-path', 'installer/src-tauri/Cargo.toml', '--locked'],
-      'installer/target/llvm-cov-installer.lcov',
-    );
-    failures.push(...report('installer', instLcov));
-  } else {
-    console.log(
-      '\nInstaller coverage skipped: the installer workspace only builds on Windows ' +
-        '(pass an LCOV path as second argument to check a report produced elsewhere).',
-    );
-  }
 }
 
 if (failures.length > 0) {

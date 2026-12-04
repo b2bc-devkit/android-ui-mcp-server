@@ -1,8 +1,9 @@
 //! MCP client configuration — detect installed AI clients and write MCP config.
 //!
 //! Replaces `src/setup/index.ts` + `src/setup/mcpClients.ts` + `src/setup/mcpConfig.ts`.
-//! Uses `mcp_common::mcp_clients` for detection (shared with installer).
+//! Uses `setup::mcp_clients` for detection.
 
+use crate::setup::mcp_clients;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -39,7 +40,7 @@ pub struct SetupResult {
 /// Detect all installed MCP clients.
 pub fn detect_clients() -> Vec<ClientConfig> {
     log::trace!("setup::detect_clients()");
-    mcp_common::detect_clients()
+    mcp_clients::detect_clients()
         .into_iter()
         .map(|c| {
             let config_path = get_config_path(&c.id);
@@ -86,8 +87,8 @@ fn check_already_configured(client_id: &str, config_path: &str, server_name: &st
 /// Get the MCP config file path for a given client.
 fn get_config_path(client_id: &str) -> Option<String> {
     log::trace!("get_config_path(client_id={client_id})");
-    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
-    let profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let appdata = mcp_clients::app_config_dir();
+    let profile = mcp_clients::home_dir();
 
     match client_id {
         "claude-desktop" => Some(
@@ -119,7 +120,7 @@ fn get_config_path(client_id: &str) -> Option<String> {
                 .to_string_lossy()
                 .to_string(),
         ),
-        "devin" => mcp_common::mcp_clients::devin_config_dir()
+        "devin" => mcp_clients::devin_config_dir()
             .map(|dir| dir.join("mcp_config.json").to_string_lossy().to_string()),
         "vscode" => Some(
             appdata?
@@ -504,14 +505,14 @@ mod tests {
         let mut guard = EnvGuard::new();
         let appdata = tempfile::tempdir().unwrap();
         let profile = tempfile::tempdir().unwrap();
-        guard.set("APPDATA", &appdata.path().display().to_string());
-        guard.set("USERPROFILE", &profile.path().display().to_string());
+        guard.set("APPDATA", appdata.path().display().to_string());
+        guard.set("USERPROFILE", profile.path().display().to_string());
         #[cfg(not(windows))]
-        guard.set("HOME", &profile.path().display().to_string());
+        guard.set("HOME", profile.path().display().to_string());
         #[cfg(all(unix, not(target_os = "macos")))]
         guard.set(
             "XDG_CONFIG_HOME",
-            &profile.path().join(".config").display().to_string(),
+            profile.path().join(".config").display().to_string(),
         );
         TestEnv {
             _guard: guard,

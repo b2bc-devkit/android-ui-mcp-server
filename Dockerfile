@@ -3,7 +3,7 @@
 # The Tauri desktop app requires a display and platform APIs that don't run
 # inside a container, so this image is intended for:
 #   - Running the full `npm run verify` suite (lint, clippy, fmt, deny, machete, tests)
-#   - Building the Rust crates (mcp-server, mcp-common, android-mcp-proxy)
+#   - Building the Rust crates (mcp-server and android-mcp-proxy)
 #   - Building the UI bundle (vite)
 #   - Running e2e tests against the proxy + MCP TCP listener (no GUI)
 #
@@ -13,7 +13,7 @@
 #   docker run --rm android-ui-mcp-server:dev cargo test --workspace
 #   docker run --rm android-ui-mcp-server:dev npm run test:unit:run
 #
-# The image does NOT build the Tauri app or the Windows installer — those
+# The image does NOT build the Tauri desktop app — that
 # require platform-specific toolchains (MSVC, macOS SDK) and are handled by
 # the CI matrix workflows.
 

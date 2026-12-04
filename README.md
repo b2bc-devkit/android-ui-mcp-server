@@ -53,6 +53,21 @@ ui/src/
 
 The admin panel runs in a **Tauri v2** desktop app. The Tauri app IS the backend — it starts the MCP TCP listener, owns all shared state (`AppRuntime`), and serves the React frontend via Tauri's native WebView. AI clients spawn `android-mcp-proxy` (a tiny stdio ↔ TCP bridge) which connects to the Tauri app's MCP listener via authenticated localhost TCP. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
+## Installation (macOS, Homebrew)
+
+The macOS app is distributed as a single universal zip containing
+`Android UI MCP Server.app` and `android-mcp-proxy`. Installation uses the
+private organization tap:
+
+```sh
+brew tap b2bc-devkit/tap
+brew install --cask b2bc-devkit/tap/android-ui-mcp-server
+```
+
+Both the tap and release repository are private. Authenticate first with
+`gh auth login`; if automatic credential lookup is unavailable, export
+`HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)` before installing.
+
 ## Persistent UiAutomator2 server
 
 For every connected device the backend keeps a persistent [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) alive under instrumentation. `ui_*` tools (UI tree, tap/swipe actions, screenshots) are served by it whenever it is running and transparently fall back to plain `adb shell` commands otherwise.
@@ -71,14 +86,13 @@ All build and quality gates are wired through [Wireit](https://github.com/google
 
 ```
 npm run verify             # FULL verification (Wireit-cached):
-                            #   quality gates (build) + release builds (rust, tauri, installer)
+                            #   quality gates (build) + release builds (rust, tauri)
 npm run build              # quality gates only:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # only build the admin UI bundle (vite)
 npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (domain lib + proxy)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm start                  # build + run Tauri app in release mode
 ```
 
@@ -114,7 +128,6 @@ npm run profile:dhat       # heap profiling (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # Rust unit tests
-cargo test -p mcp-common    # shared crate tests
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
                             # (UI specs attach to the app's WebView2 over CDP;
                             #  the harness sets ANDROID_MCP_E2E_CDP_PORT so the
@@ -164,7 +177,6 @@ The project is built on a modern, CPU-conscious toolchain. Key libraries and too
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU sampling profiler |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Heap profiling + allocation site analysis |
 
-All build steps (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) and release builds (`build:rust`, `build:tauri`, `build:installer`) are wired through Wireit and run as a single `npm run build` / `npm run verify` with content-hash caching. Nightly-only analysis (dylint, miri) runs in a separate `rust-analysis.yml` CI workflow.
 
 ## Startup WiFi setup
 

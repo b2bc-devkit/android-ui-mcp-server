@@ -71,14 +71,13 @@ Alle Build- und Quality-Gates sind über [Wireit](https://github.com/google/wire
 
 ```
 npm run verify             # VOLLSTÄNDIGE Verifikation (Wireit-gecacht):
-                            #   Quality-Gates (build) + Release-Builds (rust, tauri, installer)
+                            #   Quality-Gates (build) + Release-Builds (rust, tauri)
 npm run build              # nur Quality-Gates:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # nur das Admin-UI-Bundle bauen (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust-Backend)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri-App)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (Installer)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -114,7 +113,6 @@ npm run profile:dhat       # Heap-Profiling (Feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # Rust-Unit-Tests
-cargo test -p mcp-common    # Shared-Crate-Tests
 npm run test:e2e            # build:rust (Wireit) + Playwright-e2e-Tests
 cargo run -p mcp-server --example uia2_live
                             # Live-End-to-End-Verifikation von UiAutomator2 auf einem
@@ -156,7 +154,6 @@ Das Projekt basiert auf einer modernen, CPU-bewussten Toolchain. Wichtige Biblio
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU-Sampling-Profiler |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Heap-Profiling + Analyse von Allokationsstellen |
 
-Alle Build-Schritte (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) und Release-Builds (`build:rust`, `build:tauri`, `build:installer`) sind über Wireit verbunden und werden als ein einziger `npm run build` / `npm run verify` mit Content-Hash-Caching ausgeführt. Nur-Nightly-Analyse (dylint, miri) läuft in einem separaten `rust-analysis.yml` CI-Workflow.
 
 ## WiFi-Einrichtung beim Start
 

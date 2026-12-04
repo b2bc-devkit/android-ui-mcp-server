@@ -75,14 +75,13 @@ Admin panel एक **Tauri v2** desktop app में चलता है। Tau
 
 ```
 npm run verify             # FULL verification (Wireit-cached):
-                            #   quality gates (build) + release builds (rust, tauri, installer)
+                            #   quality gates (build) + release builds (rust, tauri)
 npm run build              # quality gates only:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # केवल admin UI bundle बनाएँ (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -118,7 +117,6 @@ npm run profile:dhat       # heap profiling (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # Rust unit tests
-cargo test -p mcp-common    # shared crate tests
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
 cargo run -p mcp-server --example uia2_live
                             # कनेक्ट किए गए डिवाइस/एमुलेटर पर
@@ -160,7 +158,6 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU sampling profiler |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Heap profiling + allocation site analysis |
 
-सभी build चरण (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) और release builds (`build:rust`, `build:tauri`, `build:installer`) Wireit के माध्यम से जुड़े हैं और content-hash caching के साथ एकल `npm run build` / `npm run verify` के रूप में चलते हैं। Nightly-only analysis (dylint, miri) एक अलग `rust-analysis.yml` CI workflow में चलता है।
 
 ## Startup WiFi setup
 

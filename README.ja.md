@@ -75,14 +75,13 @@ ui/src/
 
 ```
 npm run verify             # FULL verification (Wireit-cached):
-                            #   quality gates (build) + release builds (rust, tauri, installer)
+                            #   quality gates (build) + release builds (rust, tauri)
 npm run build              # quality gates only:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # only build the admin UI bundle (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust backend)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri app)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -118,7 +117,6 @@ npm run profile:dhat       # heap profiling (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # Rust unit tests
-cargo test -p mcp-common    # shared crate tests
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e tests
 cargo run -p mcp-server --example uia2_live
                             # 接続されたデバイス/エミュレーター上での
@@ -160,7 +158,6 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPUサンプリングプロファイラー |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | ヒーププロファイリング + 割り当てサイト分析 |
 
-すべてのビルドステップ（`vite`、`lint:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）およびリリースビルド（`build:rust`、`build:tauri`、`build:installer`）はWireit経由で接続され、コンテンツハッシュキャッシュ付きの単一の`npm run build` / `npm run verify`として実行されます。Nightly限定の分析（dylint、miri）は別の`rust-analysis.yml` CIワークフローで実行されます。
 
 ## 起動時WiFiセットアップ
 

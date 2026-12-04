@@ -65,8 +65,6 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # HTTP client (scrcpy server jar download + ADB platform-tools)
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "blocking", "stream"] }
 
-# Shared crate
-mcp-common = { path = "../mcp-common" }
 toml = "1.1"
 dhat = { version = "=0.3.3", optional = true }
 

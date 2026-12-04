@@ -541,7 +541,7 @@ mod tests {
             &std::env::var_os("PATH").unwrap_or_default(),
         ));
         let joined = std::env::join_paths(paths).expect("join PATH");
-        env.set("PATH", &joined.to_string_lossy());
+        env.set("PATH", joined.to_string_lossy().as_ref());
     }
 
     #[tokio::test]
@@ -742,7 +742,7 @@ mod tests {
         // PATH must contain ONLY the bad dir: the spawn search skips the
         // EACCES directory entry and would otherwise find a real
         // `tesseract` later in PATH on hosts that have one installed.
-        env.set("PATH", &dir.display().to_string());
+        env.set("PATH", dir.display().to_string());
 
         let adb = FakeAdb::start_with(vec![FakeDevice::ready("dev-ocr5")]);
         // Framebuffer supplies the screenshot without shell/screencap.

@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tauri desktop app** — the admin dashboard now runs in a Tauri app (replaces
   the former Electron app). Uses `tauri-plugin-single-instance` for single-window
   enforcement across multiple MCP server instances.
-- **Custom Rust Windows installer** — standalone `.exe` installer/uninstaller
+- **Homebrew-based macOS distribution** — the legacy custom installer was removed
   with 5-step wizard (welcome → MCP clients → scope/path → progress → finish).
   Supports both offline (embedded zip, ~177 MB) and online (download at runtime,
   ~5 MB) variants.
@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Trivy security scanning** — integrated into CI pipeline.
 
 ### Changed
-- Architecture: TypeScript backend → Rust (`crates/mcp-server/` + `crates/mcp-common/`)
+- Architecture: TypeScript backend → Rust (`crates/mcp-server/`)
 - Desktop shell: Electron → Tauri
 - Build: npm scripts → Wireit + Cargo
 - Linter: ESLint + Prettier → Biome

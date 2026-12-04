@@ -95,12 +95,7 @@ export const pl = {
   sessionOnlineNo: 'offline',
   stopMcpServer: 'Zatrzymaj serwer MCP',
   restoreDefaultLayout: 'Przywróć domyślny layout',
-  uninstall: 'Odinstaluj',
   cancel: 'Anuluj',
-  uninstallConfirmTitle: 'Odinstalować Android UI MCP Server?',
-  uninstallConfirmContent:
-    'To usunie aplikację, jej konfigurację w narzędziach AI oraz wszystkie skróty. Aplikacja zostanie zamknięta.',
-  uninstallError: 'Nie udało się uruchomić deinstalatora',
   shutdownRequested: 'Zażądano wyłączenia serwera. Aplikacja zostanie zamknięta.',
   sessionSourceWizard: 'Kreator',
   sessionSourceDetected: 'Auto-wykryte',

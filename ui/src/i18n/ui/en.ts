@@ -95,12 +95,7 @@ export const en = {
   sessionOnlineNo: 'offline',
   stopMcpServer: 'Stop MCP Server',
   restoreDefaultLayout: 'Restore default layout',
-  uninstall: 'Uninstall',
   cancel: 'Cancel',
-  uninstallConfirmTitle: 'Uninstall Android UI MCP Server?',
-  uninstallConfirmContent:
-    'This removes the application, its configuration in AI tools, and all shortcuts. The app will close.',
-  uninstallError: 'Failed to launch uninstaller',
   shutdownRequested: 'Server shutdown requested. The application will close.',
   sessionSourceWizard: 'Wizard',
   sessionSourceDetected: 'Auto-detected',

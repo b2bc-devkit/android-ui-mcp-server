@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 /// An AI client (IDE or agent) that may host the MCP server configuration.
-pub struct McpClient {
+pub(crate) struct McpClient {
     /// Stable machine identifier (e.g. `"claude-desktop"`).
     pub id: String,
     /// Human-readable client name for the UI.
@@ -21,21 +21,62 @@ struct McpClientDef {
     detect_paths: Vec<PathBuf>,
 }
 
+/// User home directory. `USERPROFILE` is honored first so tests can override
+/// the platform home; outside Windows the real home normally comes from `HOME`.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+}
+
+/// Per-user application configuration directory:
+/// `%APPDATA%` on Windows, `~/Library/Application Support` on macOS and
+/// `$XDG_CONFIG_HOME`/`~/.config` on other Unix systems. `APPDATA` is honored
+/// first as a test override on every platform.
+pub(crate) fn app_config_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("APPDATA") {
+        return Some(PathBuf::from(dir));
+    }
+    #[cfg(windows)]
+    {
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        home_dir().map(|home| home.join("Library").join("Application Support"))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home_dir().map(|home| home.join(".config")))
+    }
+}
+
 fn appdata() -> PathBuf {
-    std::env::var_os("APPDATA").map_or_else(
-        || PathBuf::from("C:\\Users\\user\\AppData\\Roaming"),
-        PathBuf::from,
-    )
+    app_config_dir().unwrap_or_else(|| {
+        PathBuf::from(if cfg!(windows) {
+            "C:\\Users\\user\\AppData\\Roaming"
+        } else {
+            "/nonexistent-app-config"
+        })
+    })
 }
 
 fn userprofile() -> PathBuf {
-    std::env::var_os("USERPROFILE").map_or_else(|| PathBuf::from("C:\\Users\\user"), PathBuf::from)
+    home_dir().unwrap_or_else(|| {
+        PathBuf::from(if cfg!(windows) {
+            "C:\\Users\\user"
+        } else {
+            "/nonexistent-home"
+        })
+    })
 }
 
 /// Devin CLI config directory — `%APPDATA%\devin` on Windows and
 /// `~/.config/devin` (XDG) on macOS/Linux. Returns `None` when the
 /// platform's config env vars are unset.
-pub fn devin_config_dir() -> Option<PathBuf> {
+pub(crate) fn devin_config_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("devin"))
@@ -150,7 +191,7 @@ fn get_client_defs() -> Vec<McpClientDef> {
 }
 
 /// Detects which known AI clients are installed on this machine.
-pub fn detect_clients() -> Vec<McpClient> {
+pub(crate) fn detect_clients() -> Vec<McpClient> {
     get_client_defs()
         .into_iter()
         .map(|def| McpClient {
@@ -164,6 +205,10 @@ pub fn detect_clients() -> Vec<McpClient> {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::significant_drop_tightening,
+        reason = "EnvGuard is an RAII test guard and must restore process env only at test scope end"
+    )]
     use super::*;
     use crate::testutil::EnvGuard;
 
@@ -289,5 +334,27 @@ mod tests {
             devin_config_dir(),
             Some(home.path().join(".config").join("devin"))
         );
+    }
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn app_config_dir_uses_macos_application_support_without_appdata() {
+        let mut env = EnvGuard::new();
+        let home = tempfile::tempdir().unwrap();
+        env.remove("APPDATA");
+        env.set("HOME", home.path());
+        env.remove("USERPROFILE");
+        assert_eq!(
+            app_config_dir(),
+            Some(home.path().join("Library").join("Application Support"))
+        );
+        assert_eq!(home_dir(), Some(home.path().to_path_buf()));
+    }
+
+    #[test]
+    fn app_config_dir_prefers_explicit_appdata_override() {
+        let mut env = EnvGuard::new();
+        let appdata = tempfile::tempdir().unwrap();
+        env.set("APPDATA", appdata.path());
+        assert_eq!(app_config_dir(), Some(appdata.path().to_path_buf()));
     }
 }

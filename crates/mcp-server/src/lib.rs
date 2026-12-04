@@ -23,6 +23,7 @@ pub mod diagnostics;
 pub mod emulator;
 pub mod json_rpc;
 pub mod playwright;
+pub mod process;
 pub mod runtime_assets;
 pub mod scrcpy;
 pub mod setup;

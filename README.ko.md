@@ -75,14 +75,13 @@ ui/src/
 
 ```
 npm run verify             # 전체 검증 (Wireit 캐싱):
-                            #   품질 게이트 (build) + 릴리스 빌드 (rust, tauri, installer)
+                            #   품질 게이트 (build) + 릴리스 빌드 (rust, tauri)
 npm run build              # 품질 게이트만:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # 관리 UI 번들만 빌드 (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust 백엔드)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri 앱)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (installer)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -118,7 +117,6 @@ npm run profile:dhat       # 힙 프로파일링 (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # Rust 유닛 테스트
-cargo test -p mcp-common    # 공유 크레이트 테스트
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e 테스트
 cargo run -p mcp-server --example uia2_live
                             # 연결된 디바이스/에뮬레이터에서
@@ -160,7 +158,6 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 샘플링 프로파일러 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 힙 프로파일링 + 할당 사이트 분석 |
 
-모든 빌드 단계(`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`)와 릴리스 빌드(`build:rust`, `build:tauri`, `build:installer`)는 Wireit을 통해 연결되며 콘텐츠 해시 캐싱과 함께 단일 `npm run build` / `npm run verify`로 실행됩니다. Nightly 전용 분석(dylint, miri)은 별도의 `rust-analysis.yml` CI 워크플로에서 실행됩니다.
 
 ## 시작 시 WiFi 설정
 

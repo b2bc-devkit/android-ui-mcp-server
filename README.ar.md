@@ -71,14 +71,13 @@ ui/src/
 
 ```
 npm run verify             # تحقق كامل (Wireit-cached):
-                            #   بوابات الجودة (build) + بناءات الإصدار (rust, tauri, installer)
+                            #   بوابات الجودة (build) + بناءات الإصدار (rust, tauri)
 npm run build              # بوابات الجودة فقط:
                             #   vite build (واجهة المستخدم) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # بناء حزمة واجهة الإدارة فقط (vite)
 npm run build:rust         # cargo build --release -p mcp-server (خلفية Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (المُثبِّت)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -114,7 +113,6 @@ npm run profile:dhat       # تنميط الكومة (feature dhat-heap)
 
 ```
 cargo test -p mcp-server    # اختبارات وحدة Rust
-cargo test -p mcp-common    # اختبارات crate المشتركة
 npm run test:e2e            # build:rust (Wireit) + اختبارات e2e عبر Playwright
 cargo run -p mcp-server --example uia2_live
                             # التحقق المباشر من UiAutomator2 من الطرف إلى الطرف على
@@ -161,7 +159,6 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [samply](https://github.com/mstange/samply) | 0.13.x | مُنمِّط أخذ عينات CPU |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | تنميط الكومة + تحليل مواقع التخصيص |
 
-جميع خطوات البناء (`vite`، `lint:check`، `trivy:scan`، `cargo:fmt`، `cargo:clippy`، `cargo:deny`، `cargo:machete`) وبناءات الإصدار (`build:rust`، `build:tauri`، `build:installer`) متصلة عبر Wireit وتُنفّذ كأمر `npm run build` / `npm run verify` واحد مع تخزين مؤقت قائم على تجزئة المحتوى. تحليلات nightly فقط (dylint، miri) تُنفّذ في سير عمل CI منفصل `rust-analysis.yml`.
 
 ## إعداد WiFi عند بدء التشغيل
 

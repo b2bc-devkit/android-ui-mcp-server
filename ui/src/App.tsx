@@ -13,7 +13,7 @@
  * single-purpose components, and all stateful logic lives in hooks.
  */
 
-import { App as AntdApp, ConfigProvider } from 'antd';
+import { ConfigProvider } from 'antd';
 import {
   lazy,
   Suspense,
@@ -100,7 +100,6 @@ const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
  * @returns The full admin UI wrapped in an Ant Design `ConfigProvider`.
  */
 export function App() {
-  const { modal: confirmModal } = AntdApp.useApp();
   // ── Core snapshot state ────────────────────────────────────────────────
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
   const [qrImage, setQrImage] = useState('');
@@ -534,24 +533,6 @@ export function App() {
     await sessions.onShutdownServer();
   }, [sessions]);
 
-  const onUninstall = useCallback(() => {
-    confirmModal.confirm({
-      title: t('uninstallConfirmTitle'),
-      content: t('uninstallConfirmContent'),
-      okText: t('uninstall'),
-      okButtonProps: { danger: true },
-      cancelText: t('cancel'),
-      onOk: async () => {
-        console.debug('[App] onUninstall: launching uninstaller');
-        try {
-          await nativeClient.uninstallApp();
-        } catch (error) {
-          showError(t('uninstallError'), error, { t });
-        }
-      },
-    });
-  }, [t, showError, confirmModal]);
-
 
   // Destructured so the callback deps stay referentially stable — the `dock`
   // object itself is rebuilt every render and would defeat memoization.
@@ -944,8 +925,6 @@ export function App() {
             localeOptions={LOCALE_OPTIONS}
             shuttingDown={shuttingDown}
             onShutdownServer={onShutdownServer}
-            uninstallAvailable={bootstrapData?.uninstallerAvailable ?? false}
-            onUninstall={onUninstall}
             leftPaneCollapsed={dock.isColumnCollapsed('left')}
             onToggleLeftPane={onToggleLeftPane}
             rightPaneCollapsed={dock.isColumnCollapsed('right')}

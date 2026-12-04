@@ -71,14 +71,13 @@ ui/src/
 
 ```
 npm run verify             # ПОЛНАЯ проверка (кэшируется Wireit):
-                            #   шлюзы качества (build) + release-сборки (rust, tauri, installer)
+                            #   шлюзы качества (build) + release-сборки (rust, tauri)
 npm run build              # только шлюзы качества:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # только сборка бандла админ-панели UI (vite)
 npm run build:rust         # cargo build --release -p mcp-server (Rust-бэкенд)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (приложение Tauri)
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri (установщик)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -114,7 +113,6 @@ npm run profile:dhat       # профилирование кучи (фича dha
 
 ```
 cargo test -p mcp-server    # unit-тесты Rust
-cargo test -p mcp-common    # тесты общего крейта
 npm run test:e2e            # build:rust (Wireit) + Playwright e2e-тесты
 cargo run -p mcp-server --example uia2_live
                             # живая end-to-end проверка UiAutomator2 на подключённом
@@ -156,7 +154,6 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU сэмплирующий профайлер |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | Профилирование кучи + анализ мест выделения памяти |
 
-Все этапы сборки (`vite`, `lint:check`, `trivy:scan`, `cargo:fmt`, `cargo:clippy`, `cargo:deny`, `cargo:machete`) и release-сборки (`build:rust`, `build:tauri`, `build:installer`) связаны через Wireit и выполняются как единый `npm run build` / `npm run verify` с кэшированием по хешу содержимого. Анализ только для nightly (dylint, miri) выполняется в отдельном CI-воркфлоу `rust-analysis.yml`.
 
 ## Настройка WiFi при запуске
 

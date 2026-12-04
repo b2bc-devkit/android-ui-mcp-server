@@ -82,7 +82,6 @@ npm run build              # 仅质量门禁：
 npm run build:ui           # 仅构建管理 UI 包（vite）
 npm run build:rust         # cargo build --release -p mcp-server（Rust 后端）
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
-npm run build:installer    # cargo build --release --manifest-path installer/src-tauri（安装程序）
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```
 
@@ -118,7 +117,6 @@ npm run profile:dhat       # 堆性能分析（feature dhat-heap）
 
 ```
 cargo test -p mcp-server    # Rust 单元测试
-cargo test -p mcp-common    # 共享 crate 测试
 npm run test:e2e            # build:rust（Wireit）+ Playwright e2e 测试
 cargo run -p mcp-server --example uia2_live
                             # 在已连接的设备/模拟器上
@@ -165,7 +163,6 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [samply](https://github.com/mstange/samply) | 0.13.x | CPU 采样分析器 |
 | [dhat](https://github.com/nnethercote/dhat-rs) | 0.3.x | 堆性能分析 + 分配点分析 |
 
-所有构建步骤（`vite`、`lint:check`、`trivy:scan`、`cargo:fmt`、`cargo:clippy`、`cargo:deny`、`cargo:machete`）和发布构建（`build:rust`、`build:tauri`、`build:installer`）均通过 Wireit 连接，并以带内容哈希缓存的单个 `npm run build` / `npm run verify` 运行。仅 nightly 的分析（dylint、miri）在独立的 `rust-analysis.yml` CI 工作流中运行。
 
 ## 启动 WiFi 设置
 

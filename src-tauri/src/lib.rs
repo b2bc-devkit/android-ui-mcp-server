@@ -13,7 +13,7 @@ use commands::{
     inject_app_switch, inject_back, inject_home, inject_power, inject_screenshot, inject_touch,
     inject_volume_down, inject_volume_up, list_tools, request_app_shutdown, request_keyframe,
     rotate_device, screen_off, screen_on, set_live_preview_options, start_live_preview,
-    stop_live_preview, subscribe_ui_events, ui_command, uninstall_app,
+    stop_live_preview, subscribe_ui_events, ui_command,
 };
 use tauri::{Listener, Manager};
 // Menu/tray builders only appear inside `build_tray_icon` — AppKit requires
@@ -170,152 +170,8 @@ fn restart_mcp_host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     log::trace!("[app::request_quit] entered");
     // The coordinated shutdown sequence lives on `AppRuntime` so both the
-    // tray paths (here) and the Tauri command (`uninstall_app`) share it.
+    // tray paths (here) and the Tauri shutdown command share it.
     app.state::<AppRuntime>().request_quit();
-}
-
-/// Name of the uninstaller binary the installer drops next to the app.
-#[cfg(windows)]
-pub(crate) const UNINSTALLER_NAME: &str = "Uninstall Android UI MCP Server.exe";
-#[cfg(not(windows))]
-pub(crate) const UNINSTALLER_NAME: &str = "Uninstall Android UI MCP Server";
-
-/// Test seam: `uninstaller_path` normally probes `current_exe().parent()`,
-/// which for tests is the shared `target/debug/deps` — a file planted there
-/// races with every test asserting absence, and process-per-test runners
-/// (nextest) can't serialize on `UNINSTALLER_TEST_LOCK`. Tests redirect the
-/// probe to their own path via `uninstaller_path_for_test` instead.
-#[cfg(test)]
-static UNINSTALLER_PATH_OVERRIDE: std::sync::Mutex<Option<std::path::PathBuf>> =
-    std::sync::Mutex::new(None);
-
-/// Path to the uninstaller exe sitting next to the running app — the
-/// installer copies itself into the install dir under this name.
-/// `None` for dev runs and platforms where no uninstaller is installed.
-pub(crate) fn uninstaller_path() -> Option<std::path::PathBuf> {
-    #[cfg(test)]
-    let override_path = UNINSTALLER_PATH_OVERRIDE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    #[cfg(test)]
-    if let Some(path) = override_path {
-        return path.exists().then_some(path);
-    }
-    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    let path = dir.join(UNINSTALLER_NAME);
-    path.exists().then_some(path)
-}
-
-/// Redirects `uninstaller_path()` to `path` until dropped. Pair with
-/// `uninstaller_test_lock()` — under `cargo test` a sibling test's guard
-/// could otherwise overwrite this one's path mid-assert.
-#[cfg(test)]
-pub(crate) struct UninstallerPathGuard {
-    _priv: (),
-}
-
-#[cfg(test)]
-impl Drop for UninstallerPathGuard {
-    fn drop(&mut self) {
-        *UNINSTALLER_PATH_OVERRIDE
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-    }
-}
-
-/// Redirect `uninstaller_path()` at `path` (need not exist — tests assert
-/// the absent-binary behavior by pointing at a path that isn't there).
-#[cfg(test)]
-pub(crate) fn uninstaller_path_for_test(path: std::path::PathBuf) -> UninstallerPathGuard {
-    *UNINSTALLER_PATH_OVERRIDE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(path);
-    UninstallerPathGuard { _priv: () }
-}
-
-/// Point `uninstaller_path()` at a path nothing creates — the shared `deps`
-/// dir may hold a leftover planted by a test running in a sibling process.
-#[cfg(test)]
-pub(crate) fn uninstaller_absent_for_test() -> UninstallerPathGuard {
-    uninstaller_path_for_test(std::env::temp_dir().join("android-mcp-absent-uninstaller"))
-}
-
-/// Serializes every test that can observe `uninstaller_path()` — the
-/// uninstaller filename is checked next to `current_exe()`, which is the
-/// shared `target/debug/deps` directory, so a test that plants a fake
-/// uninstaller there would race with tests asserting it is absent. Take
-/// this AFTER `scrcpy_test_lock`/`adb_test_lock` when a test needs those
-/// too (canonical order: scrcpy → adb → uninstaller).
-#[cfg(test)]
-static UNINSTALLER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-#[cfg(test)]
-pub(crate) fn uninstaller_test_lock() -> std::sync::MutexGuard<'static, ()> {
-    UNINSTALLER_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// A harmless executable for the uninstaller-spawn tests: exits
-/// immediately on the `--uninstall` argument.
-#[cfg(all(test, windows))]
-pub(crate) fn benign_exe() -> std::path::PathBuf {
-    std::path::PathBuf::from(
-        std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string()),
-    )
-    .join(r"System32\whoami.exe")
-}
-
-/// A harmless executable for the uninstaller-spawn tests — `true`'s
-/// location differs across Unixes (`/bin/true` on Linux,
-/// `/usr/bin/true` on macOS), so probe the known spots.
-#[cfg(all(test, not(windows)))]
-pub(crate) fn benign_exe() -> std::path::PathBuf {
-    ["/usr/bin/true", "/bin/true", "/usr/bin/env"]
-        .iter()
-        .map(std::path::PathBuf::from)
-        .find(|p| p.exists())
-        .expect("no POSIX true/env binary found")
-}
-
-/// Spawn the uninstaller process (`--uninstall` headless mode; it
-/// re-elevates itself when needed). Returns `true` when the process was
-/// launched — the caller decides whether to quit afterwards.
-pub(crate) fn spawn_uninstaller() -> bool {
-    let Some(uninstaller) = uninstaller_path() else {
-        return false;
-    };
-    let mut cmd = std::process::Command::new(uninstaller);
-    cmd.arg("--uninstall");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    match cmd.spawn() {
-        Ok(_) => {
-            log::info!("[app::spawn_uninstaller] uninstaller launched");
-            true
-        }
-        Err(error) => {
-            log::error!("[app::spawn_uninstaller] failed to launch uninstaller: {error}");
-            false
-        }
-    }
-}
-
-/// Launches the uninstaller and then quits gracefully — the app's own
-/// shutdown releases file handles before the deferred cleanup wipes the
-/// install dir.
-pub(crate) fn run_uninstaller<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    if uninstaller_path().is_none() {
-        log::warn!("[app::run_uninstaller] uninstaller not found next to the app");
-        return;
-    }
-    if spawn_uninstaller() {
-        request_quit(app);
-    }
 }
 
 /// Tray menu dispatch — extracted from the `on_menu_event` closure so every
@@ -335,10 +191,6 @@ fn handle_tray_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str
         "restart_mcp" => {
             log::trace!("[app] tray menu: restart MCP");
             restart_mcp_host(app);
-        }
-        "uninstall" => {
-            log::info!("[app] tray menu: uninstall");
-            run_uninstaller(app);
         }
         "quit" => {
             log::trace!("[app] tray menu: quit");
@@ -373,23 +225,13 @@ fn build_tray_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Resul
     let restart_mcp = MenuItemBuilder::with_id("restart_mcp", "Restart MCP").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let mut menu = MenuBuilder::new(app)
+    let menu = MenuBuilder::new(app)
         .item(&show)
         .item(&hide)
         .item(&separator)
         .item(&mcp_status)
         .item(&restart_mcp)
         .item(&separator.clone());
-    // The uninstaller is only present for installed builds — a dev run
-    // from target/ has no "Uninstall …" exe next to it.
-    let uninstall = if uninstaller_path().is_some() {
-        Some(MenuItemBuilder::with_id("uninstall", "Uninstall").build(app)?)
-    } else {
-        None
-    };
-    if let Some(uninstall) = &uninstall {
-        menu = menu.item(uninstall);
-    }
     let menu = menu.item(&quit).build()?;
 
     let mut tray = TrayIconBuilder::new()
@@ -544,7 +386,6 @@ pub fn build_app<R: tauri::Runtime>() -> tauri::Builder<R> {
             list_tools,
             subscribe_ui_events,
             request_app_shutdown,
-            uninstall_app,
             ui_command,
             start_live_preview,
             stop_live_preview,
@@ -640,8 +481,8 @@ mod tests {
     fn sandbox_home() -> (EnvGuard, tempfile::TempDir) {
         let mut env = EnvGuard::new();
         let home = tempfile::tempdir().unwrap();
-        env.set("HOME", &home.path().display().to_string());
-        env.set("USERPROFILE", &home.path().display().to_string());
+        env.set("HOME", home.path().display().to_string());
+        env.set("USERPROFILE", home.path().display().to_string());
         (env, home)
     }
 
@@ -657,31 +498,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         check()
-    }
-
-    #[test]
-    fn uninstaller_helpers_report_absent_binary() {
-        // The test executable's directory never contains the uninstaller —
-        // both helpers must report that cleanly. The shared lock plus the
-        // path override keeps a concurrent test's planted file invisible.
-        let _guard = uninstaller_test_lock();
-        // Exercise the real `deps`-dir probe arm — every override-holding
-        // test takes the same lock, so while it is held `uninstaller_path`
-        // cannot see a planted path.
-        let _ = uninstaller_path();
-        let _path = uninstaller_absent_for_test();
-        assert!(uninstaller_path().is_none());
-        assert!(!spawn_uninstaller());
-    }
-
-    #[test]
-    fn run_uninstaller_without_binary_is_a_noop() {
-        let _guard = uninstaller_test_lock();
-        let _path = uninstaller_absent_for_test();
-        let app = managed_app();
-        run_uninstaller(app.handle());
-        // No quit was requested — the runtime is still alive.
-        assert!(!app.state::<AppRuntime>().is_shutting_down());
     }
 
     #[test]
@@ -760,11 +576,6 @@ mod tests {
         // preview session owned by a concurrently-running test. The shared
         // `scrcpy_test_lock` serializes this against session-owning tests.
         let _scrcpy_guard = scrcpy_test_lock();
-        // `uninstall` → `run_uninstaller` → `uninstaller_path` — pin it to
-        // an absent path so a sibling-process test's planted file can't
-        // flip the dispatch onto the spawn+quit path mid-run.
-        let _uninstaller_guard = uninstaller_test_lock();
-        let _path = uninstaller_absent_for_test();
         let (_env, _home) = sandbox_home();
         let (spy, codes) = exit_spy();
         let app = tauri::test::mock_builder()
@@ -772,14 +583,7 @@ mod tests {
             .expect("mock build");
         app.manage(AppRuntime::for_test(Arc::clone(&spy)));
 
-        for id in [
-            "show",
-            "hide",
-            "restart_mcp",
-            "uninstall",
-            "quit",
-            "bogus-id",
-        ] {
+        for id in ["show", "hide", "restart_mcp", "quit", "bogus-id"] {
             handle_tray_menu_event(app.handle(), id);
         }
         // `quit` runs the coordinated shutdown → exit_app(0) asynchronously.
@@ -816,7 +620,6 @@ mod tests {
         reason = "run_iteration is the only way to fire the setup hook on MockRuntime without entering the infinite run loop"
     )]
     fn build_app_runs_setup_on_mock_runtime() {
-        let _uninstaller_guard = uninstaller_test_lock();
         let (_env, _home) = sandbox_home();
         let builder = build_app::<tauri::test::MockRuntime>();
         // `Builder::build` eagerly creates the macOS default menu — AppKit
@@ -845,7 +648,6 @@ mod tests {
     #[test]
     fn app_setup_manages_runtime_and_builds_tray() {
         use tauri::Emitter as _;
-        let _uninstaller_guard = uninstaller_test_lock();
         let (_env, _home) = sandbox_home();
         let app = tauri::test::mock_builder()
             .build(real_context())
@@ -865,24 +667,11 @@ mod tests {
         assert!(!wait_until(&mut || false));
     }
 
-    /// `benign_exe` falls back to `C:\Windows` when `SystemRoot` is absent —
-    /// covers the `unwrap_or_else` arm (EnvGuard restores the var on drop).
-    #[test]
-    #[cfg(windows)]
-    fn benign_exe_falls_back_without_system_root() {
-        let mut env = EnvGuard::new();
-        env.remove("SystemRoot");
-        let exe = benign_exe();
-        drop(env);
-        assert!(exe.ends_with(r"System32\whoami.exe"), "{exe:?}");
-    }
-
     /// `app_setup` with `ANDROID_MCP_E2E_CDP_PORT` set takes the E2E branch:
     /// on Windows it builds the main window eagerly with WebView2 remote
     /// debugging args; elsewhere it spawns the TCP IPC bridge instead.
     #[test]
     fn app_setup_e2e_cdp_port_takes_e2e_branch() {
-        let _uninstaller_guard = uninstaller_test_lock();
         let (mut env, _home) = sandbox_home();
         env.set(E2E_CDP_PORT_ENV, "19222");
         // Pre-bind the CDP port: `e2e_bridge::serve` fails to bind, returns
@@ -908,7 +697,6 @@ mod tests {
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn app_setup_e2e_cdp_port_rejects_non_numeric_port() {
-        let _uninstaller_guard = uninstaller_test_lock();
         let (mut env, _home) = sandbox_home();
         env.set(E2E_CDP_PORT_ENV, "not-a-port");
         let app = tauri::test::mock_builder()
@@ -916,85 +704,5 @@ mod tests {
             .expect("mock build");
         let err = app_setup(app.handle()).expect_err("invalid port must fail");
         assert!(err.to_string().contains("must be a TCP port"), "{err}");
-    }
-
-    /// A real executable planted under the uninstaller name next to the
-    /// test binary makes `uninstaller_path()` resolve: `spawn_uninstaller`
-    /// launches it, `run_uninstaller`/tray-`uninstall`/`uninstall_app` all
-    /// reach the quit path, `build_tray_icon` adds the Uninstall item, and
-    /// replacing the file with non-executable bytes covers the spawn-error
-    /// arm. The file is removed on drop — sibling tests assert absence.
-    #[test]
-    fn uninstaller_file_present_covers_spawn_quit_and_menu() {
-        struct RemoveOnDrop(std::path::PathBuf, u32);
-        impl Drop for RemoveOnDrop {
-            fn drop(&mut self) {
-                for _ in 0..self.1 {
-                    if std::fs::remove_file(&self.0).is_ok() {
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-        }
-        // The quit paths reach `scrcpy.stop_all()` on the process-global
-        // session manager — serialize against live-preview tests.
-        let _scrcpy_guard = scrcpy_test_lock();
-        let _uninstaller_guard = uninstaller_test_lock();
-        let (_env, home) = sandbox_home();
-        let (spy, codes) = exit_spy();
-        let app = tauri::test::mock_builder()
-            .build(real_context())
-            .expect("mock build");
-        app.manage(AppRuntime::for_test(Arc::clone(&spy)));
-
-        // Plant the fake uninstaller inside this test's sandbox and point
-        // `uninstaller_path` at it — `deps/` is shared across test
-        // processes, so planting there races with absence-asserting tests.
-        let uninstaller = home.path().join(UNINSTALLER_NAME);
-        let _path = uninstaller_path_for_test(uninstaller.clone());
-        std::fs::copy(benign_exe(), &uninstaller).expect("copy benign exe");
-        // Windows keeps an executable image locked while a spawned process
-        // runs — `whoami` exits fast but not instantly, so removal retries
-        // briefly instead of leaving a locked leftover for sibling tests.
-        let _cleanup = RemoveOnDrop(uninstaller.clone(), 30);
-        // Same guard on a path that can never be removed — a single failed
-        // attempt covers the retry/sleep arm of `Drop` in ~100 ms.
-        let _cleanup_missing = RemoveOnDrop(home.path().join("no-such-uninstaller-file"), 1);
-
-        assert!(uninstaller_path().is_some());
-        assert!(spawn_uninstaller(), "real exe must spawn");
-        // `run_uninstaller` → spawn ok → `request_quit` → exit_app(0).
-        run_uninstaller(app.handle());
-        assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()),
-            "run_uninstaller never reached exit_app"
-        );
-        // Tray `uninstall` dispatch → same run_uninstaller path (the
-        // runtime is already shutting down — `request_quit` is idempotent,
-        // but the spawn + dispatch lines still execute).
-        handle_tray_menu_event(app.handle(), "uninstall");
-        // Tray construction with the uninstaller present → the Uninstall
-        // menu-item branch (skipped on macOS — AppKit requires the main
-        // thread for menu objects and libtest never runs there).
-        #[cfg(not(all(test, target_os = "macos")))]
-        build_tray_icon(app.handle()).expect("tray build");
-        // The Tauri command itself: uninstaller present + spawn ok →
-        // `state.request_quit()`.
-        uninstall_app(app.state()).expect("uninstall_app");
-        // Let the spawned `whoami` children exit so the image lock is
-        // released before the file is overwritten.
-        std::thread::sleep(Duration::from_millis(700));
-        // Break the binary: replace it with a non-executable file —
-        // `Command::spawn` must fail. Remove first so the copied exec bit
-        // can't survive: on Unix an executable *text* file would "spawn"
-        // via the `/bin/sh` ENOEXEC fallback instead of erroring.
-        std::fs::remove_file(&uninstaller).unwrap();
-        std::fs::write(&uninstaller, b"this is not an executable").unwrap();
-        assert!(!spawn_uninstaller(), "non-exe must fail to spawn");
-        // Spawn failure → no quit, plain Ok — covers the `if` false-edge.
-        uninstall_app(app.state()).expect("uninstall_app");
-        // Tray dispatch with spawn failing → `run_uninstaller`'s else-edge.
-        handle_tray_menu_event(app.handle(), "uninstall");
     }
 }

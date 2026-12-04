@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/mcp-common",
     "crates/mcp-server",
     "crates/android-mcp-proxy",
     "src-tauri",
@@ -22,8 +21,8 @@ libraries = [
 ]
 
 # BeautifulRust lints (https://github.com/morganlinton/BeautifulRust):
-# library crates (mcp-server, mcp-common) inherit the full table; binaries
-# (android-mcp-proxy, src-tauri, installer) declare the same set minus the
+# library crates (mcp-server) inherit the full table; binaries
+# (android-mcp-proxy, src-tauri) declare the same set minus the
 # [lib] lints locally (Cargo disallows overriding inherited lints).
 # `deny(warnings)` is intentionally NOT set — enforcement happens through
 # `cargo clippy -- -D warnings` in the cargo:clippy gate and CI.
@@ -90,8 +89,6 @@ bytes = "1"
 parking_lot = "0.13"
 mimalloc = "0.1"
 ahash = "0.8"
-# Windows-specific shared (used by mcp-common and mcp-server)
-winreg = "0.56"
 
 [profile.release]
 panic = "abort"
@@ -99,7 +96,7 @@ codegen-units = 1
 lto = true
 # `3` over `"s"`: +36% exe size (12.4 -> 16.8 MB) but ~2.4x JSON
 # serialization and ~18% text search (measured; UI trees/screenshots are the
-# hot path). The installer is a standalone workspace and keeps `opt-level = "s"`.
+# hot path).
 opt-level = 3
 strip = true
 

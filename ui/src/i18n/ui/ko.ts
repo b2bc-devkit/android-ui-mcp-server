@@ -172,12 +172,7 @@ export const ko = {
   sessionOnlineNo: '오프라인',
   stopMcpServer: 'MCP 서버 중지',
   restoreDefaultLayout: '기본 레이아웃 복원',
-  uninstall: '제거',
   cancel: '취소',
-  uninstallConfirmTitle: 'Android UI MCP Server를 제거하시겠습니까?',
-  uninstallConfirmContent:
-    '앱, AI 도구의 구성, 모든 바로 가기가 제거됩니다. 앱이 종료됩니다.',
-  uninstallError: '제거 프로그램을 시작하지 못했습니다',
   shutdownRequested: '서버 종료가 요청되었습니다. 애플리케이션이 종료됩니다.',
   toolCallsHistory: '도구 호출 기록',
   noToolCalls: '아직 도구 호출이 없습니다.',

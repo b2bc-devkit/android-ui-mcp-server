@@ -173,12 +173,7 @@ export const hi = {
   sessionOnlineNo: 'ऑफलाइन',
   stopMcpServer: 'MCP सर्वर बंद करें',
   restoreDefaultLayout: 'डिफ़ॉल्ट लेआउट पुनर्स्थापित करें',
-  uninstall: 'अनइंस्टॉल करें',
   cancel: 'रद्द करें',
-  uninstallConfirmTitle: 'Android UI MCP Server को अनइंस्टॉल करें?',
-  uninstallConfirmContent:
-    'यह ऐप, AI टूल्स में इसका कॉन्फ़िगरेशन और सभी शॉर्टकट हटा देगा। ऐप बंद हो जाएगा।',
-  uninstallError: 'अनइंस्टॉलर लॉन्च करने में विफल',
   shutdownRequested: 'सर्वर बंद करने का अनुरोध किया गया। एप्लिकेशन बंद हो जाएगी।',
   toolCallsHistory: 'टूल कॉल इतिहास',
   noToolCalls: 'अभी तक कोई टूल कॉल नहीं।',

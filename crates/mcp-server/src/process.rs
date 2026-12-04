@@ -1,4 +1,4 @@
-//! Process spawning helpers shared by the app and the installer.
+//! Process spawning helpers shared by the MCP server modules.
 
 /// Windows process creation flag (`CREATE_NO_WINDOW`) that prevents a new
 /// console window from being allocated when a GUI-subsystem process spawns
@@ -9,7 +9,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Build a [`std::process::Command`] that never flashes a console window on
 /// Windows.
 ///
-/// GUI-subsystem processes (the Tauri app, the installer) own no console, so
+/// GUI-subsystem processes (the Tauri app) own no console, so
 /// Windows allocates a fresh one for every console child — visible as a
 /// black window appearing for a frame on each spawn (e.g. `adb`, `taskkill`,
 /// `powershell`). `CREATE_NO_WINDOW` suppresses that allocation. On other
@@ -63,6 +63,10 @@ pub fn command_output_with_timeout(
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::significant_drop_tightening,
+        reason = "EnvGuard is an RAII test guard and must restore process env only at test scope end"
+    )]
     use super::*;
     use std::ffi::OsStr;
     use std::path::Path;
@@ -70,16 +74,16 @@ mod tests {
 
     #[test]
     fn silent_command_returns_command_for_program() {
-        let cmd = silent_command("mcp-common-not-a-real-program");
+        let cmd = silent_command("mcp-server-not-a-real-program");
         assert_eq!(
             cmd.get_program(),
-            OsStr::new("mcp-common-not-a-real-program")
+            OsStr::new("mcp-server-not-a-real-program")
         );
     }
 
     #[test]
     fn command_output_with_timeout_returns_none_on_spawn_failure() {
-        let missing = Path::new("mcp-common-definitely-missing-binary");
+        let missing = Path::new("mcp-server-definitely-missing-binary");
         assert!(command_output_with_timeout(missing, &[], Duration::from_secs(5)).is_none());
     }
 
@@ -101,20 +105,20 @@ mod tests {
 
     /// Sleep helper spawned (and killed) by
     /// `command_output_with_timeout_kills_slow_command`. It sleeps only when
-    /// the `MCP_COMMON_SLEEP_HELPER` marker is present in the environment —
+    /// the `MCP_SERVER_SLEEP_HELPER` marker is present in the environment —
     /// the parent test sets it so the spawned child actually sleeps; without
     /// the marker this test returns immediately during normal runs.
     #[test]
     fn sleeper_for_timeout_test() {
         let _guard = crate::testutil::EnvGuard::new();
-        let seconds = std::env::var_os("MCP_COMMON_SLEEP_HELPER").map_or(0, |_| 30);
+        let seconds = std::env::var_os("MCP_SERVER_SLEEP_HELPER").map_or(0, |_| 30);
         std::thread::sleep(Duration::from_secs(seconds));
     }
 
     #[test]
     fn command_output_with_timeout_kills_slow_command() {
         let mut env = crate::testutil::EnvGuard::new();
-        env.set("MCP_COMMON_SLEEP_HELPER", "1");
+        env.set("MCP_SERVER_SLEEP_HELPER", "1");
         let exe = std::env::current_exe().unwrap();
         let output = command_output_with_timeout(
             &exe,

@@ -161,14 +161,6 @@ async function main() {
     '--ignore-scripts',
   ]);
 
-  const installerPackage = path.join(ROOT, 'installer', 'package-lock.json');
-  if (existsSync(installerPackage)) {
-    run(
-      process.platform === 'win32' ? 'npm.cmd' : 'npm',
-      ['ci', '--include=dev', '--ignore-scripts'],
-      path.join(ROOT, 'installer'),
-    );
-  }
 
   await installRust();
   log('All JavaScript and Rust project dependencies are ready.');

@@ -555,7 +555,7 @@ mod tests {
         // `list_avds()`: empty AVD home + dead adb → Ok(empty list).
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         env.set("ANDROID_MCP_ADB_PORT", "1");
         let cache = EmulatorCache::new();
         assert!(cache.refresh().await);

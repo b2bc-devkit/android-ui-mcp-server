@@ -167,12 +167,7 @@ export const zh = {
   sessionOnlineNo: '离线',
   stopMcpServer: '停止 MCP 服务器',
   restoreDefaultLayout: '恢复默认布局',
-  uninstall: '卸载',
   cancel: '取消',
-  uninstallConfirmTitle: '卸载 Android UI MCP Server？',
-  uninstallConfirmContent:
-    '这将删除应用、其在 AI 工具中的配置以及所有快捷方式。应用将关闭。',
-  uninstallError: '无法启动卸载程序',
   shutdownRequested: '已请求关闭服务器。应用程序将关闭。',
   toolCallsHistory: '工具调用历史',
   noToolCalls: '暂无工具调用。',

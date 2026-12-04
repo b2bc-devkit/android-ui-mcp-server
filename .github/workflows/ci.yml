@@ -8,7 +8,6 @@ on:
     paths:
       - 'crates/**'
       - 'ui/**'
-      - 'installer/**'
       - 'src-tauri/**'
       - 'scripts/**'
       - 'package.json'
@@ -24,7 +23,6 @@ on:
     paths:
       - 'crates/**'
       - 'ui/**'
-      - 'installer/**'
       - 'src-tauri/**'
       - 'scripts/**'
       - 'package.json'
@@ -60,7 +58,7 @@ jobs:
           fi
           if [ -z "$BASE" ] || \
              ! DIFF=$(git diff --name-only "$BASE...HEAD" 2>/dev/null) || \
-             printf '%s\n' "$DIFF" | grep -qE '^(installer/|src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
+             printf '%s\n' "$DIFF" | grep -qE '^(src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
             echo "windows=true" >> "$GITHUB_OUTPUT"
           else
             echo "windows=false" >> "$GITHUB_OUTPUT"
@@ -236,33 +234,6 @@ jobs:
 
       - name: Coverage gate — 100% line coverage or fail
         run: node scripts/check-coverage.mjs --main-only
-
-  coverage-windows:
-    name: Coverage gate (installer)
-    runs-on: windows-2025-vs2026
-    needs: changes
-    if: ${{ always() && needs.changes.outputs.windows == 'true' }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: '20'
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools
-
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-
-      - name: Coverage gate — installer 100% line coverage or fail
-        run: node scripts/check-coverage.mjs --installer-only
 
   security-reports:
     name: Generate Trivy CVE reports

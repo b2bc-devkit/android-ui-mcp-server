@@ -605,7 +605,7 @@ fn query_emu_avd_name(serial: &str) -> Option<String> {
     }
     let adb_path = crate::adb::adb_binary_path()?;
     let timeout = emu_avd_name_timeout();
-    let Some(output) = mcp_common::process::command_output_with_timeout(
+    let Some(output) = crate::process::command_output_with_timeout(
         &adb_path,
         &["-s", serial, "emu", "avd", "name"],
         timeout,
@@ -837,7 +837,7 @@ fn adbd_probe_hangs(serial: &str) -> bool {
     let Some(adb) = crate::adb::adb_binary_path() else {
         return false;
     };
-    let hung = mcp_common::process::command_output_with_timeout(
+    let hung = crate::process::command_output_with_timeout(
         &adb,
         &["-s", serial, "shell", "getprop", "sys.boot_completed"],
         wedged_probe_timeout(),
@@ -1282,7 +1282,7 @@ static DNS_SERVERS_STUB: LazyLock<parking_lot::Mutex<Option<Vec<String>>>> =
 #[cfg(windows)]
 fn detect_host_dns_servers() -> Vec<String> {
     let powershell = std::path::Path::new("powershell");
-    let output = mcp_common::process::command_output_with_timeout(
+    let output = crate::process::command_output_with_timeout(
         powershell,
         &[
             "-NoProfile",
@@ -1617,7 +1617,7 @@ fn pid_owning_tcp_port(port: u32) -> Option<u32> {
         return (pid != 0).then_some(pid);
     }
     let netstat = which::which("netstat").ok()?;
-    let output = mcp_common::process::command_output_with_timeout(
+    let output = crate::process::command_output_with_timeout(
         &netstat,
         &["-ano", "-p", "tcp"],
         Duration::from_secs(10),
@@ -1650,7 +1650,7 @@ fn pid_owning_tcp_port(port: u32) -> Option<u32> {
     }
     let lsof = which::which("lsof").ok()?;
     let spec = format!("-iTCP:{port}");
-    let output = mcp_common::process::command_output_with_timeout(
+    let output = crate::process::command_output_with_timeout(
         &lsof,
         &["-nP", &spec, "-sTCP:LISTEN", "-t"],
         Duration::from_secs(10),
@@ -1669,7 +1669,7 @@ fn pid_owning_tcp_port(port: u32) -> Option<u32> {
 fn kill_pid(pid: u32) -> Result<(), String> {
     let taskkill = which::which("taskkill").map_err(|e| format!("taskkill not found: {e}"))?;
     let pid_arg = pid.to_string();
-    match mcp_common::process::command_output_with_timeout(
+    match crate::process::command_output_with_timeout(
         &taskkill,
         &["/F", "/T", "/PID", &pid_arg],
         Duration::from_secs(10),
@@ -1684,7 +1684,7 @@ fn kill_pid(pid: u32) -> Result<(), String> {
 fn kill_pid(pid: u32) -> Result<(), String> {
     let kill = which::which("kill").map_err(|e| format!("kill not found: {e}"))?;
     let pid_arg = pid.to_string();
-    match mcp_common::process::command_output_with_timeout(
+    match crate::process::command_output_with_timeout(
         &kill,
         &["-9", &pid_arg],
         Duration::from_secs(10),
@@ -1818,7 +1818,7 @@ pub async fn stop_avd(serial: &str) -> Result<(), String> {
         // action reported success.
         let adb_path =
             crate::adb::adb_binary_path().ok_or_else(|| "adb binary not found".to_string())?;
-        let output = mcp_common::process::silent_command(&adb_path)
+        let output = crate::process::silent_command(&adb_path)
             .args(["-s", &serial_owned, "emu", "kill"])
             .output()
             .map_err(|e| format!("failed to run `adb emu kill`: {e}"))?;
@@ -3436,10 +3436,10 @@ Manufacturer: Samsung
         let tmp = tempfile::tempdir().unwrap();
         let sdk = tmp.path().join("sdk-a");
         std::fs::create_dir_all(&sdk).unwrap();
-        _env.set("ANDROID_HOME", &sdk.display().to_string());
+        _env.set("ANDROID_HOME", sdk.display().to_string());
         _env.set(
             "ANDROID_SDK_ROOT",
-            &tmp.path().join("sdk-b").display().to_string(),
+            tmp.path().join("sdk-b").display().to_string(),
         );
         assert_eq!(sdk_root(), Some(sdk));
     }
@@ -3451,7 +3451,7 @@ Manufacturer: Samsung
         let sdk = tmp.path().join("sdk-b");
         std::fs::create_dir_all(&sdk).unwrap();
         env.remove("ANDROID_HOME");
-        env.set("ANDROID_SDK_ROOT", &sdk.display().to_string());
+        env.set("ANDROID_SDK_ROOT", sdk.display().to_string());
         assert_eq!(sdk_root(), Some(sdk));
     }
 
@@ -3464,7 +3464,7 @@ Manufacturer: Samsung
         // var is unset).
         env.set(
             "ANDROID_HOME",
-            &tmp.path().join("nope").display().to_string(),
+            tmp.path().join("nope").display().to_string(),
         );
         let local = tmp.path().join("local");
         #[cfg(windows)]
@@ -3473,7 +3473,7 @@ Manufacturer: Samsung
         let candidate = local.join("Library").join("Android").join("sdk");
         std::fs::create_dir_all(&candidate).unwrap();
         let home_var = sdk_home_var();
-        env.set(home_var, &local.display().to_string());
+        env.set(home_var, local.display().to_string());
         isolate_path(&mut env, tmp.path());
         assert_eq!(sdk_root(), Some(candidate));
     }
@@ -3493,7 +3493,7 @@ Manufacturer: Samsung
         let home_var = sdk_home_var();
         env.set(
             home_var,
-            &tmp.path().join("empty-home").display().to_string(),
+            tmp.path().join("empty-home").display().to_string(),
         );
         // C:\Android\Sdk etc. are fixed paths — absent on CI/dev machines
         // used for coverage; if one exists the assertion below would see it
@@ -3510,7 +3510,7 @@ Manufacturer: Samsung
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         let home_var = sdk_home_var();
-        env.set(home_var, &tmp.path().join("empty").display().to_string());
+        env.set(home_var, tmp.path().join("empty").display().to_string());
         isolate_path(&mut env, tmp.path());
         // Fixed candidates (C:\Android\Sdk, /opt/android-sdk) may exist on
         // some machines — accept either outcome but prefer None assertion
@@ -3555,7 +3555,7 @@ Manufacturer: Samsung
         // HOME must point at an empty dir too — on dev machines
         // `~/Library/Android/sdk` exists and would be found as the
         // standard install location.
-        env.set("HOME", &tmp.path().display().to_string());
+        env.set("HOME", tmp.path().display().to_string());
         isolate_path(&mut env, tmp.path());
         *SDK_ROOT_OVERRIDE.lock() = None;
         assert!(sdk_root().is_none());
@@ -3601,18 +3601,18 @@ Manufacturer: Samsung
         let mut env = emu_env();
         let tmp = tempfile::tempdir().unwrap();
         let avd = tmp.path().join("avd-custom");
-        env.set("ANDROID_AVD_HOME", &avd.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd.display().to_string());
         assert_eq!(avd_home_dir(), Some(avd));
         // ANDROID_SDK_HOME fallback.
         env.remove("ANDROID_AVD_HOME");
         let sdk_home = tmp.path().join("sdkhome");
-        env.set("ANDROID_SDK_HOME", &sdk_home.display().to_string());
+        env.set("ANDROID_SDK_HOME", sdk_home.display().to_string());
         assert_eq!(avd_home_dir(), Some(sdk_home.join(".android").join("avd")));
         // ~/.android/avd fallback.
         env.remove("ANDROID_SDK_HOME");
         let home_var = user_home_var();
         let home = tmp.path().join("home");
-        env.set(home_var, &home.display().to_string());
+        env.set(home_var, home.display().to_string());
         assert_eq!(avd_home_dir(), Some(home.join(".android").join("avd")));
     }
 
@@ -3792,7 +3792,7 @@ Manufacturer: Samsung
         // still parses — covered by avd_from_ini_rejects_non_ini_and_bad_names).
         std::fs::write(avd_home.join("random.bin"), "junk").unwrap();
         std::fs::create_dir_all(avd_home.join("notes.txt")).unwrap();
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let avds = list_avds_from_disk(None);
         let names: Vec<&str> = avds.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, vec!["Alpha", "Zeta"]);
@@ -3804,13 +3804,13 @@ Manufacturer: Samsung
         let tmp = tempfile::tempdir().unwrap();
         env.set(
             "ANDROID_AVD_HOME",
-            &tmp.path().join("does-not-exist").display().to_string(),
+            tmp.path().join("does-not-exist").display().to_string(),
         );
         assert_eq!(list_avds_from_disk(None), Vec::<EmulatorAvd>::new());
         // A file (not dir) at the avd home → read_dir fails → empty.
         let file = tmp.path().join("afile");
         std::fs::write(&file, "x").unwrap();
-        env.set("ANDROID_AVD_HOME", &file.display().to_string());
+        env.set("ANDROID_AVD_HOME", file.display().to_string());
         assert_eq!(list_avds_from_disk(None), Vec::<EmulatorAvd>::new());
     }
 
@@ -3831,7 +3831,7 @@ Manufacturer: Samsung
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "Solo", "target=android-34\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         dead_adb(&mut env);
         // Freeze `ADDR_OVERRIDE`: a concurrent `FakeAdb` would otherwise win
         // `adb_server_addr()` resolution over the dead-port env var.
@@ -4038,7 +4038,7 @@ Manufacturer: Samsung
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "Kept", "target=android-34\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         crate::adb::adb_new_fail_next();
         let avds = list_avds().await.unwrap();
         crate::adb::adb_new_hook_clear();
@@ -4065,7 +4065,7 @@ Manufacturer: Samsung
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "RunningAvd", "target=android-34\n");
         make_avd(&avd_home, "IdleAvd", "target=android-35\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         // Console answer must arrive — the 3 s default can be exceeded by
         // cmd.exe batch spawns on a loaded machine.
         EMU_AVD_NAME_TIMEOUT_MS.store(15000, Ordering::Relaxed);
@@ -4093,7 +4093,7 @@ Manufacturer: Samsung
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "OnlyAvd", "target=android-34\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-45991")]);
         // Console never answers → serial stays unresolved → sole-unclaimed
         // heuristic attributes it to the only AVD.
@@ -4118,7 +4118,7 @@ Manufacturer: Samsung
         // ambiguous, the heuristic must not fire.
         make_avd(&avd_home, "AvdA", "target=android-34\n");
         make_avd(&avd_home, "AvdB", "target=android-35\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-45996")]);
         let tool_dir = tmp.path().join("tools");
         std::fs::create_dir_all(&tool_dir).unwrap();
@@ -4138,7 +4138,7 @@ Manufacturer: Samsung
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "DiagAvd", "target=android-34\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let tool_dir = tmp.path().join("tools");
         std::fs::create_dir_all(&tool_dir).unwrap();
         write_avd_name_adb(&tool_dir, "", true);
@@ -4172,7 +4172,7 @@ Manufacturer: Samsung
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
         make_avd(&avd_home, "AnyAvd", "target=android-34\n");
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let mut offline = FakeDevice::ready("emulator-45992");
         offline.state = "offline".to_string();
         let mut unauthorized = FakeDevice::ready("emulator-45993");
@@ -4203,7 +4203,7 @@ Manufacturer: Samsung
         // the `!wedged.is_empty()` dispatch inside list_avds still runs.
         let avd_home = tmp.path().join("avd");
         std::fs::create_dir_all(&avd_home).unwrap();
-        env.set("ANDROID_AVD_HOME", &avd_home.display().to_string());
+        env.set("ANDROID_AVD_HOME", avd_home.display().to_string());
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("emulator-48100")]);
         write_wedged_adb(tmp.path());
         prepend_path(&mut env, tmp.path());
@@ -4731,7 +4731,7 @@ Manufacturer: Samsung
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         let home_var = sdk_home_var();
-        env.set(home_var, &tmp.path().join("empty").display().to_string());
+        env.set(home_var, tmp.path().join("empty").display().to_string());
         isolate_path(&mut env, tmp.path());
         let err = start_avd("Pixel_7").await.unwrap_err();
         assert!(err.contains("emulator not found"), "{err}");
@@ -5260,7 +5260,7 @@ Manufacturer: Samsung
         // resolves `~/Library/Android/sdk` or ANDROID_HOME to a real adb.
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
-        env.set("HOME", &tmp.path().display().to_string());
+        env.set("HOME", tmp.path().display().to_string());
         isolate_path(&mut env, tmp.path());
         let err = stop_avd("emulator-49701").await.unwrap_err();
         assert!(err.contains("adb binary not found"), "{err}");
@@ -5723,7 +5723,7 @@ Manufacturer: Samsung
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         let home_var = sdk_home_var();
-        env.set(home_var, &tmp.path().join("nohome").display().to_string());
+        env.set(home_var, tmp.path().join("nohome").display().to_string());
         let err = list_system_images().await.unwrap_err();
         assert!(err.contains("ANDROID_HOME not set"), "{err}");
         // SDK root whose tool paths can't spawn (NUL byte) → spawn failure.
@@ -5738,7 +5738,7 @@ Manufacturer: Samsung
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         let home_var = sdk_home_var();
-        env.set(home_var, &tmp.path().join("nohome").display().to_string());
+        env.set(home_var, tmp.path().join("nohome").display().to_string());
         isolate_path(env, tmp.path());
         *SDK_ROOT_OVERRIDE.lock() = None;
     }
@@ -6082,7 +6082,7 @@ Manufacturer: Samsung
         assert!(detect_java_17_plus().is_none());
         // JAVA_HOME wins when version ok.
         let home = make_fake_jdk(tmp.path(), "env-jdk");
-        env.set("JAVA_HOME", &home.display().to_string());
+        env.set("JAVA_HOME", home.display().to_string());
         assert_eq!(detect_java_17_plus(), Some(home));
         // JAVA_HOME too old → falls to JBR.
         let jbr = make_fake_jdk(tmp.path(), "jbr");
@@ -6090,7 +6090,7 @@ Manufacturer: Samsung
         *JAVA_VERSION_STUB.lock() = Some(java_stub_ok("jbr"));
         env.set(
             "JAVA_HOME",
-            &tmp.path().join("env-jdk").display().to_string(),
+            tmp.path().join("env-jdk").display().to_string(),
         );
         assert_eq!(detect_java_17_plus(), Some(jbr));
         // JBR missing → JDK roots scan. Each layout gets its own root dir so

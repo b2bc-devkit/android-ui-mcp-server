@@ -38,10 +38,6 @@ export interface HeaderProps {
   shuttingDown: boolean;
   /** Callback invoked when the user clicks "stop MCP server". */
   onShutdownServer: () => void;
-  /** Whether a bundled uninstaller exists (installed builds only). */
-  uninstallAvailable?: boolean;
-  /** Callback invoked when the user clicks "uninstall". */
-  onUninstall: () => void;
   /** Whether the left tool pane is collapsed. */
   leftPaneCollapsed: boolean;
   /** Toggle the left tool pane. */
@@ -71,8 +67,6 @@ export function Header({
   localeOptions,
   shuttingDown,
   onShutdownServer,
-  uninstallAvailable,
-  onUninstall,
   leftPaneCollapsed,
   onToggleLeftPane,
   rightPaneCollapsed,
@@ -92,11 +86,6 @@ export function Header({
     console.debug('[Header] action: shutdown MCP server');
     onShutdownServer();
   }, [onShutdownServer]);
-
-  const onUninstallClick = useCallback(() => {
-    console.debug('[Header] action: uninstall');
-    onUninstall();
-  }, [onUninstall]);
 
   const onResetDockLayoutClick = useCallback(() => {
     console.debug('[Header] action: reset dock layout');
@@ -182,17 +171,6 @@ export function Header({
             testId="reset-dock-layout"
           >
             {t('restoreDefaultLayout')}
-          </AppButton>
-        ) : null}
-        {uninstallAvailable ? (
-          <AppButton
-            className="mcp-uninstall-btn"
-            danger
-            icon={<Codicon name="trash" />}
-            disabled={shuttingDown}
-            onClick={onUninstallClick}
-          >
-            {t('uninstall')}
           </AppButton>
         ) : null}
         <span className="top-control top-control-language">

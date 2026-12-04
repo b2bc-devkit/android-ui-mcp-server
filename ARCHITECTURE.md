@@ -242,10 +242,11 @@ The core Rust library. Pure domain logic with no Tauri or transport dependencies
 - **`webview/`** — WebView session manager (CDP bridge via ADB).
 - **`setup/`** — MCP client config file writing.
 
-### `crates/mcp-common/` — Shared Types
+### Shared utilities — merged into `crates/mcp-server/`
 
-Shared types and utilities: client detection (`detect.rs`), tool definition
-types (`registry.rs`).
+Process spawning, MCP client detection and test utilities now live inside the
+domain library (`process.rs`, `setup/mcp_clients.rs`, `testutil/`). The former
+`mcp-common` crate no longer exists.
 
 ### `crates/android-mcp-proxy/` — Thin Proxy Binary
 
@@ -273,12 +274,11 @@ TypeScript React app loaded by Tauri's WebView:
 - **`components/LivePreviewSection.tsx`** — Native `Channel<Vec<u8>>` live
   preview (no WebSocket).
 
-### `installer/` — Windows Installer
+### Distribution
 
-Custom Tauri/Rust installer (5-step wizard). Detects and uninstalls old
-versions, extracts the app zip, writes MCP client config files, creates
-shortcuts, and registers uninstall entries. Available in offline (embedded zip)
-and online (downloads at runtime) variants.
+The legacy custom installer was removed. macOS distribution is a single
+universal zip containing `Android UI MCP Server.app` and `android-mcp-proxy`;
+the private `b2bc-devkit/homebrew-tap` cask installs both artifacts.
 
 ## Per-Serial Mutex
 

@@ -176,12 +176,7 @@ export const ja = {
   sessionOnlineNo: 'オフライン',
   stopMcpServer: 'MCPサーバーを停止',
   restoreDefaultLayout: 'デフォルトレイアウトに戻す',
-  uninstall: 'アンインストール',
   cancel: 'キャンセル',
-  uninstallConfirmTitle: 'Android UI MCP Server をアンインストールしますか？',
-  uninstallConfirmContent:
-    'アプリ、AIツール内の設定、すべてのショートカットが削除されます。アプリは終了します。',
-  uninstallError: 'アンインストーラーを起動できませんでした',
   shutdownRequested: 'サーバーのシャットダウンが要求されました。アプリケーションは終了します。',
   toolCallsHistory: 'ツール呼び出し履歴',
   noToolCalls: 'ツール呼び出しはまだありません。',

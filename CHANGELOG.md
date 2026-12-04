@@ -5,6 +5,13 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.1] — 2026-12-04
+
+### Fixed
+- **macOS release workflow** — installs the Cargo quality tools required by the
+  repository's npm lifecycle scripts before `npm ci`, allowing tagged universal
+  releases and Homebrew tap publication to complete on a clean GitHub runner.
+
 ## [3.1.0] — 2026-12-04
 
 ### Added

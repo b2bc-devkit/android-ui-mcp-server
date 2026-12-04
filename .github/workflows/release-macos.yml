@@ -24,6 +24,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-cli@2.12.4
+      - name: Install Rust quality tools
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2, cargo-machete@0.9.2
       - run: npm ci
       - name: Build universal app zip
         run: npm run dist:macos

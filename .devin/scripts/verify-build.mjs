@@ -2,40 +2,38 @@
 /**
  * verify-build.mjs — Stop hook for Devin CLI.
  *
- * Verifies the change, produces a fresh binary and restarts the app —
- * fast, incremental, parallel. Three things run at once:
+ * Verifies the change and produces a fresh binary — fast, incremental,
+ * parallel. It deliberately does NOT start the app afterwards: the
+ * Homebrew-installed app is the runtime instance, and starting a second
+ * workspace-built server here would conflict with it. Two things run at once:
  *
  *   Track A: `npm run verify:quick` — all quality gates (readme-nav,
  *            build:ui, lint:check, trivy, cargo:deny, cargo:clippy,
- *            cargo:machete, cargo:fmt) + unit/script tests +
- *            check:installer. Fully Wireit-cached, so unchanged gates
- *            are skipped instantly. Deliberately NO release builds —
- *            a cold `--release` of three binaries can exceed the hook
- *            budget on its own.
+ *            cargo:machete, cargo:fmt) + unit/script tests. Fully
+ *            Wireit-cached, so unchanged gates are skipped instantly.
+ *            Deliberately NO release builds — a cold `--release` can
+ *            exceed the hook budget on its own.
  *   Track B: `cargo build` (debug) of the app + proxy — incremental
- *            and several times faster than release; produces
- *            target/debug/android-ui-mcp-server(.exe) for restart.
+ *            and several times faster than release; proves that
+ *            target/debug/android-ui-mcp-server(.exe) can be produced.
  *            The mcp-server lib builds transitively. Cargo serializes
  *            its own parts on the target-dir lock (a cached/skipped
  *            clippy doesn't even contend); all non-cargo gates run
  *            truly in parallel with the build.
  *
- * On success the hook kills the running app via the repo's
- * killRunningInstances.mjs and spawns the fresh debug binary detached,
- * so the session always ends with a live, up-to-date instance. The
- * extra kill also covers the "nothing changed" case where the
- * single-instance plugin would otherwise route the new launch to a
- * stale process.
+ * On success the hook only verifies that the expected debug binary
+ * exists. It neither kills nor starts app instances: process lifecycle is
+ * owned by the user/Homebrew installation, not by this verification hook.
  *
  * Progress: a line per Wireit step transition plus a heartbeat every
  * ~15 s of silence, e.g.
  *   [verify] 9/16 steps (56%) — running: build:ui — elapsed 84s
  *
- * Any failing track — or failure to start the new instance — blocks the
- * Stop event (exit 2) with the tail of the failed output, forcing the
- * agent to fix it before finishing.
+ * Any failing track — or a missing expected binary after a green build —
+ * blocks the Stop event (exit 2) with the tail of the failed output,
+ * forcing the agent to fix it before finishing.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -164,51 +162,12 @@ function wireLines(track, stream) {
   });
 }
 
-// ── Instance management ────────────────────────────────────────────────
-// Reuses the repo's kill script (same one Wireit runs before binary
-// builds): it terminates android-ui-mcp-server, android-mcp-proxy and the
-// installer binary on every platform, and treats "nothing running" as
-// fine. Output goes to stderr — stdout is reserved for the hook's JSON.
-function killRunningInstance() {
-  const res = spawnSync(process.execPath, ['scripts/killRunningInstances.mjs'], {
-    cwd: projectDir,
-    encoding: 'utf8',
-    windowsHide: true,
-  });
-  const out = `${res.stdout ?? ''}${res.stderr ?? ''}`.trim();
-  if (out) process.stderr.write(`${out}\n`);
-  if (res.error || res.status !== 0) {
-    process.stderr.write(
-      `[verify-build] Kill script reported a problem (exit ${res.status}) — continuing anyway.\n`,
-    );
-  }
-}
-
-// Spawn the freshly built binary detached so it outlives this hook.
+// ── Built-artifact validation ─────────────────────────────────────────
 // A missing binary after a green build means something is off — block.
-function startNewInstance() {
-  if (!existsSync(exePath)) {
-    process.stderr.write(`[verify-build] Built binary not found: ${exePath}\n`);
-    return false;
-  }
-  process.stderr.write(`[verify-build] Starting new instance: ${exePath}\n`);
-  try {
-    const app = spawn(exePath, [], {
-      cwd: projectDir,
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    app.on('error', (err) => {
-      process.stderr.write(`[verify-build] New instance failed to start: ${err.message}\n`);
-    });
-    app.unref();
-    process.stderr.write(`[verify-build] New instance started (pid ${app.pid}).\n`);
-    return true;
-  } catch (err) {
-    process.stderr.write(`[verify-build] Failed to start instance: ${err?.message ?? err}\n`);
-    return false;
-  }
+function builtBinaryExists() {
+  if (existsSync(exePath)) return true;
+  process.stderr.write(`[verify-build] Built binary not found: ${exePath}\n`);
+  return false;
 }
 
 // ── Run ─────────────────────────────────────────────────────────────────
@@ -234,14 +193,13 @@ function finish(code) {
 
   if (code === 0) {
     process.stderr.write('\n[verify-build] All checks passed and the binary built.\n');
-    process.stderr.write(`[verify-build] Stopping running ${EXE_NAME} instance (if any)…\n`);
-    killRunningInstance();
-    if (startNewInstance()) {
+    process.stderr.write('[verify-build] Not starting a workspace server; the Homebrew app owns runtime.\n');
+    if (builtBinaryExists()) {
       process.exit(0);
     }
     const response = {
       decision: 'block',
-      reason: `Verification passed but the new app instance failed to start (${exePath}). Investigate before finishing.`,
+      reason: `Verification passed but the expected binary is missing (${exePath}). Investigate before finishing.`,
     };
     process.stdout.write(JSON.stringify(response));
     process.exit(2);

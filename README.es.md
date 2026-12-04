@@ -76,7 +76,7 @@ npm run build              # solo puertas de calidad:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # solo construye el bundle de la UI de administración (vite)
-npm run build:rust         # cargo build --release -p mcp-server (backend en Rust)
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (backend en Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (app Tauri)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```

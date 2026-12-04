@@ -80,7 +80,7 @@ npm run build              # 품질 게이트만:
                             #   vite build (UI) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # 관리 UI 번들만 빌드 (vite)
-npm run build:rust         # cargo build --release -p mcp-server (Rust 백엔드)
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (Rust 백엔드)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (Tauri 앱)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```

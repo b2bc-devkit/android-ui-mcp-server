@@ -75,12 +75,12 @@ ui/src/
 
 ```
 npm run verify             # 完整验证（Wireit 缓存）：
-                            #   质量门禁（build）+ 发布构建（rust、tauri、installer）
+                            #   质量门禁（build）+ 发布构建（rust、tauri）
 npm run build              # 仅质量门禁：
                             #   vite build（UI）+ lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # 仅构建管理 UI 包（vite）
-npm run build:rust         # cargo build --release -p mcp-server（Rust 后端）
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy（Rust 后端）
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app（Tauri 应用）
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```

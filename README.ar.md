@@ -76,7 +76,7 @@ npm run build              # بوابات الجودة فقط:
                             #   vite build (واجهة المستخدم) + lint:check + trivy:scan
                             #   + cargo:fmt + cargo:clippy + cargo:deny + cargo:machete
 npm run build:ui           # بناء حزمة واجهة الإدارة فقط (vite)
-npm run build:rust         # cargo build --release -p mcp-server (خلفية Rust)
+npm run build:rust         # cargo build --release -p mcp-server -p android-mcp-proxy (خلفية Rust)
 npm run build:tauri        # cargo build --release -p android-ui-mcp-server-app (تطبيق Tauri)
 npm start                  # build + run Tauri app in release mode (cargo run --release -p android-ui-mcp-server-app)
 ```

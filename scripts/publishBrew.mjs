@@ -102,8 +102,11 @@ if (push) {
   const commitName = process.env.BREW_TAP_COMMIT_NAME || 'Marcin Uliasz';
   const commitEmail = process.env.BREW_TAP_COMMIT_EMAIL || 'marcin.uliasz@pm.me';
   const run = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { cwd: tapDir, stdio: 'inherit' });
-  run('git', ['add', 'Formula/android-ui-mcp-server.rb', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb', 'README.md']);
-  // (the lib file is only removed, never added — the repos are public now)
+  run('git', ['add', 'Formula/android-ui-mcp-server.rb', 'README.md']);
+  // The obsolete files vanish from both worktree and index once their
+  // removal is published, and `git add` rejects a pathspec matching nothing —
+  // `git rm --cached --ignore-unmatch` covers every state instead.
+  run('git', ['rm', '-q', '--cached', '--ignore-unmatch', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb']);
   const status = execFileSync('git', ['status', '--porcelain'], { cwd: tapDir, encoding: 'utf8' });
   if (status.trim() === '') {
     console.log('[brew-publish] tap already up to date.');

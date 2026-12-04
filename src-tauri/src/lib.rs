@@ -7,6 +7,7 @@ mod commands;
 #[cfg(not(target_os = "windows"))]
 mod e2e_bridge;
 mod embedded;
+mod update;
 
 use commands::{
     AppRuntime, get_adb_runtime, get_bootstrap, get_live_preview_options, get_snapshot,

@@ -43,8 +43,10 @@ import { SessionsList } from './components/SessionsList.js';
 import { SetupSection } from './components/SetupSection.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
+import { UpdateControl } from './components/UpdateControl.js';
 import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
 import { Wizard } from './components/Wizard.js';
+import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useCollapsedSections } from './hooks/useCollapsedSections.js';
 import { useDockLayout } from './hooks/useDockLayout.js';
 import { useConnectLookup } from './hooks/useConnectLookup.js';
@@ -158,6 +160,14 @@ export function App() {
   );
   // ── Error toast system ─────────────────────────────────────────────────
   const { showError, showSuccess, showInfo } = useErrorToast();
+
+  // ── Application updater (Homebrew on macOS) ────────────────────────────
+  const {
+    status: appUpdateStatus,
+    checkNow: checkAppUpdate,
+    installUpdate: installAppUpdate,
+    restartToUpdate: restartAppUpdate,
+  } = useAppUpdate();
 
   // ── Diagnostics log (kept outside the snapshot, batched per frame) ─────
   const { logs, appendLog, replaceServerLogs, clearLogs } = useLogBuffer();
@@ -532,6 +542,24 @@ export function App() {
   const onShutdownServer = useCallback(async () => {
     await sessions.onShutdownServer();
   }, [sessions]);
+
+  const onAppUpdateCheck = useCallback(() => {
+    void checkAppUpdate().catch((error: unknown) => {
+      showError(t('updateActionFailed'), error, { t });
+    });
+  }, [checkAppUpdate, showError, t]);
+
+  const onAppUpdateInstall = useCallback(() => {
+    void installAppUpdate().catch((error: unknown) => {
+      showError(t('updateActionFailed'), error, { t });
+    });
+  }, [installAppUpdate, showError, t]);
+
+  const onAppUpdateRestart = useCallback(() => {
+    void restartAppUpdate().catch((error: unknown) => {
+      showError(t('updateActionFailed'), error, { t });
+    });
+  }, [restartAppUpdate, showError, t]);
 
 
   // Destructured so the callback deps stay referentially stable — the `dock`
@@ -931,6 +959,15 @@ export function App() {
             onToggleRightPane={onToggleRightPane}
             dockRearranged={!dock.isDefaultLayout}
             onResetDockLayout={onResetDockLayout}
+            updateControl={
+              <UpdateControl
+                t={t}
+                status={appUpdateStatus}
+                onCheck={onAppUpdateCheck}
+                onInstall={onAppUpdateInstall}
+                onRestart={onAppUpdateRestart}
+              />
+            }
           />
 
           <div className="app-body">

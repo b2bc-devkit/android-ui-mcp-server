@@ -1,5 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { AdbRuntime, BootstrapPayload, EmulatorAvd, Snapshot } from './types.js';
+import type {
+  AdbRuntime,
+  AppUpdateStatus,
+  BootstrapPayload,
+  EmulatorAvd,
+  Snapshot,
+} from './types.js';
 import { debugLog } from './utils/debugLog.js';
 
 export interface LivePreviewInfo {
@@ -79,6 +85,34 @@ export const nativeClient = {
   command<T>(operation: string, payload: Record<string, unknown> = {}): Promise<T> {
     debugLog(`[nativeClient] invoke ui_command: ${operation}`, payload);
     return invoke<T>('ui_command', { request: { operation, payload } });
+  },
+
+  getAppUpdateStatus(): Promise<AppUpdateStatus> {
+    debugLog('[nativeClient] invoke ui_command: app_update.status');
+    return invoke<AppUpdateStatus>('ui_command', {
+      request: { operation: 'app_update.status', payload: {} },
+    });
+  },
+
+  checkAppUpdate(): Promise<AppUpdateStatus> {
+    debugLog('[nativeClient] invoke ui_command: app_update.check');
+    return invoke<AppUpdateStatus>('ui_command', {
+      request: { operation: 'app_update.check', payload: {} },
+    });
+  },
+
+  installAppUpdate(): Promise<AppUpdateStatus> {
+    debugLog('[nativeClient] invoke ui_command: app_update.install');
+    return invoke<AppUpdateStatus>('ui_command', {
+      request: { operation: 'app_update.install', payload: {} },
+    });
+  },
+
+  restartToUpdate(): Promise<{ success: boolean }> {
+    debugLog('[nativeClient] invoke ui_command: app_update.restart');
+    return invoke<{ success: boolean }>('ui_command', {
+      request: { operation: 'app_update.restart', payload: {} },
+    });
   },
 
   getBootstrap(): Promise<BootstrapPayload> {

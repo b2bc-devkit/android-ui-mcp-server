@@ -32,6 +32,8 @@ export interface IconButtonProps
   className?: string;
   /** Optional data-testid for e2e locators. */
   testId?: string;
+  /** Suppresses native/Ant tooltips when a parent popover already explains the control. */
+  disableTooltip?: boolean;
   /**
    * When set, `title` renders through an antd `Tooltip` at this placement
    * instead of the native `title` attribute (avoids a double tooltip).
@@ -54,6 +56,7 @@ export function IconButton({
   loading = false,
   className,
   testId,
+  disableTooltip = false,
   tooltipPlacement,
   ...rest
 }: IconButtonProps): React.ReactElement {
@@ -82,12 +85,12 @@ export function IconButton({
       disabled={disabled}
       loading={loading}
       aria-label={title}
-      title={tooltipPlacement ? undefined : title}
+      title={disableTooltip || tooltipPlacement ? undefined : title}
       data-testid={testId}
     />
   );
 
-  if (!tooltipPlacement) return button;
+  if (!tooltipPlacement || disableTooltip) return button;
   return (
     <Tooltip title={title} placement={tooltipPlacement}>
       {button}

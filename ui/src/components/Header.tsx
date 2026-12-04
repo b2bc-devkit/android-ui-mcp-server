@@ -50,6 +50,8 @@ export interface HeaderProps {
   dockRearranged: boolean;
   /** Restore the default dock layout. */
   onResetDockLayout: () => void;
+  /** Optional updater control rendered before the MCP controls. */
+  updateControl?: React.ReactNode;
 }
 
 /**
@@ -73,6 +75,7 @@ export function Header({
   onToggleRightPane,
   dockRearranged,
   onResetDockLayout,
+  updateControl,
 }: HeaderProps): React.ReactElement {
   const onThemeModeChange = useCallback(
     (value: string) => {
@@ -154,6 +157,7 @@ export function Header({
       <div className="topbar-spacer" />
 
       <Space size={12} className="topbar-controls">
+        {updateControl}
         <AppButton
           className="mcp-shutdown-btn"
           danger

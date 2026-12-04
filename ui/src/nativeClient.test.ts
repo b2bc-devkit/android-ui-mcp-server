@@ -99,6 +99,37 @@ describe('nativeClient', () => {
     );
   });
 
+  it('app update methods invoke their ui_command operations', async () => {
+    const status = {
+      phase: 'readyToRestart',
+      currentVersion: '3.0.0',
+      availableVersion: '3.1.0',
+      packageManager: 'homebrew',
+    };
+    setInvokeHandler('ui_command', (_cmd, args) => {
+      const req = args.request as { operation: string };
+      return req.operation === 'app_update.restart' ? { success: true } : status;
+    });
+
+    await expect(nativeClient.getAppUpdateStatus()).resolves.toEqual(status);
+    await expect(nativeClient.checkAppUpdate()).resolves.toEqual(status);
+    await expect(nativeClient.installAppUpdate()).resolves.toEqual(status);
+    await expect(nativeClient.restartToUpdate()).resolves.toEqual({ success: true });
+
+    expect(mockState.invokeMock).toHaveBeenNthCalledWith(1, 'ui_command', {
+      request: { operation: 'app_update.status', payload: {} },
+    });
+    expect(mockState.invokeMock).toHaveBeenNthCalledWith(2, 'ui_command', {
+      request: { operation: 'app_update.check', payload: {} },
+    });
+    expect(mockState.invokeMock).toHaveBeenNthCalledWith(3, 'ui_command', {
+      request: { operation: 'app_update.install', payload: {} },
+    });
+    expect(mockState.invokeMock).toHaveBeenNthCalledWith(4, 'ui_command', {
+      request: { operation: 'app_update.restart', payload: {} },
+    });
+  });
+
   it('requestShutdown invokes request_app_shutdown', async () => {
     setInvokeHandler('request_app_shutdown', () => undefined);
     await nativeClient.requestShutdown();

@@ -5,6 +5,20 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] — 2026-12-04
+
+### Added
+- **Automatic application updates on macOS** — Homebrew-managed installations
+  now check `b2bc-devkit/homebrew-tap` in the background, download and install
+  available cask updates automatically, and expose update state in the desktop
+  UI.
+- **Restart to Update** — once Homebrew has staged the updated app, the header
+  shows a prominent restart action. Restarting performs the app's coordinated
+  shutdown and relaunches the updated `/Applications` copy.
+- **Localized updater UI** — updater status and actions are available in all 12
+  existing UI locales; unsupported/non-Homebrew installations remain hidden and
+  report a clean unsupported status through native IPC.
+
 ## [3.0.0] — 2025-01
 
 ### Added

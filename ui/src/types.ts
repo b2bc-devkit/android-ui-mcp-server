@@ -43,6 +43,29 @@ export type ThemeMode = 'light' | 'dark';
 /** Native UI event channel connection state. */
 export type ChannelState = 'connecting' | 'connected' | 'error' | 'inactive';
 
+
+// ─── Application updates ────────────────────────────────────────────────────
+
+/** Update lifecycle phase reported by the native updater. */
+export type AppUpdatePhase =
+  | 'unsupported'
+  | 'unchecked'
+  | 'checking'
+  | 'upToDate'
+  | 'installing'
+  | 'readyToRestart'
+  | 'error';
+
+/** User-facing application update status. */
+export interface AppUpdateStatus {
+  phase: AppUpdatePhase;
+  currentVersion: string;
+  availableVersion?: string;
+  packageManager?: string;
+  message?: string;
+  checkedAtMs?: number;
+}
+
 // ─── Snapshot ──────────────────────────────────────────────────────────────
 
 /** A single active ADB session (USB or WiFi). */

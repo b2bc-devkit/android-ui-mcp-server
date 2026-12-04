@@ -20,3 +20,25 @@
 @import './styles/misc.css';
 @import './styles/markdown.css';
 @import './styles/overlays.css';
+
+/* ─── Application update control ───────────────────────────────────────── */
+.update-control-trigger {
+  display: inline-flex;
+}
+
+.update-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.update-details-table {
+  margin: 0;
+}
+
+.update-details-message {
+  margin: 0 !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

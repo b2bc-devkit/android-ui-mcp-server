@@ -1,0 +1,138 @@
+/**
+ * `UpdateControl` — compact Devin-style updater affordance for the top bar.
+ *
+ * Ordinary states are a small icon with a details popover. Once Homebrew has
+ * downloaded and installed an update, the control becomes the prominent
+ * `Restart to Update` button.
+ */
+import { Popover, Typography } from 'antd';
+import type React from 'react';
+import type { AppUpdateStatus } from '../types.js';
+import { AppButton, Codicon, IconButton } from './ui/index.js';
+
+/** Props for {@link UpdateControl}. */
+export interface UpdateControlProps {
+  /** Translation function for the active locale. */
+  t: (key: string) => string;
+  /** Latest updater status (`undefined` while first loading). */
+  status: AppUpdateStatus | undefined;
+  /** Start a check (which also downloads/installs automatically). */
+  onCheck: () => void;
+  /** Retry installation of an already discovered update. */
+  onInstall: () => void;
+  /** Restart into the installed update. */
+  onRestart: () => void;
+}
+
+/**
+ * Renders the update status/action control.
+ *
+ * @param props - The {@link UpdateControlProps} for the component.
+ * @returns The updater control, or `null` on unsupported installations.
+ */
+export function UpdateControl({
+  t,
+  status,
+  onCheck,
+  onInstall,
+  onRestart,
+}: UpdateControlProps): React.ReactElement | null {
+  if (!status || status.phase === 'unsupported') return null;
+
+  if (status.phase === 'readyToRestart') {
+    return (
+      <AppButton
+        type="primary"
+        size="small"
+        icon={<Codicon name="debug-restart" />}
+        onClick={onRestart}
+        testId="restart-to-update"
+      >
+        {t('restartToUpdate')}
+      </AppButton>
+    );
+  }
+
+  let icon = 'cloud-download';
+  let title = t('updateCheckForUpdates');
+  let tone: 'default' | 'accent' | 'danger' = 'default';
+  let loading = false;
+  let onClick = onCheck;
+
+  if (status.phase === 'checking') {
+    icon = 'sync';
+    title = t('updateChecking');
+    loading = true;
+  } else if (status.phase === 'upToDate') {
+    icon = 'check';
+    title = t('updateUpToDate');
+  } else if (status.phase === 'installing') {
+    icon = 'sync';
+    title = t('updateInstalling');
+    tone = 'accent';
+    loading = true;
+  } else if (status.phase === 'error') {
+    icon = 'warning';
+    title = status.availableVersion ? t('updateRetryInstall') : t('updateRetryCheck');
+    tone = 'danger';
+    onClick = status.availableVersion ? onInstall : onCheck;
+  }
+
+  const checkedAt = status.checkedAtMs ? new Date(status.checkedAtMs) : null;
+
+  return (
+    <Popover
+      trigger="hover"
+      placement="bottomRight"
+      title={title}
+      content={
+        <div className="update-details">
+          <table className="details-table update-details-table">
+            <tbody>
+              <tr>
+                <td className="details-table-dim">{t('updateCurrentVersion')}</td>
+                <td className="details-table-wrap">{status.currentVersion}</td>
+              </tr>
+              {status.availableVersion ? (
+                <tr>
+                  <td className="details-table-dim">{t('updateAvailableVersion')}</td>
+                  <td className="details-table-wrap">{status.availableVersion}</td>
+                </tr>
+              ) : null}
+              {status.packageManager ? (
+                <tr>
+                  <td className="details-table-dim">{t('updatePackageManager')}</td>
+                  <td className="details-table-wrap">{status.packageManager}</td>
+                </tr>
+              ) : null}
+              {checkedAt ? (
+                <tr>
+                  <td className="details-table-dim">{t('updateLastChecked')}</td>
+                  <td className="details-table-wrap">{checkedAt.toLocaleString()}</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+          {status.message ? (
+            <Typography.Paragraph type="danger" className="update-details-message">
+              {status.message}
+            </Typography.Paragraph>
+          ) : null}
+        </div>
+      }
+    >
+      <span className="update-control-trigger">
+        <IconButton
+          icon={<Codicon name={icon} />}
+          onClick={onClick}
+          title={title}
+          tone={tone}
+          loading={loading}
+          disabled={loading}
+          testId="app-update-control"
+          disableTooltip
+        />
+      </span>
+    </Popover>
+  );
+}

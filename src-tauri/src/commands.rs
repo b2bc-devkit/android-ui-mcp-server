@@ -1,3 +1,4 @@
+use crate::update::AppUpdater;
 use mcp_server::adb::{AdbManager, AdbResult};
 use mcp_server::app_event::{AppEvent, ImageInstallKind};
 use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
@@ -31,6 +32,7 @@ pub(crate) struct AppRuntime {
     mcp_host: Arc<Mutex<Option<McpHost>>>,
     pub emulators: EmulatorCache,
     pub scrcpy: &'static ScrcpySessionManager,
+    pub updater: AppUpdater,
     /// Process-exit hook — `AppHandle::exit` in production, an injectable spy
     /// under `cfg(test)` so `AppRuntime` can be built without a live Tauri
     /// app. Kept as a trait object (not `AppHandle`) precisely so tests can
@@ -60,14 +62,20 @@ impl AppRuntime {
         // thread outside a Tokio runtime, so we defer the calls into a
         // `tauri::async_runtime::spawn` block where the Tokio context is
         // available.
+        let updater = AppUpdater::detect();
         let diag_for_broadcaster = Arc::clone(&diagnostics);
         let emulators_for_broadcaster = emulators.clone();
+        let updater_for_loop = updater.clone();
+        let cancel_for_update_loop = cancel.clone();
         tauri::async_runtime::spawn(async move {
             diag_for_broadcaster.start_broadcaster();
             emulator::spawn_emulator_broadcaster(
                 (*diag_for_broadcaster).clone(),
                 emulators_for_broadcaster,
             );
+            updater_for_loop
+                .run_auto_update_loop(cancel_for_update_loop)
+                .await;
         });
 
         Self {
@@ -76,6 +84,7 @@ impl AppRuntime {
             mcp_host: Arc::new(Mutex::new(None)),
             emulators,
             scrcpy: mcp_server::scrcpy::scrcpy(),
+            updater,
             exit_app: Arc::new(move |code| app_handle.exit(code)),
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             cancel,
@@ -89,12 +98,23 @@ impl AppRuntime {
     /// shutdown paths would deliver to `AppHandle::exit`.
     #[cfg(test)]
     pub(crate) fn for_test(exit_app: Arc<dyn Fn(i32) + Send + Sync>) -> Self {
+        Self::for_test_with_updater(exit_app, AppUpdater::unsupported_for_test())
+    }
+
+    /// Test constructor with an injectable updater — update command dispatch
+    /// tests use a ready/supported updater without touching real Homebrew.
+    #[cfg(test)]
+    pub(crate) fn for_test_with_updater(
+        exit_app: Arc<dyn Fn(i32) + Send + Sync>,
+        updater: AppUpdater,
+    ) -> Self {
         Self {
             diagnostics: Arc::new(Diagnostics::new("app-runtime-test")),
             registry: Arc::new(ToolRegistry::new()),
             mcp_host: Arc::new(Mutex::new(None)),
             emulators: EmulatorCache::new(),
             scrcpy: mcp_server::scrcpy::scrcpy(),
+            updater,
             exit_app,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             cancel: CancellationToken::new(),
@@ -690,6 +710,11 @@ fn default_server_command() -> String {
     proxy_command_next_to_exe(std::env::current_exe().ok())
 }
 
+fn update_status_json(status: crate::update::AppUpdateStatus) -> Result<serde_json::Value, String> {
+    serde_json::to_value(status)
+        .map_err(|error| format!("failed to serialize update status: {error}"))
+}
+
 #[tauri::command]
 pub(crate) async fn ui_command(
     state: State<'_, AppRuntime>,
@@ -1132,6 +1157,14 @@ pub(crate) async fn ui_command_inner(
                 .diagnostics
                 .set_status("info", "Waiting for transport choice (USB/WiFi).")
                 .await;
+            Ok(serde_json::json!({ "success": true }))
+        }
+        "app_update.status" => update_status_json(state.updater.status()),
+        "app_update.check" => update_status_json(state.updater.check_for_updates().await?),
+        "app_update.install" => update_status_json(state.updater.install_update().await?),
+        "app_update.restart" => {
+            state.updater.restart_to_update()?;
+            state.request_quit();
             Ok(serde_json::json!({ "success": true }))
         }
         "control.stop" => {
@@ -2160,6 +2193,75 @@ mod tests {
         UiRequest {
             operation: operation.to_string(),
             payload,
+        }
+    }
+
+    /// Update operations are ordinary `ui_command` requests: status/check/
+    /// install serialize the updater state, while restart invokes the staged
+    /// restart launcher before the normal coordinated app shutdown.
+    #[tokio::test]
+    async fn ui_command_inner_app_update_ready_and_restart() {
+        let restart_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let launcher = {
+            let restart_count = Arc::clone(&restart_count);
+            Arc::new(move || {
+                restart_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            })
+        };
+        let updater = AppUpdater::ready_for_test(launcher);
+        let (spy, codes) = exit_spy();
+        let runtime = AppRuntime::for_test_with_updater(spy, updater);
+
+        let status = ui_command_inner(&runtime, ui_req("app_update.status", serde_json::json!({})))
+            .await
+            .unwrap();
+        assert_eq!(status["phase"], "readyToRestart");
+        assert_eq!(status["availableVersion"], "999.0.0");
+
+        // Once ready, repeated checks/install retries are stable no-ops rather
+        // than another Homebrew run.
+        for op in ["app_update.check", "app_update.install"] {
+            let value = ui_command_inner(&runtime, ui_req(op, serde_json::json!({})))
+                .await
+                .unwrap();
+            assert_eq!(value["phase"], "readyToRestart", "{op}");
+        }
+
+        let result = ui_command_inner(
+            &runtime,
+            ui_req("app_update.restart", serde_json::json!({})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["success"], true);
+        assert_eq!(restart_count.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(runtime.is_shutting_down());
+        assert!(
+            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            "restart-to-update never reached the coordinated exit hook"
+        );
+        assert_eq!(*codes.lock().unwrap(), vec![0]);
+    }
+
+    /// Unsupported installations surface updater actions as native command
+    /// errors rather than attempting platform package-manager mutation.
+    #[tokio::test]
+    async fn ui_command_inner_app_update_unsupported_errors() {
+        let (runtime, _codes) = test_runtime();
+        let status = ui_command_inner(&runtime, ui_req("app_update.status", serde_json::json!({})))
+            .await
+            .unwrap();
+        assert_eq!(status["phase"], "unsupported");
+        for op in [
+            "app_update.check",
+            "app_update.install",
+            "app_update.restart",
+        ] {
+            let error = ui_command_inner(&runtime, ui_req(op, serde_json::json!({})))
+                .await
+                .unwrap_err();
+            assert!(error.contains("Homebrew"), "{op}: {error}");
         }
     }
 

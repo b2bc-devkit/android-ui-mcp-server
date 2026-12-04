@@ -668,6 +668,28 @@ fn adb_with_server_repair(
     op(manager)
 }
 
+/// Resolve the command AI clients should spawn for the MCP proxy.
+///
+/// Homebrew installs `android-mcp-proxy` both at the cask root (for a shell
+/// `binary` link) and inside `Contents/MacOS` next to the application
+/// executable. GUI-launched AI clients often do not have Homebrew's prefix in
+/// `PATH`, so installed builds must write the absolute bundled path into MCP
+/// client configuration. Development builds fall back to PATH resolution.
+fn proxy_command_next_to_exe(exe: Option<std::path::PathBuf>) -> String {
+    exe.as_deref()
+        .and_then(std::path::Path::parent)
+        .map(|dir| dir.join("android-mcp-proxy"))
+        .filter(|path| path.is_file())
+        .map_or_else(
+            || "android-mcp-proxy".to_string(),
+            |path| path.to_string_lossy().into_owned(),
+        )
+}
+
+fn default_server_command() -> String {
+    proxy_command_next_to_exe(std::env::current_exe().ok())
+}
+
 #[tauri::command]
 pub(crate) async fn ui_command(
     state: State<'_, AppRuntime>,
@@ -881,8 +903,7 @@ pub(crate) async fn ui_command_inner(
             let server_command = payload
                 .get("command")
                 .and_then(serde_json::Value::as_str)
-                .unwrap_or("android-mcp-proxy")
-                .to_owned();
+                .map_or_else(default_server_command, ToOwned::to_owned);
             let server_name = payload
                 .get("name")
                 .and_then(serde_json::Value::as_str)
@@ -2156,6 +2177,30 @@ mod tests {
         for bad in ["has space", "semi;colon", "slash/x", "pipe|x", "unié"] {
             assert!(!is_valid_serial(bad), "{bad} should be invalid");
         }
+    }
+
+    #[test]
+    fn proxy_command_next_to_exe_prefers_bundled_proxy() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("android-ui-mcp-server");
+        let proxy = dir.path().join("android-mcp-proxy");
+        std::fs::write(&exe, b"exe").unwrap();
+        std::fs::write(&proxy, b"proxy").unwrap();
+        assert_eq!(
+            proxy_command_next_to_exe(Some(exe)),
+            proxy.to_string_lossy().into_owned()
+        );
+    }
+
+    #[test]
+    fn proxy_command_next_to_exe_falls_back_to_path_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("android-ui-mcp-server");
+        std::fs::write(&exe, b"exe").unwrap();
+        assert_eq!(proxy_command_next_to_exe(Some(exe)), "android-mcp-proxy");
+        assert_eq!(proxy_command_next_to_exe(None), "android-mcp-proxy");
+        // The production wrapper must tolerate whatever current_exe returns.
+        let _ = default_server_command();
     }
 
     #[test]

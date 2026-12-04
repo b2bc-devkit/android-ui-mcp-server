@@ -55,9 +55,6 @@ function buildUniversalProxy(workDir) {
   const universal = path.join(workDir, PROXY_NAME);
   run('lipo', ['-create', '-output', universal, arm, intel]);
   run('chmod', ['755', universal]);
-  if (process.env.APPLE_SIGNING_IDENTITY) {
-    run('codesign', ['--force', '--sign', process.env.APPLE_SIGNING_IDENTITY, universal]);
-  }
   return universal;
 }
 
@@ -71,19 +68,22 @@ function main() {
     throw new Error(`[dist:macos] App bundle missing: ${APP_BUNDLE}`);
   }
 
-  const signingIdentity = process.env.APPLE_SIGNING_IDENTITY;
-  if (signingIdentity) {
-    run('codesign', ['--force', '--deep', '--sign', signingIdentity, APP_BUNDLE]);
-    run('codesign', ['--verify', '--deep', '--strict', APP_BUNDLE]);
-  } else {
-    console.warn('[dist:macos] APPLE_SIGNING_IDENTITY not set — shipping an adhoc-signed app.');
-  }
-
   const staged = path.join(RELEASE_DIR, '.macos-staging');
   rmSync(staged, { recursive: true, force: true });
   mkdirSync(staged, { recursive: true });
-  run('ditto', [APP_BUNDLE, path.join(staged, APP_NAME)]);
-  buildUniversalProxy(staged);
+  const stagedApp = path.join(staged, APP_NAME);
+  run('ditto', [APP_BUNDLE, stagedApp]);
+  const proxy = buildUniversalProxy(staged);
+  run('ditto', [proxy, path.join(stagedApp, 'Contents', 'MacOS', PROXY_NAME)]);
+
+  const signingIdentity = process.env.APPLE_SIGNING_IDENTITY || '-';
+  if (!process.env.APPLE_SIGNING_IDENTITY) {
+    console.warn('[dist:macos] APPLE_SIGNING_IDENTITY not set — shipping an adhoc-signed app.');
+  }
+  run('codesign', ['--force', '--sign', signingIdentity, proxy]);
+  run('codesign', ['--force', '--sign', signingIdentity, path.join(stagedApp, 'Contents', 'MacOS', PROXY_NAME)]);
+  run('codesign', ['--force', '--deep', '--sign', signingIdentity, stagedApp]);
+  run('codesign', ['--verify', '--deep', '--strict', stagedApp]);
 
   mkdirSync(RELEASE_DIR, { recursive: true });
   const asset = path.join(

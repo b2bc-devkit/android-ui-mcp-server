@@ -12,6 +12,8 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    env:
+      BREW_TAP_TOKEN: ${{ secrets.BREW_TAP_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,11 +38,14 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
           asset="release/Android-UI-MCP-Server-${tag#v}-universal.zip"
-          gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag "$asset"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber
+          else
+            gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag "$asset"
+          fi
       - name: Update private Homebrew tap
         if: startsWith(github.ref, 'refs/tags/v') && env.BREW_TAP_TOKEN != ''
         env:
-          BREW_TAP_TOKEN: ${{ secrets.BREW_TAP_TOKEN }}
           GH_TOKEN: ${{ secrets.BREW_TAP_TOKEN }}
         run: |
           gh repo clone b2bc-devkit/homebrew-tap homebrew-tap

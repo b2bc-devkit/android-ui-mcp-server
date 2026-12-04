@@ -702,7 +702,6 @@ fn adb_with_server_repair(
 /// while the junction is repointed, so configs must reference the junction.
 #[cfg(windows)]
 fn normalize_scoop_current_path(path: std::path::PathBuf) -> std::path::PathBuf {
-    use std::path::Component;
     let components: Vec<_> = path.components().collect();
     // Scoop installs into `<root>/apps/<app>/<version>/` and repoints the
     // `<root>/apps/<app>/current` junction on every upgrade. The version
@@ -721,23 +720,22 @@ fn normalize_scoop_current_path(path: std::path::PathBuf) -> std::path::PathBuf 
                 && component_starts_with_digit(version);
             is_versioned_install.then_some(index + 2)
         });
-    if let Some(version_index) = version_index {
-        let mut out = std::path::PathBuf::new();
-        for (index, component) in components.iter().enumerate() {
-            out.push(if index == version_index {
-                std::ffi::OsStr::new("current")
-            } else {
-                component.as_os_str()
-            });
-        }
-        out
-    } else {
-        path
+    let Some(version_index) = version_index else {
+        return path;
+    };
+    let mut out = std::path::PathBuf::new();
+    for (index, component) in path.components().enumerate() {
+        out.push(if index == version_index {
+            std::ffi::OsStr::new("current")
+        } else {
+            component.as_os_str()
+        });
     }
+    out
 }
 
 #[cfg(windows)]
-fn component_eq(component: &std::path::Component, expected: &str) -> bool {
+fn component_eq(component: &std::path::Component<'_>, expected: &str) -> bool {
     use std::path::Component;
     match component {
         Component::Normal(part) => part.eq_ignore_ascii_case(expected),
@@ -746,7 +744,7 @@ fn component_eq(component: &std::path::Component, expected: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn component_starts_with_digit(component: &std::path::Component) -> bool {
+fn component_starts_with_digit(component: &std::path::Component<'_>) -> bool {
     use std::path::Component;
     match component {
         Component::Normal(part) => part

@@ -5,6 +5,7 @@ import {
   GITHUB_URL,
   macosAssetName,
   releaseUrl,
+  windowsAssetName,
 } from './projectInfo.mjs';
 
 describe('projectInfo', () => {
@@ -15,7 +16,11 @@ describe('projectInfo', () => {
   });
 
   it('names the universal macOS asset deterministically', () => {
-    expect(macosAssetName('3.0.0')).toBe('Android-UI-MCP-Server-3.0.0-universal.zip');
+    expect(macosAssetName('3.0.0')).toBe('Android-UI-MCP-Server-3.0.0-macos-universal.tar.gz');
+  });
+
+  it('names the Windows x64 asset deterministically', () => {
+    expect(windowsAssetName('3.0.0')).toBe('Android-UI-MCP-Server-3.0.0-windows-x64.zip');
   });
 
   it('builds release download URLs', () => {

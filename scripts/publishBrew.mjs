@@ -2,17 +2,25 @@
 /**
  * Update the private b2bc-devkit Homebrew tap for the current package version.
  *
- * Expects release/Android-UI-MCP-Server-<version>-universal.zip to exist
- * (run `npm run dist:macos` first). Writes Casks/android-ui-mcp-server.rb in
- * a local checkout of b2bc-devkit/homebrew-tap and, unless --no-push is
- * passed, commits and pushes it.
+ * Expects release/Android-UI-MCP-Server-<version>-macos-universal.tar.gz to
+ * exist (run `npm run dist:macos` first). Writes
+ * Formula/android-ui-mcp-server.rb in a local checkout of
+ * b2bc-devkit/homebrew-tap and, unless --no-push is passed, commits and
+ * pushes it.
+ *
+ * The tap previously shipped a cask installing the `.app` bundle. Cask
+ * installs propagate macOS quarantine onto the executables, which made
+ * unsigned binaries hang in dyld when spawned directly (including
+ * `android-mcp-proxy` launched by AI clients). Formulas do not get
+ * quarantined, so distribution moved to bare binaries in a formula; the
+ * legacy cask file is removed from the tap on publish.
  *
  * Usage:
  *   node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
  *   node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap --no-push
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -34,42 +42,53 @@ if (!existsSync(assetPath)) {
   throw new Error(`Release asset missing: ${assetPath}. Run npm run dist:macos first.`);
 }
 const sha256 = createHash('sha256').update(readFileSync(assetPath)).digest('hex');
-const cask = `require_relative "../lib/github_private_release_download_strategy"
+const formula = `require_relative "../lib/github_private_release_download_strategy"
 
-cask "android-ui-mcp-server" do
-  version "${version}"
-  sha256 "${sha256}"
-
-  url "${releaseUrl(version, assetName)}", using: GitHubPrivateReleaseDownloadStrategy
-  name "Android UI MCP Server"
+class AndroidUiMcpServer < Formula
   desc "Android MCP server with UI automation, WebView support, OCR and image recognition"
   homepage "https://github.com/b2bc-devkit/android-ui-mcp-server"
+  version "${version}"
+  license "GPL-3.0-or-later"
+  url "${releaseUrl(version, assetName)}", using: GitHubPrivateReleaseDownloadStrategy
+  sha256 "${sha256}"
 
-  app "Android UI MCP Server.app"
-  binary "android-mcp-proxy"
+  def install
+    bin.install "android-ui-mcp-server"
+    bin.install "android-mcp-proxy"
+  end
 
-  zap trash: [
-    "~/.android-mcp-server",
-    "~/Library/Application Support/AndroidMCPServer",
-    "~/Library/Application Support/com.androidmcp.uiserver",
-    "~/Library/Caches/com.androidmcp.uiserver",
-    "~/Library/Preferences/com.androidmcp.uiserver.plist",
-    "~/Library/Saved Application State/com.androidmcp.uiserver.savedState",
-  ]
+  service do
+    run [opt_bin/"android-ui-mcp-server"]
+    keep_alive true
+    log_path var/"log/android-ui-mcp-server.log"
+    error_log_path var/"log/android-ui-mcp-server.log"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/android-mcp-proxy --version")
+  end
 end
 `;
-const casksDir = path.join(tapDir, 'Casks');
-mkdirSync(casksDir, { recursive: true });
-const caskPath = path.join(casksDir, 'android-ui-mcp-server.rb');
-writeFileSync(caskPath, cask);
-console.log(`[brew-publish] wrote ${caskPath}`);
+const formulaDir = path.join(tapDir, 'Formula');
+mkdirSync(formulaDir, { recursive: true });
+const formulaPath = path.join(formulaDir, 'android-ui-mcp-server.rb');
+writeFileSync(formulaPath, formula);
+console.log(`[brew-publish] wrote ${formulaPath}`);
 console.log(`[brew-publish] version ${version}, sha256 ${sha256}`);
+
+// The cask is superseded by the formula — drop it so `brew info` and
+// upgrades stop resolving to the quarantined `.app` installation.
+const caskPath = path.join(tapDir, 'Casks', 'android-ui-mcp-server.rb');
+if (existsSync(caskPath)) {
+  rmSync(caskPath);
+  console.log('[brew-publish] removed superseded cask');
+}
 
 if (push) {
   const commitName = process.env.BREW_TAP_COMMIT_NAME || 'Marcin Uliasz';
   const commitEmail = process.env.BREW_TAP_COMMIT_EMAIL || 'marcin.uliasz@pm.me';
   const run = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { cwd: tapDir, stdio: 'inherit' });
-  run('git', ['add', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb', 'README.md']);
+  run('git', ['add', 'Formula/android-ui-mcp-server.rb', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb', 'README.md']);
   const status = execFileSync('git', ['status', '--porcelain'], { cwd: tapDir, encoding: 'utf8' });
   if (status.trim() === '') {
     console.log('[brew-publish] tap already up to date.');

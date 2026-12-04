@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      # `npm ci --ignore-scripts` skips the `prepare` quality gates — CI
+      # already ran them on this commit; the dist script rebuilds the UI it
+      # needs itself.
+      - run: npm ci --ignore-scripts
+      - name: Build universal tarball
+        run: npm run dist:macos
+      - name: Upload release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          asset="release/Android-UI-MCP-Server-${tag#v}-macos-universal.tar.gz"
+          gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag 2>/dev/null || echo "Release $tag already exists."
+          gh release upload "$tag" "$asset" --clobber
+      - name: Create Homebrew tap token
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: brew-tap-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ vars.BREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BREW_TAP_APP_PRIVATE_KEY }}
+          owner: b2bc-devkit
+          repositories: homebrew-tap
+          permission-contents: write
+      - name: Update Homebrew tap
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ steps.brew-tap-token.outputs.token }}
+          BREW_TAP_COMMIT_NAME: ${{ steps.brew-tap-token.outputs.app-slug }}[bot]
+          BREW_TAP_COMMIT_EMAIL: ${{ steps.brew-tap-token.outputs.app-slug }}[bot]@users.noreply.github.com
+        run: |
+          gh auth setup-git --hostname github.com
+          gh repo clone b2bc-devkit/homebrew-tap homebrew-tap
+          node scripts/publishBrew.mjs --tap-dir homebrew-tap
+
+  windows:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci --ignore-scripts
+      - name: Build Windows zip
+        run: npm run dist:windows
+        shell: bash
+      - name: Upload release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          asset="release/Android-UI-MCP-Server-${tag#v}-windows-x64.zip"
+          gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag 2>/dev/null || echo "Release $tag already exists."
+          gh release upload "$tag" "$asset" --clobber
+      - name: Create Scoop bucket token
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: scoop-bucket-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ vars.BREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BREW_TAP_APP_PRIVATE_KEY }}
+          owner: b2bc-devkit
+          repositories: scoop-bucket
+          permission-contents: write
+      - name: Update Scoop bucket
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.scoop-bucket-token.outputs.token }}
+          BREW_TAP_COMMIT_NAME: ${{ steps.scoop-bucket-token.outputs.app-slug }}[bot]
+          BREW_TAP_COMMIT_EMAIL: ${{ steps.scoop-bucket-token.outputs.app-slug }}[bot]@users.noreply.github.com
+        run: |
+          gh auth setup-git --hostname github.com
+          gh repo clone b2bc-devkit/scoop-bucket scoop-bucket
+          node scripts/publishScoop.mjs --bucket-dir scoop-bucket

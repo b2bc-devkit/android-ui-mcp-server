@@ -55,7 +55,8 @@
     "profile:dhat": "cargo run --release -p mcp-server --features dhat-heap",
     "publish:brew": "node scripts/publishBrew.mjs",
     "test:coverage": "node scripts/check-coverage.mjs",
-    "test:coverage:main": "node scripts/check-coverage.mjs --main-only"
+    "test:coverage:main": "node scripts/check-coverage.mjs --main-only",
+    "dist:windows": "node scripts/distWindows.mjs"
   },
   "wireit": {
     "build:wireit": {
@@ -330,7 +331,7 @@
         "package-lock.json"
       ],
       "output": [
-        "release/Android-UI-MCP-Server-*-universal.zip"
+        "release/Android-UI-MCP-Server-*-macos-universal.tar.gz"
       ]
     },
     "kill:instances": {

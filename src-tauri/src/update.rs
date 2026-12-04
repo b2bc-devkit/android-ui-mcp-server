@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 use tokio_util::sync::CancellationToken;
 
-const CASK_FULL_NAME: &str = "b2bc-devkit/tap/android-ui-mcp-server";
-const CASK_TOKEN: &str = "android-ui-mcp-server";
+const FORMULA_FULL_NAME: &str = "b2bc-devkit/tap/android-ui-mcp-server";
+const FORMULA_TOKEN: &str = "android-ui-mcp-server";
 const PACKAGE_MANAGER_HOMEBREW: &str = "homebrew";
 #[cfg(not(test))]
 const AUTO_UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -162,7 +162,7 @@ impl AppUpdater {
     }
 
     /// Test-build detector — always unsupported, making `AppRuntime::new` safe
-    /// even when tests run on a machine where the cask is installed.
+    /// even when tests run on a machine where the formula is installed.
     #[cfg(test)]
     pub(crate) fn detect() -> Self {
         Self::unsupported_for_test()
@@ -323,9 +323,9 @@ impl AppUpdater {
         }
     }
 
-    /// Spawn the platform restart helper after the updated cask has been
+    /// Spawn the platform restart helper after the updated formula has been
     /// installed. The caller is responsible for the coordinated shutdown that
-    /// lets the helper launch the new `/Applications` copy.
+    /// lets the helper launch the newly installed binary.
     pub(crate) fn restart_to_update(&self) -> Result<(), String> {
         self.ensure_supported()?;
         if self.status().phase != AppUpdatePhase::ReadyToRestart {
@@ -427,7 +427,7 @@ impl AppUpdater {
         if !update_output.succeeded() {
             return Err(command_failure("brew update", &update_output));
         }
-        let cask = self.fetch_cask_status().await?;
+        let cask = self.fetch_formula_status().await?;
         if cask.outdated && cask.current_version != cask.installed_version {
             Ok(Some(cask.current_version))
         } else {
@@ -437,13 +437,13 @@ impl AppUpdater {
 
     async fn install_latest(&self) -> Result<String, String> {
         let upgrade_output = self.run_brew(BrewCommand::Upgrade).await?;
-        let cask = self.fetch_cask_status().await?;
+        let cask = self.fetch_formula_status().await?;
         if !cask.outdated && cask.current_version == cask.installed_version {
             return Ok(cask.installed_version);
         }
         if upgrade_output.succeeded() {
             Err(format!(
-                "brew upgrade completed, but {CASK_FULL_NAME} is still at {} (expected {})",
+                "brew upgrade completed, but {FORMULA_FULL_NAME} is still at {} (expected {})",
                 cask.installed_version, cask.current_version
             ))
         } else {
@@ -451,12 +451,12 @@ impl AppUpdater {
         }
     }
 
-    async fn fetch_cask_status(&self) -> Result<BrewCaskStatus, String> {
+    async fn fetch_formula_status(&self) -> Result<BrewPackageStatus, String> {
         let output = self.run_brew(BrewCommand::Info).await?;
         if !output.succeeded() {
             return Err(command_failure("brew info", &output));
         }
-        parse_brew_cask_status(&output.stdout)
+        parse_brew_formula_status(&output.stdout)
     }
 
     async fn run_brew(&self, command: BrewCommand) -> Result<UpdateCommandOutput, String> {
@@ -471,8 +471,8 @@ impl AppUpdater {
     fn brew_spec(&self, command: BrewCommand) -> UpdateCommandSpec {
         let args = match command {
             BrewCommand::Update => vec!["update", "--quiet"],
-            BrewCommand::Info => vec!["info", "--cask", "--json=v2", CASK_FULL_NAME],
-            BrewCommand::Upgrade => vec!["upgrade", "--cask", CASK_FULL_NAME],
+            BrewCommand::Info => vec!["info", "--json=v2", FORMULA_FULL_NAME],
+            BrewCommand::Upgrade => vec!["upgrade", FORMULA_FULL_NAME],
         }
         .into_iter()
         .map(str::to_string)
@@ -524,7 +524,7 @@ enum BrewCommand {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct BrewCaskStatus {
+struct BrewPackageStatus {
     installed_version: String,
     current_version: String,
     outdated: bool,
@@ -533,43 +533,66 @@ struct BrewCaskStatus {
 #[derive(Debug, serde::Deserialize)]
 struct BrewInfoPayload {
     #[serde(default)]
-    casks: Vec<BrewInfoCask>,
+    formulae: Vec<BrewInfoFormula>,
 }
 
 #[derive(Debug, serde::Deserialize)]
-struct BrewInfoCask {
-    token: Option<String>,
-    full_token: Option<String>,
-    version: Option<String>,
-    installed: Option<String>,
+struct BrewInfoFormula {
+    name: Option<String>,
+    full_name: Option<String>,
+    versions: Option<BrewInfoVersions>,
+    installed: Option<Vec<BrewInfoInstalled>>,
+    linked_keg: Option<String>,
     outdated: Option<bool>,
 }
 
-fn parse_brew_cask_status(input: &str) -> Result<BrewCaskStatus, String> {
+#[derive(Debug, serde::Deserialize)]
+struct BrewInfoVersions {
+    stable: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct BrewInfoInstalled {
+    version: Option<String>,
+}
+
+fn parse_brew_formula_status(input: &str) -> Result<BrewPackageStatus, String> {
     let payload: BrewInfoPayload = serde_json::from_str(input)
         .map_err(|error| format!("brew info returned invalid JSON: {error}"))?;
-    let cask = payload
-        .casks
+    let formula = payload
+        .formulae
         .iter()
         .find(|candidate| {
-            candidate.token.as_deref() == Some(CASK_TOKEN)
-                || candidate.full_token.as_deref() == Some(CASK_FULL_NAME)
+            candidate.name.as_deref() == Some(FORMULA_TOKEN)
+                || candidate.full_name.as_deref() == Some(FORMULA_FULL_NAME)
         })
-        .ok_or_else(|| format!("brew info did not include {CASK_FULL_NAME}"))?;
-    let installed_version = cask
-        .installed
+        .ok_or_else(|| format!("brew info did not include {FORMULA_FULL_NAME}"))?;
+    // `linked_keg` is the versioned Cellar directory Homebrew currently links
+    // into the prefix; it is null when the user unlinked the formula, so fall
+    // back to the first poured keg in that case.
+    let installed_version = formula
+        .linked_keg
         .clone()
         .filter(|version| !version.is_empty())
-        .ok_or_else(|| format!("{CASK_FULL_NAME} is not installed through Homebrew"))?;
-    let current_version = cask
-        .version
-        .clone()
+        .or_else(|| {
+            formula
+                .installed
+                .as_ref()
+                .and_then(|kegs| kegs.first())
+                .and_then(|keg| keg.version.clone())
+        })
         .filter(|version| !version.is_empty())
-        .ok_or_else(|| format!("brew info did not report a version for {CASK_FULL_NAME}"))?;
-    Ok(BrewCaskStatus {
+        .ok_or_else(|| format!("{FORMULA_FULL_NAME} is not installed through Homebrew"))?;
+    let current_version = formula
+        .versions
+        .as_ref()
+        .and_then(|versions| versions.stable.clone())
+        .filter(|version| !version.is_empty())
+        .ok_or_else(|| format!("brew info did not report a version for {FORMULA_FULL_NAME}"))?;
+    Ok(BrewPackageStatus {
         installed_version,
         current_version,
-        outdated: cask.outdated.unwrap_or(false),
+        outdated: formula.outdated.unwrap_or(false),
     })
 }
 
@@ -610,8 +633,13 @@ fn now_unix_ms() -> u64 {
 
 fn is_homebrew_managed_executable(path: &Path) -> bool {
     let normalized = path.to_string_lossy();
-    normalized.starts_with("/Applications/Android UI MCP Server.app/")
-        || normalized.contains("/Caskroom/android-ui-mcp-server/")
+    // Formula installs live in the versioned Cellar (how `brew services` and
+    // direct keg launches execute them) and are linked into the prefix bin
+    // directory (how terminal launches usually execute them). Both prefixes
+    // are covered: /opt/homebrew (Apple Silicon) and /usr/local (Intel).
+    normalized.contains("/Cellar/android-ui-mcp-server/")
+        || normalized.ends_with("/homebrew/bin/android-ui-mcp-server")
+        || normalized.ends_with("/local/bin/android-ui-mcp-server")
 }
 
 #[cfg(not(test))]
@@ -623,7 +651,6 @@ fn is_homebrew_managed_install() -> bool {
         return false;
     };
     is_homebrew_managed_executable(&exe)
-        && Path::new("/Applications/Android UI MCP Server.app").exists()
 }
 
 #[cfg(not(test))]
@@ -636,19 +663,42 @@ fn detect_brew_program() -> String {
     "brew".to_string()
 }
 
-/// Launch the updated `/Applications` copy only after this process exits. The
-/// shell script is fixed and the PID is passed as a separate argument — no
-/// user-controlled input is interpolated into a shell command.
+/// Resolve the stable launch path for the formula-installed binary. The
+/// versioned Cellar path changes on every upgrade, so relaunching must go
+/// through the prefix bin symlink. The prefix is derived from the running
+/// executable when possible (covers /usr/local Intel installs); it falls
+/// back to the dominant Apple Silicon prefix.
+#[cfg(all(target_os = "macos", not(test)))]
+fn brew_bin_launch_path() -> String {
+    const APP_BIN: &str = "android-ui-mcp-server";
+    if let Ok(exe) = std::env::current_exe() {
+        let normalized = exe.to_string_lossy();
+        if let Some(prefix_end) = normalized.find("/Cellar/") {
+            return format!("{}/bin/{APP_BIN}", &normalized[..prefix_end]);
+        }
+        if normalized.ends_with(&format!("/bin/{APP_BIN}")) {
+            return normalized.into_owned();
+        }
+    }
+    format!("/opt/homebrew/bin/{APP_BIN}")
+}
+
+/// Launch the updated binary only after this process exits. The shell script
+/// is fixed and the PID/launch path are passed as separate arguments — no
+/// user-controlled input is interpolated into a shell command. When the app
+/// runs under `brew services` (launchd `keep_alive`) launchd also relaunches
+/// it; the single-instance guard makes the two relaunch paths converge.
 #[cfg(all(target_os = "macos", not(test)))]
 fn spawn_macos_restart_helper() -> Result<(), String> {
     std::process::Command::new("/bin/sh")
         .arg("-c")
         .arg(
             "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; \
-             exec /usr/bin/open -n \"/Applications/Android UI MCP Server.app\"",
+             exec \"$2\"",
         )
         .arg("android-ui-mcp-server-update-restart")
         .arg(std::process::id().to_string())
+        .arg(brew_bin_launch_path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -729,7 +779,7 @@ mod tests {
         }
     }
 
-    fn cask_info(
+    fn formula_info(
         installed_version: &str,
         current_version: &str,
         outdated: TestCaskFreshness,
@@ -737,11 +787,12 @@ mod tests {
         output(
             0,
             &serde_json::json!({
-                "casks": [{
-                    "token": CASK_TOKEN,
-                    "full_token": CASK_FULL_NAME,
-                    "version": current_version,
-                    "installed": installed_version,
+                "formulae": [{
+                    "name": FORMULA_TOKEN,
+                    "full_name": FORMULA_FULL_NAME,
+                    "versions": { "stable": current_version },
+                    "installed": [{ "version": installed_version }],
+                    "linked_keg": installed_version,
                     "outdated": outdated.is_outdated(),
                 }]
             })
@@ -760,21 +811,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_homebrew_cask_status() {
+    fn parses_homebrew_formula_status() {
         let json = serde_json::json!({
-            "casks": [{
-                "token": CASK_TOKEN,
-                "full_token": CASK_FULL_NAME,
-                "version": "3.1.0",
-                "installed": "3.0.0",
+            "formulae": [{
+                "name": FORMULA_TOKEN,
+                "full_name": FORMULA_FULL_NAME,
+                "versions": { "stable": "3.1.0" },
+                "installed": [{ "version": "3.0.0" }],
+                "linked_keg": "3.0.0",
                 "outdated": true,
             }]
         })
         .to_string();
-        let status = parse_brew_cask_status(&json).unwrap();
+        let status = parse_brew_formula_status(&json).unwrap();
         assert_eq!(
             status,
-            BrewCaskStatus {
+            BrewPackageStatus {
                 installed_version: "3.0.0".to_string(),
                 current_version: "3.1.0".to_string(),
                 outdated: true,
@@ -783,40 +835,42 @@ mod tests {
     }
 
     #[test]
-    fn parses_homebrew_cask_status_by_full_token() {
+    fn parses_homebrew_formula_status_by_full_name_and_unlinked_keg() {
         let json = serde_json::json!({
-            "casks": [{
-                "token": null,
-                "full_token": CASK_FULL_NAME,
-                "version": "3.1.0",
-                "installed": "3.0.0",
+            "formulae": [{
+                "name": null,
+                "full_name": FORMULA_FULL_NAME,
+                "versions": { "stable": "3.1.0" },
+                "installed": [{ "version": "3.0.0" }],
+                "linked_keg": null,
                 "outdated": true,
             }]
         })
         .to_string();
 
-        let status = parse_brew_cask_status(&json).unwrap();
+        let status = parse_brew_formula_status(&json).unwrap();
 
         assert_eq!(status.current_version, "3.1.0");
+        assert_eq!(status.installed_version, "3.0.0");
         assert!(status.outdated);
     }
 
     #[test]
-    fn cask_status_parse_errors_are_specific() {
-        let invalid = parse_brew_cask_status("not json").unwrap_err();
+    fn formula_status_parse_errors_are_specific() {
+        let invalid = parse_brew_formula_status("not json").unwrap_err();
         assert!(invalid.contains("invalid JSON"), "{invalid}");
 
-        let missing = parse_brew_cask_status(r#"{"casks":[]}"#).unwrap_err();
+        let missing = parse_brew_formula_status(r#"{"formulae":[]}"#).unwrap_err();
         assert!(missing.contains("did not include"), "{missing}");
 
-        let not_installed = parse_brew_cask_status(
-            &serde_json::json!({"casks":[{"token":CASK_TOKEN,"version":"3.1.0","installed":null,"outdated":true}]}).to_string(),
+        let not_installed = parse_brew_formula_status(
+            &serde_json::json!({"formulae":[{"name":FORMULA_TOKEN,"versions":{"stable":"3.1.0"},"installed":[],"linked_keg":null,"outdated":true}]}).to_string(),
         )
         .unwrap_err();
         assert!(not_installed.contains("not installed"), "{not_installed}");
 
-        let missing_version = parse_brew_cask_status(
-            &serde_json::json!({"casks":[{"token":CASK_TOKEN,"version":"","installed":"3.0.0","outdated":true}]}).to_string(),
+        let missing_version = parse_brew_formula_status(
+            &serde_json::json!({"formulae":[{"name":FORMULA_TOKEN,"versions":{"stable":""},"installed":[{"version":"3.0.0"}],"linked_keg":"3.0.0","outdated":true}]}).to_string(),
         )
         .unwrap_err();
         assert!(
@@ -828,10 +882,13 @@ mod tests {
     #[test]
     fn recognizes_only_homebrew_managed_executable_locations() {
         assert!(is_homebrew_managed_executable(Path::new(
-            "/Applications/Android UI MCP Server.app/Contents/MacOS/android-ui-mcp-server"
+            "/opt/homebrew/Cellar/android-ui-mcp-server/3.1.0/bin/android-ui-mcp-server"
         )));
         assert!(is_homebrew_managed_executable(Path::new(
-            "/opt/homebrew/Caskroom/android-ui-mcp-server/3.0.0/Android UI MCP Server.app/Contents/MacOS/android-ui-mcp-server"
+            "/opt/homebrew/bin/android-ui-mcp-server"
+        )));
+        assert!(is_homebrew_managed_executable(Path::new(
+            "/usr/local/bin/android-ui-mcp-server"
         )));
         assert!(!is_homebrew_managed_executable(Path::new(
             "/Users/example/Projects/android-ui-mcp-server/target/debug/android-ui-mcp-server"
@@ -878,9 +935,9 @@ mod tests {
     async fn successful_check_downloads_installs_and_marks_ready() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
-            cask_info("3.1.0", "3.1.0", TestCaskFreshness::Current),
+            formula_info("3.1.0", "3.1.0", TestCaskFreshness::Current),
         ]);
         let updater = test_updater(Arc::clone(&runner));
 
@@ -892,11 +949,8 @@ mod tests {
         let calls = runner.calls();
         assert_eq!(calls.len(), 4);
         assert_eq!(calls[0].args, vec!["update", "--quiet"]);
-        assert_eq!(
-            calls[1].args,
-            vec!["info", "--cask", "--json=v2", CASK_FULL_NAME]
-        );
-        assert_eq!(calls[2].args, vec!["upgrade", "--cask", CASK_FULL_NAME]);
+        assert_eq!(calls[1].args, vec!["info", "--json=v2", FORMULA_FULL_NAME]);
+        assert_eq!(calls[2].args, vec!["upgrade", FORMULA_FULL_NAME]);
         assert!(
             !calls[0]
                 .env
@@ -915,7 +969,7 @@ mod tests {
     async fn up_to_date_check_clears_available_version() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
+            formula_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
         ]);
         let updater = test_updater(runner);
 
@@ -943,9 +997,9 @@ mod tests {
     async fn failed_install_keeps_version_and_can_be_retried() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             output(1, "", "upgrade failed"),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
         ]);
         let updater = test_updater(Arc::clone(&runner));
 
@@ -956,7 +1010,7 @@ mod tests {
 
         runner.extend(vec![
             success(),
-            cask_info("3.1.0", "3.1.0", TestCaskFreshness::Current),
+            formula_info("3.1.0", "3.1.0", TestCaskFreshness::Current),
         ]);
         let status = updater.install_update().await.unwrap();
         assert_eq!(status.phase, AppUpdatePhase::ReadyToRestart);
@@ -967,9 +1021,9 @@ mod tests {
     async fn successful_upgrade_that_does_not_change_version_is_an_error() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
         ]);
         let updater = test_updater(runner);
 
@@ -983,16 +1037,16 @@ mod tests {
     async fn failed_install_retry_keeps_error_status_and_version() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             output(1, "", "first upgrade failed"),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
         ]);
         let updater = test_updater(Arc::clone(&runner));
         let _first_error = updater.check_for_updates().await.unwrap_err();
 
         runner.extend(vec![
             output(1, "", "retry upgrade failed"),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
         ]);
         let error = updater.install_update().await.unwrap_err();
 
@@ -1072,7 +1126,7 @@ mod tests {
     async fn auto_update_loop_checks_and_stops_on_cancellation() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
+            formula_info("3.0.0", "3.0.0", TestCaskFreshness::Current),
         ]);
         let updater = test_updater(runner);
         let cancel = CancellationToken::new();
@@ -1138,7 +1192,7 @@ mod tests {
     async fn brew_info_failure_during_install_verification_is_reported() {
         let runner = ScriptedRunner::new(vec![
             success(),
-            cask_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
+            formula_info("3.0.0", "3.1.0", TestCaskFreshness::Outdated),
             success(),
             output(1, "", "verification failed"),
         ]);

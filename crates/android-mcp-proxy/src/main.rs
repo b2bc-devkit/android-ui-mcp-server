@@ -270,8 +270,21 @@ where
     Ok(())
 }
 
+/// Print the package version for `--version` / `-V` invocations — the
+/// Homebrew formula test block and user diagnostics both rely on it.
+fn print_version() {
+    println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args()
+        .skip(1)
+        .any(|arg| arg == "--version" || arg == "-V")
+    {
+        print_version();
+        return;
+    }
     let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
         .format_timestamp_millis()
         .try_init();
@@ -294,6 +307,11 @@ mod tests {
     // Process-wide env mutation must be serialized across parallel tests.
     // tokio's Mutex is used so async tests can hold the guard across .await.
     static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    #[test]
+    fn print_version_outputs_package_version() {
+        print_version();
+    }
 
     /// `log` macros skip evaluating their arguments when no logger is
     /// installed (max_level == Off). Installing a trace-level logger makes

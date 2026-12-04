@@ -42,14 +42,12 @@ if (!existsSync(assetPath)) {
   throw new Error(`Release asset missing: ${assetPath}. Run npm run dist:macos first.`);
 }
 const sha256 = createHash('sha256').update(readFileSync(assetPath)).digest('hex');
-const formula = `require_relative "../lib/github_private_release_download_strategy"
-
-class AndroidUiMcpServer < Formula
+const formula = `class AndroidUiMcpServer < Formula
   desc "Android MCP server with UI automation, WebView support, OCR and image recognition"
   homepage "https://github.com/b2bc-devkit/android-ui-mcp-server"
   version "${version}"
   license "GPL-3.0-or-later"
-  url "${releaseUrl(version, assetName)}", using: GitHubPrivateReleaseDownloadStrategy
+  url "${releaseUrl(version, assetName)}"
   sha256 "${sha256}"
 
   def install
@@ -99,6 +97,7 @@ if (push) {
   const commitEmail = process.env.BREW_TAP_COMMIT_EMAIL || 'marcin.uliasz@pm.me';
   const run = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { cwd: tapDir, stdio: 'inherit' });
   run('git', ['add', 'Formula/android-ui-mcp-server.rb', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb', 'README.md']);
+  // (the lib file is only removed, never added — the repos are public now)
   const status = execFileSync('git', ['status', '--porcelain'], { cwd: tapDir, encoding: 'utf8' });
   if (status.trim() === '') {
     console.log('[brew-publish] tap already up to date.');

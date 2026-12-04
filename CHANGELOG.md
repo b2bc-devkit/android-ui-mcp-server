@@ -5,6 +5,29 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] — 2026-12-04
+
+### Changed
+- **macOS distribution pivoted from a cask-installed `.app` bundle to a
+  Homebrew formula shipping bare universal binaries.** Homebrew propagates
+  macOS quarantine attributes only for casks, and quarantined executables
+  hang in dyld when spawned directly — which broke `android-mcp-proxy` for
+  every MCP client on fresh cask installs. Formula binaries are not
+  quarantined; tray icon, docs and README are embedded at compile time, so
+  the `.app` bundle was only packaging shell. `brew services` now provides
+  login autostart. Cask users migrate with
+  `brew uninstall --cask android-ui-mcp-server` followed by a formula
+  install.
+- **License switched to GPL-3.0-or-later** and all repositories
+  (application, Homebrew tap, Scoop bucket) are now public — no GitHub
+  authentication is needed to install or update.
+
+### Added
+- **Windows distribution through Scoop** — the release pipeline builds
+  `Android-UI-MCP-Server-<version>-windows-x64.zip` with both executables
+  and publishes the `b2bc-devkit/scoop-bucket` manifest.
+- `android-mcp-proxy --version` for formula test blocks and diagnostics.
+
 ## [3.1.1] — 2026-12-04
 
 ### Fixed

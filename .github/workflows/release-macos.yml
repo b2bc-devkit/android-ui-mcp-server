@@ -39,7 +39,7 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           asset="release/Android-UI-MCP-Server-${tag#v}-universal.zip"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$asset" --clobber
+            echo "Release $tag already exists; leaving its assets unchanged."
           else
             gh release create "$tag" --title "$tag" --notes "Android UI MCP Server $tag" --verify-tag "$asset"
           fi

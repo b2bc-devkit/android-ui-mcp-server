@@ -19,10 +19,14 @@ Crates:
 - `src-tauri/` — Tauri desktop app adapter: commands, tray, lifecycle, windowing.
 
 `crates/mcp-common/` and `installer/` no longer exist. Do not reintroduce them.
-The distributable macOS artifact is one universal zip containing:
+The distributable artifacts are bare binaries — there is no `.app` bundle
+and no installer. Everything the app needs at runtime (tray icon, docs,
+README) is embedded at compile time:
 
-- `Android UI MCP Server.app`
-- `android-mcp-proxy`
+- macOS: `Android-UI-MCP-Server-<version>-macos-universal.tar.gz` with
+  universal `android-ui-mcp-server` + `android-mcp-proxy` at the root
+- Windows: `Android-UI-MCP-Server-<version>-windows-x64.zip` with both
+  `.exe` files at the root
 
 ## Build and verification
 
@@ -40,16 +44,26 @@ npm start              # run Tauri app in release mode
 Mandatory before finishing: `npm run verify:quick` (the Devin Stop hook also
 runs it) and fix all failures. Use `npm run verify` for release-affecting work.
 
-## macOS/Homebrew release
+## Package manager releases
 
-The private tap is `b2bc-devkit/homebrew-tap`; users run:
+macOS users install the formula from `b2bc-devkit/homebrew-tap` (a formula,
+not a cask — cask installs propagate quarantine xattrs that break direct
+execution of unsigned binaries, which kills `android-mcp-proxy` for MCP
+clients):
 
 ```bash
 brew tap b2bc-devkit/tap
-brew install --cask b2bc-devkit/tap/android-ui-mcp-server
+brew install b2bc-devkit/tap/android-ui-mcp-server
 ```
 
-Private release downloads require GitHub authentication. The tap uses
+Windows users install from `b2bc-devkit/scoop-bucket`:
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+While the release repository is private, the tap uses
 `lib/github_private_release_download_strategy.rb`, which resolves credentials
 at download time via `HOMEBREW_GITHUB_API_TOKEN`, GitHub CLI, or Keychain.
 
@@ -61,7 +75,7 @@ npm run dist:macos
 node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 ```
 
-`.github/workflows/release-macos.yml` builds and uploads the zip on `v*` tags.
+`.github/workflows/release.yml` builds both artifacts on `v*` tags and publishes the tap and bucket.
 CI uses the org-owned GitHub App `b2bc-devkit-homebrew-tap-release` to update
 the tap. The app is installed only on `b2bc-devkit/homebrew-tap` with contents
 write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and

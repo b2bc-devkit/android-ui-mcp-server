@@ -53,23 +53,36 @@ ui/src/
 
 The admin panel runs in a **Tauri v2** desktop app. The Tauri app IS the backend — it starts the MCP TCP listener, owns all shared state (`AppRuntime`), and serves the React frontend via Tauri's native WebView. AI clients spawn `android-mcp-proxy` (a tiny stdio ↔ TCP bridge) which connects to the Tauri app's MCP listener via authenticated localhost TCP. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
-## Installation (macOS, Homebrew)
+## Installation
 
-The macOS app is distributed as a single universal zip containing
-`Android UI MCP Server.app` and `android-mcp-proxy`. Installation uses the
-private organization tap:
+### macOS (Homebrew)
 
 ```sh
 brew tap b2bc-devkit/tap
-brew trust b2bc-devkit/tap
-brew install --cask b2bc-devkit/tap/android-ui-mcp-server
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # optional: auto-start at login
 ```
 
-Both the tap and release repository are private. Authenticate first with
-`gh auth login` and `gh auth setup-git`; if automatic credential lookup is
-unavailable, export `HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)` before
-installing. Homebrew 7 requires `brew trust` because casks from third-party
-taps can execute installation code.
+The formula installs the tray app `android-ui-mcp-server` and the MCP bridge
+`android-mcp-proxy` as bare universal binaries — there is no `.app` bundle.
+Distribution deliberately avoids casks: Homebrew propagates macOS quarantine
+attributes onto cask-installed executables, which made unsigned binaries hang
+when spawned directly (including `android-mcp-proxy` launched by AI clients).
+Formula-installed binaries are not quarantined. Migrating from the retired
+cask? Run `brew uninstall --cask android-ui-mcp-server` first, then install
+the formula as above.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+The package installs `android-ui-mcp-server.exe` and `android-mcp-proxy.exe`
+side by side and creates a Start Menu shortcut for the tray app. It requires
+the WebView2 Runtime, which is preinstalled on Windows 11 and most
+up-to-date Windows 10 systems.
 
 ## Persistent UiAutomator2 server
 

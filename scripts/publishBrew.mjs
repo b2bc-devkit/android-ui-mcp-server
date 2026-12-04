@@ -57,6 +57,16 @@ class AndroidUiMcpServer < Formula
     bin.install "android-mcp-proxy"
   end
 
+  def caveats
+    <<~EOS
+      Migrating from the retired cask? Uninstall it first:
+        brew uninstall --cask android-ui-mcp-server
+
+      Start the tray app now and at login:
+        brew services start android-ui-mcp-server
+    EOS
+  end
+
   service do
     run [opt_bin/"android-ui-mcp-server"]
     keep_alive true

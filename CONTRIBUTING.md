@@ -41,6 +41,8 @@ cargo test --workspace
 3. Tag `vX.Y.Z`.
 4. `release-macos.yml` builds `Android-UI-MCP-Server-X.Y.Z-universal.zip`,
    uploads it to the private GitHub release and updates the private Homebrew tap
-   when `BREW_TAP_TOKEN` is configured.
+   through the `b2bc-devkit-homebrew-tap-release` GitHub App. The app must stay
+   installed on `b2bc-devkit/homebrew-tap`, with `BREW_TAP_APP_CLIENT_ID` as a
+   repo variable and `BREW_TAP_APP_PRIVATE_KEY` as a repo secret.
 
 Issues: https://github.com/b2bc-devkit/android-ui-mcp-server/issues

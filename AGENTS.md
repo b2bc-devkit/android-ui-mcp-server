@@ -62,8 +62,11 @@ node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 ```
 
 `.github/workflows/release-macos.yml` builds and uploads the zip on `v*` tags.
-Set the org/repo secret `BREW_TAP_TOKEN` to a token with write access to
-`b2bc-devkit/homebrew-tap` if CI should update the tap automatically.
+CI uses the org-owned GitHub App `b2bc-devkit-homebrew-tap-release` to update
+the tap. The app is installed only on `b2bc-devkit/homebrew-tap` with contents
+write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and
+`BREW_TAP_APP_PRIVATE_KEY` is a repo Actions secret; the workflow exchanges
+them for a one-hour installation token scoped to the tap repository.
 
 ## Conventions
 

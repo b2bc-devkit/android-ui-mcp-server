@@ -66,13 +66,15 @@ console.log(`[brew-publish] wrote ${caskPath}`);
 console.log(`[brew-publish] version ${version}, sha256 ${sha256}`);
 
 if (push) {
+  const commitName = process.env.BREW_TAP_COMMIT_NAME || 'Marcin Uliasz';
+  const commitEmail = process.env.BREW_TAP_COMMIT_EMAIL || 'marcin.uliasz@pm.me';
   const run = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { cwd: tapDir, stdio: 'inherit' });
   run('git', ['add', 'Casks/android-ui-mcp-server.rb', 'lib/github_private_release_download_strategy.rb', 'README.md']);
   const status = execFileSync('git', ['status', '--porcelain'], { cwd: tapDir, encoding: 'utf8' });
   if (status.trim() === '') {
     console.log('[brew-publish] tap already up to date.');
   } else {
-    run('git', ['-c', 'user.name=Marcin Uliasz', '-c', 'user.email=marcin.uliasz@pm.me', 'commit', '-m', `android-ui-mcp-server ${version}`]);
+    run('git', ['-c', `user.name=${commitName}`, '-c', `user.email=${commitEmail}`, 'commit', '-m', `android-ui-mcp-server ${version}`]);
     run('git', ['push', 'origin', 'main']);
     console.log('[brew-publish] pushed tap update.');
   }

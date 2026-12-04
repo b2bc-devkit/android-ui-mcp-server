@@ -61,12 +61,15 @@ private organization tap:
 
 ```sh
 brew tap b2bc-devkit/tap
+brew trust b2bc-devkit/tap
 brew install --cask b2bc-devkit/tap/android-ui-mcp-server
 ```
 
 Both the tap and release repository are private. Authenticate first with
-`gh auth login`; if automatic credential lookup is unavailable, export
-`HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)` before installing.
+`gh auth login` and `gh auth setup-git`; if automatic credential lookup is
+unavailable, export `HOMEBREW_GITHUB_API_TOKEN=$(gh auth token)` before
+installing. Homebrew 7 requires `brew trust` because casks from third-party
+taps can execute installation code.
 
 ## Persistent UiAutomator2 server
 

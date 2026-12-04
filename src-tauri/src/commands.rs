@@ -2355,7 +2355,12 @@ mod tests {
     fn proxy_command_next_to_exe_prefers_bundled_proxy() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("android-ui-mcp-server");
-        let proxy = dir.path().join("android-mcp-proxy");
+        // The production lookup resolves the platform-specific binary name.
+        let proxy = dir.path().join(if cfg!(windows) {
+            "android-mcp-proxy.exe"
+        } else {
+            "android-mcp-proxy"
+        });
         std::fs::write(&exe, b"exe").unwrap();
         std::fs::write(&proxy, b"proxy").unwrap();
         assert_eq!(

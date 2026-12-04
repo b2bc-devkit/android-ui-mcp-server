@@ -5,7 +5,7 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.2.0] — 2026-12-04
+## [3.2.1] — 2026-12-04
 
 ### Changed
 - **macOS distribution pivoted from a cask-installed `.app` bundle to a
@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Android-UI-MCP-Server-<version>-windows-x64.zip` with both executables
   and publishes the `b2bc-devkit/scoop-bucket` manifest.
 - `android-mcp-proxy --version` for formula test blocks and diagnostics.
+
+### Fixed
+- Update detection now recognizes `brew services` launches: launchd executes
+  the app through the stable `/opt/homebrew/opt/...` symlink rather than the
+  Cellar path, and `current_exe` does not reliably resolve symlinks on macOS.
+- Windows dist script no longer spawns `npm.cmd` directly, which throws
+  EINVAL on Node.js >= 20.12.2 batch-file hardening.
 
 ## [3.1.1] — 2026-12-04
 

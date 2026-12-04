@@ -1,13 +1,23 @@
 //! Application update orchestration.
 //!
-//! macOS builds are distributed through the private `b2bc-devkit/homebrew-tap`
-//! cask, so Homebrew is the update transport there. Other operating systems are
-//! deliberately reported as unsupported until their own package/update channels
-//! are implemented.
+//! macOS builds are distributed through the `b2bc-devkit/homebrew-tap` formula
+//! and Windows builds through the `b2bc-devkit/scoop-bucket` bucket, so the
+//! package manager is the update transport on both platforms. Other operating
+//! systems are deliberately reported as unsupported until their own package
+//! channels are implemented.
+//!
+//! The transports differ in one fundamental way: Homebrew can upgrade the
+//! formula while the app is running, so the update installs in the background
+//! and only the restart is user-triggered. Scoop refuses to update an app
+//! whose process is alive (and Windows locks the executable anyway), so on
+//! Windows the check only discovers the target version — download, install
+//! and relaunch all happen in the detached helper while the app is down. The
+//! helper writes `update-result.json` next to the discovery file; a failed
+//! upgrade surfaces as an error status at the next startup.
 
 use serde::Serialize;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
@@ -16,6 +26,10 @@ use tokio_util::sync::CancellationToken;
 const FORMULA_FULL_NAME: &str = "b2bc-devkit/tap/android-ui-mcp-server";
 const FORMULA_TOKEN: &str = "android-ui-mcp-server";
 const PACKAGE_MANAGER_HOMEBREW: &str = "homebrew";
+const PACKAGE_MANAGER_SCOOP: &str = "scoop";
+const UPDATE_RESULT_FILE_NAME: &str = "update-result.json";
+#[cfg(any(target_os = "windows", test))]
+const POWERSHELL_LOG_TAIL_CHARS: usize = 4000;
 #[cfg(not(test))]
 const AUTO_UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 #[cfg(not(test))]
@@ -104,7 +118,90 @@ impl UpdateCommandRunner for ProcessCommandRunner {
     }
 }
 
-type RestartLauncher = dyn Fn() -> Result<(), String> + Send + Sync;
+/// The restart handoff receives the version the update is moving to. The
+/// macOS helper ignores it (the formula is already upgraded in place); the
+/// Windows helper needs it to verify the staged Scoop install.
+type RestartLauncher = dyn Fn(&str) -> Result<(), String> + Send + Sync;
+
+/// Package manager carrying the install. Drives check/install semantics and
+/// the restart helper shape.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum UpdateTransport {
+    Homebrew,
+    Scoop,
+}
+
+impl UpdateTransport {
+    const fn package_manager_name(self) -> &'static str {
+        match self {
+            Self::Homebrew => PACKAGE_MANAGER_HOMEBREW,
+            Self::Scoop => PACKAGE_MANAGER_SCOOP,
+        }
+    }
+}
+
+/// Scoop installation layout below the per-user (or global) root directory.
+/// Derived from the running executable path so custom `SCOOP` locations and
+/// global (`ProgramData`) installs are both covered.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ScoopContext {
+    root: PathBuf,
+    global: bool,
+}
+
+impl ScoopContext {
+    fn scoop_ps1(&self) -> PathBuf {
+        windows_join(
+            &self.root,
+            &["apps", "scoop", "current", "bin", "scoop.ps1"],
+        )
+    }
+
+    fn buckets_dir(&self) -> PathBuf {
+        // The buckets directory is the one path the updater itself reads
+        // through `std::fs`, so it must use host-native separators.
+        self.root.join("buckets")
+    }
+
+    #[cfg(any(target_os = "windows", test))]
+    fn app_dir(&self) -> PathBuf {
+        windows_join(&self.root, &["apps", FORMULA_TOKEN])
+    }
+
+    fn shims_dir(&self) -> PathBuf {
+        windows_join(&self.root, &["shims"])
+    }
+}
+
+/// Join path segments with the Windows separator regardless of the host
+/// platform. These paths are only ever consumed by PowerShell and Windows
+/// process creation; joining explicitly keeps the generated commands and
+/// scripts byte-identical when tests exercise them on macOS/Linux.
+fn windows_join(root: &Path, segments: &[&str]) -> PathBuf {
+    let mut path = root.to_string_lossy().into_owned();
+    for segment in segments {
+        path.push('\\');
+        path.push_str(segment);
+    }
+    PathBuf::from(path)
+}
+
+/// Transport-specific configuration. Bundling the variant data makes it
+/// impossible to end up with a Scoop transport missing its context.
+#[derive(Clone, Debug)]
+enum TransportConfig {
+    Homebrew { brew_program: String },
+    Scoop(ScoopContext),
+}
+
+impl TransportConfig {
+    const fn transport(&self) -> UpdateTransport {
+        match self {
+            Self::Homebrew { .. } => UpdateTransport::Homebrew,
+            Self::Scoop(_) => UpdateTransport::Scoop,
+        }
+    }
+}
 
 #[derive(Debug)]
 struct UpdaterState {
@@ -113,8 +210,7 @@ struct UpdaterState {
 }
 
 struct AppUpdaterDeps {
-    supported: bool,
-    brew_program: String,
+    config: Option<TransportConfig>,
     runner: Arc<dyn UpdateCommandRunner>,
     restart_launcher: Arc<RestartLauncher>,
     check_interval: Duration,
@@ -128,7 +224,7 @@ pub(crate) struct AppUpdater {
     state: Arc<Mutex<UpdaterState>>,
     runner: Arc<dyn UpdateCommandRunner>,
     restart_launcher: Arc<RestartLauncher>,
-    brew_program: String,
+    config: Option<TransportConfig>,
     check_interval: Duration,
     initial_check_delay: Duration,
 }
@@ -138,7 +234,7 @@ impl fmt::Debug for AppUpdater {
         formatter
             .debug_struct("AppUpdater")
             .field("status", &self.status())
-            .field("brew_program", &self.brew_program)
+            .field("config", &self.config)
             .field("check_interval", &self.check_interval)
             .field("initial_check_delay", &self.initial_check_delay)
             .finish_non_exhaustive()
@@ -148,17 +244,67 @@ impl fmt::Debug for AppUpdater {
 impl AppUpdater {
     /// Construct the production updater for this process. In test builds this
     /// intentionally resolves to unsupported so unit tests never mutate the
-    /// developer's real Homebrew installation.
+    /// developer's real package manager installation.
     #[cfg(not(test))]
     pub(crate) fn detect() -> Self {
-        Self::new(AppUpdaterDeps {
-            supported: is_homebrew_managed_install(),
-            brew_program: detect_brew_program(),
+        let config = detect_transport_config();
+        let restart_launcher: Arc<RestartLauncher> = match &config {
+            Some(TransportConfig::Scoop(scoop)) => {
+                let scoop = scoop.clone();
+                let result_file = update_result_file_path();
+                Arc::new(move |target_version| {
+                    let Some(result_file) = result_file.as_deref() else {
+                        return Err(
+                            "cannot stage the Scoop update: no per-user data directory".to_string()
+                        );
+                    };
+                    spawn_scoop_restart_helper(&scoop, result_file, target_version)
+                })
+            }
+            _ => Arc::new(|_| spawn_macos_restart_helper()),
+        };
+        let updater = Self::new(AppUpdaterDeps {
+            config,
             runner: Arc::new(ProcessCommandRunner),
-            restart_launcher: Arc::new(spawn_macos_restart_helper),
+            restart_launcher,
             check_interval: AUTO_UPDATE_CHECK_INTERVAL,
             initial_check_delay: AUTO_UPDATE_INITIAL_DELAY,
-        })
+        });
+        updater.consume_staged_update_result();
+        updater
+    }
+
+    /// Surface the outcome of the Scoop staged upgrade attempt that ran while
+    /// this process was down. The result file is single-shot: it is deleted
+    /// whether it reports success or failure, so only the startup immediately
+    /// following the upgrade observes it.
+    #[cfg(not(test))]
+    fn consume_staged_update_result(&self) {
+        if !matches!(self.config, Some(TransportConfig::Scoop(_))) {
+            return;
+        }
+        let Some(path) = update_result_file_path() else {
+            return;
+        };
+        let Some(result) = consume_update_result_file(&path) else {
+            return;
+        };
+        if result.success {
+            return;
+        }
+        let detail = output_tail(&result.log);
+        let message = if detail.is_empty() {
+            format!(
+                "The staged Scoop update to {} did not complete.",
+                result.target_version
+            )
+        } else {
+            format!(
+                "The staged Scoop update to {} did not complete: {detail}",
+                result.target_version
+            )
+        };
+        self.mark_check_error(message);
     }
 
     /// Test-build detector — always unsupported, making `AppRuntime::new` safe
@@ -169,28 +315,27 @@ impl AppUpdater {
     }
 
     fn new(deps: AppUpdaterDeps) -> Self {
-        let status = if deps.supported {
-            AppUpdateStatus {
-                phase: AppUpdatePhase::Unchecked,
-                current_version: env!("CARGO_PKG_VERSION").to_string(),
-                available_version: None,
-                package_manager: Some(PACKAGE_MANAGER_HOMEBREW.to_string()),
-                message: None,
-                checked_at_ms: None,
-            }
-        } else {
-            AppUpdateStatus {
+        let status = deps.config.as_ref().map_or_else(
+            || AppUpdateStatus {
                 phase: AppUpdatePhase::Unsupported,
                 current_version: env!("CARGO_PKG_VERSION").to_string(),
                 available_version: None,
                 package_manager: None,
                 message: Some(
-                    "Automatic updates are available only for the Homebrew installation on macOS."
+                    "Automatic updates are available only for the Homebrew installation on macOS or the Scoop installation on Windows."
                         .to_string(),
                 ),
                 checked_at_ms: None,
-            }
-        };
+            },
+            |config| AppUpdateStatus {
+                phase: AppUpdatePhase::Unchecked,
+                current_version: env!("CARGO_PKG_VERSION").to_string(),
+                available_version: None,
+                package_manager: Some(config.transport().package_manager_name().to_string()),
+                message: None,
+                checked_at_ms: None,
+            },
+        );
         Self {
             state: Arc::new(Mutex::new(UpdaterState {
                 status,
@@ -198,7 +343,7 @@ impl AppUpdater {
             })),
             runner: deps.runner,
             restart_launcher: deps.restart_launcher,
-            brew_program: deps.brew_program,
+            config: deps.config,
             check_interval: deps.check_interval,
             initial_check_delay: deps.initial_check_delay,
         }
@@ -209,17 +354,16 @@ impl AppUpdater {
     #[cfg(test)]
     pub(crate) fn unsupported_for_test() -> Self {
         Self::new(AppUpdaterDeps {
-            supported: false,
-            brew_program: "brew".to_string(),
+            config: None,
             runner: Arc::new(ProcessCommandRunner),
-            restart_launcher: Arc::new(|| Ok(())),
+            restart_launcher: Arc::new(|_: &str| Ok(())),
             check_interval: Duration::from_secs(60),
             initial_check_delay: Duration::from_secs(60),
         })
     }
 
-    /// Supported updater with injectable commands/restart behavior for unit
-    /// and command-dispatch tests.
+    /// Supported Homebrew updater with injectable commands/restart behavior
+    /// for unit and command-dispatch tests.
     #[cfg(test)]
     pub(crate) fn for_test(
         runner: Arc<dyn UpdateCommandRunner>,
@@ -228,12 +372,32 @@ impl AppUpdater {
         initial_check_delay: Duration,
     ) -> Self {
         Self::new(AppUpdaterDeps {
-            supported: true,
-            brew_program: "brew-test".to_string(),
+            config: Some(TransportConfig::Homebrew {
+                brew_program: "brew-test".to_string(),
+            }),
             runner,
             restart_launcher,
             check_interval,
             initial_check_delay,
+        })
+    }
+
+    /// Supported Scoop updater rooted at a test-controlled directory tree.
+    #[cfg(test)]
+    pub(crate) fn for_test_scoop(
+        runner: Arc<dyn UpdateCommandRunner>,
+        restart_launcher: Arc<RestartLauncher>,
+        scoop_root: PathBuf,
+    ) -> Self {
+        Self::new(AppUpdaterDeps {
+            config: Some(TransportConfig::Scoop(ScoopContext {
+                root: scoop_root,
+                global: false,
+            })),
+            runner,
+            restart_launcher,
+            check_interval: Duration::from_secs(60),
+            initial_check_delay: Duration::ZERO,
         })
     }
 
@@ -282,6 +446,16 @@ impl AppUpdater {
             return Ok(self.status());
         };
 
+        // Scoop cannot touch the installation while this process is alive, so
+        // the Windows update is staged: the check goes straight to
+        // ready-to-restart and the detached helper performs the actual upgrade
+        // once the app has exited. Homebrew upgrades in place while running,
+        // so only the restart remains.
+        if matches!(self.config, Some(TransportConfig::Scoop(_))) {
+            self.mark_ready_to_restart(version);
+            return Ok(self.status());
+        }
+
         self.mark_installing(version);
         match self.install_latest().await {
             Ok(installed_version) => {
@@ -298,9 +472,14 @@ impl AppUpdater {
     /// Retry installation of the version already discovered by a previous
     /// check. Used after a download/install failure; check failures have no
     /// `availableVersion` and must be retried through `check_for_updates`.
+    /// Scoop has no background install phase — installation happens inside
+    /// the restart helper — so there is nothing to retry here.
     pub(crate) async fn install_update(&self) -> Result<AppUpdateStatus, String> {
         self.ensure_supported()?;
         if self.status().phase == AppUpdatePhase::ReadyToRestart {
+            return Ok(self.status());
+        }
+        if matches!(self.config, Some(TransportConfig::Scoop(_))) {
             return Ok(self.status());
         }
         let Some(version) = self.status().available_version else {
@@ -323,15 +502,20 @@ impl AppUpdater {
         }
     }
 
-    /// Spawn the platform restart helper after the updated formula has been
-    /// installed. The caller is responsible for the coordinated shutdown that
-    /// lets the helper launch the newly installed binary.
+    /// Spawn the platform restart helper after the update target is known.
+    /// The caller is responsible for the coordinated shutdown that lets the
+    /// helper launch the newly installed binary — on Windows it additionally
+    /// performs the whole Scoop upgrade before relaunching.
     pub(crate) fn restart_to_update(&self) -> Result<(), String> {
         self.ensure_supported()?;
-        if self.status().phase != AppUpdatePhase::ReadyToRestart {
+        let status = self.status();
+        if status.phase != AppUpdatePhase::ReadyToRestart {
             return Err("No installed update is ready for restart".to_string());
         }
-        (self.restart_launcher)()
+        let Some(version) = status.available_version else {
+            return Err("No installed update is ready for restart".to_string());
+        };
+        (self.restart_launcher)(&version)
     }
 
     /// Periodic background checker. The first check is delayed slightly so app
@@ -359,7 +543,7 @@ impl AppUpdater {
     fn ensure_supported(&self) -> Result<(), String> {
         if self.status().phase == AppUpdatePhase::Unsupported {
             return Err(
-                "Automatic updates are available only for the Homebrew installation on macOS."
+                "Automatic updates are available only for the Homebrew installation on macOS or the Scoop installation on Windows."
                     .to_string(),
             );
         }
@@ -423,6 +607,14 @@ impl AppUpdater {
     }
 
     async fn fetch_available_version(&self) -> Result<Option<String>, String> {
+        match self.config.clone() {
+            Some(TransportConfig::Homebrew { .. }) => self.fetch_brew_available_version().await,
+            Some(TransportConfig::Scoop(scoop)) => self.fetch_scoop_available_version(&scoop).await,
+            None => Err("automatic updates are not supported on this installation".to_string()),
+        }
+    }
+
+    async fn fetch_brew_available_version(&self) -> Result<Option<String>, String> {
         let update_output = self.run_brew(BrewCommand::Update).await?;
         if !update_output.succeeded() {
             return Err(command_failure("brew update", &update_output));
@@ -430,6 +622,30 @@ impl AppUpdater {
         let cask = self.fetch_formula_status().await?;
         if cask.outdated && cask.current_version != cask.installed_version {
             Ok(Some(cask.current_version))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Refresh Scoop's view of the world and read the newest manifest version
+    /// any local bucket offers for the app. `scoop update` without arguments
+    /// git-pulls Scoop itself and every bucket; the newest manifest wins when
+    /// the bucket was added under more than one name.
+    async fn fetch_scoop_available_version(
+        &self,
+        scoop: &ScoopContext,
+    ) -> Result<Option<String>, String> {
+        let refresh_output = self.run_command(scoop_refresh_spec(scoop)).await?;
+        if !refresh_output.succeeded() {
+            return Err(command_failure("scoop update", &refresh_output));
+        }
+        let Some(manifest_version) = scan_scoop_manifest_version(&scoop.buckets_dir())? else {
+            return Err(format!(
+                "no Scoop bucket provides {FORMULA_TOKEN}; reinstall with `scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket`"
+            ));
+        };
+        if is_newer_version(&manifest_version, env!("CARGO_PKG_VERSION")) {
+            Ok(Some(manifest_version))
         } else {
             Ok(None)
         }
@@ -460,15 +676,22 @@ impl AppUpdater {
     }
 
     async fn run_brew(&self, command: BrewCommand) -> Result<UpdateCommandOutput, String> {
-        let spec = self.brew_spec(command);
+        self.run_command(self.brew_spec(command)).await
+    }
+
+    async fn run_command(&self, spec: UpdateCommandSpec) -> Result<UpdateCommandOutput, String> {
         let runner = Arc::clone(&self.runner);
         match tokio::task::spawn_blocking(move || runner.run(&spec)).await {
             Ok(result) => result,
-            Err(error) => Err(format!("Homebrew command worker failed: {error}")),
+            Err(error) => Err(format!("update command worker failed: {error}")),
         }
     }
 
     fn brew_spec(&self, command: BrewCommand) -> UpdateCommandSpec {
+        let brew_program = match &self.config {
+            Some(TransportConfig::Homebrew { brew_program }) => brew_program.clone(),
+            _ => "brew".to_string(),
+        };
         let args = match command {
             BrewCommand::Update => vec!["update", "--quiet"],
             BrewCommand::Info => vec!["info", "--json=v2", FORMULA_FULL_NAME],
@@ -478,9 +701,9 @@ impl AppUpdater {
         .map(str::to_string)
         .collect();
         // GUI apps on macOS often inherit a minimal PATH. Homebrew itself is
-        // executed by absolute path when detected, but its private-cask download
-        // strategy may shell out to `gh`/`git`; make the two supported brew
-        // prefix bin directories available without shell interpolation.
+        // executed by absolute path when detected, but its download helpers
+        // may shell out to `gh`/`git`; make the two supported brew prefix bin
+        // directories available without shell interpolation.
         let inherited_path = std::env::var("PATH").unwrap_or_default();
         let mut env = vec![
             (
@@ -493,7 +716,7 @@ impl AppUpdater {
             env.push(("HOMEBREW_NO_AUTO_UPDATE".to_string(), "1".to_string()));
         }
         UpdateCommandSpec {
-            program: self.brew_program.clone(),
+            program: brew_program,
             args,
             env,
         }
@@ -722,6 +945,283 @@ fn spawn_macos_restart_helper() -> Result<(), String> {
     Err("restart-assisted updates are currently implemented only on macOS".to_string())
 }
 
+/// Command spec refreshing Scoop itself and every registered bucket. Scoop is
+/// invoked through its entry-point script with the system Windows PowerShell —
+/// always present on Windows 10/11 and the baseline Scoop supports — so the
+/// shim layout and PATH do not matter. `-ExecutionPolicy Bypass` is scoped to
+/// this invocation and does not mutate the user's policy.
+fn scoop_refresh_spec(scoop: &ScoopContext) -> UpdateCommandSpec {
+    scoop_command_spec(scoop, &["update"])
+}
+
+fn scoop_command_spec(scoop: &ScoopContext, trailing_args: &[&str]) -> UpdateCommandSpec {
+    let mut args = vec![
+        "-NoProfile".to_string(),
+        "-ExecutionPolicy".to_string(),
+        "Bypass".to_string(),
+        "-File".to_string(),
+        scoop.scoop_ps1().to_string_lossy().into_owned(),
+    ];
+    args.extend(trailing_args.iter().map(|arg| (*arg).to_string()));
+    // Bucket refreshes shell out to git, which Scoop users typically have as
+    // a shim; make the shims directory visible even when the GUI process was
+    // launched with a minimal PATH.
+    let inherited_path = std::env::var("PATH").unwrap_or_default();
+    UpdateCommandSpec {
+        program: "powershell.exe".to_string(),
+        args,
+        env: vec![(
+            "PATH".to_string(),
+            format!("{};{inherited_path}", scoop.shims_dir().to_string_lossy()),
+        )],
+    }
+}
+
+/// Dotted numeric version comparison: `candidate` is newer when its first
+/// differing segment compares greater — numerically when both segments parse
+/// as integers, lexically otherwise. Missing segments are treated as zero,
+/// which is sufficient for the `X.Y.Z` versions this project publishes.
+fn is_newer_version(candidate: &str, current: &str) -> bool {
+    let candidate_parts: Vec<&str> = candidate.split('.').collect();
+    let current_parts: Vec<&str> = current.split('.').collect();
+    for index in 0..candidate_parts.len().max(current_parts.len()) {
+        let left = candidate_parts.get(index).copied().unwrap_or("0");
+        let right = current_parts.get(index).copied().unwrap_or("0");
+        let ordering = match (left.parse::<u64>(), right.parse::<u64>()) {
+            (Ok(left_num), Ok(right_num)) => left_num.cmp(&right_num),
+            _ => left.cmp(right),
+        };
+        match ordering {
+            std::cmp::Ordering::Greater => return true,
+            std::cmp::Ordering::Less => return false,
+            std::cmp::Ordering::Equal => {}
+        }
+    }
+    false
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ScoopManifest {
+    version: Option<String>,
+}
+
+fn parse_scoop_manifest_version(input: &str) -> Option<String> {
+    serde_json::from_str::<ScoopManifest>(input)
+        .ok()
+        .and_then(|manifest| manifest.version)
+        .filter(|version| !version.is_empty())
+}
+
+/// Scan every registered bucket for the app manifest and return the newest
+/// version offered. Unreadable buckets and malformed manifests are skipped —
+/// Scoop itself is the source of truth at install time, the scan only decides
+/// whether updating is worthwhile.
+fn scan_scoop_manifest_version(buckets_dir: &Path) -> Result<Option<String>, String> {
+    let entries = std::fs::read_dir(buckets_dir).map_err(|error| {
+        format!(
+            "cannot read the Scoop buckets directory {}: {error}",
+            buckets_dir.display()
+        )
+    })?;
+    let mut newest: Option<String> = None;
+    // `flatten()` silently drops directory entries that error mid-iteration —
+    // a partially readable buckets directory must not break the update check.
+    for entry in entries.flatten() {
+        let manifest_path = entry
+            .path()
+            .join("bucket")
+            .join(format!("{FORMULA_TOKEN}.json"));
+        let Ok(text) = std::fs::read_to_string(&manifest_path) else {
+            continue;
+        };
+        let Some(version) = parse_scoop_manifest_version(&text) else {
+            continue;
+        };
+        let replace = newest
+            .as_ref()
+            .is_none_or(|current| is_newer_version(&version, current));
+        if replace {
+            newest = Some(version);
+        }
+    }
+    Ok(newest)
+}
+
+/// Derive the Scoop installation layout from the running executable path.
+/// Matches both versioned (`apps/<app>/<version>/`) and junction
+/// (`apps/<app>/current/`) shapes at any root depth, so custom `SCOOP`
+/// locations are covered. Global installs land under `ProgramData` and need
+/// the `--global` flag at update time. Comparison is ASCII case-insensitive
+/// because Windows paths are.
+fn scoop_context_for_exe(exe: &Path) -> Option<ScoopContext> {
+    let original = exe.to_string_lossy();
+    let normalized = original.replace('\\', "/").to_ascii_lowercase();
+    let marker = format!("/apps/{FORMULA_TOKEN}/");
+    let marker_start = normalized.find(&marker)?;
+    let mut context = ScoopContext {
+        root: PathBuf::from(&original[..marker_start]),
+        global: false,
+    };
+    context.global = context
+        .root
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .contains("programdata");
+    Some(context)
+}
+
+/// PowerShell single-quoted literal: the only escapable character is the
+/// quote itself, doubled.
+#[cfg(any(target_os = "windows", test))]
+fn ps_single_quoted(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+#[cfg(any(target_os = "windows", test))]
+/// Build the detached helper script performing the staged Scoop upgrade.
+/// Sequence: wait for this process to exit, kill lingering proxy processes
+/// (Scoop's running-process detection scans the whole app directory, and
+/// clients may hold a proxy alive past the host's death), run the upgrade,
+/// then relaunch through the stable `current` junction regardless of outcome
+/// so the user is never left without the app. Success is verified by probing
+/// the versioned install directory rather than parsing Scoop output. The
+/// result file lets the next startup report a failed upgrade.
+fn build_scoop_update_script(
+    scoop: &ScoopContext,
+    result_file: &Path,
+    target_version: &str,
+    pid: u32,
+) -> String {
+    let app_dir = scoop.app_dir();
+    let global_flag = if scoop.global { " --global" } else { "" };
+    let scoop_ps1 = ps_single_quoted(&scoop.scoop_ps1().to_string_lossy());
+    let result_path = ps_single_quoted(&result_file.to_string_lossy());
+    let target_exe = ps_single_quoted(
+        &windows_join(&app_dir, &[target_version, "android-ui-mcp-server.exe"]).to_string_lossy(),
+    );
+    let relaunch_exe = ps_single_quoted(
+        &windows_join(&app_dir, &["current", "android-ui-mcp-server.exe"]).to_string_lossy(),
+    );
+    let target = ps_single_quoted(target_version);
+    format!(
+        "$ErrorActionPreference = 'SilentlyContinue'\n\
+         $waited = 0\n\
+         while ((Get-Process -Id {pid}) -and ($waited -lt 240)) {{ Start-Sleep -Milliseconds 250; $waited++ }}\n\
+         Get-Process -Name 'android-mcp-proxy' | Stop-Process -Force\n\
+         Start-Sleep -Milliseconds 500\n\
+         $log = & {scoop_ps1} update {FORMULA_TOKEN}{global_flag} *>&1 | Out-String\n\
+         $success = Test-Path {target_exe}\n\
+         if ($log.Length -gt {POWERSHELL_LOG_TAIL_CHARS}) {{ $log = $log.Substring($log.Length - {POWERSHELL_LOG_TAIL_CHARS}) }}\n\
+         $result = [ordered]@{{ targetVersion = {target}; success = $success; log = $log }}\n\
+         $json = $result | ConvertTo-Json -Compress\n\
+         New-Item -ItemType Directory -Force -Path (Split-Path {result_path}) | Out-Null\n\
+         [System.IO.File]::WriteAllText({result_path}, $json)\n\
+         Start-Process -FilePath {relaunch_exe}\n"
+    )
+}
+
+/// Encode the helper script for `-EncodedCommand` (UTF-16LE base64), which
+/// keeps every quoting concern inside a single opaque argument.
+#[cfg(any(target_os = "windows", test))]
+fn encode_powershell_command(script: &str) -> String {
+    use base64::Engine as _;
+    let utf16le: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64::engine::general_purpose::STANDARD.encode(utf16le)
+}
+
+/// Outcome of one staged Scoop upgrade attempt, written by the helper before
+/// relaunching and consumed once by the next startup.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScoopUpdateResult {
+    target_version: String,
+    success: bool,
+    #[serde(default)]
+    log: String,
+}
+
+fn parse_scoop_update_result(input: &str) -> Option<ScoopUpdateResult> {
+    serde_json::from_str::<ScoopUpdateResult>(input.trim_start_matches('\u{feff}'))
+        .ok()
+        .filter(|result| !result.target_version.is_empty())
+}
+
+/// Read and remove the staged-update result file. Malformed content is
+/// treated as absent — the file is a best-effort feedback channel, never a
+/// reason to block startup.
+fn consume_update_result_file(path: &Path) -> Option<ScoopUpdateResult> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let _ = std::fs::remove_file(path);
+    parse_scoop_update_result(&text)
+}
+
+/// Result file location next to the MCP discovery metadata, reusing the
+/// per-user directory shared with `android-mcp-proxy`.
+fn update_result_file_path() -> Option<PathBuf> {
+    mcp_server::daemon::discovery_file_path()?
+        .parent()
+        .map(|dir| dir.join(UPDATE_RESULT_FILE_NAME))
+}
+
+/// Detect the update transport from the running executable location.
+#[cfg(not(test))]
+fn detect_transport_config() -> Option<TransportConfig> {
+    if cfg!(target_os = "macos") && is_homebrew_managed_install() {
+        return Some(TransportConfig::Homebrew {
+            brew_program: detect_brew_program(),
+        });
+    }
+    if cfg!(target_os = "windows")
+        && let Some(scoop) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| scoop_context_for_exe(&exe))
+    {
+        return Some(TransportConfig::Scoop(scoop));
+    }
+    None
+}
+
+/// Launch the detached PowerShell helper that upgrades the Scoop installation
+/// once this process has exited. `CREATE_NO_WINDOW` keeps the console host
+/// from flashing a window for the GUI-launched helper.
+#[cfg(all(target_os = "windows", not(test)))]
+fn spawn_scoop_restart_helper(
+    scoop: &ScoopContext,
+    result_file: &Path,
+    target_version: &str,
+) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = build_scoop_update_script(scoop, result_file, target_version, std::process::id());
+    let encoded = encode_powershell_command(&script);
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+        ])
+        .arg(&encoded)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("failed to spawn the Scoop update helper: {error}"))
+}
+
+#[cfg(all(not(target_os = "windows"), not(test)))]
+fn spawn_scoop_restart_helper(
+    _scoop: &ScoopContext,
+    _result_file: &Path,
+    _target_version: &str,
+) -> Result<(), String> {
+    Err("the Scoop update transport only exists on Windows".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -814,7 +1314,7 @@ mod tests {
     fn test_updater<R: UpdateCommandRunner + 'static>(runner: Arc<R>) -> AppUpdater {
         AppUpdater::for_test(
             runner,
-            Arc::new(|| Ok(())),
+            Arc::new(|_: &str| Ok(())),
             Duration::from_secs(60),
             Duration::ZERO,
         )
@@ -1088,7 +1588,7 @@ mod tests {
         let restarts = Arc::new(AtomicUsize::new(0));
         let launcher = {
             let restarts = Arc::clone(&restarts);
-            Arc::new(move || {
+            Arc::new(move |_version: &str| {
                 restarts.fetch_add(1, Ordering::SeqCst);
                 Ok(())
             })
@@ -1235,7 +1735,7 @@ mod tests {
 
         let error = updater.check_for_updates().await.unwrap_err();
 
-        assert!(error.contains("Homebrew command worker failed"), "{error}");
+        assert!(error.contains("update command worker failed"), "{error}");
         assert_eq!(updater.status().phase, AppUpdatePhase::Error);
     }
 
@@ -1270,7 +1770,7 @@ mod tests {
         let runner = ScriptedRunner::new(Vec::new());
         let updater = AppUpdater::for_test(
             runner,
-            Arc::new(|| Ok(())),
+            Arc::new(|_: &str| Ok(())),
             Duration::from_secs(60),
             Duration::from_secs(60),
         );
@@ -1327,5 +1827,434 @@ mod tests {
         let debug = format!("{updater:?}");
         assert!(debug.contains("AppUpdater"), "{debug}");
         assert!(debug.contains("Unchecked"), "{debug}");
+    }
+
+    #[test]
+    fn is_newer_version_compares_dotted_segments() {
+        assert!(is_newer_version("3.2.2", "3.2.1"));
+        assert!(is_newer_version("3.3.0", "3.2.9"));
+        assert!(is_newer_version("4.0.0", "3.99.99"));
+        assert!(is_newer_version("3.2.1", "3.2"));
+        assert!(!is_newer_version("3.2.1", "3.2.1"));
+        assert!(!is_newer_version("3.2.0", "3.2.1"));
+        assert!(!is_newer_version("3.2", "3.2.1"));
+        assert!(!is_newer_version("3.2", "3.2.0"));
+        assert!(!is_newer_version("3.2.0", "3.2"));
+        // Numeric comparison must not order lexically: 10 sorts after 9.
+        assert!(is_newer_version("3.10.0", "3.9.9"));
+        // Non-numeric suffixes fall back to lexical comparison.
+        assert!(is_newer_version("3.2.beta", "3.2.alpha"));
+        assert!(!is_newer_version("3.2.alpha", "3.2.beta"));
+    }
+
+    #[test]
+    fn parses_scoop_manifest_versions() {
+        assert_eq!(
+            parse_scoop_manifest_version(r#"{"version": "3.2.1", "license": "GPL-3.0-or-later"}"#),
+            Some("3.2.1".to_string())
+        );
+        assert_eq!(parse_scoop_manifest_version(r#"{"license": "MIT"}"#), None);
+        assert_eq!(parse_scoop_manifest_version(r#"{"version": ""}"#), None);
+        assert_eq!(parse_scoop_manifest_version("not json"), None);
+    }
+
+    fn write_scoop_manifest(root: &Path, bucket: &str, version: &str) {
+        let dir = root.join("buckets").join(bucket).join("bucket");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(format!("{FORMULA_TOKEN}.json")),
+            format!(r#"{{"version": "{version}"}}"#),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn scan_scoop_manifest_version_finds_newest_across_buckets() {
+        let temp = tempfile::tempdir().unwrap();
+        write_scoop_manifest(temp.path(), "b2bc", "3.2.0");
+        write_scoop_manifest(temp.path(), "b2bc-copy", "3.2.1");
+        assert_eq!(
+            scan_scoop_manifest_version(&temp.path().join("buckets")).unwrap(),
+            Some("3.2.1".to_string())
+        );
+    }
+
+    #[test]
+    fn scan_scoop_manifest_version_skips_incomplete_buckets() {
+        let temp = tempfile::tempdir();
+        let temp = temp.unwrap();
+        // A bucket without the app manifest, one with malformed JSON and one
+        // unrelated file in the buckets directory are all skipped.
+        std::fs::create_dir_all(temp.path().join("buckets").join("main").join("bucket")).unwrap();
+        let broken = temp.path().join("buckets").join("broken").join("bucket");
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(broken.join(format!("{FORMULA_TOKEN}.json")), "not json").unwrap();
+        std::fs::write(temp.path().join("buckets").join("stray-file"), "x").unwrap();
+        assert_eq!(
+            scan_scoop_manifest_version(&temp.path().join("buckets")).unwrap(),
+            None
+        );
+        write_scoop_manifest(temp.path(), "b2bc", "3.2.1");
+        assert_eq!(
+            scan_scoop_manifest_version(&temp.path().join("buckets")).unwrap(),
+            Some("3.2.1".to_string())
+        );
+    }
+
+    #[test]
+    fn scan_scoop_manifest_version_reports_missing_buckets_dir() {
+        let temp = tempfile::tempdir().unwrap();
+        let error = scan_scoop_manifest_version(&temp.path().join("does-not-exist")).unwrap_err();
+        assert!(
+            error.contains("cannot read the Scoop buckets directory"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn scoop_context_detects_versioned_junction_and_custom_roots() {
+        let versioned = scoop_context_for_exe(Path::new(
+            r"C:\Users\dev\scoop\apps\android-ui-mcp-server\3.2.1\android-ui-mcp-server.exe",
+        ))
+        .unwrap();
+        assert_eq!(versioned.root, PathBuf::from(r"C:\Users\dev\scoop"));
+        assert!(!versioned.global);
+
+        let junction = scoop_context_for_exe(Path::new(
+            r"C:\Users\dev\scoop\apps\android-ui-mcp-server\current\android-ui-mcp-server.exe",
+        ))
+        .unwrap();
+        assert_eq!(junction.root, PathBuf::from(r"C:\Users\dev\scoop"));
+
+        // Custom SCOOP locations have no `\scoop\` component; the app marker
+        // is what matters. Windows paths compare ASCII case-insensitively.
+        let custom = scoop_context_for_exe(Path::new(
+            r"D:\Tools\ScoopCustom\APPS\ANDROID-UI-MCP-SERVER\3.2.1\android-ui-mcp-server.exe",
+        ));
+        assert!(custom.is_some());
+
+        let global = scoop_context_for_exe(Path::new(
+            r"C:\ProgramData\scoop\apps\android-ui-mcp-server\3.2.1\android-ui-mcp-server.exe",
+        ))
+        .unwrap();
+        assert!(global.global);
+
+        assert!(
+            scoop_context_for_exe(Path::new(
+                r"C:\Users\dev\Downloads\android-ui-mcp-server.exe"
+            ))
+            .is_none()
+        );
+        assert!(scoop_context_for_exe(Path::new("/usr/local/bin/android-ui-mcp-server")).is_none());
+    }
+
+    #[test]
+    fn scoop_context_derives_installation_layout() {
+        let scoop = ScoopContext {
+            root: PathBuf::from(r"C:\Users\dev\scoop"),
+            global: false,
+        };
+        // PowerShell-facing paths always use Windows separators so generated
+        // commands are host-independent; the buckets directory is read
+        // through `std::fs` and keeps host-native joining.
+        assert_eq!(
+            scoop.scoop_ps1(),
+            PathBuf::from(r"C:\Users\dev\scoop\apps\scoop\current\bin\scoop.ps1")
+        );
+        assert_eq!(
+            scoop.buckets_dir(),
+            PathBuf::from(r"C:\Users\dev\scoop").join("buckets")
+        );
+        assert_eq!(
+            scoop.app_dir(),
+            PathBuf::from(format!(r"C:\Users\dev\scoop\apps\{FORMULA_TOKEN}"))
+        );
+        assert_eq!(
+            scoop.shims_dir(),
+            PathBuf::from(r"C:\Users\dev\scoop\shims")
+        );
+    }
+
+    #[test]
+    fn scoop_refresh_command_invokes_entrypoint_script_with_shims_on_path() {
+        let scoop = ScoopContext {
+            root: PathBuf::from(r"C:\Users\dev\scoop"),
+            global: false,
+        };
+        let spec = scoop_refresh_spec(&scoop);
+        assert_eq!(spec.program, "powershell.exe");
+        assert_eq!(spec.args[0], "-NoProfile");
+        assert_eq!(spec.args[1], "-ExecutionPolicy");
+        assert_eq!(spec.args[2], "Bypass");
+        assert_eq!(spec.args[3], "-File");
+        assert!(spec.args[4].ends_with("scoop.ps1"), "{:?}", spec.args);
+        assert_eq!(spec.args[5], "update");
+        let path = spec
+            .env
+            .iter()
+            .find(|(key, _)| key == "PATH")
+            .map(|(_, value)| value.clone())
+            .unwrap();
+        assert!(path.contains("shims"), "{path}");
+    }
+
+    #[test]
+    fn scoop_update_script_waits_kills_proxies_upgrades_and_relaunches() {
+        let scoop = ScoopContext {
+            root: PathBuf::from(r"C:\Users\dev\scoop"),
+            global: false,
+        };
+        let script = build_scoop_update_script(
+            &scoop,
+            Path::new(r"C:\Users\dev\AppData\Local\AndroidMCPServer\update-result.json"),
+            "3.2.2",
+            4242,
+        );
+        assert!(script.contains("Get-Process -Id 4242"), "{script}");
+        assert!(script.contains("Stop-Process -Force"), "{script}");
+        assert!(
+            script.contains("update android-ui-mcp-server *>&1"),
+            "{script}"
+        );
+        assert!(!script.contains("--global"), "{script}");
+        assert!(script.contains("targetVersion = '3.2.2'"), "{script}");
+        assert!(script.contains("update-result.json"), "{script}");
+        assert!(
+            script.contains(r"apps\android-ui-mcp-server\current\android-ui-mcp-server.exe'"),
+            "{script}"
+        );
+        assert!(script.contains("scoop.ps1"), "{script}");
+
+        let global_scoop = ScoopContext {
+            root: PathBuf::from(r"C:\ProgramData\scoop"),
+            global: true,
+        };
+        let global_script = build_scoop_update_script(
+            &global_scoop,
+            Path::new(r"C:\Users\dev\AppData\Local\AndroidMCPServer\update-result.json"),
+            "3.2.2",
+            4242,
+        );
+        assert!(global_script.contains("--global"), "{global_script}");
+    }
+
+    #[test]
+    fn scoop_update_script_escapes_single_quotes_in_paths() {
+        let scoop = ScoopContext {
+            root: PathBuf::from("C:\\Users\\dev'ops\\scoop"),
+            global: false,
+        };
+        let script =
+            build_scoop_update_script(&scoop, Path::new(r"C:\temp\update-result.json"), "3.2.2", 1);
+        assert!(script.contains("dev''ops"), "{script}");
+    }
+
+    #[test]
+    fn encoded_powershell_command_roundtrips_utf16le() {
+        use base64::Engine as _;
+        let script = "Write-Host 'héllo'";
+        let encoded = encode_powershell_command(script);
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap();
+        let units: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|chunk| u16::from_le_bytes(*chunk))
+            .collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), script);
+    }
+
+    #[test]
+    fn parses_scoop_update_results() {
+        let success = parse_scoop_update_result(
+            r#"{"targetVersion":"3.2.2","success":true,"log":"updated"}"#,
+        )
+        .unwrap();
+        assert!(success.success);
+        assert_eq!(success.target_version, "3.2.2");
+        assert_eq!(success.log, "updated");
+
+        // The log field defaults to empty when absent; malformed JSON and
+        // empty target versions are rejected.
+        let minimal = parse_scoop_update_result(r#"{"targetVersion":"3.2.2","success":false}"#);
+        assert!(minimal.is_some());
+        assert!(parse_scoop_update_result("not json").is_none());
+        assert!(parse_scoop_update_result(r#"{"targetVersion":"","success":false}"#).is_none());
+    }
+
+    #[test]
+    fn consume_update_result_file_reads_and_deletes() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join(UPDATE_RESULT_FILE_NAME);
+        assert!(consume_update_result_file(&path).is_none());
+
+        std::fs::write(
+            &path,
+            r#"{"targetVersion":"3.2.2","success":false,"log":"boom"}"#,
+        )
+        .unwrap();
+        let result = consume_update_result_file(&path).unwrap();
+        assert!(!result.success);
+        assert_eq!(result.log, "boom");
+        assert!(!path.exists(), "result file must be single-shot");
+
+        // Malformed content is ignored but still cleaned up.
+        std::fs::write(&path, "garbage").unwrap();
+        assert!(consume_update_result_file(&path).is_none());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn update_result_file_path_sits_next_to_discovery_metadata() {
+        // The test environment always has HOME/LOCALAPPDATA set, so the path
+        // is never None in practice — assert it rather than silently skipping.
+        let path = update_result_file_path().expect("per-user data directory");
+        assert_eq!(
+            path.file_name().unwrap(),
+            std::ffi::OsStr::new(UPDATE_RESULT_FILE_NAME)
+        );
+    }
+
+    fn test_scoop_updater<R: UpdateCommandRunner + 'static>(
+        runner: Arc<R>,
+        scoop_root: PathBuf,
+    ) -> AppUpdater {
+        AppUpdater::for_test_scoop(runner, Arc::new(|_: &str| Ok(())), scoop_root)
+    }
+
+    #[tokio::test]
+    async fn scoop_check_marks_ready_without_background_install() {
+        let temp = tempfile::tempdir().unwrap();
+        write_scoop_manifest(temp.path(), "b2bc", "999.0.0");
+        let runner = ScriptedRunner::new(vec![success()]);
+        let updater = test_scoop_updater(Arc::clone(&runner), temp.path().to_path_buf());
+
+        let status = updater.check_for_updates().await.unwrap();
+
+        assert_eq!(status.phase, AppUpdatePhase::ReadyToRestart);
+        assert_eq!(status.available_version.as_deref(), Some("999.0.0"));
+        assert_eq!(
+            status.package_manager.as_deref(),
+            Some(PACKAGE_MANAGER_SCOOP)
+        );
+        // Exactly one command — the bucket refresh. No install commands run
+        // in the background; everything is staged into the restart helper.
+        let calls = runner.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].program, "powershell.exe");
+        assert!(calls[0].args.contains(&"update".to_string()));
+    }
+
+    #[tokio::test]
+    async fn scoop_check_reports_up_to_date_for_same_or_older_versions() {
+        let temp = tempfile::tempdir().unwrap();
+        write_scoop_manifest(temp.path(), "b2bc", env!("CARGO_PKG_VERSION"));
+        let runner = ScriptedRunner::new(vec![success()]);
+        let updater = test_scoop_updater(runner, temp.path().to_path_buf());
+
+        let status = updater.check_for_updates().await.unwrap();
+
+        assert_eq!(status.phase, AppUpdatePhase::UpToDate);
+        assert_eq!(status.available_version, None);
+    }
+
+    #[tokio::test]
+    async fn scoop_check_refresh_failure_is_reported() {
+        let temp = tempfile::tempdir().unwrap();
+        write_scoop_manifest(temp.path(), "b2bc", "999.0.0");
+        let runner = ScriptedRunner::new(vec![output(1, "", "git pull failed")]);
+        let updater = test_scoop_updater(runner, temp.path().to_path_buf());
+
+        let error = updater.check_for_updates().await.unwrap_err();
+
+        assert!(error.contains("git pull failed"), "{error}");
+        assert_eq!(updater.status().phase, AppUpdatePhase::Error);
+    }
+
+    #[tokio::test]
+    async fn scoop_check_without_bucket_manifest_is_an_error() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(temp.path().join("buckets")).unwrap();
+        let runner = ScriptedRunner::new(vec![success()]);
+        let updater = test_scoop_updater(runner, temp.path().to_path_buf());
+
+        let error = updater.check_for_updates().await.unwrap_err();
+
+        assert!(error.contains("no Scoop bucket provides"), "{error}");
+        assert_eq!(updater.status().phase, AppUpdatePhase::Error);
+    }
+
+    #[tokio::test]
+    async fn scoop_install_update_is_a_noop() {
+        let runner = ScriptedRunner::new(Vec::new());
+        let updater = test_scoop_updater(Arc::clone(&runner), PathBuf::from("unused"));
+
+        let status = updater.install_update().await.unwrap();
+
+        assert_eq!(status.phase, AppUpdatePhase::Unchecked);
+        assert!(
+            runner.calls().is_empty(),
+            "no commands may run for scoop installs"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_available_version_without_transport_is_defensively_unsupported() {
+        // `ensure_supported` keeps this unreachable through the public API;
+        // the arm exists because the transport is optional in the type.
+        let updater = AppUpdater::unsupported_for_test();
+
+        let error = updater.fetch_available_version().await.unwrap_err();
+
+        assert!(error.contains("not supported"), "{error}");
+    }
+
+    #[test]
+    fn brew_spec_falls_back_to_plain_brew_without_homebrew_transport() {
+        // The brew flow only ever runs under the Homebrew transport; the
+        // fallback keeps the command well-formed if that invariant breaks.
+        let updater = test_scoop_updater(ScriptedRunner::new(Vec::new()), PathBuf::from("unused"));
+
+        let spec = updater.brew_spec(BrewCommand::Info);
+
+        assert_eq!(spec.program, "brew");
+    }
+
+    #[test]
+    fn restart_rejects_ready_status_without_version() {
+        // `mark_ready_to_restart` always pairs the phase with a version; this
+        // exercises the defensive arm by breaking the invariant directly.
+        let updater = test_updater(ScriptedRunner::new(Vec::new()));
+        {
+            let mut state = updater.state.lock().unwrap();
+            state.status.phase = AppUpdatePhase::ReadyToRestart;
+            state.status.available_version = None;
+        }
+
+        let error = updater.restart_to_update().unwrap_err();
+
+        assert!(error.contains("ready"), "{error}");
+    }
+
+    #[test]
+    fn scoop_restart_passes_target_version_to_launcher() {
+        let versions = Arc::new(Mutex::new(Vec::new()));
+        let launcher = {
+            let versions = Arc::clone(&versions);
+            Arc::new(move |version: &str| {
+                versions.lock().unwrap().push(version.to_string());
+                Ok(())
+            })
+        };
+        let updater = AppUpdater::for_test_scoop(
+            ScriptedRunner::new(Vec::new()),
+            launcher,
+            PathBuf::from("unused"),
+        );
+        updater.mark_ready_to_restart("3.2.2".to_string());
+        updater.restart_to_update().unwrap();
+        assert_eq!(versions.lock().unwrap().as_slice(), &["3.2.2".to_string()]);
     }
 }

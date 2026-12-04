@@ -2274,7 +2274,7 @@ mod tests {
         let restart_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let launcher = {
             let restart_count = Arc::clone(&restart_count);
-            Arc::new(move || {
+            Arc::new(move |_version: &str| {
                 restart_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(())
             })

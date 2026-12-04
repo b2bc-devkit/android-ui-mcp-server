@@ -63,9 +63,26 @@ scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
 scoop install android-ui-mcp-server
 ```
 
-While the release repository is private, the tap uses
-`lib/github_private_release_download_strategy.rb`, which resolves credentials
-at download time via `HOMEBREW_GITHUB_API_TOKEN`, GitHub CLI, or Keychain.
+All three repositories are public; installs need no authentication.
+
+## Auto-update
+
+The app updates itself through the installing package manager
+(`src-tauri/src/update.rs`):
+
+- **macOS/Homebrew** — `brew update` + `brew upgrade` run in the background
+  while the app is alive; the UI only asks for a restart. Detection covers
+  Cellar, prefix-bin and `brew services` opt-link launch paths.
+- **Windows/Scoop** — staged update, because Scoop refuses to upgrade an app
+  whose processes (including `android-mcp-proxy.exe`) are alive and Windows
+  locks running executables. The check only refreshes buckets and scans
+  `<scoop>\buckets\*\bucket\android-ui-mcp-server.json` for a newer
+  version. The restart helper is a detached PowerShell `-EncodedCommand`
+  script that waits for process exit, kills lingering proxies, runs
+  `scoop update`, verifies the versioned install directory, writes
+  `update-result.json` next to the discovery file and relaunches through the
+  stable `current` junction. A failed upgrade surfaces as an error status at
+  the next startup.
 
 Local release flow:
 
@@ -77,8 +94,8 @@ node scripts/publishBrew.mjs --tap-dir /path/to/homebrew-tap
 
 `.github/workflows/release.yml` builds both artifacts on `v*` tags and publishes the tap and bucket.
 CI uses the org-owned GitHub App `b2bc-devkit-homebrew-tap-release` to update
-the tap. The app is installed only on `b2bc-devkit/homebrew-tap` with contents
-write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and
+both. The app is installed on `b2bc-devkit/homebrew-tap` and
+`b2bc-devkit/scoop-bucket` with contents write access. `BREW_TAP_APP_CLIENT_ID` is a repo Actions variable and
 `BREW_TAP_APP_PRIVATE_KEY` is a repo Actions secret; the workflow exchanges
 them for a one-hour installation token scoped to the tap repository.
 

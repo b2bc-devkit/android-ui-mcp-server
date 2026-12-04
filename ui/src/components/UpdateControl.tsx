@@ -1,9 +1,9 @@
 /**
  * `UpdateControl` — compact Devin-style updater affordance for the top bar.
  *
- * Ordinary states are a small icon with a details popover. Once Homebrew has
- * downloaded and installed an update, the control becomes the prominent
- * `Restart to Update` button.
+ * Ordinary states are a small icon with a details popover. Once the update
+ * transport (Homebrew on macOS, Scoop on Windows) has staged an update, the
+ * control becomes the prominent `Restart to Update` button.
  */
 import { Popover, Typography } from 'antd';
 import type React from 'react';

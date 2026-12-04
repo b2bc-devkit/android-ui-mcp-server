@@ -54,6 +54,14 @@ const ALLOWED_UNCOVERED = [
     reason: 'llvm-lcov skipped-instantiation artifact — line has no DA record; llvm-cov region view shows full coverage',
   },
   {
+    // update.rs: five LF-only lines emit no DA record — skipped generic
+    // instantiations from the Scoop transport code (llvm-cov's region view
+    // reports zero missing lines).
+    match: /src[\\/]update\.rs$/,
+    max: 5,
+    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
+  },
+  {
     // adb_manager.rs: two LF-only lines emit no DA record — skipped generic
     // instantiations (llvm-cov's region view reports zero missing lines).
     match: /adb_manager\.rs$/,

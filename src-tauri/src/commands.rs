@@ -695,11 +695,86 @@ fn adb_with_server_repair(
 /// executable. GUI-launched AI clients often do not have Homebrew's prefix in
 /// `PATH`, so installed builds must write the absolute bundled path into MCP
 /// client configuration. Development builds fall back to PATH resolution.
+/// Rewrite a path inside a Scoop versioned install directory
+/// (`…/scoop/apps/android-ui-mcp-server/<version>/…`) to go through the
+/// stable `current` junction instead. MCP client configurations persist the
+/// absolute proxy path; the versioned directory disappears on every upgrade
+/// while the junction is repointed, so configs must reference the junction.
+#[cfg(windows)]
+fn normalize_scoop_current_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    use std::path::Component;
+    let components: Vec<_> = path.components().collect();
+    // Scoop installs into `<root>/apps/<app>/<version>/` and repoints the
+    // `<root>/apps/<app>/current` junction on every upgrade. The version
+    // segment always starts with a digit, which distinguishes it from the
+    // junction and from unrelated directory layouts precisely enough for a
+    // rewrite that only matters for genuinely Scoop-managed paths.
+    let version_index = components.windows(3).enumerate().find_map(|(index, window)| {
+        let [apps, app_name, version] = window else {
+            return None;
+        };
+        let is_versioned_install = component_eq(apps, "apps")
+            && component_eq(app_name, "android-ui-mcp-server")
+            && component_starts_with_digit(version);
+        is_versioned_install.then_some(index + 2)
+    });
+    if let Some(version_index) = version_index {
+        let mut out = std::path::PathBuf::new();
+        for (index, component) in components.iter().enumerate() {
+            out.push(if index == version_index {
+                std::ffi::OsStr::new("current")
+            } else {
+                component.as_os_str()
+            });
+        }
+        out
+    } else {
+        path
+    }
+}
+
+#[cfg(windows)]
+fn component_eq(component: &std::path::Component, expected: &str) -> bool {
+    use std::path::Component;
+    match component {
+        Component::Normal(part) => part.eq_ignore_ascii_case(expected),
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
+fn component_starts_with_digit(component: &std::path::Component) -> bool {
+    use std::path::Component;
+    match component {
+        Component::Normal(part) => part
+            .to_string_lossy()
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_digit()),
+        _ => false,
+    }
+}
+
 fn proxy_command_next_to_exe(exe: Option<std::path::PathBuf>) -> String {
+    let proxy_file_name = if cfg!(windows) {
+        "android-mcp-proxy.exe"
+    } else {
+        "android-mcp-proxy"
+    };
     exe.as_deref()
         .and_then(std::path::Path::parent)
-        .map(|dir| dir.join("android-mcp-proxy"))
+        .map(|dir| dir.join(proxy_file_name))
         .filter(|path| path.is_file())
+        .map(|path| {
+            #[cfg(windows)]
+            {
+                normalize_scoop_current_path(path)
+            }
+            #[cfg(not(windows))]
+            {
+                path
+            }
+        })
         .map_or_else(
             || "android-mcp-proxy".to_string(),
             |path| path.to_string_lossy().into_owned(),
@@ -2291,6 +2366,52 @@ mod tests {
         assert_eq!(
             proxy_command_next_to_exe(Some(exe)),
             proxy.to_string_lossy().into_owned()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normalize_scoop_current_path_rewrites_only_versioned_installs() {
+        let versioned = std::path::PathBuf::from(
+            r"C:\Users\x\scoop\apps\android-ui-mcp-server\3.2.1\android-mcp-proxy.exe",
+        );
+        let rewritten = normalize_scoop_current_path(versioned);
+        assert_eq!(
+            rewritten,
+            std::path::PathBuf::from(
+                r"C:\Users\x\scoop\apps\android-ui-mcp-server\current\android-mcp-proxy.exe"
+            )
+        );
+
+        let already_current = std::path::PathBuf::from(
+            r"C:\Users\x\scoop\apps\android-ui-mcp-server\current\android-mcp-proxy.exe",
+        );
+        assert_eq!(
+            normalize_scoop_current_path(already_current.clone()),
+            already_current
+        );
+
+        // The layout shape `apps/<app>/<digit-version>` is rewritten
+        // regardless of the install root: non-Scoop directories never carry
+        // this exact shape in practice, and the rewrite is what keeps MCP
+        // client configurations valid across upgrades.
+        let other_root = std::path::PathBuf::from(
+            r"D:\tools\apps\android-ui-mcp-server\3.2.1\android-mcp-proxy.exe",
+        );
+        assert_eq!(
+            normalize_scoop_current_path(other_root),
+            std::path::PathBuf::from(
+                r"D:\tools\apps\android-ui-mcp-server\current\android-mcp-proxy.exe"
+            )
+        );
+
+        // Non-versioned segments (no leading digit) are left alone.
+        let not_a_version = std::path::PathBuf::from(
+            r"C:\scoop\apps\android-ui-mcp-server\beta\android-mcp-proxy.exe",
+        );
+        assert_eq!(
+            normalize_scoop_current_path(not_a_version.clone()),
+            not_a_version
         );
     }
 

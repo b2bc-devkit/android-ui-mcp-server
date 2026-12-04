@@ -3,7 +3,9 @@
 mod adb_manager;
 
 pub use adb_manager::{AdbDevice, AdbManager, AdbResult, MdnsService, validate_package_name};
-pub(crate) use adb_manager::{adb_binary_path, track_devices};
+pub(crate) use adb_manager::{
+    adb_binary_path, is_mdns_connect_serial, mdns_connect_endpoint, track_devices,
+};
 #[cfg(test)]
 pub(crate) use adb_manager::{
     adb_new_fail_after, adb_new_fail_next, adb_new_hook_clear, adb_new_panic_after,

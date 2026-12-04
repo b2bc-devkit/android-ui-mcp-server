@@ -71,6 +71,13 @@ fn parse_mdns_services(body: &str) -> Vec<MdnsService> {
 /// (`adb-<id>._adb-tls-connect._tcp`).
 const MDNS_CONNECT_SUFFIX: &str = "._adb-tls-connect._tcp";
 
+/// Whether `serial` is an mDNS auto-connected wireless transport. Such
+/// serials do not contain `ip:port`, but they are WiFi/TLS transports, not
+/// USB — including conflict-renamed instances containing spaces.
+pub(crate) fn is_mdns_connect_serial(serial: &str) -> bool {
+    serial.ends_with(MDNS_CONNECT_SUFFIX)
+}
+
 /// Parse the `host:devices-l` reply body into [`AdbDevice`]s.
 ///
 /// Deliberately lenient — `adb_client`'s `DeviceLong` regex hard-fails the
@@ -92,15 +99,76 @@ fn parse_devices_long(body: &str) -> Vec<AdbDevice> {
         .collect()
 }
 
+/// The single-word connection states adb can print in `devices -l`
+/// (`adb.cpp`'s `to_string(ConnectionState)`). `no permissions` is handled
+/// separately because adb appends free-form udev guidance to it.
+fn standard_device_state(word: &str) -> Option<&'static str> {
+    match word {
+        "device" => Some("device"),
+        "unauthorized" => Some("unauthorized"),
+        "offline" => Some("offline"),
+        "bootloader" => Some("bootloader"),
+        "host" => Some("host"),
+        "recovery" => Some("recovery"),
+        "rescue" => Some("rescue"),
+        "sideload" => Some("sideload"),
+        "authorizing" => Some("authorizing"),
+        "connecting" => Some("connecting"),
+        "detached" => Some("detached"),
+        "any" => Some("any"),
+        _ => None,
+    }
+}
+
+/// Tokenize `line` into `(start_byte, end_byte, token)` triples using adb's
+/// space/tab separators. Byte offsets let the parser reconstruct a serial
+/// that itself contains spaces.
+fn whitespace_tokens(line: &str) -> Vec<(usize, usize, &str)> {
+    let mut tokens = Vec::new();
+    let mut start = None;
+    for (index, ch) in line.char_indices() {
+        if ch.is_whitespace() {
+            if let Some(token_start) = start.take() {
+                tokens.push((token_start, index, &line[token_start..index]));
+            }
+        } else if start.is_none() {
+            start = Some(index);
+        }
+    }
+    if let Some(token_start) = start {
+        tokens.push((token_start, line.len(), &line[token_start..]));
+    }
+    tokens
+}
+
+/// Locate the connection-state token scanning backwards. adb deliberately
+/// puts `transport_id` last and the optional metadata after the state, so
+/// the last state-shaped token is the real state even when the serial
+/// contains spaces (mDNS conflict names such as `adb-x (2)._adb-tls…`).
+/// Returns `(state_start, state_end, canonical_state)`.
+fn locate_device_state(tokens: &[(usize, usize, &str)]) -> Option<(usize, usize, &'static str)> {
+    for index in (0..tokens.len()).rev() {
+        let (start, end, word) = tokens[index];
+        if let Some(state) = standard_device_state(word) {
+            return Some((start, end, state));
+        }
+        if word == "permissions" && index > 0 && tokens[index - 1].2 == "no" {
+            return Some((tokens[index - 1].0, end, "no permissions"));
+        }
+    }
+    None
+}
+
 /// Parse one `host:devices-l` line: `<serial> <state> [devpath]
-/// [product:…] [model:…] [device:…] [transport_id:N]`. adb pads the serial
-/// column with spaces and may emit a leading `usb:…`/numeric devpath —
-/// both collapse under whitespace tokenization; unknown tokens are skipped
-/// so future `key:value` fields cannot break parsing.
+/// [product:…] [model:…] [device:…] [transport_id:N]`. adb formats the
+/// serial with `%-22s` — a minimum width, not a delimiter — and wireless
+/// mDNS serials can themselves contain spaces. The serial/state boundary is
+/// therefore found by scanning backwards for adb's closed set of states,
+/// never by splitting at the first whitespace.
 fn parse_devices_long_line(line: &str) -> Option<AdbDevice> {
-    // adb separates fields with spaces; normalize tabs (the fake test
-    // server emits them) so the `key:` marker scans see one separator
-    // shape.
+    // Normalize tabs (the fake test server emits them) so tokenization sees
+    // one separator shape. Offsets remain valid because the replacement is
+    // one byte for one byte.
     let line = line.trim().replace('\t', " ");
     let line = line.trim();
     if line.is_empty() || line.starts_with('*') {
@@ -112,12 +180,13 @@ fn parse_devices_long_line(line: &str) -> Option<AdbDevice> {
     if line.starts_with("(no serial number)") {
         return None;
     }
-    let serial_end = line.find(char::is_whitespace)?;
-    let serial = &line[..serial_end];
-    let rest = line[serial_end..].trim_start();
-    let state_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-    let state = &rest[..state_end];
-    let mut cursor = rest[state_end..].trim_start();
+    let tokens = whitespace_tokens(line);
+    let (state_start, state_end, state) = locate_device_state(&tokens)?;
+    let serial = line[..state_start].trim_end();
+    if serial.is_empty() {
+        return None;
+    }
+    let mut cursor = line[state_end..].trim_start();
 
     let mut product = None;
     let mut model = None;
@@ -147,8 +216,6 @@ fn parse_devices_long_line(line: &str) -> Option<AdbDevice> {
 
     Some(AdbDevice {
         serial: serial.to_string(),
-        // Multi-word states (`no permissions`) degrade to their first
-        // word — the device stays listed instead of sinking the parse.
         state: state.to_string(),
         product: product.and_then(reported),
         model: model.and_then(reported),
@@ -189,6 +256,145 @@ fn mdns_name_matches(name: &str, instance: &str) -> bool {
             .trim_end_matches(".local")
             .trim_end_matches('.')
             == instance
+}
+
+/// Whether the instance carries Bonjour's conflict-renaming suffix
+/// (`name (2)`). Only used as a tie-breaker; reachability decides first.
+fn has_mdns_conflict_suffix(instance: &str) -> bool {
+    let Some(without_paren) = instance.strip_suffix(')') else {
+        return false;
+    };
+    let Some((_, number)) = without_paren.rsplit_once(" (") else {
+        return false;
+    };
+    !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit())
+}
+
+/// Resolve the advertised endpoint for an `_adb-tls-connect` transport
+/// serial. The serial preserves Bonjour conflict suffixes verbatim, so the
+/// instance lookup must never strip or normalize them away.
+pub(crate) fn mdns_connect_endpoint(
+    services: &[MdnsService],
+    serial: &str,
+) -> Option<SocketAddrV4> {
+    let instance = serial.strip_suffix(MDNS_CONNECT_SUFFIX)?;
+    services
+        .iter()
+        .find(|service| {
+            service.reg_type.contains("_adb-tls-connect")
+                && mdns_name_matches(&service.name, instance)
+        })
+        .map(|service| service.addr)
+}
+
+/// Whether a TCP connect to the advertised mDNS endpoint succeeds. A stale
+/// Bonjour record can survive for minutes after wireless debugging moved to
+/// another port; the open endpoint is the only one adb can re-establish.
+fn tcp_endpoint_open(addr: SocketAddrV4) -> bool {
+    TcpStream::connect_timeout(&std::net::SocketAddr::V4(addr), Duration::from_millis(150)).is_ok()
+}
+
+/// One resolved `_adb-tls-connect` transport considered by the cleanup
+/// planner.
+struct MdnsTransport<'a> {
+    /// Transport serial exactly as adb reports it.
+    serial: &'a str,
+    /// mDNS instance name without the registration-type suffix.
+    instance: &'a str,
+    /// Advertised IPv4 endpoint.
+    addr: SocketAddrV4,
+    /// Whether adb completed the transport handshake.
+    online: bool,
+}
+
+/// Plan which duplicate mDNS transports to disconnect.
+///
+/// The same phone can be visible through several `_adb-tls-connect`
+/// instances after wireless debugging changes port and Bonjour conflict
+/// resolution appends `" (2)"`. Instances advertised at the same IPv4
+/// address are necessarily on the same host. An online explicit `ip:port`
+/// transport remains the preferred path (the wizard deliberately created
+/// it). Otherwise, when several mDNS transports are online, the cleanup
+/// keeps the currently reachable advertisement and drops the others. When
+/// reachability cannot be established for any candidate, the planner is
+/// deliberately conservative and leaves every transport untouched.
+fn plan_mdns_duplicate_disconnects(
+    devices: &[AdbDevice],
+    services: &[MdnsService],
+    endpoint_open: impl Fn(SocketAddrV4) -> bool,
+) -> Vec<String> {
+    let explicit_ips: std::collections::HashSet<Ipv4Addr> = devices
+        .iter()
+        .filter(|device| device.state == "device")
+        .filter_map(|device| explicit_endpoint_ip(&device.serial))
+        .collect();
+
+    let mut dropped = Vec::new();
+    let mut transports = Vec::new();
+    for device in devices {
+        let Some(instance) = device.serial.strip_suffix(MDNS_CONNECT_SUFFIX) else {
+            continue;
+        };
+        let Some(service) = services.iter().find(|service| {
+            service.reg_type.contains("_adb-tls-connect")
+                && mdns_name_matches(&service.name, instance)
+        }) else {
+            continue;
+        };
+        if explicit_ips.contains(service.addr.ip()) {
+            dropped.push(device.serial.clone());
+            continue;
+        }
+        let online = device.state == "device";
+        transports.push(MdnsTransport {
+            serial: &device.serial,
+            instance,
+            addr: service.addr,
+            online,
+        });
+    }
+
+    let mut by_ip: std::collections::BTreeMap<Ipv4Addr, Vec<&MdnsTransport<'_>>> =
+        std::collections::BTreeMap::new();
+    for transport in &transports {
+        by_ip
+            .entry(*transport.addr.ip())
+            .or_default()
+            .push(transport);
+    }
+    for group in by_ip.values() {
+        let online: Vec<_> = group.iter().filter(|transport| transport.online).collect();
+        if online.len() < 2 {
+            continue;
+        }
+        // Probing opens a short TCP connection, so do it only after the
+        // group is known to contain duplicate online candidates.
+        let reachable: Vec<_> = online
+            .iter()
+            .filter(|transport| endpoint_open(transport.addr))
+            .copied()
+            .collect();
+        if reachable.is_empty() {
+            continue;
+        }
+        let canonical = reachable
+            .iter()
+            .min_by(|left, right| {
+                has_mdns_conflict_suffix(left.instance)
+                    .cmp(&has_mdns_conflict_suffix(right.instance))
+                    .then_with(|| left.serial.cmp(right.serial))
+            })
+            .copied()
+            .expect("reachable is non-empty after the empty check");
+        for transport in online {
+            if transport.serial != canonical.serial {
+                dropped.push(transport.serial.to_string());
+            }
+        }
+    }
+    dropped.sort();
+    dropped.dedup();
+    dropped
 }
 
 /// One framed reply from the ADB smart-socket protocol: a 4-byte status
@@ -1220,52 +1426,44 @@ impl AdbManager {
         }
     }
 
-    /// Disconnect `_adb-tls-connect._tcp` transports that duplicate an
-    /// explicit `ip:port` connection to the same phone.
+    /// Disconnect duplicate `_adb-tls-connect._tcp` transports for the
+    /// same physical network host.
     ///
-    /// adb's mDNS autoconnect re-adds these transports on its own — a
-    /// one-shot `adb disconnect` only lasts until the next mDNS
-    /// announcement — so callers run this on every device-list refresh.
-    /// A transport is dropped only when an *online* (`device` state)
-    /// `IPv4:port` serial exists for the same IP; otherwise the mDNS link
-    /// is the only working path and is kept.
+    /// Duplicates arise in two ways: an explicit `ip:port` connection next
+    /// to adb's mDNS autoconnect, or several mDNS advertisements for one
+    /// phone after wireless debugging changes port and Bonjour creates a
+    /// conflict-renamed `" (2)"` instance. The cleanup planner keeps the
+    /// deliberate explicit connection when present, otherwise the currently
+    /// reachable mDNS endpoint. Closed stale advertisements are safe to drop
+    /// permanently because adb cannot re-establish them; if no candidate is
+    /// reachable the plan is conservative and keeps all transports.
     ///
     /// Returns the serials that were disconnected.
-    pub fn disconnect_mdns_duplicates(&self, devices: &[AdbDevice]) -> Vec<String> {
-        let explicit_ips: std::collections::HashSet<Ipv4Addr> = devices
-            .iter()
-            .filter(|d| d.state == "device")
-            .filter_map(|d| explicit_endpoint_ip(&d.serial))
-            .collect();
-        if explicit_ips.is_empty() {
-            return Vec::new();
-        }
-        let Ok(services) = self.mdns_services() else {
-            return Vec::new();
-        };
+    pub(crate) fn disconnect_mdns_duplicates_with_services(
+        &self,
+        devices: &[AdbDevice],
+        services: &[MdnsService],
+    ) -> Vec<String> {
+        let planned = plan_mdns_duplicate_disconnects(devices, services, tcp_endpoint_open);
         let mut dropped = Vec::new();
-        for device in devices {
-            let Some(instance) = device.serial.strip_suffix(MDNS_CONNECT_SUFFIX) else {
-                continue;
-            };
-            let Some(svc) = services.iter().find(|s| {
-                s.reg_type.contains("_adb-tls-connect") && mdns_name_matches(&s.name, instance)
-            }) else {
-                continue;
-            };
-            if !explicit_ips.contains(svc.addr.ip()) {
-                continue;
-            }
-            if self.disconnect_serial(&device.serial).success {
-                log::info!(
-                    "[ADB] dropped duplicate mDNS connection {} (explicit {} endpoint present)",
-                    device.serial,
-                    svc.addr
-                );
-                dropped.push(device.serial.clone());
+        for serial in planned {
+            if self.disconnect_serial(&serial).success {
+                log::info!("[ADB] dropped duplicate wireless transport {serial}");
+                dropped.push(serial);
             }
         }
         dropped
+    }
+
+    /// Query adb's mDNS service listing and disconnect duplicate wireless
+    /// transports for the same physical network host.
+    ///
+    /// Returns the serials that were disconnected.
+    pub fn disconnect_mdns_duplicates(&self, devices: &[AdbDevice]) -> Vec<String> {
+        let Ok(services) = self.mdns_services() else {
+            return Vec::new();
+        };
+        self.disconnect_mdns_duplicates_with_services(devices, &services)
     }
 
     /// Pair with a wireless debugging endpoint.
@@ -1862,6 +2060,36 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    fn parse_devices_long_preserves_mdns_serial_containing_spaces() {
+        // Real adb 1.0.41 wire line after an mDNS name-conflict rename. The
+        // serial itself contains `" (2)"`; splitting at the first space used
+        // to truncate it and misread the conflict suffix as the state.
+        let devices = parse_devices_long(
+            "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp device product:OnePlus6T model:ONEPLUS_A6013 device:OnePlus6T transport_id:36\n",
+        );
+        assert_eq!(devices.len(), 1, "{devices:?}");
+        assert_eq!(
+            devices[0].serial,
+            "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp"
+        );
+        assert_eq!(devices[0].state, "device");
+        assert_eq!(devices[0].model.as_deref(), Some("ONEPLUS_A6013"));
+        assert_eq!(devices[0].device.as_deref(), Some("OnePlus6T"));
+    }
+
+    #[test]
+    fn parse_devices_long_recognizes_no_permissions_state() {
+        // `no permissions` is the only multi-word adb state and carries
+        // free-form udev guidance before the devpath/transport fields.
+        let devices = parse_devices_long(
+            "0123456789abcdef       no permissions (missing udev rules? user is in the plugdev group); see [http://developer.android.com/tools/device.html] usb:1-4 transport_id:3\n",
+        );
+        assert_eq!(devices.len(), 1, "{devices:?}");
+        assert_eq!(devices[0].serial, "0123456789abcdef");
+        assert_eq!(devices[0].state, "no permissions");
+    }
+
+    #[test]
     fn parse_devices_long_field_value_boundaries() {
         // Values may contain spaces; each runs to the next known marker.
         let devices = parse_devices_long(
@@ -1947,6 +2175,76 @@ off-1                 offline transport_id:2
         let remaining = mgr.list_devices().unwrap();
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].serial, "192.168.5.117:5555");
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_keeps_reachable_mdns_alias() {
+        // Live OnePlus regression: Bonjour had both the stale original
+        // instance and the conflict-renamed `" (2)"` instance for one phone.
+        // The stale advertisement's port was closed; the conflict-renamed
+        // service was the endpoint wireless debugging actually listened on.
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let open_port = listener.local_addr().unwrap().port();
+        let closed_port = {
+            let temporary = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = temporary.local_addr().unwrap().port();
+            drop(temporary);
+            port
+        };
+        let unnumbered = "adb-bf0cc339-36xZEv._adb-tls-connect._tcp";
+        let conflicted = "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp";
+        let fake = FakeAdb::start_with(vec![
+            FakeDevice::ready(unnumbered),
+            FakeDevice::ready(conflicted),
+        ]);
+        fake.set_mdns_services(Some(format!(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t127.0.0.1:{closed_port}\n\
+             adb-bf0cc339-36xZEv (2)\t_adb-tls-connect._tcp\t127.0.0.1:{open_port}\n"
+        )));
+        let mgr = AdbManager::new().unwrap();
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(devices.len(), 2, "{devices:?}");
+
+        let dropped = mgr.disconnect_mdns_duplicates(&devices);
+        assert_eq!(dropped, vec![unnumbered.to_string()]);
+        drop(listener);
+
+        let remaining = mgr.list_devices().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].serial, conflicted);
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_keeps_mdns_aliases_when_no_endpoint_is_reachable() {
+        // Reachability is the only evidence which of two online mDNS
+        // transports adb can re-establish. When neither advertisement
+        // accepts TCP, disconnecting one would be guesswork — keep both.
+        let closed_a = {
+            let temporary = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = temporary.local_addr().unwrap().port();
+            drop(temporary);
+            port
+        };
+        let closed_b = {
+            let temporary = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = temporary.local_addr().unwrap().port();
+            drop(temporary);
+            port
+        };
+        let first = "adb-phone-one._adb-tls-connect._tcp";
+        let second = "adb-phone-one (2)._adb-tls-connect._tcp";
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready(first), FakeDevice::ready(second)]);
+        fake.set_mdns_services(Some(format!(
+            "adb-phone-one\t_adb-tls-connect._tcp\t127.0.0.1:{closed_a}\n\
+             adb-phone-one (2)\t_adb-tls-connect._tcp\t127.0.0.1:{closed_b}\n"
+        )));
+        let mgr = AdbManager::new().unwrap();
+        let devices = mgr.list_devices().unwrap();
+        assert_eq!(
+            mgr.disconnect_mdns_duplicates(&devices),
+            Vec::<String>::new()
+        );
+        assert_eq!(mgr.list_devices().unwrap().len(), 2);
     }
 
     #[test]

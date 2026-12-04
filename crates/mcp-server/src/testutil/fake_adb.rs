@@ -603,7 +603,7 @@ fn devices_long_body(state: &FakeState) -> Vec<u8> {
         if d.state == "device" {
             out.extend_from_slice(
                 format!(
-                    "{}\tdevice product:{} model:{} device:{} transport_id:{}\n",
+                    "{:<22} device product:{} model:{} device:{} transport_id:{}\n",
                     d.serial,
                     d.product.as_deref().unwrap_or("Unk"),
                     d.model.as_deref().unwrap_or("Unk"),
@@ -615,7 +615,7 @@ fn devices_long_body(state: &FakeState) -> Vec<u8> {
         } else {
             out.extend_from_slice(
                 format!(
-                    "{}\t{} transport_id:{}\n",
+                    "{:<22} {} transport_id:{}\n",
                     d.serial, d.state, d.transport_id
                 )
                 .as_bytes(),

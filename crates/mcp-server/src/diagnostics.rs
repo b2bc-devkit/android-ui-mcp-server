@@ -1593,7 +1593,7 @@ fn is_emulator(
 fn transport_for_serial(serial: &str, emulator: bool) -> &'static str {
     if emulator {
         "emulator"
-    } else if serial.contains(':') {
+    } else if serial.contains(':') || crate::adb::is_mdns_connect_serial(serial) {
         "wifi"
     } else {
         "usb"
@@ -1648,32 +1648,37 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
         let manager = AdbManager::new()?;
         // `list_devices()` success is the primary "ADB installed" signal;
         // `version()` can fail transiently even when the server is healthy.
-        let (installed, version, devices) = match manager.list_devices() {
+        let (installed, version, devices, services) = match manager.list_devices() {
             Ok(mut devices) => {
-                // adb's mDNS autoconnect can hold a second transport to
-                // the same phone (`*_adb-tls-connect._tcp` next to the
-                // explicit ip:port endpoint) — drop the duplicates so
-                // sessions and tools see exactly one device.
-                let dropped = manager.disconnect_mdns_duplicates(&devices);
+                // adb's mDNS autoconnect can hold multiple transports to
+                // the same phone (an explicit ip:port endpoint and/or
+                // conflict-renamed `_adb-tls-connect` instances). Reconcile
+                // them from the same service snapshot that also provides
+                // their real advertised endpoints.
+                let services = manager.mdns_services().unwrap_or_else(|e| {
+                    log::warn!("[ADB] mdns duplicate check: unable to list services: {e}");
+                    Vec::new()
+                });
+                let dropped = manager.disconnect_mdns_duplicates_with_services(&devices, &services);
                 if !dropped.is_empty() {
                     devices.retain(|d| !dropped.contains(&d.serial));
                 }
                 let (_, version, _) = manager.get_adb_info();
-                (true, version, devices)
+                (true, version, devices, services)
             }
             Err(e) => {
                 log::warn!("[ADB] list_devices failed: {e}");
                 let (installed, version, _) = manager.get_adb_info();
-                (installed, version, Vec::new())
+                (installed, version, Vec::new(), Vec::new())
             }
         };
         let (adb_path, adb_pid) = cached_adb_host_info(installed);
-        Ok::<_, String>((installed, version, devices, adb_path, adb_pid))
+        Ok::<_, String>((installed, version, devices, services, adb_path, adb_pid))
     })
     .await;
 
     match result {
-        Ok(Ok((installed, version, devices, adb_path, adb_pid))) => {
+        Ok(Ok((installed, version, devices, mdns_services, adb_path, adb_pid))) => {
             let uia2 = crate::ui::uia2_server::servers();
             let online: Vec<String> = devices
                 .iter()
@@ -1691,10 +1696,11 @@ pub async fn refresh_active_sessions(diagnostics: &Diagnostics) {
                     let device = d.device.as_deref().unwrap_or("");
                     let emulator = is_emulator(&d.serial, Some(product), Some(model), Some(device));
                     let transport = transport_for_serial(&d.serial, emulator).to_string();
-                    let endpoint = if transport == "wifi" || d.serial.contains(':') {
+                    let endpoint = if d.serial.contains(':') {
                         Some(d.serial.clone())
                     } else {
-                        None
+                        crate::adb::mdns_connect_endpoint(&mdns_services, &d.serial)
+                            .map(|addr| addr.to_string())
                     };
                     ActiveSession {
                         id: d.serial.clone(),
@@ -3529,6 +3535,14 @@ mod tests {
         assert_eq!(transport_for_serial("ABCD1234", true), "emulator");
         // Without the flag, a ':' in the serial means WiFi; anything else USB.
         assert_eq!(transport_for_serial("192.168.1.1:5555", false), "wifi");
+        assert_eq!(
+            transport_for_serial("adb-bf0cc339-36xZEv._adb-tls-connect._tcp", false),
+            "wifi"
+        );
+        assert_eq!(
+            transport_for_serial("adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp", false),
+            "wifi"
+        );
         assert_eq!(transport_for_serial("ABCD1234", false), "usb");
         // A serial that merely looks like an emulator is still USB when the
         // caller did not flag it as one.
@@ -4073,6 +4087,65 @@ mod tests {
         // The alias was really disconnected on the adb server.
         assert!(
             fake.saw_request("host:disconnect:adb-bf0cc339-36xZEv._adb-tls-connect._tcp"),
+            "{:?}",
+            fake.requests()
+        );
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_dedupes_conflicted_mdns_aliases() {
+        use crate::testutil::{FakeAdb, FakeDevice};
+
+        // Exact live OnePlus shape: two online mDNS transports, one whose
+        // serial legally contains `" (2)"`. The unnumbered Bonjour record is
+        // stale (closed port); the conflict-renamed one is the live wireless
+        // debugging endpoint and must be kept.
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let open_port = listener.local_addr().unwrap().port();
+        let closed_port = {
+            let temporary =
+                std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let port = temporary.local_addr().unwrap().port();
+            drop(temporary);
+            port
+        };
+        let unnumbered = "adb-bf0cc339-36xZEv._adb-tls-connect._tcp";
+        let conflicted = "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp";
+        let mut devices: Vec<FakeDevice> = scrcpy_tracked_serials()
+            .await
+            .into_iter()
+            .map(|s| fake_device(&s, "device"))
+            .collect();
+        devices.extend([
+            fake_device(unnumbered, "device"),
+            fake_device(conflicted, "device"),
+        ]);
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_services(Some(format!(
+            "adb-bf0cc339-36xZEv\t_adb-tls-connect._tcp\t127.0.0.1:{closed_port}\n\
+             adb-bf0cc339-36xZEv (2)\t_adb-tls-connect._tcp\t127.0.0.1:{open_port}\n"
+        )));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+        drop(listener);
+
+        let snap = diag.build_snapshot().await;
+        let mdns_sessions: Vec<_> = snap
+            .active_sessions
+            .iter()
+            .filter(|s| s.id.contains("_adb-tls-connect"))
+            .collect();
+        assert_eq!(mdns_sessions.len(), 1, "{snap:?}");
+        assert_eq!(mdns_sessions[0].id, conflicted);
+        assert_eq!(mdns_sessions[0].transport, "wifi");
+        assert_eq!(mdns_sessions[0].online, Some(true));
+        assert_eq!(
+            mdns_sessions[0].endpoint.as_deref(),
+            Some(format!("127.0.0.1:{open_port}").as_str())
+        );
+        assert!(
+            fake.saw_request(&format!("host:disconnect:{unnumbered}")),
             "{:?}",
             fake.requests()
         );

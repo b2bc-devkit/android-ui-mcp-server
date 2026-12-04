@@ -43,6 +43,18 @@ function version() {
   return JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 }
 
+function npmRun(script) {
+  // Spawning npm.cmd directly throws EINVAL on Node >= 20.12.2 (batch files
+  // require a shell since the CVE-2024-27980 hardening). When this script
+  // itself runs under npm, npm_execpath points at the npm CLI entrypoint and
+  // can be executed with the current node binary — no batch file involved.
+  if (process.env.npm_execpath) {
+    run(process.execPath, [process.env.npm_execpath, 'run', script]);
+  } else {
+    run('cmd.exe', ['/d', '/s', '/c', `npm run ${script}`]);
+  }
+}
+
 function main() {
   if (process.platform !== 'win32') {
     throw new Error('[dist:windows] The Windows release build must run on Windows.');
@@ -50,7 +62,7 @@ function main() {
 
   // frontendDist is embedded at compile time, so the UI bundle must exist
   // before cargo compiles the app crate.
-  run('npm.cmd', ['run', 'build:ui']);
+  npmRun('build:ui');
 
   run('cargo', ['build', '--release', '-p', 'android-ui-mcp-server-app']);
   run('cargo', ['build', '--release', '-p', 'android-mcp-proxy']);

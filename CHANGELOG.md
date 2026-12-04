@@ -5,6 +5,24 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.2] — 2026-12-04
+
+### Added
+- **Automatic updates on Windows through Scoop.** The update check refreshes
+  the bucket and compares the newest manifest version; because Scoop refuses
+  to upgrade an application whose processes are running, the upgrade itself is
+  staged: choosing "Restart to update" spawns a detached PowerShell helper
+  that waits for the app to exit, terminates leftover `android-mcp-proxy`
+  processes, runs `scoop update`, verifies the outcome and relaunches the app
+  through the version-independent `current` junction. A failed upgrade is
+  reported on the next launch instead of looping silently.
+
+### Fixed
+- MCP client configurations on Windows now point at `android-mcp-proxy.exe`
+  through the Scoop `current` junction, so they keep working across version
+  upgrades instead of pinning the versioned install directory or falling back
+  to a bare PATH lookup.
+
 ## [3.2.1] — 2026-12-04
 
 ### Changed

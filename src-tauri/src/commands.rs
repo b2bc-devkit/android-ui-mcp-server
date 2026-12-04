@@ -709,15 +709,18 @@ fn normalize_scoop_current_path(path: std::path::PathBuf) -> std::path::PathBuf 
     // segment always starts with a digit, which distinguishes it from the
     // junction and from unrelated directory layouts precisely enough for a
     // rewrite that only matters for genuinely Scoop-managed paths.
-    let version_index = components.windows(3).enumerate().find_map(|(index, window)| {
-        let [apps, app_name, version] = window else {
-            return None;
-        };
-        let is_versioned_install = component_eq(apps, "apps")
-            && component_eq(app_name, "android-ui-mcp-server")
-            && component_starts_with_digit(version);
-        is_versioned_install.then_some(index + 2)
-    });
+    let version_index = components
+        .windows(3)
+        .enumerate()
+        .find_map(|(index, window)| {
+            let [apps, app_name, version] = window else {
+                return None;
+            };
+            let is_versioned_install = component_eq(apps, "apps")
+                && component_eq(app_name, "android-ui-mcp-server")
+                && component_starts_with_digit(version);
+            is_versioned_install.then_some(index + 2)
+        });
     if let Some(version_index) = version_index {
         let mut out = std::path::PathBuf::new();
         for (index, component) in components.iter().enumerate() {
@@ -765,19 +768,13 @@ fn proxy_command_next_to_exe(exe: Option<std::path::PathBuf>) -> String {
         .and_then(std::path::Path::parent)
         .map(|dir| dir.join(proxy_file_name))
         .filter(|path| path.is_file())
-        .map(|path| {
-            #[cfg(windows)]
-            {
-                normalize_scoop_current_path(path)
-            }
-            #[cfg(not(windows))]
-            {
-                path
-            }
-        })
         .map_or_else(
             || "android-mcp-proxy".to_string(),
-            |path| path.to_string_lossy().into_owned(),
+            |path| {
+                #[cfg(windows)]
+                let path = normalize_scoop_current_path(path);
+                path.to_string_lossy().into_owned()
+            },
         )
 }
 

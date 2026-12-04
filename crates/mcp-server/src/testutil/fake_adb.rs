@@ -1044,10 +1044,7 @@ fn handle_shell(
                 }
             }
             let pkt = [3u8, 1, 0, 0, 0, reply.exit_code];
-            if stream.write_all(&pkt).is_err() {
-                return false;
-            }
-            true
+            stream.write_all(&pkt).is_ok()
         }
     };
     // Both arms end by half-closing and draining client input.

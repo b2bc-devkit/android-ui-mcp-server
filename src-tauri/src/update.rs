@@ -633,11 +633,14 @@ fn now_unix_ms() -> u64 {
 
 fn is_homebrew_managed_executable(path: &Path) -> bool {
     let normalized = path.to_string_lossy();
-    // Formula installs live in the versioned Cellar (how `brew services` and
-    // direct keg launches execute them) and are linked into the prefix bin
-    // directory (how terminal launches usually execute them). Both prefixes
-    // are covered: /opt/homebrew (Apple Silicon) and /usr/local (Intel).
+    // Formula installs live in the versioned Cellar and surface through two
+    // symlinks: the prefix bin directory (terminal launches) and the stable
+    // opt link (`brew services` launches through `opt_bin`). `current_exe`
+    // does not reliably resolve symlinks on macOS, so all three shapes must
+    // be recognized. Both prefixes are covered: /opt/homebrew (Apple
+    // Silicon) and /usr/local (Intel).
     normalized.contains("/Cellar/android-ui-mcp-server/")
+        || normalized.contains("/opt/android-ui-mcp-server/")
         || normalized.ends_with("/homebrew/bin/android-ui-mcp-server")
         || normalized.ends_with("/local/bin/android-ui-mcp-server")
 }
@@ -673,8 +676,15 @@ fn brew_bin_launch_path() -> String {
     const APP_BIN: &str = "android-ui-mcp-server";
     if let Ok(exe) = std::env::current_exe() {
         let normalized = exe.to_string_lossy();
-        if let Some(prefix_end) = normalized.find("/Cellar/") {
-            return format!("{}/bin/{APP_BIN}", &normalized[..prefix_end]);
+        // Both markers include the package name so the prefix cut cannot
+        // match the leading "/opt" of the Homebrew prefix itself.
+        for marker in [
+            "/Cellar/android-ui-mcp-server",
+            "/opt/android-ui-mcp-server",
+        ] {
+            if let Some(prefix_end) = normalized.find(marker) {
+                return format!("{}/bin/{APP_BIN}", &normalized[..prefix_end]);
+            }
         }
         if normalized.ends_with(&format!("/bin/{APP_BIN}")) {
             return normalized.into_owned();
@@ -883,6 +893,9 @@ mod tests {
     fn recognizes_only_homebrew_managed_executable_locations() {
         assert!(is_homebrew_managed_executable(Path::new(
             "/opt/homebrew/Cellar/android-ui-mcp-server/3.1.0/bin/android-ui-mcp-server"
+        )));
+        assert!(is_homebrew_managed_executable(Path::new(
+            "/opt/homebrew/opt/android-ui-mcp-server/bin/android-ui-mcp-server"
         )));
         assert!(is_homebrew_managed_executable(Path::new(
             "/opt/homebrew/bin/android-ui-mcp-server"

@@ -38,6 +38,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   changes:
     name: Detect Windows-relevant changes
@@ -68,7 +72,7 @@ jobs:
     name: Build & Lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
 
@@ -101,7 +105,13 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy, rustfmt
+          components: clippy, rustfmt, llvm-tools
+
+      - name: Install cargo-llvm-cov (Linux)
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
 
       - name: Cache Cargo
         uses: actions/cache@v4
@@ -128,9 +138,6 @@ jobs:
       - name: Rust formatting check
         run: cargo fmt --check
 
-      - name: Rust check (workspace)
-        run: cargo check --workspace
-
       - name: Rust clippy (workspace)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -140,11 +147,34 @@ jobs:
       - name: Unused Rust dependencies
         run: cargo machete --with-metadata --skip-target-dir
 
+      # `tauri::generate_context!()` embeds `../ui/dist` at compile time and
+      # panics when the directory is missing; npm ci already ran the wireit
+      # build once, so this is a cache hit unless the fingerprint changed.
+      - name: Build UI bundle (Linux)
+        if: runner.os == 'Linux'
+        run: npm run build:ui
+
+      # One instrumented test run serves both the correctness gate and the
+      # 100% line-coverage gate — running them as separate jobs double-paid
+      # a full workspace compile plus the whole test suite on every push.
+      - name: Rust tests + coverage gate (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/check-coverage.mjs --main-only
+
       - name: Rust tests (workspace)
+        if: runner.os != 'Linux'
         run: cargo test --workspace
 
       - name: Frontend unit tests (vitest)
         run: npm run test:unit:run
+
+      # A failed job stops paying for its siblings: cancel the whole run the
+      # moment any leg fails (matrix fail-fast only covers matrix siblings).
+      - name: Cancel the workflow run on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
 
   test-windows:
     name: Build & Lint (Windows)
@@ -192,9 +222,6 @@ jobs:
       - name: Rust formatting check
         run: cargo fmt --check
 
-      - name: Rust check (workspace)
-        run: cargo check --workspace
-
       - name: Rust clippy (workspace)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -210,44 +237,11 @@ jobs:
       - name: Frontend unit tests (vitest)
         run: npm run test:unit:run
 
-  coverage:
-    name: Coverage gate (main workspace)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Install Tauri system dependencies (Linux)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf build-essential curl wget file libxdo-dev
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: '20'
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools
-
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-
-      # `tauri::generate_context!()` embeds `../ui/dist` at compile time and
-      # panics when the directory is missing, so the UI bundle must exist
-      # before the instrumented test build compiles the app crate.
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Build UI bundle
-        run: npm run build:ui
-
-      - name: Coverage gate — 100% line coverage or fail
-        run: node scripts/check-coverage.mjs --main-only
+      - name: Cancel the workflow run on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" || true
 
   security-reports:
     name: Generate Trivy CVE reports

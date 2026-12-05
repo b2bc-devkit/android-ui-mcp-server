@@ -5,6 +5,14 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.4] — 2026-12-05
+
+### Changed
+- **Dependency refresh across the stack.** Rust 1.100.1, Tauri 2.13,
+  vite 8.4, Ant Design 6.7, vitest 5 and the transitive Cargo/npm trees,
+  including the new `icon_templated` tray API on macOS. No user-facing
+  behavior change intended.
+
 ## [3.2.3] — 2026-12-05
 
 ### Added

@@ -11,12 +11,14 @@ commit convention.
 
 ## Commit convention
 
-- Message: a **plain descriptive label** — a single sentence describing the
-  change (e.g. `Refactor UI to IntelliJ New UI docked layout with shared
-  primitives and full e2e coverage`). No conventional-commit prefix
-  (`feat:`/`fix:` are fine when they match history, but a plain sentence is
-  the default), no body unless needed, **no `Generated with` / `Co-Authored-By`
-  trailers**.
+- Message: a **plain descriptive label in English** — a single sentence
+  describing the change (e.g. `Refactor UI to IntelliJ New UI docked layout
+  with shared primitives and full e2e coverage`). The title and any body text
+  must always be written in English regardless of the conversation language —
+  never commit Polish or other non-English messages. No conventional-commit
+  prefix (`feat:`/`fix:` are fine when they match history, but a plain
+  sentence is the default), no body unless needed, **no `Generated with` /
+  `Co-Authored-By` trailers**.
 - Author: **Marcin Uliasz** — set explicitly with
   `git -c user.name="Marcin Uliasz" commit ...` (do not change repo/global
   git config).

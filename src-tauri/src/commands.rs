@@ -2319,6 +2319,31 @@ mod tests {
         assert_eq!(*codes.lock().unwrap(), vec![0]);
     }
 
+    /// The uninstall dispatch spawns the removal helper through the injected
+    /// launcher and then follows the same coordinated shutdown as restart.
+    #[tokio::test]
+    async fn ui_command_inner_app_update_uninstall() {
+        let launcher = Arc::new(move |_version: &str| Ok(()));
+        let updater = AppUpdater::ready_for_test(launcher);
+        let (spy, codes) = exit_spy();
+        let runtime = AppRuntime::for_test_with_updater(spy, updater);
+
+        let result = ui_command_inner(
+            &runtime,
+            ui_req("app_update.uninstall", serde_json::json!({})),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result["success"], true);
+        assert!(runtime.is_shutting_down());
+        assert!(
+            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            "uninstall never reached the coordinated exit hook"
+        );
+        assert_eq!(*codes.lock().unwrap(), vec![0]);
+    }
+
     /// Unsupported installations surface updater actions as native command
     /// errors rather than attempting platform package-manager mutation.
     #[tokio::test]
@@ -2332,6 +2357,7 @@ mod tests {
             "app_update.check",
             "app_update.install",
             "app_update.restart",
+            "app_update.uninstall",
         ] {
             let error = ui_command_inner(&runtime, ui_req(op, serde_json::json!({})))
                 .await

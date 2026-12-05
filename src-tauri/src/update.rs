@@ -1052,12 +1052,12 @@ Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue",
         )
     };
     format!(
-        "$pidToWait = {pid}
+        "$ErrorActionPreference = 'SilentlyContinue'
+         $pidToWait = {pid}
          $waited = 0
-         while ((Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) -and $waited -lt 240) {{
-         Start-Sleep -Milliseconds 250
-         $waited++
-         }}
+         while ((Get-Process -Id $pidToWait) -and ($waited -lt 240)) {{ Start-Sleep -Milliseconds 250; $waited++ }}
+         Get-Process -Name 'android-mcp-proxy' | Stop-Process -Force
+         Start-Sleep -Milliseconds 500
          try {{ {uninstall_line} }} catch {{ }}{data_dir_line}
 "
     )
@@ -2458,6 +2458,11 @@ mod tests {
         let uninstall_pos = script.find("uninstall android-ui-mcp-server").unwrap();
         assert!(script.contains("$pidToWait = 4242"), "{script}");
         assert!(wait_pos < uninstall_pos, "wait must precede uninstall");
+        let kill_pos = script.find("Stop-Process").unwrap();
+        assert!(
+            wait_pos < kill_pos && kill_pos < uninstall_pos,
+            "lingering proxies must die after the wait and before scoop runs"
+        );
         assert!(
             !script.contains("--global"),
             "user install must not pass --global: {script}"

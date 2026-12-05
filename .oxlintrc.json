@@ -52,6 +52,8 @@
     "typescript/array-type": "off",
     "typescript/consistent-type-imports": "off",
     "react-hooks/exhaustive-deps": "error",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/memo-dependencies": "off",
     "react/no-array-index-key": "off",
     "react/no-danger": "off",
     "react/react-in-jsx-scope": "off",

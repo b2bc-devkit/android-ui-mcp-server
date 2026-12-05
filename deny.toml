@@ -67,6 +67,15 @@ skip = [
     { name = "base64", version = "0.22.1" },
     # === Group 5c: image -> exr 1.74 -> miniz_oxide 0.8; flate2 1.1.10 -> miniz_oxide 0.9 ===
     { name = "miniz_oxide", version = "0.8.9" },
+    # === Group 5d: tauri 2.13 split the Linux/Windows IPC stack ===
+    #   notify-rust 4.19 (tauri-plugin-notification) moved to zbus 6 while
+    #   tauri-plugin-single-instance 2.5.5 still pulls zbus 5; zbus 6 drags
+    #   the newer system-deps / windows-link / windows-sys lines with it.
+    { name = "zbus", version = "5.19.0" },
+    { name = "zbus_macros", version = "5.19.0" },
+    { name = "system-deps", version = "7.0.8" },
+    { name = "windows-link", version = "0.2.1" },
+    { name = "windows-sys", version = "0.61.2" },
     # === Group 6: windows-* family (Tauri Windows support) ===
     { name = "windows-sys", version = "0.45.0" },
     { name = "windows-sys", version = "0.52.0" },

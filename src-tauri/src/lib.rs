@@ -242,12 +242,12 @@ fn build_tray_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Resul
     #[cfg(target_os = "macos")]
     {
         // Template icon: monochrome alpha mask of the app icon's robot.
-        // `icon_as_template` lets macOS render it black-on-light /
+        // `icon_templated` lets macOS render it black-on-light /
         // white-on-dark to match the menu bar — the colored app icon has a
         // fully opaque navy background, which would render as a solid blob.
         let icon =
             tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-template.png"))?;
-        tray = tray.icon(icon).icon_as_template(true);
+        tray = tray.icon_templated(icon);
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {

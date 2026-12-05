@@ -81,7 +81,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["full", "test-util"] }
 log = "0.4"
-thiserror = "2"
 anyhow = "1"
 regex = "1"
 phf = { version = "0.14", features = ["macros"] }

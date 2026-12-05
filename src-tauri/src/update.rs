@@ -980,8 +980,10 @@ fn spawn_macos_restart_helper() -> Result<(), String> {
 
 /// Per-user data directory removed by the uninstall helpers — the parent of
 /// the discovery/update-result files. Best-effort cleanup: removal failures
-/// must not block the package uninstall itself.
-#[cfg(not(test))]
+/// must not block the package uninstall itself. Only the macOS/Windows spawn
+/// helpers consume it; on Linux no uninstall transport exists, so compiling
+/// it there would be dead code.
+#[cfg(all(any(target_os = "macos", target_os = "windows"), not(test)))]
 fn app_data_dir() -> Option<PathBuf> {
     mcp_server::daemon::discovery_file_path()?
         .parent()

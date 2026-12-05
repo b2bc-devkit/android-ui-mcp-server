@@ -1237,6 +1237,11 @@ pub(crate) async fn ui_command_inner(
             state.request_quit();
             Ok(serde_json::json!({ "success": true }))
         }
+        "app_update.uninstall" => {
+            state.updater.uninstall()?;
+            state.request_quit();
+            Ok(serde_json::json!({ "success": true }))
+        }
         "control.stop" => {
             let manager = AdbManager::new()?;
             let result = manager.kill_server();

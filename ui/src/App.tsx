@@ -167,6 +167,7 @@ export function App() {
     checkNow: checkAppUpdate,
     installUpdate: installAppUpdate,
     restartToUpdate: restartAppUpdate,
+    uninstall: uninstallApp,
   } = useAppUpdate();
 
   // ── Diagnostics log (kept outside the snapshot, batched per frame) ─────
@@ -560,6 +561,12 @@ export function App() {
       showError(t('updateActionFailed'), error, { t });
     });
   }, [restartAppUpdate, showError, t]);
+
+  const onAppUpdateUninstall = useCallback(() => {
+    void uninstallApp().catch((error: unknown) => {
+      showError(t('updateActionFailed'), error, { t });
+    });
+  }, [uninstallApp, showError, t]);
 
 
   // Destructured so the callback deps stay referentially stable — the `dock`
@@ -966,6 +973,7 @@ export function App() {
                 onCheck={onAppUpdateCheck}
                 onInstall={onAppUpdateInstall}
                 onRestart={onAppUpdateRestart}
+                onUninstall={onAppUpdateUninstall}
               />
             }
           />

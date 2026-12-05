@@ -123,6 +123,10 @@ impl UpdateCommandRunner for ProcessCommandRunner {
 /// Windows helper needs it to verify the staged Scoop install.
 type RestartLauncher = dyn Fn(&str) -> Result<(), String> + Send + Sync;
 
+/// Runs the package-manager uninstall choreography in a detached helper.
+/// Invoked right before the app quits; the helper outlives the process.
+type UninstallLauncher = dyn Fn() -> Result<(), String> + Send + Sync;
+
 /// Package manager carrying the install. Drives check/install semantics and
 /// the restart helper shape.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -213,6 +217,7 @@ struct AppUpdaterDeps {
     config: Option<TransportConfig>,
     runner: Arc<dyn UpdateCommandRunner>,
     restart_launcher: Arc<RestartLauncher>,
+    uninstall_launcher: Arc<UninstallLauncher>,
     check_interval: Duration,
     initial_check_delay: Duration,
 }
@@ -224,6 +229,7 @@ pub(crate) struct AppUpdater {
     state: Arc<Mutex<UpdaterState>>,
     runner: Arc<dyn UpdateCommandRunner>,
     restart_launcher: Arc<RestartLauncher>,
+    uninstall_launcher: Arc<UninstallLauncher>,
     config: Option<TransportConfig>,
     check_interval: Duration,
     initial_check_delay: Duration,
@@ -263,10 +269,24 @@ impl AppUpdater {
             }
             _ => Arc::new(|_| spawn_macos_restart_helper()),
         };
+        let uninstall_launcher: Arc<UninstallLauncher> = match &config {
+            Some(TransportConfig::Scoop(scoop)) => {
+                let scoop = scoop.clone();
+                Arc::new(move || spawn_scoop_uninstall_helper(&scoop))
+            }
+            Some(TransportConfig::Homebrew { brew_program }) => {
+                let brew_program = brew_program.clone();
+                Arc::new(move || spawn_brew_uninstall_helper(&brew_program))
+            }
+            None => Arc::new(|| {
+                Err("automatic uninstall is not supported on this installation".to_string())
+            }),
+        };
         let updater = Self::new(AppUpdaterDeps {
             config,
             runner: Arc::new(ProcessCommandRunner),
             restart_launcher,
+            uninstall_launcher,
             check_interval: AUTO_UPDATE_CHECK_INTERVAL,
             initial_check_delay: AUTO_UPDATE_INITIAL_DELAY,
         });
@@ -343,6 +363,7 @@ impl AppUpdater {
             })),
             runner: deps.runner,
             restart_launcher: deps.restart_launcher,
+            uninstall_launcher: deps.uninstall_launcher,
             config: deps.config,
             check_interval: deps.check_interval,
             initial_check_delay: deps.initial_check_delay,
@@ -357,6 +378,7 @@ impl AppUpdater {
             config: None,
             runner: Arc::new(ProcessCommandRunner),
             restart_launcher: Arc::new(|_: &str| Ok(())),
+            uninstall_launcher: Arc::new(|| Ok(())),
             check_interval: Duration::from_secs(60),
             initial_check_delay: Duration::from_secs(60),
         })
@@ -377,6 +399,7 @@ impl AppUpdater {
             }),
             runner,
             restart_launcher,
+            uninstall_launcher: Arc::new(|| Ok(())),
             check_interval,
             initial_check_delay,
         })
@@ -396,6 +419,7 @@ impl AppUpdater {
             })),
             runner,
             restart_launcher,
+            uninstall_launcher: Arc::new(|| Ok(())),
             check_interval: Duration::from_secs(60),
             initial_check_delay: Duration::ZERO,
         })
@@ -516,6 +540,15 @@ impl AppUpdater {
             return Err("No installed update is ready for restart".to_string());
         };
         (self.restart_launcher)(&version)
+    }
+
+    /// Spawn the detached helper that removes the package-manager
+    /// installation once this process has exited. The caller coordinates the
+    /// shutdown — the helper only outlives it. Unsupported installations
+    /// (development builds, manual copies) have no removal choreography.
+    pub(crate) fn uninstall(&self) -> Result<(), String> {
+        self.ensure_supported()?;
+        (self.uninstall_launcher)()
     }
 
     /// Periodic background checker. The first check is delayed slightly so app
@@ -943,6 +976,127 @@ fn spawn_macos_restart_helper() -> Result<(), String> {
 #[cfg(all(not(target_os = "macos"), not(test)))]
 fn spawn_macos_restart_helper() -> Result<(), String> {
     Err("restart-assisted updates are currently implemented only on macOS".to_string())
+}
+
+/// Per-user data directory removed by the uninstall helpers — the parent of
+/// the discovery/update-result files. Best-effort cleanup: removal failures
+/// must not block the package uninstall itself.
+#[cfg(not(test))]
+fn app_data_dir() -> Option<PathBuf> {
+    mcp_server::daemon::discovery_file_path()?
+        .parent()
+        .map(std::path::Path::to_path_buf)
+}
+
+/// Launch the detached shell helper that removes the Homebrew installation
+/// once this process has exited. Ordering matters: `brew services stop` runs
+/// first because launchd `keep_alive` would otherwise relaunch the app the
+/// moment it exits; the formula uninstall and the data-directory cleanup
+/// wait for the process to die so no file is in use. Everything after the
+/// service stop is best-effort — once the app is gone there is no surface
+/// left to report failures to. All values travel as positional arguments;
+/// nothing user-controlled is interpolated into the shell script.
+#[cfg(all(target_os = "macos", not(test)))]
+fn spawn_brew_uninstall_helper(brew_program: &str) -> Result<(), String> {
+    let data_dir = app_data_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(brew_uninstall_script())
+        .arg("android-ui-mcp-server-uninstall")
+        .arg(std::process::id().to_string())
+        .arg(brew_program)
+        .arg(FORMULA_FULL_NAME)
+        .arg(&data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("failed to spawn the uninstall helper: {error}"))
+}
+
+#[cfg(all(not(target_os = "macos"), not(test)))]
+fn spawn_brew_uninstall_helper(_brew_program: &str) -> Result<(), String> {
+    Err("Homebrew uninstall is only available on macOS".to_string())
+}
+
+/// The shell script driving the Homebrew uninstall helper. Positional
+/// arguments: `$1` pid to wait for, `$2` brew program, `$3` formula name,
+/// `$4` data directory to remove (possibly empty).
+#[cfg(any(target_os = "macos", test))]
+const fn brew_uninstall_script() -> &'static str {
+    "\"$2\" services stop \"$3\" >/dev/null 2>&1; \
+     while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; \
+     \"$2\" uninstall \"$3\" >/dev/null 2>&1; \
+     if [ -n \"$4\" ]; then rm -rf \"$4\"; fi"
+}
+
+/// Build the detached helper script removing the Scoop installation.
+/// Sequence: wait for this process to exit (capped — PID reuse must never
+/// stall the helper forever), uninstall the package through scoop's
+/// entry-point script, then drop the per-user data directory.
+#[cfg(any(target_os = "windows", test))]
+fn build_scoop_uninstall_script(scoop: &ScoopContext, pid: u32, data_dir: &str) -> String {
+    let scoop_ps1 = ps_single_quoted(&scoop.scoop_ps1().to_string_lossy());
+    let global_flag = if scoop.global { " --global" } else { "" };
+    let uninstall_line = format!("& {scoop_ps1} uninstall {FORMULA_TOKEN}{global_flag} *> $null");
+    let data_dir_line = if data_dir.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "
+Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue",
+            ps_single_quoted(data_dir)
+        )
+    };
+    format!(
+        "$pidToWait = {pid}
+         $waited = 0
+         while ((Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) -and $waited -lt 240) {{
+         Start-Sleep -Milliseconds 250
+         $waited++
+         }}
+         try {{ {uninstall_line} }} catch {{ }}{data_dir_line}
+"
+    )
+}
+
+/// Launch the detached PowerShell helper that removes the Scoop installation
+/// once this process has exited — same transport and window suppression as
+/// the update helper.
+#[cfg(all(target_os = "windows", not(test)))]
+fn spawn_scoop_uninstall_helper(scoop: &ScoopContext) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let data_dir = app_data_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let script = build_scoop_uninstall_script(scoop, std::process::id(), &data_dir);
+    let encoded = encode_powershell_command(&script);
+    std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &encoded,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("failed to spawn the uninstall helper: {error}"))
+}
+
+#[cfg(all(not(target_os = "windows"), not(test)))]
+fn spawn_scoop_uninstall_helper(_scoop: &ScoopContext) -> Result<(), String> {
+    Err("Scoop uninstall is only available on Windows".to_string())
 }
 
 /// Command spec refreshing Scoop itself and every registered bucket. Scoop is
@@ -2256,5 +2410,121 @@ mod tests {
         updater.mark_ready_to_restart("3.2.2".to_string());
         updater.restart_to_update().unwrap();
         assert_eq!(versions.lock().unwrap().as_slice(), &["3.2.2".to_string()]);
+    }
+    #[test]
+    fn brew_uninstall_script_stops_service_before_waiting() {
+        let script = brew_uninstall_script();
+        let stop_pos = script.find("services stop").unwrap();
+        let wait_pos = script.find("kill -0").unwrap();
+        let uninstall_pos = script.find(" uninstall ").unwrap();
+        assert!(
+            stop_pos < wait_pos,
+            "service stop must precede the wait loop"
+        );
+        assert!(
+            wait_pos < uninstall_pos,
+            "uninstall must follow the wait loop"
+        );
+        assert!(
+            script.contains("rm -rf"),
+            "data dir cleanup missing: {script}"
+        );
+    }
+
+    #[test]
+    fn brew_uninstall_script_passes_values_positionally() {
+        let script = brew_uninstall_script();
+        for needle in ["$1", "$2", "$3", "$4"] {
+            assert!(script.contains(needle), "{needle} missing: {script}");
+        }
+    }
+
+    fn scoop_test_context() -> ScoopContext {
+        ScoopContext {
+            root: PathBuf::from("C:\\Users\\dev\\scoop"),
+            global: false,
+        }
+    }
+
+    #[test]
+    fn scoop_uninstall_script_waits_then_uninstalls() {
+        let scoop = scoop_test_context();
+        let script = build_scoop_uninstall_script(
+            &scoop,
+            4242,
+            "C:\\Users\\dev\\AppData\\Local\\AndroidMCPServer",
+        );
+        let wait_pos = script.find("Get-Process -Id $pidToWait").unwrap();
+        let uninstall_pos = script.find("uninstall android-ui-mcp-server").unwrap();
+        assert!(script.contains("$pidToWait = 4242"), "{script}");
+        assert!(wait_pos < uninstall_pos, "wait must precede uninstall");
+        assert!(
+            !script.contains("--global"),
+            "user install must not pass --global: {script}"
+        );
+        assert!(
+            script.contains(
+                "Remove-Item -LiteralPath 'C:\\Users\\dev\\AppData\\Local\\AndroidMCPServer'"
+            ),
+            "data dir cleanup missing: {script}"
+        );
+    }
+
+    #[test]
+    fn scoop_uninstall_script_global_install_passes_global_flag() {
+        let mut scoop = scoop_test_context();
+        scoop.global = true;
+        let script = build_scoop_uninstall_script(&scoop, 1, "");
+        assert!(
+            script.contains("uninstall android-ui-mcp-server --global"),
+            "{script}"
+        );
+        assert!(
+            !script.contains("Remove-Item"),
+            "empty data dir must skip cleanup: {script}"
+        );
+    }
+
+    #[test]
+    fn scoop_uninstall_script_escapes_single_quotes() {
+        let scoop = scoop_test_context();
+        let script = build_scoop_uninstall_script(&scoop, 1, "C:\\it's here");
+        assert!(
+            script.contains("'C:\\it''s here'"),
+            "quote doubling broken: {script}"
+        );
+    }
+
+    #[test]
+    fn uninstall_invokes_the_injected_launcher() {
+        let calls = Arc::new(Mutex::new(0u32));
+        let updater = {
+            let calls = Arc::clone(&calls);
+            let mut updater = AppUpdater::for_test(
+                ScriptedRunner::new(vec![]),
+                Arc::new(|_: &str| Ok(())),
+                Duration::from_secs(60),
+                Duration::ZERO,
+            );
+            updater.uninstall_launcher = Arc::new(move || {
+                *calls.lock().unwrap() += 1;
+                Ok(())
+            });
+            updater
+        };
+
+        updater.uninstall().unwrap();
+
+        assert_eq!(*calls.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn uninstall_errors_when_unsupported() {
+        let updater = AppUpdater::unsupported_for_test();
+        let error = updater.uninstall().unwrap_err();
+        assert!(
+            error.contains("not supported") || error.contains("Homebrew"),
+            "{error}"
+        );
     }
 }

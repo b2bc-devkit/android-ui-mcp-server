@@ -5,10 +5,12 @@
  * transport (Homebrew on macOS, Scoop on Windows) has staged an update, the
  * control becomes the prominent `Restart to Update` button.
  */
-import { Popover, Typography } from 'antd';
+import { Popconfirm, Popover, Typography } from 'antd';
 import type React from 'react';
 import type { AppUpdateStatus } from '../types.js';
 import { AppButton, Codicon } from './ui/index.js';
+
+const UNINSTALL_OK_BUTTON_PROPS = { danger: true } as const;
 
 /** Props for {@link UpdateControl}. */
 export interface UpdateControlProps {
@@ -22,6 +24,8 @@ export interface UpdateControlProps {
   onInstall: () => void;
   /** Restart into the installed update. */
   onRestart: () => void;
+  /** Quit the app and remove the package-manager installation entirely. */
+  onUninstall: () => void;
 }
 
 /**
@@ -36,6 +40,7 @@ export function UpdateControl({
   onCheck,
   onInstall,
   onRestart,
+  onUninstall,
 }: UpdateControlProps): React.ReactElement | null {
   if (!status || status.phase === 'unsupported') return null;
 
@@ -55,7 +60,6 @@ export function UpdateControl({
 
   let icon = 'cloud-download';
   let title = t('updateCheckForUpdates');
-  let tone: 'default' | 'accent' | 'danger' = 'default';
   let loading = false;
   let onClick = onCheck;
 
@@ -69,12 +73,10 @@ export function UpdateControl({
   } else if (status.phase === 'installing') {
     icon = 'sync';
     title = t('updateInstalling');
-    tone = 'accent';
     loading = true;
   } else if (status.phase === 'error') {
     icon = 'warning';
     title = status.availableVersion ? t('updateRetryInstall') : t('updateRetryCheck');
-    tone = 'danger';
     onClick = status.availableVersion ? onInstall : onCheck;
   }
 
@@ -118,6 +120,20 @@ export function UpdateControl({
               {status.message}
             </Typography.Paragraph>
           ) : null}
+          <div className="update-details-uninstall">
+            <Popconfirm
+              title={t('updateUninstallConfirmTitle')}
+              description={t('updateUninstallConfirmDescription')}
+              okText={t('updateUninstallConfirmOk')}
+              cancelText={t('updateUninstallConfirmCancel')}
+              okButtonProps={UNINSTALL_OK_BUTTON_PROPS}
+              onConfirm={onUninstall}
+            >
+              <AppButton size="small" danger type="text" icon={<Codicon name="trash" />} testId="app-uninstall-button">
+                {t('updateUninstall')}
+              </AppButton>
+            </Popconfirm>
+          </div>
         </div>
       }
     >
@@ -127,6 +143,7 @@ export function UpdateControl({
           icon={<Codicon name={icon} />}
           onClick={onClick}
           title={title}
+          aria-label={title}
           loading={loading}
           disabled={loading}
           testId="app-update-control"

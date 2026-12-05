@@ -26,6 +26,8 @@ export interface AppUpdateController {
   installUpdate: () => Promise<AppUpdateStatus>;
   /** Restart into the already installed update. */
   restartToUpdate: () => Promise<{ success: boolean }>;
+  /** Quit the app and remove the package-manager installation entirely. */
+  uninstall: () => Promise<{ success: boolean }>;
 }
 
 /**
@@ -57,6 +59,8 @@ export function useAppUpdate(): AppUpdateController {
 
   const restartToUpdate = useCallback(() => nativeClient.restartToUpdate(), []);
 
+  const uninstall = useCallback(() => nativeClient.uninstallApp(), []);
+
   // Opening the UI should behave like Devin: an update check starts promptly
   // even though the tray app's background checker intentionally waits a few
   // seconds after process startup. The backend deduplicates overlapping runs.
@@ -73,5 +77,6 @@ export function useAppUpdate(): AppUpdateController {
     checkNow,
     installUpdate,
     restartToUpdate,
+    uninstall,
   };
 }

@@ -84,6 +84,22 @@ The app updates itself through the installing package manager
   stable `current` junction. A failed upgrade surfaces as an error status at
   the next startup.
 
+## Uninstall
+
+The update control popover exposes an Uninstall action (confirmed in the UI)
+that quits the app and removes the installation through the same detached
+helper architecture as the updater:
+
+- **macOS/Homebrew** — the helper runs `brew services stop` first (launchd
+  `keep_alive` would otherwise relaunch the exiting app), waits for the
+  process to die, runs `brew uninstall` and removes the app data directory.
+- **Windows/Scoop** — the PowerShell helper waits for exit (capped), runs
+  `scoop uninstall` (`--global` when detected), then removes the app data
+  directory.
+
+MCP-client configuration entries pointing at `android-mcp-proxy` are not
+edited automatically — they belong to other applications.
+
 Local release flow:
 
 ```bash

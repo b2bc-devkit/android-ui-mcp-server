@@ -115,6 +115,13 @@ export const nativeClient = {
     });
   },
 
+  uninstallApp(): Promise<{ success: boolean }> {
+    debugLog('[nativeClient] invoke ui_command: app_update.uninstall');
+    return invoke<{ success: boolean }>('ui_command', {
+      request: { operation: 'app_update.uninstall', payload: {} },
+    });
+  },
+
   getBootstrap(): Promise<BootstrapPayload> {
     debugLog('[nativeClient] invoke get_bootstrap');
     return invoke<BootstrapPayload>('get_bootstrap');

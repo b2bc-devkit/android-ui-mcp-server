@@ -29,9 +29,18 @@ function status(overrides: Partial<AppUpdateStatus>): AppUpdateStatus {
   };
 }
 
-function render(props: Omit<UpdateControlProps, 't' | 'onCheck' | 'onInstall' | 'onRestart'>): string {
+function render(
+  props: Omit<UpdateControlProps, 't' | 'onCheck' | 'onInstall' | 'onRestart' | 'onUninstall'>,
+): string {
   return renderToStaticMarkup(
-    createElement(UpdateControl, { ...props, t, onCheck: noop, onInstall: noop, onRestart: noop }),
+    createElement(UpdateControl, {
+      ...props,
+      t,
+      onCheck: noop,
+      onInstall: noop,
+      onRestart: noop,
+      onUninstall: noop,
+    }),
   );
 }
 

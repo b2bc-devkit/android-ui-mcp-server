@@ -8,7 +8,7 @@
 import { Popover, Typography } from 'antd';
 import type React from 'react';
 import type { AppUpdateStatus } from '../types.js';
-import { AppButton, Codicon, IconButton } from './ui/index.js';
+import { AppButton, Codicon } from './ui/index.js';
 
 /** Props for {@link UpdateControl}. */
 export interface UpdateControlProps {
@@ -122,16 +122,17 @@ export function UpdateControl({
       }
     >
       <span className="update-control-trigger">
-        <IconButton
+        <AppButton
+          size="small"
           icon={<Codicon name={icon} />}
           onClick={onClick}
           title={title}
-          tone={tone}
           loading={loading}
           disabled={loading}
           testId="app-update-control"
-          disableTooltip
-        />
+        >
+          {`v${status.currentVersion}`}
+        </AppButton>
       </span>
     </Popover>
   );

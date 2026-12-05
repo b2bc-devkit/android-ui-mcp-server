@@ -47,8 +47,8 @@ const BINSTALL_VERSION = '1.21.0';
 const TOOLS = [
   { name: 'cargo-deny', version: '0.20.2' },
   { name: 'cargo-machete', version: '0.9.2' },
-  { name: 'cargo-dylint', version: '6.0.4' },
-  { name: 'dylint-link', version: '6.0.4' },
+  { name: 'cargo-dylint', version: '6.4.0' },
+  { name: 'dylint-link', version: '6.4.0' },
   { name: 'cargo-nextest', version: '0.9.150' },
   { name: 'samply', version: '0.13.1' },
   // Crate `tauri-cli` provides the `cargo-tauri` binary (`cargo tauri ...`).

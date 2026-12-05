@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "android-mcp-proxy"
-version = "3.2.2"
+version = "3.2.3"
 dependencies = [
  "anyhow",
  "env_logger",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "android-ui-mcp-server-app"
-version = "3.2.2"
+version = "3.2.3"
 dependencies = [
  "base64 0.23.1",
  "include_dir",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "mcp-server"
-version = "3.2.2"
+version = "3.2.3"
 dependencies = [
  "adb_client",
  "ahash",

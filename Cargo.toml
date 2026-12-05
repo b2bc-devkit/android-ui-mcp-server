@@ -9,7 +9,7 @@ members = [
 exclude = ["vendor/tauri-winres"]
 
 [workspace.package]
-version = "3.2.2"
+version = "3.2.3"
 edition = "2024"
 rust-version = "1.90"
 authors = ["Marcin Uliasz <marcin.uliasz@gmail.com>"]

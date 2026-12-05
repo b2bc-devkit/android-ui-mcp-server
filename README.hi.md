@@ -53,9 +53,36 @@ ui/src/
 
 Admin panel एक **Tauri v2** desktop app में चलता है। Tauri app ही backend है — यह MCP TCP listener शुरू करता है, सभी shared state (`AppRuntime`) का स्वामी है, और React frontend को Tauri के native WebView के माध्यम से serve करता है। AI clients `android-mcp-proxy` (एक छोटा stdio ↔ TCP bridge) spawn करते हैं जो Tauri app के MCP listener से authenticated localhost TCP के माध्यम से जुड़ता है। विवरण के लिए [ARCHITECTURE.md](ARCHITECTURE.md) देखें।
 
-## Tauri Desktop App
 
-Admin panel एक **Tauri v2** desktop app में चलता है। Tauri app ही backend है — यह MCP TCP listener शुरू करता है, सभी shared state (`AppRuntime`) का स्वामी है, और React frontend को Tauri के native WebView के माध्यम से serve करता है। AI clients `android-mcp-proxy` (एक छोटा stdio ↔ TCP bridge) spawn करते हैं जो Tauri app के MCP listener से authenticated localhost TCP के माध्यम से जुड़ता है। विवरण के लिए [ARCHITECTURE.md](ARCHITECTURE.md) देखें।
+## इंस्टॉलेशन
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # वैकल्पिक: login पर auto-start
+```
+
+Formula tray app `android-ui-mcp-server` और MCP bridge `android-mcp-proxy` को bare universal binaries के रूप में इंस्टॉल करता है — कोई `.app` bundle नहीं है। Distribution जानबूझकर casks से बचता है: Homebrew cask-installed executables पर macOS quarantine attributes propagate करता है, जिससे unsigned binaries सीधे spawn किए जाने पर hang हो जाती थीं (AI clients द्वारा launch किया गया `android-mcp-proxy` भी शामिल)। Formula-installed binaries quarantined नहीं होतीं। Retired cask से migrate कर रहे हैं? पहले `brew uninstall --cask android-ui-mcp-server` चलाएँ, फिर ऊपर बताए अनुसार formula इंस्टॉल करें।
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+Package `android-ui-mcp-server.exe` और `android-mcp-proxy.exe` को side by side इंस्टॉल करता है और tray app के लिए Start Menu shortcut बनाता है। इसके लिए WebView2 Runtime आवश्यक है, जो Windows 11 और अधिकांश up-to-date Windows 10 systems पर preinstalled होता है।
+
+## अपडेट और अनइंस्टॉल
+
+App स्वयं को उसी package manager के माध्यम से up-to-date रखता है जिसने इसे इंस्टॉल किया था। Top bar इंस्टॉल किए गए version को एक छोटे chip के रूप में दिखाता है; इस पर hover करने से update details दिखती हैं। जब नया release publish होता है, तो app इसे background में download और stage करता है, और chip एक **अपडेट के लिए रीस्टार्ट करें** button में बदल जाता है।
+
+- **macOS:** check app के चलते रहने के दौरान `brew update` और `brew upgrade` चलाता है, इसलिए नए version में restart तुरंत होता है।
+- **Windows:** Scoop किसी ऐसे application के upgrade से मना कर देता है जिसके processes चल रहे हों, इसलिए upgrade एक detached helper द्वारा apply किया जाता है जबकि app restart होता है — update के बाद पहला launch थोड़ा अधिक समय ले सकता है।
+
+यही popover confirmation के साथ **अनइंस्टॉल करें** भी offer करता है। App बंद हो जाता है और एक detached helper इसे पूरी तरह हटा देता है: macOS पर यह पहले Homebrew service रोकता है ताकि launchd बंद हो रहे app को relaunch न कर सके, फिर formula uninstall करता है; Windows पर यह app के बंद होने का इंतज़ार करता है, बचे हुए `android-mcp-proxy` processes terminate करता है और `scoop uninstall` चलाता है। दोनों paths application data directory भी हटाते हैं। अन्य applications (MCP clients) द्वारा `android-mcp-proxy` के लिए बनाई गई configuration entries अछूती रहती हैं, क्योंकि वे उन्हीं applications की हैं।
 
 ## स्थायी UiAutomator2 सर्वर
 
@@ -144,7 +171,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | केवल Frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | एडमिन UI बंडलर |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | कैशिंग build ऑर्केस्ट्रेटर (सभी `npm run build` / `verify` चरण जोड़ता है) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE स्कैन (`@b2bc-devkit/trivy-scan` रैपर) |
 | [Tauri](https://tauri.app/) | 2.x | एडमिन डैशबर्ड के लिए डेस्कटॉप शेल (Electron का विकल्प) |
@@ -292,7 +319,9 @@ Failed `connect` पर, response अब शामिल करता है:
 
 ## CI
 
-`.github/workflows/ci.yml` push/PR पर `main` में चलता है:
-- **`test` job** — `ubuntu-latest` + `macos-latest` matrix: `npm ci`, `npm run build` (Wireit quality gates including trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **`test-windows` job** — `windows-2025-vs2026`: ऊपर जैसे ही gates
-- **`security-reports` job** — `ubuntu-latest`: Trivy JSON + HTML reports artifacts के रूप में generate करता है
+`.github/workflows/ci.yml` push/PR पर `main` में चलता है (paths-filtered) और इसे manually भी trigger किया जा सकता है:
+- **`test` job** — `ubuntu-latest`: `npm ci`, `npm run build` (Wireit quality gates), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete` और एक instrumented `cargo nextest` run जो test gate और 100% line-coverage gate दोनों को serve करता है; version tags पर `macos-latest` matrix में join करता है
+- **`test-windows` job** — `windows-2025-vs2026`: same gates, skipped जब diff Windows को affect नहीं कर सकता (कोई `src-tauri/`, Cargo या workflow changes नहीं)
+- **`security-reports` job** — `ubuntu-latest`: blocking Trivy CVE gate और artifacts के रूप में JSON + HTML reports
+
+किसी भी heavy job की failure पूरे run को cancel कर देती है, ताकि sibling jobs minutes burn करने के बजाय तुरंत बंद हो जाएँ।

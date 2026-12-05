@@ -57,6 +57,59 @@ ui/src/
 
 관리 패널은 **Tauri v2** 데스크톱 앱에서 실행됩니다. Tauri 앱이 백엔드 그 자체입니다 — MCP TCP 리스너를 시작하고, 모든 공유 상태(`AppRuntime`)를 소유하며, Tauri의 네이티브 WebView를 통해 React 프론트엔드를 제공합니다. AI 클라이언트는 `android-mcp-proxy`(작은 stdio ↔ TCP 브리지)를 시작하여 인증된 localhost TCP를 통해 Tauri 앱의 MCP 리스너에 연결합니다. 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)를 참조하세요.
 
+## 설치
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # 선택 사항: 로그인 시 자동 시작
+```
+
+이 formula는 트레이 앱 `android-ui-mcp-server`와 MCP 브리지
+`android-mcp-proxy`를 `.app` 번들 없이 유니버설 바이너리 그대로 설치합니다.
+배포는 의도적으로 cask를 사용하지 않습니다. Homebrew는 cask로 설치된 실행 파일에
+macOS 격리 속성을 전파하며, 이 때문에 서명되지 않은 바이너리가 직접 실행될 때
+(AI 클라이언트가 실행하는 `android-mcp-proxy` 포함) 멈추는 문제가 있었습니다.
+formula로 설치된 바이너리는 격리되지 않습니다. 더 이상 사용되지 않는 cask에서
+마이그레이션하는 경우 먼저 `brew uninstall --cask android-ui-mcp-server`를
+실행한 다음 위와 같이 formula를 설치하세요.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+이 패키지는 `android-ui-mcp-server.exe`와 `android-mcp-proxy.exe`를 같은 위치에
+설치하고 트레이 앱의 시작 메뉴 바로 가기를 만듭니다. WebView2 Runtime이
+필요하며, 이 런타임은 Windows 11과 최신 상태로 유지된 대부분의 Windows 10
+시스템에 사전 설치되어 있습니다.
+
+## 업데이트 및 제거
+
+앱은 자신을 설치한 패키지 관리자를 통해 최신 상태를 유지합니다. 상단 표시줄에는
+설치된 버전이 작은 칩으로 표시되며, 여기에 마우스를 올리면 업데이트 세부 정보가
+표시됩니다. 새 릴리스가 게시되면 앱은 백그라운드에서 이를 다운로드하고 준비해 두며,
+칩은 **다시 시작하여 업데이트** 버튼으로 바뀝니다.
+
+- **macOS:** 업데이트 확인은 앱이 계속 실행되는 동안 `brew update`와
+  `brew upgrade`를 실행하므로 재시작하면 즉시 새 버전을 사용할 수 있습니다.
+- **Windows:** Scoop은 프로세스가 실행 중인 애플리케이션의 업그레이드를
+  거부하므로, 업그레이드는 앱이 재시작되는 동안 분리된 헬퍼 프로세스에 의해
+  적용됩니다 — 업데이트 후 첫 실행은 조금 더 오래 걸릴 수 있습니다.
+
+같은 팝오버에는 **제거**도 있으며, 실행 전에 확인 절차를 거칩니다. 앱이 종료되면
+분리된 헬퍼 프로세스가 앱을 완전히 제거합니다. macOS에서는 launchd가 종료되는
+앱을 다시 실행할 수 없도록 먼저 Homebrew 서비스를 중지한 다음 formula를 제거합니다.
+Windows에서는 앱이 종료될 때까지 기다린 후 남아 있는 `android-mcp-proxy`
+프로세스를 종료하고 `scoop uninstall`을 실행합니다. 두 경우 모두
+애플리케이션 데이터 디렉터리도 함께 제거됩니다. 다른 애플리케이션(MCP 클라이언트)이
+`android-mcp-proxy`를 위해 생성한 설정 항목은 해당 애플리케이션에 속하므로
+그대로 유지됩니다.
+
 ## 영구 UiAutomator2 서버
 
 연결된 각 디바이스에 대해 백엔드는 인스트루멘테이션 하에서 영구적인 [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server)(v10.6.6)를 계속 실행합니다. `ui_*` 도구(UI 트리, 탭/스와이프 액션, 스크린샷)는 서버가 실행 중일 때 이를 통해 처리되며, 그렇지 않으면 일반 `adb shell` 명령으로 투명하게 폴백합니다.
@@ -144,7 +197,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 | [Rust](https://www.rust-lang.org/) | stable | 백엔드 (82개 MCP 도구, Tauri 호스트, 프록시, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 프론트엔드 UI 전용 (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | 관리 UI 번들러 |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 캐싱 빌드 오케스트레이터 (모든 `npm run build` / `verify` 단계 연결) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 스캔 (`@b2bc-devkit/trivy-scan` 래퍼) |
 | [Tauri](https://tauri.app/) | 2.x | 관리 대시보드용 데스크톱 셸 (Electron 대체) |
@@ -291,7 +344,9 @@ WebView용 Playwright/React 도구는 활성 CDP 연결에서 작동합니다.
 
 ## CI
 
-`.github/workflows/ci.yml`은 `main`에 대한 push/PR 시 실행됩니다:
-- **`test` 작업** — `ubuntu-latest` + `macos-latest` 매트릭스: `npm ci`, `npm run build`(trivy-scan 포함 Wireit 품질 게이트), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **`test-windows` 작업** — `windows-2025-vs2026`: 위와 동일한 게이트
-- **`security-reports` 작업** — `ubuntu-latest`: Trivy JSON + HTML 보고서를 아티팩트로 생성
+`.github/workflows/ci.yml`은 `main`에 대한 push/PR(경로 필터링 적용) 시 실행되며 수동으로도 트리거할 수 있습니다:
+- **`test` 작업** — `ubuntu-latest`: `npm ci`, `npm run build`(Wireit 품질 게이트), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete` 및 커버리지 계측이 적용된 `cargo nextest` 실행 1회를 수행합니다. 이 실행은 테스트 게이트와 100% 라인 커버리지 게이트를 모두 겸하며, `macos-latest`는 버전 태그에 대한 실행에서 매트릭스에 합류합니다
+- **`test-windows` 작업** — `windows-2025-vs2026`: 동일한 게이트를 사용하며, `src-tauri/`, Cargo 또는 워크플로 변경 사항이 없어 Windows에 영향을 주지 않는 경우에는 건너뜁니다
+- **`security-reports` 작업** — `ubuntu-latest`: Trivy CVE 차단 게이트를 실행하고 JSON + HTML 보고서를 아티팩트로 생성합니다
+
+무거운 작업 중 하나라도 실패하면 전체 실행이 취소되므로, 함께 실행되던 다른 작업은 실행 시간을 계속 낭비하는 대신 즉시 중지됩니다.

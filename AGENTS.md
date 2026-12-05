@@ -115,6 +115,14 @@ both. The app is installed on `b2bc-devkit/homebrew-tap` and
 `BREW_TAP_APP_PRIVATE_KEY` is a repo Actions secret; the workflow exchanges
 them for a one-hour installation token scoped to the target repository.
 
+## Documentation
+
+`README.md` is the source of truth; the 11 translations (`README.<lang>.md`)
+must mirror its section structure. When adding, removing or rewording a
+user-facing section in the English README, update all translations in the
+same change — they have fallen out of sync before (the Installation section
+was missing from every translation for several releases).
+
 ## Conventions
 
 - One MCP tool struct per file; register centrally in `tools/registry.rs`.

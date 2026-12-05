@@ -57,6 +57,55 @@ ui/src/
 
 管理面板运行在 **Tauri v2** 桌面应用中。Tauri 应用就是后端 — 它启动 MCP TCP 监听器，拥有所有共享状态（`AppRuntime`），并通过 Tauri 的原生 WebView 提供 React 前端。AI 客户端启动 `android-mcp-proxy`（一个微小的 stdio ↔ TCP 桥接），通过认证的 localhost TCP 连接到 Tauri 应用的 MCP 监听器。详情请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
+## 安装
+
+### macOS（Homebrew）
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # 可选：登录时自动启动
+```
+
+该 formula 会将托盘应用 `android-ui-mcp-server` 和 MCP 桥接
+`android-mcp-proxy` 安装为独立的通用二进制文件——没有 `.app` bundle。
+分发方式刻意避免使用 cask：Homebrew 会将 macOS 隔离属性传播到通过
+cask 安装的可执行文件，这会导致未签名二进制文件在被直接启动时挂起
+（包括由 AI 客户端启动的 `android-mcp-proxy`）。通过 formula 安装的
+二进制文件不会带有隔离属性。如果要从已弃用的 cask 迁移，请先运行
+`brew uninstall --cask android-ui-mcp-server`，然后按上述步骤安装
+formula。
+
+### Windows（Scoop）
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+该软件包会将 `android-ui-mcp-server.exe` 和
+`android-mcp-proxy.exe` 安装在同一目录，并为托盘应用创建“开始”菜单快捷方式。它需要
+WebView2 Runtime；Windows 11 以及大多数已安装最新更新的 Windows 10
+系统都已预装该运行时。
+
+## 更新与卸载
+
+应用会通过安装它的包管理器保持自身为最新版本。顶栏会用一个小徽章显示
+已安装版本；将鼠标悬停在其上即可查看更新详情。当新版本发布时，应用会在
+后台下载并暂存更新，该徽章会变成 **重启以更新** 按钮。
+
+- **macOS：** 更新检查会在应用继续运行的同时执行 `brew update` 和
+  `brew upgrade`，因此重启后即可立即使用新版本。
+- **Windows：** Scoop 会拒绝升级进程仍在运行的应用，因此升级会在应用
+  重启期间由独立的辅助进程完成——更新后的首次启动可能会稍慢一些。
+
+同一个弹层也提供 **卸载**，执行前会先要求确认。应用退出后，一个独立的
+辅助进程会将其完全移除：在 macOS 上，它会先停止 Homebrew 服务，使
+launchd 无法在应用退出时将其重新启动，然后卸载 formula；在 Windows 上，
+它会等待应用退出，终止残留的 `android-mcp-proxy` 进程，并运行
+`scoop uninstall`。在这两种情况下都会移除应用数据目录。其他应用（MCP 客户端）
+为 `android-mcp-proxy` 创建的配置项不会被改动，因为这些配置项属于那些应用。
+
 ## 持久化 UiAutomator2 服务器
 
 对于每台已连接设备，后端在插桩(instrumentation)下持续运行一个持久化的 [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server)（v10.6.6）。`ui_*` 工具（UI 树、点按/滑动手势、截图）在服务器运行时由其处理，否则透明回退到普通的 `adb shell` 命令。
@@ -149,7 +198,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 | [Rust](https://www.rust-lang.org/) | stable | 后端（82 个 MCP 工具、Tauri 主机、代理、scrcpy、OCR） |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | 仅前端 UI（React 19 + Ant Design 6） |
 | [Vite](https://vitejs.dev/) | 8.x | 管理 UI 打包器 |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | 缓存构建编排器（连接所有 `npm run build` / `verify` 步骤） |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE 扫描（`@b2bc-devkit/trivy-scan` 封装） |
 | [Tauri](https://tauri.app/) | 2.x | 管理仪表板的桌面外壳（替代 Electron） |
@@ -296,7 +345,9 @@ WebView 的 Playwright/React 工具基于活动的 CDP 连接运行。
 
 ## CI
 
-`.github/workflows/ci.yml` 在 push/PR 到 `main` 时运行：
-- **`test` 作业** — `ubuntu-latest` + `macos-latest` 矩阵：`npm ci`、`npm run build`（Wireit 质量门包括 trivy-scan）、`cargo fmt --check`、`cargo clippy`、`cargo deny check`、`cargo machete`、`cargo test --workspace`、`npm run test:unit:run`
-- **`test-windows` 作业** — `windows-2025-vs2026`：与上述相同的门禁
-- **`security-reports` 作业** — `ubuntu-latest`：生成 Trivy JSON + HTML 报告作为构件
+`.github/workflows/ci.yml` 会在针对 `main` 的 push/PR 时运行（按路径过滤），也可以手动触发：
+- **`test` 作业** — `ubuntu-latest`：`npm ci`、`npm run build`（Wireit 质量门禁）、`cargo fmt --check`、`cargo clippy`、`cargo deny check`、`cargo machete`，以及一次经过插桩的 `cargo nextest` 运行，同时用于测试门禁和 100% 行覆盖率门禁；`macos-latest` 会在版本标签构建中加入矩阵
+- **`test-windows` 作业** — `windows-2025-vs2026`：相同的门禁；当代码差异不会影响 Windows 时跳过（即没有 `src-tauri/`、Cargo 或工作流变更）
+- **`security-reports` 作业** — `ubuntu-latest`：阻断性 Trivy CVE 门禁，并生成 JSON + HTML 报告作为构件
+
+任一资源密集型作业失败都会取消整个运行，使其他并行作业立即停止，而不是继续浪费数分钟的运行时间。

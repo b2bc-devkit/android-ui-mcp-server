@@ -53,6 +53,36 @@ ui/src/
 
 تعمل لوحة الإدارة في تطبيق **Tauri v2** لسطح المكتب. تطبيق Tauri هو الخلفية — يبدأ مستمع MCP TCP، ويمتلك كل الحالة المشتركة (`AppRuntime`)، ويقدم واجهة React الأمامية عبر WebView الأصلي لـ Tauri. يقوم عملاء الذكاء الاصطناعي بتشغيل `android-mcp-proxy` (جسر صغير بين stdio ↔ TCP) الذي يتصل بمستمع MCP الخاص بتطبيق Tauri عبر TCP محلي مصدّق. راجع [ARCHITECTURE.md](ARCHITECTURE.md) للتفاصيل.
 
+## التثبيت
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # اختياري: التشغيل التلقائي عند تسجيل الدخول
+```
+
+تُثبِّت الصيغة تطبيق الـ tray `android-ui-mcp-server` وجسر MCP `android-mcp-proxy` كثنائيات عالمية مجردة — لا توجد حزمة `.app`. يتعمّد التوزيع تجنّب الـ casks: فـ Homebrew يمرِّر سمات الحجر الصحي في macOS إلى الملفات التنفيذية المثبَّتة عبر cask، مما كان يجعل الثنائيات غير الموقّعة تتعطّل عند تشغيلها مباشرة (بما في ذلك `android-mcp-proxy` الذي يُشغّله عملاء الذكاء الاصطناعي). الثنائيات المثبَّتة عبر الصيغة لا تخضع للحجر الصحي. هل تنتقل من الـ cask المُلغى؟ شغِّل `brew uninstall --cask android-ui-mcp-server` أولاً، ثم ثبِّت الصيغة كما هو موضح أعلاه.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+تُثبِّت الحزمة `android-ui-mcp-server.exe` و`android-mcp-proxy.exe` جنبًا إلى جنب، وتُنشئ اختصارًا في قائمة Start لتطبيق الـ tray. تتطلّب الحزمة WebView2 Runtime المثبَّت مسبقًا على Windows 11 ومعظم أنظمة Windows 10 المحدَّثة.
+
+## التحديثات وإلغاء التثبيت
+
+يُبقي التطبيق نفسه محدَّثًا عبر مدير الحزم الذي ثبَّته. يعرض الشريط العلوي الإصدار المثبَّت كشريحة صغيرة، ويُظهر التمرير فوقها تفاصيل التحديث. عند نشر إصدار جديد، يُنزّله التطبيق ويُجهّزه في الخلفية، وتتحوّل الشريحة إلى زر **إعادة التشغيل للتحديث**.
+
+- **macOS:** يُشغّل الفحص `brew update` و`brew upgrade` بينما يستمر التطبيق في العمل، لذا تكون إعادة التشغيل إلى الإصدار الجديد فورية.
+- **Windows:** يرفض Scoop ترقية تطبيق لا تزال عملياته نشطة، لذا تُطبَّق الترقية بواسطة مساعد منفصل أثناء إعادة تشغيل التطبيق — وقد يستغرق التشغيل الأول بعد التحديث وقتًا أطول قليلاً.
+
+كما يوفّر العنصر المنبثق نفسه خيار **إلغاء التثبيت** بعد تأكيد. يُغلَق التطبيق، ويزيله مساعد منفصل بالكامل: على macOS يوقف خدمة Homebrew أولاً حتى لا يعيد launchd تشغيل التطبيق أثناء خروجه، ثم يُلغي تثبيت الصيغة؛ وعلى Windows ينتظر خروج التطبيق، ويُنهي عمليات `android-mcp-proxy` المتبقية ويُشغّل `scoop uninstall`. يزيل كلا المسارين أيضًا دليل بيانات التطبيق. أما إدخالات التكوين التي أنشأتها التطبيقات الأخرى (عملاء MCP) لـ `android-mcp-proxy` فتُترك دون مساس، لأنها ملك لتلك التطبيقات.
+
 ## خادم UiAutomator2 الدائم
 
 يحتفظ الـ backend بخادم [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) دائمًا يعمل تحت instrumentation لكل جهاز متصل. تُخدَّم أدوات `ui_*` (شجرة UI، إجراءات tap/swipe، لقطات الشاشة) عبره ما دام يعمل، وتعود بشكل شفاف إلى أوامر `adb shell` العادية عند غيابه.
@@ -145,7 +175,7 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 | [Rust](https://www.rust-lang.org/) | stable | الخلفية (82 أداة MCP، مضيف Tauri، proxy، scrcpy، OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | واجهة المستخدم الأمامية فقط (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | حازم واجهة الإدارة |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | منسّق بناء مع تخزين مؤقت (يربط جميع خطوات `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | فحص CVE عالي/حرج (غلاف `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | سطح مكتب للوحة التحكم (يحل محل Electron) |
@@ -292,7 +322,9 @@ npm run trivy:scan  # فحص HIGH/CRITICAL (إخراج جدولي)؛ مُكوّ�
 
 ## CI
 
-`.github/workflows/ci.yml` يعمل عند push/PR إلى `main`:
-- **مهمة `test`** — مصفوفة `ubuntu-latest` + `macos-latest`: `npm ci`، `npm run build` (بوابات جودة Wireit بما في ذلك trivy-scan)، `cargo fmt --check`، `cargo clippy`، `cargo deny check`، `cargo machete`، `cargo test --workspace`، `npm run test:unit:run`
-- **مهمة `test-windows`** — `windows-2025-vs2026`: نفس البوابات أعلاه
-- **مهمة `security-reports`** — `ubuntu-latest`: تنشئ تقارير Trivy JSON + HTML كقطع فنية
+`.github/workflows/ci.yml` يعمل عند push/PR إلى `main` (مع تصفية بحسب المسارات) ويمكن أيضًا تشغيله يدويًا:
+- **مهمة `test`** — `ubuntu-latest`: `npm ci`، `npm run build` (بوابات جودة Wireit)، `cargo fmt --check`، `cargo clippy`، `cargo deny check`، `cargo machete` وتشغيل واحد مُجهَّز بأدوات القياس لـ `cargo nextest` يخدم بوابة الاختبار وبوابة تغطية الأسطر بنسبة 100% معًا؛ وينضم `macos-latest` إلى المصفوفة عند وسوم الإصدار
+- **مهمة `test-windows`** — `windows-2025-vs2026`: نفس البوابات، وتُتخطَّى عندما لا يمكن للتغييرات أن تؤثر في Windows (لا تغييرات في `src-tauri/` أو Cargo أو سير العمل)
+- **مهمة `security-reports`** — `ubuntu-latest`: بوابة Trivy CVE مُحجِبة بالإضافة إلى تقارير JSON + HTML كقطع فنية
+
+يؤدي الفشل في أي مهمة ثقيلة إلى إلغاء التشغيل بالكامل حتى تتوقف المهام الشقيقة فورًا بدلاً من إهدار الدقائق.

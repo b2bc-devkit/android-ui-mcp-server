@@ -53,6 +53,69 @@ ui/src/
 
 Le panneau d'administration s'exécute dans une application de bureau **Tauri v2**. L'application Tauri EST le backend — elle démarre le listener TCP MCP, possède tout l'état partagé (`AppRuntime`) et sert le frontend React via le WebView natif de Tauri. Les clients IA lancent `android-mcp-proxy` (un petit pont stdio ↔ TCP) qui se connecte au listener MCP de l'application Tauri via TCP localhost authentifié. Voir [ARCHITECTURE.md](ARCHITECTURE.md) pour les détails.
 
+## Installation
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # facultatif : démarrage automatique à la connexion
+```
+
+La formule installe l'application de barre d'état `android-ui-mcp-server`
+et le pont MCP `android-mcp-proxy` sous forme de simples binaires
+universels — il n'y a pas de bundle `.app`. La distribution évite
+délibérément les casks : Homebrew propage les attributs de quarantaine de
+macOS aux exécutables installés via des casks, ce qui provoquait le
+blocage des binaires non signés lorsqu'ils étaient lancés directement (y compris
+`android-mcp-proxy` lancé par les clients IA). Les binaires installés par
+une formule ne sont pas mis en quarantaine. Vous migrez depuis l'ancien
+cask, désormais retiré ? Exécutez d'abord
+`brew uninstall --cask android-ui-mcp-server`, puis installez la formule
+comme indiqué ci-dessus.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+Le paquet installe `android-ui-mcp-server.exe` et
+`android-mcp-proxy.exe` côte à côte et crée un raccourci dans le menu
+Démarrer pour l'application de barre d'état. Il nécessite WebView2 Runtime,
+qui est préinstallé sur Windows 11 et sur la plupart des systèmes
+Windows 10 à jour.
+
+## Mises à jour et désinstallation
+
+L'application se maintient à jour grâce au gestionnaire de paquets qui
+l'a installée. La barre supérieure affiche la version installée sous forme
+de petite pastille ; au survol, les détails de la mise à jour s'affichent.
+Lorsqu'une nouvelle version est publiée, l'application la télécharge et la
+prépare en arrière-plan, et la pastille se transforme en bouton
+**Redémarrer pour mettre à jour**.
+
+- **macOS :** la vérification exécute `brew update` et `brew upgrade`
+  pendant que l'application continue de fonctionner, donc le passage à la
+  nouvelle version au redémarrage est instantané.
+- **Windows :** Scoop refuse de mettre à niveau une application dont les
+  processus sont encore actifs. La mise à niveau est donc appliquée par un
+  processus auxiliaire détaché pendant que l'application redémarre — le premier
+  lancement après une mise à jour peut prendre un peu plus de temps.
+
+Le même popover propose aussi **Désinstaller** après une confirmation.
+L'application se ferme et un processus auxiliaire détaché la supprime
+complètement : sur macOS, il arrête d'abord le service Homebrew afin que
+launchd ne puisse pas relancer l'application en cours de fermeture, puis
+désinstalle la formule ; sur Windows, il attend que l'application se ferme,
+met fin aux processus `android-mcp-proxy` résiduels et exécute
+`scoop uninstall`. Dans les deux cas, le répertoire de données de
+l'application est également supprimé. Les entrées de configuration que
+d'autres applications (clients MCP) ont créées pour `android-mcp-proxy`
+sont laissées intactes, car elles appartiennent à ces applications.
+
 ## Serveur UiAutomator2 persistant
 
 Pour chaque appareil connecté, le backend maintient un [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) persistant sous instrumentation. Les outils `ui_*` (arbre UI, actions tap/swipe, captures d'écran) sont servis par celui-ci tant qu'il fonctionne et retombent de façon transparente sur de simples commandes `adb shell` sinon.
@@ -140,7 +203,7 @@ Le projet est construit sur une chaîne d'outils moderne, consciente du CPU. Bib
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 outils MCP, hôte Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | UI frontend uniquement (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler de l'UI d'administration |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Orchestrateur de build avec cache (connecte toutes les étapes `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Scan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Shell desktop pour le tableau de bord d'administration (remplace Electron) |
@@ -287,7 +350,20 @@ Lorsqu'une documentation localisée n'est pas disponible, l'outil revient automa
 
 ## CI
 
-`.github/workflows/ci.yml` s'exécute à chaque push/PR sur `main` :
-- **Job `test`** — matrice `ubuntu-latest` + `macos-latest` : `npm ci`, `npm run build` (portes de qualité Wireit dont trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **Job `test-windows`** — `windows-2025-vs2026` : mêmes portes que ci-dessus
-- **Job `security-reports`** — `ubuntu-latest` : génère les rapports Trivy JSON + HTML en tant qu'artefacts
+`.github/workflows/ci.yml` s'exécute à chaque push/PR sur `main`
+(avec filtrage par chemins) et peut aussi être déclenché manuellement :
+- **Job `test`** — `ubuntu-latest` : `npm ci`, `npm run build` (barrières
+  de qualité Wireit), `cargo fmt --check`, `cargo clippy`,
+  `cargo deny check`, `cargo machete` et une exécution instrumentée de
+  `cargo nextest` utilisée à la fois pour la barrière de test et pour la
+  barrière exigeant 100% de couverture de lignes ; `macos-latest` rejoint
+  la matrice sur les tags de version
+- **Job `test-windows`** — `windows-2025-vs2026` : mêmes barrières,
+  ignoré lorsque le diff ne peut pas affecter Windows (pas de modification
+  de `src-tauri/`, de fichiers Cargo ou du workflow)
+- **Job `security-reports`** — `ubuntu-latest` : barrière bloquante de
+  scan CVE Trivy, ainsi que des rapports JSON + HTML publiés comme artefacts
+
+Un échec dans n'importe quel job lourd annule toute l'exécution afin que
+les autres jobs s'arrêtent immédiatement au lieu de gaspiller des
+minutes.

@@ -53,6 +53,68 @@ ui/src/
 
 Panel administracyjny działa w aplikacji desktopowej **Tauri v2**. Aplikacja Tauri JEST backendem — uruchamia listener MCP TCP, posiada cały współdzielony stan (`AppRuntime`) i serwuje frontend React przez natywne WebView Tauri. Klienci AI uruchamiają `android-mcp-proxy` (mały most stdio ↔ TCP), który łączy się z listenerem MCP aplikacji Tauri przez uwierzytelniony localhost TCP. Zobacz [ARCHITECTURE.md](ARCHITECTURE.md) po szczegóły.
 
+## Instalacja
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # opcjonalnie: autostart przy logowaniu
+```
+
+Formuła instaluje aplikację zasobnikową `android-ui-mcp-server` oraz
+most MCP `android-mcp-proxy` jako samodzielne uniwersalne pliki
+binarne — bez pakietu `.app`. Dystrybucja celowo unika casków:
+Homebrew przenosi atrybuty kwarantanny macOS na pliki wykonywalne
+instalowane przez caski, przez co niepodpisane pliki binarne
+zawieszały się przy bezpośrednim uruchamianiu (w tym
+`android-mcp-proxy` uruchamiany przez klientów AI). Pliki binarne
+instalowane przez formułę nie są objęte kwarantanną. Migrujesz
+z wycofanego caska? Najpierw uruchom
+`brew uninstall --cask android-ui-mcp-server`, a następnie zainstaluj
+formułę jak powyżej.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+Pakiet instaluje `android-ui-mcp-server.exe` i `android-mcp-proxy.exe`
+obok siebie oraz tworzy skrót w Menu Start do aplikacji zasobnikowej.
+Wymagany jest WebView2 Runtime, preinstalowany w systemie Windows 11
+oraz w większości aktualnych systemów Windows 10.
+
+## Aktualizacje i dezinstalacja
+
+Aplikacja dba o swoją aktualność za pomocą menedżera pakietów, który
+ją zainstalował. Górny pasek pokazuje zainstalowaną wersję jako mały
+chip; najechanie na niego odsłania szczegóły aktualizacji. Gdy
+publikowane jest nowe wydanie, aplikacja pobiera je i przygotowuje
+w tle, a chip zamienia się w przycisk
+**Uruchom ponownie, aby zaktualizować**.
+
+- **macOS:** sprawdzenie uruchamia `brew update` i `brew upgrade`,
+  gdy aplikacja nadal działa, więc restart do nowej wersji jest
+  natychmiastowy.
+- **Windows:** Scoop odmawia aktualizacji aplikacji, której procesy
+  są aktywne, więc aktualizację stosuje odłączony proces pomocniczy
+  podczas restartu aplikacji — pierwsze uruchomienie po aktualizacji
+  może trwać nieco dłużej.
+
+Ten sam popover oferuje również opcję **Odinstaluj**, zabezpieczoną
+potwierdzeniem. Aplikacja kończy działanie, a odłączony proces
+pomocniczy usuwa ją całkowicie: w systemie macOS najpierw zatrzymuje
+usługę Homebrew, aby launchd nie mógł ponownie uruchomić zamykanej
+aplikacji, a następnie deinstaluje formułę; w systemie Windows czeka
+na zamknięcie aplikacji, kończy pozostałe procesy `android-mcp-proxy`
+i uruchamia `scoop uninstall`. Obie ścieżki usuwają również katalog
+danych aplikacji. Wpisy konfiguracyjne, które inne aplikacje
+(klienci MCP) utworzyły dla `android-mcp-proxy`, pozostają
+nietknięte, ponieważ należą do tych aplikacji.
+
 ## Trwały serwer UiAutomator2
 
 Dla każdego podłączonego urządzenia backend utrzymuje trwały [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) działający pod instrumentacją. Narzędzia `ui_*` (drzewo UI, akcje tap/swipe, screenshoty) są obsługiwane przez niego, gdy działa, a w przeciwnym razie transparentnie wracają do zwykłych poleceń `adb shell`.
@@ -140,7 +202,7 @@ Projekt jest budowany na nowoczesnym, świadomym CPU łańcuchu narzędzi. Klucz
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 narzędzia MCP, host Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Tylko frontend UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Bundler panelu administracyjnego |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Buforujący orkiestrator builda (łączy wszystkie kroki `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Skan CVE HIGH/CRITICAL (wrapper `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Powłoka desktopowa panelu administracyjnego (zastępuje Electron) |
@@ -287,7 +349,20 @@ Gdy zlokalizowana dokumentacja jest niedostępna, narzędzie automatycznie wraca
 
 ## CI
 
-`.github/workflows/ci.yml` uruchamia się przy push/PR do `main`:
-- **Zadanie `test`** — matryca `ubuntu-latest` + `macos-latest`: `npm ci`, `npm run build` (bramy jakości Wireit w tym trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **Zadanie `test-windows`** — `windows-2025-vs2026`: te same bramy co powyżej
-- **Zadanie `security-reports`** — `ubuntu-latest`: generuje raporty Trivy JSON + HTML jako artefakty
+`.github/workflows/ci.yml` uruchamia się przy push/PR do `main`
+(z filtrowaniem ścieżek) i można go również wyzwolić ręcznie:
+- **Zadanie `test`** — `ubuntu-latest`: `npm ci`, `npm run build`
+  (bramy jakości Wireit), `cargo fmt --check`, `cargo clippy`,
+  `cargo deny check`, `cargo machete` oraz jeden przebieg
+  `cargo nextest` z instrumentacją, obsługujący zarówno bramę testów,
+  jak i bramę 100% pokrycia linii; `macos-latest` dołącza do matrycy
+  przy tagach wersji
+- **Zadanie `test-windows`** — `windows-2025-vs2026`: te same bramy,
+  pomijane, gdy diff nie może wpłynąć na Windows (brak zmian
+  w `src-tauri/`, Cargo ani workflow)
+- **Zadanie `security-reports`** — `ubuntu-latest`: blokująca brama
+  CVE Trivy plus raporty JSON + HTML jako artefakty
+
+Niepowodzenie dowolnego ciężkiego zadania anuluje cały przebieg,
+więc zadania siostrzane zatrzymują się natychmiast zamiast marnować
+minuty.

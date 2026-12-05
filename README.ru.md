@@ -53,6 +53,69 @@ ui/src/
 
 Админ-панель работает в десктоп-приложении **Tauri v2**. Приложение Tauri и есть бэкенд — оно запускает MCP TCP-листенер, владеет всем общим состоянием (`AppRuntime`) и обслуживает React-фронтенд через нативный WebView Tauri. AI-клиенты запускают `android-mcp-proxy` (небольшой мост stdio ↔ TCP), который подключается к MCP-листенеру приложения Tauri через аутентифицированный localhost TCP. См. [ARCHITECTURE.md](ARCHITECTURE.md) для подробностей.
 
+## Установка
+
+### macOS (Homebrew)
+
+```sh
+brew tap b2bc-devkit/tap
+brew install b2bc-devkit/tap/android-ui-mcp-server
+brew services start android-ui-mcp-server   # опционально: автозапуск при входе в систему
+```
+
+Формула устанавливает приложение в трее `android-ui-mcp-server` и
+MCP-мост `android-mcp-proxy` в виде самостоятельных универсальных
+бинарных файлов — пакета `.app` нет. Дистрибуция намеренно избегает
+cask-пакетов: Homebrew переносит атрибуты карантина macOS на
+исполняемые файлы, установленные через cask, из-за чего неподписанные
+бинарные файлы зависали при прямом запуске (включая
+`android-mcp-proxy`, запускаемый AI-клиентами). Бинарные файлы,
+установленные формулой, не попадают в карантин. Переходите со снятого
+с поддержки cask-пакета? Сначала выполните
+`brew uninstall --cask android-ui-mcp-server`, а затем установите
+формулу, как показано выше.
+
+### Windows (Scoop)
+
+```powershell
+scoop bucket add b2bc https://github.com/b2bc-devkit/scoop-bucket
+scoop install android-ui-mcp-server
+```
+
+Пакет устанавливает `android-ui-mcp-server.exe` и
+`android-mcp-proxy.exe` рядом друг с другом и создаёт ярлык в меню
+«Пуск» для приложения в трее. Требуется WebView2 Runtime, который
+предустановлен в Windows 11 и в большинстве актуальных систем
+Windows 10.
+
+## Обновление и удаление
+
+Приложение поддерживает себя в актуальном состоянии через пакетный
+менеджер, которым оно было установлено. Верхняя панель показывает
+установленную версию в виде небольшого чипа; при наведении на него
+отображаются детали обновления. Когда выходит новый релиз, приложение
+скачивает и подготавливает его в фоне, а чип превращается в кнопку
+**Перезапустить для обновления**.
+
+- **macOS:** проверка выполняет `brew update` и `brew upgrade`, пока
+  приложение продолжает работать, поэтому перезапуск в новую версию
+  происходит мгновенно.
+- **Windows:** Scoop отказывается обновлять приложение, чьи процессы
+  запущены, поэтому обновление применяется отдельным
+  процессом-помощником во время перезапуска приложения — первый запуск
+  после обновления может занять немного больше времени.
+
+Тот же поповер также предлагает **Удалить** с обязательным
+подтверждением. Приложение завершает работу, а отдельный
+процесс-помощник полностью удаляет его: в macOS он сначала
+останавливает сервис Homebrew, чтобы launchd не мог перезапустить
+завершающееся приложение, затем удаляет формулу; в Windows он ждёт
+завершения приложения, завершает оставшиеся процессы
+`android-mcp-proxy` и выполняет `scoop uninstall`. Обе ветки также
+удаляют каталог данных приложения. Записи конфигурации, которые другие
+приложения (MCP-клиенты) создали для `android-mcp-proxy`, остаются
+нетронутыми, потому что принадлежат этим приложениям.
+
 ## Постоянный сервер UiAutomator2
 
 Для каждого подключённого устройства backend держит постоянно запущенный под инструментацией [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6). Инструменты `ui_*` (дерево UI, действия tap/swipe, скриншоты) обслуживаются им, пока он работает, и прозрачно откатываются на обычные команды `adb shell`, когда он недоступен.
@@ -140,7 +203,7 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 | [Rust](https://www.rust-lang.org/) | stable | Бэкенд (82 MCP-инструмента, хост Tauri, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Только фронтенд UI (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Сборщик админ-панели UI |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Кэширующий оркестратор сборки (связывает все шаги `npm run build` / `verify`) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | Сканирование CVE HIGH/CRITICAL (обёртка `@b2bc-devkit/trivy-scan`) |
 | [Tauri](https://tauri.app/) | 2.x | Десктоп-оболочка для админ-панели (заменяет Electron) |
@@ -287,7 +350,19 @@ npm run trivy:scan  # сканирование HIGH/CRITICAL (табличный
 
 ## CI
 
-`.github/workflows/ci.yml` запускается при push/PR в `main`:
-- **Задача `test`** — матрица `ubuntu-latest` + `macos-latest`: `npm ci`, `npm run build` (шлюзы качества Wireit включая trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **Задача `test-windows`** — `windows-2025-vs2026`: те же шлюзы что выше
-- **Задача `security-reports`** — `ubuntu-latest`: генерирует Trivy JSON + HTML отчёты как артефакты
+`.github/workflows/ci.yml` запускается при push/PR в `main`
+(с фильтрацией по путям), а также может быть запущен вручную:
+- **Задача `test`** — `ubuntu-latest`: `npm ci`, `npm run build`
+  (шлюзы качества Wireit), `cargo fmt --check`, `cargo clippy`,
+  `cargo deny check`, `cargo machete` и один инструментированный
+  прогон `cargo nextest`, обслуживающий и шлюз тестов, и шлюз
+  100% покрытия строк; `macos-latest` добавляется в матрицу
+  на версионных тегах
+- **Задача `test-windows`** — `windows-2025-vs2026`: те же шлюзы,
+  пропускается, когда дифф не может затронуть Windows
+  (нет изменений в `src-tauri/`, Cargo или workflow)
+- **Задача `security-reports`** — `ubuntu-latest`: блокирующий
+  шлюз CVE Trivy плюс отчёты JSON + HTML в виде артефактов
+
+Сбой любой тяжёлой задачи отменяет весь прогон, так что остальные
+задачи останавливаются немедленно, а не сжигают минуты.

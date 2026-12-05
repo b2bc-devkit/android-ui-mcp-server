@@ -84,6 +84,29 @@ side by side and creates a Start Menu shortcut for the tray app. It requires
 the WebView2 Runtime, which is preinstalled on Windows 11 and most
 up-to-date Windows 10 systems.
 
+## Updates and uninstall
+
+The app keeps itself current through the package manager that installed it.
+The top bar shows the installed version as a small chip; hovering it reveals
+the update details. When a new release is published the app downloads and
+stages it in the background, and the chip turns into a **Restart to Update**
+button.
+
+- **macOS:** the check runs `brew update` and `brew upgrade` while the app
+  keeps running, so restarting into the new version is instant.
+- **Windows:** Scoop refuses to upgrade an application whose processes are
+  alive, so the upgrade is applied by a detached helper while the app
+  restarts — the first launch after an update can take a little longer.
+
+The same popover also offers **Uninstall** behind a confirmation. The app
+quits and a detached helper removes it completely: on macOS it stops the
+Homebrew service first so launchd cannot relaunch the exiting app, then
+uninstalls the formula; on Windows it waits for the app to exit, terminates
+leftover `android-mcp-proxy` processes and runs `scoop uninstall`. Both
+paths also remove the application data directory. Configuration entries that
+other applications (MCP clients) created for `android-mcp-proxy` are left
+untouched, because they belong to those applications.
+
 ## Persistent UiAutomator2 server
 
 For every connected device the backend keeps a persistent [appium-uiautomator2-server](https://github.com/appium/appium-uiautomator2-server) (v10.6.6) alive under instrumentation. `ui_*` tools (UI tree, tap/swipe actions, screenshots) are served by it whenever it is running and transparently fall back to plain `adb shell` commands otherwise.
@@ -179,7 +202,7 @@ The project is built on a modern, CPU-conscious toolchain. Key libraries and too
 | [Rust](https://www.rust-lang.org/) | stable | Backend (82 MCP tools, Tauri host, proxy, scrcpy, OCR) |
 | [TypeScript](https://www.typescriptlang.org/) | 7.x | Frontend UI only (React 19 + Ant Design 6) |
 | [Vite](https://vitejs.dev/) | 8.x | Admin UI bundler |
-| [Oxlint](https://oxc.rs/) | 1.83 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
+| [Oxlint](https://oxc.rs/) | 1.96 | Lint (replaces ESLint, Rust-based, `correctness` + `suspicious` + `perf` categories + `react-perf` plugin; `--deny-warnings` = warnings are blocking) |
 | [Wireit](https://github.com/google/wireit) | 0.14.x | Caching build orchestrator (wires all `npm run build` / `verify` steps) |
 | [Trivy](https://aquasecurity.github.io/trivy/) | — | HIGH/CRITICAL CVE scan (`@b2bc-devkit/trivy-scan` wrapper) |
 | [Tauri](https://tauri.app/) | 2.x | Desktop shell for the admin dashboard (replaces Electron) |
@@ -326,7 +349,17 @@ When a localized doc is unavailable, the tool falls back to English automaticall
 
 ## CI
 
-`.github/workflows/ci.yml` runs on push/PR to `main`:
-- **`test` job** — `ubuntu-latest` + `macos-latest` matrix: `npm ci`, `npm run build` (Wireit quality gates including trivy-scan), `cargo fmt --check`, `cargo clippy`, `cargo deny check`, `cargo machete`, `cargo test --workspace`, `npm run test:unit:run`
-- **`test-windows` job** — `windows-2025-vs2026`: same gates as above
-- **`security-reports` job** — `ubuntu-latest`: generates Trivy JSON + HTML reports as artifacts
+`.github/workflows/ci.yml` runs on push/PR to `main` (paths-filtered) and can
+also be triggered manually:
+- **`test` job** — `ubuntu-latest`: `npm ci`, `npm run build` (Wireit quality
+  gates), `cargo fmt --check`, `cargo clippy`, `cargo deny check`,
+  `cargo machete` and one instrumented `cargo nextest` run that serves both
+  the test gate and the 100% line-coverage gate; `macos-latest` joins the
+  matrix on version tags
+- **`test-windows` job** — `windows-2025-vs2026`: same gates, skipped when the
+  diff cannot affect Windows (no `src-tauri/`, Cargo or workflow changes)
+- **`security-reports` job** — `ubuntu-latest`: blocking Trivy CVE gate plus
+  JSON + HTML reports as artifacts
+
+A failure in any heavy job cancels the whole run so sibling jobs stop
+immediately instead of burning minutes.

@@ -42,3 +42,10 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.update-details-uninstall {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--app-border, rgba(128, 128, 128, 0.25));
+  padding-top: 8px;
+}

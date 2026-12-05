@@ -2468,7 +2468,10 @@ mod tests {
         assert!(runtime.is_shutting_down());
     }
 
-    #[tokio::test]
+    // Multi-threaded like the production Tauri runtime: the spawned cleanup
+    // parks a thread when Windows process teardown blocks, and on the
+    // current-thread test runtime that starves the timeout timer entirely.
+    #[tokio::test(flavor = "multi_thread")]
     async fn request_app_shutdown_inner_exits_once() {
         // Same scrcpy-latch serialization as `request_quit_…` — the spawned
         // cleanup calls `stop_all` on the global session manager.
@@ -2627,7 +2630,7 @@ mod tests {
     }
 
     /// `request_app_shutdown` wrapper (idempotent success path).
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn shutdown_wrapper() {
         // `request_app_shutdown` → `stop_scrcpy_sessions` → `stop_all` on the
         // global session manager — serialize against session-owning tests and

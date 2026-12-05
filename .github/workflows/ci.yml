@@ -253,7 +253,7 @@ jobs:
       # The blocking gate — official Trivy action rather than the npx
       # wrapper, so CI never depends on the tool it happens to scan.
       - name: Trivy vulnerability gate
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -261,7 +261,7 @@ jobs:
           exit-code: '1'
 
       - name: Generate JSON vulnerability report
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -271,7 +271,7 @@ jobs:
           output: trivy-report.json
 
       - name: Generate HTML vulnerability report
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .

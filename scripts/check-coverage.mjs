@@ -87,7 +87,11 @@ function runLcov(label, args, outputPath) {
 }
 
 function checkFile(path, counts) {
-  const uncovered = [...counts.lines.values()].filter((count) => count === 0).length;
+  const uncoveredLines = [...counts.lines.entries()]
+    .filter(([, count]) => count === 0)
+    .map(([line]) => line)
+    .toSorted((a, b) => a - b);
+  const uncovered = uncoveredLines.length;
   if (uncovered === 0) return null;
   // Only repository sources count — llvm-cov also reports instrumented
   // dependency sources (e.g. .cargo/registry), which are out of scope.
@@ -96,10 +100,10 @@ function checkFile(path, counts) {
   const norm = abs.slice(ROOT.length).replace(/\\/g, '/').replace(/^\//, '');
   for (const rule of ALLOWED_UNCOVERED) {
     if (rule.match.test(norm) && uncovered <= rule.max) {
-      return { path: norm, uncovered, allowed: true, reason: rule.reason };
+      return { path: norm, uncovered, uncoveredLines, allowed: true, reason: rule.reason };
     }
   }
-  return { path: norm, uncovered, allowed: false };
+  return { path: norm, uncovered, uncoveredLines, allowed: false };
 }
 
 function report(name, lcovPath) {
@@ -124,7 +128,9 @@ function report(name, lcovPath) {
     console.log(`  allowed  ${a.uncovered} uncovered  ${a.path}  (${a.reason})`);
   }
   for (const f of failures.toSorted((a, b) => b.uncovered - a.uncovered)) {
-    console.log(`  FAIL     ${f.uncovered} uncovered  ${f.path}`);
+    const shown = f.uncoveredLines.slice(0, 30).join(',');
+    const more = f.uncoveredLines.length > 30 ? `, … +${f.uncoveredLines.length - 30} more` : '';
+    console.log(`  FAIL     ${f.uncovered} uncovered  ${f.path}  lines ${shown}${more}`);
   }
   return failures;
 }

@@ -1897,6 +1897,7 @@ mod tests {
 
     #[tokio::test]
     async fn auto_update_loop_logs_check_failure_and_continues_waiting() {
+        log::set_max_level(log::LevelFilter::Trace);
         let runner = ScriptedRunner::new(vec![output(1, "", "automatic brew update failed")]);
         let updater = test_updater(runner);
         let cancel = CancellationToken::new();

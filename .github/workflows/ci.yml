@@ -63,7 +63,7 @@ jobs:
           fi
           if [ -z "$BASE" ] || \
              ! DIFF=$(git diff --name-only "$BASE...HEAD" 2>/dev/null) || \
-             printf '%s\n' "$DIFF" | grep -qE '^(src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
+             printf '%s\n' "$DIFF" | grep -qE '^(crates/|src-tauri/|Cargo\.(toml|lock)|package(-lock)?\.json|\.github/workflows/)'; then
             echo "windows=true" >> "$GITHUB_OUTPUT"
           else
             echo "windows=false" >> "$GITHUB_OUTPUT"
@@ -72,6 +72,7 @@ jobs:
   test:
     name: Build & Lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: true
       matrix:
@@ -180,6 +181,7 @@ jobs:
   test-windows:
     name: Build & Lint (Windows)
     runs-on: windows-2025-vs2026
+    timeout-minutes: 60
     needs: changes
     if: ${{ always() && needs.changes.outputs.windows == 'true' }}
 

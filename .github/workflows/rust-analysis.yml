@@ -79,6 +79,8 @@ jobs:
       # pure-logic state-machine/serialization smoke tests so it provides a
       # stable signal instead of failing on the first unsupported operation.
       - name: Run pure-logic memory-safety tests
-        run: cargo +nightly miri test -p mcp-server --lib -- pairing:: app_event::
+        run: >-
+          cargo +nightly miri test -p mcp-server --lib --
+          pairing:: app_event::
         env:
           MIRIFLAGS: -Zmiri-disable-isolation

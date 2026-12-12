@@ -11,6 +11,10 @@
 
 use crate::adb::AdbManager;
 use crate::app_event::AppEvent;
+use crate::pairing::{
+    FailureDisposition, FailureRetryability, PairingAttempt, PairingMethod, PairingOrchestrator,
+    PairingStage, PairingTaskKind, WizardFailureKind, WizardProgress, failure_from_pair_failure,
+};
 use base64::Engine;
 use chrono::Utc;
 use log::Log;
@@ -210,6 +214,10 @@ pub struct Snapshot {
     /// pairing form so only the 6-digit code must be typed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_pairing_address: Option<String>,
+    /// Structured state of the wireless pairing/connection orchestrator.
+    /// Duplicated in revisioned `wizard.progress` events; embedding it here
+    /// makes bootstrap/resync self-contained.
+    pub wizard_progress: WizardProgress,
     /// Active ADB sessions.
     pub active_sessions: Vec<ActiveSession>,
     /// Active MCP tools.
@@ -351,24 +359,56 @@ pub struct Diagnostics {
     /// (`EmulatorCache` broadcaster, emulator start detection) subscribe via
     /// [`subscribe_device_changes`](Self::subscribe_device_changes).
     device_change_tx: Arc<broadcast::Sender<()>>,
-    /// QR pairing attempt state — regenerated credentials + the mDNS
-    /// watcher task. Lives outside `DiagnosticsInner` so the one-time
+    /// QR credentials. Lives outside `DiagnosticsInner` so the one-time
     /// password never lands in the serialized snapshot-comparison key.
     qr: Arc<Mutex<QrPairingState>>,
+    /// Cancellation/supersession authority and structured state machine for
+    /// wireless pairing/connect work.
+    pairing: Arc<PairingOrchestrator>,
+    /// Serializes pairing supersession with legacy snapshot writes performed
+    /// on behalf of a pairing task. The orchestrator itself is structured
+    /// state; this lock extends the same happens-before ordering to the
+    /// legacy `phase`/suggestion fields the older UI still consumes.
+    pairing_legacy_writes: Arc<parking_lot::Mutex<()>>,
 }
 
 /// Live state of the QR pairing watcher (see [`qr_pairing_task`]).
 struct QrPairingState {
-    /// Monotonic attempt counter — bumped on every start/stop so a stale
-    /// task notices it was superseded and exits without touching state.
-    epoch: u64,
     /// mDNS service instance name inside the current QR payload.
     service_name: String,
     /// One-time pairing password inside the current QR payload.
     password: String,
-    /// Background watcher task; aborted on stop/supersede.
-    task: Option<tokio::task::JoinHandle<()>>,
 }
+
+/// Test-only one-shot race injectors. The key includes the orchestrator
+/// allocation as well as the per-orchestrator attempt id, so concurrently
+/// running tests with independent `Diagnostics` instances cannot steal each
+/// other's armed race even though both attempt counters start at one.
+#[cfg(test)]
+type PairingHookKey = (usize, u64);
+
+#[cfg(test)]
+static SUPERSEDE_BEFORE_TRANSITION_HOOKS: parking_lot::Mutex<Vec<(PairingHookKey, PairingStage)>> =
+    parking_lot::Mutex::new(Vec::new());
+
+#[cfg(test)]
+static SUPERSEDE_BEFORE_LEGACY_WRITE_HOOKS: parking_lot::Mutex<Vec<PairingHookKey>> =
+    parking_lot::Mutex::new(Vec::new());
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PairingRacePoint {
+    ConnectDiscoverySleep,
+    QrScanSleep,
+    ManualPairingRepeat,
+    AfterQrServerRestart,
+    BeforePairingUpdate,
+    BeforePairingFailure,
+}
+
+#[cfg(test)]
+static SUPERSEDE_AT_POINT_HOOKS: parking_lot::Mutex<Vec<(PairingHookKey, PairingRacePoint)>> =
+    parking_lot::Mutex::new(Vec::new());
 
 impl std::fmt::Debug for Diagnostics {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -384,6 +424,8 @@ impl std::fmt::Debug for Diagnostics {
             .field("last_adb_runtime", &self.last_adb_runtime)
             .field("device_change_tx", &"broadcast::Sender")
             .field("qr", &"Arc<Mutex<QrPairingState>>")
+            .field("pairing", &"Arc<PairingOrchestrator>")
+            .field("pairing_legacy_writes", &"Arc<parking_lot::Mutex<()>>")
             .finish()
     }
 }
@@ -402,6 +444,8 @@ impl Clone for Diagnostics {
             last_adb_runtime: Arc::clone(&self.last_adb_runtime),
             device_change_tx: Arc::clone(&self.device_change_tx),
             qr: Arc::clone(&self.qr),
+            pairing: Arc::clone(&self.pairing),
+            pairing_legacy_writes: Arc::clone(&self.pairing_legacy_writes),
         }
     }
 }
@@ -412,7 +456,7 @@ impl Clone for Diagnostics {
 ///
 /// Builds a snapshot without the log ring (for event-path publishes where
 /// logs stream separately via `AppEvent::Log`).
-fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
+fn snapshot_from_inner(inner: &DiagnosticsInner, wizard_progress: &WizardProgress) -> Snapshot {
     Snapshot {
         phase: inner.phase.clone(),
         status_level: inner.status_level.clone(),
@@ -428,6 +472,7 @@ fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
         pairing_method: inner.pairing_method.clone(),
         suggested_connect_address: inner.suggested_connect_address.clone(),
         suggested_pairing_address: inner.suggested_pairing_address.clone(),
+        wizard_progress: wizard_progress.clone(),
         active_sessions: inner.active_sessions.clone(),
         active_tools: inner.active_tools.clone(),
         ai_agents: inner.ai_agents.clone(),
@@ -438,7 +483,10 @@ fn snapshot_from_inner(inner: &DiagnosticsInner) -> Snapshot {
 
 /// Builds a snapshot that includes the full log ring (for bootstrap/resync
 /// snapshots fetched via `build_snapshot()`).
-fn snapshot_from_inner_with_logs(inner: &DiagnosticsInner) -> Snapshot {
+fn snapshot_from_inner_with_logs(
+    inner: &DiagnosticsInner,
+    wizard_progress: &WizardProgress,
+) -> Snapshot {
     Snapshot {
         phase: inner.phase.clone(),
         status_level: inner.status_level.clone(),
@@ -454,6 +502,7 @@ fn snapshot_from_inner_with_logs(inner: &DiagnosticsInner) -> Snapshot {
         pairing_method: inner.pairing_method.clone(),
         suggested_connect_address: inner.suggested_connect_address.clone(),
         suggested_pairing_address: inner.suggested_pairing_address.clone(),
+        wizard_progress: wizard_progress.clone(),
         active_sessions: inner.active_sessions.clone(),
         active_tools: inner.active_tools.clone(),
         ai_agents: inner.ai_agents.clone(),
@@ -578,11 +627,11 @@ impl Diagnostics {
             last_adb_runtime: Arc::new(Mutex::new(None)),
             device_change_tx: Arc::new(device_change_tx),
             qr: Arc::new(Mutex::new(QrPairingState {
-                epoch: 0,
                 service_name: credentials.service_name,
                 password: credentials.password,
-                task: None,
             })),
+            pairing: Arc::new(PairingOrchestrator::new()),
+            pairing_legacy_writes: Arc::new(parking_lot::Mutex::new(())),
         }
         // SAFETY: `event_tx: Arc::new(event_tx)` and `device_change_tx: Arc::new(device_change_tx)`
         // wrap the broadcast senders in `Arc` so each `Diagnostics` clone owns its own
@@ -640,7 +689,7 @@ impl Diagnostics {
     }
 
     /// Publish an event on the bus. For events that carry a `revision`
-    /// field (`Snapshot`, `AdbRuntimeUpdate`, `ServerState`), the revision
+    /// field (`Snapshot`, `AdbRuntimeUpdate`, `ServerState`, `WizardProgress`), the revision
     /// counter is incremented and assigned — this lets subscribers detect
     /// missed broadcasts of state-bearing events. Events without a
     /// revision field (`Log`, `EmulatorsUpdate`, `ImageInstallProgress`) do NOT increment the counter, so the
@@ -653,7 +702,8 @@ impl Diagnostics {
         match &mut event {
             AppEvent::Snapshot { revision: r, .. }
             | AppEvent::AdbRuntimeUpdate { revision: r, .. }
-            | AppEvent::ServerState { revision: r, .. } => {
+            | AppEvent::ServerState { revision: r, .. }
+            | AppEvent::WizardProgress { revision: r, .. } => {
                 *r = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
             }
             _ => {}
@@ -758,11 +808,11 @@ impl Diagnostics {
         }))
     }
 
-    /// Global diagnostics accessor. Panics if [`init_logger`] has not been called.
+    /// Global diagnostics accessor. Panics if [`Self::init_logger`] has not been called.
     ///
     /// # Panics
     ///
-    /// Panics if [`init_logger`] has not been called before this function.
+    /// Panics if [`Self::init_logger`] has not been called before this function.
     pub fn global() -> Arc<Self> {
         Arc::clone(
             GLOBAL
@@ -873,7 +923,10 @@ impl Diagnostics {
         // Borrow-only comparison key — `DiagnosticsInner` serializes all
         // non-volatile fields without cloning the log buffer. Changes are
         // detected before any allocation, so an unchanged call is nearly free.
-        let comparison_key = serde_json::to_string(&*inner).unwrap_or_default();
+        let progress = self.pairing.progress();
+        // The progress is state-bearing snapshot content even though it
+        // lives in the orchestrator rather than `DiagnosticsInner`.
+        let comparison_key = serde_json::to_string(&(&*inner, &progress)).unwrap_or_default();
 
         // Skip if nothing meaningful changed since the last publish.
         {
@@ -884,12 +937,12 @@ impl Diagnostics {
             *last = Some(comparison_key);
         }
 
-        let snapshot = snapshot_from_inner(&inner);
+        let snapshot = snapshot_from_inner(&inner, &progress);
         drop(inner);
 
         self.publish(AppEvent::Snapshot {
             revision: 0,
-            snapshot,
+            snapshot: Box::new(snapshot),
         });
     }
 
@@ -1290,7 +1343,8 @@ impl Diagnostics {
     /// Build the current diagnostic snapshot.
     pub async fn build_snapshot(&self) -> Snapshot {
         let inner = self.inner.read().await;
-        snapshot_from_inner_with_logs(&inner)
+        let progress = self.pairing.progress();
+        snapshot_from_inner_with_logs(&inner, &progress)
     }
 
     /// Build the ADB runtime payload used by `/bootstrap`.
@@ -1334,82 +1388,525 @@ impl Diagnostics {
         self.qr.lock().await.service_name.clone()
     }
 
+    /// Publish a structured wizard-progress transition on the event bus.
+    fn publish_wizard_progress(&self, progress: WizardProgress) {
+        self.publish(AppEvent::WizardProgress {
+            revision: 0,
+            progress,
+        });
+    }
+
+    /// Begin a fresh pairing attempt and publish its initial state.
+    fn begin_pairing_attempt(&self, method: PairingMethod, stage: PairingStage) -> PairingAttempt {
+        let (attempt, progress) = {
+            // Serialize supersession with legacy writes from tasks belonging
+            // to the previous attempt. A write that won this lock belongs
+            // before the new attempt; a write that loses it sees the attempt
+            // as inactive and is discarded.
+            let _legacy_guard = self.pairing_legacy_writes.lock();
+            self.pairing.begin_attempt(method, stage)
+        };
+        self.publish_wizard_progress(progress);
+        attempt
+    }
+
+    /// Return the live attempt for `method`, beginning one when the caller
+    /// is invoked directly without a prior method-selection step.
+    fn ensure_pairing_attempt(&self, method: PairingMethod) -> PairingAttempt {
+        self.pairing
+            .current_attempt_for_method(method)
+            .unwrap_or_else(|| self.begin_pairing_attempt(method, PairingStage::DiscoveringPairing))
+    }
+
+    /// Return whatever pairing attempt is live for a connect submission.
+    /// Direct invocations (tests, deep links, an already-paired phone) get
+    /// a manual-shaped attempt so their connect/verify stages are still
+    /// cancellation-scoped.
+    fn ensure_connect_attempt(&self) -> PairingAttempt {
+        self.pairing.current_attempt().unwrap_or_else(|| {
+            self.begin_pairing_attempt(PairingMethod::Manual, PairingStage::Connecting)
+        })
+    }
+
+    #[cfg(test)]
+    fn pairing_hook_key(&self, attempt: &PairingAttempt) -> PairingHookKey {
+        (Arc::as_ptr(&self.pairing).addr(), attempt.id)
+    }
+
+    /// Deterministically reproduce the microscopic production race in which
+    /// reset/transport-switch lands between a worker's liveness check and its
+    /// next structured transition. Tests arm a one-shot hook for a specific
+    /// attempt+stage instead of depending on scheduler timing.
+    #[cfg(test)]
+    fn maybe_supersede_before_transition(&self, attempt: &PairingAttempt, stage: PairingStage) {
+        let key = self.pairing_hook_key(attempt);
+        let armed = {
+            let mut hooks = SUPERSEDE_BEFORE_TRANSITION_HOOKS.lock();
+            hooks
+                .iter()
+                .position(|(hook_key, hook_stage)| *hook_key == key && *hook_stage == stage)
+                .map(|index| hooks.remove(index))
+                .is_some()
+        };
+        if armed {
+            // Bypass `Diagnostics::cancel_pairing_attempt`: the race being
+            // reproduced is supersession itself, and taking the legacy-write
+            // serialization lock here could deadlock a test that armed the
+            // race from inside that write path.
+            self.pairing.cancel_current();
+        }
+    }
+
+    #[cfg(test)]
+    fn maybe_supersede_at_point(&self, attempt: &PairingAttempt, point: PairingRacePoint) {
+        let key = self.pairing_hook_key(attempt);
+        let armed = {
+            let mut hooks = SUPERSEDE_AT_POINT_HOOKS.lock();
+            hooks
+                .iter()
+                .position(|(hook_key, hook_point)| *hook_key == key && *hook_point == point)
+                .map(|index| hooks.remove(index))
+                .is_some()
+        };
+        if armed {
+            self.pairing.cancel_current();
+        }
+    }
+
+    /// Same race one step later, when structured progress has already moved
+    /// but the worker is about to publish the legacy snapshot fields.
+    #[cfg(test)]
+    fn maybe_supersede_before_legacy_write(&self, attempt: &PairingAttempt) {
+        let key = self.pairing_hook_key(attempt);
+        let armed = {
+            let mut hooks = SUPERSEDE_BEFORE_LEGACY_WRITE_HOOKS.lock();
+            hooks
+                .iter()
+                .position(|hook_key| *hook_key == key)
+                .map(|index| hooks.remove(index))
+                .is_some()
+        };
+        if armed {
+            self.pairing.cancel_current();
+        }
+    }
+
+    /// Transition wizard progress if `attempt` is still live. Returns
+    /// `false` for a superseded attempt; callers must not write legacy
+    /// snapshot state in that case either.
+    fn pairing_transition(
+        &self,
+        attempt: &PairingAttempt,
+        stage: PairingStage,
+        configure: impl FnOnce(&mut WizardProgress),
+    ) -> bool {
+        #[cfg(test)]
+        self.maybe_supersede_before_transition(attempt, stage);
+        let Some(progress) = self.pairing.transition_with(attempt, stage, configure) else {
+            return false;
+        };
+        self.publish_wizard_progress(progress);
+        true
+    }
+
+    /// Update wizard-progress context without changing its stage.
+    fn pairing_update(
+        &self,
+        attempt: &PairingAttempt,
+        configure: impl FnOnce(&mut WizardProgress),
+    ) -> bool {
+        #[cfg(test)]
+        self.maybe_supersede_at_point(attempt, PairingRacePoint::BeforePairingUpdate);
+        let Some(progress) = self.pairing.update_with(attempt, configure) else {
+            return false;
+        };
+        self.publish_wizard_progress(progress);
+        true
+    }
+
+    /// Record a typed wizard failure and publish it if the attempt is live.
+    fn pairing_failure(
+        &self,
+        attempt: &PairingAttempt,
+        kind: WizardFailureKind,
+        detail: impl Into<String>,
+        retryability: FailureRetryability,
+        disposition: FailureDisposition,
+    ) -> bool {
+        #[cfg(test)]
+        self.maybe_supersede_at_point(attempt, PairingRacePoint::BeforePairingFailure);
+        let Some(progress) =
+            self.pairing
+                .record_failure(attempt, kind, detail, retryability, disposition)
+        else {
+            return false;
+        };
+        self.publish_wizard_progress(progress);
+        true
+    }
+
+    /// Whether `attempt` can still write user-visible state.
+    fn pairing_active(&self, attempt: &PairingAttempt) -> bool {
+        self.pairing.is_active(attempt)
+    }
+
+    /// Mutate legacy snapshot state on behalf of `attempt` only when the
+    /// write is atomic with respect to supersession.
+    ///
+    /// Structured progress is already guarded inside [`PairingOrchestrator`],
+    /// but the wizard still consumes legacy `phase`/suggestion fields. Without
+    /// this serialization a worker could pass its liveness check, lose a
+    /// microsecond race to reset/transport-switch, and then overwrite the
+    /// fresh UI state with a stale phase. Lock ordering is deliberate:
+    /// pairing workers take `inner` first and then `pairing_legacy_writes`;
+    /// supersession takes only `pairing_legacy_writes` (and then the
+    /// orchestrator's own lock), so no lock cycle exists. The write itself is
+    /// synchronous and neither guard is held across `emit_snapshot`.
+    async fn pairing_legacy_write(
+        &self,
+        attempt: &PairingAttempt,
+        write: impl FnOnce(&mut DiagnosticsInner),
+    ) -> bool {
+        #[cfg(test)]
+        self.maybe_supersede_before_legacy_write(attempt);
+        let wrote = {
+            let mut inner = self.inner.write().await;
+            let _legacy_guard = self.pairing_legacy_writes.lock();
+            if self.pairing_active(attempt) {
+                write(&mut inner);
+                true
+            } else {
+                false
+            }
+        };
+        if wrote {
+            self.emit_snapshot().await;
+        }
+        wrote
+    }
+
+    /// Spawn and register a background task under the orchestrator. The
+    /// task is aborted immediately if its attempt lost the race while it
+    /// was being spawned.
+    fn spawn_pairing_task(
+        &self,
+        attempt: PairingAttempt,
+        kind: PairingTaskKind,
+        future: impl std::future::Future<Output = ()> + Send + 'static,
+    ) {
+        let handle = tokio::spawn(future);
+        if let Err(handle) = self.pairing.track_task(&attempt, kind, handle) {
+            handle.abort();
+        }
+    }
+
     /// Begin (or restart) a QR pairing attempt: regenerate the pairing
-    /// credentials + QR image, then spawn [`qr_pairing_task`] — the mDNS
+    /// credentials + QR image, then spawn `qr_pairing_task` — the mDNS
     /// watcher that pairs the phone and suggests its connect endpoint.
-    /// Any previous attempt is aborted (fresh credentials, new epoch).
+    /// Every restart is a fresh orchestrator attempt, so the old watcher
+    /// cannot write state even if it is blocked inside an adb syscall.
     pub async fn start_qr_pairing(&self) {
         let credentials = generate_qr_credentials();
         let data_url = generate_qr_data_url(&qr_payload(&credentials));
+        let attempt =
+            self.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
         {
             let mut qr = self.qr.lock().await;
-            if let Some(task) = qr.task.take() {
-                task.abort();
-            }
-            qr.epoch += 1;
             qr.service_name.clone_from(&credentials.service_name);
             qr.password = credentials.password;
-            // The task is spawned while the lock is still held, so its
-            // first epoch check can never observe `task: None`.
-            let epoch = qr.epoch;
-            qr.task = Some(tokio::spawn(qr_pairing_task(self.clone(), epoch)));
         }
         log::info!("Scanning mDNS for QR service: {}", credentials.service_name);
         {
             let mut inner = self.inner.write().await;
             inner.qr_image_data_url = data_url;
-            // A stale suggestion from a previous attempt must not
-            // auto-submit — the watcher sets a fresh one after pairing.
+            inner.pairing_method = Some("qr".to_string());
+            inner.phase = "discovering-pairing-endpoint".to_string();
+            // Stale suggestions from a previous attempt must not
+            // auto-submit/auto-fill — the new watcher sets fresh ones.
             inner.suggested_connect_address = None;
+            inner.suggested_pairing_address = None;
         }
         self.emit_snapshot().await;
-    }
-
-    /// Abort the QR pairing watcher — called when the user switches to
-    /// manual pairing, changes transport, resets the wizard, or shuts down.
-    /// Bumping the epoch also tells a mid-flight task it was superseded.
-    pub async fn stop_qr_pairing(&self) {
-        let mut qr = self.qr.lock().await;
-        qr.epoch += 1;
-        if let Some(task) = qr.task.take() {
-            log::trace!("[WIZARD] QR pairing watcher stopped");
-            task.abort();
-        }
-    }
-
-    /// Whether the QR pairing watcher is currently running. A watcher that
-    /// completed on its own (paired, timed out, errored) does not count —
-    /// its finished `JoinHandle` stays stored until the next start/stop.
-    pub async fn qr_scanning(&self) -> bool {
-        self.qr
-            .lock()
-            .await
-            .task
-            .as_ref()
-            .is_some_and(|t| !t.is_finished())
-    }
-
-    /// Spawn `_adb-tls-connect` endpoint discovery after a *manual* pair —
-    /// fills `suggested_connect_address` when the phone's service appears,
-    /// letting the wizard auto-submit the connect step. The task is
-    /// untracked: it exits on its own once the wizard phase leaves the
-    /// connect-discovery states or the discovery window elapses.
-    pub fn spawn_connect_discovery(&self, ip: Option<Ipv4Addr>) {
         let diagnostics = self.clone();
-        tokio::spawn(async move {
-            discover_connect_endpoint(&diagnostics, ip, None).await;
+        let task_attempt = attempt.clone();
+        self.spawn_pairing_task(attempt, PairingTaskKind::QrWorkflow, async move {
+            qr_pairing_task(diagnostics, task_attempt).await;
         });
     }
 
-    /// Spawn `_adb-tls-pairing` endpoint discovery for manual pairing —
-    /// fills `suggested_pairing_address` when the phone's pairing service
-    /// appears, so the wizard form only needs the 6-digit code. The task is
-    /// untracked: it exits on its own once the wizard phase leaves the
-    /// manual-pairing state or the discovery window elapses.
-    pub fn spawn_pairing_discovery(&self) {
+    /// Begin manual pairing: reset suggestions, expose the manual form and
+    /// start tracked `_adb-tls-pairing` endpoint discovery. Discovery is a
+    /// convenience only — the user can still type the endpoint manually.
+    pub async fn start_manual_pairing(&self) {
+        let attempt =
+            self.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        {
+            let mut inner = self.inner.write().await;
+            inner.pairing_method = Some("manual".to_string());
+            inner.phase = "pairing".to_string();
+            inner.suggested_connect_address = None;
+            inner.suggested_pairing_address = None;
+        }
+        self.emit_snapshot().await;
         let diagnostics = self.clone();
-        tokio::spawn(async move {
-            manual_pairing_discovery(&diagnostics).await;
+        let task_attempt = attempt.clone();
+        self.spawn_pairing_task(
+            attempt,
+            PairingTaskKind::ManualPairingDiscovery,
+            async move {
+                manual_pairing_discovery(&diagnostics, task_attempt).await;
+            },
+        );
+    }
+
+    /// Abort the QR pairing watcher when it is the active method. Manual
+    /// discovery is intentionally unaffected; callers that switch transport
+    /// or reset the wizard use [`Self::cancel_pairing_attempt`] instead.
+    pub fn stop_qr_pairing(&self) {
+        if self.pairing.progress().method == Some(PairingMethod::Qr) {
+            self.cancel_pairing_attempt();
+        }
+    }
+
+    /// Cancel every pairing/discovery/connect task and return the wizard
+    /// state machine to idle. This is the single supersession mechanism for
+    /// transport switches, resets and shutdown-adjacent cleanup.
+    pub fn cancel_pairing_attempt(&self) {
+        let progress = {
+            // Same serialization point as `begin_pairing_attempt`: legacy
+            // writes either complete before cancellation or observe the
+            // cancelled attempt and are discarded.
+            let _legacy_guard = self.pairing_legacy_writes.lock();
+            self.pairing.cancel_current()
+        };
+        self.publish_wizard_progress(progress);
+    }
+
+    /// Whether the QR pairing watcher is currently running. A watcher that
+    /// completed on its own (paired, timed out, errored) does not count.
+    pub fn qr_scanning(&self) -> bool {
+        self.pairing.progress().method == Some(PairingMethod::Qr)
+            && self.pairing.has_running_task(PairingTaskKind::QrWorkflow)
+    }
+
+    /// Pair manually entered credentials, classify the outcome, and start
+    /// connect-endpoint resolution on success.
+    ///
+    /// # Errors
+    ///
+    /// Returns adb's pair failure text when pairing fails, or a
+    /// supersession error when the attempt was reset while the blocking adb
+    /// exchange was in flight.
+    pub async fn wizard_manual_pair(
+        &self,
+        host: String,
+        port: u16,
+        code: String,
+    ) -> Result<String, String> {
+        let attempt = self.ensure_pairing_attempt(PairingMethod::Manual);
+        let endpoint = format!("{host}:{port}");
+        if !self.pairing_transition(&attempt, PairingStage::Pairing, |progress| {
+            progress.pairing_endpoint = Some(endpoint.clone());
+        }) {
+            return Err("Pairing attempt was superseded".to_string());
+        }
+        // Matches the frontend translator's pairing-start sentence
+        // (PAIRING_ENDPOINT_DETECTED_RE in logHelpers) while structured
+        // progress events become the primary UI signal.
+        log::info!("Pairing endpoint detected: {endpoint}. Starting adb pair...");
+
+        let pair_host = host.clone();
+        let pair_code = code.clone();
+        let result = qr_blocking(move || {
+            AdbManager::new().map(|manager| {
+                crate::adb::adb_with_server_repair(&manager, |m| {
+                    m.pair_with_endpoint_refresh(&pair_host, port, &pair_code)
+                })
+            })
+        })
+        .await
+        .and_then(|r| r);
+        let result = match result {
+            Ok(result) => result,
+            Err(e) => crate::adb::AdbResult::err(e),
+        };
+        if !self.pairing_active(&attempt) {
+            return Err("Pairing attempt was superseded".to_string());
+        }
+        if !result.success {
+            let error = result.error.unwrap_or_else(|| "pair failed".to_string());
+            let kind = failure_from_pair_failure(crate::adb::classify_pair_failure(&error));
+            // Even an unclassified pair failure is worth surfacing as
+            // retryable: the user controls all three inputs (host/port/code)
+            // and can correct them before pressing the inline retry action.
+            self.pairing_failure(
+                &attempt,
+                kind,
+                error.clone(),
+                FailureRetryability::Retryable,
+                FailureDisposition::Terminal,
+            );
+            log::info!("Manual pairing failed: {error}.");
+            return Err(error);
+        }
+
+        let output = result.output.unwrap_or_else(|| "OK".to_string());
+        let guid = crate::adb::parse_pair_guid(&output).map(str::to_string);
+        log::info!("Manual pairing successful: {output}");
+        if !self.pairing_transition(&attempt, PairingStage::Paired, |progress| {
+            progress.pairing_endpoint = Some(endpoint.clone());
+            progress.guid.clone_from(&guid);
+        }) {
+            return Err("Pairing attempt was superseded".to_string());
+        }
+        if !self.pairing_transition(&attempt, PairingStage::ResolvingConnect, |_| {}) {
+            return Err("Pairing attempt was superseded".to_string());
+        }
+        self.pairing
+            .abort_tasks(&attempt, PairingTaskKind::ManualPairingDiscovery);
+        if !self
+            .pairing_legacy_write(&attempt, |inner| {
+                inner.suggested_pairing_address = None;
+                inner.phase = "waiting-connect-endpoint".to_string();
+            })
+            .await
+        {
+            return Err("Pairing attempt was superseded".to_string());
+        }
+        // The phone's `_adb-tls-connect` advertisement usually lands within
+        // seconds of pairing — discover it in the background so the connect
+        // step can auto-fill/auto-submit. The guid is the strongest identity
+        // signal the endpoint resolver has.
+        self.spawn_connect_discovery(attempt, host.parse::<Ipv4Addr>().ok(), guid, Instant::now());
+        Ok(output)
+    }
+
+    /// Connect to a wireless endpoint and verify that it materializes as an
+    /// online adb device.
+    ///
+    /// # Errors
+    ///
+    /// Returns adb's connect error, a verification error when the endpoint
+    /// never comes online, or a supersession error when the wizard was reset
+    /// while blocking adb work was in flight.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a failed adb result violates its internal error-message invariant.
+    pub async fn wizard_connect(&self, host: String, port: u16) -> Result<(), String> {
+        let attempt = self.ensure_connect_attempt();
+        // A submitted endpoint supersedes any still-running auto-resolution.
+        self.pairing
+            .abort_tasks(&attempt, PairingTaskKind::ConnectDiscovery);
+        let endpoint = format!("{host}:{port}");
+        if !self.pairing_transition(&attempt, PairingStage::Connecting, |progress| {
+            progress.connect_endpoint = Some(endpoint.clone());
+        }) {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        log::debug!("[WIZARD] connect request: ip={host} port={port}");
+
+        let connect_host = host.clone();
+        let connect = qr_blocking(move || {
+            AdbManager::new().map(|manager| {
+                crate::adb::adb_with_server_repair(&manager, |m| {
+                    m.remote_connect(&connect_host, port)
+                })
+            })
+        })
+        .await
+        .and_then(|r| r);
+        let connect = match connect {
+            Ok(result) => result,
+            Err(e) => crate::adb::AdbResult::err(e),
+        };
+        if !self.pairing_active(&attempt) {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        if !connect.success {
+            let error = connect
+                .error
+                .expect("failed connect results carry an error");
+            self.pairing_failure(
+                &attempt,
+                WizardFailureKind::ConnectFailed,
+                error.clone(),
+                FailureRetryability::Retryable,
+                FailureDisposition::Terminal,
+            );
+            log::warn!("[WIZARD] connect failed: {error}");
+            return Err(error);
+        }
+
+        if !self.pairing_transition(&attempt, PairingStage::VerifyingOnline, |progress| {
+            progress.connect_endpoint = Some(endpoint.clone());
+        }) {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        // `adb connect` succeeding at the wire level only means the server
+        // accepted the request — confirm end-to-end that the transport
+        // materialized as an online device. Otherwise the wizard would
+        // report success while the session never appears (e.g. the endpoint
+        // was a stale advertisement's open socket).
+        let verify_endpoint = endpoint.clone();
+        let online = qr_blocking(move || {
+            AdbManager::new().is_ok_and(|manager| {
+                manager.wait_endpoint_online(
+                    &verify_endpoint,
+                    connect_verify_timeout(),
+                    CONNECT_VERIFY_POLL,
+                )
+            })
+        })
+        .await
+        .unwrap_or(false);
+        if !self.pairing_active(&attempt) {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        if !online {
+            let error = format!(
+                "Connected to {endpoint} but the device did not come online — the endpoint may be stale. Try again or re-pair."
+            );
+            self.pairing_failure(
+                &attempt,
+                WizardFailureKind::ConnectVerificationFailed,
+                error.clone(),
+                FailureRetryability::Retryable,
+                FailureDisposition::Terminal,
+            );
+            log::warn!("[WIZARD] connect to {endpoint} acked but the device did not come online");
+            return Err(error);
+        }
+
+        if !self.pairing_transition(&attempt, PairingStage::Finished, |_| {}) {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        if !self
+            .pairing_legacy_write(&attempt, |inner| {
+                inner.phase = "finished".to_string();
+            })
+            .await
+        {
+            return Err("Connect attempt was superseded".to_string());
+        }
+        log::info!("Wizard setup completed. Continuing MCP server startup.");
+        Ok(())
+    }
+
+    /// Spawn `_adb-tls-connect` endpoint discovery after a successful pair —
+    /// fills `suggested_connect_address` when the phone's service appears,
+    /// letting the wizard auto-submit the connect step.
+    fn spawn_connect_discovery(
+        &self,
+        attempt: PairingAttempt,
+        ip: Option<Ipv4Addr>,
+        guid: Option<String>,
+        paired_at: Instant,
+    ) {
+        let diagnostics = self.clone();
+        let task_attempt = attempt.clone();
+        self.spawn_pairing_task(attempt, PairingTaskKind::ConnectDiscovery, async move {
+            discover_connect_endpoint(&diagnostics, task_attempt, ip, guid, paired_at).await;
         });
     }
 
@@ -2042,11 +2539,40 @@ async fn device_watcher(diagnostics: Diagnostics, device_tx: mpsc::Sender<()>) {
     }
 }
 
+/// How long `wizard_connect` waits for the freshly connected endpoint to
+/// report state `device` before declaring the connect unverified. Post-pair
+/// TLS transports negotiate in milliseconds; 5s covers heavily loaded
+/// servers without meaningfully delaying a genuinely stale endpoint's
+/// failure.
+const CONNECT_VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
+/// Poll cadence for the connect verification device listing.
+const CONNECT_VERIFY_POLL: Duration = Duration::from_millis(100);
+/// Test override in milliseconds (`0` = production constant). Unlike most
+/// wizard timing overrides this one is also used through the `test-util`
+/// feature by `src-tauri` command tests, so the setter below is exported in
+/// that build.
+static CONNECT_VERIFY_TIMEOUT_MS: AtomicU64 = AtomicU64::new(0);
+
+fn connect_verify_timeout() -> Duration {
+    duration_or(&CONNECT_VERIFY_TIMEOUT_MS, CONNECT_VERIFY_TIMEOUT)
+}
+
+/// Override the connect verification timeout for downstream tests;
+/// `0` restores the production default.
+#[cfg(any(test, feature = "test-util"))]
+#[doc(hidden)]
+pub fn set_connect_verify_timeout_ms_for_test(ms: u64) {
+    CONNECT_VERIFY_TIMEOUT_MS.store(ms, Ordering::Relaxed);
+}
+
 /// How long the QR watcher scans for the phone's `_adb-tls-pairing`
 /// advertisement before giving up.
 const QR_SCAN_TIMEOUT: Duration = Duration::from_secs(120);
 /// `host:mdns:services` poll cadence while scanning / discovering.
-const MDNS_POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// One iteration costs a ~1ms adb query plus an instant cache read since
+/// the continuous browse replaced fixed windows, so a 250ms cadence keeps
+/// discovery latency low without measurable load.
+const MDNS_POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// Window for the post-pair `_adb-tls-connect` endpoint to appear.
 const CONNECT_DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
 /// Window for the manual-pairing `_adb-tls-pairing` endpoint to appear —
@@ -2081,15 +2607,6 @@ fn duration_or(override_ms: &AtomicU64, default: Duration) -> Duration {
     } else {
         Duration::from_millis(ms)
     }
-}
-
-/// `true` while `epoch` is still the live QR attempt — every
-/// start/stop bumps `QrPairingState::epoch` and re-arms `task`, so a
-/// superseded task exits here instead of writing stale state. A naturally
-/// finished task no longer counts as active.
-async fn qr_attempt_active(diagnostics: &Diagnostics, epoch: u64) -> bool {
-    let qr = diagnostics.qr.lock().await;
-    qr.epoch == epoch && qr.task.as_ref().is_some_and(|t| !t.is_finished())
 }
 
 /// `Some(endpoint)` when an online WiFi (ip:port-serial) session already
@@ -2146,9 +2663,19 @@ where
         .map_err(|e| format!("QR worker task failed: {e}"))
 }
 
-/// ADB wireless-debugging mDNS service types browsed via the system
-/// Bonjour daemon. Same advertisements `host:mdns:services` reports, but
-/// browsed by `mdns-sd` inside *this* process via raw multicast sockets —
+/// Sleep for `duration` unless the pairing attempt is cancelled first.
+/// Returns `false` on cancellation so scan loops can exit without another
+/// state write.
+async fn pairing_sleep(attempt: &PairingAttempt, duration: Duration) -> bool {
+    tokio::select! {
+        () = attempt.token.cancelled() => false,
+        () = tokio::time::sleep(duration) => true,
+    }
+}
+
+/// ADB wireless-debugging mDNS service types browsed by `mdns-sd` inside
+/// *this* process. These are the same advertisements `host:mdns:services`
+/// reports, but the browse uses raw multicast sockets owned by the app —
 /// on macOS that traffic is attributed to the app bundle, which is what
 /// deterministically surfaces the Local Network permission prompt (the
 /// adb server's own browse does not reliably do so).
@@ -2157,45 +2684,191 @@ const ADB_BONJOUR_TYPES: [&str; 2] = [
     "_adb-tls-connect._tcp.local.",
 ];
 
-/// How long one Bonjour browse collects resolved services. The poll loops
-/// call this roughly once per second, so the window should stay short —
-/// but long enough for query → response → SRV/A resolution on a busy
-/// WiFi LAN (~2s observed; 2.5s gives margin; missed polls just retry).
-const BONJOUR_BROWSE_WINDOW: Duration = Duration::from_millis(2500);
-
-/// Browse [`ADB_BONJOUR_TYPES`] through the system Bonjour daemon and map
-/// each resolved instance to one [`crate::adb::MdnsService`] per IPv4
-/// address. Blocking — `mdns-sd` is callback/thread driven; callers run it
-/// via [`qr_blocking`].
-#[cfg(not(test))]
-fn bonjour_mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
-    bonjour_browse_for(BONJOUR_BROWSE_WINDOW)
+/// Normalize an mDNS registration type across sources: adb reports
+/// `_adb-tls-connect._tcp` while Bonjour resolves `_adb-tls-connect._tcp.local.`.
+/// Without this, the same physical advertisement deduplicates to nothing
+/// and every merge double-counts it.
+fn normalize_reg_type(reg_type: &str) -> &str {
+    reg_type
+        .trim_end_matches(".local.")
+        .trim_end_matches(".local")
+        .trim_end_matches('.')
 }
 
-/// Test stub — unit tests must stay deterministic: a real browse does
-/// live multicast I/O and would leak whatever LAN services happen to
-/// exist into fake-ADB tests. The `#[ignore]`d live-network probe calls
-/// [`bonjour_browse_for`] directly instead.
-#[cfg(test)]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "signature must match the non-test implementation used by qr_blocking"
-)]
-const fn bonjour_mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
-    Ok(Vec::new())
+/// One materialized mDNS advertisement with its observation metadata.
+#[derive(Clone, Debug)]
+struct MdnsRecord {
+    /// The advertised service, `reg_type` already normalized.
+    service: crate::adb::MdnsService,
+    /// When the continuous browse first observed this advertisement —
+    /// the freshness watermark the endpoint resolver ranks candidates by.
+    first_seen: Instant,
 }
 
-/// Browse [`ADB_BONJOUR_TYPES`] for `window` and collect resolved
-/// services. Split from [`bonjour_mdns_services_blocking`] so the
-/// `#[ignore]`d live-network probe can pass its own window under `cfg(test)`.
-/// Process-wide Bonjour daemon shared by every browse. `ServiceDaemon` is
-/// designed to be reused — `browse()` only registers a query on its existing
-/// per-interface multicast sockets. Spawning one per poll leaked the whole
-/// socket set each call (daemon teardown lags behind the ~1s poll cadence),
-/// which exhausted the 256-fd launchd soft limit within minutes and broke
-/// `adb pair`/`connect` with `EMFILE`.
+/// Materialized state of the continuous Bonjour browse — the replacement
+/// for fixed browse windows. Keyed by `(normalized reg_type, instance
+/// name, endpoint)` so the same physical service never double-counts.
+#[derive(Default)]
+struct DiscoveryCache {
+    records: std::collections::HashMap<(String, String, SocketAddrV4), MdnsRecord>,
+}
+
+impl DiscoveryCache {
+    /// Insert a resolved advertisement. Existing keys keep their original
+    /// `first_seen` — freshness means *first* observed, and a re-resolution
+    /// of the same record is not a new advertisement.
+    fn upsert(&mut self, service: crate::adb::MdnsService, now: Instant) {
+        let key = (
+            normalize_reg_type(&service.reg_type).to_string(),
+            service.name.clone(),
+            service.addr,
+        );
+        self.records.entry(key).or_insert(MdnsRecord {
+            service,
+            first_seen: now,
+        });
+    }
+
+    /// Drop every record of a removed instance. `ServiceRemoved` carries
+    /// `(ty_domain, fullname)` where fullname is `instance.type.local.` —
+    /// the instance is its first DNS label.
+    fn remove_instance(&mut self, reg_type: &str, fullname: &str) {
+        let instance = fullname.split('.').next().unwrap_or_default();
+        let ty = normalize_reg_type(reg_type);
+        self.records
+            .retain(|(key_ty, key_name, _), _| key_ty != ty || key_name != instance);
+    }
+
+    /// Point-in-time copy of every record, for merging with the adb
+    /// server's own listing.
+    fn snapshot(&self) -> Vec<(crate::adb::MdnsService, Instant)> {
+        let mut records = self
+            .records
+            .values()
+            .map(|record| (record.service.clone(), record.first_seen))
+            .collect::<Vec<_>>();
+        // HashMap iteration order is deliberately random. Discovery order
+        // feeds manual-endpoint selection and diagnostic logs, so expose a
+        // deterministic ordering instead of letting host hash-seed luck pick
+        // a phone when several devices advertise at once.
+        records.sort_by(|(left, _), (right, _)| {
+            left.reg_type
+                .cmp(&right.reg_type)
+                .then_with(|| left.name.cmp(&right.name))
+                .then_with(|| left.addr.cmp(&right.addr))
+        });
+        records
+    }
+}
+
+/// The merged view of both discovery sources, plus the freshness
+/// timestamps the continuous Bonjour browse observed. adb-sourced records
+/// carry no timestamp — the adb server does not publish one.
+struct MergedMdnsServices {
+    /// Deduplicated services, Bonjour observations first.
+    services: Vec<crate::adb::MdnsService>,
+    /// First-observed instant per endpoint, where known.
+    first_seen: std::collections::HashMap<SocketAddrV4, Instant>,
+}
+
+/// Merge the continuous-browse cache with the adb server's own
+/// `host:mdns:services` listing. Registration types are normalized on
+/// every record, so identical advertisements collapse across sources
+/// instead of double-counting (the pre-normalization merge produced
+/// `merged=6` for 3 physical services).
+fn merge_mdns_services(
+    bonjour: Vec<(crate::adb::MdnsService, Instant)>,
+    adb: Vec<crate::adb::MdnsService>,
+) -> MergedMdnsServices {
+    let mut services: Vec<crate::adb::MdnsService> = Vec::new();
+    let mut seen: HashSet<(String, String, SocketAddrV4)> = HashSet::new();
+    let mut first_seen = std::collections::HashMap::new();
+    let mut push = |service: crate::adb::MdnsService, observed: Option<Instant>| {
+        let service = crate::adb::MdnsService {
+            reg_type: normalize_reg_type(&service.reg_type).to_string(),
+            ..service
+        };
+        let key = (service.reg_type.clone(), service.name.clone(), service.addr);
+        if seen.insert(key) {
+            if let Some(observed) = observed {
+                first_seen.insert(service.addr, observed);
+            }
+            services.push(service);
+        }
+    };
+    for (service, observed) in bonjour {
+        push(service, Some(observed));
+    }
+    for service in adb {
+        push(service, None);
+    }
+    MergedMdnsServices {
+        services,
+        first_seen,
+    }
+}
+
+/// Materialize one resolved Bonjour service into the cache — one record
+/// per IPv4 address. Split from the event pump so the upsert semantics
+/// are testable without constructing `mdns_sd::ResolvedService` (it is
+/// `#[non_exhaustive]` with no public constructor).
+fn cache_upsert_resolved(
+    cache: &parking_lot::Mutex<DiscoveryCache>,
+    fullname: &str,
+    ty_domain: &str,
+    port: u16,
+    addresses_v4: HashSet<Ipv4Addr>,
+) {
+    let now = Instant::now();
+    for entry in bonjour_service_entries(fullname, ty_domain, port, addresses_v4) {
+        cache.lock().upsert(entry, now);
+    }
+}
+
+/// Drain one Bonjour browse event stream into `cache` until the daemon
+/// hangs up. `flume::Receiver::recv` blocks the thread with zero wakeups
+/// while the LAN is quiet — the events the fixed windows used to poll
+/// for at 125 wakeups/sec now arrive exactly once, when they happen.
+/// `ServiceRemoved` (the goodbye record the old windows never acted on)
+/// drops the stale advertisement instead of letting it linger for minutes.
+///
+/// The pump is deliberately testable: `ServiceInfo::as_resolved_service`
+/// gives tests a way to construct the otherwise `#[non_exhaustive]`
+/// `ResolvedService`, so the event dispatch is exercised without a live LAN.
+fn pump_bonjour_events(
+    rx: flume::Receiver<mdns_sd::ServiceEvent>,
+    cache: &parking_lot::Mutex<DiscoveryCache>,
+) {
+    use mdns_sd::ServiceEvent;
+    while let Ok(event) = rx.recv() {
+        match event {
+            ServiceEvent::ServiceResolved(svc) => {
+                cache_upsert_resolved(
+                    cache,
+                    &svc.fullname,
+                    &svc.ty_domain,
+                    svc.port,
+                    svc.get_addresses_v4(),
+                );
+            }
+            ServiceEvent::ServiceRemoved(reg_type, fullname) => {
+                cache.lock().remove_instance(&reg_type, &fullname);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Process-wide Bonjour daemon shared by the continuous browse.
+/// `ServiceDaemon` is designed to be reused — `browse()` only registers a
+/// query on its existing per-interface multicast sockets. Spawning one per
+/// poll leaked the whole socket set each call (daemon teardown lagged
+/// behind the ~1s poll cadence), which exhausted the 256-fd launchd soft
+/// limit within minutes and broke `adb pair`/`connect` with `EMFILE`.
+#[cfg(not(any(test, feature = "test-util")))]
 static BONJOUR_DAEMON: OnceLock<Result<mdns_sd::ServiceDaemon, String>> = OnceLock::new();
 
+#[cfg(not(any(test, feature = "test-util")))]
 fn shared_bonjour_daemon() -> Result<&'static mdns_sd::ServiceDaemon, String> {
     BONJOUR_DAEMON
         .get_or_init(|| {
@@ -2205,65 +2878,120 @@ fn shared_bonjour_daemon() -> Result<&'static mdns_sd::ServiceDaemon, String> {
         .map_err(Clone::clone)
 }
 
-fn bonjour_browse_for(window: Duration) -> Result<Vec<crate::adb::MdnsService>, String> {
-    use mdns_sd::ServiceEvent;
+/// The process-wide materialized browse state. `parking_lot` because the
+/// lock is held for microseconds on both sides (event pump upserting,
+/// poll loop snapshotting) — never across I/O.
+fn discovery_cache() -> &'static parking_lot::Mutex<DiscoveryCache> {
+    static CACHE: OnceLock<parking_lot::Mutex<DiscoveryCache>> = OnceLock::new();
+    CACHE.get_or_init(|| parking_lot::Mutex::new(DiscoveryCache::default()))
+}
 
-    let started = Instant::now();
-    log::trace!(
-        "[MDNS] bonjour browse start: types={ADB_BONJOUR_TYPES:?} window={window:?} local={}",
-        local_ipv4_hint()
-    );
+/// Open one continuous browse for `ty`. Test builds (including the
+/// `test-util` dependency build used by downstream unit tests) deliberately
+/// return an immediately-closed channel: discovery tests must be
+/// deterministic and must never leak whatever services the developer's LAN
+/// happens to advertise into FakeAdb scenarios. The production daemon path
+/// is compiled in normal builds (where `test-util` is off); splitting the
+/// cfgs keeps unreachable LAN glue out of instrumented test binaries.
+#[cfg(any(test, feature = "test-util"))]
+// The test double intentionally keeps the fallible signature of the
+// production Bonjour constructor below so `start_bonjour_collector` compiles
+// against one shape in both configurations.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the deterministic test double must keep the same fallible constructor shape as the production Bonjour browse"
+)]
+fn browse_bonjour_events(_ty: &str) -> Result<flume::Receiver<mdns_sd::ServiceEvent>, String> {
+    let (_tx, rx) = flume::unbounded();
+    drop(_tx);
+    Ok(rx)
+}
+
+/// Production continuous browse registration on the process-wide daemon.
+#[cfg(not(any(test, feature = "test-util")))]
+fn browse_bonjour_events(ty: &str) -> Result<flume::Receiver<mdns_sd::ServiceEvent>, String> {
     let daemon = shared_bonjour_daemon()?;
-    let mut receivers = Vec::with_capacity(ADB_BONJOUR_TYPES.len());
-    for ty in ADB_BONJOUR_TYPES {
-        let rx = daemon
-            .browse(ty)
-            .map_err(|e| format!("Bonjour browse {ty} failed: {e}"))?;
-        receivers.push((ty, rx));
-    }
+    daemon
+        .browse(ty)
+        .map_err(|e| format!("Bonjour browse {ty} failed: {e}"))
+}
 
-    let deadline = started + window;
-    let mut out: Vec<crate::adb::MdnsService> = Vec::new();
-    let mut resolved_events = 0u32;
-    let mut other_events = 0u32;
-    while Instant::now() < deadline {
-        let mut progressed = false;
-        for (_ty, rx) in &receivers {
-            while let Ok(event) = rx.try_recv() {
-                progressed = true;
-                if let ServiceEvent::ServiceResolved(svc) = event {
-                    resolved_events += 1;
-                    for entry in bonjour_service_entries(
-                        &svc.fullname,
-                        &svc.ty_domain,
-                        svc.port,
-                        svc.get_addresses_v4(),
-                    ) {
-                        if !out.contains(&entry) {
-                            log::trace!(
-                                "[MDNS] bonjour resolved: {} {} {}",
-                                entry.name,
-                                entry.reg_type,
-                                entry.addr
-                            );
-                            out.push(entry);
-                        }
-                    }
-                } else {
-                    other_events += 1;
+/// Start the continuous Bonjour browse — once per process, on first use.
+///
+/// One persistent browse per service type replaces the fixed 2.5s windows
+/// every poll used to open (and leak — the orphaned receivers kept
+/// retransmitting queries with backoff in parallel chains). The daemon is
+/// a process-wide singleton and mdns-sd retransmits with exponential
+/// backoff capped at one query per hour, so a browse held for the app
+/// lifetime costs essentially nothing at steady state — while removals,
+/// re-registrations and fresh advertisements are reflected in the cache
+/// the moment they multicast, not at the next window boundary.
+fn ensure_bonjour_collector() {
+    static STARTED: OnceLock<bool> = OnceLock::new();
+    STARTED.get_or_init(|| start_bonjour_collector(browse_bonjour_events));
+}
+
+/// Start one browse pump per [`ADB_BONJOUR_TYPES`] entry. Split from
+/// [`ensure_bonjour_collector`] so failure handling is testable without
+/// binding real multicast sockets.
+fn start_bonjour_collector(
+    browse: impl Fn(&str) -> Result<flume::Receiver<mdns_sd::ServiceEvent>, String>,
+) -> bool {
+    start_bonjour_collector_with_spawn(browse, spawn_bonjour_pump)
+}
+
+/// Spawn one cache pump thread for a browse stream. Split from
+/// [`start_bonjour_collector_with_spawn`] so the thread-start failure arm
+/// is testable without exhausting the process's thread resources.
+fn spawn_bonjour_pump(
+    ty: &str,
+    rx: flume::Receiver<mdns_sd::ServiceEvent>,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    let cache = discovery_cache();
+    std::thread::Builder::new()
+        .name(format!("mdns-bonjour-{ty}"))
+        .spawn(move || pump_bonjour_events(rx, cache))
+}
+
+/// Start browse pumps with injectable I/O edges. Production uses
+/// [`spawn_bonjour_pump`]; tests can force thread-spawn failure and verify
+/// the adb-only fallback signal instead of treating it as impossible.
+fn start_bonjour_collector_with_spawn(
+    browse: impl Fn(&str) -> Result<flume::Receiver<mdns_sd::ServiceEvent>, String>,
+    spawn: impl Fn(
+        &str,
+        flume::Receiver<mdns_sd::ServiceEvent>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>>,
+) -> bool {
+    for ty in ADB_BONJOUR_TYPES {
+        match browse(ty) {
+            Ok(rx) => {
+                if let Err(e) = spawn(ty, rx) {
+                    log::warn!("mDNS DIAG: cannot spawn the {ty} browse pump: {e}");
+                    return false;
                 }
             }
-        }
-        if !progressed {
-            std::thread::sleep(Duration::from_millis(20));
+            Err(e) => {
+                log::warn!(
+                    "mDNS DIAG: Bonjour browse {ty} failed: {e} — relying on the adb server only"
+                );
+                return false;
+            }
         }
     }
-    log::trace!(
-        "[MDNS] bonjour browse done: {} service(s), {resolved_events} resolved + {other_events} other event(s) in {:?}",
-        out.len(),
-        started.elapsed()
-    );
-    Ok(out)
+    true
+}
+
+/// Instant snapshot of the continuous Bonjour browse state — each tuple
+/// is the normalized service plus the instant the advertisement was first
+/// observed. Starts the collector lazily: the first wizard discovery is
+/// also what deterministically surfaces the macOS Local Network
+/// permission prompt under the app's own identity. Test builds use the
+/// closed-channel browse in [`browse_bonjour_events`], so this stays
+/// deterministic there while exercising the same cache path.
+fn bonjour_services_snapshot() -> Vec<(crate::adb::MdnsService, Instant)> {
+    ensure_bonjour_collector();
+    discovery_cache().lock().snapshot()
 }
 
 /// Map one resolved Bonjour service to [`crate::adb::MdnsService`]s — one
@@ -2288,22 +3016,23 @@ fn bonjour_service_entries(
         .collect()
 }
 
-/// List mDNS services on a blocking thread, merging two sources:
+/// List mDNS services, merging two sources:
 ///
 /// - `host:mdns:services` via [`AdbManager`] — the adb daemon's own view,
 ///   which is what `host:pair`/`host:connect` will actually use.
-/// - A direct system Bonjour browse in *this* process — reliable where
-///   the adb daemon's mDNS backend is flaky, and on macOS it is what
-///   deterministically surfaces the Local Network permission prompt under
-///   the app's own identity (the adb server's browse does not reliably
-///   do so, especially when the daemon was spawned by another app).
+/// - The continuous system Bonjour browse in *this* process — reliable
+///   where the adb daemon's mDNS backend is flaky, and on macOS it is
+///   what deterministically surfaces the Local Network permission prompt
+///   under the app's own identity (the adb server's browse does not
+///   reliably do so, especially when the daemon was spawned by another
+///   app).
 ///
-/// Both run concurrently; results are deduplicated, Bonjour first.
-async fn mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String> {
-    let adb_fut = qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_services()));
-    let bonjour_fut = qr_blocking(bonjour_mdns_services_blocking);
-    let (adb, bonjour) = tokio::join!(adb_fut, bonjour_fut);
-
+/// The adb query answers in ~1ms and the Bonjour side is an instant cache
+/// read, so one poll costs nothing like the fixed 2.5s browse window it
+/// replaced — advertisements surface in the wizard within one poll
+/// interval of being multicast.
+async fn mdns_services_blocking() -> MergedMdnsServices {
+    let adb = qr_blocking(|| AdbManager::new().and_then(|m| m.mdns_services())).await;
     let adb_svcs = match adb.and_then(|r| r) {
         Ok(s) => s,
         Err(e) => {
@@ -2311,27 +3040,17 @@ async fn mdns_services_blocking() -> Result<Vec<crate::adb::MdnsService>, String
             Vec::new()
         }
     };
-    let bonjour_svcs = match bonjour.and_then(|r| r) {
-        Ok(s) => s,
-        Err(e) => {
-            log::trace!("system Bonjour browse failed: {e}");
-            Vec::new()
-        }
-    };
+    let bonjour_svcs = bonjour_services_snapshot();
 
     let adb_count = adb_svcs.len();
     let bonjour_count = bonjour_svcs.len();
-    let mut out: Vec<crate::adb::MdnsService> = Vec::new();
-    for svc in bonjour_svcs.into_iter().chain(adb_svcs) {
-        if !out.contains(&svc) {
-            out.push(svc);
-        }
-    }
+    let merged = merge_mdns_services(bonjour_svcs, adb_svcs);
     log::trace!(
-        "[MDNS] services poll: bonjour={bonjour_count} adb={adb_count} merged={} {out:?}",
-        out.len()
+        "[MDNS] services poll: bonjour={bonjour_count} adb={adb_count} merged={} {:?}",
+        merged.services.len(),
+        merged.services
     );
-    Ok(out)
+    merged
 }
 
 /// Run `adb pair` for `password` on `addr` via [`AdbManager`] on a
@@ -2346,18 +3065,26 @@ async fn pair_blocking(
     .await?
 }
 
-/// Poll `host:mdns:services` for `_adb-tls-connect` endpoints (up to
-/// [`CONNECT_DISCOVERY_TIMEOUT`]), preferring `preferred_ip` — the host we
-/// just paired. On a match the address becomes `suggested_connect_address`
-/// and the frontend auto-submits `wizard.connect` for it.
+/// Poll the merged mDNS view for the paired device's `_adb-tls-connect`
+/// endpoint (up to [`CONNECT_DISCOVERY_TIMEOUT`]). Candidate selection is
+/// [`crate::adb::choose_connect_endpoint`]'s ranked choice: hard-filtered
+/// to `preferred_ip` (a foreign device's open wireless debugging is never
+/// a valid suggestion), probed for reachability when duplicates exist —
+/// wireless debugging re-registers on a fresh port post-pair while the
+/// stale record lingers — and tie-broken by pair-guid identity and
+/// advertisement freshness. On a match the address becomes
+/// `suggested_connect_address` and the frontend auto-submits
+/// `wizard.connect` for it.
 ///
-/// The loop exits early when the wizard moved on (phase left the
-/// connect-discovery states — reset, transport switch, etc.) or, for QR
-/// scans, when `qr_epoch` was superseded. Returns the discovered endpoint.
+/// The loop exits as soon as the orchestrator attempt is cancelled or the
+/// wizard leaves the connect-entry states. A discovery timeout is advisory,
+/// not terminal: the user can still type the endpoint manually.
 async fn discover_connect_endpoint(
     diagnostics: &Diagnostics,
+    attempt: PairingAttempt,
     preferred_ip: Option<Ipv4Addr>,
-    qr_epoch: Option<u64>,
+    guid: Option<String>,
+    paired_at: Instant,
 ) -> Option<SocketAddrV4> {
     if let Some(ip) = preferred_ip {
         log::info!("Searching for _adb-tls-connect endpoint for host {ip} (retry up to 15s)...");
@@ -2372,45 +3099,82 @@ async fn discover_connect_endpoint(
                 "discovering-connect-endpoint" | "waiting-connect-endpoint"
             )
         };
-        let epoch_ok = match qr_epoch {
-            Some(epoch) => {
-                let qr = diagnostics.qr.lock().await;
-                qr.epoch == epoch && qr.task.as_ref().is_some_and(|t| !t.is_finished())
-            }
-            None => true,
-        };
-        let active = phase_ok && epoch_ok;
-        if !active {
+        if !phase_ok || !diagnostics.pairing_active(&attempt) {
             log::trace!("[WIZARD] connect-endpoint discovery cancelled");
             return None;
         }
-        if let Ok(services) = mdns_services_blocking().await {
-            let chosen = services
-                .iter()
-                .filter(|s| s.reg_type.contains("_adb-tls-connect"))
-                .reduce(|best, s| {
-                    if preferred_ip.is_some_and(|ip| ip == *s.addr.ip()) {
-                        s
-                    } else {
-                        best
-                    }
-                });
-            if let Some(svc) = chosen {
-                let addr = svc.addr.to_string();
-                log::info!("Suggested connect endpoint: {addr}");
-                diagnostics.set_suggested_connect_address(Some(addr)).await;
-                return Some(svc.addr);
+        let merged = mdns_services_blocking().await;
+        // Ranking probes duplicate candidates with short TCP connects
+        // — blocking work, so it runs on the blocking thread pool.
+        let chosen = match preferred_ip {
+            Some(ip) => {
+                let services = merged.services.clone();
+                let first_seen = merged.first_seen.clone();
+                let guid = guid.clone();
+                qr_blocking(move || {
+                    crate::adb::choose_connect_endpoint(
+                        &services,
+                        &first_seen,
+                        ip,
+                        guid.as_deref(),
+                        paired_at,
+                        crate::adb::tcp_endpoint_open,
+                    )
+                })
+                .await
+                .ok()
+                .flatten()
             }
-            log::trace!(
-                "[MDNS] connect-endpoint poll: no _adb-tls-connect among {} service(s)",
-                services.len()
-            );
-        }
-        if Instant::now() >= deadline {
-            log::info!("Could not auto-detect connect endpoint.");
+            // No paired-host IP — there is no safe candidate at all:
+            // picking any open wireless-debugging endpoint on the LAN
+            // could connect the wizard to a stranger's device.
+            None => None,
+        };
+        if !diagnostics.pairing_active(&attempt) {
             return None;
         }
-        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+        if let Some(addr) = chosen {
+            let addr_string = addr.to_string();
+            log::info!("Suggested connect endpoint: {addr_string}");
+            let progress_updated = diagnostics.pairing_update(&attempt, |progress| {
+                progress.connect_endpoint = Some(addr_string.clone());
+            });
+            let legacy_written = progress_updated
+                && diagnostics
+                    .pairing_legacy_write(&attempt, |inner| {
+                        inner.suggested_connect_address = Some(addr_string);
+                    })
+                    .await;
+            if legacy_written {
+                return Some(addr);
+            }
+            return None;
+        }
+        log::trace!(
+            "[MDNS] connect-endpoint poll: no eligible _adb-tls-connect among {} service(s)",
+            merged.services.len()
+        );
+        if Instant::now() >= deadline {
+            log::info!("Could not auto-detect connect endpoint.");
+            diagnostics.pairing_failure(
+                &attempt,
+                WizardFailureKind::ConnectDiscoveryTimeout,
+                "No post-pair connect advertisement appeared before the discovery timeout",
+                FailureRetryability::NotRetryable,
+                FailureDisposition::Advisory,
+            );
+            return None;
+        }
+        #[cfg(test)]
+        diagnostics.maybe_supersede_at_point(&attempt, PairingRacePoint::ConnectDiscoverySleep);
+        if !pairing_sleep(
+            &attempt,
+            duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL),
+        )
+        .await
+        {
+            return None;
+        }
     }
 }
 
@@ -2421,15 +3185,19 @@ async fn discover_connect_endpoint(
 /// endpoint and hands it to the wizard as `suggested_connect_address`
 /// (the frontend auto-submits `wizard.connect` with it).
 ///
-/// All user-visible milestones go through `log::info!` using the exact
-/// English sentences the frontend's `logHelpers` translator recognizes;
-/// wire-level detail stays on `log::trace!` (`[MDNS]`/`[PAIR]`/`[NET]`).
-async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
+/// All user-visible milestones still go through `log::info!` using the exact
+/// English sentences the legacy frontend translator recognizes; structured
+/// `wizard.progress` events are the primary machine-readable signal and the
+/// log lines remain diagnostics/fallback.
+async fn qr_pairing_task(diagnostics: Diagnostics, attempt: PairingAttempt) {
     let (service_name, password) = {
         let qr = diagnostics.qr.lock().await;
         (qr.service_name.clone(), qr.password.clone())
     };
-    log::trace!("[WIZARD] qr_pairing_task started (epoch={epoch}, service={service_name})");
+    log::trace!(
+        "[WIZARD] qr_pairing_task started (attempt={}, service={service_name})",
+        attempt.id
+    );
     let scan_start = Instant::now();
     let scan_deadline = scan_start + duration_or(&QR_SCAN_TIMEOUT_MS, QR_SCAN_TIMEOUT);
     let mut pair_attempts = 0u32;
@@ -2450,9 +3218,12 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
         log::warn!("mDNS DIAG: adb mdns check failed: {e}");
     }
 
-    let paired_addr: SocketAddrV4 = loop {
-        if !qr_attempt_active(&diagnostics, epoch).await {
-            log::trace!("[WIZARD] qr_pairing_task superseded (epoch={epoch}) — exiting");
+    let (paired_addr, pair_guid): (SocketAddrV4, Option<String>) = loop {
+        if !diagnostics.pairing_active(&attempt) {
+            log::trace!(
+                "[WIZARD] qr_pairing_task superseded (attempt={}) — exiting",
+                attempt.id
+            );
             return;
         }
         if Instant::now() >= scan_deadline {
@@ -2460,16 +3231,31 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
                 log::info!(
                     "QR endpoint not detected, but device is already connected via WiFi ({endpoint}). Skipping adb pair."
                 );
-                diagnostics.set_phase("finished").await;
+                if diagnostics.pairing_transition(&attempt, PairingStage::Finished, |_| {}) {
+                    diagnostics
+                        .pairing_legacy_write(&attempt, |inner| {
+                            inner.phase = "finished".to_string();
+                        })
+                        .await;
+                }
             } else {
-                log::info!("QR pairing endpoint was not detected before timeout.");
-                diagnostics
-                    .set_status(
-                        "error",
-                        "QR pairing endpoint was not detected before timeout.",
-                    )
-                    .await;
-                diagnostics.set_phase("timeout").await;
+                let message = "QR pairing endpoint was not detected before timeout.";
+                log::info!("{message}");
+                if diagnostics.pairing_failure(
+                    &attempt,
+                    WizardFailureKind::PairingDiscoveryTimeout,
+                    message,
+                    FailureRetryability::Retryable,
+                    FailureDisposition::Terminal,
+                ) {
+                    diagnostics
+                        .pairing_legacy_write(&attempt, |inner| {
+                            inner.status_level = "error".to_string();
+                            inner.status_message = message.to_string();
+                            inner.phase = "timeout".to_string();
+                        })
+                        .await;
+                }
             }
             return;
         }
@@ -2485,78 +3271,157 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
                 local_ipv4_hint()
             );
         }
-        match mdns_services_blocking().await {
-            Ok(services) => {
-                if let Some(svc) = services.iter().find(|s| {
-                    s.reg_type.contains("_adb-tls-pairing")
-                        && service_name_matches(&s.name, &service_name)
-                }) && (pair_attempts == 0
-                    || last_attempt.elapsed() >= duration_or(&QR_PAIR_RETRY_MS, QR_PAIR_RETRY))
-                {
-                    pair_attempts += 1;
-                    last_attempt = Instant::now();
-                    log::info!(
-                        "Pairing endpoint detected: {}. Starting adb pair...",
-                        svc.addr
+        let merged = mdns_services_blocking().await;
+        if let Some(svc) = merged.services.iter().find(|s| {
+            s.reg_type.contains("_adb-tls-pairing") && service_name_matches(&s.name, &service_name)
+        }) && (pair_attempts == 0
+            || last_attempt.elapsed() >= duration_or(&QR_PAIR_RETRY_MS, QR_PAIR_RETRY))
+        {
+            pair_attempts += 1;
+            last_attempt = Instant::now();
+            let endpoint = svc.addr.to_string();
+            log::info!("Pairing endpoint detected: {endpoint}. Starting adb pair...");
+            if !diagnostics.pairing_transition(&attempt, PairingStage::Pairing, |progress| {
+                progress.pairing_endpoint = Some(endpoint.clone());
+            }) {
+                return;
+            }
+            if !diagnostics
+                .pairing_legacy_write(&attempt, |inner| {
+                    inner.phase = "pairing".to_string();
+                })
+                .await
+            {
+                return;
+            }
+            let addr = svc.addr;
+            let result = pair_blocking(addr, password.clone()).await;
+            if !diagnostics.pairing_active(&attempt) {
+                log::trace!(
+                    "[WIZARD] qr_pairing_task superseded during pair (attempt={}) — exiting",
+                    attempt.id
+                );
+                return;
+            }
+            match result {
+                Ok(res) if res.success => {
+                    let output = res.output.unwrap_or_else(|| "OK".to_string());
+                    log::info!("QR pairing successful: {output}");
+                    break (
+                        addr,
+                        crate::adb::parse_pair_guid(&output).map(str::to_string),
                     );
-                    diagnostics.set_phase("pairing").await;
-                    let addr = svc.addr;
-                    let result = pair_blocking(addr, password.clone()).await;
-                    match result {
-                        Ok(res) if res.success => {
-                            log::info!(
-                                "QR pairing successful: {}",
-                                res.output.unwrap_or_else(|| "OK".to_string())
-                            );
-                            break addr;
-                        }
-                        Ok(res) => {
-                            last_pair_error =
-                                res.error.unwrap_or_else(|| "unknown error".to_string());
-                            log::info!("QR pairing failed: {last_pair_error}.");
-                        }
-                        Err(e) => {
-                            last_pair_error.clone_from(&e);
-                            log::info!("QR pairing failed: {e}.");
-                        }
-                    }
-                    if !adb_restarted && AdbManager::error_indicates_server_fault(&last_pair_error)
-                    {
-                        adb_restarted = true;
-                        log::info!("Restarting ADB server after failed pair attempt...");
-                        let _ = qr_blocking(|| AdbManager::new().map(|m| m.restart_server())).await;
-                    }
-                    if pair_attempts >= QR_PAIR_MAX_ATTEMPTS {
-                        log::warn!(
-                            "[WIZARD] {QR_PAIR_MAX_ATTEMPTS} pair attempts failed — giving up"
-                        );
-                        diagnostics
-                            .set_status(
-                                "error",
-                                "QR pairing failed. Reset the wizard and try again.",
-                            )
-                            .await;
-                        diagnostics.set_phase("error").await;
-                        return;
-                    }
-                    // Back to scanning — the phone may keep (or
-                    // re-start) advertising after a failed attempt.
-                    diagnostics.set_phase("discovering-pairing-endpoint").await;
+                }
+                Ok(res) => {
+                    last_pair_error = res.error.unwrap_or_else(|| "unknown error".to_string());
+                    log::info!("QR pairing failed: {last_pair_error}.");
+                }
+                Err(e) => {
+                    last_pair_error.clone_from(&e);
+                    log::info!("QR pairing failed: {e}.");
                 }
             }
-            Err(e) => {
-                log::trace!("[MDNS] services poll failed: {e}");
+            let failure_kind =
+                failure_from_pair_failure(crate::adb::classify_pair_failure(&last_pair_error));
+            let final_attempt = pair_attempts >= QR_PAIR_MAX_ATTEMPTS;
+            diagnostics.pairing_failure(
+                &attempt,
+                failure_kind,
+                last_pair_error.clone(),
+                // While the automatic retry loop is still armed, a
+                // manual retry is not meaningful yet. Once the final
+                // attempt fails terminally, regenerating/restarting
+                // the QR flow is the user's recovery action.
+                if final_attempt {
+                    FailureRetryability::Retryable
+                } else {
+                    FailureRetryability::NotRetryable
+                },
+                if final_attempt {
+                    FailureDisposition::Terminal
+                } else {
+                    FailureDisposition::Advisory
+                },
+            );
+            if final_attempt {
+                log::warn!("[WIZARD] {QR_PAIR_MAX_ATTEMPTS} pair attempts failed — giving up");
+                diagnostics
+                    .pairing_legacy_write(&attempt, |inner| {
+                        inner.status_level = "error".to_string();
+                        inner.status_message =
+                            "QR pairing failed. Reset the wizard and try again.".to_string();
+                        inner.phase = "error".to_string();
+                    })
+                    .await;
+                return;
             }
+            // Server repair is justified only while the automatic loop can
+            // still consume it with another pair attempt. Restarting the
+            // machine-wide adb server after the final failure would kill
+            // healthy device connections and repair nothing.
+            if !adb_restarted && AdbManager::error_indicates_server_fault(&last_pair_error) {
+                adb_restarted = true;
+                log::info!("Restarting ADB server after failed pair attempt...");
+                let _ = qr_blocking(|| AdbManager::new().map(|m| m.restart_server())).await;
+                #[cfg(test)]
+                diagnostics
+                    .maybe_supersede_at_point(&attempt, PairingRacePoint::AfterQrServerRestart);
+                if !diagnostics.pairing_active(&attempt) {
+                    return;
+                }
+            }
+            // Back to scanning — the phone may keep (or re-start)
+            // advertising after a failed attempt. The orchestrator
+            // stays in `Pairing` because automatic retries are part
+            // of the same pair action; the advisory failure remains
+            // visible to the UI.
+            diagnostics
+                .pairing_legacy_write(&attempt, |inner| {
+                    inner.phase = "discovering-pairing-endpoint".to_string();
+                })
+                .await;
         }
-        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+        #[cfg(test)]
+        diagnostics.maybe_supersede_at_point(&attempt, PairingRacePoint::QrScanSleep);
+        if !pairing_sleep(
+            &attempt,
+            duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL),
+        )
+        .await
+        {
+            return;
+        }
     };
 
+    if !diagnostics.pairing_transition(&attempt, PairingStage::Paired, |progress| {
+        progress.pairing_endpoint = Some(paired_addr.to_string());
+        progress.guid.clone_from(&pair_guid);
+    }) {
+        return;
+    }
+    if !diagnostics.pairing_transition(&attempt, PairingStage::ResolvingConnect, |_| {}) {
+        return;
+    }
     // The device is paired — its adbd now advertises `_adb-tls-connect`.
     // Find that endpoint and let the wizard auto-connect to it.
-    diagnostics.set_phase("discovering-connect-endpoint").await;
-    let found = discover_connect_endpoint(&diagnostics, Some(*paired_addr.ip()), Some(epoch)).await;
-    if !qr_attempt_active(&diagnostics, epoch).await {
-        log::trace!("[WIZARD] qr_pairing_task superseded (epoch={epoch}) — exiting");
+    diagnostics
+        .pairing_legacy_write(&attempt, |inner| {
+            inner.phase = "discovering-connect-endpoint".to_string();
+        })
+        .await;
+    let found = discover_connect_endpoint(
+        &diagnostics,
+        attempt.clone(),
+        Some(*paired_addr.ip()),
+        pair_guid,
+        Instant::now(),
+    )
+    .await;
+    if !diagnostics.pairing_active(&attempt) {
+        log::trace!(
+            "[WIZARD] qr_pairing_task superseded (attempt={}) — exiting",
+            attempt.id
+        );
         return;
     }
     if found.is_some() {
@@ -2564,7 +3429,11 @@ async fn qr_pairing_task(diagnostics: Diagnostics, epoch: u64) {
     } else {
         log::info!("Step 4: Provide final connection IP/PORT and confirm using the button.");
     }
-    diagnostics.set_phase("waiting-connect-endpoint").await;
+    diagnostics
+        .pairing_legacy_write(&attempt, |inner| {
+            inner.phase = "waiting-connect-endpoint".to_string();
+        })
+        .await;
 }
 
 /// Service-name prefix of QR pairing credentials minted by
@@ -2612,21 +3481,21 @@ fn pick_manual_pairing_endpoint(services: &[crate::adb::MdnsService]) -> Option<
         })
 }
 
-/// Background task behind [`Diagnostics::spawn_pairing_discovery`]: while
-/// the wizard waits for manual pairing credentials, polls the ADB server's
-/// mDNS listing for the phone's `_adb-tls-pairing._tcp` advertisement and
-/// publishes the endpoint as `suggested_pairing_address` so the frontend
-/// auto-fills IP/port — the user only types the 6-digit pairing code.
+/// Background task started by [`Diagnostics::start_manual_pairing`]: while
+/// the wizard waits for manual pairing credentials, polls the merged mDNS
+/// view for the phone's `_adb-tls-pairing._tcp` advertisement and publishes
+/// the endpoint as `suggested_pairing_address` so the frontend auto-fills
+/// IP/port — the user only types the 6-digit pairing code.
 ///
-/// Runs until the wizard leaves `phase == "pairing"` with
-/// `pairing_method == "manual"` (QR switch, transport change, reset,
-/// successful pair) or [`MANUAL_PAIR_DISCOVERY_TIMEOUT`] elapses. The
-/// suggestion is refreshed whenever the advertised endpoint changes —
-/// reopening the pairing dialog on the phone mints a new port.
-async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
+/// Runs until the manual-pairing UI is left (successful pair, QR switch,
+/// transport change, reset), the orchestrator attempt is cancelled, or
+/// [`MANUAL_PAIR_DISCOVERY_TIMEOUT`] elapses. The suggestion is refreshed
+/// whenever the advertised endpoint changes — reopening the pairing dialog
+/// on the phone mints a new port.
+async fn manual_pairing_discovery(diagnostics: &Diagnostics, attempt: PairingAttempt) {
     log::info!("Searching for _adb-tls-pairing endpoint (retry up to 10min)...");
     let scan_start = Instant::now();
-    let deadline = Instant::now()
+    let deadline = scan_start
         + duration_or(
             &MANUAL_PAIR_DISCOVERY_TIMEOUT_MS,
             MANUAL_PAIR_DISCOVERY_TIMEOUT,
@@ -2648,12 +3517,19 @@ async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
             let inner = diagnostics.inner.read().await;
             inner.phase == "pairing" && inner.pairing_method.as_deref() == Some("manual")
         };
-        if !active {
+        if !active || !diagnostics.pairing_active(&attempt) {
             log::trace!("[WIZARD] manual pairing discovery cancelled");
             return;
         }
         if Instant::now() >= deadline {
             log::info!("Could not auto-detect pairing endpoint.");
+            diagnostics.pairing_failure(
+                &attempt,
+                WizardFailureKind::PairingDiscoveryTimeout,
+                "No manual pairing advertisement appeared before the discovery timeout",
+                FailureRetryability::Retryable,
+                FailureDisposition::Advisory,
+            );
             return;
         }
         if !diag_emitted
@@ -2668,30 +3544,48 @@ async fn manual_pairing_discovery(diagnostics: &Diagnostics) {
                 local_ipv4_hint()
             );
         }
-        match mdns_services_blocking().await {
-            Ok(services) => match pick_manual_pairing_endpoint(&services) {
-                Some(addr) if last_addr != Some(addr) => {
+        let merged = mdns_services_blocking().await;
+        match pick_manual_pairing_endpoint(&merged.services) {
+            Some(addr) => {
+                let unchanged = last_addr == Some(addr);
+                if !unchanged {
                     last_addr = Some(addr);
+                    let endpoint = addr.to_string();
                     log::info!(
-                        "Pairing endpoint auto-detected: {addr}. Enter the pairing code shown on your phone."
+                        "Pairing endpoint auto-detected: {endpoint}. Enter the pairing code shown on your phone."
                     );
+                    let progress_updated = diagnostics.pairing_update(&attempt, |progress| {
+                        progress.pairing_endpoint = Some(endpoint.clone());
+                    });
+                    if progress_updated {
+                        diagnostics
+                            .pairing_legacy_write(&attempt, |inner| {
+                                inner.suggested_pairing_address = Some(endpoint);
+                            })
+                            .await;
+                    }
+                }
+                #[cfg(test)]
+                if unchanged {
                     diagnostics
-                        .set_suggested_pairing_address(Some(addr.to_string()))
-                        .await;
+                        .maybe_supersede_at_point(&attempt, PairingRacePoint::ManualPairingRepeat);
                 }
-                Some(_) => {}
-                None => {
-                    log::trace!(
-                        "[MDNS] manual pairing poll: no _adb-tls-pairing endpoint among {} service(s)",
-                        services.len()
-                    );
-                }
-            },
-            Err(e) => {
-                log::trace!("[MDNS] services poll failed: {e}");
+            }
+            None => {
+                log::trace!(
+                    "[MDNS] manual pairing poll: no _adb-tls-pairing endpoint among {} service(s)",
+                    merged.services.len()
+                );
             }
         }
-        tokio::time::sleep(duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL)).await;
+        if !pairing_sleep(
+            &attempt,
+            duration_or(&MDNS_POLL_INTERVAL_MS, MDNS_POLL_INTERVAL),
+        )
+        .await
+        {
+            return;
+        }
     }
 }
 
@@ -2914,7 +3808,7 @@ impl Diagnostics {
         // this is a test-only helper.
         self.publish(AppEvent::Snapshot {
             revision: 0,
-            snapshot: Snapshot::default(),
+            snapshot: Box::new(Snapshot::default()),
         });
     }
 }
@@ -4111,9 +5005,8 @@ mod tests {
         };
         let unnumbered = "adb-bf0cc339-36xZEv._adb-tls-connect._tcp";
         let conflicted = "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp";
-        let mut devices: Vec<FakeDevice> = scrcpy_tracked_serials()
-            .await
-            .into_iter()
+        let mut devices: Vec<FakeDevice> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
             .map(|s| fake_device(&s, "device"))
             .collect();
         devices.extend([
@@ -4148,6 +5041,31 @@ mod tests {
             fake.saw_request(&format!("host:disconnect:{unnumbered}")),
             "{:?}",
             fake.requests()
+        );
+    }
+
+    #[tokio::test]
+    async fn refresh_active_sessions_survives_mdns_listing_failure() {
+        use crate::testutil::FakeAdb;
+
+        let mut devices: Vec<_> = std::iter::once("cov-pad-serial".to_string())
+            .chain(scrcpy_tracked_serials().await)
+            .map(|s| fake_device(&s, "device"))
+            .collect();
+        devices.push(fake_device("cov-mdns-failure", "device"));
+        let fake = FakeAdb::start_with(devices);
+        fake.set_mdns_fail(Some("backend unavailable".to_string()));
+
+        let diag = test_diagnostics_quiet();
+        refresh_active_sessions(&diag).await;
+
+        assert!(fake.saw_request("host:mdns:services"));
+        let snap = diag.build_snapshot().await;
+        assert!(
+            snap.active_sessions
+                .iter()
+                .any(|s| s.id == "cov-mdns-failure"),
+            "an mdns listing failure must fall back to the plain device list: {snap:?}"
         );
     }
 
@@ -4617,6 +5535,7 @@ mod tests {
             // into it (it would otherwise fire inside long scans).
             MDNS_DIAG_DELAY_MS.store(60_000, Ordering::Relaxed);
             QR_PAIR_RETRY_MS.store(20, Ordering::Relaxed);
+            CONNECT_VERIFY_TIMEOUT_MS.store(1_000, Ordering::Relaxed);
             Self
         }
     }
@@ -4630,9 +5549,29 @@ mod tests {
                 &MANUAL_PAIR_DISCOVERY_TIMEOUT_MS,
                 &MDNS_DIAG_DELAY_MS,
                 &QR_PAIR_RETRY_MS,
+                &CONNECT_VERIFY_TIMEOUT_MS,
             ] {
                 atomic.store(0, Ordering::Relaxed);
             }
+        }
+    }
+
+    /// Clear the process-wide Bonjour discovery cache around scenario tests.
+    /// The collector is a deterministic empty stub in test builds, so scenario
+    /// tests can seed exact fresh/stale advertisements here without leaking
+    /// them into the next serialized FakeAdb scenario.
+    struct DiscoveryCacheGuard;
+
+    impl DiscoveryCacheGuard {
+        fn new() -> Self {
+            discovery_cache().lock().records.clear();
+            Self
+        }
+    }
+
+    impl Drop for DiscoveryCacheGuard {
+        fn drop(&mut self) {
+            discovery_cache().lock().records.clear();
         }
     }
 
@@ -4669,6 +5608,375 @@ mod tests {
             .is_ok_and(|i| i.suggested_connect_address.is_some())
     }
 
+    /// Remove any unconsumed one-shot race hook when a test fails halfway:
+    /// hooks are process-global, while the test harness continues with other
+    /// tests after a panic.
+    struct PairingRaceHookGuard {
+        key: PairingHookKey,
+    }
+
+    impl Drop for PairingRaceHookGuard {
+        fn drop(&mut self) {
+            SUPERSEDE_BEFORE_TRANSITION_HOOKS
+                .lock()
+                .retain(|(key, _)| *key != self.key);
+            SUPERSEDE_BEFORE_LEGACY_WRITE_HOOKS
+                .lock()
+                .retain(|key| *key != self.key);
+            SUPERSEDE_AT_POINT_HOOKS
+                .lock()
+                .retain(|(key, _)| *key != self.key);
+        }
+    }
+
+    fn hook_guard(diag: &Diagnostics, attempt: &PairingAttempt) -> PairingRaceHookGuard {
+        PairingRaceHookGuard {
+            key: diag.pairing_hook_key(attempt),
+        }
+    }
+
+    /// Make the next transition to `stage` for this exact attempt lose the
+    /// supersession race deterministically.
+    fn arm_transition_supersede(
+        diag: &Diagnostics,
+        attempt: &PairingAttempt,
+        stage: PairingStage,
+    ) -> PairingRaceHookGuard {
+        let guard = hook_guard(diag, attempt);
+        SUPERSEDE_BEFORE_TRANSITION_HOOKS
+            .lock()
+            .push((guard.key, stage));
+        guard
+    }
+
+    /// Make the next legacy snapshot write for this exact attempt lose the
+    /// supersession race deterministically.
+    fn arm_legacy_write_supersede(
+        diag: &Diagnostics,
+        attempt: &PairingAttempt,
+    ) -> PairingRaceHookGuard {
+        let guard = hook_guard(diag, attempt);
+        SUPERSEDE_BEFORE_LEGACY_WRITE_HOOKS.lock().push(guard.key);
+        guard
+    }
+
+    fn arm_point_supersede(
+        diag: &Diagnostics,
+        attempt: &PairingAttempt,
+        point: PairingRacePoint,
+    ) -> PairingRaceHookGuard {
+        let guard = hook_guard(diag, attempt);
+        SUPERSEDE_AT_POINT_HOOKS.lock().push((guard.key, point));
+        guard
+    }
+
+    #[test]
+    fn pairing_race_hook_guard_cleans_unconsumed_hooks() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let transition = arm_transition_supersede(&diag, &attempt, PairingStage::Pairing);
+        let legacy = arm_legacy_write_supersede(&diag, &attempt);
+        let point = arm_point_supersede(&diag, &attempt, PairingRacePoint::ConnectDiscoverySleep);
+
+        drop(transition);
+        drop(legacy);
+        drop(point);
+
+        assert!(SUPERSEDE_BEFORE_TRANSITION_HOOKS.lock().is_empty());
+        assert!(SUPERSEDE_BEFORE_LEGACY_WRITE_HOOKS.lock().is_empty());
+        assert!(SUPERSEDE_AT_POINT_HOOKS.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn wizard_progress_events_are_revisioned_and_embedded_in_snapshots() {
+        let diag = test_diagnostics_quiet();
+        let mut rx = diag.subscribe();
+        let before = diag.current_revision();
+
+        diag.emit_log_for_test("wizard-progress-nonmatching-event");
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let mut wizard_seen = false;
+        for _ in 0..2 {
+            let event = rx.recv().await.expect("wizard progress event");
+            if let AppEvent::WizardProgress { revision, progress } = event {
+                assert!(
+                    revision > before,
+                    "revision must advance: {revision} <= {before}"
+                );
+                assert_eq!(progress.attempt, attempt.id);
+                assert_eq!(progress.stage, PairingStage::DiscoveringPairing);
+                assert_eq!(progress.method, Some(PairingMethod::Manual));
+                assert!(
+                    progress.sequence > 0,
+                    "transition sequence must start monotonically"
+                );
+                wizard_seen = true;
+            }
+        }
+        assert!(wizard_seen, "the initial transition must be published");
+
+        let snapshot = diag.build_snapshot().await;
+        assert_eq!(snapshot.wizard_progress.attempt, attempt.id);
+        assert_eq!(
+            snapshot.wizard_progress.stage,
+            PairingStage::DiscoveringPairing
+        );
+
+        let before_cancel = diag.pairing.progress().sequence;
+        diag.cancel_pairing_attempt();
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(diag.pairing.progress().sequence > before_cancel);
+    }
+
+    #[tokio::test]
+    async fn pairing_helpers_reject_superseded_attempts() {
+        fn write_stale_phase(inner: &mut DiagnosticsInner) {
+            inner.phase = "stale-phase".to_string();
+        }
+
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        diag.cancel_pairing_attempt();
+
+        assert!(!diag.pairing_transition(&attempt, PairingStage::Pairing, |_| {}));
+        assert!(!diag.pairing_update(&attempt, |_| {}));
+        assert!(!diag.pairing_failure(
+            &attempt,
+            WizardFailureKind::Unknown,
+            "stale failure",
+            FailureRetryability::NotRetryable,
+            FailureDisposition::Terminal,
+        ));
+
+        let phase_before = diag.phase().await;
+        assert!(
+            !diag.pairing_legacy_write(&attempt, write_stale_phase).await,
+            "legacy snapshot writes from a superseded attempt must be discarded atomically"
+        );
+        assert_eq!(diag.phase().await, phase_before);
+        {
+            let mut inner = diag.inner.write().await;
+            write_stale_phase(&mut inner);
+            assert_eq!(inner.phase, "stale-phase");
+            inner.phase.clone_from(&phase_before);
+        }
+
+        // A spawn that loses the supersession race is aborted by the
+        // diagnostics glue instead of being registered as live work.
+        diag.spawn_pairing_task(
+            attempt,
+            PairingTaskKind::ManualPairingDiscovery,
+            std::future::pending(),
+        );
+        tokio::task::yield_now().await;
+        assert!(
+            !diag
+                .pairing
+                .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+        );
+    }
+
+    #[test]
+    fn normalize_reg_type_unifies_sources() {
+        assert_eq!(
+            normalize_reg_type("_adb-tls-connect._tcp.local."),
+            "_adb-tls-connect._tcp"
+        );
+        assert_eq!(
+            normalize_reg_type("_adb-tls-connect._tcp.local"),
+            "_adb-tls-connect._tcp"
+        );
+        assert_eq!(
+            normalize_reg_type("_adb-tls-connect._tcp"),
+            "_adb-tls-connect._tcp"
+        );
+        assert_eq!(
+            normalize_reg_type("_adb-tls-pairing._tcp."),
+            "_adb-tls-pairing._tcp"
+        );
+    }
+
+    #[test]
+    fn discovery_cache_upsert_remove_snapshot() {
+        let mut cache = DiscoveryCache::default();
+        let t0 = Instant::now();
+        let svc = || crate::adb::MdnsService {
+            name: "adb-x".to_string(),
+            reg_type: "_adb-tls-connect._tcp.local.".to_string(),
+            addr: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555),
+        };
+
+        cache.upsert(svc(), t0);
+        // Re-resolution does not refresh `first_seen` — freshness means
+        // first observed.
+        cache.upsert(svc(), t0 + Duration::from_secs(30));
+        let snapshot = cache.snapshot();
+        assert_eq!(snapshot.len(), 1);
+        assert_eq!(snapshot[0].1, t0);
+
+        // A different endpoint is a distinct record.
+        let mut other = svc();
+        other.addr = SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5556);
+        cache.upsert(other, t0 + Duration::from_secs(1));
+        assert_eq!(cache.snapshot().len(), 2);
+
+        // `ServiceRemoved` drops every record of the instance — matching
+        // the normalized type, not other types of the same instance.
+        let mut pairing = svc();
+        pairing.reg_type = "_adb-tls-pairing._tcp".to_string();
+        cache.upsert(pairing, t0);
+        cache.remove_instance(
+            "_adb-tls-connect._tcp.local.",
+            "adb-x._adb-tls-connect._tcp.local.",
+        );
+        let remaining = cache.snapshot();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].0.reg_type, "_adb-tls-pairing._tcp");
+    }
+
+    #[test]
+    fn merge_mdns_services_dedupes_across_sources() {
+        let t0 = Instant::now();
+        let addr = SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555);
+        // The same physical advertisement as Bonjour reports it…
+        let bonjour = vec![(
+            crate::adb::MdnsService {
+                name: "adb-x".to_string(),
+                reg_type: "_adb-tls-connect._tcp.local.".to_string(),
+                addr,
+            },
+            t0,
+        )];
+        // …and as the adb server reports it. Pre-normalization this pair
+        // double-counted (`merged=6` for 3 physical services).
+        let adb = vec![
+            crate::adb::MdnsService {
+                name: "adb-x".to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr,
+            },
+            crate::adb::MdnsService {
+                name: "adb-y".to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 6), 5555),
+            },
+        ];
+        let merged = merge_mdns_services(bonjour, adb);
+        assert_eq!(merged.services.len(), 2, "{:?}", merged.services);
+        // Registration types are normalized on output.
+        assert!(
+            merged
+                .services
+                .iter()
+                .all(|s| s.reg_type == "_adb-tls-connect._tcp")
+        );
+        // Only the Bonjour-observed endpoint carries a freshness timestamp.
+        assert_eq!(merged.first_seen.get(&addr), Some(&t0));
+        assert!(
+            !merged
+                .first_seen
+                .contains_key(&SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 6), 5555))
+        );
+    }
+
+    #[test]
+    fn cache_upsert_resolved_materializes_entries() {
+        let cache = parking_lot::Mutex::new(DiscoveryCache::default());
+        let addrs: HashSet<Ipv4Addr> = HashSet::from([Ipv4Addr::new(10, 0, 0, 5)]);
+        cache_upsert_resolved(
+            &cache,
+            "adb-x._adb-tls-connect._tcp.local.",
+            "_adb-tls-connect._tcp.local.",
+            5555,
+            addrs,
+        );
+        let snapshot = cache.lock().snapshot();
+        assert_eq!(snapshot.len(), 1);
+        assert_eq!(snapshot[0].0.name, "adb-x");
+        assert_eq!(
+            snapshot[0].0.addr,
+            SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555)
+        );
+
+        // Removal through the same path the pump dispatches.
+        cache.lock().remove_instance(
+            "_adb-tls-connect._tcp.local.",
+            "adb-x._adb-tls-connect._tcp.local.",
+        );
+        assert_eq!(cache.lock().snapshot(), []);
+    }
+
+    #[test]
+    fn start_bonjour_collector_success_and_browse_failure() {
+        // Closed receivers make the spawned pumps exit immediately; the
+        // success path still starts one pump per advertised type.
+        assert!(start_bonjour_collector(|_| {
+            let (tx, rx) = flume::unbounded();
+            drop(tx);
+            Ok(rx)
+        }));
+        assert!(!start_bonjour_collector(|_| Err(
+            "browse unavailable".to_string()
+        )));
+        assert!(!start_bonjour_collector_with_spawn(
+            |_| {
+                let (tx, rx) = flume::unbounded();
+                drop(tx);
+                Ok(rx)
+            },
+            |_, _| Err(std::io::Error::other("thread resources exhausted")),
+        ));
+    }
+
+    #[test]
+    fn pump_bonjour_events_applies_resolutions_and_removals() {
+        use mdns_sd::ServiceEvent;
+
+        let cache = Arc::new(parking_lot::Mutex::new(DiscoveryCache::default()));
+        let (tx, rx) = flume::bounded(8);
+        let worker_cache = Arc::clone(&cache);
+        let worker = std::thread::spawn(move || pump_bonjour_events(rx, &worker_cache));
+
+        let info = mdns_sd::ServiceInfo::new(
+            "_adb-tls-connect._tcp.local.",
+            "adb-x",
+            "phone.local.",
+            "10.0.0.5",
+            5555,
+            std::collections::HashMap::<String, String>::new(),
+        )
+        .expect("test ServiceInfo must construct");
+        tx.send(ServiceEvent::ServiceResolved(Box::new(
+            info.as_resolved_service(),
+        )))
+        .expect("pump channel accepts resolved event");
+        // Non-resolution events fall through the wildcard arm.
+        for event in [
+            ServiceEvent::SearchStarted("_adb-tls-connect._tcp.local.".to_string()),
+            ServiceEvent::ServiceFound(
+                "_adb-tls-connect._tcp.local.".to_string(),
+                "adb-x._adb-tls-connect._tcp.local.".to_string(),
+            ),
+            ServiceEvent::SearchStopped("_adb-tls-connect._tcp.local.".to_string()),
+        ] {
+            tx.send(event).expect("pump channel accepts event");
+        }
+        tx.send(ServiceEvent::ServiceRemoved(
+            "_adb-tls-connect._tcp.local.".to_string(),
+            "adb-x._adb-tls-connect._tcp.local.".to_string(),
+        ))
+        .expect("pump channel accepts removal");
+        drop(tx);
+        worker
+            .join()
+            .expect("pump exits when the browse channel closes");
+        assert_eq!(cache.lock().snapshot(), []);
+    }
+
     #[test]
     fn service_name_matches_variants() {
         assert!(service_name_matches("studio-abc", "studio-abc"));
@@ -4680,16 +5988,6 @@ mod tests {
             "studio-abc.localdomain",
             "studio-abc"
         ));
-    }
-
-    /// Live-network smoke test for the system Bonjour browse — ignored by
-    /// default; run with `cargo test -p mcp-server mdns_probe -- --ignored`.
-    #[test]
-    #[ignore = "requires a real LAN with mDNS services"]
-    fn mdns_probe_lists_adb_services() {
-        let services = bonjour_browse_for(BONJOUR_BROWSE_WINDOW * 2).unwrap();
-        eprintln!("bonjour services: {services:#?}");
-        assert!(services.iter().all(|s| s.reg_type.contains("_adb-tls-")));
     }
 
     #[test]
@@ -4866,13 +6164,13 @@ mod tests {
         let _adb = crate::testutil::fake_adb_lock();
         let _timing = QrTimingGuard::fast();
         let diag = test_diagnostics_quiet();
-        assert!(!diag.qr_scanning().await);
+        assert!(!diag.qr_scanning());
         assert!(format!("{diag:?}").contains("Diagnostics"));
         let first_name = diag.qr_service_name().await;
         assert!(first_name.starts_with("studio-"));
 
         diag.start_qr_pairing().await;
-        assert!(diag.qr_scanning().await);
+        assert!(diag.qr_scanning());
         assert!(
             diag.qr_image_data_url()
                 .await
@@ -4881,16 +6179,16 @@ mod tests {
 
         // Restart regenerates credentials (new service name) and re-arms.
         diag.start_qr_pairing().await;
-        assert!(diag.qr_scanning().await);
+        assert!(diag.qr_scanning());
         let second_name = diag.qr_service_name().await;
         assert!(second_name.starts_with("studio-"));
         assert_ne!(first_name, second_name);
 
-        diag.stop_qr_pairing().await;
-        assert!(!diag.qr_scanning().await);
+        diag.stop_qr_pairing();
+        assert!(!diag.qr_scanning());
         // Idempotent stop.
-        diag.stop_qr_pairing().await;
-        assert!(!diag.qr_scanning().await);
+        diag.stop_qr_pairing();
+        assert!(!diag.qr_scanning());
     }
 
     #[tokio::test]
@@ -4942,18 +6240,24 @@ mod tests {
         // The watcher finished on its own — `qr_scanning` reports false.
         assert!(
             wait_for(
-                &mut || {
-                    diag.qr.try_lock().is_ok_and(|q| {
-                        q.task
-                            .as_ref()
-                            .is_none_or(tokio::task::JoinHandle::is_finished)
-                    })
-                },
+                &mut || !diag.pairing.has_running_task(PairingTaskKind::QrWorkflow),
                 WAIT_BOUND
             )
             .await
         );
-        assert!(!diag.qr_scanning().await);
+        assert!(!diag.qr_scanning());
+
+        // Complete the full wizard path: the suggested endpoint connects and
+        // materializes online, so the orchestrator reaches `Finished`.
+        diag.wizard_connect("10.9.9.9".to_string(), 5555)
+            .await
+            .expect("suggested QR endpoint must connect");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Finished);
+        assert!(
+            fake.devices()
+                .iter()
+                .any(|d| d.serial == "10.9.9.9:5555" && d.state == "device")
+        );
         // `QrTimingGuard` resets the shared timing statics on drop — it must
         // run while this test still holds `fake_adb_lock` (inside `fake`),
         // or a queued waiter can start and be clobbered by the reset.
@@ -4977,6 +6281,79 @@ mod tests {
         let snap = diag.build_snapshot().await;
         assert_eq!(snap.status_level, "error");
         assert!(snap.status_message.contains("QR pairing endpoint"));
+    }
+
+    #[tokio::test]
+    async fn qr_timeout_finished_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start_with(vec![crate::testutil::FakeDevice {
+            serial: "10.0.0.7:5555".to_string(),
+            state: "device".to_string(),
+            product: None,
+            model: None,
+            device_codename: None,
+            transport_id: 1,
+        }]);
+        let _timing = QrTimingGuard::fast();
+        QR_SCAN_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.set_active_sessions(vec![ActiveSession {
+            id: "10.0.0.7:5555".into(),
+            transport: "wifi".into(),
+            state: "connected".into(),
+            online: Some(true),
+            endpoint: Some("10.0.0.7:5555".into()),
+            serial: Some("10.0.0.7:5555".into()),
+            ..Default::default()
+        }])
+        .await;
+
+        diag.start_qr_pairing().await;
+        let attempt = diag
+            .pairing
+            .current_attempt()
+            .expect("QR pairing attempt must be live");
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Finished);
+
+        assert!(
+            wait_for(
+                &mut || !diag.pairing.has_running_task(PairingTaskKind::QrWorkflow),
+                WAIT_BOUND
+            )
+            .await,
+            "the superseded QR timeout path must exit"
+        );
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(!phase_is(&diag, "finished"));
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_timeout_failure_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        QR_SCAN_TIMEOUT_MS.store(200, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+
+        diag.start_qr_pairing().await;
+        let attempt = diag
+            .pairing
+            .current_attempt()
+            .expect("QR pairing attempt must be live");
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::BeforePairingFailure);
+
+        assert!(
+            wait_for(
+                &mut || !diag.pairing.has_running_task(PairingTaskKind::QrWorkflow),
+                WAIT_BOUND
+            )
+            .await,
+            "the superseded QR failure path must exit"
+        );
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(!phase_is(&diag, "timeout"));
+        drop(_timing);
+        drop(fake);
     }
 
     #[tokio::test]
@@ -5028,6 +6405,7 @@ mod tests {
         let diag = test_diagnostics_quiet();
         diag.set_phase("discovering-pairing-endpoint").await;
 
+        let mut rx = diag.subscribe();
         diag.start_qr_pairing().await;
         let service = diag.qr_service_name().await;
         fake.set_mdns_services(Some(format!(
@@ -5043,6 +6421,166 @@ mod tests {
         assert_eq!(attempts, usize::try_from(QR_PAIR_MAX_ATTEMPTS).unwrap());
         let snap = diag.build_snapshot().await;
         assert_eq!(snap.status_level, "error");
+
+        let mut failure_retryability = Vec::new();
+        let mut failure_stages = Vec::new();
+        while let Ok(event) = rx.try_recv() {
+            if let AppEvent::WizardProgress { progress, .. } = event
+                && progress.failure_kind.is_some()
+            {
+                failure_retryability.push(progress.retryable);
+                failure_stages.push(progress.stage);
+            }
+        }
+        assert_eq!(
+            failure_retryability,
+            vec![false, false, true],
+            "advisory automatic retries are not user-retryable; the terminal failure is"
+        );
+        assert_eq!(
+            failure_stages,
+            vec![
+                PairingStage::Pairing,
+                PairingStage::Pairing,
+                PairingStage::Failed
+            ]
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_server_fault_restarts_server_once_before_giving_up() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_survive_kill(true);
+        fake.set_pair_reply(Some(Err(
+            "Failed: unable to create pairing client.".to_string()
+        )));
+        let _timing = QrTimingGuard::fast();
+        QR_PAIR_RETRY_MS.store(10, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        diag.start_qr_pairing().await;
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n"
+        )));
+
+        assert!(wait_for(&mut || phase_is(&diag, "error"), WAIT_BOUND).await);
+        let pair_attempts = fake
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with("host:pair:"))
+            .count();
+        assert_eq!(
+            pair_attempts,
+            usize::try_from(QR_PAIR_MAX_ATTEMPTS).unwrap()
+        );
+        let kills = fake
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with("host:kill"))
+            .count();
+        assert_eq!(kills, 1, "the local server repair must run exactly once");
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::Failed);
+        assert_eq!(
+            progress.failure_kind,
+            Some(WizardFailureKind::AdbServerFault)
+        );
+        assert!(progress.retryable);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_superseded_after_server_restart_exits_without_retry() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_survive_kill(true);
+        fake.set_pair_reply(Some(Err(
+            "Failed: unable to create pairing client.".to_string()
+        )));
+        let _timing = QrTimingGuard::fast();
+        QR_PAIR_RETRY_MS.store(10, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+
+        diag.start_qr_pairing().await;
+        let attempt = diag
+            .pairing
+            .current_attempt()
+            .expect("QR pairing attempt must be live");
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::AfterQrServerRestart);
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+        )));
+
+        assert!(
+            wait_for(
+                &mut || !diag.pairing.has_running_task(PairingTaskKind::QrWorkflow),
+                WAIT_BOUND
+            )
+            .await,
+            "the superseded QR task must exit after the server restart"
+        );
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|request| request.starts_with("host:pair:"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|request| request.starts_with("host:kill"))
+                .count(),
+            1
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_final_server_fault_does_not_restart_without_a_retry() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_survive_kill(true);
+        fake.queue_pair_replies(vec![
+            Err("Failed: Wrong password or connection was dropped.".to_string()),
+            Err("Failed: Wrong password or connection was dropped.".to_string()),
+            Err("Failed: unable to create pairing client.".to_string()),
+        ]);
+        let _timing = QrTimingGuard::fast();
+        QR_PAIR_RETRY_MS.store(10, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+
+        diag.start_qr_pairing().await;
+        let service = diag.qr_service_name().await;
+        fake.set_mdns_services(Some(format!(
+            "{service}	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+        )));
+
+        assert!(wait_for(&mut || phase_is(&diag, "error"), WAIT_BOUND).await);
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|request| request.starts_with("host:pair:"))
+                .count(),
+            usize::try_from(QR_PAIR_MAX_ATTEMPTS).unwrap()
+        );
+        assert!(
+            !fake.requests().iter().any(|r| r.starts_with("host:kill")),
+            "a server fault on the final attempt has no automatic retry consumer, so the destructive restart must not run"
+        );
+        assert_eq!(
+            diag.pairing.progress().failure_kind,
+            Some(WizardFailureKind::AdbServerFault)
+        );
         drop(_timing);
         drop(fake);
     }
@@ -5054,15 +6592,16 @@ mod tests {
         let diag = test_diagnostics_quiet();
         diag.set_phase("discovering-pairing-endpoint").await;
 
-        // Seed the watcher session directly (like the superseded test) so
-        // the mDNS listing is in place before the task's first poll — that
-        // makes the `AdbManager::new()` calls deterministic: #1 mdns_check,
-        // #2 first services poll, #3 the one inside `pair_blocking` — which
-        // is where the panic lands → JoinError → the task's `Err(e)` arm.
+        // Seed the watcher credentials directly and run the task on a live
+        // orchestrator attempt, so the mDNS listing is in place before its
+        // first poll — that makes the `AdbManager::new()` calls
+        // deterministic: #1 mdns_check, #2 first services poll, #3 the one
+        // inside `pair_blocking` — where the panic lands → JoinError → the
+        // task's `Err(e)` arm.
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
         {
             let mut qr = diag.qr.lock().await;
-            qr.epoch = 1;
-            qr.task = Some(tokio::spawn(std::future::pending::<()>()));
             qr.service_name = "studio-panic".to_string();
             qr.password = "pw".to_string();
         }
@@ -5072,7 +6611,7 @@ mod tests {
                 .to_string(),
         ));
         crate::adb::adb_new_panic_after(2);
-        let stale = tokio::spawn(qr_pairing_task(diag.clone(), 1));
+        let stale = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
 
         // The panic counts as attempt #1; the retry pairs for real (default
         // FakeAdb reply is success) and the listed connect endpoint becomes
@@ -5087,9 +6626,112 @@ mod tests {
             .await
         );
         stale.await.expect("stale qr task must exit cleanly");
-        // Retire the never-ending placeholder handle.
-        diag.stop_qr_pairing().await;
+        diag.cancel_pairing_attempt();
         drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_pairing_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-race-pairing".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-race-pairing	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Pairing);
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        task.await
+            .expect("QR task must join after the injected race");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "pairing");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_paired_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-race-paired".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-race-paired	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Paired);
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        task.await
+            .expect("QR task must join after the injected race");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "discovering-connect-endpoint");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_resolving_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-race-resolving".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-race-resolving	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::ResolvingConnect);
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        task.await
+            .expect("QR task must join after the injected race");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "discovering-connect-endpoint");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_pairing_legacy_write_supersession_is_discarded_atomically() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-race-legacy".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-race-legacy	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        let _race = arm_legacy_write_supersede(&diag, &attempt);
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        task.await
+            .expect("QR task must join after the injected legacy-write race");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "pairing");
         drop(fake);
     }
 
@@ -5100,19 +6742,17 @@ mod tests {
         let diag = test_diagnostics_quiet();
         diag.set_phase("discovering-pairing-endpoint").await;
 
-        // Store a dummy never-ending task on a fixed epoch and drive a
-        // second, unattached `qr_pairing_task` on the same epoch — a stale
-        // watcher whose handle `stop_qr_pairing` cannot see. With no real
-        // watcher competing, the stale task alone runs the flow.
-        let epoch = 1u64;
+        // Drive an unattached `qr_pairing_task` on a live attempt — a stale
+        // watcher shape whose handle the orchestrator does not track. The
+        // cancellation token alone must still stop it from writing state.
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
         {
             let mut qr = diag.qr.lock().await;
-            qr.epoch = epoch;
-            qr.task = Some(tokio::spawn(std::future::pending::<()>()));
             qr.service_name = "studio-stale".to_string();
             qr.password = "pw".to_string();
         }
-        let stale = tokio::spawn(qr_pairing_task(diag.clone(), epoch));
+        let stale = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
         fake.set_mdns_services(Some(
             "studio-stale\t_adb-tls-pairing._tcp\t10.9.9.9:37001\n".to_string(),
         ));
@@ -5125,9 +6765,9 @@ mod tests {
             )
             .await
         );
-        diag.stop_qr_pairing().await;
+        diag.cancel_pairing_attempt();
         stale.await.expect("stale qr task must exit cleanly");
-        assert!(!diag.qr_scanning().await);
+        assert!(!diag.qr_scanning());
         // The superseded task must not have written a suggested endpoint.
         assert!(!suggested_is_some(&diag));
         drop(_timing);
@@ -5135,12 +6775,304 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn qr_task_bogus_epoch_exits_immediately() {
+    async fn qr_task_cancellation_during_scan_sleep_exits_cleanly() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-cancelled".to_string();
+            qr.password = "pw".to_string();
+        }
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::QrScanSleep);
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        task.await.expect("cancelled QR task must exit cleanly");
+        assert!(!diag.qr_scanning());
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_cancellation_during_sleep_exits_cleanly() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+
+        assert!(wait_for(&mut || fake.saw_request("host:mdns:services"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        assert!(
+            wait_for(
+                &mut || {
+                    !diag
+                        .pairing
+                        .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "cancellation must wake the manual discovery sleep"
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_inactive_wizard_state_exits_before_polling() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+
+        manual_pairing_discovery(&diag, attempt).await;
+
+        assert!(!fake.saw_request("host:mdns:services"));
+        assert_eq!(
+            diag.pairing.progress().stage,
+            PairingStage::DiscoveringPairing
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_update_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+        let attempt = diag
+            .pairing
+            .current_attempt()
+            .expect("manual pairing attempt must be live");
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::BeforePairingUpdate);
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+
+        assert!(
+            wait_for(
+                &mut || {
+                    !diag
+                        .pairing
+                        .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "the superseded manual discovery task must exit"
+        );
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(
+            diag.inner
+                .try_read()
+                .expect("diagnostics state readable")
+                .suggested_pairing_address
+                .is_none()
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_superseded_on_repeated_endpoint_exits() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+        let attempt = diag
+            .pairing
+            .current_attempt()
+            .expect("manual pairing attempt must be live");
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::ManualPairingRepeat);
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+
+        assert!(
+            wait_for(
+                &mut || {
+                    !diag
+                        .pairing
+                        .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "the repeated unchanged endpoint must reach the injected supersession point"
+        );
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_legacy_write_supersession_is_discarded_atomically() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_pairing_method(Some("manual".to_string())).await;
+        diag.set_phase("pairing").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        let _race = arm_legacy_write_supersede(&diag, &attempt);
+
+        manual_pairing_discovery(&diag, attempt).await;
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(
+            diag.inner
+                .try_read()
+                .is_ok_and(|inner| inner.suggested_pairing_address.is_none()),
+            "a superseded discovery suggestion must not reach the legacy snapshot"
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_discovery_legacy_write_supersession_is_discarded_atomically() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let _cache = DiscoveryCacheGuard::new();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("waiting-connect-endpoint").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 38873);
+        {
+            let mut cache = discovery_cache().lock();
+            cache.records.insert(
+                (
+                    "_adb-tls-connect._tcp".to_string(),
+                    "adb-race".to_string(),
+                    addr,
+                ),
+                MdnsRecord {
+                    service: crate::adb::MdnsService {
+                        name: "adb-race".to_string(),
+                        reg_type: "_adb-tls-connect._tcp.local.".to_string(),
+                        addr,
+                    },
+                    first_seen: Instant::now(),
+                },
+            );
+        }
+        let _race = arm_legacy_write_supersede(&diag, &attempt);
+
+        let found = discover_connect_endpoint(
+            &diag,
+            attempt,
+            Some(Ipv4Addr::LOCALHOST),
+            None,
+            Instant::now(),
+        )
+        .await;
+        assert_eq!(found, None);
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert!(
+            !suggested_is_some(&diag),
+            "a superseded connect suggestion must not reach the legacy snapshot"
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_discovery_supersession_before_sleep_exits_cleanly() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("waiting-connect-endpoint").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let _race = arm_point_supersede(&diag, &attempt, PairingRacePoint::ConnectDiscoverySleep);
+
+        let found = discover_connect_endpoint(&diag, attempt, None, None, Instant::now()).await;
+
+        assert_eq!(found, None);
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_discovery_cancellation_during_sleep_exits_cleanly() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("waiting-connect-endpoint").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let task_attempt = attempt.clone();
+        let task_diag = diag.clone();
+        let task = tokio::spawn(async move {
+            discover_connect_endpoint(&task_diag, task_attempt, None, None, Instant::now()).await
+        });
+
+        assert!(wait_for(&mut || fake.saw_request("host:mdns:services"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        assert_eq!(task.await.expect("connect discovery task must join"), None);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_cancellation_during_pair_exchange_supersedes_result() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_pair_delay(Duration::from_millis(1000));
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.set_phase("discovering-pairing-endpoint").await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        {
+            let mut qr = diag.qr.lock().await;
+            qr.service_name = "studio-cancel-pair".to_string();
+            qr.password = "pw".to_string();
+        }
+        fake.set_mdns_services(Some(
+            "studio-cancel-pair	_adb-tls-pairing._tcp	10.9.9.9:37001
+"
+            .to_string(),
+        ));
+        // Deliberately untracked: even a stale watcher whose JoinHandle was
+        // lost must use the attempt token to discard the blocked pair result.
+        let task = tokio::spawn(qr_pairing_task(diag.clone(), attempt));
+
+        assert!(wait_for(&mut || fake.saw_request("host:pair:"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        task.await
+            .expect("cancelled QR pair task must exit cleanly");
+        assert!(!suggested_is_some(&diag));
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn qr_task_cancelled_attempt_exits_immediately() {
         let _adb = crate::testutil::fake_adb_lock();
         let diag = test_diagnostics_quiet();
-        // Epoch 999 matches nothing and no task is stored → the
-        // superseded guard exits on the first poll.
-        qr_pairing_task(diag.clone(), 999).await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Qr, PairingStage::DiscoveringPairing);
+        diag.cancel_pairing_attempt();
+        // The cancelled token fails the first liveness guard — no scan, no
+        // pair request, no state write.
+        qr_pairing_task(diag.clone(), attempt).await;
     }
 
     #[tokio::test]
@@ -5174,6 +7106,580 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn manual_pair_initial_transition_supersession_is_discarded() {
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Pairing);
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect_err("a superseded initial pair transition must not start adb work");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+    }
+
+    #[tokio::test]
+    async fn manual_pair_paired_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Paired);
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect_err("a superseded paired transition must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_pair_resolving_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::ResolvingConnect);
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect_err("a superseded resolving transition must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_pair_legacy_write_supersession_is_discarded_atomically() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::DiscoveringPairing);
+        let _race = arm_legacy_write_supersede(&diag, &attempt);
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect_err("a superseded legacy write must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "waiting-connect-endpoint");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_initial_transition_supersession_is_discarded() {
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Connecting);
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("a superseded initial connect transition must not start adb work");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+    }
+
+    #[tokio::test]
+    async fn connect_verifying_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::VerifyingOnline);
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("a superseded verify transition must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_finished_transition_supersession_is_discarded() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let _race = arm_transition_supersede(&diag, &attempt, PairingStage::Finished);
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("a superseded finish transition must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_legacy_write_supersession_is_discarded_atomically() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let _race = arm_legacy_write_supersede(&diag, &attempt);
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("a superseded legacy finish write must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        assert_ne!(diag.phase().await, "finished");
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_pair_cancellation_during_adb_exchange_supersedes_result() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_pair_delay(Duration::from_millis(1000));
+        let diag = test_diagnostics_quiet();
+        let worker_diag = diag.clone();
+        let pair_task = tokio::spawn(async move {
+            worker_diag
+                .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+                .await
+        });
+
+        // The fake records the request before dispatch. Its delayed stage-2
+        // reply makes cancellation deterministic: the blocking adb exchange
+        // is still in flight when the attempt is superseded. The one-second
+        // window stays reliable even under llvm-cov scheduler pressure.
+        assert!(wait_for(&mut || fake.saw_request("host:pair:"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        let err = pair_task
+            .await
+            .expect("manual pair task must join")
+            .expect_err("a superseded pair result must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_cancellation_during_adb_exchange_supersedes_result() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_connect_delay(Duration::from_millis(1000));
+        let diag = test_diagnostics_quiet();
+        let worker_diag = diag.clone();
+        let connect_task = tokio::spawn(async move {
+            worker_diag
+                .wizard_connect("127.0.0.1".to_string(), 5555)
+                .await
+        });
+
+        assert!(wait_for(&mut || fake.saw_request("host:connect:"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        let err = connect_task
+            .await
+            .expect("connect task must join")
+            .expect_err("a superseded connect result must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_cancellation_during_online_verification_supersedes_result() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        fake.set_connect_reply(Some(
+            "connected to 127.0.0.1:5555
+"
+            .to_string(),
+        ));
+        let diag = test_diagnostics_quiet();
+        let worker_diag = diag.clone();
+        let connect_task = tokio::spawn(async move {
+            worker_diag
+                .wizard_connect("127.0.0.1".to_string(), 5555)
+                .await
+        });
+
+        assert!(wait_for(&mut || fake.saw_request("host:devices-l"), WAIT_BOUND).await);
+        diag.cancel_pairing_attempt();
+        let err = connect_task
+            .await
+            .expect("connect task must join")
+            .expect_err("a superseded verification result must not be applied");
+        assert!(err.contains("superseded"), "{err}");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Idle);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_pair_worker_panic_becomes_a_terminal_unknown_failure() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        crate::adb::adb_new_panic_after(0);
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect_err("a panicking pair worker must surface as a pair failure");
+        assert!(err.contains("QR worker task failed"), "{err}");
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::Failed);
+        assert_eq!(progress.failure_kind, Some(WizardFailureKind::Unknown));
+        assert!(progress.retryable);
+        crate::adb::adb_new_hook_clear();
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_worker_panic_becomes_a_terminal_connect_failure() {
+        let fake = crate::testutil::FakeAdb::start();
+        let diag = test_diagnostics_quiet();
+        crate::adb::adb_new_panic_after(0);
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("a panicking connect worker must surface as a connect failure");
+        assert!(err.contains("QR worker task failed"), "{err}");
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::Failed);
+        assert_eq!(
+            progress.failure_kind,
+            Some(WizardFailureKind::ConnectFailed)
+        );
+        assert!(progress.retryable);
+        crate::adb::adb_new_hook_clear();
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_full_flow_refreshes_ports_and_prefers_fresh_live_conflict_endpoint() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let _cache = DiscoveryCacheGuard::new();
+        let diag = test_diagnostics_quiet();
+
+        // Manual discovery first sees the pairing dialog on the old port.
+        diag.start_manual_pairing().await;
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	127.0.0.1:37001
+"
+            .to_string(),
+        ));
+        assert!(
+            wait_for(
+                &mut || {
+                    diag.inner.try_read().is_ok_and(|i| {
+                        i.suggested_pairing_address.as_deref() == Some("127.0.0.1:37001")
+                    })
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "manual discovery must suggest the initially advertised pairing endpoint"
+        );
+
+        // The user reopens the phone dialog before submitting: pairing moves
+        // to :37002. The first stale-shaped failure must re-scan and retry
+        // there inside the same user action.
+        fake.queue_pair_replies(vec![
+            Err("Failed: Wrong password or connection was dropped.".to_string()),
+            Ok("Successfully paired to 127.0.0.1:37002 [guid=adb-scenario]
+"
+            .to_string()),
+        ]);
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	127.0.0.1:37002
+"
+            .to_string(),
+        ));
+        let before_pair = Instant::now();
+        let output = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "123456".to_string())
+            .await
+            .expect("stale pairing endpoint must be refreshed and retried");
+        assert!(output.contains("[guid=adb-scenario]"), "{output}");
+
+        let pair_prefix = "host:pair:123456:";
+        let pair_endpoints: Vec<String> = fake
+            .requests()
+            .iter()
+            .filter_map(|request| request.strip_prefix(pair_prefix).map(str::to_string))
+            .collect();
+        assert_eq!(
+            pair_endpoints,
+            vec!["127.0.0.1:37001", "127.0.0.1:37002"],
+            "first attempt uses the stale form endpoint, exactly one retry uses the fresh advertisement"
+        );
+
+        // Post-pair the connect service also moved ports. Bonjour observed
+        // the canonical record before pairing (stale) and the conflict-renamed
+        // `(2)` record after pairing (fresh); only the fresh port is open.
+        let stale_port = {
+            let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                .expect("bind temporary stale probe port");
+            let port = listener
+                .local_addr()
+                .expect("temporary listener addr")
+                .port();
+            drop(listener);
+            port
+        };
+        let live_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .expect("bind live connect-endpoint probe listener");
+        let live_port = live_listener
+            .local_addr()
+            .expect("live listener addr")
+            .port();
+        let stale_addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, stale_port);
+        let fresh_addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, live_port);
+        {
+            let mut cache = discovery_cache().lock();
+            for (name, addr, first_seen) in [
+                (
+                    "adb-scenario".to_string(),
+                    stale_addr,
+                    before_pair
+                        .checked_sub(Duration::from_millis(1))
+                        .unwrap_or(before_pair),
+                ),
+                ("adb-scenario (2)".to_string(), fresh_addr, Instant::now()),
+            ] {
+                let service = crate::adb::MdnsService {
+                    name: name.clone(),
+                    reg_type: "_adb-tls-connect._tcp.local.".to_string(),
+                    addr,
+                };
+                cache.records.insert(
+                    ("_adb-tls-connect._tcp".to_string(), name, addr),
+                    MdnsRecord {
+                        service,
+                        first_seen,
+                    },
+                );
+            }
+        }
+
+        assert!(
+            wait_for(
+                &mut || {
+                    diag.inner.try_read().is_ok_and(|i| {
+                        i.suggested_connect_address.as_deref() == Some(&fresh_addr.to_string())
+                    })
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "post-pair discovery must pick the fresh, live `(2)` endpoint over the stale canonical one"
+        );
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.guid.as_deref(), Some("adb-scenario"));
+        assert_eq!(progress.stage, PairingStage::ResolvingConnect);
+
+        // Finish the manual flow end-to-end. FakeAdb registers the connected
+        // serial, so online verification must reach `Finished`.
+        diag.wizard_connect("127.0.0.1".to_string(), live_port)
+            .await
+            .expect("fresh connect endpoint must connect");
+        assert_eq!(diag.pairing.progress().stage, PairingStage::Finished);
+        assert!(
+            fake.devices()
+                .iter()
+                .any(|d| d.serial == fresh_addr.to_string() && d.state == "device")
+        );
+        drop(live_listener);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_pairing_discovery_timeout_is_advisory_and_user_retryable() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        // Fire the one-time subnet diagnostic inside the two-second scan so
+        // the manual path exercises the same actionable hint as QR discovery.
+        MDNS_DIAG_DELAY_MS.store(50, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+
+        assert!(
+            wait_for(
+                &mut || {
+                    diag.pairing.progress().failure_kind
+                        == Some(WizardFailureKind::PairingDiscoveryTimeout)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "manual discovery must publish a typed timeout when no advertisement appears"
+        );
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::DiscoveringPairing);
+        assert_eq!(progress.method, Some(PairingMethod::Manual));
+        assert!(
+            progress.retryable,
+            "discovery has stopped, so the inline retry-discovery action is meaningful"
+        );
+        assert!(
+            !diag
+                .pairing
+                .has_running_task(PairingTaskKind::ManualPairingDiscovery),
+            "the timed-out discovery task must exit instead of looping forever"
+        );
+        assert!(
+            phase_is(&diag, "pairing"),
+            "manual entry remains available while the advisory timeout is visible"
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_discovery_survives_mdns_check_failure_and_times_out() {
+        let fake = crate::testutil::FakeAdb::start();
+        fake.set_mdns_fail(Some("backend unavailable".to_string()));
+        let _timing = QrTimingGuard::fast();
+        MANUAL_PAIR_DISCOVERY_TIMEOUT_MS.store(100, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+
+        assert!(
+            wait_for(
+                &mut || {
+                    diag.pairing.progress().failure_kind
+                        == Some(WizardFailureKind::PairingDiscoveryTimeout)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "manual discovery must keep polling and time out after the mdns check failure"
+        );
+        assert!(fake.saw_request("host:mdns:check"));
+        assert!(
+            !diag
+                .pairing
+                .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn manual_wrong_code_is_terminal_and_does_not_retry_same_endpoint() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+        fake.set_mdns_services(Some(
+            "phone	_adb-tls-pairing._tcp	127.0.0.1:37001
+"
+            .to_string(),
+        ));
+        fake.set_pair_reply(Some(Err(
+            "Failed: Wrong password or connection was dropped.".to_string(),
+        )));
+
+        let err = diag
+            .wizard_manual_pair("127.0.0.1".to_string(), 37001, "000000".to_string())
+            .await
+            .expect_err("wrong pairing code must surface as a failure");
+        assert!(err.contains("Wrong password"), "{err}");
+
+        let pair_attempts = fake
+            .requests()
+            .iter()
+            .filter(|request| request.starts_with("host:pair:"))
+            .count();
+        assert_eq!(
+            pair_attempts, 1,
+            "without a different fresh endpoint there must be no bogus retry"
+        );
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::Failed);
+        assert_eq!(
+            progress.failure_kind,
+            Some(WizardFailureKind::WrongPairingCodeOrDropped)
+        );
+        assert!(progress.retryable);
+        assert_eq!(
+            progress.pairing_endpoint.as_deref(),
+            Some("127.0.0.1:37001")
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn connect_ack_without_online_device_records_verification_failure() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        CONNECT_VERIFY_TIMEOUT_MS.store(80, Ordering::Relaxed);
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+        // A custom success body does not register the device in FakeAdb:
+        // wire-level `adb connect` succeeds, but the endpoint never appears
+        // in `host:devices` as an online device.
+        fake.set_connect_reply(Some(
+            "connected to 127.0.0.1:5555
+"
+            .to_string(),
+        ));
+
+        let err = diag
+            .wizard_connect("127.0.0.1".to_string(), 5555)
+            .await
+            .expect_err("unverified connect must fail");
+        assert!(err.contains("did not come online"), "{err}");
+        let progress = diag.pairing.progress();
+        assert_eq!(progress.stage, PairingStage::Failed);
+        assert_eq!(
+            progress.failure_kind,
+            Some(WizardFailureKind::ConnectVerificationFailed)
+        );
+        assert!(progress.retryable);
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
+    async fn starting_qr_supersedes_manual_discovery_attempt() {
+        let fake = crate::testutil::FakeAdb::start();
+        let _timing = QrTimingGuard::fast();
+        let diag = test_diagnostics_quiet();
+        diag.start_manual_pairing().await;
+        let manual_attempt = diag.pairing.progress().attempt;
+        assert!(
+            diag.pairing
+                .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+        );
+
+        diag.start_qr_pairing().await;
+        assert!(diag.pairing.progress().attempt > manual_attempt);
+        assert_eq!(diag.pairing.progress().method, Some(PairingMethod::Qr));
+        assert!(
+            wait_for(
+                &mut || {
+                    !diag
+                        .pairing
+                        .has_running_task(PairingTaskKind::ManualPairingDiscovery)
+                },
+                WAIT_BOUND
+            )
+            .await,
+            "the superseded manual discovery task must be aborted"
+        );
+        drop(_timing);
+        drop(fake);
+    }
+
+    #[tokio::test]
     async fn wait_for_returns_false_past_bound() {
         assert!(!wait_for(&mut || false, Duration::from_millis(1)).await);
     }
@@ -5184,20 +7690,49 @@ mod tests {
         let _timing = QrTimingGuard::fast();
         CONNECT_DISCOVERY_TIMEOUT_MS.store(200, Ordering::Relaxed);
         let diag = test_diagnostics_quiet();
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
 
-        // Phase outside the connect-discovery states → cancelled.
+        // Phase outside the connect-discovery states → cancelled even while
+        // the orchestrator attempt itself is live.
         diag.set_phase("init").await;
-        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 0, 0, 9)), None).await;
+        let found = discover_connect_endpoint(
+            &diag,
+            attempt.clone(),
+            Some(Ipv4Addr::new(10, 0, 0, 9)),
+            None,
+            Instant::now(),
+        )
+        .await;
         assert!(found.is_none());
 
-        // Stale QR epoch → epoch guard cancels.
+        // Superseded/cancelled attempt → the orchestrator guard cancels.
         diag.set_phase("waiting-connect-endpoint").await;
-        let found = discover_connect_endpoint(&diag, None, Some(999)).await;
+        diag.cancel_pairing_attempt();
+        let found = discover_connect_endpoint(&diag, attempt, None, None, Instant::now()).await;
         assert!(found.is_none());
 
-        // No service inside the deadline → gives up (also covers the
-        // preferred-IP log arm and the mDNS-poll failure path).
-        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 0, 0, 9)), None).await;
+        // No service inside the deadline → gives up. `preferred_ip: None`
+        // (a defensive arm — production callers always know the paired
+        // host) exercises the no-safe-candidate branch: no open
+        // wireless-debugging endpoint on the LAN is ever a valid pick.
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let found =
+            discover_connect_endpoint(&diag, attempt.clone(), None, None, Instant::now()).await;
+        assert!(found.is_none());
+
+        // Same deadline give-up with a preferred IP — covers the
+        // preferred-IP log arm and the ranked-choice poll with no
+        // eligible service.
+        let found = discover_connect_endpoint(
+            &diag,
+            attempt,
+            Some(Ipv4Addr::new(10, 0, 0, 9)),
+            None,
+            Instant::now(),
+        )
+        .await;
         assert!(found.is_none());
     }
 
@@ -5215,7 +7750,16 @@ mod tests {
              adb-mine\t_adb-tls-connect._tcp\t10.9.9.9:5555\n"
                 .to_string(),
         ));
-        let found = discover_connect_endpoint(&diag, Some(Ipv4Addr::new(10, 9, 9, 9)), None).await;
+        let attempt =
+            diag.begin_pairing_attempt(PairingMethod::Manual, PairingStage::ResolvingConnect);
+        let found = discover_connect_endpoint(
+            &diag,
+            attempt.clone(),
+            Some(Ipv4Addr::new(10, 9, 9, 9)),
+            None,
+            Instant::now(),
+        )
+        .await;
         assert_eq!(
             found,
             Some(SocketAddrV4::new(Ipv4Addr::new(10, 9, 9, 9), 5555))
@@ -5230,7 +7774,12 @@ mod tests {
 
         // `spawn_connect_discovery` — the manual-pair wrapper.
         diag.set_suggested_connect_address(None).await;
-        diag.spawn_connect_discovery(Some(Ipv4Addr::new(10, 9, 9, 9)));
+        diag.spawn_connect_discovery(
+            attempt,
+            Some(Ipv4Addr::new(10, 9, 9, 9)),
+            None,
+            Instant::now(),
+        );
         assert!(wait_for(&mut || suggested_is_some(&diag), WAIT_BOUND).await);
         drop(_timing);
         drop(fake);

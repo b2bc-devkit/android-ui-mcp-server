@@ -92,10 +92,17 @@ impl CdpClient {
                                 "[cdp_client::connect] WebSocket send error for id={id}, method={method}"
                             );
                             // Send failed — remove from pending and notify caller.
-                            let tx = pending_write.lock().await.remove(&id);
-                            if let Some(tx) = tx {
-                                let _ = tx.send(Err("WebSocket send error".to_string()));
-                            }
+                            // A malicious peer can theoretically race an
+                            // unsolicited response into the reader first, so
+                            // absence is ignored rather than treated as an
+                            // invariant violation.
+                            drop(
+                                pending_write
+                                    .lock()
+                                    .await
+                                    .remove(&id)
+                                    .map(|tx| tx.send(Err("WebSocket send error".to_string()))),
+                            );
                         }
                     }
                     CdpCommand::Close => {

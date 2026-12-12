@@ -5,6 +5,7 @@ import type {
   BootstrapPayload,
   EmulatorAvd,
   Snapshot,
+  WizardProgress,
 } from './types.js';
 import { debugLog } from './utils/debugLog.js';
 
@@ -74,6 +75,10 @@ export type UiEvent =
         line?: string;
         error?: string;
       };
+    }
+  | {
+      type: 'wizardProgress';
+      data: { revision: number; progress: WizardProgress };
     };
 
 export interface ToolSummary {

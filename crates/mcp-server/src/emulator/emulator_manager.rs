@@ -1119,8 +1119,9 @@ async fn wait_for_early_exit(child: &mut tokio::process::Child) -> EarlyExit {
 }
 
 /// Process-table snapshot for emulator-process scans — cmdline + exe only,
-/// which is all the kill paths inspect. `#[cfg(test)]` hook can force
-/// `None` so the "cannot list processes" arms are reachable.
+/// which is all the kill paths inspect. Linux tasks are excluded: sysinfo
+/// otherwise reports thread IDs as if they were processes. `#[cfg(test)]`
+/// hook can force `None` so the "cannot list processes" arms are reachable.
 fn emulator_process_snapshot() -> Option<sysinfo::System> {
     use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
     #[cfg(test)]
@@ -1130,6 +1131,7 @@ fn emulator_process_snapshot() -> Option<sysinfo::System> {
     System::new_with_specifics(
         RefreshKind::nothing().with_processes(
             ProcessRefreshKind::nothing()
+                .without_tasks()
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         ),
@@ -1682,6 +1684,9 @@ fn kill_pid(pid: u32) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn kill_pid(pid: u32) -> Result<(), String> {
+    if pid == 0 || i32::try_from(pid).is_err() {
+        return Err(format!("refusing to kill invalid pid {pid}"));
+    }
     let kill = which::which("kill").map_err(|e| format!("kill not found: {e}"))?;
     let pid_arg = pid.to_string();
     match crate::process::command_output_with_timeout(
@@ -2806,6 +2811,8 @@ mod tests {
     use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply, fake_adb_lock};
     use std::path::Path;
     use std::sync::atomic::Ordering;
+
+    const MAX_POSITIVE_PID_T: u32 = 2_147_483_647;
 
     // =====================================================================
     // Test helpers
@@ -4215,7 +4222,7 @@ Manufacturer: Samsung
             EMU_NAME_PROBE_GRACE + Duration::from_secs(1),
             true,
         );
-        PORT_OWNER_OVERRIDE.lock().insert(48101, u32::MAX);
+        PORT_OWNER_OVERRIDE.lock().insert(48101, MAX_POSITIVE_PID_T);
         #[cfg(windows)]
         write_fake_tool(tmp.path(), "taskkill", "exit /b 0\r\n");
         #[cfg(not(windows))]
@@ -4433,7 +4440,7 @@ Manufacturer: Samsung
         );
         // Port owner invisible to sysinfo → kill_pid path → fake
         // taskkill/kill exits 0 → kill succeeds → serial moved to wedged.
-        PORT_OWNER_OVERRIDE.lock().insert(48011, u32::MAX);
+        PORT_OWNER_OVERRIDE.lock().insert(48011, MAX_POSITIVE_PID_T);
         #[cfg(windows)]
         write_fake_tool(tmp.path(), "taskkill", "exit /b 0\r\n");
         #[cfg(not(windows))]
@@ -4993,8 +5000,9 @@ Manufacturer: Samsung
     fn kill_emulator_process_invisible_pid_via_override() {
         let _env = emu_env();
         // Port owner pid that sysinfo cannot see → kill_pid fallback.
-        // u32::MAX can never be a live pid → kill_pid fails → Err.
-        PORT_OWNER_OVERRIDE.lock().insert(49541, u32::MAX);
+        // The maximum positive `pid_t` is not a live pid on supported test
+        // platforms → kill_pid fails without risking a broadcast signal.
+        PORT_OWNER_OVERRIDE.lock().insert(49541, MAX_POSITIVE_PID_T);
         let err = kill_emulator_process("emulator-49540").unwrap_err();
         assert_ne!(err, "");
     }
@@ -5167,6 +5175,14 @@ Manufacturer: Samsung
         assert!(result.is_ok(), "{result:?}");
         // Same pid is now dead → nonzero exit → Err.
         assert!(kill_pid(pid).is_err());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn kill_pid_rejects_pids_that_kill_can_reinterpret() {
+        let _env = emu_env();
+        assert!(kill_pid(0).unwrap_err().contains("invalid pid"));
+        assert!(kill_pid(u32::MAX).unwrap_err().contains("invalid pid"));
     }
 
     #[cfg(windows)]

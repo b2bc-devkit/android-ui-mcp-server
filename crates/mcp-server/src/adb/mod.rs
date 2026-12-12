@@ -4,7 +4,9 @@ mod adb_manager;
 
 pub use adb_manager::{AdbDevice, AdbManager, AdbResult, MdnsService, validate_package_name};
 pub(crate) use adb_manager::{
-    adb_binary_path, is_mdns_connect_serial, mdns_connect_endpoint, track_devices,
+    PairFailure, adb_binary_path, adb_with_server_repair, choose_connect_endpoint,
+    classify_pair_failure, is_mdns_connect_serial, mdns_connect_endpoint, parse_pair_guid,
+    tcp_endpoint_open, track_devices,
 };
 #[cfg(test)]
 pub(crate) use adb_manager::{

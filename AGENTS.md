@@ -44,6 +44,14 @@ npm start              # run Tauri app in release mode
 Mandatory before finishing: `npm run verify:quick` (the Devin Stop hook also
 runs it) and fix all failures. Use `npm run verify` for release-affecting work.
 
+Miri is useful only for targeted pure-logic filters, with isolation disabled
+because even the pairing state machine reads the realtime clock:
+`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p mcp-server pairing::`.
+A full workspace Miri run is not currently expected to complete: large parts
+of the suite intentionally exercise process spawning, sockets and filesystem
+effects that Miri does not support, so the first unsupported-operation failure
+is environmental rather than evidence of undefined behavior.
+
 ## Package manager releases
 
 macOS users install the formula from `b2bc-devkit/homebrew-tap` (a formula,

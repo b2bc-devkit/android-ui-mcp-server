@@ -1062,7 +1062,7 @@ impl ScrcpySession {
     /// # Panics
     ///
     /// This function uses `as` casts that are safe because:
-    /// - x/y are clamped to [0,1], so the result is in [0, scaled_w/h]
+    /// - x/y are clamped to `[0, 1]`, so the result is in `[0, scaled_w/h]`
     /// - scaled_w/h are u32, so the result fits in u32
     #[expect(
         clippy::as_conversions,
@@ -1926,11 +1926,13 @@ impl ScrcpySessionManager {
     #[cfg(test)]
     pub(crate) fn inject_stale_startup_for_test(&self, serial: &str) {
         self.set_startup(serial, ScrcpyStartupPhase::Starting, None);
-        if let Some(status) = self.startup.lock().get_mut(serial) {
-            status.started_at = std::time::Instant::now()
-                .checked_sub(DEVICE_READY_TIMEOUT + std::time::Duration::from_secs(1))
-                .unwrap_or_else(std::time::Instant::now);
-        }
+        self.startup
+            .lock()
+            .get_mut(serial)
+            .expect("inject_stale_startup_for_test inserts the entry before aging it")
+            .started_at = std::time::Instant::now()
+            .checked_sub(DEVICE_READY_TIMEOUT + std::time::Duration::from_secs(1))
+            .unwrap_or_else(std::time::Instant::now);
     }
 
     /// Test-only: remove a startup entry injected by
@@ -1952,8 +1954,8 @@ impl ScrcpySessionManager {
     ///
     /// Marks the serial as permanently stopped: a stream pump waiting for a
     /// replacement session exits immediately instead of lingering for the
-    /// restart window. Internal restarts use [`stop_for_restart`](Self::stop_for_restart),
-    /// which does not mark.
+    /// restart window. Internal restarts use `stop_for_restart`, which does
+    /// not mark.
     ///
     /// # Errors
     ///
@@ -3055,9 +3057,8 @@ mod tests {
             let phases = Arc::clone(&phases);
             let waiting_seen = Arc::clone(&waiting_seen);
             move |p: ScrcpyStartupPhase, d: Option<String>| {
-                if p == ScrcpyStartupPhase::WaitingForDevice {
-                    waiting_seen.store(true, Ordering::SeqCst);
-                }
+                let is_waiting = p == ScrcpyStartupPhase::WaitingForDevice;
+                waiting_seen.fetch_or(is_waiting, Ordering::SeqCst);
                 phases.lock().unwrap().push((p, d));
             }
         };
@@ -3098,9 +3099,8 @@ mod tests {
             let phases = Arc::clone(&phases);
             let booting_seen = Arc::clone(&booting_seen);
             move |p: ScrcpyStartupPhase, d: Option<String>| {
-                if p == ScrcpyStartupPhase::Booting {
-                    booting_seen.store(true, Ordering::SeqCst);
-                }
+                let is_booting = p == ScrcpyStartupPhase::Booting;
+                booting_seen.fetch_or(is_booting, Ordering::SeqCst);
                 phases.lock().unwrap().push((p, d));
             }
         };
@@ -4084,6 +4084,14 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn session_stop_tolerates_adb_manager_failure() {
+        let _fake = crate::testutil::FakeAdb::start();
+        crate::adb::adb_new_fail_next();
+        test_session().stop().await.unwrap();
+        crate::adb::adb_new_hook_clear();
+    }
+
+    #[tokio::test]
     async fn session_drop_cancels_token() {
         let session = test_session();
         let token = session.cancel_token();
@@ -4140,6 +4148,13 @@ mod tests {
         let _env = jar_env();
         let fake = ready_fake(serial);
         let manager = ScrcpySessionManager::new();
+        manager.options.lock().await.insert(
+            serial.to_string(),
+            ScrcpyStreamOptions {
+                share_host_internet: false,
+                ..Default::default()
+            },
+        );
         let (res1, _p1) = manager_start_with_peer(&manager, serial, &fake, 1).await;
         res1.unwrap();
         manager.stop(serial).await.unwrap();

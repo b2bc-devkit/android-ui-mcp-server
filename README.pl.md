@@ -179,6 +179,9 @@ npm run test:e2e            # build:rust (Wireit) + testy e2e Playwright
 cargo run -p mcp-server --example uia2_live
                             # weryfikacja UiAutomator2 end-to-end na żywo na podłączonym
                             # urządzeniu/emulatorze (serial jako pierwszy argument)
+cargo run -p mcp-server --example wireless_pairing_live -- <pairing-ip:pairing-port> <pairing-code>
+                            # weryfikacja parowania Wireless debugging na żywo na prawdziwym
+                            # urządzeniu; dialog parowania z sześciocyfrowym kodem musi być otwarty
 ```
 
 Zobacz [AGENTS.md](AGENTS.md) po szczegóły.

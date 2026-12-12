@@ -292,6 +292,7 @@ mod tests {
         diagnostics.start_broadcaster();
         let mut rx = diagnostics.subscribe();
         let cache = EmulatorCache::new();
+        diagnostics.emit_log_for_test("emulator-cache-nonmatching-event");
         // `broadcast` reads the current cache state and publishes an event.
         cache.broadcast(&diagnostics).await;
         // The bus also carries Snapshot events from the broadcaster — skip

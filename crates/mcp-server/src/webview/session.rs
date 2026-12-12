@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 /// A debuggable WebView discovered on the device.
 #[derive(Clone, Debug)]
 pub struct WebViewInfo {
-    /// Package name resolved from /proc/<pid>/cmdline or the socket name.
+    /// Package name resolved from `/proc/<pid>/cmdline` or the socket name.
     pub package_name: String,
     /// DevTools abstract socket name (without the leading @).
     pub socket_name: String,
@@ -773,11 +773,11 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind http server");
         let port = listener.local_addr().expect("local_addr").port();
         std::thread::spawn(move || {
-            if let Ok((mut s, _)) = listener.accept() {
+            drop(listener.accept().map(|(mut s, _)| {
                 let mut buf = [0u8; 8192];
                 let _ = std::io::Read::read(&mut s, &mut buf);
                 let _ = std::io::Write::write_all(&mut s, response.as_bytes());
-            }
+            }));
         });
         port
     }

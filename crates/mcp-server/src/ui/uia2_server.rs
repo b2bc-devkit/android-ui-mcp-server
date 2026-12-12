@@ -71,6 +71,18 @@ pub(crate) fn fail_next_thread_spawn() {
     SPAWN_FAIL_NEXT.store(true, Ordering::SeqCst);
 }
 
+#[cfg(test)]
+static SPAWN_FAIL_SIDE_EFFECT: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+
+#[cfg(test)]
+static REMOVE_ENTRY_BEFORE_FORWARD_RECORD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn fail_next_thread_spawn_with(side_effect: impl FnOnce() + Send + 'static) {
+    *SPAWN_FAIL_SIDE_EFFECT.lock() = Some(Box::new(side_effect));
+    fail_next_thread_spawn();
+}
+
 /// Spawn a named worker thread; under `cfg(test)` honours
 /// [`SPAWN_FAIL_NEXT`] to simulate an OS spawn failure.
 fn spawn_worker_thread(
@@ -79,6 +91,10 @@ fn spawn_worker_thread(
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
     #[cfg(test)]
     if SPAWN_FAIL_NEXT.swap(false, Ordering::SeqCst) {
+        let side_effect = SPAWN_FAIL_SIDE_EFFECT.lock().take();
+        if let Some(side_effect) = side_effect {
+            side_effect();
+        }
         return Err(std::io::Error::other("test-injected thread spawn failure"));
     }
     std::thread::Builder::new().name(name).spawn(f)
@@ -574,6 +590,20 @@ impl UiAutomatorServers {
             // Record the port as soon as the forward exists so an Error
             // status still shows it and `stop_device_server` can release
             // the rule.
+            #[cfg(test)]
+            {
+                let remove = {
+                    let mut hooks = REMOVE_ENTRY_BEFORE_FORWARD_RECORD.lock();
+                    hooks
+                        .iter()
+                        .position(|hook_serial| hook_serial == serial)
+                        .map(|index| hooks.remove(index))
+                        .is_some()
+                };
+                if remove {
+                    self.entries.lock().remove(serial);
+                }
+            }
             if let Some(entry) = self.entries.lock().get_mut(serial) {
                 entry.port = Some(port);
             }
@@ -1428,14 +1458,14 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            if let Ok((mut stream, _)) = listener.accept() {
+            drop(listener.accept().map(|(mut stream, _)| {
                 let _buf = drain_request(&mut stream);
                 let reply = format!(
                     "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                     body.len()
                 );
                 let _ = stream.write_all(reply.as_bytes());
-            }
+            }));
         });
         port
     }
@@ -1798,8 +1828,19 @@ mod tests {
         assert_eq!(status.state, UiAutomatorState::Disabled);
         assert!(servers.entries.lock()["dev"].session_id.is_none());
 
+        servers.entries.lock().get_mut("dev").unwrap().status =
+            UiAutomatorStatus::new(UiAutomatorState::Running);
         servers.set_enabled(true);
         assert!(servers.is_enabled());
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Running,
+            "an entry that is no longer Disabled must not be reset while enabling"
+        );
+        servers.entries.lock().get_mut("dev").unwrap().status =
+            UiAutomatorStatus::new(UiAutomatorState::Disabled);
+        servers.set_enabled(false);
+        servers.set_enabled(true);
         let status = servers.status("dev").unwrap();
         assert_eq!(status.state, UiAutomatorState::Stopped);
         assert_eq!(servers.entries.lock()["dev"].failures, 0);
@@ -1841,6 +1882,9 @@ mod tests {
     fn worker_spawn_failures_reset_busy_and_surface_errors() {
         // No adb needed: the injected spawn failure fires before any worker
         // I/O, and `reconcile`/`restart` call `spawn_worker_thread` inline.
+        // The failure hook is process-global, so serialize against the other
+        // spawn-failure tests (most already hold this lock through FakeAdb).
+        let _lock = crate::testutil::fake_adb_lock();
         let servers: &'static UiAutomatorServers =
             Box::leak(Box::new(UiAutomatorServers::new(true)));
 
@@ -1863,6 +1907,66 @@ mod tests {
             "unexpected: {err}"
         );
         assert!(!servers.entries.lock()["dev-spawn"].busy);
+    }
+
+    #[test]
+    fn spawn_failure_tolerates_entry_removed_before_cleanup() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        servers
+            .entries
+            .lock()
+            .insert("dev-restart".to_string(), Entry::new(true));
+        fail_next_thread_spawn_with(move || {
+            servers.entries.lock().remove("dev-restart");
+        });
+        let err = servers.restart("dev-restart").unwrap_err();
+        assert!(err.contains("failed to spawn restart worker"), "{err}");
+        assert!(servers.status("dev-restart").is_none());
+
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        fail_next_thread_spawn_with(move || {
+            servers.entries.lock().remove("dev-reconcile");
+        });
+        servers.reconcile(&["dev-reconcile".to_string()]);
+        assert!(servers.status("dev-reconcile").is_none());
+    }
+
+    #[tokio::test]
+    async fn finish_worker_with_unchanged_status_does_not_notify() {
+        let servers = UiAutomatorServers::new(true);
+        let port = 46030;
+        let mut entry = Entry::new(true);
+        entry.port = Some(port);
+        entry.session_id = Some("session".to_string());
+        entry.status = UiAutomatorStatus {
+            state: UiAutomatorState::Running,
+            version: Some("v".to_string()),
+            local_port: Some(port),
+            message: None,
+        };
+        servers.entries.lock().insert("dev".to_string(), entry);
+        let notified = servers.changed.notified();
+        servers.finish_worker(
+            "dev",
+            Ok(Ready {
+                port,
+                session_id: "session".to_string(),
+                version: "v".to_string(),
+            }),
+        );
+        assert_eq!(
+            servers.status("dev").unwrap().state,
+            UiAutomatorState::Running
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), notified)
+                .await
+                .is_err(),
+            "an unchanged worker result must not publish a change notification"
+        );
     }
 
     #[test]
@@ -2008,6 +2112,27 @@ mod tests {
         }));
     }
 
+    #[test]
+    fn ensure_running_tolerates_entry_removal_before_port_record() {
+        let adb = adb_booted("dev-remove-before-forward");
+        let mock = MockUia2::start();
+        adb.map_device_endpoint("tcp:6790", mock.addr());
+        let servers = UiAutomatorServers::new(true);
+        servers
+            .entries
+            .lock()
+            .insert("dev-remove-before-forward".to_string(), Entry::new(true));
+        REMOVE_ENTRY_BEFORE_FORWARD_RECORD
+            .lock()
+            .push("dev-remove-before-forward".to_string());
+
+        let ready = servers
+            .ensure_running("dev-remove-before-forward")
+            .expect("the worker itself can finish after the entry is removed");
+        assert_eq!(ready.version, "10.6.6");
+        assert!(servers.status("dev-remove-before-forward").is_none());
+    }
+
     // ---------- reconcile ----------
 
     #[test]
@@ -2138,8 +2263,12 @@ mod tests {
         // Fresh path went through Starting (no Installing — APKs present).
         assert!(mock.hits("/status") >= 2);
         assert!(mock.hits("/session") >= 1);
-        // Instrumentation shell was spawned on the fake device.
-        assert!(adb.saw_request("am instrument"));
+        // Instrumentation shell was spawned on the fake device. The shell
+        // runs on a detached thread, so wait for its request instead of
+        // racing the already-ready HTTP probe.
+        assert!(wait_until(Duration::from_secs(5), || {
+            adb.saw_request("am instrument")
+        }));
     }
 
     #[test]
@@ -2761,6 +2890,28 @@ mod tests {
             servers.status("dev").unwrap().state,
             UiAutomatorState::Running
         );
+    }
+
+    #[test]
+    fn session_call_tolerates_entry_removal_during_session_refresh() {
+        let servers: &'static UiAutomatorServers =
+            Box::leak(Box::new(UiAutomatorServers::new(true)));
+        let mock = MockUia2::start();
+        insert_running(servers, "dev", mock.port, "old");
+        mock.script(&[(200, r#"{"sessionId":"fresh","value":{}}"#)]);
+        let first = std::cell::Cell::new(true);
+
+        let result = servers.session_call(Some("dev"), |_port, session| {
+            if first.replace(false) {
+                servers.entries.lock().remove("dev");
+                Err(SourceError::InvalidSession)
+            } else {
+                Ok(session.to_string())
+            }
+        });
+
+        assert_eq!(result.as_deref(), Some("fresh"));
+        assert!(servers.status("dev").is_none());
     }
 
     #[test]
@@ -3448,14 +3599,15 @@ mod tests {
         insert_running(servers, "dev", mock.port, "old-session");
         crate::adb::adb_new_fail_next();
         servers.restart("dev").unwrap();
-        crate::adb::adb_new_hook_clear();
         // restart_worker's first AdbManager::new fails → teardown skipped;
-        // ensure_running then reuses the still-running mock server.
+        // ensure_running then reuses the still-running mock server. Keep the
+        // one-shot hook armed until the asynchronous worker has consumed it.
         assert!(wait_until(Duration::from_secs(15), || {
             servers
                 .status("dev")
                 .is_some_and(|s| s.state == UiAutomatorState::Running)
         }));
+        crate::adb::adb_new_hook_clear();
         assert_eq!(
             servers.status("dev").unwrap().version.as_deref(),
             Some("10.6.6")

@@ -170,6 +170,9 @@ npm run test:e2e            # build:rust（Wireit）+ Playwright e2e 测试
 cargo run -p mcp-server --example uia2_live
                             # 在已连接的设备/模拟器上
                             # 进行 UiAutomator2 实时端到端验证（第一个参数为 serial）
+cargo run -p mcp-server --example wireless_pairing_live -- <pairing-ip:pairing-port> <pairing-code>
+                            # 在真实设备上实时验证 Wireless debugging 配对；
+                            # 手机上显示六位验证码的配对对话框必须保持打开
 ```
 
 详情见 [AGENTS.md](AGENTS.md)。

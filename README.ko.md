@@ -174,6 +174,9 @@ npm run test:e2e            # build:rust (Wireit) + Playwright e2e 테스트
 cargo run -p mcp-server --example uia2_live
                             # 연결된 디바이스/에뮬레이터에서
                             # UiAutomator2 라이브 E2E 검증 (첫 번째 인자는 serial)
+cargo run -p mcp-server --example wireless_pairing_live -- <pairing-ip:pairing-port> <pairing-code>
+                            # 실제 기기에서 Wireless debugging 페어링을 라이브로 검증;
+                            # 6자리 코드가 표시된 페어링 대화 상자가 열려 있어야 함
 ```
 
 자세한 내용은 [AGENTS.md](AGENTS.md)를 참조하세요.

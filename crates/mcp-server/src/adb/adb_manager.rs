@@ -290,7 +290,7 @@ pub(crate) fn mdns_connect_endpoint(
 /// Whether a TCP connect to the advertised mDNS endpoint succeeds. A stale
 /// Bonjour record can survive for minutes after wireless debugging moved to
 /// another port; the open endpoint is the only one adb can re-establish.
-fn tcp_endpoint_open(addr: SocketAddrV4) -> bool {
+pub(crate) fn tcp_endpoint_open(addr: SocketAddrV4) -> bool {
     TcpStream::connect_timeout(&std::net::SocketAddr::V4(addr), Duration::from_millis(150)).is_ok()
 }
 
@@ -395,6 +395,155 @@ fn plan_mdns_duplicate_disconnects(
     dropped.sort();
     dropped.dedup();
     dropped
+}
+
+/// Whether `instance` is the mDNS connect instance of the device whose
+/// pair-reply guid is `guid` — exact match, or the same instance carrying
+/// Bonjour's conflict-renaming suffix (`adb-x (2)`). A bare
+/// `starts_with` would false-positive on guid prefixes (`adb-abc` vs
+/// `adb-abcdef`), so the suffix must match the conflict shape exactly.
+fn is_guid_connect_instance(instance: &str, guid: &str) -> bool {
+    if mdns_name_matches(instance, guid) {
+        return true;
+    }
+    let Some(rest) = instance.strip_prefix(guid) else {
+        return false;
+    };
+    has_mdns_conflict_suffix(instance) && rest.starts_with(" (")
+}
+
+/// Choose the `_adb-tls-connect` endpoint to auto-connect after pairing
+/// with the device at `preferred_ip`.
+///
+/// Hard rules, in order:
+///
+/// 1. **Never leave the paired host.** Only advertisements on
+///    `preferred_ip` are eligible — an open wireless-debugging endpoint
+///    elsewhere on the LAN is somebody else's device, and connecting to
+///    it silently would be a security/UX misfire. No eligible candidate
+///    means "no suggestion" — the wizard falls back to manual entry.
+/// 2. **A single eligible candidate wins unprobed** — there is nothing
+///    to disambiguate, and a probe would only add failure modes.
+/// 3. **Duplicates are probed.** Wireless debugging re-registers its
+///    connect service on a new port while the stale record takes minutes
+///    to expire, so several same-host candidates usually mean exactly
+///    one is alive. Probing opens a short TCP connection per candidate —
+///    cheap, and the only ground truth available. When every probe fails
+///    the result is inconclusive (a congested LAN can drop 150ms
+///    connects), so all candidates stay in the ranking rather than
+///    giving up on auto-connect entirely.
+///
+/// Survivors are ranked by, in descending precedence: identity with the
+/// just-paired device (`guid` from the pair reply matches the connect
+/// instance name — the strongest signal adb provides), registration
+/// freshness (first seen after the pair completed beats anything older —
+/// the live registration is always re-published post-pair), canonicity
+/// (no conflict suffix), and finally the lowest port for determinism.
+pub(crate) fn choose_connect_endpoint(
+    services: &[MdnsService],
+    first_seen: &std::collections::HashMap<SocketAddrV4, Instant>,
+    preferred_ip: Ipv4Addr,
+    guid: Option<&str>,
+    paired_at: Instant,
+    endpoint_open: impl Fn(SocketAddrV4) -> bool,
+) -> Option<SocketAddrV4> {
+    let eligible: Vec<&MdnsService> = services
+        .iter()
+        .filter(|s| s.reg_type.contains("_adb-tls-connect"))
+        .filter(|s| *s.addr.ip() == preferred_ip)
+        .collect();
+    if eligible.len() <= 1 {
+        return eligible.first().map(|s| s.addr);
+    }
+    let reachable: Vec<&MdnsService> = eligible
+        .iter()
+        .copied()
+        .filter(|s| endpoint_open(s.addr))
+        .collect();
+    let pool: &[&MdnsService] = if reachable.is_empty() {
+        &eligible
+    } else {
+        &reachable
+    };
+    pool.iter()
+        .max_by_key(|s| {
+            let identity = guid.is_some_and(|g| is_guid_connect_instance(&s.name, g));
+            let fresh = first_seen
+                .get(&s.addr)
+                .is_some_and(|seen| *seen >= paired_at);
+            let canonical = !has_mdns_conflict_suffix(&s.name);
+            // `max_by_key` picks the greatest key; bools order false < true,
+            // and `Reverse` makes the lowest port the deterministic winner.
+            (identity, fresh, canonical, std::cmp::Reverse(s.addr.port()))
+        })
+        .map(|s| s.addr)
+}
+
+/// Classification of a failed `host:pair` exchange, driving the wizard's
+/// recovery action: retry silently with a re-scanned endpoint, restart
+/// the adb server, or surface a typed user-facing message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairFailure {
+    /// The phone reports `Wrong password or connection was dropped` —
+    /// either a mistyped pairing code or an endpoint that died
+    /// mid-handshake (the pairing dialog was reopened on the phone,
+    /// minting a new port, after the address was auto-filled).
+    WrongPasswordOrDropped,
+    /// The endpoint never accepted the pairing connection — a stale
+    /// advertisement, or the phone left the network. Re-scanning for the
+    /// fresh advertisement is the correct repair; restarting the adb
+    /// server fixes nothing.
+    EndpointUnreachable,
+    /// The local adb server or its pairing stack failed — a server
+    /// restart is the plausible repair.
+    ServerFault,
+    /// No recognized marker — report verbatim.
+    Unknown,
+}
+
+/// Classify a `host:pair` failure string (the adb server's reply body or
+/// a client-side wire error) into a [`PairFailure`]. Matching is
+/// case-insensitive on the exact phrases adb uses (AOSP `adb_wifi.cpp` /
+/// `pairing_client.cpp`): `Wrong password or connection was dropped`,
+/// `unable to start pairing client` (the server-side client could not
+/// establish the connection — in practice an endpoint problem) and the
+/// OS-level endpoint errors embedded in replies.
+pub(crate) fn classify_pair_failure(error: &str) -> PairFailure {
+    let lower = error.to_lowercase();
+    if lower.contains("wrong password or connection was dropped")
+        || lower.contains("incorrect pairing code")
+    {
+        PairFailure::WrongPasswordOrDropped
+    } else if lower.contains("unable to create pairing client")
+        || lower.contains("adb server unreachable")
+    {
+        PairFailure::ServerFault
+    } else if lower.contains("unable to start pairing client")
+        || lower.contains("no route to host")
+        || lower.contains("connection refused")
+        || lower.contains("unable to connect")
+        || lower.contains("cannot connect")
+        || lower.contains("timed out")
+        || lower.contains("host is down")
+        || lower.contains("network is unreachable")
+    {
+        PairFailure::EndpointUnreachable
+    } else {
+        PairFailure::Unknown
+    }
+}
+
+/// Extract the device guid from a successful pair reply.
+///
+/// The reply reads `Successfully paired to 192.168.1.2:37357
+/// [guid=adb-24121FDH20001N-zoXAul]`; the guid is the device's
+/// `_adb-tls-connect` mDNS instance name, which makes it the strongest
+/// identity signal when ranking connect endpoints.
+pub(crate) fn parse_pair_guid(message: &str) -> Option<&str> {
+    let start = message.rfind("[guid=")? + "[guid=".len();
+    let end = message[start..].find(']')? + start;
+    let guid = &message[start..end];
+    if guid.is_empty() { None } else { Some(guid) }
 }
 
 /// One framed reply from the ADB smart-socket protocol: a 4-byte status
@@ -975,7 +1124,7 @@ impl AdbManager {
     /// `(no serial number)` transport mid-handshake, or a
     /// `product:`/`model:` group missing `device:`) — that used to surface
     /// as `list_devices: Regex parsing error: missing field` and empty the
-    /// session list. [`parse_devices_long`] skips only the offending
+    /// session list. `parse_devices_long` skips only the offending
     /// lines.
     ///
     /// # Errors
@@ -1558,7 +1707,14 @@ impl AdbManager {
                 message.trim_end(),
                 start.elapsed()
             );
-            AdbResult::ok(format!("Paired with {host}:{port}"))
+            // Preserve the device guid (`[guid=adb-…]`) when the server
+            // reports it — the guid is the connect instance name the
+            // endpoint resolver ranks candidates by.
+            let output = parse_pair_guid(&message).map_or_else(
+                || format!("Paired with {host}:{port}"),
+                |guid| format!("Paired with {host}:{port} [guid={guid}]"),
+            );
+            AdbResult::ok(output)
         } else {
             log::warn!(
                 "[PAIR] pairing failed: {} ({:?})",
@@ -1684,19 +1840,115 @@ impl AdbManager {
     /// `cannot connect to device` or `incorrect pairing code` are *not*
     /// matched: the endpoint answered, so killing the server would fix
     /// nothing (and in tests would needlessly kill the FakeAdb).
+    ///
+    /// Endpoint-level OS errors (`no route to host`, `host is down`,
+    /// `network is unreachable`) are deliberately absent: they mean the
+    /// *phone* cannot be reached — restarting the local server only kills
+    /// every healthy device connection while fixing nothing. The matched
+    /// markers are all local: the server wire itself, client/key material
+    /// creation failure, server-side resource exhaustion, or macOS
+    /// attributing the server's LAN traffic to a stale responsible process.
+    /// `Unable to start pairing client` is deliberately absent: in adb's
+    /// implementation it is `PairingClient::start` failing to reach the
+    /// phone endpoint (wrong/stale port, VPN, LAN isolation), not a server
+    /// fault.
     pub fn error_indicates_server_fault(error: &str) -> bool {
         const MARKERS: &[&str] = &[
-            "unreachable",
-            "no route to host",
-            "host is down",
+            "adb server unreachable",
             "operation not permitted",
             "too many open files",
-            "network is unreachable",
             "protocol fault",
-            "unable to start pairing client",
+            "unable to create pairing client",
         ];
         let lower = error.to_lowercase();
         MARKERS.iter().any(|marker| lower.contains(marker))
+    }
+
+    /// Pair with one automatic endpoint-refresh retry.
+    ///
+    /// The phone mints a new pairing port every time its pairing dialog is
+    /// reopened, while the wizard form holds the port that was advertised
+    /// when the dialog first appeared — the textbook cause of "the code is
+    /// right but pairing fails". When the first attempt fails in a way
+    /// that a stale endpoint explains (`WrongPasswordOrDropped` —
+    /// adb cannot tell a dropped handshake from a wrong code — or
+    /// `EndpointUnreachable`), the adb server's own mDNS listing is
+    /// re-scanned for the host's *current* `_adb-tls-pairing`
+    /// advertisement and, if the port moved, the pair is retried once on
+    /// the fresh endpoint before anything surfaces to the user. A
+    /// genuinely wrong code still fails — but now with confidence, not
+    /// with a stale-port false positive.
+    ///
+    /// `studio-*` advertisements are this app's own QR pairing services —
+    /// their password is not the phone's 6-digit code, so they are never
+    /// a valid manual-pair retry target.
+    pub(crate) fn pair_with_endpoint_refresh(
+        &self,
+        host: &str,
+        port: u16,
+        code: &str,
+    ) -> AdbResult {
+        // Parse once up front — `pair` re-validates anyway, so an invalid
+        // host still produces pair's own verbatim validation error.
+        let Ok(ip) = host.parse::<Ipv4Addr>() else {
+            return self.pair(host, port, code);
+        };
+        let first = self.pair(host, port, code);
+        if first.success {
+            return first;
+        }
+        let error = first.error.clone().unwrap_or_default();
+        let retryable = matches!(
+            classify_pair_failure(&error),
+            PairFailure::WrongPasswordOrDropped | PairFailure::EndpointUnreachable
+        );
+        if !retryable {
+            return first;
+        }
+        let fresh = self.mdns_services().ok().and_then(|services| {
+            services
+                .iter()
+                .filter(|s| s.reg_type.contains("_adb-tls-pairing"))
+                .filter(|s| !s.name.starts_with("studio-"))
+                .find(|s| *s.addr.ip() == ip && s.addr.port() != port)
+                .map(|s| s.addr.port())
+        });
+        let Some(fresh_port) = fresh else {
+            return first;
+        };
+        log::info!(
+            "[PAIR] {host}:{port} failed in a stale-endpoint way — the phone now advertises \
+             pairing on :{fresh_port}; retrying once on the fresh endpoint"
+        );
+        self.pair(host, fresh_port, code)
+    }
+
+    /// Poll `host:devices` until `endpoint` (an `ip:port` serial) reports
+    /// state `device`, or `timeout` elapses. `adb connect` succeeding at
+    /// the wire level only means the server accepted the connect — the
+    /// transport still has to negotiate and materialize. This is the
+    /// end-to-end confirmation that the wizard connected to a live adbd
+    /// and not to a stale advertisement's open socket.
+    pub(crate) fn wait_endpoint_online(
+        &self,
+        endpoint: &str,
+        timeout: Duration,
+        poll: Duration,
+    ) -> bool {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Ok(devices) = self.list_devices()
+                && devices
+                    .iter()
+                    .any(|d| d.serial == endpoint && d.state == "device")
+            {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(poll);
+        }
     }
 
     /// Restart the local ADB server (kill + start). The server is a
@@ -1706,7 +1958,7 @@ impl AdbManager {
     /// whoever spawned it), a dead mDNS backend, or exhausted fds. A fresh
     /// server spawned from *this* process inherits the app's network
     /// context, which is what `host:pair`/`host:connect` need to work.
-    pub fn restart_server(&self) -> AdbResult {
+    pub(crate) fn restart_server(&self) -> AdbResult {
         log::info!("[ADB] restart_server() — killing wedged server and starting a new one");
         let kill = self.kill_server();
         if !kill.success {
@@ -1727,6 +1979,41 @@ impl AdbManager {
     pub fn global() -> Result<Self, String> {
         Self::new()
     }
+}
+
+/// How long to wait after restarting the ADB server before retrying the
+/// failed operation — `ADBServer::start` returns once the daemon forks,
+/// but its wire listener can lag a fraction of a second behind.
+const ADB_SERVER_RESTART_SETTLE: Duration = Duration::from_millis(700);
+
+/// Retry `op` once after restarting the ADB server when the first attempt
+/// fails with an error that indicates the server/OS stack is broken
+/// ([`AdbManager::error_indicates_server_fault`]). Endpoint `FAIL`s
+/// (`cannot connect`, `incorrect pairing code`) and client-side validation
+/// errors (`Invalid …`) are returned as-is: killing the machine-wide adb
+/// server would destroy healthy device connections while repairing nothing.
+pub(crate) fn adb_with_server_repair(
+    manager: &AdbManager,
+    op: impl Fn(&AdbManager) -> AdbResult,
+) -> AdbResult {
+    let first = op(manager);
+    let retry_worthy = first
+        .error
+        .as_deref()
+        .is_some_and(|e| !e.starts_with("Invalid ") && AdbManager::error_indicates_server_fault(e));
+    if first.success || !retry_worthy {
+        return first;
+    }
+    log::info!(
+        "[ADB] {} — restarting ADB server and retrying",
+        first.error.as_deref().unwrap_or("operation failed")
+    );
+    if !manager.restart_server().success {
+        log::warn!("[ADB] server restart failed — reporting the original error");
+        return first;
+    }
+    std::thread::sleep(ADB_SERVER_RESTART_SETTLE);
+    op(manager)
 }
 
 /// Read timeout for each `host:track-devices` frame. The stream is idle
@@ -1814,6 +2101,7 @@ mod tests {
     )]
     use super::*;
     use crate::testutil::{EnvGuard, FakeAdb, FakeDevice, ShellReply};
+    use std::collections::HashMap;
     use std::net::{Ipv4Addr, SocketAddrV4};
 
     /// Points `adb_server_addr()` at a port nothing listens on, for tests
@@ -2060,6 +2348,32 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    fn device_state_and_tokenizer_edge_cases() {
+        for state in [
+            "device",
+            "unauthorized",
+            "offline",
+            "bootloader",
+            "host",
+            "recovery",
+            "rescue",
+            "sideload",
+            "authorizing",
+            "connecting",
+            "detached",
+            "any",
+        ] {
+            assert_eq!(standard_device_state(state), Some(state));
+        }
+        assert_eq!(standard_device_state("not-a-state"), None);
+
+        assert_eq!(whitespace_tokens(""), Vec::new());
+        assert_eq!(whitespace_tokens(" \t"), Vec::new());
+        assert!(parse_devices_long("serial without-a-state\n").is_empty());
+        assert!(parse_devices_long("   device\n").is_empty());
+    }
+
+    #[test]
     fn parse_devices_long_preserves_mdns_serial_containing_spaces() {
         // Real adb 1.0.41 wire line after an mDNS name-conflict rename. The
         // serial itself contains `" (2)"`; splitting at the first space used
@@ -2118,6 +2432,16 @@ off-1                 offline transport_id:2
         assert!(parse_devices_long("").is_empty());
         assert!(parse_devices_long("\n\n  \n").is_empty());
         assert!(parse_devices_long("*noise\n").is_empty());
+    }
+
+    #[test]
+    fn mdns_conflict_suffix_shape() {
+        assert!(!has_mdns_conflict_suffix("adb-x"));
+        assert!(!has_mdns_conflict_suffix("adb-x)"));
+        assert!(!has_mdns_conflict_suffix("adb-x (abc)"));
+        assert!(!has_mdns_conflict_suffix("adb-x ()"));
+        assert!(has_mdns_conflict_suffix("adb-x (2)"));
+        assert!(has_mdns_conflict_suffix("adb-x (42)"));
     }
 
     #[test]
@@ -2308,6 +2632,53 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    fn mdns_duplicate_planner_edge_cases() {
+        fn device(serial: &str) -> AdbDevice {
+            AdbDevice {
+                serial: serial.to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device: None,
+            }
+        }
+        fn service(name: &str, port: u16) -> MdnsService {
+            MdnsService {
+                name: name.to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr: SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
+            }
+        }
+
+        let missing_service = device("adb-missing._adb-tls-connect._tcp");
+        assert_eq!(
+            plan_mdns_duplicate_disconnects(&[missing_service], &[], |_| true),
+            Vec::<String>::new()
+        );
+
+        let canonical_serial = "adb-plan._adb-tls-connect._tcp";
+        let conflicted_serial = "adb-plan (2)._adb-tls-connect._tcp";
+        let devices = vec![device(canonical_serial), device(conflicted_serial)];
+        let services = vec![service("adb-plan", 41001), service("adb-plan (2)", 41002)];
+        let dropped = plan_mdns_duplicate_disconnects(&devices, &services, |_| true);
+        assert_eq!(dropped, vec![conflicted_serial.to_string()]);
+
+        let tie_devices = vec![
+            device("adb-plan (3)._adb-tls-connect._tcp"),
+            device("adb-plan (2)._adb-tls-connect._tcp"),
+        ];
+        let tie_services = vec![
+            service("adb-plan (3)", 42013),
+            service("adb-plan (2)", 42012),
+        ];
+        assert_eq!(
+            plan_mdns_duplicate_disconnects(&tie_devices, &tie_services, |_| true),
+            vec!["adb-plan (3)._adb-tls-connect._tcp".to_string()],
+            "equal conflict-suffix ranks must fall back to deterministic serial ordering"
+        );
+    }
+
+    #[test]
     fn track_devices_streams_frames_then_errors_on_close() {
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu-track")]);
         let addr = fake.addr();
@@ -2330,6 +2701,100 @@ off-1                 offline transport_id:2
         drop(fake);
         let result = handle.join().expect("track_devices thread");
         assert!(result.is_err(), "closed stream must surface an error");
+    }
+
+    #[test]
+    fn list_devices_reports_wire_read_failure() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let mgr = AdbManager::new().unwrap();
+        let server = scripted_adb_server(b"");
+        let err = mgr.list_devices().expect_err("a closed wire must fail");
+        assert!(err.contains("list_devices:"), "{err}");
+        server.join().unwrap();
+
+        let server = scripted_adb_server(b"");
+        let err = mgr.mdns_services().expect_err("a closed wire must fail");
+        assert!(err.contains("mdns services:"), "{err}");
+        server.join().unwrap();
+        crate::testutil::set_adb_addr_override(None);
+    }
+
+    #[test]
+    fn disconnect_mdns_duplicates_survives_disconnect_and_listing_failures() {
+        fn device(serial: &str) -> AdbDevice {
+            AdbDevice {
+                serial: serial.to_string(),
+                state: "device".to_string(),
+                product: None,
+                model: None,
+                device: None,
+            }
+        }
+        fn service(name: &str, port: u16) -> MdnsService {
+            MdnsService {
+                name: name.to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr: SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
+            }
+        }
+
+        let canonical_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let conflicted_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let canonical_port = canonical_listener.local_addr().unwrap().port();
+        let conflicted_port = conflicted_listener.local_addr().unwrap().port();
+        let dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        let devices = vec![
+            device("adb-drop._adb-tls-connect._tcp"),
+            device("adb-drop (2)._adb-tls-connect._tcp"),
+        ];
+        let services = vec![
+            service("adb-drop", canonical_port),
+            service("adb-drop (2)", conflicted_port),
+        ];
+        assert_eq!(
+            mgr.disconnect_mdns_duplicates_with_services(&devices, &services),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            mgr.disconnect_mdns_duplicates(&devices),
+            Vec::<String>::new()
+        );
+        drop(dead);
+        drop(conflicted_listener);
+        drop(canonical_listener);
+    }
+
+    #[test]
+    fn track_devices_rejects_bad_envelopes_and_skips_empty_frames() {
+        fn scripted_server(script: &'static [u8]) -> (SocketAddrV4, std::thread::JoinHandle<()>) {
+            let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let addr =
+                SocketAddrV4::new(Ipv4Addr::LOCALHOST, listener.local_addr().unwrap().port());
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 64];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(script);
+            });
+            (addr, server)
+        }
+
+        let (addr, server) = scripted_server(b"");
+        let err = track_devices(addr, |_| {}).unwrap_err();
+        assert!(err.contains("track-devices:"), "{err}");
+        server.join().unwrap();
+
+        let (addr, server) = scripted_server(b"FAIL0003bad");
+        let err = track_devices(addr, |_| {}).unwrap_err();
+        assert_eq!(err, "track-devices: bad");
+        server.join().unwrap();
+
+        let (addr, server) = scripted_server(b"OKAY0000");
+        let err =
+            track_devices(addr, |_| panic!("empty frames must not be forwarded")).unwrap_err();
+        assert!(err.contains("track-devices:"), "{err}");
+        server.join().unwrap();
     }
 
     #[test]
@@ -2648,6 +3113,7 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "which::which uses libc::access, unsupported by Miri")]
     fn adb_binary_path_prefers_path_then_none() {
         let mut env = EnvGuard::new();
         let dir = tempfile::tempdir().unwrap();
@@ -2664,6 +3130,7 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "which::which uses libc::access, unsupported by Miri")]
     fn adb_binary_path_falls_back_to_sdk_platform_tools() {
         let mut env = EnvGuard::new();
         let dir = tempfile::tempdir().unwrap();
@@ -2769,6 +3236,52 @@ off-1                 offline transport_id:2
         assert!(frame_case(b"OKAY0004ab", OkayBody::WithBody).is_err());
         // Immediate EOF before the status word.
         assert!(frame_case(b"", OkayBody::WithBody).is_err());
+    }
+
+    #[rustfmt::skip]
+    fn pair_frame_case(script: &[u8]) -> std::io::Result<WireReply> {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let script = script.to_vec();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() { let _ = s.write_all(&script); }
+        });
+        let mut stream = TcpStream::connect(addr).unwrap();
+        wire_read_pair_result_frame(&mut stream, Duration::from_secs(5))
+    }
+
+    #[rustfmt::skip]
+    fn data_frame_case(script: &[u8]) -> std::io::Result<Vec<u8>> {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let script = script.to_vec();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() { let _ = s.write_all(&script); }
+        });
+        let mut stream = TcpStream::connect(addr).unwrap();
+        wire_read_data_frame(&mut stream, Duration::from_secs(5))
+    }
+
+    #[test]
+    fn wire_pair_result_frame_variants() {
+        let reply = pair_frame_case(b"OKAY0004data").unwrap();
+        assert!(reply.ok);
+        assert_eq!(reply.body, b"data");
+
+        let err = pair_frame_case(b"\xff\xff\xff\xff").unwrap_err();
+        assert!(
+            err.to_string().contains("non-UTF8 pair result prefix"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn wire_data_frame_rejects_malformed_lengths() {
+        let err = data_frame_case(b"\xff\xff\xff\xff").unwrap_err();
+        assert!(err.to_string().contains("non-UTF8 length prefix"), "{err}");
+
+        let err = data_frame_case(b"zzzz").unwrap_err();
+        assert!(err.to_string().contains("non-hex length prefix"), "{err}");
     }
 
     #[test]
@@ -2879,6 +3392,46 @@ off-1                 offline transport_id:2
     }
 
     #[test]
+    fn disconnect_serial_validation_and_wire_failures() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let mgr = AdbManager::new().unwrap();
+
+        for serial in ["", "bad\nserial"] {
+            let result = mgr.disconnect_serial(serial);
+            assert!(!result.success);
+            assert!(
+                result
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.contains("Invalid serial")),
+                "{serial:?}: {:?}",
+                result.error
+            );
+        }
+
+        let server = scripted_adb_server(b"FAIL0003bad");
+        let result = mgr.disconnect_serial("adb-x._adb-tls-connect._tcp");
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("disconnect: bad"));
+        server.join().unwrap();
+
+        let server = scripted_adb_server(b"");
+        let result = mgr.disconnect_serial("adb-x._adb-tls-connect._tcp");
+        assert!(!result.success);
+        assert!(
+            result
+                .error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("disconnect: ")),
+            "{:?}",
+            result.error
+        );
+        server.join().unwrap();
+
+        crate::testutil::set_adb_addr_override(None);
+    }
+
+    #[test]
     fn result_overrides_restore_slot_on_serial_mismatch() {
         let fake = FakeAdb::start_with(vec![FakeDevice::ready("emu")]);
         let mgr = AdbManager::new().unwrap();
@@ -2944,5 +3497,549 @@ off-1                 offline transport_id:2
         let mgr = AdbManager::new().unwrap();
         assert!(mgr.mdns_check().is_err());
         assert!(mgr.mdns_services().is_err());
+    }
+
+    #[test]
+    fn mdns_check_wire_read_failure_and_restart_kill_failure() {
+        let _lock = crate::testutil::fake_adb_lock();
+        let mgr = AdbManager::new().unwrap();
+
+        let server = scripted_adb_server(b"");
+        let err = mgr.mdns_check().unwrap_err();
+        assert!(err.starts_with("mdns check:"), "{err}");
+        server.join().unwrap();
+        crate::testutil::set_adb_addr_override(None);
+
+        crate::testutil::set_adb_addr_override(Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 1)));
+        let result = mgr.restart_server();
+        assert!(!result.success);
+        crate::testutil::set_adb_addr_override(None);
+    }
+
+    #[test]
+    fn parse_pair_guid_extracts_bracketed_guid() {
+        assert_eq!(
+            parse_pair_guid("Successfully paired to 10.0.0.5:37000 [guid=adb-abc123-xY]\n"),
+            Some("adb-abc123-xY")
+        );
+        assert_eq!(
+            parse_pair_guid("Successfully paired to 10.0.0.5:37000"),
+            None
+        );
+        assert_eq!(parse_pair_guid("no brackets at all"), None);
+        assert_eq!(parse_pair_guid("[guid=]"), None);
+        // Unterminated bracket — no closing `]` means no guid.
+        assert_eq!(parse_pair_guid("[guid=abc"), None);
+    }
+
+    #[test]
+    fn classify_pair_failure_variants() {
+        use PairFailure as PF;
+        assert_eq!(
+            classify_pair_failure("pair: Failed: Wrong password or connection was dropped."),
+            PF::WrongPasswordOrDropped
+        );
+        assert_eq!(
+            classify_pair_failure("incorrect pairing code"),
+            PF::WrongPasswordOrDropped
+        );
+        assert_eq!(
+            classify_pair_failure("pair: Failed: unable to create pairing client."),
+            PF::ServerFault
+        );
+        assert_eq!(
+            classify_pair_failure("pair: ADB server unreachable: connection refused"),
+            PF::ServerFault
+        );
+        assert_eq!(
+            classify_pair_failure("pair: Failed: Unable to start pairing client."),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("unable to connect to 10.0.0.5:37000"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("cannot connect: no route to host"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("connection refused"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(classify_pair_failure("timed out"), PF::EndpointUnreachable);
+        assert_eq!(
+            classify_pair_failure("host is down"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("network is unreachable"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("cannot connect to device"),
+            PF::EndpointUnreachable
+        );
+        assert_eq!(
+            classify_pair_failure("something completely new"),
+            PF::Unknown
+        );
+    }
+
+    #[test]
+    fn server_repair_returns_original_error_when_restart_cannot_verify() {
+        let fake = FakeAdb::start();
+        // No `survive_kill`: the restart's kill makes the fake unreachable,
+        // so `start_server` cannot verify a live server and the repair
+        // wrapper must preserve the original server-fault error.
+        fake.set_connect_reply(Some(
+            "ADB server unreachable: EOF mid-handshake".to_string(),
+        ));
+        let mgr = AdbManager::new().unwrap();
+
+        let result = adb_with_server_repair(&mgr, |m| m.remote_connect("127.0.0.1", 5555));
+        assert!(!result.success);
+        let error = result.error.unwrap_or_default();
+        assert!(error.contains("ADB server unreachable"), "{error}");
+        assert!(fake.saw_request("host:kill"), "repair must attempt restart");
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|r| r.starts_with("host:connect:"))
+                .count(),
+            1,
+            "a failed restart must not produce a second connect attempt"
+        );
+        drop(fake);
+    }
+
+    #[test]
+    fn server_fault_classification_narrowed_to_local_causes() {
+        // Local server/OS-stack faults — restart is the plausible repair.
+        for error in [
+            "pair: ADB server unreachable: eof",
+            "unable to create pairing client",
+            "too many open files",
+            "protocol fault (no status)",
+            "Operation not permitted",
+        ] {
+            assert!(
+                AdbManager::error_indicates_server_fault(error),
+                "{error} should indicate a server fault"
+            );
+        }
+        // Endpoint-level failures — restarting the server would only kill
+        // healthy device connections while fixing nothing.
+        for error in [
+            "unable to connect to 192.168.1.2:37000: No route to host",
+            "host is down",
+            "network is unreachable",
+            "cannot connect to device",
+            "incorrect pairing code",
+            "Failed: Wrong password or connection was dropped.",
+            "Failed: Unable to start pairing client.",
+        ] {
+            assert!(
+                !AdbManager::error_indicates_server_fault(error),
+                "{error} must not trigger a destructive server restart"
+            );
+        }
+    }
+
+    /// Build a connect-type mDNS service at `ip:port` named `name`.
+    fn connect_svc(name: &str, ip: Ipv4Addr, port: u16) -> MdnsService {
+        MdnsService {
+            name: name.to_string(),
+            reg_type: "_adb-tls-connect._tcp".to_string(),
+            addr: SocketAddrV4::new(ip, port),
+        }
+    }
+
+    /// Probe double for an endpoint that never accepts TCP. Kept as a named
+    /// function so tests that must not probe at all do not contain a dead
+    /// closure body; the inconclusive-probe test exercises it for real.
+    fn closed_probe(_: SocketAddrV4) -> bool {
+        false
+    }
+
+    #[test]
+    fn choose_connect_endpoint_hard_filters_to_paired_ip() {
+        let phone = Ipv4Addr::new(192, 168, 5, 117);
+        let stranger = Ipv4Addr::new(192, 168, 5, 99);
+        let now = Instant::now();
+        // A probe that reports every endpoint closed doubles as an oracle:
+        // if a single eligible candidate is probed unnecessarily, the
+        // candidate disappears and the final assertion below fails.
+        let probes = closed_probe;
+
+        // Only a foreign device advertises — no suggestion, ever. This is
+        // the defect the old `reduce` had: it fell back to the *first*
+        // connect service on the LAN.
+        let services = vec![connect_svc("adb-stranger", stranger, 5555)];
+        assert_eq!(
+            choose_connect_endpoint(&services, &HashMap::default(), phone, None, now, probes),
+            None
+        );
+        assert_eq!(
+            choose_connect_endpoint(&[], &HashMap::default(), phone, None, now, probes),
+            None
+        );
+
+        // Pairing-type records are not connect candidates.
+        let pairing = vec![MdnsService {
+            name: "adb-mine".to_string(),
+            reg_type: "_adb-tls-pairing._tcp".to_string(),
+            addr: SocketAddrV4::new(phone, 37000),
+        }];
+        assert_eq!(
+            choose_connect_endpoint(&pairing, &HashMap::default(), phone, None, now, probes),
+            None
+        );
+
+        // A single eligible candidate wins unprobed — nothing to
+        // disambiguate, and probing would only add failure modes.
+        let services = vec![
+            connect_svc("adb-stranger", stranger, 5555),
+            connect_svc("adb-mine", phone, 38873),
+        ];
+        assert_eq!(
+            choose_connect_endpoint(&services, &HashMap::default(), phone, None, now, probes),
+            Some(SocketAddrV4::new(phone, 38873))
+        );
+    }
+
+    #[test]
+    fn choose_connect_endpoint_probe_eliminates_stale_duplicates() {
+        // The exact failure from production logs: the phone advertised
+        // `adb-x` on a dead port and `adb-x (2)` on the live one — the old
+        // code picked by list order and could hit the stale port.
+        let phone = Ipv4Addr::new(192, 168, 5, 117);
+        let now = Instant::now();
+        let services = vec![
+            connect_svc("adb-x", phone, 39611),
+            connect_svc("adb-x (2)", phone, 38873),
+        ];
+        let live = SocketAddrV4::new(phone, 38873);
+        let probe = move |addr: SocketAddrV4| addr == live;
+        assert_eq!(
+            choose_connect_endpoint(&services, &HashMap::default(), phone, None, now, probe),
+            Some(live)
+        );
+
+        // Reversed list order — the outcome must not depend on ordering.
+        let services = vec![
+            connect_svc("adb-x (2)", phone, 38873),
+            connect_svc("adb-x", phone, 39611),
+        ];
+        assert_eq!(
+            choose_connect_endpoint(&services, &HashMap::default(), phone, None, now, probe),
+            Some(live)
+        );
+    }
+
+    #[test]
+    fn choose_connect_endpoint_inconclusive_probe_keeps_all_candidates() {
+        // Every probe failing means the measurement itself is suspect
+        // (congested LAN) — ranking still picks a candidate rather than
+        // giving up on auto-connect.
+        let phone = Ipv4Addr::new(192, 168, 5, 117);
+        let now = Instant::now();
+        let services = vec![
+            connect_svc("adb-x", phone, 39611),
+            connect_svc("adb-x (2)", phone, 38873),
+        ];
+        let chosen = choose_connect_endpoint(
+            &services,
+            &HashMap::default(),
+            phone,
+            Some("adb-x"),
+            now,
+            closed_probe,
+        );
+        // guid identity decides: the canonical instance, not the conflict
+        // suffix.
+        assert_eq!(chosen, Some(SocketAddrV4::new(phone, 39611)));
+    }
+
+    #[test]
+    fn choose_connect_endpoint_ranking_signals() {
+        let phone = Ipv4Addr::new(192, 168, 5, 117);
+        let pair_time = Instant::now();
+        let all_open = |_| true;
+
+        // Freshness: an advertisement first seen *after* the pair beats an
+        // older one even when the older one is canonical.
+        let services = vec![
+            connect_svc("adb-x", phone, 39611),
+            connect_svc("adb-x (2)", phone, 38873),
+        ];
+        let mut first_seen = std::collections::HashMap::new();
+        first_seen.insert(
+            SocketAddrV4::new(phone, 39611),
+            pair_time.checked_sub(Duration::from_secs(60)).unwrap(),
+        );
+        first_seen.insert(
+            SocketAddrV4::new(phone, 38873),
+            pair_time + Duration::from_secs(1),
+        );
+        assert_eq!(
+            choose_connect_endpoint(&services, &first_seen, phone, None, pair_time, all_open),
+            Some(SocketAddrV4::new(phone, 38873)),
+            "the post-pair re-registration is the live one"
+        );
+
+        // Both instances of the pair above carry the guid identity
+        // (`adb-x` exactly, `adb-x (2)` as the same device's conflict
+        // rename), so identity ties there and freshness decides. Identity
+        // only discriminates against *non*-guid instances: a stale exact
+        // guid instance beats a fresh unrelated one.
+        let mixed = vec![
+            connect_svc("adb-x", phone, 39611),
+            connect_svc("adb-y", phone, 38873),
+        ];
+        assert_eq!(
+            choose_connect_endpoint(
+                &mixed,
+                &first_seen,
+                phone,
+                Some("adb-x"),
+                pair_time,
+                all_open
+            ),
+            Some(SocketAddrV4::new(phone, 39611)),
+            "the guid-identical instance is the device we actually paired"
+        );
+
+        // And with the guid present, freshness still breaks the tie
+        // between the device's own canonical and conflict-renamed records.
+        assert_eq!(
+            choose_connect_endpoint(
+                &services,
+                &first_seen,
+                phone,
+                Some("adb-x"),
+                pair_time,
+                all_open
+            ),
+            Some(SocketAddrV4::new(phone, 38873)),
+            "the fresh re-registration of the same device wins"
+        );
+
+        // Without identity/freshness signals the canonical (unsuffixed)
+        // instance wins; ports break remaining ties deterministically.
+        let no_seen = std::collections::HashMap::new();
+        assert_eq!(
+            choose_connect_endpoint(&services, &no_seen, phone, None, pair_time, all_open),
+            Some(SocketAddrV4::new(phone, 39611))
+        );
+        let both_canonical = vec![
+            connect_svc("adb-a", phone, 40002),
+            connect_svc("adb-b", phone, 40001),
+        ];
+        assert_eq!(
+            choose_connect_endpoint(&both_canonical, &no_seen, phone, None, pair_time, all_open),
+            Some(SocketAddrV4::new(phone, 40001)),
+            "lowest port is the deterministic tie-break"
+        );
+    }
+
+    #[test]
+    fn choose_connect_endpoint_guid_prefix_is_not_identity() {
+        // `adb-abc` must not identity-match `adb-abcxyz` — guid prefixes
+        // collide across devices.
+        let phone = Ipv4Addr::new(192, 168, 5, 117);
+        let now = Instant::now();
+        let services = vec![
+            connect_svc("adb-abcxyz", phone, 40001),
+            connect_svc("adb-other", phone, 40002),
+        ];
+        let chosen = choose_connect_endpoint(
+            &services,
+            &HashMap::default(),
+            phone,
+            Some("adb-abc"),
+            now,
+            |_| true,
+        );
+        // No identity match anywhere — canonical ranking decides, and both
+        // are canonical, so the lowest port wins.
+        assert_eq!(chosen, Some(SocketAddrV4::new(phone, 40001)));
+    }
+
+    #[test]
+    fn pair_embeds_guid_in_output() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+        fake.set_pair_reply(Some(Ok(
+            "Successfully paired to 10.0.0.5:37000 [guid=adb-deadbeef-zz]\n".to_string(),
+        )));
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(
+            r.output.as_deref(),
+            Some("Paired with 10.0.0.5:37000 [guid=adb-deadbeef-zz]")
+        );
+        // The default fake reply carries no guid — the output stays bare.
+        fake.set_pair_reply(None);
+        let r = mgr.pair("10.0.0.5", 37000, "999888");
+        assert!(r.success);
+        assert_eq!(r.output.as_deref(), Some("Paired with 10.0.0.5:37000"));
+        drop(fake);
+    }
+
+    #[test]
+    fn pair_with_refresh_retries_on_fresh_endpoint() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+        fake.set_pair_reply(Some(Err(
+            "Failed: Wrong password or connection was dropped.".to_string(),
+        )));
+        // The phone re-opened its pairing dialog: the port moved 37000 →
+        // 37001. The retry must target the fresh port.
+        fake.set_mdns_services(Some(
+            "adb-x\t_adb-tls-pairing._tcp\t10.0.0.5:37001\n".to_string(),
+        ));
+        let r = mgr.pair_with_endpoint_refresh("10.0.0.5", 37000, "123456");
+        assert!(!r.success);
+        let pair_requests: Vec<_> = fake
+            .requests()
+            .into_iter()
+            .filter(|req| req.starts_with("host:pair:"))
+            .collect();
+        assert_eq!(pair_requests.len(), 2, "{pair_requests:?}");
+        assert!(
+            pair_requests[0].ends_with(":10.0.0.5:37000"),
+            "{pair_requests:?}"
+        );
+        assert!(
+            pair_requests[1].ends_with(":10.0.0.5:37001"),
+            "{pair_requests:?}"
+        );
+        drop(fake);
+    }
+
+    #[test]
+    fn pair_with_refresh_no_retry_cases() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+
+        // Success on the first attempt — no retry, no rescan.
+        let r = mgr.pair_with_endpoint_refresh("10.0.0.5", 37000, "123456");
+        assert!(r.success, "{:?}", r.error);
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|req| req.starts_with("host:pair:"))
+                .count(),
+            1
+        );
+
+        // Retryable failure but no fresh advertisement (the listing still
+        // shows the *same* port — nothing to substitute; the `studio-*` QR
+        // service is not a valid target either).
+        fake.set_pair_reply(Some(Err(
+            "Failed: Wrong password or connection was dropped.".to_string(),
+        )));
+        fake.set_mdns_services(Some(
+            "adb-x\t_adb-tls-pairing._tcp\t10.0.0.5:37000\n\
+             studio-abcd\t_adb-tls-pairing._tcp\t10.0.0.5:37009\n"
+                .to_string(),
+        ));
+        let before = fake.requests().len();
+        let r = mgr.pair_with_endpoint_refresh("10.0.0.5", 37000, "123456");
+        assert!(!r.success);
+        let requests = fake.requests();
+        let pair_requests: Vec<_> = requests[before..]
+            .iter()
+            .filter(|req| req.starts_with("host:pair:"))
+            .collect();
+        assert_eq!(pair_requests.len(), 1, "{pair_requests:?}");
+
+        // Non-retryable failure — no rescan at all.
+        fake.set_pair_reply(Some(Err("Failed: bizarre novel error".to_string())));
+        let before = fake.requests().len();
+        let r = mgr.pair_with_endpoint_refresh("10.0.0.5", 37000, "123456");
+        assert!(!r.success);
+        let requests = fake.requests();
+        let new_requests = &requests[before..];
+        assert_eq!(
+            new_requests
+                .iter()
+                .filter(|req| req.starts_with("host:pair:"))
+                .count(),
+            1
+        );
+        assert!(
+            !new_requests.iter().any(|req| req.starts_with("host:mdns")),
+            "an unclassifiable failure must not even trigger the rescan"
+        );
+
+        // Invalid host — pair's own validation error, no refresh logic.
+        let r = mgr.pair_with_endpoint_refresh("999.1.1.1", 37000, "123456");
+        assert!(!r.success);
+        assert!(r.error.unwrap().contains("Invalid IPv4"));
+        drop(fake);
+    }
+
+    #[test]
+    fn pair_with_refresh_survives_mdns_listing_failure() {
+        let fake = FakeAdb::start();
+        let mgr = AdbManager::new().unwrap();
+        fake.set_pair_reply(Some(Err(
+            "Failed: Wrong password or connection was dropped.".to_string(),
+        )));
+        // The rescan itself fails — the original error must be reported,
+        // not a panic and not a fabricated retry.
+        fake.set_mdns_fail(Some("mdns broken".to_string()));
+        let r = mgr.pair_with_endpoint_refresh("10.0.0.5", 37000, "123456");
+        assert!(!r.success);
+        assert!(
+            r.error.unwrap().contains("Wrong password"),
+            "the original pair error must survive a failed rescan"
+        );
+        assert_eq!(
+            fake.requests()
+                .iter()
+                .filter(|req| req.starts_with("host:pair:"))
+                .count(),
+            1
+        );
+        drop(fake);
+    }
+
+    #[test]
+    fn wait_endpoint_online_states() {
+        let fake = FakeAdb::start_with(vec![FakeDevice::ready("10.0.0.9:5555")]);
+        let mgr = AdbManager::new().unwrap();
+
+        // Already online — returns on the first poll.
+        assert!(mgr.wait_endpoint_online(
+            "10.0.0.9:5555",
+            Duration::from_millis(500),
+            Duration::from_millis(5)
+        ));
+        // Unknown endpoint — polls until the timeout, then gives up.
+        assert!(!mgr.wait_endpoint_online(
+            "10.0.0.10:5555",
+            Duration::from_millis(60),
+            Duration::from_millis(5)
+        ));
+        // A device in a transitional state does not count as online.
+        assert!(fake.set_device_state("10.0.0.9:5555", "offline"));
+        assert!(!mgr.wait_endpoint_online(
+            "10.0.0.9:5555",
+            Duration::from_millis(40),
+            Duration::from_millis(5)
+        ));
+        drop(fake);
+
+        // A dead server makes every listing fail — still a clean false.
+        let _dead = DeadAdb::new();
+        let mgr = AdbManager::new().unwrap();
+        assert!(!mgr.wait_endpoint_online(
+            "10.0.0.9:5555",
+            Duration::from_millis(40),
+            Duration::from_millis(5)
+        ));
     }
 }

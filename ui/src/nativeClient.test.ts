@@ -34,7 +34,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { nativeClient } from './nativeClient.js';
-import type { BootstrapPayload } from './types.js';
+import { EMPTY_WIZARD_PROGRESS, type BootstrapPayload } from './types.js';
 
 function setInvokeHandler(command: string, handler: InvokeHandler): void {
   mockState.invokeHandlers.set(command, handler);
@@ -64,6 +64,7 @@ describe('nativeClient', () => {
         showConnectStep: false,
         transport: null,
         pairingMethod: null,
+        wizardProgress: EMPTY_WIZARD_PROGRESS,
         activeSessions: [],
         activeTools: [],
         aiAgents: [],

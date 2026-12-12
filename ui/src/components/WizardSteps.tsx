@@ -27,10 +27,12 @@ import {
   Typography,
 } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Codicon, AppButton, EmptyText, IconButton } from './ui/index.js';
 import { WizardStepCard } from './WizardStepCard.js';
 import { FULL_WIDTH_STYLE } from '../utils/styles.js';
+import type { WizardProgress } from '../types.js';
+import { wizardIssueForProgress, type WizardIssue } from '../utils/wizardProgress.js';
 
 const PARAGRAPH_MARGIN_TOP_12_STYLE: React.CSSProperties = { marginTop: 12 };
 const DIVIDER_MARGIN_STYLE: React.CSSProperties = { margin: '12px 0' };
@@ -45,6 +47,55 @@ export interface WizardAvd {
 }
 
 type Translate = (key: string) => string;
+
+interface WizardIssueAlertProps {
+  t: Translate;
+  issue: WizardIssue | null;
+  onRetry?: () => void;
+  retryLoading?: boolean;
+  retryDisabled?: boolean;
+}
+
+/** Persistent localized failure card embedded in the wizard step that owns recovery. */
+function WizardIssueAlert({
+  t,
+  issue,
+  onRetry,
+  retryLoading = false,
+  retryDisabled = false,
+}: WizardIssueAlertProps): React.ReactElement | null {
+  if (!issue) return null;
+  return (
+    <Alert
+      style={ALERT_MARGIN_BOTTOM_10_STYLE}
+      className="wizard-issue-alert"
+      type={issue.severity}
+      showIcon
+      message={t(issue.titleKey)}
+      description={
+        <Space direction="vertical" size={4}>
+          <Typography.Text>{t(issue.actionKey)}</Typography.Text>
+          {issue.detail ? (
+            <Typography.Text type="secondary">{issue.detail}</Typography.Text>
+          ) : null}
+        </Space>
+      }
+      action={
+        issue.retryable && onRetry ? (
+          <AppButton
+            size="small"
+            icon={<Codicon name="refresh" />}
+            onClick={onRetry}
+            loading={retryLoading}
+            disabled={retryDisabled}
+          >
+            {t('wizardRetry')}
+          </AppButton>
+        ) : undefined
+      }
+    />
+  );
+}
 
 // ─── Step 0: connection target ────────────────────────────────────────────
 
@@ -276,6 +327,8 @@ export interface QrStepProps {
   t: Translate;
   qrImage: string;
   serviceName: string;
+  /** Structured pairing state machine progress for inline failures. */
+  wizardProgress: WizardProgress;
   /** Regenerate the QR pairing code (fresh credentials + image). */
   onRegenerateQr: () => void;
   /** Whether a QR regeneration request is currently in flight. */
@@ -287,11 +340,21 @@ export function QrStep({
   t,
   qrImage,
   serviceName,
+  wizardProgress,
   onRegenerateQr,
   regenerating,
 }: QrStepProps): React.ReactElement {
+  const issue = useMemo(() => wizardIssueForProgress(wizardProgress), [wizardProgress]);
+  const pairingIssue = issue?.step === 'pairing' ? issue : null;
+
   return (
     <WizardStepCard title={t('qrStep')}>
+      <WizardIssueAlert
+        t={t}
+        issue={pairingIssue}
+        onRetry={onRegenerateQr}
+        retryLoading={regenerating}
+      />
       {qrImage ? (
         <div className="qr-wrap">
           <Image className="qr" src={qrImage} alt={t('qrImageAlt')} preview={false} />
@@ -325,6 +388,10 @@ export interface ManualPairStepProps {
   setPairingPort: (value: string) => void;
   setPairingCode: (value: string) => void;
   onSubmitManualPair: () => void;
+  /** Restart manual pairing-endpoint discovery after a discovery timeout. */
+  onRestartPairingDiscovery: () => void;
+  /** Structured pairing state machine progress for inline failures. */
+  wizardProgress: WizardProgress;
   disabled: boolean;
   /** Whether the manual pair request is currently in flight. */
   loading: boolean;
@@ -340,24 +407,57 @@ export function ManualPairStep({
   setPairingPort,
   setPairingCode,
   onSubmitManualPair,
+  onRestartPairingDiscovery,
+  wizardProgress,
   disabled,
   loading,
 }: ManualPairStepProps): React.ReactElement {
+  const issue = useMemo(() => wizardIssueForProgress(wizardProgress), [wizardProgress]);
+  const pairingIssue = issue?.step === 'pairing' ? issue : null;
+  const [dismissedIssueKey, setDismissedIssueKey] = useState<string | null>(null);
+  const visibleIssue =
+    pairingIssue && pairingIssue.key !== dismissedIssueKey ? pairingIssue : null;
+  const dismissCurrentIssue = useCallback(() => {
+    if (pairingIssue) setDismissedIssueKey(pairingIssue.key);
+  }, [pairingIssue]);
   const onPairingIpChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingIp(e.target.value),
-    [setPairingIp],
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      dismissCurrentIssue();
+      setPairingIp(e.target.value);
+    },
+    [dismissCurrentIssue, setPairingIp],
   );
   const onPairingPortChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingPort(e.target.value),
-    [setPairingPort],
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      dismissCurrentIssue();
+      setPairingPort(e.target.value);
+    },
+    [dismissCurrentIssue, setPairingPort],
   );
   const onPairingCodeChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setPairingCode(e.target.value),
-    [setPairingCode],
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      dismissCurrentIssue();
+      setPairingCode(e.target.value);
+    },
+    [dismissCurrentIssue, setPairingCode],
   );
+  const onRetryIssue = useCallback(() => {
+    if (visibleIssue?.kind === 'pairing-discovery-timeout') {
+      onRestartPairingDiscovery();
+    } else {
+      onSubmitManualPair();
+    }
+  }, [visibleIssue, onRestartPairingDiscovery, onSubmitManualPair]);
 
   return (
     <WizardStepCard title={t('manualStep')}>
+      <WizardIssueAlert
+        t={t}
+        issue={visibleIssue}
+        onRetry={onRetryIssue}
+        retryLoading={loading}
+        retryDisabled={disabled}
+      />
       <Row gutter={ROW_GUTTER_10}>
         <Col xs={24} md={12}>
           <Input
@@ -408,12 +508,13 @@ export interface ConnectEndpointStepProps {
   setConnectIp: (value: string) => void;
   setConnectPort: (value: string) => void;
   onSubmitConnect: () => void;
+  /** Structured pairing state machine progress for inline failures. */
+  wizardProgress: WizardProgress;
   disabled: boolean;
   /** Whether the connect request is currently in flight. */
   loading: boolean;
   connectLookupInfoVisible: boolean;
   connectLookupInfoFadingOut: boolean;
-  showConnectDiscoveryWarning: boolean;
 }
 
 /** Physical path (WiFi, after pairing) — enter the device IP:PORT to connect. */
@@ -424,23 +525,44 @@ export function ConnectEndpointStep({
   setConnectIp,
   setConnectPort,
   onSubmitConnect,
+  wizardProgress,
   disabled,
   loading,
   connectLookupInfoVisible,
   connectLookupInfoFadingOut,
-  showConnectDiscoveryWarning,
 }: ConnectEndpointStepProps): React.ReactElement {
+  const issue = useMemo(() => wizardIssueForProgress(wizardProgress), [wizardProgress]);
+  const connectIssue = issue?.step === 'connect' ? issue : null;
+  const [dismissedIssueKey, setDismissedIssueKey] = useState<string | null>(null);
+  const visibleIssue =
+    connectIssue && connectIssue.key !== dismissedIssueKey ? connectIssue : null;
+  const dismissCurrentIssue = useCallback(() => {
+    if (connectIssue) setDismissedIssueKey(connectIssue.key);
+  }, [connectIssue]);
   const onConnectIpChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setConnectIp(e.target.value),
-    [setConnectIp],
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      dismissCurrentIssue();
+      setConnectIp(e.target.value);
+    },
+    [dismissCurrentIssue, setConnectIp],
   );
   const onConnectPortChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setConnectPort(e.target.value),
-    [setConnectPort],
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      dismissCurrentIssue();
+      setConnectPort(e.target.value);
+    },
+    [dismissCurrentIssue, setConnectPort],
   );
 
   return (
     <WizardStepCard title={t('connectStep')}>
+      <WizardIssueAlert
+        t={t}
+        issue={visibleIssue}
+        onRetry={onSubmitConnect}
+        retryLoading={loading}
+        retryDisabled={disabled}
+      />
       {connectLookupInfoVisible ? (
         <Alert
           style={ALERT_MARGIN_BOTTOM_10_STYLE}
@@ -449,15 +571,6 @@ export function ConnectEndpointStep({
           showIcon
           icon={<Spin size="small" />}
           message={t('connectLookupPending')}
-        />
-      ) : null}
-      {showConnectDiscoveryWarning ? (
-        <Alert
-          style={ALERT_MARGIN_BOTTOM_10_STYLE}
-          className="connect-lookup-warning-alert"
-          type="warning"
-          showIcon
-          message={t('connectLookupFailedManual')}
         />
       ) : null}
       <Row gutter={ROW_GUTTER_10}>

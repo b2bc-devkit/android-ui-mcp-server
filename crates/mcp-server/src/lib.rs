@@ -22,6 +22,7 @@ pub mod daemon;
 pub mod diagnostics;
 pub mod emulator;
 pub mod json_rpc;
+pub mod pairing;
 pub mod playwright;
 pub mod process;
 pub mod runtime_assets;

@@ -81,6 +81,10 @@ import {
 } from './utils/logHelpers.js';
 import { getChannelDisplay, getPhaseDisplay, getStatusLevelDisplay } from './utils/phaseHelpers.js';
 import { buildLivePreviewDevices } from './utils/livePreviewDevices.js';
+import {
+  connectFailureRevealsManualStep,
+  freshestWizardProgress,
+} from './utils/wizardProgress.js';
 
 // The live preview section pulls in @yume-chan/scrcpy-decoder-webcodecs —
 // lazy-load it so the decoder stays out of the initial bundle.
@@ -159,7 +163,7 @@ export function App() {
     [activeSessions],
   );
   // ── Error toast system ─────────────────────────────────────────────────
-  const { showError, showSuccess, showInfo } = useErrorToast();
+  const { showError, showSuccess, showInfo, dismissError } = useErrorToast();
 
   // ── Application updater (Homebrew on macOS) ────────────────────────────
   const {
@@ -177,11 +181,21 @@ export function App() {
   const { channelState, eventBusRef, transportRef } = useUiEvents(
     (next, hasLogs) => {
       if (hasLogs) replaceServerLogs(next.logs);
-      setSnapshot({ ...next, logs: EMPTY_SNAPSHOT.logs });
+      setSnapshot((previous) => ({
+        ...next,
+        wizardProgress: freshestWizardProgress(previous.wizardProgress, next.wizardProgress),
+        logs: EMPTY_SNAPSHOT.logs,
+      }));
     },
     appendLog,
     (msg) => {
       showError(`${t('channelError')}: ${msg}`, msg, { t });
+    },
+    (wizardProgress) => {
+      setSnapshot((previous) => ({
+        ...previous,
+        wizardProgress: freshestWizardProgress(previous.wizardProgress, wizardProgress),
+      }));
     },
   );
 
@@ -375,6 +389,7 @@ export function App() {
     showInfo,
     setQrImage,
     setServiceName,
+    dismissError,
   );
 
   // ── Sessions hook ──────────────────────────────────────────────────────
@@ -497,24 +512,24 @@ export function App() {
       snapshot.phase === 'waiting-connect-endpoint' ||
       snapshot.phase === 'waiting-manual-fallback');
 
-  const connectEndpointAutoDiscoveryFailed =
-    isConnectDiscoveryStep && !hasSuggestedConnectAddress && snapshot.showConnectStep;
+  const connectDiscoveryTimedOut =
+    snapshot.wizardProgress.failureKind === 'connect-discovery-timeout';
 
   const showConnectDiscoveryLoading =
     isConnectDiscoveryStep &&
     !hasSuggestedConnectAddress &&
-    !connectEndpointAutoDiscoveryFailed &&
+    !connectDiscoveryTimedOut &&
     (snapshot.phase === 'discovering-connect-endpoint' ||
       snapshot.phase === 'waiting-connect-endpoint');
 
   const { connectLookupInfoVisible, connectLookupInfoFadingOut } = useConnectLookup(
     showConnectDiscoveryLoading,
   );
-  const showConnectDiscoveryWarning =
-    connectEndpointAutoDiscoveryFailed && !connectLookupInfoVisible;
 
   const showConnectStep =
-    snapshot.transport === 'wifi' && Boolean(snapshot.pairingMethod) && snapshot.showConnectStep;
+    snapshot.transport === 'wifi' &&
+    Boolean(snapshot.pairingMethod) &&
+    (snapshot.showConnectStep || connectFailureRevealsManualStep(snapshot.wizardProgress));
 
   // ── Display strings ────────────────────────────────────────────────────
   const channelDisplay = getChannelDisplay(channelState, snapshot.transport, t);
@@ -722,7 +737,6 @@ export function App() {
       isConnectDiscoveryStep,
       showConnectStep,
       showConnectDiscoveryLoading,
-      showConnectDiscoveryWarning,
       connectLookupInfoVisible,
       connectLookupInfoFadingOut,
     }),
@@ -731,7 +745,6 @@ export function App() {
       isConnectDiscoveryStep,
       showConnectStep,
       showConnectDiscoveryLoading,
-      showConnectDiscoveryWarning,
       connectLookupInfoVisible,
       connectLookupInfoFadingOut,
     ],
@@ -801,6 +814,7 @@ export function App() {
           t={t}
           transport={snapshot.transport}
           pairingMethod={snapshot.pairingMethod}
+          wizardProgress={snapshot.wizardProgress}
           qrImage={qrImage}
           serviceName={serviceName}
           pairingIp={wizard.pairingIp}
@@ -825,7 +839,6 @@ export function App() {
           hasSuggestedConnectAddress={connectDiscovery.hasSuggestedConnectAddress}
           isConnectDiscoveryStep={connectDiscovery.isConnectDiscoveryStep}
           showConnectDiscoveryLoading={connectDiscovery.showConnectDiscoveryLoading}
-          showConnectDiscoveryWarning={connectDiscovery.showConnectDiscoveryWarning}
           connectLookupInfoVisible={connectDiscovery.connectLookupInfoVisible}
           connectLookupInfoFadingOut={connectDiscovery.connectLookupInfoFadingOut}
           usbRetryBadgeText={usbRetryBadgeText}

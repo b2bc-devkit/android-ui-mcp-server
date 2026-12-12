@@ -13,6 +13,7 @@ import type { AdbRuntime, BootstrapPayload, Snapshot } from '../types.js';
 import { EMPTY_SNAPSHOT } from '../types.js';
 import { debugLog } from '../utils/debugLog.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
+import { freshestWizardProgress } from '../utils/wizardProgress.js';
 import { useBootstrap } from './useBootstrap.js';
 import type { UiEventBus } from './useUiEvents.js';
 
@@ -83,7 +84,11 @@ export function useSnapshotFeed({
     setAdbRuntime(bootstrapData.adb || null);
     const bootSnap = normalizeSnapshot(bootstrapData.diagnostics);
     replaceServerLogs(bootSnap.logs);
-    setSnapshot({ ...bootSnap, logs: EMPTY_SNAPSHOT.logs });
+    setSnapshot((previous) => ({
+      ...bootSnap,
+      wizardProgress: freshestWizardProgress(previous.wizardProgress, bootSnap.wizardProgress),
+      logs: EMPTY_SNAPSHOT.logs,
+    }));
   }, [bootstrapData, setSnapshot, setQrImage, setServiceName, setAdbRuntime, replaceServerLogs]);
 
   // Re-fetch bootstrap when entering QR discovery phase (new QR code)
@@ -146,7 +151,7 @@ export function useSnapshotFeed({
     setSnapshot((prev) => {
       // When the channel is connected, trust pushed events for live tool activity state.
       const preserveRealtimeState = channelState === 'connected';
-      return normalizeSnapshot({
+      const normalized = normalizeSnapshot({
         ...prev,
         ...pingSnapshot,
         ...(preserveRealtimeState
@@ -158,6 +163,10 @@ export function useSnapshotFeed({
           : {}),
         logs: EMPTY_SNAPSHOT.logs,
       });
+      return {
+        ...normalized,
+        wizardProgress: freshestWizardProgress(prev.wizardProgress, normalized.wizardProgress),
+      };
     });
   }, [pingSnapshot, channelState, setSnapshot, replaceServerLogs]);
 

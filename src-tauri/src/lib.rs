@@ -17,10 +17,11 @@ use commands::{
     stop_live_preview, subscribe_ui_events, ui_command,
 };
 use tauri::{Listener, Manager};
-// Menu/tray builders only appear inside `build_tray_icon` — AppKit requires
-// menu objects to be created on the main thread, so macOS test builds
-// (libtest runs on worker threads) compile that function out entirely.
-#[cfg(not(all(test, target_os = "macos")))]
+// Menu/tray builders only appear inside `build_tray_icon`. Native menu
+// objects must be created by the platform GUI runtime on the main thread
+// (AppKit/GTK enforce this), while libtest runs on worker threads under
+// `MockRuntime`, so test builds compile that function out entirely.
+#[cfg(not(test))]
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -185,9 +186,9 @@ fn handle_tray_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str
         }
         "hide" => {
             log::trace!("[app] tray menu: hide");
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+            let _ = app.get_webview_window(MAIN_WINDOW_LABEL).inspect(|window| {
                 let _ = window.hide();
-            }
+            });
         }
         "restart_mcp" => {
             log::trace!("[app] tray menu: restart MCP");
@@ -211,11 +212,10 @@ fn handle_tray_menu_event<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str
 // `cargo test` — it stays on one line with the (covered) registration call;
 // `show_main_window` itself is covered by tests.
 //
-// `cfg`: AppKit panics when NSMenu/NSStatusItem are created off the main
-// thread (`muda::Menu can only be created on the main thread`) and libtest
-// only ever runs on worker threads — so on macOS this function exists only
-// in production builds. Windows/Linux have no such restriction.
-#[cfg(not(all(test, target_os = "macos")))]
+// `cfg`: AppKit and GTK both panic when native menu/tray objects are created
+// off the main GUI thread, and libtest only ever runs on worker threads under
+// `MockRuntime` — so this function exists only in production builds.
+#[cfg(not(test))]
 #[rustfmt::skip]
 fn build_tray_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> {
     log::trace!("[app::build_tray_icon] entered");
@@ -344,10 +344,11 @@ fn app_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> 
         }
     }
 
-    // On macOS, AppKit forbids menu/tray creation off the main thread —
-    // libtest runs on worker threads, so test builds skip the tray (the
-    // same constraint that rules out `Builder::build` in tests, above).
-    #[cfg(not(all(test, target_os = "macos")))]
+    // Native menu/tray creation is restricted to the platform GUI main
+    // thread (AppKit/GTK enforce this) — libtest runs on worker threads, so
+    // test builds skip the tray (the same constraint that rules out
+    // `Builder::build` in tests, above).
+    #[cfg(not(test))]
     build_tray_icon(app)?;
 
     // The app launches straight into the system tray (no window is
@@ -647,7 +648,7 @@ mod tests {
     /// which `notify_running_in_tray` tolerates). Uses an unmanaged app so
     /// `app_setup`'s own `AppRuntime::new` is the managed instance.
     #[test]
-    fn app_setup_manages_runtime_and_builds_tray() {
+    fn app_setup_manages_runtime_without_native_tray() {
         use tauri::Emitter as _;
         let (_env, _home) = sandbox_home();
         let app = tauri::test::mock_builder()

@@ -36,6 +36,13 @@ import { getSessionDedupKey } from '../utils/sessionHelpers.js';
 
 const LEADING_SLASH_RE = /^\//;
 
+/**
+ * Shared notification key for wizard step errors: a new error replaces the
+ * previous one instead of stacking, and a later success dismisses it — a
+ * resolved problem never lingers next to the success message.
+ */
+const WIZARD_ERROR_KEY = 'wizard-action-error';
+
 /** POST a JSON body to the given wizard endpoint and return the parsed response. */
 const postJson = async (url: string, body: Record<string, unknown>) => {
   const operation = url.replace(LEADING_SLASH_RE, '').replaceAll('/', '.').replaceAll('-', '_');
@@ -55,12 +62,13 @@ export function useWizard(
   showError: (
     title: string,
     details?: string | Error | unknown,
-    options?: { t?: (key: string) => string },
+    options?: { t?: (key: string) => string; transient?: boolean; key?: string },
   ) => void,
   showSuccess: (title: string) => void,
   showInfo: (title: string) => void,
   setQrImage: (value: string) => void,
   setServiceName: (value: string) => void,
+  dismissError?: (key: string) => void,
 ): {
   pairingIp: string;
   setPairingIp: React.Dispatch<React.SetStateAction<string>>;
@@ -164,9 +172,13 @@ export function useWizard(
         pairingPort: Number(pairingPort),
         pairingCode,
       });
-      if (mountedRef.current) showSuccess(t('statusManualAccepted'));
+      if (mountedRef.current) {
+        dismissError?.(WIZARD_ERROR_KEY);
+        showSuccess(t('statusManualAccepted'));
+      }
     } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
+      if (mountedRef.current)
+        showError(String(error), error, { t, transient: true, key: WIZARD_ERROR_KEY });
     } finally {
       if (mountedRef.current) setWizardActionInFlight(null);
     }
@@ -182,9 +194,13 @@ export function useWizard(
     setWizardActionInFlight('connect');
     try {
       await postJson('/wizard/connect', { connectIp, connectPort: Number(connectPort) });
-      if (mountedRef.current) showSuccess(t('statusConnectAccepted'));
+      if (mountedRef.current) {
+        dismissError?.(WIZARD_ERROR_KEY);
+        showSuccess(t('statusConnectAccepted'));
+      }
     } catch (error) {
-      if (mountedRef.current) showError(String(error), error, { t });
+      if (mountedRef.current)
+        showError(String(error), error, { t, transient: true, key: WIZARD_ERROR_KEY });
     } finally {
       if (mountedRef.current) setWizardActionInFlight(null);
     }
@@ -251,18 +267,22 @@ export function useWizard(
 
     autoSubmittedConnectEndpointRef.current = endpointKey;
 
-    setConnectIp((prev) => prev || ip);
-    setConnectPort((prev) => prev || port);
+    // The auto-submitted endpoint is authoritative for the in-flight attempt:
+    // reflect exactly what was sent so a later inline retry uses the same values.
+    setConnectIp(ip);
+    setConnectPort(port);
 
     let active = true;
     void postJson('/wizard/connect', { connectIp: ip, connectPort: Number(port) })
       .then(() => {
-        if (active) showSuccess(t('statusConnectAccepted'));
+        if (!active) return;
+        dismissError?.(WIZARD_ERROR_KEY);
+        showSuccess(t('statusConnectAccepted'));
       })
       .catch((error) => {
         if (!active) return;
         autoSubmittedConnectEndpointRef.current = null;
-        showError(String(error), error, { t });
+        showError(String(error), error, { t, transient: true, key: WIZARD_ERROR_KEY });
       });
 
     return () => {
@@ -275,6 +295,7 @@ export function useWizard(
     t,
     showError,
     showSuccess,
+    dismissError,
   ]);
 
   // Auto-fill the pairing IP/port when mDNS discovers the phone's

@@ -24,7 +24,7 @@
 //!
 //! This module exposes the TCP listener entrypoint, the host lifecycle state,
 //! the authenticated discovery metadata, and the proxy handshake — all used
-//! by the Tauri app's MCP host startup path in [`crate::commands`].
+//! by the Tauri app's MCP host startup path in `src-tauri/src/commands.rs`.
 
 use crate::diagnostics::{AiAgent, Diagnostics};
 use crate::json_rpc::run_json_rpc;

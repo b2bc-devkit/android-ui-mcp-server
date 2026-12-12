@@ -8,6 +8,7 @@
 
 use crate::diagnostics::{AdbRuntime, Snapshot};
 use crate::emulator::EmulatorAvd;
+use crate::pairing::WizardProgress;
 use serde::Serialize;
 
 /// One event published on the application event bus.
@@ -24,7 +25,7 @@ pub enum AppEvent {
         /// Monotonic revision counter for gap detection.
         revision: u64,
         /// Current diagnostics snapshot.
-        snapshot: Snapshot,
+        snapshot: Box<Snapshot>,
     },
     /// Single log line (replaces `diagnostic-log`).
     Log {
@@ -73,6 +74,15 @@ pub enum AppEvent {
         /// New server state string.
         state: String,
     },
+    /// Structured wireless pairing/connection progress changed.
+    WizardProgress {
+        #[serde(skip)]
+        #[doc(hidden)]
+        /// Monotonic revision counter for gap detection.
+        revision: u64,
+        /// New wizard progress state.
+        progress: WizardProgress,
+    },
 }
 
 /// Stage of an image install progress event.
@@ -95,7 +105,8 @@ impl AppEvent {
         match self {
             Self::Snapshot { revision, .. }
             | Self::AdbRuntimeUpdate { revision, .. }
-            | Self::ServerState { revision, .. } => *revision,
+            | Self::ServerState { revision, .. }
+            | Self::WizardProgress { revision, .. } => *revision,
             _ => 0,
         }
     }
@@ -122,7 +133,7 @@ mod tests {
     fn revision_returns_embedded_value_for_revision_events() {
         let snap = AppEvent::Snapshot {
             revision: 42,
-            snapshot: empty_snapshot(),
+            snapshot: Box::new(empty_snapshot()),
         };
         assert_eq!(snap.revision(), 42);
 
@@ -137,6 +148,12 @@ mod tests {
             runtime: crate::diagnostics::AdbRuntime::default(),
         };
         assert_eq!(adb.revision(), 99);
+
+        let wizard = AppEvent::WizardProgress {
+            revision: 11,
+            progress: WizardProgress::default(),
+        };
+        assert_eq!(wizard.revision(), 11);
     }
 
     #[test]
@@ -165,7 +182,7 @@ mod tests {
     fn snapshot_revision_is_skipped_during_serialization() {
         let event = AppEvent::Snapshot {
             revision: 123,
-            snapshot: empty_snapshot(),
+            snapshot: Box::new(empty_snapshot()),
         };
         let json = serde_json::to_string(&event).expect("serialize");
         // `#[serde(skip)]` on the `revision` field → must not appear in JSON.

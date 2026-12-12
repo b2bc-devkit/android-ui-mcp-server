@@ -248,6 +248,22 @@ fn config_json_to_string(config: &serde_json::Value) -> Result<String, serde_jso
     serde_json::to_string_pretty(config)
 }
 
+/// Write one rendered client config. Tests inject a failure through
+/// `MCP_SETUP_TEST_FAIL_CONFIG_WRITE`; filesystem permissions alone are not
+/// deterministic because root can write through readonly mode bits.
+fn write_config(path: &std::path::Path, output: String) -> std::io::Result<()> {
+    // See `config_json_to_toml` for the `cfg!(test) &&` rationale.
+    let fail_injected =
+        cfg!(test) && std::env::var_os("MCP_SETUP_TEST_FAIL_CONFIG_WRITE").is_some();
+    if fail_injected {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "injected test failure",
+        ));
+    }
+    std::fs::write(path, output)
+}
+
 /// Apply MCP server configuration to selected clients.
 /// Writes the server command into each client's config file.
 ///
@@ -449,7 +465,7 @@ pub fn apply_setup(
                 }
             }
         };
-        if let Err(e) = std::fs::write(&path, output) {
+        if let Err(e) = write_config(&path, output) {
             log::error!("apply_setup: failed to write config for {client_id}: {e}");
             results.push(SetupResult {
                 id: client_id.clone(),
@@ -935,6 +951,17 @@ mod tests {
             "err: {err:?}"
         );
         env._guard.remove("MCP_SETUP_TEST_FAIL_TOML_WRITE");
+    }
+
+    #[test]
+    fn apply_setup_injected_config_write_failure() {
+        let mut env = test_env();
+        env._guard.set("MCP_SETUP_TEST_FAIL_CONFIG_WRITE", "1");
+        let results = apply_setup(&["cursor".to_string()], "cmd", "srv").unwrap();
+        env._guard.remove("MCP_SETUP_TEST_FAIL_CONFIG_WRITE");
+        assert!(!results[0].ok);
+        let err = results[0].error.as_deref().unwrap_or("");
+        assert!(err.contains("Failed to write config"), "err: {err:?}");
     }
 
     #[test]

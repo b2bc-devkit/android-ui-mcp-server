@@ -50,6 +50,21 @@ function DetailsButton({
 export interface ShowErrorOptions {
   /** Optional translation function for button labels. */
   t?: (key: string) => string;
+  /**
+   * Auto-close the toast after a few seconds instead of pinning it.
+   * For errors the user can retry in place (wizard steps), a sticky toast
+   * outlives its meaning: the retry succeeds and the stale error is still
+   * on screen next to the success message — looking exactly like "it
+   * errored, then paired anyway".
+   */
+  transient?: boolean;
+  /**
+   * antd notification key: a later notification with the same key replaces
+   * this one instead of stacking, and {@link useErrorToast}'s
+   * `dismissError(key)` can close it explicitly (e.g. when the operation
+   * it complained about later succeeds).
+   */
+  key?: string;
 }
 
 /**
@@ -114,7 +129,8 @@ export function useErrorToast() {
       notification.error({
         title,
         description: detailsText.length > 120 ? `${detailsText.slice(0, 120)}…` : detailsText,
-        duration: 0,
+        duration: options?.transient ? 6 : 0,
+        key: options?.key,
         placement: 'bottomRight',
         actions: (
           <DetailsButton
@@ -147,5 +163,17 @@ export function useErrorToast() {
     [message],
   );
 
-  return { showError, showSuccess, showInfo };
+  /**
+   * Closes a keyed error notification — used when the operation it
+   * complained about later succeeds, so a resolved problem never lingers
+   * on screen next to the success message.
+   */
+  const dismissError = useCallback(
+    (key: string) => {
+      notification.destroy(key);
+    },
+    [notification],
+  );
+
+  return { showError, showSuccess, showInfo, dismissError };
 }

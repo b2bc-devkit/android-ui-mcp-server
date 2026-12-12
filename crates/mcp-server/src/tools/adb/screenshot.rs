@@ -409,6 +409,14 @@ mod tests {
     }
 
     #[test]
+    fn failure_without_serial_omits_serial_key() {
+        let result = failure(Some("boom".to_string()), None);
+        assert!(!result.success);
+        assert_eq!(result.error.as_deref(), Some("boom"));
+        assert!(!result.data.contains_key("serial"));
+    }
+
+    #[test]
     fn read_pulled_png_reports_read_failure() {
         // A path `std::fs::read` cannot open — the pull-failure arm of
         // `capture_via_file_at` returns earlier, so this mapping is only

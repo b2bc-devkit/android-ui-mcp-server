@@ -66,6 +66,63 @@ export interface AppUpdateStatus {
   checkedAtMs?: number;
 }
 
+// ─── Wireless pairing orchestrator progress ───────────────────────────────
+
+/** Backend stage of one wireless pairing/connection attempt. */
+export type PairingStage =
+  | 'idle'
+  | 'discovering-pairing'
+  | 'pairing'
+  | 'paired'
+  | 'resolving-connect'
+  | 'connecting'
+  | 'verifying-online'
+  | 'finished'
+  | 'failed';
+
+/** Typed wizard failure classification supplied by the backend. */
+export type WizardFailureKind =
+  | 'wrong-pairing-code-or-dropped'
+  | 'pairing-endpoint-unreachable'
+  | 'adb-server-fault'
+  | 'pairing-discovery-timeout'
+  | 'connect-discovery-timeout'
+  | 'connect-failed'
+  | 'connect-verification-failed'
+  | 'unknown';
+
+/** Structured state of the wireless pairing/connection orchestrator. */
+export interface WizardProgress {
+  /** Monotonic backend attempt identifier. */
+  attempt: number;
+  stage: PairingStage;
+  method?: 'qr' | 'manual';
+  /** Pairing endpoint (`ip:port`) involved in the pair step. */
+  pairingEndpoint?: string;
+  /** Final connect endpoint (`ip:port`) resolved or submitted. */
+  connectEndpoint?: string;
+  /** Device guid parsed from the successful pair reply. */
+  guid?: string;
+  failureKind?: WizardFailureKind;
+  /** Raw backend detail — diagnostics fallback only, not the primary UI text. */
+  failureDetail?: string;
+  /** Whether repeating the failed user action is meaningful. */
+  retryable: boolean;
+  /** Unix timestamp (milliseconds) of the backend transition. */
+  updatedAtMs: number;
+  /** Monotonic backend transition sequence (never ties within one app run). */
+  sequence: number;
+}
+
+/** Idle wizard progress used before the first backend snapshot arrives. */
+export const EMPTY_WIZARD_PROGRESS: WizardProgress = {
+  attempt: 0,
+  stage: 'idle',
+  retryable: false,
+  updatedAtMs: 0,
+  sequence: 0,
+};
+
 // ─── Snapshot ──────────────────────────────────────────────────────────────
 
 /** A single active ADB session (USB or WiFi). */
@@ -216,6 +273,8 @@ export interface Snapshot {
    * `_adb-tls-pairing._tcp` mDNS advertisement — pre-fills the manual
    * pairing form; only the 6-digit code still needs typing. */
   suggestedPairingAddress?: string;
+  /** Structured wireless pairing/connection state machine progress. */
+  wizardProgress: WizardProgress;
   activeSessions: ActiveSession[];
   activeTools: ActiveTool[];
   aiAgents: AiAgent[];
@@ -307,6 +366,7 @@ export const EMPTY_SNAPSHOT: Snapshot = {
   showConnectStep: false,
   transport: null,
   pairingMethod: null,
+  wizardProgress: EMPTY_WIZARD_PROGRESS,
   activeSessions: [],
   activeTools: [],
   aiAgents: [],

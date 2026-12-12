@@ -147,6 +147,9 @@ npm run test:e2e            # build:rust (Wireit) + اختبارات e2e عبر 
 cargo run -p mcp-server --example uia2_live
                             # التحقق المباشر من UiAutomator2 من الطرف إلى الطرف على
                             # جهاز/محاكي متصل (serial كأول وسيط)
+cargo run -p mcp-server --example wireless_pairing_live -- <pairing-ip:pairing-port> <pairing-code>
+                            # التحقق المباشر من إقران Wireless debugging على جهاز حقيقي؛
+                            # يجب أن يكون مربع حوار الإقران ذو الرمز المكوّن من ستة أرقام مفتوحاً
 ```
 
 انظر [AGENTS.md](AGENTS.md) للاطلاع على التفاصيل.

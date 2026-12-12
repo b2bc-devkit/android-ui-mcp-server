@@ -15,7 +15,7 @@
 //! is process-global) — [`FakeAdb::start`] blocks until the previous fake
 //! is dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -178,12 +178,20 @@ struct FakeState {
     request_hooks: Vec<(String, String)>,
     /// Body returned for `host:connect:*` (default: success + adds device).
     connect_reply: Option<String>,
+    /// Artificial delay before the `host:connect:*` body is written.
+    connect_delay: Duration,
     /// Stage-2 reply for `host:pair:*` — `Ok` → `OKAY`+body, `Err` →
     /// `FAIL`+body (default: `Successfully paired to <addr>`).
     pair_reply: Option<Result<String, String>>,
+    /// Per-request stage-2 pair replies consumed in arrival order. A script
+    /// is needed when one scenario intentionally answers the first pair
+    /// differently from the automatic retry in the same blocking call.
+    pair_reply_queue: VecDeque<Result<String, String>>,
     /// When set, `host:pair:*` fails at the request-envelope stage
     /// (`FAIL`+msg instead of the bare `OKAY` that precedes stage 2).
     pair_request_fail: Option<String>,
+    /// Artificial delay before the stage-2 `host:pair:*` result frame.
+    pair_delay: Duration,
     /// Body served by `host:mdns:services` (default: empty listing).
     mdns_services_body: Option<String>,
     /// When set, `host:mdns:check`/`host:mdns:services` fail at request
@@ -261,8 +269,11 @@ impl FakeAdb {
             requests: Vec::new(),
             request_hooks: Vec::new(),
             connect_reply: None,
+            connect_delay: Duration::ZERO,
             pair_reply: None,
+            pair_reply_queue: VecDeque::new(),
             pair_request_fail: None,
+            pair_delay: Duration::ZERO,
             mdns_services_body: None,
             mdns_fail: None,
             version_fail: false,
@@ -410,6 +421,13 @@ impl FakeAdb {
         lock_state(&self.state).connect_reply = reply;
     }
 
+    /// Delay the `host:connect:*` body — lets cancellation tests observe the
+    /// request and supersede the wizard while the blocking adb exchange is
+    /// still deterministically in flight.
+    pub fn set_connect_delay(&self, delay: Duration) {
+        lock_state(&self.state).connect_delay = delay;
+    }
+
     /// Override the stage-2 `host:pair:*` reply: `Ok(body)` → bare
     /// `{len}{body}` (the real success frame), `Err(msg)` → `FAIL`+body.
     /// `None` restores the default `Successfully paired to <addr>` success.
@@ -417,11 +435,24 @@ impl FakeAdb {
         lock_state(&self.state).pair_reply = reply;
     }
 
+    /// Queue per-request stage-2 pair replies consumed in arrival order.
+    /// Once the queue is empty, the static [`Self::set_pair_reply`] override
+    /// (or the default success) applies again.
+    pub fn queue_pair_replies(&self, replies: Vec<Result<String, String>>) {
+        lock_state(&self.state).pair_reply_queue = replies.into();
+    }
+
     /// Make `host:pair:*` fail at the request-envelope stage — `FAIL`+msg
     /// instead of the bare `OKAY` preceding the stage-2 result frame.
     /// `None` restores normal two-stage behavior.
     pub fn set_pair_request_fail(&self, msg: Option<String>) {
         lock_state(&self.state).pair_request_fail = msg;
+    }
+
+    /// Delay the stage-2 `host:pair:*` result frame — same deterministic
+    /// in-flight window as [`Self::set_connect_delay`].
+    pub fn set_pair_delay(&self, delay: Duration) {
+        lock_state(&self.state).pair_delay = delay;
     }
 
     /// Body served by `host:mdns:services` — one `name\treg-type\tip:port`
@@ -705,11 +736,16 @@ fn dispatch(
         return write_okay_body(stream, body.as_bytes()).is_ok();
     }
     if let Some(addr) = request.strip_prefix("host:connect:") {
-        let st = lock_state(state);
-        if let Some(reply) = &st.connect_reply {
+        let (reply_override, delay) = {
+            let st = lock_state(state);
+            (st.connect_reply.clone(), st.connect_delay)
+        };
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        if let Some(reply) = &reply_override {
             return write_okay_body(stream, reply.as_bytes()).is_ok();
         }
-        drop(st);
         // Default: succeed and register the device, like real `adb connect`.
         if let Ok(sock) = addr.parse::<SocketAddrV4>() {
             let serial = sock.to_string();
@@ -736,15 +772,15 @@ fn dispatch(
     }
     if let Some(rest) = request.strip_prefix("host:pair:") {
         // host:pair:{code}:{addr}
-        let (request_fail, reply) = {
-            let st = lock_state(state);
+        let (request_fail, reply, delay) = {
+            let mut st = lock_state(state);
             let addr = rest.rsplit(':').next().unwrap_or(rest);
-            (
-                st.pair_request_fail.clone(),
-                st.pair_reply
-                    .clone()
-                    .unwrap_or_else(|| Ok(format!("Successfully paired to {addr}\n"))),
-            )
+            let reply = st
+                .pair_reply_queue
+                .pop_front()
+                .or_else(|| st.pair_reply.clone())
+                .unwrap_or_else(|| Ok(format!("Successfully paired to {addr}\n")));
+            (st.pair_request_fail.clone(), reply, st.pair_delay)
         };
         // Real adb answers pair in two stages: `OKAY` for the request
         // envelope, then an asymmetric result — `FAIL`+len+body on
@@ -755,6 +791,9 @@ fn dispatch(
         }
         if write_okay(stream).is_err() {
             return false;
+        }
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
         }
         return match reply {
             Ok(body) => write_body(stream, body.as_bytes()).is_ok(),

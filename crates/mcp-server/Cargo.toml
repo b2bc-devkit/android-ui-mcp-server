@@ -26,9 +26,12 @@ serde_json = { workspace = true }
 
 # ADB
 adb_client = { version = "3.2", features = ["mdns", "framebuffer"] }
-# System Bonjour/mDNS browse — fallback discovery path and macOS Local
+# Raw multicast mDNS browse — fallback discovery path and macOS Local
 # Network permission trigger (see diagnostics::mdns_services_blocking).
 mdns-sd = "0.19"
+# Event channel type of the mdns-sd browse streams — the continuous
+# discovery collector drains them on dedicated threads.
+flume = { version = "0.11", default-features = false }
 
 # WebSocket (CDP client — used by webview module, not for browser preview)
 tokio-tungstenite = "0.30"

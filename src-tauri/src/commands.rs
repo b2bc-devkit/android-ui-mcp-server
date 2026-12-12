@@ -1,8 +1,9 @@
 use crate::update::AppUpdater;
-use mcp_server::adb::{AdbManager, AdbResult};
+use mcp_server::adb::AdbManager;
 use mcp_server::app_event::{AppEvent, ImageInstallKind};
 use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
 use mcp_server::emulator::{self, EmulatorCache};
+use mcp_server::pairing::WizardProgress;
 use mcp_server::scrcpy::{
     ScrcpySession, ScrcpySessionManager, ScrcpyStreamOptions, ScrcpyVideoPacket,
 };
@@ -311,7 +312,7 @@ async fn stop_mcp_host_inner(mcp_host: &Mutex<Option<McpHost>>) {
 pub(crate) enum UiEvent {
     Snapshot {
         revision: u64,
-        snapshot: Snapshot,
+        snapshot: Box<Snapshot>,
     },
     AdbRuntime {
         revision: u64,
@@ -341,6 +342,11 @@ pub(crate) enum UiEvent {
         line: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+    },
+    /// Structured wireless pairing/connection progress.
+    WizardProgress {
+        revision: u64,
+        progress: WizardProgress,
     },
 }
 
@@ -374,6 +380,9 @@ impl UiEvent {
                 line,
                 error,
             },
+            AppEvent::WizardProgress { revision, progress } => {
+                Self::WizardProgress { revision, progress }
+            }
         }
     }
 }
@@ -470,7 +479,7 @@ pub(crate) async fn subscribe_ui_events_inner(
     let snap = diagnostics.build_snapshot().await;
     let _ = send(UiEvent::Snapshot {
         revision: base_revision,
-        snapshot: snap,
+        snapshot: Box::new(snap),
     });
     let adb = diagnostics.build_adb_runtime().await;
     let _ = send(UiEvent::AdbRuntime {
@@ -514,6 +523,7 @@ async fn forward_ui_events(
                         AppEvent::Log { .. } => "log",
                         AppEvent::EmulatorsUpdate { .. } => "emulatorsUpdate",
                         AppEvent::ImageInstallProgress { .. } => "imageInstallProgress",
+                        AppEvent::WizardProgress { .. } => "wizardProgress",
                     };
                     if event_name != "log" {
                         log::trace!("[UI-EVENT] forwarding {event_name} to frontend");
@@ -536,7 +546,7 @@ async fn forward_ui_events(
                     let snap = diagnostics.build_snapshot().await;
                     let _ = send(UiEvent::Snapshot {
                         revision: resync_revision,
-                        snapshot: snap,
+                        snapshot: Box::new(snap),
                     });
                     let adb = diagnostics.build_adb_runtime().await;
                     let _ = send(UiEvent::AdbRuntime {
@@ -647,47 +657,6 @@ pub(crate) fn is_valid_serial(serial: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
 }
 
-/// How long to wait after restarting the ADB server before retrying the
-/// failed operation — `ADBServer::start` returns once the daemon forks,
-/// but its wire listener can lag a fraction of a second behind.
-const ADB_SERVER_RESTART_SETTLE: std::time::Duration = std::time::Duration::from_millis(700);
-
-/// Retry `op` once after restarting the ADB server when the first attempt
-/// fails with an error that indicates the server/OS stack is broken
-/// ([`AdbManager::error_indicates_server_fault`]). The adb server is a
-/// machine-wide singleton shared by every adb client on the machine, so
-/// it can wedge in ways the app cannot prevent — a stale
-/// responsible-process identity (macOS Local Network attributes the
-/// server's LAN traffic to whoever spawned it), a dead mDNS backend, or
-/// exhausted fds. A fresh server spawned from *this* process runs under
-/// the app's network context — the same repair a manual
-/// `adb kill-server` + `adb start-server` performs. Endpoint `FAIL`s
-/// (`cannot connect`, `incorrect pairing code`) and client-side
-/// validation errors (`Invalid …`) are returned as-is.
-fn adb_with_server_repair(
-    manager: &AdbManager,
-    op: impl Fn(&AdbManager) -> AdbResult,
-) -> AdbResult {
-    let first = op(manager);
-    let retry_worthy = first
-        .error
-        .as_deref()
-        .is_some_and(|e| !e.starts_with("Invalid ") && AdbManager::error_indicates_server_fault(e));
-    if first.success || !retry_worthy {
-        return first;
-    }
-    log::info!(
-        "[ADB] {} — restarting ADB server and retrying",
-        first.error.as_deref().unwrap_or("operation failed")
-    );
-    if !manager.restart_server().success {
-        log::warn!("[ADB] server restart failed — reporting the original error");
-        return first;
-    }
-    std::thread::sleep(ADB_SERVER_RESTART_SETTLE);
-    op(manager)
-}
-
 /// Resolve the command AI clients should spawn for the MCP proxy.
 ///
 /// Homebrew installs `android-mcp-proxy` both at the cask root (for a shell
@@ -756,12 +725,13 @@ fn component_starts_with_digit(component: &std::path::Component<'_>) -> bool {
     }
 }
 
+#[cfg(windows)]
+const ANDROID_MCP_PROXY_FILE_NAME: &str = "android-mcp-proxy.exe";
+#[cfg(not(windows))]
+const ANDROID_MCP_PROXY_FILE_NAME: &str = "android-mcp-proxy";
+
 fn proxy_command_next_to_exe(exe: Option<std::path::PathBuf>) -> String {
-    let proxy_file_name = if cfg!(windows) {
-        "android-mcp-proxy.exe"
-    } else {
-        "android-mcp-proxy"
-    };
+    let proxy_file_name = ANDROID_MCP_PROXY_FILE_NAME;
     exe.as_deref()
         .and_then(std::path::Path::parent)
         .map(|dir| dir.join(proxy_file_name))
@@ -780,9 +750,8 @@ fn default_server_command() -> String {
     proxy_command_next_to_exe(std::env::current_exe().ok())
 }
 
-fn update_status_json(status: crate::update::AppUpdateStatus) -> Result<serde_json::Value, String> {
-    serde_json::to_value(status)
-        .map_err(|error| format!("failed to serialize update status: {error}"))
+fn update_status_json(status: crate::update::AppUpdateStatus) -> serde_json::Value {
+    serde_json::to_value(status).expect("serializing AppUpdateStatus cannot fail")
 }
 
 #[tauri::command]
@@ -1061,7 +1030,7 @@ pub(crate) async fn ui_command_inner(
                 .unwrap_or("wifi");
             // A transport switch abandons any in-flight QR scan and any
             // suggested endpoint from the previous attempt.
-            state.diagnostics.stop_qr_pairing().await;
+            state.diagnostics.cancel_pairing_attempt();
             state.diagnostics.set_suggested_connect_address(None).await;
             state.diagnostics.set_suggested_pairing_address(None).await;
             state
@@ -1083,33 +1052,17 @@ pub(crate) async fn ui_command_inner(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("manual");
             if method == "qr" {
-                state.diagnostics.set_suggested_pairing_address(None).await;
-                state
-                    .diagnostics
-                    .set_pairing_method(Some("qr".to_string()))
-                    .await;
                 // Regenerate the QR credentials + image and spawn the mDNS
                 // watcher BEFORE the phase change — the frontend refetches
                 // bootstrap when it sees `discovering-pairing-endpoint`,
                 // and the credentials must already be fresh by then.
                 state.diagnostics.start_qr_pairing().await;
-                state
-                    .diagnostics
-                    .set_phase("discovering-pairing-endpoint")
-                    .await;
             } else {
-                let was_scanning = state.diagnostics.qr_scanning().await;
-                state.diagnostics.stop_qr_pairing().await;
-                state
-                    .diagnostics
-                    .set_pairing_method(Some(method.to_string()))
-                    .await;
-                state.diagnostics.set_phase("pairing").await;
-                // Auto-detect the phone's `_adb-tls-pairing` endpoint so
+                let was_scanning = state.diagnostics.qr_scanning();
+                // Starts tracked `_adb-tls-pairing` endpoint discovery so
                 // the form only needs the 6-digit code — the advertised
                 // port changes every time the pairing dialog is reopened.
-                state.diagnostics.set_suggested_pairing_address(None).await;
-                state.diagnostics.spawn_pairing_discovery();
+                state.diagnostics.start_manual_pairing().await;
                 if was_scanning {
                     log::info!(
                         "Switched from QR to manual pairing during mDNS scan. Waiting for IP/PORT/CODE."
@@ -1157,21 +1110,7 @@ pub(crate) async fn ui_command_inner(
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|value| u16::try_from(value).ok())
                 .ok_or("connectPort is required")?;
-            log::debug!("[WIZARD] connect request: ip={host} port={port}");
-            let result = tokio::task::spawn_blocking(move || {
-                AdbManager::new().map(|manager| {
-                    adb_with_server_repair(&manager, |m| m.remote_connect(&host, port))
-                })
-            })
-            .await
-            .expect("remote connect task panicked")?;
-            if !result.success {
-                let error = result.error.unwrap_or("connect failed".to_string());
-                log::warn!("[WIZARD] connect failed: {error}");
-                return Err(error);
-            }
-            state.diagnostics.set_phase("finished").await;
-            log::info!("Wizard setup completed. Continuing MCP server startup.");
+            state.diagnostics.wizard_connect(host, port).await?;
             Ok(serde_json::json!({ "success": true }))
         }
         "wizard.pair_manual" => {
@@ -1182,42 +1121,18 @@ pub(crate) async fn ui_command_inner(
                 .and_then(|value| u16::try_from(value).ok())
                 .ok_or("pairingPort is required")?;
             let code = text(&payload, "pairingCode")?;
-            let connect_ip = host.parse::<std::net::Ipv4Addr>().ok();
             log::debug!(
                 "[WIZARD] manual pair request: ip={host} port={port} code_len={}",
                 code.len()
             );
-            // Matches the frontend translator's pairing-start sentence
-            // (PAIRING_ENDPOINT_DETECTED_RE in logHelpers).
-            log::info!("Pairing endpoint detected: {host}:{port}. Starting adb pair...");
-            let result = tokio::task::spawn_blocking(move || {
-                AdbManager::new()
-                    .map(|manager| adb_with_server_repair(&manager, |m| m.pair(&host, port, &code)))
-            })
-            .await
-            .expect("pair task panicked")?;
-            if !result.success {
-                let error = result.error.unwrap_or("pair failed".to_string());
-                log::info!("Manual pairing failed: {error}.");
-                return Err(error);
-            }
-            log::info!(
-                "Manual pairing successful: {}",
-                result.output.unwrap_or_else(|| "OK".to_string())
-            );
-            state.diagnostics.set_suggested_pairing_address(None).await;
             state
                 .diagnostics
-                .set_phase("waiting-connect-endpoint")
-                .await;
-            // The phone's `_adb-tls-connect` advertisement usually lands
-            // within seconds of pairing — discover it in the background so
-            // the connect step can auto-fill/auto-submit.
-            state.diagnostics.spawn_connect_discovery(connect_ip);
+                .wizard_manual_pair(host, port, code)
+                .await?;
             Ok(serde_json::json!({ "success": true }))
         }
         "wizard.reset" => {
-            state.diagnostics.stop_qr_pairing().await;
+            state.diagnostics.cancel_pairing_attempt();
             state.diagnostics.set_phase("init").await;
             state.diagnostics.set_pairing_method(None).await;
             state.diagnostics.set_transport(None).await;
@@ -1229,9 +1144,9 @@ pub(crate) async fn ui_command_inner(
                 .await;
             Ok(serde_json::json!({ "success": true }))
         }
-        "app_update.status" => update_status_json(state.updater.status()),
-        "app_update.check" => update_status_json(state.updater.check_for_updates().await?),
-        "app_update.install" => update_status_json(state.updater.install_update().await?),
+        "app_update.status" => Ok(update_status_json(state.updater.status())),
+        "app_update.check" => Ok(update_status_json(state.updater.check_for_updates().await?)),
+        "app_update.install" => Ok(update_status_json(state.updater.install_update().await?)),
         "app_update.restart" => {
             state.updater.restart_to_update()?;
             state.request_quit();
@@ -2039,7 +1954,7 @@ mod tests {
         let cases = vec![
             AppEvent::Snapshot {
                 revision: 1,
-                snapshot: Snapshot::default(),
+                snapshot: Box::new(Snapshot::default()),
             },
             AppEvent::AdbRuntimeUpdate {
                 revision: 2,
@@ -2063,6 +1978,10 @@ mod tests {
                 line: None,
                 error: None,
             },
+            AppEvent::WizardProgress {
+                revision: 4,
+                progress: WizardProgress::default(),
+            },
         ];
         for (i, app_event) in cases.into_iter().enumerate() {
             let ui_event = UiEvent::from_app_event(app_event);
@@ -2074,6 +1993,37 @@ mod tests {
                 "variant {i} missing type tag: {json}"
             );
         }
+    }
+
+    #[test]
+    fn wizard_progress_event_serializes_frontend_contract() {
+        let event = UiEvent::WizardProgress {
+            revision: 9,
+            progress: WizardProgress {
+                attempt: 3,
+                stage: mcp_server::pairing::PairingStage::Failed,
+                method: Some(mcp_server::pairing::PairingMethod::Manual),
+                failure_kind: Some(
+                    mcp_server::pairing::WizardFailureKind::WrongPairingCodeOrDropped,
+                ),
+                failure_detail: Some("pair failed".to_string()),
+                retryable: true,
+                sequence: 8,
+                ..WizardProgress::default()
+            },
+        };
+        let json = serde_json::to_string(&event).expect("serialize wizard progress");
+        assert!(json.contains("\"type\":\"wizardProgress\""), "{json}");
+        assert!(json.contains("\"revision\":9"), "{json}");
+        assert!(json.contains("\"stage\":\"failed\""), "{json}");
+        assert!(json.contains("\"method\":\"manual\""), "{json}");
+        assert!(
+            json.contains("\"failureKind\":\"wrong-pairing-code-or-dropped\""),
+            "{json}"
+        );
+        assert!(json.contains("\"failureDetail\":\"pair failed\""), "{json}");
+        assert!(json.contains("\"retryable\":true"), "{json}");
+        assert!(json.contains("\"sequence\":8"), "{json}");
     }
 
     /// Contract test: `TouchInput` deserializes from camelCase JSON
@@ -2276,6 +2226,9 @@ mod tests {
     /// restart launcher before the normal coordinated app shutdown.
     #[tokio::test]
     async fn ui_command_inner_app_update_ready_and_restart() {
+        // Restart-to-update ends in the coordinated quit path, whose spawned
+        // cleanup calls `stop_all` on the process-global scrcpy manager.
+        let _scrcpy_guard = scrcpy_test_lock();
         let restart_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let launcher = {
             let restart_count = Arc::clone(&restart_count);
@@ -2323,6 +2276,9 @@ mod tests {
     /// launcher and then follows the same coordinated shutdown as restart.
     #[tokio::test]
     async fn ui_command_inner_app_update_uninstall() {
+        // Uninstall uses the same coordinated quit path as restart; serialize
+        // its process-global scrcpy shutdown against live-preview tests.
+        let _scrcpy_guard = scrcpy_test_lock();
         let launcher = Arc::new(move |_version: &str| Ok(()));
         let updater = AppUpdater::ready_for_test(launcher);
         let (spy, codes) = exit_spy();
@@ -2387,11 +2343,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("android-ui-mcp-server");
         // The production lookup resolves the platform-specific binary name.
-        let proxy = dir.path().join(if cfg!(windows) {
-            "android-mcp-proxy.exe"
-        } else {
-            "android-mcp-proxy"
-        });
+        let proxy = dir.path().join(ANDROID_MCP_PROXY_FILE_NAME);
         std::fs::write(&exe, b"exe").unwrap();
         std::fs::write(&proxy, b"proxy").unwrap();
         assert_eq!(
@@ -2451,8 +2403,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("android-ui-mcp-server");
         std::fs::write(&exe, b"exe").unwrap();
-        assert_eq!(proxy_command_next_to_exe(Some(exe)), "android-mcp-proxy");
-        assert_eq!(proxy_command_next_to_exe(None), "android-mcp-proxy");
+        assert_eq!(
+            proxy_command_next_to_exe(Some(exe)),
+            ANDROID_MCP_PROXY_FILE_NAME
+        );
+        assert_eq!(proxy_command_next_to_exe(None), ANDROID_MCP_PROXY_FILE_NAME);
         // The production wrapper must tolerate whatever current_exe returns.
         let _ = default_server_command();
     }
@@ -3165,6 +3120,26 @@ mod tests {
         .await
         .unwrap_err();
         assert!(err.contains("cannot connect"), "{err}");
+
+        // The connect *succeeds* at the wire level but the device never
+        // materializes online (a stale advertisement's endpoint): the
+        // wizard must report failure instead of a hollow success.
+        // `set_connect_reply` claims success without registering the
+        // device, so the verification poll times out.
+        mcp_server::diagnostics::set_connect_verify_timeout_ms_for_test(80);
+        fake.set_connect_reply(Some("connected to 192.168.1.12:2\n".to_string()));
+        let err = ui_command_inner(
+            &runtime,
+            ui_req(
+                "wizard.connect",
+                serde_json::json!({"connectIp":"192.168.1.12","connectPort":2}),
+            ),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.contains("did not come online"), "{err}");
+        mcp_server::diagnostics::set_connect_verify_timeout_ms_for_test(0);
+        fake.set_connect_reply(Some("cannot connect to device".to_string()));
         let err = ui_command_inner(
             &runtime,
             ui_req(
@@ -3187,6 +3162,75 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.contains("ADB server"), "{err}");
+    }
+
+    /// `adb_with_server_repair`'s full restart-and-retry path: the first
+    /// connect fails with a *server-fault* class error (not an endpoint
+    /// error — those must not restart the server), the repair wrapper
+    /// kills+restarts the server and retries once. `survive_kill` keeps
+    /// FakeAdb alive through the kill so `start_server`'s verification
+    /// succeeds and the retry actually runs; the connect error reply is
+    /// still in force, so the retry fails with the same error.
+    #[tokio::test]
+    async fn ui_command_inner_server_fault_triggers_restart_and_retry() {
+        let _adb_guard = adb_test_lock();
+        let (runtime, _codes) = test_runtime();
+
+        // FakeAdb is process-global — the two scenarios run in sequence,
+        // each with its own fake.
+        {
+            let fake = FakeAdb::start();
+            fake.set_survive_kill(true);
+            fake.set_connect_reply(Some(
+                "ADB server unreachable: EOF mid-handshake".to_string(),
+            ));
+
+            let err = ui_command_inner(
+                &runtime,
+                ui_req(
+                    "wizard.connect",
+                    serde_json::json!({"connectIp":"192.168.1.20","connectPort":9}),
+                ),
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("ADB server unreachable"), "{err}");
+            // The repair wrapper restarted the server (kill reached the
+            // wire) and retried the connect afterwards — two connect
+            // requests total.
+            assert!(
+                fake.saw_request("host:kill"),
+                "repair must restart the server"
+            );
+            let connects = fake
+                .requests()
+                .iter()
+                .filter(|r| r.starts_with("host:connect:"))
+                .count();
+            assert_eq!(connects, 2, "initial attempt plus one post-restart retry");
+        }
+
+        // An endpoint-class error must NOT restart the server — killing
+        // healthy device connections repairs nothing when the phone is
+        // simply unreachable.
+        {
+            let fake = FakeAdb::start();
+            fake.set_connect_reply(Some("cannot connect to device".to_string()));
+            let err = ui_command_inner(
+                &runtime,
+                ui_req(
+                    "wizard.connect",
+                    serde_json::json!({"connectIp":"192.168.1.21","connectPort":9}),
+                ),
+            )
+            .await
+            .unwrap_err();
+            assert!(err.contains("cannot connect"), "{err}");
+            assert!(
+                !fake.saw_request("host:kill"),
+                "endpoint errors must not trigger a destructive server restart"
+            );
+        }
     }
 
     /// `AdbResult::err` → `Err(...)` arms that need a *dead* server:
@@ -5252,6 +5296,11 @@ mod tests {
             line: "x".to_string(),
         })
         .unwrap();
+        tx.send(AppEvent::WizardProgress {
+            revision: 1,
+            progress: WizardProgress::default(),
+        })
+        .unwrap();
         drop(tx);
         let sent_closed = Arc::new(StdMutex::new(Vec::new()));
         let sink_closed = Arc::clone(&sent_closed);
@@ -5272,6 +5321,14 @@ mod tests {
                 .iter()
                 .any(|e| e.contains("Log")),
             "buffered event was not forwarded before close"
+        );
+        assert!(
+            sent_closed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e.contains("WizardProgress")),
+            "wizard progress events must forward on the UI channel"
         );
 
         // Send failure: the first event → `send` returns false → break.
@@ -5452,19 +5509,20 @@ mod tests {
     /// `State` extraction, response marshalling) run exclusively through
     /// `on_message`, which is what `get_ipc_response` drives.
     /// Tauri's local IPC origin is platform-specific: the real WebView uses
-    /// the `tauri://localhost` custom scheme on macOS and
-    /// `http://tauri.localhost` on Windows/Linux. A request URL that doesn't
-    /// match the platform scheme is parsed as a *remote* origin — and the
-    /// resolved ACL only grants app commands on the local context, so every
-    /// IPC is denied ("not allowed. Plugin not found"). (`#[cfg]`-split fns:
-    /// a `cfg!` if/else would leave the other platform's arm as dead,
-    /// uncoverable code in the coverage gate.)
-    #[cfg(target_os = "macos")]
+    /// the `tauri://localhost` custom scheme on desktop platforms other than
+    /// Windows, while Windows and Android use the `http://tauri.localhost`
+    /// wry workaround. A request URL that doesn't match the platform scheme is
+    /// parsed as a *remote* origin — and the resolved ACL only grants app
+    /// commands on the local context, so every IPC is denied ("not allowed.
+    /// Plugin not found"). (`#[cfg]`-split fns: a `cfg!` if/else would leave
+    /// the other platform's arm as dead, uncoverable code in the coverage
+    /// gate.)
+    #[cfg(not(any(windows, target_os = "android")))]
     fn local_origin_url() -> &'static str {
         "tauri://localhost"
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(windows, target_os = "android"))]
     fn local_origin_url() -> &'static str {
         "http://tauri.localhost"
     }

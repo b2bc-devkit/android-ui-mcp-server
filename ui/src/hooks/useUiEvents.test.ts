@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UiEvent } from '../nativeClient.js';
 import { detectRevisionGap } from './useUiEvents.js';
+import { EMPTY_WIZARD_PROGRESS } from '../types.js';
 
 function snapshotEvent(revision: number): UiEvent {
   return {
@@ -18,6 +19,7 @@ function snapshotEvent(revision: number): UiEvent {
         showConnectStep: false,
         transport: null,
         pairingMethod: null,
+        wizardProgress: EMPTY_WIZARD_PROGRESS,
         activeSessions: [],
         activeTools: [],
         aiAgents: [],
@@ -36,6 +38,21 @@ function adbRuntimeEvent(revision: number): UiEvent {
   return {
     type: 'adbRuntime',
     data: { revision, runtime: { installed: true } },
+  };
+}
+
+function wizardProgressEvent(revision: number): UiEvent {
+  return {
+    type: 'wizardProgress',
+    data: {
+      revision,
+      progress: {
+        ...EMPTY_WIZARD_PROGRESS,
+        attempt: 1,
+        stage: 'pairing',
+        method: 'manual',
+      },
+    },
   };
 }
 
@@ -103,6 +120,21 @@ describe('detectRevisionGap', () => {
     const result = detectRevisionGap(adbRuntimeEvent(10), 5);
     expect(result.gap).toBe(true);
     expect(result.nextRevision).toBe(10);
+  });
+
+  it('tracks wizardProgress revisions in the shared event sequence', () => {
+    let last = -1;
+    let result = detectRevisionGap(snapshotEvent(0), last);
+    expect(result.gap).toBe(false);
+    last = result.nextRevision;
+
+    result = detectRevisionGap(wizardProgressEvent(1), last);
+    expect(result.gap).toBe(false);
+    expect(result.nextRevision).toBe(1);
+
+    result = detectRevisionGap(wizardProgressEvent(4), 1);
+    expect(result.gap).toBe(true);
+    expect(result.nextRevision).toBe(4);
   });
 
   it('gap detection works across event types (snapshot → adbRuntime)', () => {

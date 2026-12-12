@@ -53,24 +53,22 @@ pub(crate) fn app_config_dir() -> Option<PathBuf> {
     }
 }
 
+#[cfg(windows)]
+const FALLBACK_APPDATA: &str = "C:\\Users\\user\\AppData\\Roaming";
+#[cfg(not(windows))]
+const FALLBACK_APPDATA: &str = "/nonexistent-app-config";
+
+#[cfg(windows)]
+const FALLBACK_USERPROFILE: &str = "C:\\Users\\user";
+#[cfg(not(windows))]
+const FALLBACK_USERPROFILE: &str = "/nonexistent-home";
+
 fn appdata() -> PathBuf {
-    app_config_dir().unwrap_or_else(|| {
-        PathBuf::from(if cfg!(windows) {
-            "C:\\Users\\user\\AppData\\Roaming"
-        } else {
-            "/nonexistent-app-config"
-        })
-    })
+    app_config_dir().unwrap_or_else(|| PathBuf::from(FALLBACK_APPDATA))
 }
 
 fn userprofile() -> PathBuf {
-    home_dir().unwrap_or_else(|| {
-        PathBuf::from(if cfg!(windows) {
-            "C:\\Users\\user"
-        } else {
-            "/nonexistent-home"
-        })
-    })
+    home_dir().unwrap_or_else(|| PathBuf::from(FALLBACK_USERPROFILE))
 }
 
 /// Devin CLI config directory — `%APPDATA%\devin` on Windows and

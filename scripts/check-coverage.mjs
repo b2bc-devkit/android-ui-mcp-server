@@ -2,11 +2,18 @@
 /**
  * Coverage gate — fails unless every in-scope Rust source file has exactly
  * 100% line coverage, measured with cargo-llvm-cov (LLVM source-based
- * coverage, LCOV output).
+ * coverage, LCOV output). Lines without executable `DA` records are not
+ * counted: llvm-cov's LCOV `LF` totals can include skipped generic
+ * instantiations that its own region report does not consider coverable.
  *
  * Usage:
  *   node scripts/check-coverage.mjs           # run llvm-cov for the workspace, then check
  *   node scripts/check-coverage.mjs <main.lcov> # check an existing LCOV report only
+ *
+ * Linux CI is the authoritative platform for this gate. A local macOS run is
+ * useful for finding regressions, but platform-specific production branches
+ * (especially Windows update code and OS integration glue) cannot all be
+ * executed there; do not add macOS-only exceptions to mask those files.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -25,14 +32,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 const ALLOWED_UNCOVERED = [
   {
-    match: /src[\\/]main\.rs$/,
+    match: /src\/main\.rs$/,
     max: 30,
     reason: 'binary entry point (fn main) — not executable under cargo test',
   },
   {
     // Test-support doubles (fake ADB server etc.) are infrastructure for the
     // test suite itself, not shipped application code.
-    match: /src[\\/]testutil[\\/]/,
+    match: /src\/testutil\//,
     max: Number.POSITIVE_INFINITY,
     reason: 'test-support utilities (cfg(test)/test-util only)',
   },
@@ -40,63 +47,28 @@ const ALLOWED_UNCOVERED = [
     // e2e_bridge: the `accept()` error arm has no failure seam (serve owns the
     // listener), and the live-preview/inject-touch success tails need a real
     // scrcpy session — the 60-line fake-session rig in commands.rs' lp_rig is
-    // not reachable from this module. ~6 additional LF-only lines are llvm-lcov
-    // skipped-instantiation artifacts (they emit no DA records at all).
+    // not reachable from this module.
     match: /e2e_bridge\.rs$/,
     max: 13,
-    reason: 'accept-err arm + live-session success tails — no test seam; rest are llvm-lcov export artifacts',
-  },
-  {
-    // commands.rs: one LF-only line emits no DA record — a skipped generic
-    // instantiation (llvm-cov's region view reports zero missing lines).
-    match: /src[\\/]commands\.rs$/,
-    max: 1,
-    reason: 'llvm-lcov skipped-instantiation artifact — line has no DA record; llvm-cov region view shows full coverage',
-  },
-  {
-    // update.rs: five LF-only lines emit no DA record — skipped generic
-    // instantiations from the Scoop transport code (llvm-cov's region view
-    // reports zero missing lines).
-    match: /src[\\/]update\.rs$/,
-    max: 5,
-    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
-  },
-  {
-    // adb_manager.rs: two LF-only lines emit no DA record — skipped generic
-    // instantiations (llvm-cov's region view reports zero missing lines).
-    match: /adb_manager\.rs$/,
-    max: 2,
-    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
-  },
-  {
-    // diagnostics.rs: two LF-only lines emit no DA record — skipped generic
-    // instantiations (llvm-cov's region view reports zero missing lines).
-    match: /diagnostics\.rs$/,
-    max: 2,
-    reason: 'llvm-lcov skipped-instantiation artifacts — lines have no DA records; llvm-cov region view shows full coverage',
-  },
-  {
-    // emulator_manager.rs: one LF-only line emits no DA record — a skipped
-    // generic instantiation (llvm-cov's region view reports zero missing).
-    match: /emulator_manager\.rs$/,
-    max: 1,
-    reason: 'llvm-lcov skipped-instantiation artifact — line has no DA record; llvm-cov region view shows full coverage',
+    reason: 'accept-err arm + live-session success tails — no test seam',
   },
 ];
 
 function parseLcov(text) {
-  /** @type {Map<string, {lf: number, lh: number}>} */
+  /** @type {Map<string, {lines: Map<number, number>}>} */
   const files = new Map();
   let current = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (line.startsWith('SF:')) {
-      current = { lf: 0, lh: 0 };
+      current = { lines: new Map() };
       files.set(line.slice(3), current);
-    } else if (line.startsWith('LF:') && current) {
-      current.lf = Number.parseInt(line.slice(3), 10) || 0;
-    } else if (line.startsWith('LH:') && current) {
-      current.lh = Number.parseInt(line.slice(3), 10) || 0;
+    } else if (line.startsWith('DA:') && current) {
+      const [lineNo, count] = line
+        .slice(3)
+        .split(',')
+        .map((part) => Number.parseInt(part, 10) || 0);
+      current.lines.set(lineNo, Math.max(current.lines.get(lineNo) || 0, count));
     } else if (line === 'end_of_record') {
       current = null;
     }
@@ -115,7 +87,7 @@ function runLcov(label, args, outputPath) {
 }
 
 function checkFile(path, counts) {
-  const uncovered = counts.lf - counts.lh;
+  const uncovered = [...counts.lines.values()].filter((count) => count === 0).length;
   if (uncovered === 0) return null;
   // Only repository sources count — llvm-cov also reports instrumented
   // dependency sources (e.g. .cargo/registry), which are out of scope.
@@ -137,12 +109,13 @@ function report(name, lcovPath) {
   let totalLf = 0;
   let totalLh = 0;
   for (const [path, counts] of files) {
-    // Skip files with no measurable lines (LF:0) — e.g. pure re-export shims.
-    if (counts.lf === 0) continue;
+    // Skip files with no executable line records — e.g. pure re-export shims
+    // and llvm-lcov skipped-instantiation artifacts.
+    if (counts.lines.size === 0) continue;
     const verdict = checkFile(path, counts);
     if (verdict?.dep) continue; // out-of-repo dependency sources
-    totalLf += counts.lf;
-    totalLh += counts.lh;
+    totalLf += counts.lines.size;
+    totalLh += [...counts.lines.values()].filter((count) => count > 0).length;
     if (verdict) (verdict.allowed ? allowed : failures).push(verdict);
   }
   const pct = totalLf === 0 ? 100 : (totalLh / totalLf) * 100;
@@ -165,13 +138,12 @@ if (positional.length > 0) {
   const mainLcov = positional[0];
   failures.push(...report('main workspace', resolve(ROOT, mainLcov)));
 } else {
-    const mainLcov = runLcov(
+  const mainLcov = runLcov(
     'main workspace',
     ['--workspace', '--locked'],
     'target/llvm-cov-main.lcov',
   );
   failures.push(...report('main workspace', mainLcov));
-
 }
 
 if (failures.length > 0) {

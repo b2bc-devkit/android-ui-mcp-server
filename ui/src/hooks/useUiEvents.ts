@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { nativeClient, type UiEvent } from '../nativeClient.js';
-import type { Snapshot, ChannelState, TransportChoice } from '../types.js';
+import type { Snapshot, ChannelState, TransportChoice, WizardProgress } from '../types.js';
 import { debugLog } from '../utils/debugLog.js';
 import { normalizeSnapshot } from '../utils/sessionHelpers.js';
 
@@ -69,6 +69,7 @@ export function useUiEvents(
   onSnapshot: (snapshot: Snapshot, hasLogs: boolean) => void,
   onLogLine: (line: string) => void,
   _onError: (message: string) => void,
+  onWizardProgress?: (progress: WizardProgress) => void,
 ): {
   channelState: ChannelState;
   setChannelState: (state: ChannelState) => void;
@@ -88,9 +89,11 @@ export function useUiEvents(
   const onSnapshotRef = useRef(onSnapshot);
   const onLogLineRef = useRef(onLogLine);
   const onErrorRef = useRef(_onError);
+  const onWizardProgressRef = useRef(onWizardProgress);
   onSnapshotRef.current = onSnapshot;
   onLogLineRef.current = onLogLine;
   onErrorRef.current = _onError;
+  onWizardProgressRef.current = onWizardProgress;
 
   useEffect(() => {
     debugLog('[useUiEvents] effect: subscribing to UI events');
@@ -164,6 +167,9 @@ export function useUiEvents(
             eventBus.dispatch('disconnect', 'server-stopping');
             setChannelState('inactive');
           }
+          break;
+        case 'wizardProgress':
+          onWizardProgressRef.current?.(event.data.progress);
           break;
       }
     };

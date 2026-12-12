@@ -12,7 +12,7 @@
 import { Space, Typography } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useState } from 'react';
-import type { PairingMethodChoice, TransportChoice } from '../types.js';
+import type { PairingMethodChoice, TransportChoice, WizardProgress } from '../types.js';
 import { Codicon, CollapsibleSection, ScrollArea, SectionTitle } from './ui/index.js';
 import {
   ConnectEndpointStep,
@@ -41,6 +41,8 @@ export interface WizardProps {
   transport: TransportChoice;
   /** Currently selected pairing method, or null. */
   pairingMethod: PairingMethodChoice;
+  /** Structured wireless pairing/connection state machine progress. */
+  wizardProgress: WizardProgress;
   /** Base64 data URL of the QR pairing image, if available. */
   qrImage: string;
   /** mDNS service name displayed alongside the QR code. */
@@ -84,8 +86,6 @@ export interface WizardProps {
   isConnectDiscoveryStep: boolean;
   /** Whether the connect discovery loading indicator should be shown. */
   showConnectDiscoveryLoading: boolean;
-  /** Whether the connect discovery warning alert should be shown. */
-  showConnectDiscoveryWarning: boolean;
   /** Whether the connect lookup info alert is visible. */
   connectLookupInfoVisible: boolean;
   /** Whether the connect lookup info alert is fading out. */
@@ -123,6 +123,7 @@ export const Wizard = memo(({
   t,
   transport,
   pairingMethod,
+  wizardProgress,
   qrImage,
   serviceName,
   pairingIp,
@@ -146,7 +147,6 @@ export const Wizard = memo(({
   showConnectStep,
   connectLookupInfoVisible,
   connectLookupInfoFadingOut,
-  showConnectDiscoveryWarning,
   usbRetryBadgeText,
   usbAttemptNumber,
   avds,
@@ -186,6 +186,13 @@ export const Wizard = memo(({
 
   const isPhysical = connectTarget === 'physical' && !wizardLocked;
   const wizardBusy = wizardActionInFlight !== null;
+  const manualPairOperationInFlight =
+    wizardProgress.method === 'manual' && wizardProgress.stage === 'pairing';
+  const connectOperationInFlight =
+    wizardProgress.stage === 'connecting' || wizardProgress.stage === 'verifying-online';
+  const onRestartPairingDiscovery = useCallback(() => {
+    void onSelectPairingMethod('manual');
+  }, [onSelectPairingMethod]);
 
   return (
     <CollapsibleSection
@@ -256,6 +263,7 @@ export const Wizard = memo(({
                   t={t}
                   qrImage={qrImage}
                   serviceName={serviceName}
+                  wizardProgress={wizardProgress}
                   onRegenerateQr={onRegenerateQr}
                   regenerating={wizardActionInFlight === 'regenerate-qr'}
                 />
@@ -273,8 +281,12 @@ export const Wizard = memo(({
                   setPairingPort={setPairingPort}
                   setPairingCode={setPairingCode}
                   onSubmitManualPair={onSubmitManualPair}
-                  disabled={wizardLocked || wizardBusy}
-                  loading={wizardActionInFlight === 'manual-pair'}
+                  onRestartPairingDiscovery={onRestartPairingDiscovery}
+                  wizardProgress={wizardProgress}
+                  disabled={wizardLocked || wizardBusy || manualPairOperationInFlight}
+                  loading={
+                    wizardActionInFlight === 'manual-pair' || manualPairOperationInFlight
+                  }
                 />
               )}
 
@@ -286,11 +298,11 @@ export const Wizard = memo(({
                 setConnectIp={setConnectIp}
                 setConnectPort={setConnectPort}
                 onSubmitConnect={onSubmitConnect}
-                disabled={wizardLocked || wizardBusy}
-                loading={wizardActionInFlight === 'connect'}
+                wizardProgress={wizardProgress}
+                disabled={wizardLocked || wizardBusy || connectOperationInFlight}
+                loading={wizardActionInFlight === 'connect' || connectOperationInFlight}
                 connectLookupInfoVisible={connectLookupInfoVisible}
                 connectLookupInfoFadingOut={connectLookupInfoFadingOut}
-                showConnectDiscoveryWarning={showConnectDiscoveryWarning}
               />
             )}
           </Space>

@@ -737,7 +737,7 @@ fn proxy_command_next_to_exe(exe: Option<std::path::PathBuf>) -> String {
         .map(|dir| dir.join(proxy_file_name))
         .filter(|path| path.is_file())
         .map_or_else(
-            || "android-mcp-proxy".to_string(),
+            || proxy_file_name.to_string(),
             |path| {
                 #[cfg(windows)]
                 let path = normalize_scoop_current_path(path);
@@ -2190,13 +2190,30 @@ mod tests {
     /// and per-closure instantiations would each leave the slow-path lines
     /// (sleep, trailing probe) uncovered.
     async fn wait_until(check: &mut dyn FnMut() -> bool) -> bool {
-        for _ in 0..500 {
+        wait_until_attempts(check, 500).await
+    }
+
+    async fn wait_until_attempts(check: &mut dyn FnMut() -> bool, attempts: usize) -> bool {
+        for _ in 0..attempts {
             if check() {
                 return true;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         check()
+    }
+
+    /// Coordinated shutdown may legitimately consume the production 10 s
+    /// grace period when a session start/stop still holds a per-serial lock;
+    /// allow 15 s before declaring the exit hook missing.
+    const SHUTDOWN_EXIT_WAIT_ATTEMPTS: usize = 1_500;
+
+    async fn wait_for_shutdown_exit(codes: &Arc<StdMutex<Vec<i32>>>) -> bool {
+        wait_until_attempts(
+            &mut || !codes.lock().unwrap().is_empty(),
+            SHUTDOWN_EXIT_WAIT_ATTEMPTS,
+        )
+        .await
     }
 
     /// When `check` never turns true the helper still runs the final probe
@@ -2266,7 +2283,7 @@ mod tests {
         assert_eq!(restart_count.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(runtime.is_shutting_down());
         assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            wait_for_shutdown_exit(&codes).await,
             "restart-to-update never reached the coordinated exit hook"
         );
         assert_eq!(*codes.lock().unwrap(), vec![0]);
@@ -2294,7 +2311,7 @@ mod tests {
         assert_eq!(result["success"], true);
         assert!(runtime.is_shutting_down());
         assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            wait_for_shutdown_exit(&codes).await,
             "uninstall never reached the coordinated exit hook"
         );
         assert_eq!(*codes.lock().unwrap(), vec![0]);
@@ -2447,7 +2464,7 @@ mod tests {
         runtime.request_quit();
         runtime.request_quit(); // already shutting down — ignored
         assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            wait_for_shutdown_exit(&codes).await,
             "exit_app was never called"
         );
         assert_eq!(*codes.lock().unwrap(), vec![0]);
@@ -2467,7 +2484,7 @@ mod tests {
         request_app_shutdown_inner(&runtime).await.unwrap();
         request_app_shutdown_inner(&runtime).await.unwrap();
         assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            wait_for_shutdown_exit(&codes).await,
             "exit_app was never called"
         );
         // Give a potential duplicate exit a moment to (wrongly) appear.
@@ -2629,7 +2646,7 @@ mod tests {
         request_app_shutdown(app.state()).await.unwrap();
         request_app_shutdown(app.state()).await.unwrap(); // idempotent Ok
         assert!(
-            wait_until(&mut || !codes.lock().unwrap().is_empty()).await,
+            wait_for_shutdown_exit(&codes).await,
             "shutdown cleanup never reached exit_app"
         );
     }
@@ -5811,7 +5828,7 @@ mod tests {
         );
         // The shutdown cleanup runs on a spawned task — wait for `exit_app`
         // so the scrcpy latch is fully settled before the guard drops.
-        for _ in 0..1000 {
+        for _ in 0..SHUTDOWN_EXIT_WAIT_ATTEMPTS {
             if !codes.lock().unwrap().is_empty() {
                 break;
             }

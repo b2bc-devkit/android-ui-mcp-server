@@ -1179,10 +1179,12 @@ fn scan_scoop_manifest_version(buckets_dir: &Path) -> Result<Option<String>, Str
             buckets_dir.display()
         )
     })?;
-    let mut newest: Option<String> = None;
     // `flatten()` silently drops directory entries that error mid-iteration —
     // a partially readable buckets directory must not break the update check.
-    for entry in entries.flatten() {
+    let mut entries = entries.flatten().collect::<Vec<_>>();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    let mut newest: Option<String> = None;
+    for entry in entries {
         let manifest_path = entry
             .path()
             .join("bucket")
@@ -2028,8 +2030,8 @@ mod tests {
     #[test]
     fn scan_scoop_manifest_version_finds_newest_across_buckets() {
         let temp = tempfile::tempdir().unwrap();
-        write_scoop_manifest(temp.path(), "b2bc", "3.2.0");
-        write_scoop_manifest(temp.path(), "b2bc-copy", "3.2.1");
+        write_scoop_manifest(temp.path(), "a-newer", "3.2.1");
+        write_scoop_manifest(temp.path(), "z-older", "3.2.0");
         assert_eq!(
             scan_scoop_manifest_version(&temp.path().join("buckets")).unwrap(),
             Some("3.2.1".to_string())

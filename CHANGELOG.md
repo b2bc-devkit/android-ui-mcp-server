@@ -5,6 +5,32 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.5] — 2026-12-12
+
+### Added
+- **Resilient wireless pairing orchestration.** The wireless-debugging wizard
+  now tracks QR and manual pairing as a structured backend state machine,
+  correlates pair/connect endpoints through mDNS and ADB metadata, discards
+  stale asynchronous results and coordinates automatic ADB recovery instead of
+  racing user actions.
+- **Localized inline recovery in the wireless wizard.** QR, manual pairing and
+  connect steps surface persistent, actionable failure cards with retry
+  behavior in all 12 locales for incorrect pairing codes, dropped pairing
+  connections, unreachable endpoints, discovery timeouts, ADB server faults
+  and devices that fail to come online.
+
+### Fixed
+- **Wireless setup and device lifecycle reliability.** Pairing/connect
+  attempts no longer race stale discovery or blocking `adb` results,
+  post-pair endpoint discovery and ADB server recovery are more robust, and
+  shutdown/session cleanup handles failure paths more safely.
+- **Linux emulator process cleanup** no longer mistakes thread entries for
+  processes or passes unsafe process identifiers to external kill fallbacks.
+
+### Changed
+- **Documentation translations synchronized.** All README translations now
+  mirror the current installation, update and CI documentation.
+
 ## [3.2.4] — 2026-12-05
 
 ### Changed

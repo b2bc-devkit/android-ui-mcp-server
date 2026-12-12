@@ -46,7 +46,7 @@ runs it) and fix all failures. Use `npm run verify` for release-affecting work.
 
 Miri is useful only for targeted pure-logic filters, with isolation disabled
 because even the pairing state machine reads the realtime clock:
-`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p mcp-server pairing::`.
+`MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test -p mcp-server --lib -- pairing:: app_event::`.
 A full workspace Miri run is not currently expected to complete: large parts
 of the suite intentionally exercise process spawning, sockets and filesystem
 effects that Miri does not support, so the first unsupported-operation failure

@@ -74,7 +74,11 @@ jobs:
         run: node scripts/setupRustTools.mjs --no-dylint
       - name: Set up Miri
         run: cargo +nightly miri setup
-      - name: Run memory-safety tests
-        run: cargo +nightly miri test -p mcp-server --lib
+      # The full lib suite intentionally exercises process spawning, sockets
+      # and filesystem effects that Miri does not implement. Keep this job to
+      # pure-logic state-machine/serialization smoke tests so it provides a
+      # stable signal instead of failing on the first unsupported operation.
+      - name: Run pure-logic memory-safety tests
+        run: cargo +nightly miri test -p mcp-server --lib -- pairing:: app_event::
         env:
           MIRIFLAGS: -Zmiri-disable-isolation

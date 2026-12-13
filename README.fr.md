@@ -75,6 +75,8 @@ cask, désormais retiré ? Exécutez d'abord
 `brew uninstall --cask android-ui-mcp-server`, puis installez la formule
 comme indiqué ci-dessus.
 
+**Autorisation Réseau local.** Le débogage sans fil nécessite l’accès au LAN, et macOS attribue chaque connexion — y compris celles du serveur ADB lancé par l’application — à l’identité de l’application. Le binaire embarque son identité de bundle dans l’exécutable, donc lors du premier accès réseau macOS peut afficher la demande « souhaite accéder aux appareils de votre réseau local ». Approuvez-la une fois ; la permission est liée à l’identifiant de bundle et survit aux mises à jour du gestionnaire de paquets. Si la demande a été ignorée ou refusée, l’appairage et la connexion échouent silencieusement avec « No route to host » — réactivez l’application dans Réglages Système → Confidentialité et sécurité → Réseau local.
+
 ### Windows (Scoop)
 
 ```powershell

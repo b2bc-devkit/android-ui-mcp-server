@@ -75,6 +75,8 @@ descontinuado? Execute primeiro
 `brew uninstall --cask android-ui-mcp-server` e, depois, instale a fórmula
 como indicado acima.
 
+**Permissão de Rede Local.** A depuração sem fio precisa de acesso à LAN, e o macOS atribui cada conexão — incluindo as do servidor ADB que o aplicativo gera — à identidade do aplicativo. O binário carrega sua identidade de bundle embutida no executável, portanto na primeira vez em que toca a rede o macOS pode exibir o aviso “gostaria de acessar dispositivos na sua rede local”. Aprove uma vez; a permissão é vinculada ao identificador de bundle e sobrevive a atualizações do gerenciador de pacotes. Se o aviso foi descartado ou negado, o emparelhamento e a conexão falham silenciosamente com “No route to host” — reative o aplicativo em Ajustes do Sistema → Privacidade e Segurança → Rede Local.
+
 ### Windows (Scoop)
 
 ```powershell

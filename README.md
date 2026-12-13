@@ -72,6 +72,16 @@ Formula-installed binaries are not quarantined. Migrating from the retired
 cask? Run `brew uninstall --cask android-ui-mcp-server` first, then install
 the formula as above.
 
+**Local Network permission.** Wireless debugging needs LAN access, and macOS
+attributes every connection — including the ones made by the ADB server the
+app spawns — to the app's identity. The binary carries its bundle identity
+embedded in the executable, so the first time it touches the network macOS
+can show the "would like to access devices on your local network" prompt.
+Approve it once; the permission is keyed by bundle identifier and survives
+package-manager upgrades. If the prompt was dismissed or denied, pairing and
+connecting silently fail with "No route to host" — re-enable the app in
+System Settings → Privacy & Security → Local Network.
+
 ### Windows (Scoop)
 
 ```powershell

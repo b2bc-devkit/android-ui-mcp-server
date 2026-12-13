@@ -74,6 +74,8 @@ de IA). Los binarios instalados mediante la fórmula no quedan en cuarentena.
 `brew uninstall --cask android-ui-mcp-server` y, después, instala la
 fórmula como se indica arriba.
 
+**Permiso de red local.** La depuración inalámbrica necesita acceso a la LAN, y macOS atribuye cada conexión — incluidas las del servidor ADB que la aplicación genera — a la identidad de la aplicación. El binario lleva su identidad de bundle incrustada en el ejecutable, así que la primera vez que toca la red macOS puede mostrar el aviso «quiere acceder a dispositivos de tu red local». Apruébalo una vez; el permiso se asocia al identificador de bundle y sobrevive a las actualizaciones del gestor de paquetes. Si el aviso fue descartado o denegado, el emparejamiento y la conexión fallan silenciosamente con «No route to host» — vuelve a activar la aplicación en Ajustes del Sistema → Privacidad y seguridad → Red local.
+
 ### Windows (Scoop)
 
 ```powershell

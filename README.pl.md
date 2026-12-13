@@ -75,6 +75,8 @@ z wycofanego caska? Najpierw uruchom
 `brew uninstall --cask android-ui-mcp-server`, a następnie zainstaluj
 formułę jak powyżej.
 
+**Uprawnienie sieci lokalnej.** Debugowanie bezprzewodowe wymaga dostępu do sieci LAN, a macOS przypisuje każde połączenie — w tym nawiązywane przez serwer ADB spawnowany przez aplikację — do tożsamości aplikacji. Binarka ma tożsamość bundla osadzoną w pliku wykonywalnym, więc przy pierwszym kontakcie z siecią macOS może pokazać prompt „chce uzyskać dostęp do urządzeń w sieci lokalnej”. Zatwierdź go raz — uprawnienie jest kluczowane identyfikatorem bundla i przetrwa aktualizacje menedżera pakietów. Jeśli prompt został odrzucony lub zamknięty, parowanie i łączenie po cichu kończą się błędem „No route to host” — włącz aplikację ponownie w Ustawieniach systemowych → Prywatność i bezpieczeństwo → Sieć lokalna.
+
 ### Windows (Scoop)
 
 ```powershell

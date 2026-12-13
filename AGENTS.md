@@ -21,7 +21,20 @@ Crates:
 `crates/mcp-common/` and `installer/` no longer exist. Do not reintroduce them.
 The distributable artifacts are bare binaries — there is no `.app` bundle
 and no installer. Everything the app needs at runtime (tray icon, docs,
-README) is embedded at compile time:
+README) is embedded at compile time.
+
+**macOS Local Network privacy is load-bearing.** macOS fail-closes all LAN
+traffic of any process chain whose responsible binary has no bundle
+identity — the system cannot construct a consent prompt for a bare
+executable, so pairing/connecting/mDNS silently die with EHOSTUNREACH
+("No route to host"). The fix is not a bundle: `src-tauri/build.rs` embeds
+`src-tauri/Info.plist` into the Mach-O `__TEXT,__info_plist` section at link
+time, which gives the bare binary a promptable identity. The TCC grant is
+keyed by `CFBundleIdentifier` and survives rebuilds and brew upgrades.
+Never strip the link arg or the `CFBundle*` keys from that plist, and never
+ship the macOS binary built without them — wireless pairing is impossible
+without this. `android-mcp-proxy` does not need the section because it only
+talks to loopback, which is exempt.
 
 - macOS: `Android-UI-MCP-Server-<version>-macos-universal.tar.gz` with
   universal `android-ui-mcp-server` + `android-mcp-proxy` at the root

@@ -66,6 +66,8 @@ brew services start android-ui-mcp-server   # वैकल्पिक: login �
 
 Formula tray app `android-ui-mcp-server` और MCP bridge `android-mcp-proxy` को bare universal binaries के रूप में इंस्टॉल करता है — कोई `.app` bundle नहीं है। Distribution जानबूझकर casks से बचता है: Homebrew cask-installed executables पर macOS quarantine attributes propagate करता है, जिससे unsigned binaries सीधे spawn किए जाने पर hang हो जाती थीं (AI clients द्वारा launch किया गया `android-mcp-proxy` भी शामिल)। Formula-installed binaries quarantined नहीं होतीं। Retired cask से migrate कर रहे हैं? पहले `brew uninstall --cask android-ui-mcp-server` चलाएँ, फिर ऊपर बताए अनुसार formula इंस्टॉल करें।
 
+**लोकल नेटवर्क अनुमति।** वायरलेस डिबगिंग को LAN एक्सेस चाहिए, और macOS हर कनेक्शन — ऐप द्वारा शुरू किए गए ADB सर्वर के कनेक्शन सहित — ऐप की पहचान से जोड़ता है। बाइनरी अपनी बंडल पहचान एक्ज़िक्यूटेबल में एम्बेडेड रखती है, इसलिए पहली बार नेटवर्क छूने पर macOS “आपके लोकल नेटवर्क पर डिवाइसेज़ तक पहुँचना चाहता है” प्रॉम्प्ट दिखा सकता है। एक बार स्वीकार करें; अनुमति बंडल पहचानकर्ता से जुड़ी होती है और पैकेज मैनेजर अपग्रेड में भी बनी रहती है। यदि प्रॉम्प्ट खारिज या अस्वीकार कर दिया गया था, तो पेयरिंग और कनेक्शन “No route to host” के साथ चुपचाप विफल हो जाते हैं — सिस्टम सेटिंग्स → प्राइवेसी और सिक्योरिटी → लोकल नेटवर्क में ऐप को फिर से सक्षम करें।
+
 ### Windows (Scoop)
 
 ```powershell

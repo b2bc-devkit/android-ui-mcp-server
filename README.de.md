@@ -74,6 +74,8 @@ Binaries unterliegen nicht der Quarantäne. Migration vom eingestellten
 Cask? Führen Sie zuerst `brew uninstall --cask android-ui-mcp-server`
 aus und installieren Sie dann die Formel wie oben.
 
+**Lokale-Netzwerk-Berechtigung.** Drahtloses Debugging benötigt LAN-Zugriff, und macOS ordnet jede Verbindung — auch die des von der App gestarteten ADB-Servers — der Identität der App zu. Die Binärdatei trägt ihre Bundle-Identität eingebettet im ausführbaren Programm, daher kann macOS beim ersten Netzwerkzugriff den Dialog „möchte auf Geräte in Ihrem lokalen Netzwerk zugreifen“ anzeigen. Bestätigen Sie ihn einmal; die Berechtigung ist an die Bundle-ID gekoppelt und überlebt Paketmanager-Upgrades. Wurde der Dialog abgelehnt oder geschlossen, schlagen Kopplung und Verbindung still mit „No route to host“ fehl — aktivieren Sie die App erneut in Systemeinstellungen → Datenschutz & Sicherheit → Lokale Netzwerke.
+
 ### Windows (Scoop)
 
 ```powershell

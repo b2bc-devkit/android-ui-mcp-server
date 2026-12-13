@@ -5,6 +5,27 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.6] — 2026-12-13
+
+### Fixed
+- **Wireless pairing and connecting on macOS.** The macOS binary now embeds
+  its bundle identity (`Info.plist` with `CFBundleIdentifier`,
+  `NSBonjourServices` and `NSLocalNetworkUsageDescription`) into the Mach-O
+  `__TEXT,__info_plist` section at link time. Without a bundle identity
+  macOS Local Network privacy cannot even render the consent prompt for a
+  bare executable and fail-closes all LAN traffic of the app and the ADB
+  server it spawns, so pairing, connecting and mDNS discovery silently died
+  with "No route to host". The first network access now surfaces the consent
+  prompt, and the grant is keyed by bundle identifier so it survives
+  package-manager upgrades.
+
+### Changed
+- **Wireless wizard failure guidance.** The pairing-endpoint-unreachable and
+  connect-failed recovery cards now point macOS users at System Settings →
+  Privacy & Security → Local Network in all 12 locales, and the installation
+  documentation explains the Local Network permission in all 12 README
+  translations.
+
 ## [3.2.5] — 2026-12-12
 
 ### Added

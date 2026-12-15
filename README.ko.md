@@ -236,7 +236,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 오류 예시:
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -244,7 +244,7 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 ### 매개변수
 
-- `packageName` (필수) — 예: `com.mparted`
+- `packageName` (필수) — 예: `com.example.myapp`
 - `command` (필수) — `run-as` 하에서 실행되는 shell 명령
 - `serial` (선택) — 대상 기기
 
@@ -252,9 +252,9 @@ CI(`.github/workflows/ci.yml`)에서 `test` 작업은 `trivy:scan`을 차단 게
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

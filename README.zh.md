@@ -237,7 +237,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 示例错误：
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -245,7 +245,7 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 ### 参数
 
-- `packageName`（必需）— 例如 `com.mparted`
+- `packageName`（必需）— 例如 `com.example.myapp`
 - `command`（必需）— 在 `run-as` 下执行的 shell 命令
 - `serial`（可选）— 目标设备
 
@@ -253,9 +253,9 @@ npm run trivy:scan  # HIGH/CRITICAL 扫描（表格输出）；通过 trivy.yaml
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

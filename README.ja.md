@@ -238,7 +238,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 エラーの例：
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -246,7 +246,7 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 ### パラメータ
 
-- `packageName`（必須） — 例：`com.mparted`
+- `packageName`（必須） — 例：`com.example.myapp`
 - `command`（必須） — `run-as`配下で実行されるシェルコマンド
 - `serial`（オプション） — 対象デバイス
 
@@ -254,9 +254,9 @@ CI（`.github/workflows/ci.yml`）では、`test` ジョブが `trivy:scan` を�
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

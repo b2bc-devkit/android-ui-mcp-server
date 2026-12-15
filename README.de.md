@@ -243,7 +243,7 @@ Tools, die Befehle auf einem Gerät ausführen, unterstützen ein optionales Fel
 
 Beispielfehler:
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -251,7 +251,7 @@ Führt einen Befehl im UID-Kontext der Anwendung über `run-as` aus.
 
 ### Parameter
 
-- `packageName` (erforderlich) — z. B. `com.mparted`
+- `packageName` (erforderlich) — z. B. `com.example.myapp`
 - `command` (erforderlich) — Shell-Befehl, der unter `run-as` ausgeführt wird
 - `serial` (optional) — Zielgerät
 
@@ -259,9 +259,9 @@ Führt einen Befehl im UID-Kontext der Anwendung über `run-as` aus.
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

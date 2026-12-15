@@ -210,7 +210,7 @@ CI (`.github/workflows/ci.yml`) में, `test` job पूरा Wireit build 
 
 Example error:
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -218,7 +218,7 @@ Example error:
 
 ### Parameters
 
-- `packageName` (required) — उदा. `com.mparted`
+- `packageName` (required) — उदा. `com.example.myapp`
 - `command` (required) — `run-as` के अंतर्गत execute होने वाला shell command
 - `serial` (optional) — target डिवाइस
 
@@ -226,9 +226,9 @@ Example error:
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

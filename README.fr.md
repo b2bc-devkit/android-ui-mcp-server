@@ -242,7 +242,7 @@ Les outils qui exécutent des commandes sur un appareil prennent en charge un ch
 
 Exemple d'erreur :
 
-`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.190:37395" }`
+`Multiple connected Android devices detected (...). Provide 'serial' in tool input. Example: { "serial": "192.168.1.100:5555" }`
 
 ## `adb_run_as_shell`
 
@@ -250,7 +250,7 @@ Exécute une commande dans le contexte UID de l'application via `run-as`.
 
 ### Paramètres
 
-- `packageName` (requis) — par ex. `com.mparted`
+- `packageName` (requis) — par ex. `com.example.myapp`
 - `command` (requis) — commande shell exécutée sous `run-as`
 - `serial` (facultatif) — appareil cible
 
@@ -258,9 +258,9 @@ Exécute une commande dans le contexte UID de l'application via `run-as`.
 
 ```json
 {
-	"packageName": "com.mparted",
-	"serial": "192.168.1.190:37395",
-	"command": "/data/user/0/com.mparted/files/tools/arm64-v8a/bin/blkid --help >/data/local/tmp/mp_runas_blkid.out 2>&1; echo EXIT:$?; tail -n 40 /data/local/tmp/mp_runas_blkid.out"
+	"packageName": "com.example.myapp",
+	"serial": "192.168.1.100:5555",
+	"command": "ls /data/user/0/com.example.myapp/files"
 }
 ```
 

@@ -29,6 +29,8 @@ export interface MoreActionsButtonProps {
   loading?: boolean;
   /** Accessible label + tooltip text. */
   title?: string;
+  /** Optional extra className(s) forwarded to the underlying button. */
+  className?: string;
 }
 
 /**
@@ -43,6 +45,7 @@ export function MoreActionsButton({
   disabled = false,
   loading = false,
   title = 'More actions',
+  className,
 }: MoreActionsButtonProps): React.ReactElement {
   const menu = useMemo(() => ({ items, onClick: onMenuClick }), [items, onMenuClick]);
 
@@ -54,6 +57,7 @@ export function MoreActionsButton({
         title={title}
         disabled={disabled}
         loading={loading}
+        className={className}
       />
     </Dropdown>
   );

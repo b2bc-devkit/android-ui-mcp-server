@@ -45,12 +45,12 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   await expect(page.locator('.topbar')).toHaveCount(1);
   const topbarBox = await page.locator('.topbar').boundingBox();
   expect(topbarBox?.height).toBeGreaterThanOrEqual(36);
-  expect(await computedStyle(page, '.topbar', 'padding-top')).toBe('5px');
-  expect(await computedStyle(page, '.topbar', 'padding-bottom')).toBe('5px');
   // Connection status no longer rendered in the topbar.
   await expect(page.locator('.topbar-status')).toHaveCount(0);
-  // Devin Dark 2026: sideBar/titleBar border #2A2B2C.
-  expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe('rgb(42, 43, 44)');
+  // Hairline divider — barely visible, holds the geometry.
+  expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe(
+    'rgba(255, 255, 255, 0.06)',
+  );
 
   // Docked panes: left tool column + center + right split column, separated
   // by 1px dividers — two column separators plus the inner top/bottom split
@@ -59,22 +59,25 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   await expect(page.locator('.pane-right')).toHaveCount(1);
   await expect(page.locator('.pane-separator')).toHaveCount(4);
 
-  // ── Design tokens (computed styles) — Devin Dark 2026 palette ────────
-  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(18, 19, 20)');
-  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgb(25, 26, 27)');
+  // ── Design tokens (computed styles) — layered dark palette ───────────
+  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(9, 10, 12)');
+  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgb(17, 18, 22)');
   expect(await computedStyle(page, '.tool-window-header', 'background-color')).toBe(
-    'rgb(25, 26, 27)',
+    'rgb(17, 18, 22)',
   );
   // Headers keep a 28px minimum but add 5px vertical padding.
   expect(await computedStyle(page, '.tool-window-header', 'padding-top')).toBe('5px');
   expect(await computedStyle(page, '.tool-window-header', 'padding-bottom')).toBe('5px');
 
-  // Buttons: compact height, 4px radius — never pill-shaped.
-  const shutdownBtn = page.locator('.mcp-shutdown-btn');
-  await expect(shutdownBtn).toBeVisible();
-  expect(await computedStyle(page, '.mcp-shutdown-btn', 'border-radius')).toBe('4px');
-  const btnBox = await shutdownBtn.boundingBox();
-  expect(btnBox?.height).toBeLessThanOrEqual(26);
+  // The MCP server state is a compact borderless status pill in the header —
+  // the old big framed shutdown button is gone.
+  const mcpPill = page.locator('[data-testid="mcp-status-pill"]');
+  await expect(mcpPill).toBeVisible();
+  const pillBox = await mcpPill.boundingBox();
+  expect(pillBox?.height).toBeLessThanOrEqual(26);
+
+  // The bottom status bar carries the global telemetry.
+  await expect(page.locator('[data-testid="statusbar"]')).toHaveCount(1);
 
   // ── Tool-window headers collapse/expand ───────────────────────────────
   // Connected Devices lives in the top-left tabbed panel — activate its tab
@@ -89,21 +92,24 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   await toggle.click();
   await expect(sessionsCard).not.toHaveClass(/is-collapsed/);
 
-  // ── Live Preview tool window: tab bar + labeled control strip ─────────
+  // ── Live Preview tool window: tab bar + dot-grid device stage ─────────
   const preview = page.locator('.live-preview-section');
   await expect(preview.locator('.live-preview-tabbar')).toHaveCount(1);
-  await expect(preview.locator('.live-preview-controls')).toHaveCount(1);
   await expect(preview.locator('.live-preview-stage')).toHaveCount(1);
-  // Hardware buttons exist but are disabled while nothing is streaming.
-  const ctrlButtons = preview.locator('.live-preview-ctrl-btn');
-  expect(await ctrlButtons.count()).toBeGreaterThanOrEqual(8);
-  await expect(ctrlButtons.first()).toBeDisabled();
+  // The stage carries the Figma-style dot grid (radial-gradient background).
+  const stageBg = await computedStyle(page, '.live-preview-stage', 'background-image');
+  expect(stageBg).toContain('radial-gradient');
+  // The labeled control strip is gone — the floating dock only appears over
+  // a live stream, so without a device there is no dock at all.
+  await expect(preview.locator('.live-preview-controls')).toHaveCount(0);
+  await expect(preview.locator('.live-preview-dock')).toHaveCount(0);
 
-  // ── Diagnostics pane renders the console region ───────────────────────
+  // ── Diagnostics pane renders the word-wrapping log stream ─────────────
   const diagnostics = page.locator('.diagnostics-section');
-  await expect(diagnostics.locator('.diagnostics-statusbar')).toHaveCount(1);
   await expect(diagnostics.locator('.diagnostics-console-wrap')).toHaveCount(1);
-  await expect(diagnostics.locator('.ant-badge', { hasText: 'IPC channel:' })).toHaveCount(1);
+  await expect(diagnostics.locator('.log-stream')).toHaveCount(1);
+  // The free-text filter input sits in the single filter row.
+  await expect(diagnostics.locator('.diagnostics-filter-input input')).toHaveCount(1);
 
   // ── Functional integrity: icon buttons dispatch real IPC invocations ──
   // `__E2E_INVOCATIONS__` is recorded by the browser-side Tauri shim (and
@@ -135,7 +141,7 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   }
 
   // Diagnostics "Clear Log" → ui_command(control.log.clear).
-  await diagnostics.getByText('Clear Log').click();
+  await diagnostics.locator('.tool-window-actions button[title="Clear Log"]').click();
   if (ipcJournalAvailable) {
     await expect
       .poll(async () =>

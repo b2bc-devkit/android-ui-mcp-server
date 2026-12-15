@@ -92,7 +92,22 @@ fn create_main_window<R: tauri::Runtime>(
     window_cfg: &tauri::utils::config::WindowConfig,
 ) -> tauri::Result<tauri::WebviewWindow<R>> {
     log::trace!("[app::create_main_window] entered");
-    let window = tauri::WebviewWindowBuilder::from_config(app, window_cfg)?.build()?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, window_cfg)?;
+    // Unified titlebar: Windows gets a fully custom chrome drawn by the
+    // frontend (the decorations stay straight-line code so unit tests cover
+    // them through the MockRuntime window build); macOS keeps its native
+    // traffic lights floating over the header via the overlay title style.
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.decorations(false);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+    }
+    let window = builder.build()?;
     // `WindowEvent` cannot be constructed outside Tauri, so the close-to-tray
     // dispatch inside this closure can never fire under `cargo test` — the
     // handler is registered only in non-test builds (production behavior is

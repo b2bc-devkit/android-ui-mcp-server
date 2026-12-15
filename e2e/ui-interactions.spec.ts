@@ -90,16 +90,22 @@ test('diagnostics controls: auto-scroll switch, log filter dropdown, clear log',
     await diag.locator('.ant-card-head-title').click();
   }
 
-  // Status bar badges render.
-  await expect(diag.locator('.ant-badge').first()).toBeVisible();
+  // The filter row renders the free-text filter input.
+  const filterInput = diag.locator('.diagnostics-filter-input input');
+  await expect(filterInput).toHaveCount(1);
+  await filterInput.fill('definitely-no-such-log-line-xyz');
 
-  // Auto-scroll switch toggles.
-  const autoScroll = diag.locator('.diagnostics-controls .ant-switch').first();
-  const before = await autoScroll.getAttribute('aria-checked');
+  // Auto-scroll icon toggle in the header actions flips its accent state.
+  const autoScroll = diag.locator('.tool-window-actions button[title="Auto Scroll"]').first();
+  const before = (await autoScroll.getAttribute('class')) ?? '';
   await autoScroll.click();
-  await expect(autoScroll).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+  await expect
+    .poll(async () => ((await autoScroll.getAttribute('class')) ?? '').includes('is-accent'))
+    .toBe(!before.includes('is-accent'));
   await autoScroll.click();
-  await expect(autoScroll).toHaveAttribute('aria-checked', before ?? 'true');
+  await expect
+    .poll(async () => ((await autoScroll.getAttribute('class')) ?? '').includes('is-accent'))
+    .toBe(before.includes('is-accent'));
 
   // Log filter dropdown opens and toggles a level.
   const filterBtn = diag.getByRole('button', { name: /\(\d\/5\)/ }).first();
@@ -111,12 +117,15 @@ test('diagnostics controls: auto-scroll switch, log filter dropdown, clear log',
   await infoCheckbox.click();
   await page.keyboard.press('Escape');
 
-  // Clear + copy buttons are wired (clear is a local buffer reset — safe).
-  await diag.getByRole('button', { name: 'Clear log' }).click();
-  await diag.getByRole('button', { name: 'Copy log' }).click();
+  // Clear the text filter again so the stream is unfiltered.
+  await filterInput.fill('');
 
-  // xterm console rendered (lazy chunk loaded).
-  await expect(diag.locator('.xterm, .xterm-console-placeholder').first()).toHaveCount(1);
+  // Clear + copy icon buttons are wired (clear is a local buffer reset — safe).
+  await diag.locator('.tool-window-actions button[title="Clear Log"]').click();
+  await diag.locator('.tool-window-actions button[title="Copy Log"]').click();
+
+  // The word-wrapping DOM log stream renders (replacing the xterm console).
+  await expect(diag.locator('.log-stream')).toHaveCount(1);
 
   expect(errors, `console errors: ${errors.join('\n')}`).toHaveLength(0);
   await closeUi(browser);
@@ -266,7 +275,7 @@ test('wizard section renders a step card', async () => {
   await closeUi(browser);
 });
 
-test('live preview shows tab bar, stage and hardware controls', async () => {
+test('live preview shows tab bar, stage and empty state', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
   const errors = watchConsoleErrors(page);
@@ -279,11 +288,12 @@ test('live preview shows tab bar, stage and hardware controls', async () => {
   }
 
   await expect(preview.locator('.live-preview-tabbar')).toHaveCount(1);
-  await expect(preview.locator('.live-preview-controls')).toHaveCount(1);
+  await expect(preview.locator('.live-preview-stage')).toHaveCount(1);
 
-  // Hardware controls exist; without a connected device they are disabled.
-  const ctrlButtons = preview.locator('.live-preview-ctrl-btn');
-  expect(await ctrlButtons.count()).toBeGreaterThan(3);
+  // Without a connected device the stage shows the empty state; the
+  // floating hardware dock only appears once a stream is live.
+  await expect(preview.locator('.live-preview-empty')).toHaveCount(1);
+  await expect(preview.locator('.live-preview-dock')).toHaveCount(0);
 
   expect(errors, `console errors: ${errors.join('\n')}`).toHaveLength(0);
   await closeUi(browser);

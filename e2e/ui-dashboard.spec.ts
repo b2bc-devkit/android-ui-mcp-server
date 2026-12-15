@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { closeUi, connectUi, ensureEnglish, showDockSection } from './helpers.js';
+import { closeUi, connectUi, ensureEnglish } from './helpers.js';
 
-test('dashboard renders over CDP with native IPC channel and relocated ADB widget', async () => {
+test('dashboard renders over CDP with the unified shell and bottom status bar', async () => {
   test.setTimeout(60_000);
   const { browser, page } = await connectUi();
 
@@ -17,23 +17,27 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   expect(await page.evaluate(() => Boolean((window as any).__TAURI_INTERNALS__))).toBe(true);
   expect(await page.locator('.section-card').count()).toBeGreaterThanOrEqual(8);
 
-  // Header: ADB server controls are gone, MCP controls remain.
+  // Header: ADB server controls and the old big Stop button are gone — the
+  // MCP server state is a compact status pill.
   const header = page.locator('.top-meta-card');
   await expect(header.locator('.adb-server-btn')).toHaveCount(0);
   await expect(header.getByText('Stop ADB Server')).toHaveCount(0);
   await expect(header.getByText('Restart ADB Server')).toHaveCount(0);
-  await expect(header.locator('.mcp-shutdown-btn')).toContainText('Stop MCP Server');
-  await expect(header.locator('.adb-version-widget')).toHaveCount(0);
+  await expect(header.locator('.mcp-shutdown-btn')).toHaveCount(0);
+  const mcpPill = header.locator('[data-testid="mcp-status-pill"]');
+  await expect(mcpPill).toHaveCount(1);
+  await expect(mcpPill).toContainText(/MCP/);
 
-  // ADB widget lives in the Active sessions card head — activate its
-  // top-left tab first (the wizard is the default tab without devices).
-  await showDockSection(page, 'sessions');
-  const sessionsCard = page
-    .locator('.section-card')
-    .filter({ has: page.locator('.ant-card-head-title', { hasText: 'Connected Devices' }) });
-  await expect(sessionsCard).toHaveCount(1);
-  const widget = sessionsCard.locator('.ant-card-extra .adb-version-widget');
+  // The command palette trigger fills the center of the bar.
+  await expect(header.locator('[data-testid="command-palette-trigger"]')).toHaveCount(1);
+
+  // The bottom status bar carries the global telemetry: ADB widget on the
+  // left, IPC state / uptime / version on the right.
+  const statusbar = page.locator('[data-testid="statusbar"]');
+  await expect(statusbar).toHaveCount(1);
+  const widget = statusbar.locator('.adb-version-widget');
   await expect(widget).toHaveCount(1);
+  // Exactly one ADB widget in the whole page (no duplicates in panel headers).
   expect(await page.locator('.adb-version-widget').count()).toBe(1);
 
   // Hover opens the details popover.
@@ -45,9 +49,8 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await page.mouse.move(0, 0);
   await popover.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
 
-  // UiAutomator server widget sits next to the ADB widget (the Scrcpy
-  // widget shares the `uia-status-widget` style — scope by its label).
-  const uiaWidget = sessionsCard.locator('.ant-card-extra .uia-status-widget', {
+  // UiAutomator server widget sits next to the ADB widget in the status bar.
+  const uiaWidget = statusbar.locator('.uia-status-widget', {
     hasText: 'UiAutomator',
   });
   await expect(uiaWidget).toHaveCount(1);
@@ -58,13 +61,19 @@ test('dashboard renders over CDP with native IPC channel and relocated ADB widge
   await page.mouse.move(0, 0);
   await uiaPopover.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
 
-  // Diagnostics channel badge connects over the native UI event channel.
-  const badge = page.locator('.ant-badge', { hasText: 'IPC channel:' });
-  await expect(badge).toHaveCount(1);
+  // The IPC channel state connects over the native UI event channel and is
+  // reported in the status bar.
+  const ipc = statusbar.locator('[data-testid="statusbar-ipc"]');
+  await expect(ipc).toHaveCount(1);
   const stateTexts = ['connected', 'connecting', 'inactive', 'inactive (USB)', 'error'];
-  const badgeText = await badge.innerText();
-  expect(stateTexts.some((state) => badgeText.includes(state))).toBe(true);
-  await expect(badge).toContainText('connected', { timeout: 10_000 });
+  const ipcText = await ipc.innerText();
+  expect(stateTexts.some((state) => ipcText.includes(state))).toBe(true);
+  await expect(ipc).toContainText('connected', { timeout: 10_000 });
+
+  // Uptime renders in the humanized format (not raw seconds).
+  const uptime = statusbar.locator('[data-testid="statusbar-uptime"]');
+  await expect(uptime).toHaveCount(1);
+  await expect(uptime).not.toContainText(/^\D*\d{4,}s/);
 
   await page.screenshot({ path: 'e2e/artifacts/dashboard.png' });
 

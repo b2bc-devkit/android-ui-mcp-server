@@ -10,7 +10,7 @@
  * session; closing a tab unmounts the hook, which stops the stream.
  */
 import type React from 'react';
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useLivePreview } from '../hooks/useLivePreview.js';
 import type { ScrcpyStartupStatus } from '../types.js';
@@ -75,6 +75,7 @@ export const LivePreviewPanel = memo(
       stopPreview,
       actions,
       pointerHandlers,
+      videoSize,
     } = useLivePreview({ t, serial, active });
 
     const streaming = connectionState === 'connected' || connectionState === 'connecting';
@@ -88,6 +89,45 @@ export const LivePreviewPanel = memo(
             ? t('livePreviewDisconnected')
             : errorMessage || t('livePreviewError');
 
+    // Keyboard shortcuts for the hardware dock — active only for the
+    // visible tab of a connected stream, never inside editable fields.
+    // Ctrl+Shift (⌘⇧ on macOS) letter combos mirror the dock buttons; the
+    // exact chord is spelled out in each button's tooltip.
+    useEffect(() => {
+      if (!active || connectionState !== 'connected') return undefined;
+      const onKeyDown = (event: KeyboardEvent) => {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        const mod = event.ctrlKey || event.metaKey;
+        if (!mod || !event.shiftKey || event.altKey) return;
+        const key = event.key.toUpperCase();
+        const fire: Record<string, (() => void) | undefined> = {
+          B: actions.back,
+          H: actions.home,
+          T: actions.recent,
+          P: actions.power,
+          R: actions.rotate,
+          S: actions.screenshot,
+          '_': actions.volumeDown,
+          '+': actions.volumeUp,
+        };
+        const action = fire[key];
+        if (action) {
+          event.preventDefault();
+          action();
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [active, connectionState, actions]);
+
     const handleClose = useCallback(() => onClose(serial), [onClose, serial]);
     const handleActivate = useCallback(() => onActivate(serial), [onActivate, serial]);
     const handleTabKeyDown = useCallback(
@@ -100,34 +140,24 @@ export const LivePreviewPanel = memo(
       [onActivate, serial],
     );
 
+    // Clean tab: a live status dot, the device label and the close button —
+    // the connection status text and stream start/stop no longer crowd the
+    // strip (start/stop lives in the dock's overflow menu).
     const tab = (
       <div
         role="tab"
         aria-selected={active}
         tabIndex={0}
         className={`live-preview-tab${active ? ' is-active' : ''}`}
-        title={label}
+        title={`${label} — ${statusText}`}
         onClick={handleActivate}
         onKeyDown={handleTabKeyDown}
       >
-        <Codicon name="device-mobile" />
+        <span
+          className={`live-preview-tab-dot${streaming ? ' is-live' : ''}`}
+          aria-hidden="true"
+        />
         <span className="live-preview-tab-label">{label}</span>
-        <span className="live-preview-tab-status">{statusText}</span>
-        {streaming ? (
-          <IconButton
-            tone="danger"
-            icon={<Codicon name="debug-stop" />}
-            onClick={stopPreview}
-            title={t('livePreviewStop')}
-          />
-        ) : (
-          <IconButton
-            tone="success"
-            icon={<Codicon name="play-circle" />}
-            onClick={startPreview}
-            title={t('livePreviewStart')}
-          />
-        )}
         <IconButton
           icon={<Codicon name="close" />}
           onClick={handleClose}
@@ -168,20 +198,31 @@ export const LivePreviewPanel = memo(
                   <EmptyText>{statusText}</EmptyText>
                 </div>
               ))}
+            {connectionState === 'connected' && videoSize ? (
+              <div className="live-preview-hud" aria-hidden="true">
+                {videoSize.width}×{videoSize.height} • {t('livePreviewTouchReady')}
+              </div>
+            ) : null}
             <StreamQualityWidget
               t={t}
               options={streamOptions}
               applying={streamOptionsApplying}
               onApply={applyStreamOptions}
             />
+            {/* The dock stays mounted in every session state: connected it
+                drives the device, idle/error it still offers Start from the
+                overflow menu — without it a stopped stream would be
+                unreachable short of closing the tab. */}
+            <HardwareControls
+              t={t}
+              actions={actions}
+              disabled={controlsDisabled}
+              busyKey={controlInFlight}
+              streaming={streaming}
+              onStartPreview={startPreview}
+              onStopPreview={stopPreview}
+            />
           </div>
-
-          <HardwareControls
-            t={t}
-            actions={actions}
-            disabled={controlsDisabled}
-            busyKey={controlInFlight}
-          />
         </div>
       </>
     );

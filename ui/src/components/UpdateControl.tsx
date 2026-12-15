@@ -32,7 +32,8 @@ export interface UpdateControlProps {
  * Renders the update status/action control.
  *
  * @param props - The {@link UpdateControlProps} for the component.
- * @returns The updater control, or `null` on unsupported installations.
+ * @returns The updater control, the bare version label on unsupported
+ * installations, or `null` while the status is still loading.
  */
 export function UpdateControl({
   t,
@@ -42,7 +43,18 @@ export function UpdateControl({
   onRestart,
   onUninstall,
 }: UpdateControlProps): React.ReactElement | null {
-  if (!status || status.phase === 'unsupported') return null;
+  if (!status) return null;
+
+  // Unsupported installations (dev builds, no package manager) still show
+  // the bare version label — the version is permanent status-bar telemetry,
+  // only the update affordances are conditional.
+  if (status.phase === 'unsupported') {
+    return (
+      <span className="update-control-version" data-testid="app-update-control">
+        v{status.currentVersion}
+      </span>
+    );
+  }
 
   if (status.phase === 'readyToRestart') {
     return (

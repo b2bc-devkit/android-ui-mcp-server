@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AdbRuntime,
   AppUpdateStatus,
@@ -162,6 +163,14 @@ export const nativeClient = {
   requestShutdown(): Promise<void> {
     debugLog('[nativeClient] invoke request_app_shutdown');
     return invoke('request_app_shutdown');
+  },
+
+  /// Current native window handle — used by the custom titlebar chrome for
+  /// dragging and the Windows min/max/close controls. Resolved lazily:
+  /// `getCurrentWindow()` touches the Tauri runtime, which does not exist
+  /// in unit-test (jsdom) module evaluation.
+  appWindow(): ReturnType<typeof getCurrentWindow> {
+    return getCurrentWindow();
   },
 
   startLivePreview(

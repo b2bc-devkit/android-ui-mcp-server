@@ -5,7 +5,7 @@
 .ant-btn {
   height: 26px;
   padding: 2px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
@@ -45,17 +45,20 @@
   color: #ffffff !important;
 }
 
+/* Dangerous actions stay quiet at rest — monochrome like every other
+   secondary button — and only flush red on hover, so a row of them never
+   shouts over the actual content. */
 .ant-btn-dangerous,
 .app-btn.ant-btn-dangerous {
   background: var(--btn-bg);
-  border-color: var(--status-error);
-  color: var(--status-error);
+  border-color: transparent;
+  color: var(--text-secondary);
 }
 
 .ant-btn-dangerous:hover,
 .app-btn.ant-btn-dangerous:hover {
-  background: rgba(244, 135, 113, 0.12) !important;
-  border-color: var(--status-error) !important;
+  background: color-mix(in srgb, var(--status-error) 14%, transparent) !important;
+  border-color: transparent !important;
   color: var(--status-error) !important;
 }
 
@@ -138,7 +141,7 @@
 .ant-picker {
   background: var(--input-bg) !important;
   border: 1px solid var(--border-secondary) !important;
-  border-radius: 4px !important;
+  border-radius: var(--radius-md) !important;
   color: var(--text-primary) !important;
   font-size: 13px !important;
   min-height: 26px;
@@ -211,16 +214,21 @@
   color: var(--text-primary) !important;
 }
 
-/* Tags — 3px radius chips. */
+/* Tags — borderless soft-tinted pills (no 1px outlines: the tint alone
+   carries the meaning, which keeps dense rows free of border noise). */
 .ant-tag {
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   line-height: 16px;
-  padding: 0 6px;
+  padding: 1px 7px;
   margin-inline-end: 0;
-  border: 1px solid var(--border-secondary);
-  background: var(--bg-header);
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text-secondary);
+}
+
+:root[data-theme="light"] .ant-tag {
+  background: rgba(0, 0, 0, 0.05);
 }
 
 /* Gap between a Codicon icon and the tag label — antd only spaces `.anticon`
@@ -231,52 +239,49 @@
 
 .ant-tag-success,
 .ant-tag-green {
-  background: rgba(134, 207, 134, 0.08) !important;
-  border-color: rgba(134, 207, 134, 0.4) !important;
+  background: color-mix(in srgb, var(--status-success) 13%, transparent) !important;
   color: var(--status-success) !important;
 }
 
 .ant-tag-processing,
 .ant-tag-blue {
-  background: rgba(87, 163, 248, 0.12) !important;
-  border-color: rgba(87, 163, 248, 0.4) !important;
+  background: color-mix(in srgb, var(--status-info) 13%, transparent) !important;
   color: var(--status-info) !important;
 }
 
 .ant-tag-error,
 .ant-tag-red {
-  background: rgba(244, 135, 113, 0.12) !important;
-  border-color: rgba(244, 135, 113, 0.45) !important;
+  background: color-mix(in srgb, var(--status-error) 13%, transparent) !important;
   color: var(--status-error) !important;
 }
 
 .ant-tag-warning,
 .ant-tag-orange,
 .ant-tag-gold {
-  background: rgba(229, 186, 125, 0.1) !important;
-  border-color: rgba(229, 186, 125, 0.4) !important;
+  background: color-mix(in srgb, var(--status-warning) 13%, transparent) !important;
   color: var(--status-warning) !important;
 }
 
 .ant-tag-purple,
 .ant-tag-magenta {
-  background: rgba(173, 128, 215, 0.12) !important;
-  border-color: rgba(173, 128, 215, 0.45) !important;
+  background: color-mix(in srgb, var(--status-purple) 14%, transparent) !important;
   color: var(--status-purple) !important;
 }
 
 /* `geekblue` shares the blue tint with `blue`/`processing`. */
 .ant-tag-geekblue {
-  background: rgba(87, 163, 248, 0.12) !important;
-  border-color: rgba(87, 163, 248, 0.4) !important;
+  background: color-mix(in srgb, var(--status-info) 13%, transparent) !important;
   color: var(--status-info) !important;
 }
 
 /* `cyan` gets its own teal tint so it no longer collapses into purple. */
 .ant-tag-cyan {
-  background: rgba(78, 201, 176, 0.1) !important;
-  border-color: rgba(78, 201, 176, 0.4) !important;
-  color: #4ec9b0 !important;
+  background: rgba(45, 212, 191, 0.13) !important;
+  color: #2dd4bf !important;
+}
+
+:root[data-theme="light"] .ant-tag-cyan {
+  color: #0d9488 !important;
 }
 
 /* Badge */
@@ -560,9 +565,9 @@
   padding: 10px 12px;
   background: var(--md-code-bg);
   border: 1px solid var(--border-divider);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -602,7 +607,7 @@
 
 .ant-typography code,
 .ant-typography pre {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   background: var(--md-code-inline-bg);
   border: none;
   border-radius: 2px;

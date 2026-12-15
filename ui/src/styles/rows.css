@@ -1,4 +1,4 @@
-/* ─── Dense rows (devices / sessions / agents / tools) ──────────────────── */
+﻿/* â”€â”€â”€ Dense rows (devices / sessions / agents / tools) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 .device-row,
 .session-row,
@@ -52,7 +52,7 @@
 .row-subtitle {
   font-size: 12px;
   color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -64,6 +64,151 @@
   gap: 2px;
   flex: none;
   margin-left: auto;
+}
+
+/* â”€â”€â”€ Session rows â€” audit redesign â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+/* The whole card gets a 2px accent edge + lifted background while its device
+   is mirrored in the Live Preview, linking the row to the stream. */
+.session-row-wrap {
+  position: relative;
+  border-left: 2px solid transparent;
+}
+
+.session-row-wrap.is-previewing {
+  border-left-color: var(--accent);
+  background: var(--bg-active);
+}
+
+.session-row-wrap.is-previewing .session-row:hover {
+  background: var(--bg-hover);
+}
+
+.session-row-label {
+  font-weight: 600;
+}
+
+/* Endpoint/serial addressing in dim monospace â€” the connectivity state is
+   carried by the status dot, so no repeated "connected â€˘ online" text. */
+.session-row-endpoint {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* Small monochrome transport glyph (WiFi/USB/emulator) replacing the colored
+   tag chips â€” it sits in the actions column, always visible. */
+.session-row-transport {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+/* Micro-actions surface on hover so idle rows stay quiet; keyboard focus
+   keeps them reachable. */
+.session-row-hover-action {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.session-row-wrap:hover .session-row-hover-action,
+.session-row-hover-action:focus-visible,
+.session-row-wrap.is-previewing .session-row-hover-action {
+  opacity: 1;
+}
+
+/* Session details â€” visually attached to the card's bottom edge instead of
+   floating as a separate entity below the row. */
+.session-details-collapse.ant-collapse {
+  border: none;
+  background: transparent;
+}
+
+.session-details-collapse .ant-collapse-item {
+  border: none !important;
+}
+
+.session-details-collapse .ant-collapse-header {
+  padding: 2px 8px 2px 26px !important;
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
+  align-items: center !important;
+}
+
+.session-details-collapse .ant-collapse-content {
+  border: none !important;
+  background: transparent;
+}
+
+.session-details-collapse .ant-collapse-content-box {
+  padding: 2px 8px 8px 26px !important;
+}
+
+.session-details-descriptions .ant-descriptions-item-label {
+  color: var(--text-muted) !important;
+  font-size: 11px !important;
+}
+
+.session-details-descriptions .ant-descriptions-item-content {
+  font-family: var(--font-mono);
+  font-size: 11px !important;
+  color: var(--text-secondary) !important;
+  word-break: break-all;
+}
+
+/* ─── Agent rows — audit redesign ───────────────────────────────────────── */
+
+/* Idle agents stay monochrome; the accent treatment only appears while the
+   agent is actively running MCP tools. */
+.agent-row-icon {
+  color: var(--text-dim);
+  font-size: 15px;
+}
+
+.agent-row.is-active .agent-row-icon {
+  color: var(--accent-text);
+}
+
+.agent-row-id {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.agent-row.is-idle .agent-row-id {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.agent-row .row-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  white-space: normal;
+  font-family: inherit;
+}
+
+.agent-row-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.agent-row-tools .ant-tag {
+  font-size: 10.5px;
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+/* The disconnect icon stays quiet gray until hovered, when it picks up the
+   red tint — no more row of aggressive red buttons. */
+.agent-row .ant-btn.icon-btn.is-danger {
+  color: var(--text-dim);
+}
+
+.agent-row .ant-btn.icon-btn.is-danger:not(:disabled):hover {
+  color: var(--status-error);
+  background: rgba(239, 68, 68, 0.15);
 }
 
 .status-dot.ant-badge {
@@ -109,7 +254,7 @@
 .setup-client-path {
   font-size: 12px;
   color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .setup-client-disabled {
@@ -153,4 +298,26 @@
 
 .setup-message-warn {
   color: var(--status-warning) !important;
+}
+
+/* ─── Emulators — empty state (audit: descriptions live here, not above the list) ── */
+.emulators-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.emulators-empty-icon {
+  font-size: 26px;
+  color: var(--text-dim);
+  opacity: 0.6;
+  margin-bottom: 2px;
+}
+
+.emulators-empty-hint {
+  font-size: 12px !important;
+  max-width: 320px;
 }

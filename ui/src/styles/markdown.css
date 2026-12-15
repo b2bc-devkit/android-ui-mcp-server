@@ -92,7 +92,7 @@
   line-height: 1.5;
   margin: 0;
   border: 1px solid var(--md-border);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .md-renderer .md-pre .md-code {
@@ -109,7 +109,7 @@
   padding: 1px 4px;
   border-radius: 3px;
   font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .md-renderer .md-link.ant-typography {

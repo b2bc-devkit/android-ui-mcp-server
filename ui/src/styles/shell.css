@@ -16,14 +16,14 @@
   position: relative;
 }
 
-/* Top bar — Devin IDE title-bar strip. */
+/* Top bar — unified title-bar strip (40px). */
 .topbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 5px 8px;
-  background: var(--bg-header);
+  height: 40px;
+  padding: 0 10px;
+  background: var(--bg-sidebar);
   border-bottom: 1px solid var(--border-divider);
   flex: none;
   user-select: none;
@@ -34,52 +34,68 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: none;
 }
 
-.topbar-spacer {
-  flex: 1;
-}
-
-/* Header language/theme selectors — icon + borderless Select combined into
-   one button-like control (same chrome as .ant-btn: 26px, bordered). */
-.top-control {
+.topbar-controls {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 4px 0 8px;
-  background: var(--btn-bg);
-  border: 1px solid var(--btn-border);
-  border-radius: 4px;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
-.top-control:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-secondary);
+/* ─── Unified titlebar chrome ─────────────────────────────────────────────
+   Windows: native decorations are off, so dedicated drag spacers flank the
+   command-palette trigger (keeping it centered) and the min/max/close
+   controls sit at the far right. macOS keeps its traffic lights — the
+   inset simply leaves room for them. */
+.chrome-drag {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 12px;
 }
 
-.top-control:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--focus-ring);
+.chrome-traffic-inset {
+  width: 68px;
+  flex: none;
+  align-self: stretch;
 }
 
-.top-control .header-selector-icon {
-  color: var(--text-muted);
+.chrome-window-controls {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: stretch;
+  margin-left: 6px;
+  margin-right: -10px;
+  flex: none;
+}
+
+.chrome-win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 0.1s ease,
+    color 0.1s ease;
 }
 
-/* The Select stays borderless inside the bordered wrapper. */
-.top-control .ant-select,
-.top-control .ant-select .ant-select-selector {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
+.chrome-win-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
-.top-control .ant-select .ant-select-selector:hover,
-.top-control .ant-select .ant-select-selector:focus-within {
-  border: none !important;
-  box-shadow: none !important;
+.chrome-win-btn.is-close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 
 /* Resizable pane chrome (react-resizable-panels v4). */

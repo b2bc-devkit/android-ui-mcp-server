@@ -1,21 +1,20 @@
 /**
- * `SessionRow` — a single dense row in the active-sessions list, composed
- * from the shared {@link ListRow} / {@link StatusDot} / {@link IconButton} /
- * {@link MoreActionsButton} primitives.
+ * `SessionRow` — a single dense row in the active-sessions list.
  *
- * Row layout: transport icon, label + status dot + transport/source tags,
- * description subtitle, then right-aligned actions (reconnect, disconnect,
- * kebab menu with kill / kill-without-reconnect). An expandable details
- * {@link Collapse} panel sits below the row.
+ * Visual hierarchy per the design audit: the status dot plus the device
+ * label carry the primary meaning; the endpoint sits underneath in dim
+ * monospace. The transport is a small monochrome glyph on the right instead
+ * of a colored tag, and all actions collapse into a preview button plus a
+ * kebab menu that surface on hover. A session mirrored in the Live Preview
+ * gets an accent edge so the eye links the row to the stream.
  */
-import { Collapse, Descriptions, Space, Tag } from 'antd';
+import { Collapse, Descriptions, Space } from 'antd';
 import { formatScrcpyStatus } from '../utils/scrcpy.js';
 import { formatUiAutomatorStatus } from '../utils/uiAutomator.js';
 import type { MenuProps } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import type { ActiveSession } from '../types.js';
-import { formatSessionDescription } from '../utils/sessionHelpers.js';
 import { Codicon, IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
 
 /**
@@ -28,6 +27,8 @@ export interface SessionRowProps {
   t: (key: string) => string;
   /** In-flight session action key (`disconnect:<id>` / …), or null when idle. */
   sessionActionInFlight: string | null;
+  /** Whether this session is currently mirrored in the Live Preview. */
+  previewing: boolean;
   /** Disconnect the session (device stays paired). */
   onDisconnectSession: (id: string) => void;
   /** Reconnect a dropped session. */
@@ -36,6 +37,8 @@ export interface SessionRowProps {
   onKillSession: (id: string) => void;
   /** Kill the session and disable auto-reconnect. */
   onKillAndNoReconnectSession: (id: string) => void;
+  /** Open the session's device in the Live Preview. */
+  onPreviewSession: (serial: string) => void;
 }
 
 /**
@@ -48,10 +51,12 @@ export function SessionRow({
   session,
   t,
   sessionActionInFlight,
+  previewing,
   onDisconnectSession,
   onReconnectSession,
   onKillSession,
   onKillAndNoReconnectSession,
+  onPreviewSession,
 }: SessionRowProps): React.ReactElement {
   const disconnectKey = `disconnect:${session.id}`;
   const reconnectKey = `reconnect:${session.id}`;
@@ -60,12 +65,7 @@ export function SessionRow({
   const isWifi = session.transport === 'wifi';
   const isEmu = session.isEmulator === true;
   const transportLabel = isEmu ? t('emulator') : isWifi ? t('wifi') : t('usb');
-  // Themed tag tints: geekblue → blue, purple → purple, cyan → teal, so
-  // USB/emulator/WiFi badges read as three distinct hues.
-  const transportColor = isEmu ? 'purple' : isWifi ? 'cyan' : 'geekblue';
-  const transportTagIcon = isEmu ? 'robot' : isWifi ? 'radio-tower' : 'plug';
-  const sourceColor = session.source === 'detected' ? 'green' : 'gold';
-  const sourceIcon = session.source === 'detected' ? 'search' : 'wand';
+  const transportGlyph = isEmu ? 'robot' : isWifi ? 'radio-tower' : 'plug';
   const sourceLabel =
     session.source === 'detected'
       ? t('sessionSourceDetected')
@@ -73,10 +73,15 @@ export function SessionRow({
         ? t('sessionSourceWizard')
         : null;
 
-  const descriptionText = useMemo(
-    () => formatSessionDescription(session, t),
-    [session, t],
-  );
+  // Subtitle: just the addressing facts in monospace — connectivity state is
+  // already carried by the status dot, so repeating "connected • online" as
+  // text would be noise.
+  const subtitleText = useMemo(() => {
+    const details = [session.endpoint?.trim(), session.serial?.trim()]
+      .filter((value): value is string => Boolean(value))
+      .filter((value, index, values) => values.indexOf(value) === index);
+    return details.join(' • ');
+  }, [session.endpoint, session.serial]);
 
   const sessionDetailsItems = useMemo(
     () => [
@@ -171,8 +176,24 @@ export function SessionRow({
     onKillAndNoReconnectSession(session.id);
   }, [session.id, onKillAndNoReconnectSession]);
 
+  const onPreviewClick = useCallback(() => {
+    console.debug('[SessionRow] action: preview session: ', session.serial);
+    if (session.serial) onPreviewSession(session.serial);
+  }, [session.serial, onPreviewSession]);
+
   const menuItems = useMemo<NonNullable<MenuProps['items']>>(
     () => [
+      {
+        key: 'reconnect',
+        label: t('reconnect'),
+        icon: <Codicon name="link" />,
+      },
+      {
+        key: 'disconnect',
+        label: t('disconnect'),
+        icon: <Codicon name="debug-disconnect" />,
+      },
+      { type: 'divider' },
       {
         key: 'kill',
         label: t('killSession'),
@@ -191,62 +212,52 @@ export function SessionRow({
 
   const onMenuClick = useCallback<NonNullable<MenuProps['onClick']>>(
     ({ key }) => {
-      if (key === 'kill') onKillClick();
+      if (key === 'reconnect') onReconnectClick();
+      else if (key === 'disconnect') onDisconnectClick();
+      else if (key === 'kill') onKillClick();
       else if (key === 'kill-nr') onKillAndNoReconnectClick();
     },
-    [onKillClick, onKillAndNoReconnectClick],
+    [onReconnectClick, onDisconnectClick, onKillClick, onKillAndNoReconnectClick],
   );
 
-  const transportIcon = isEmu ? 'device-mobile' : isWifi ? 'radio-tower' : 'device-desktop';
   const busy = sessionActionInFlight !== null;
+  const busyAny =
+    sessionActionInFlight === reconnectKey ||
+    sessionActionInFlight === disconnectKey ||
+    sessionActionInFlight === killKey ||
+    sessionActionInFlight === killNrKey;
 
   return (
-    <div className="session-row-wrap">
+    <div className={`session-row-wrap${previewing ? ' is-previewing' : ''}`}>
       <ListRow
         className="session-row"
-        icon={<Codicon name={transportIcon} />}
-        title={
-          <>
-            {session.label}
-            <StatusDot
-              status={session.online !== false && session.state === 'connected' ? 'on' : 'off'}
-            />
-            <Tag color={transportColor} icon={<Codicon name={transportTagIcon} />}>
-              {transportLabel}
-            </Tag>
-            {sourceLabel ? (
-              <Tag color={sourceColor} icon={<Codicon name={sourceIcon} />}>
-                {sourceLabel}
-              </Tag>
-            ) : null}
-          </>
+        icon={
+          <StatusDot
+            status={session.online !== false && session.state === 'connected' ? 'on' : 'off'}
+          />
         }
-        subtitle={descriptionText}
+        title={<span className="session-row-label">{session.label}</span>}
+        subtitle={
+          subtitleText ? <span className="session-row-endpoint">{subtitleText}</span> : null
+        }
         actions={
           <>
-            <IconButton
-              tone="accent"
-              icon={<Codicon name="link" />}
-              onClick={onReconnectClick}
-              loading={sessionActionInFlight === reconnectKey}
-              disabled={busy}
-              title={t('reconnect')}
-            />
-            <IconButton
-              tone="danger"
-              icon={<Codicon name="debug-disconnect" />}
-              onClick={onDisconnectClick}
-              loading={sessionActionInFlight === disconnectKey}
-              disabled={busy}
-              title={t('disconnect')}
-            />
+            <Codicon name={transportGlyph} className="session-row-transport" />
+            {session.serial ? (
+              <IconButton
+                tone={previewing ? 'accent' : 'default'}
+                icon={<Codicon name="device-camera-video" />}
+                onClick={onPreviewClick}
+                title={t('livePreviewTitle')}
+                className="session-row-hover-action"
+              />
+            ) : null}
             <MoreActionsButton
               items={menuItems}
               onMenuClick={onMenuClick}
               disabled={busy}
-              loading={
-                sessionActionInFlight === killKey || sessionActionInFlight === killNrKey
-              }
+              loading={busyAny}
+              className="session-row-hover-action"
             />
           </>
         }

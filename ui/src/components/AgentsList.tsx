@@ -1,18 +1,25 @@
 /**
  * AI agents list component for the admin UI.
  *
- * Renders the "AI agents" card containing a list of connected agents with
- * status badges (in-use/idle), active invocation counts, and the active
- * tools per agent.
+ * Renders the "AI agents" section as dense rows sharing the sessions' visual
+ * language. Per the design audit the hierarchy is inverted: the unique
+ * connection id is the row title, while client name / state / invocation
+ * count form a dim metadata line underneath. Idle agents stay monochrome —
+ * color only appears while an agent is actively running tools — and the
+ * disconnect action is a quiet icon that turns red only on hover.
  */
-import { Alert, Space, Tag, Typography } from 'antd';
+import { Tag } from 'antd';
 import type React from 'react';
 import { memo, useCallback } from 'react';
 import type { AiAgent } from '../types.js';
-import { Codicon, AppButton, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
-import { FULL_WIDTH_STYLE } from '../utils/styles.js';
-
-const DESCRIPTION_SPACE_SIZE: [number, number] = [6, 6];
+import {
+  Codicon,
+  CollapsibleSection,
+  EmptyText,
+  IconButton,
+  ListRow,
+  SectionTitle,
+} from './ui/index.js';
 
 /**
  * Props for the {@link AgentsList} component.
@@ -56,87 +63,79 @@ export const AgentsList = memo(({
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      extra={
+        aiAgents.length > 0 ? (
+          <span className="section-count-pill">{aiAgents.length}</span>
+        ) : null
+      }
       t={t}
     >
-      <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
-        {aiAgents.length === 0 && (
-          <EmptyText>{t('noAgents')}</EmptyText>
-        )}
-        {aiAgents.map((agent) => {
-          const actionKey = `disconnect-agent:${agent.id}`;
-          return (
-            <AgentAlert
-              key={agent.id}
-              agent={agent}
-              t={t}
-              actionKey={actionKey}
-              onDisconnectAgent={onDisconnectAgent}
-              sessionActionInFlight={sessionActionInFlight}
-            />
-          );
-        })}
-      </Space>
+      <div className="agent-list">
+        {aiAgents.length === 0 && <EmptyText>{t('noAgents')}</EmptyText>}
+        {aiAgents.map((agent) => (
+          <AgentRow
+            key={agent.id}
+            agent={agent}
+            t={t}
+            onDisconnectAgent={onDisconnectAgent}
+            sessionActionInFlight={sessionActionInFlight}
+          />
+        ))}
+      </div>
     </CollapsibleSection>
   );
 });
 
-interface AgentAlertProps {
+interface AgentRowProps {
   agent: AiAgent;
   t: (key: string) => string;
-  actionKey: string;
   onDisconnectAgent: (id: string) => void;
   sessionActionInFlight: string | null;
 }
 
-function AgentAlert({
+function AgentRow({
   agent,
   t,
-  actionKey,
   onDisconnectAgent,
   sessionActionInFlight,
-}: AgentAlertProps): React.ReactElement {
+}: AgentRowProps): React.ReactElement {
+  const actionKey = `disconnect-agent:${agent.id}`;
   const handleDisconnect = useCallback(() => {
     console.debug('[AgentsList] action: disconnect agent: ', agent.id);
     onDisconnectAgent(agent.id);
   }, [agent.id, onDisconnectAgent]);
 
+  const stateLabel = agent.inUse ? t('inUse') : t('idle');
+  const meta = `${agent.label} • ${stateLabel} • ${agent.activeInvocations} ${t('agentCalls')}`;
+
   return (
-    <Alert
-      showIcon
-      type={agent.inUse ? 'success' : 'info'}
-      message={
-        <Space size={8} wrap>
-          <Typography.Text strong>{agent.label}</Typography.Text>
-          <Tag color={agent.inUse ? 'green' : 'default'}>
-            {agent.inUse ? t('inUse') : t('idle')}
-          </Tag>
-          <Tag color="blue">
-            {t('countPrefix')}
-            {agent.activeInvocations}
-          </Tag>
-        </Space>
+    <ListRow
+      className={`agent-row${agent.inUse ? ' is-active' : ' is-idle'}`}
+      icon={<Codicon name="robot" className="agent-row-icon" />}
+      title={<span className="agent-row-id">{agent.id}</span>}
+      subtitle={
+        <>
+          <span>{meta}</span>
+          {agent.activeTools.length > 0 ? (
+            <span className="agent-row-tools">
+              {agent.activeTools.map((toolName) => (
+                <Tag key={`${agent.id}:${toolName}`} color="geekblue">
+                  {toolName}
+                </Tag>
+              ))}
+            </span>
+          ) : null}
+        </>
       }
-      description={
-        <Space size={DESCRIPTION_SPACE_SIZE} wrap>
-          <Typography.Text code>{agent.id}</Typography.Text>
-          {agent.activeTools.map((toolName) => (
-            <Tag key={`${agent.id}:${toolName}`} color="geekblue">
-              {toolName}
-            </Tag>
-          ))}
-        </Space>
-      }
-      action={
-        <AppButton
-          size="small"
-          danger
+      actions={
+        <IconButton
+          tone="danger"
           icon={<Codicon name="debug-disconnect" />}
           onClick={handleDisconnect}
           loading={sessionActionInFlight === actionKey}
           disabled={sessionActionInFlight !== null}
-        >
-          {t('disconnect')}
-        </AppButton>
+          title={t('disconnect')}
+        />
       }
     />
   );

@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { AboutSection } from './components/AboutSection.js';
 import { AgentsList } from './components/AgentsList.js';
+import { CommandPalette, type PaletteCommand } from './components/CommandPalette.js';
 import { Diagnostics } from './components/Diagnostics.js';
 import type { DockHandlers, DockPanelZone, DockSide } from './components/dock.js';
 import {
@@ -39,11 +40,13 @@ import { DockLayout, SECTION_ORDER } from './components/DockLayout.js';
 import { EmulatorsSection } from './components/EmulatorsSection.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { Header } from './components/Header.js';
+import { McpStatusPill } from './components/McpStatusPill.js';
 import { SessionsList } from './components/SessionsList.js';
+import { SettingsControl } from './components/SettingsControl.js';
 import { SetupSection } from './components/SetupSection.js';
+import { StatusBar } from './components/StatusBar.js';
 import { ToolProgress } from './components/ToolProgress.js';
 import { ToolsList } from './components/ToolsList.js';
-import { UpdateControl } from './components/UpdateControl.js';
 import { WifiQuickConnectSection } from './components/WifiQuickConnectSection.js';
 import { Wizard } from './components/Wizard.js';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
@@ -64,7 +67,6 @@ import { useTools } from './hooks/useTools.js';
 import { useWizard } from './hooks/useWizard.js';
 import {
   detectLocale,
-  LOCALE_OPTIONS,
   type Locale,
   UI_STRINGS,
 } from './i18n/index.js';
@@ -98,6 +100,10 @@ const ADB_VERSION_RE = /(\d+\.\d+\.\d+)/;
 const USB_ATTEMPT_STATUS_RE = /(?:Próba USB|USB attempt) #(\d+)/i;
 const USB_ATTEMPT_LOG_RE = /(?:Próba USB|USB retry|USB attempt) #(\d+)/i;
 
+/// localStorage keys for the persisted user preferences (theme + locale).
+const THEME_STORAGE_KEY = 'android-ui-mcp.theme';
+const LOCALE_STORAGE_KEY = 'android-ui-mcp.locale';
+
 // ─── App component ─────────────────────────────────────────────────────────
 
 /**
@@ -115,6 +121,23 @@ export function App() {
   // ── UI state ───────────────────────────────────────────────────────────
   const [activeLocale, setActiveLocale] = useState('pl');
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  const openCommandPalette = useCallback(() => setCommandPaletteOpen(true), []);
+  const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), []);
+
+  // Global ⌘K / Ctrl+K shortcut — the palette is reachable from anywhere in
+  // the window, including while typing in an input.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // ── Live Preview (scrcpy) ──────────────────────────────────────────────
   // Serials with an open preview tab — any number of devices can stream
@@ -124,8 +147,17 @@ export function App() {
   const [activeLivePreview, setActiveLivePreview] = useState<string | null>(null);
 
   // ── i18n ───────────────────────────────────────────────────────────────
-  const detectTheme = (): ThemeMode =>
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // Theme and locale choices persist in localStorage — an explicit user
+  // pick wins over the OS-level detection on the next launch.
+  const detectTheme = (): ThemeMode => {
+    try {
+      const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored === 'dark' || stored === 'light') return stored;
+    } catch {
+      // localStorage unavailable (e.g. hardened webview) — fall through.
+    }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  };
 
   const t = useCallback(
     (key: string): string => {
@@ -394,7 +426,6 @@ export function App() {
 
   // ── Sessions hook ──────────────────────────────────────────────────────
   const sessions = useSessions(snapshot, t, setSnapshot, showSuccess, showInfo, showError);
-  const shuttingDown = sessions.sessionActionInFlight === 'shutdown';
 
   // ── Tools hook ─────────────────────────────────────────────────────────
   const tools = useTools(snapshot, activeLocale);
@@ -539,7 +570,15 @@ export function App() {
   // ── Init locale & theme on mount ───────────────────────────────────────
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setActiveLocale(detectLocale());
+    let storedLocale: string | null = null;
+    try {
+      storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    } catch {
+      storedLocale = null;
+    }
+    setActiveLocale(
+      storedLocale && storedLocale in UI_STRINGS ? storedLocale : detectLocale(),
+    );
     setThemeMode(detectTheme());
   }, []);
 
@@ -558,6 +597,29 @@ export function App() {
   const onShutdownServer = useCallback(async () => {
     await sessions.onShutdownServer();
   }, [sessions]);
+
+  const onShutdownServerClick = useCallback(() => {
+    void onShutdownServer();
+  }, [onShutdownServer]);
+
+  const onLocaleChange = useCallback((locale: Locale) => {
+    setActiveLocale(locale);
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    } catch {
+      // Persistence is best-effort — the in-memory choice still applies.
+    }
+  }, []);
+
+  /// Theme setter that additionally persists the explicit user choice.
+  const onThemeChange = useCallback((mode: ThemeMode) => {
+    setThemeMode(mode);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch {
+      // Persistence is best-effort — the in-memory choice still applies.
+    }
+  }, []);
 
   const onAppUpdateCheck = useCallback(() => {
     void checkAppUpdate().catch((error: unknown) => {
@@ -666,6 +728,105 @@ export function App() {
     );
   }, [livePreviewSerials]);
 
+  // ── Command palette commands ───────────────────────────────────────────
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    const commands: PaletteCommand[] = [
+      {
+        id: 'toggle-theme',
+        title: t('cmdToggleTheme'),
+        icon: 'color-mode',
+        keywords: 'dark light theme mode appearance',
+        run: () => onThemeChange(themeMode === 'dark' ? 'light' : 'dark'),
+      },
+      {
+        id: 'copy-logs',
+        title: t('copyLog'),
+        icon: 'copy',
+        keywords: 'copy log diagnostics clipboard',
+        run: onCopyLog,
+      },
+      {
+        id: 'clear-logs',
+        title: t('clearLog'),
+        icon: 'clear-all',
+        keywords: 'clear log diagnostics',
+        run: () => void onClearLog(),
+      },
+      {
+        id: 'restart-mcp',
+        title: t('mcpRestartServer'),
+        icon: 'debug-restart',
+        keywords: 'mcp server restart listener',
+        run: () => {
+          void nativeClient.command('control.mcp.restart').then(
+            () => showSuccess(t('mcpRestartRequested')),
+            (error: unknown) => showError(String(error), error, { t }),
+          );
+        },
+      },
+      {
+        id: 'stop-server',
+        title: t('stopMcpServer'),
+        icon: 'debug-stop',
+        keywords: 'stop quit exit shutdown mcp server',
+        run: () => void onShutdownServer(),
+      },
+      {
+        id: 'check-updates',
+        title: t('updateCheckForUpdates'),
+        icon: 'cloud-download',
+        keywords: 'update version upgrade check',
+        run: onAppUpdateCheck,
+      },
+      {
+        id: 'toggle-left-panel',
+        title: t('cmdToggleLeftPanel'),
+        icon: 'layout-sidebar-left',
+        keywords: 'panel sidebar left hide show',
+        run: onToggleLeftPane,
+      },
+      {
+        id: 'toggle-right-panel',
+        title: t('cmdToggleRightPanel'),
+        icon: 'layout-sidebar-right',
+        keywords: 'panel sidebar right hide show',
+        run: onToggleRightPane,
+      },
+      {
+        id: 'reset-layout',
+        title: t('restoreDefaultLayout'),
+        icon: 'discard',
+        keywords: 'layout reset restore dock default',
+        run: onResetDockLayout,
+      },
+    ];
+    for (const device of livePreviewDevices) {
+      commands.push({
+        id: `preview-${device.serial}`,
+        title: formatTemplate(t('cmdStartPreview'), { device: device.label }),
+        icon: 'device-camera-video',
+        keywords: `live preview device stream ${device.serial} ${device.label}`.toLowerCase(),
+        run: () => onPreviewDevice(device.serial),
+      });
+    }
+    return commands;
+  }, [
+    t,
+    themeMode,
+    onThemeChange,
+    onCopyLog,
+    onClearLog,
+    onShutdownServer,
+    onAppUpdateCheck,
+    onToggleLeftPane,
+    onToggleRightPane,
+    onResetDockLayout,
+    livePreviewDevices,
+    onPreviewDevice,
+    showSuccess,
+    showError,
+  ]);
+
   // ── Emulator connect from wizard ───────────────────────────────────────
   // The in-flight flag stays up until the pushed AVD list reports the
   // emulator as `running` — `emulators.start` resolves as soon as the
@@ -766,12 +927,10 @@ export function App() {
           onReconnectSession={sessions.onReconnectSession}
           onKillSession={sessions.onKillSession}
           onKillAndNoReconnectSession={sessions.onKillAndNoReconnectSession}
+          previewSerials={livePreviewSerials}
+          onPreviewSession={onPreviewDevice}
           collapsed={!!collapsedSections.sessions}
           onToggleCollapse={sectionToggles.sessions}
-          adbRuntime={adbRuntime}
-          adbWidgetTitle={adbWidgetTitle}
-          adbWidgetText={adbWidgetText}
-          uiAutomatorEnabled={snapshot.uiAutomatorEnabled}
         />
       </DockSection>
     ),
@@ -937,13 +1096,10 @@ export function App() {
         <Diagnostics
           themeMode={themeMode}
           t={t}
-          channelDisplay={channelDisplay}
-          channelState={channelState}
           statusLevelDisplay={statusLevelDisplay}
           statusLevel={snapshot.statusLevel}
           phaseDisplay={phaseDisplay}
           phase={snapshot.phase}
-          elapsedMs={snapshot.elapsedMs}
           localizedStatusMessage={localizedStatusMessage}
           parsedLogs={parsedLogs}
           autoScrollEnabled={autoScrollEnabled}
@@ -952,7 +1108,6 @@ export function App() {
           onCopyLog={onCopyLog}
           isFinished={isFinished}
           wizardLocked={wizardLocked}
-          hasTrackedSessions={hasTrackedSessions}
           collapsed={!!collapsedSections.diagnostics}
           onToggleCollapse={sectionToggles.diagnostics}
         />
@@ -966,27 +1121,29 @@ export function App() {
         <div className="app-root">
           <Header
             t={t}
-            activeLocale={activeLocale}
-            setActiveLocale={setActiveLocale}
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-            localeOptions={LOCALE_OPTIONS}
-            shuttingDown={shuttingDown}
-            onShutdownServer={onShutdownServer}
             leftPaneCollapsed={dock.isColumnCollapsed('left')}
             onToggleLeftPane={onToggleLeftPane}
             rightPaneCollapsed={dock.isColumnCollapsed('right')}
             onToggleRightPane={onToggleRightPane}
             dockRearranged={!dock.isDefaultLayout}
             onResetDockLayout={onResetDockLayout}
-            updateControl={
-              <UpdateControl
+            onOpenCommandPalette={openCommandPalette}
+            mcpControl={
+              <McpStatusPill
                 t={t}
-                status={appUpdateStatus}
-                onCheck={onAppUpdateCheck}
-                onInstall={onAppUpdateInstall}
-                onRestart={onAppUpdateRestart}
-                onUninstall={onAppUpdateUninstall}
+                channelState={channelState}
+                onShutdownServer={onShutdownServerClick}
+                showSuccess={showSuccess}
+                showError={showError}
+              />
+            }
+            settingsControl={
+              <SettingsControl
+                t={t}
+                activeLocale={activeLocale}
+                onLocaleChange={onLocaleChange}
+                themeMode={themeMode}
+                onThemeChange={onThemeChange}
               />
             }
           />
@@ -1004,6 +1161,30 @@ export function App() {
               />
             </DockContext.Provider>
           </div>
+
+          <StatusBar
+            t={t}
+            activeSessions={activeSessions}
+            adbRuntime={adbRuntime}
+            adbWidgetTitle={adbWidgetTitle}
+            adbWidgetText={adbWidgetText}
+            uiAutomatorEnabled={snapshot.uiAutomatorEnabled}
+            channelState={channelState}
+            channelDisplay={channelDisplay}
+            elapsedMs={snapshot.elapsedMs}
+            appUpdateStatus={appUpdateStatus}
+            onCheckUpdate={onAppUpdateCheck}
+            onInstallUpdate={onAppUpdateInstall}
+            onRestartUpdate={onAppUpdateRestart}
+            onUninstall={onAppUpdateUninstall}
+          />
+
+          <CommandPalette
+            t={t}
+            open={commandPaletteOpen}
+            onClose={closeCommandPalette}
+            commands={paletteCommands}
+          />
         </div>
       </ConfigProvider>
     </ErrorBoundary>

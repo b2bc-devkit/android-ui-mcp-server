@@ -1189,6 +1189,34 @@ pub(crate) async fn ui_command_inner(
             state.diagnostics.clear_logs().await;
             Ok(serde_json::json!({ "success": true }))
         }
+        "control.mcp.restart" => {
+            // Same sequence as the tray menu's "Restart MCP" — the listener
+            // is cancelled and awaited, then started on a fresh lifecycle;
+            // proxies reconnect through the rewritten discovery file.
+            state.stop_mcp_host().await;
+            state.start_mcp_host().await;
+            state
+                .diagnostics
+                .log("MCP host restarted (requested from UI)".to_string());
+            Ok(serde_json::json!({ "success": true, "message": "MCP host restarted" }))
+        }
+        "mcp.endpoint" => {
+            // The discovery file is the source of truth proxies consume, so
+            // the endpoint handed to the user is exactly what a freshly
+            // spawned `android-mcp-proxy` would dial.
+            let Some(path) = mcp_server::daemon::discovery_file_path() else {
+                return Err("Discovery file path unavailable".to_string());
+            };
+            let content = std::fs::read_to_string(&path)
+                .map_err(|_| "MCP host is not running".to_string())?;
+            let json: serde_json::Value = serde_json::from_str(&content)
+                .map_err(|_| "Discovery file is malformed".to_string())?;
+            let port = json
+                .get("port")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or("Discovery file has no port")?;
+            Ok(serde_json::json!({ "success": true, "endpoint": format!("127.0.0.1:{port}") }))
+        }
         "agent.disconnect" | "control.agent.disconnect" => {
             let id = text(&payload, "id")?;
             state.diagnostics.remove_ai_agent(&id).await;
@@ -2337,6 +2365,94 @@ mod tests {
                 .unwrap_err();
             assert!(error.contains("Homebrew"), "{op}: {error}");
         }
+    }
+
+    /// Point every per-user config env var at one tempdir so the discovery
+    /// file path resolves into the sandbox — same trick as the daemon's own
+    /// `discovery_test_env` (safe under nextest's process-per-test isolation).
+    fn discovery_env_guard() -> (EnvGuard, tempfile::TempDir) {
+        let mut env = EnvGuard::new();
+        let tmp = tempfile::tempdir().unwrap();
+        let s = tmp.path().to_string_lossy().to_string();
+        env.set("LOCALAPPDATA", &s);
+        env.set("HOME", &s);
+        env.set("XDG_CONFIG_HOME", &s);
+        (env, tmp)
+    }
+
+    /// Write `content` as the discovery file inside the sandboxed per-user
+    /// directory, creating the directory chain first.
+    fn write_discovery_file(content: &str) {
+        let path = mcp_server::daemon::discovery_file_path().expect("discovery path");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    /// `control.mcp.restart` runs the same stop+start sequence as the tray
+    /// menu entry — the listener comes back up on a fresh lifecycle.
+    #[tokio::test]
+    async fn ui_command_inner_control_mcp_restart() {
+        let (_env, _tmp) = discovery_env_guard();
+        let (runtime, _codes) = test_runtime();
+        let result = ui_command_inner(
+            &runtime,
+            ui_req("control.mcp.restart", serde_json::json!({})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["success"], true);
+        // Clean up the real listener the restart spawned so the task does
+        // not leak past the end of the test.
+        runtime.stop_mcp_host().await;
+    }
+
+    /// `mcp.endpoint` reports exactly what a freshly spawned proxy would
+    /// dial — the port written into the discovery file.
+    #[tokio::test]
+    async fn ui_command_inner_mcp_endpoint_reads_discovery_port() {
+        let (_env, _tmp) = discovery_env_guard();
+        write_discovery_file(r#"{"port": 41999, "token": "x", "pid": 1, "instance_id": "y"}"#);
+        let (runtime, _codes) = test_runtime();
+        let result = ui_command_inner(&runtime, ui_req("mcp.endpoint", serde_json::json!({})))
+            .await
+            .unwrap();
+        assert_eq!(result["success"], true);
+        assert_eq!(result["endpoint"], "127.0.0.1:41999");
+    }
+
+    /// Without a discovery file the host is simply not running.
+    #[tokio::test]
+    async fn ui_command_inner_mcp_endpoint_missing_file_errors() {
+        let (_env, _tmp) = discovery_env_guard();
+        let (runtime, _codes) = test_runtime();
+        let error = ui_command_inner(&runtime, ui_req("mcp.endpoint", serde_json::json!({})))
+            .await
+            .unwrap_err();
+        assert!(error.contains("not running"), "{error}");
+    }
+
+    /// A malformed discovery file is reported instead of panicking.
+    #[tokio::test]
+    async fn ui_command_inner_mcp_endpoint_malformed_errors() {
+        let (_env, _tmp) = discovery_env_guard();
+        write_discovery_file("{not json");
+        let (runtime, _codes) = test_runtime();
+        let error = ui_command_inner(&runtime, ui_req("mcp.endpoint", serde_json::json!({})))
+            .await
+            .unwrap_err();
+        assert!(error.contains("malformed"), "{error}");
+    }
+
+    /// Valid JSON without a port is reported instead of panicking.
+    #[tokio::test]
+    async fn ui_command_inner_mcp_endpoint_missing_port_errors() {
+        let (_env, _tmp) = discovery_env_guard();
+        write_discovery_file(r#"{"token": "x"}"#);
+        let (runtime, _codes) = test_runtime();
+        let error = ui_command_inner(&runtime, ui_req("mcp.endpoint", serde_json::json!({})))
+            .await
+            .unwrap_err();
+        assert!(error.contains("no port"), "{error}");
     }
 
     #[test]

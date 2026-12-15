@@ -1,4 +1,4 @@
-/* ─── Live preview — "Running Devices" tool window ──────────────────────── */
+﻿/* â”€â”€â”€ Live preview â€” "Running Devices" tool window â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 /* Tab strip: one tab per open preview session plus the add-device picker.
    Inactive panels stay mounted (only hidden), so switching tabs never
@@ -64,15 +64,21 @@
   text-overflow: ellipsis;
 }
 
-.live-preview-tab-status {
-  font-size: 11px;
-  color: var(--text-muted);
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Live status dot replacing the noisy status text inside the tab. */
+.live-preview-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: 0 0 auto;
 }
 
-/* "New live preview" action — styled as a tab and always docked at the end
+.live-preview-tab-dot.is-live {
+  background: var(--status-success);
+  animation: mcp-dot-pulse 2.4s ease-in-out infinite;
+}
+
+/* "New live preview" action â€” styled as a tab and always docked at the end
    of the tab list (the tab container shrinks to content; this is the next
    flex item, so it hugs the last tab on the left side of the strip). */
 .live-preview-add {
@@ -84,8 +90,8 @@
 }
 
 /* Touch-position indicator drawn on the canvas while "show touches" is on.
-   scrcpy's own show_touches only marks physical touches on the device —
-   injected clicks never produce one — so the UI draws the feedback itself.
+   scrcpy's own show_touches only marks physical touches on the device â€”
+   injected clicks never produce one â€” so the UI draws the feedback itself.
    Position comes from `transform` (set imperatively); `scale` and `opacity`
    animate independently so the marker can fade out on pointer-up. */
 .live-preview-touch-dot {
@@ -112,7 +118,7 @@
     opacity 0.3s ease-out;
 }
 
-/* Tabpanels — stacked bodies, only the active one is visible. */
+/* Tabpanels â€” stacked bodies, only the active one is visible. */
 .live-preview-tabpanels {
   display: flex;
   flex: 1;
@@ -128,7 +134,7 @@
   overflow: hidden;
 }
 
-/* Hidden, not unmounted — the scrcpy session, decoder and channel all stay
+/* Hidden, not unmounted â€” the scrcpy session, decoder and channel all stay
    alive while another tab is active. */
 .live-preview-panel.is-inactive {
   display: none;
@@ -141,30 +147,58 @@
   min-height: 0;
 }
 
+/* Device stage â€” the canvas sits on a barely-there dot grid (Figma-style)
+   so the mirrored screen reads as a physical object on a workbench, not a
+   rectangle pasted onto flat black. */
 .live-preview-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-canvas);
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
   position: relative;
   overflow: hidden;
 }
 
-/* The mount fills the whole stage; the video letterboxes inside it. */
+:root[data-theme="light"] .live-preview-stage {
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.07) 1px, transparent 1px);
+}
+
+/* The mount fills the whole stage and centers the video; the video element
+   itself hugs the decoded image (intrinsic-ratio sizing), so the device
+   frame â€” rounded corners, hairline outline, soft shadow â€” wraps the
+   actual screen instead of the letterboxed stage. */
 .live-preview-canvas-mount {
   position: absolute;
   inset: 0;
-  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .live-preview-video {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  width: auto;
+  height: auto;
+  border-radius: 24px;
+  outline: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 4px 16px rgba(0, 0, 0, 0.35);
   touch-action: none;
+}
+
+:root[data-theme="light"] .live-preview-video {
+  outline: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.18),
+    0 4px 16px rgba(0, 0, 0, 0.12);
 }
 
 .live-preview-empty {
@@ -175,60 +209,114 @@
   justify-content: center;
   color: var(--text-muted);
   font-size: 13px;
+  padding: 0 32px;
+  text-align: center;
 }
 
-/* Horizontal labeled hardware-button strip below the preview pane. */
-.live-preview-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 2px 4px;
-  border-top: 1px solid var(--border-divider);
-  background: var(--bg-panel);
-  flex: none;
-}
-
-.live-preview-ctrl-btn {
+.live-preview-empty-inner {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  min-width: 56px;
-  padding: 4px 8px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
+  gap: 10px;
+  max-width: 340px;
 }
 
-.live-preview-ctrl-btn:not(:disabled):hover,
-.live-preview-ctrl-btn:focus-visible {
+.live-preview-empty-inner span.codicon[class*='codicon-'] {
+  font-size: 28px;
+  opacity: 0.45;
+}
+
+/* Floating dock â€” one centered translucent pill overlaid at the bottom of
+   the stage. Icon-only buttons in three logical groups (navigation /
+   hardware / actions) separated by hairline dividers; rare actions live in
+   the trailing overflow menu. */
+.live-preview-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="light"] .live-preview-dock {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+
+.live-preview-dock-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.live-preview-dock-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border-divider);
+  flex: 0 0 auto;
+}
+
+.live-preview-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.live-preview-dock-btn:not(:disabled):hover,
+.live-preview-dock-btn:focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
   outline: none;
 }
 
-.live-preview-ctrl-btn:disabled {
+.live-preview-dock-btn:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.live-preview-ctrl-label {
-  font-size: 11px;
-  line-height: 1.2;
-  white-space: nowrap;
+/* Discreet HUD â€” resolution + touch-readiness in the stage corner, replacing
+   the permanent instruction strip that used to eat vertical space. */
+.live-preview-hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono);
+  pointer-events: none;
+  user-select: none;
 }
 
-.live-preview-hint {
-  padding: 4px 8px;
-  margin: 0 !important;
-  border-top: 1px solid var(--border-divider);
-  font-size: 12px !important;
+:root[data-theme="light"] .live-preview-hud {
+  background: rgba(0, 0, 0, 0.42);
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .live-preview-fallback {
@@ -236,7 +324,7 @@
   min-height: 120px;
 }
 
-/* Floating stream-quality widget — bottom-left corner of the preview stage. */
+/* Floating stream-quality widget â€” bottom-left corner of the preview stage. */
 .live-preview-stream-widget-btn {
   position: absolute;
   left: 8px;
@@ -268,7 +356,7 @@
   cursor: default;
 }
 
-/* Settings popover panel — one row per option. */
+/* Settings popover panel â€” one row per option. */
 .live-preview-stream-panel {
   display: flex;
   flex-direction: column;
@@ -294,9 +382,9 @@
   font-size: 11px !important;
 }
 
-/* Centered startup-progress card — same visual language as the settings
+/* Centered startup-progress card â€” same visual language as the settings
    popover (bordered, translucent, blurred). Shown while a preview is being
-   established; replaces the bare "Connecting…" empty state. */
+   established; replaces the bare "Connectingâ€¦" empty state. */
 .live-preview-startup {
   position: absolute;
   inset: 0;

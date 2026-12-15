@@ -17,10 +17,8 @@
 import { Dropdown, Typography, type MenuProps } from 'antd';
 import type React from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
-import type { LivePreviewActions } from '../hooks/useLivePreview.js';
 import type { ScrcpyStartupStatus } from '../types.js';
 import type { LivePreviewDevice } from '../utils/livePreviewDevices.js';
-import { HardwareControls } from './HardwareControls.js';
 import { LivePreviewPanel } from './LivePreviewPanel.js';
 import { Codicon, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
@@ -32,22 +30,6 @@ export { buildLivePreviewDevices } from '../utils/livePreviewDevices.js';
 
 const CLICK_TRIGGER: Array<'click' | 'hover' | 'contextMenu'> = ['click'];
 const ADD_MENU_EMPTY_KEY = '__live-preview-empty__';
-
-const NOOP_ACTION = (): void => {};
-/// Hardware-strip callbacks for the no-device empty state — every button is
-/// rendered disabled, so these are never invoked.
-const DISABLED_HW_ACTIONS: LivePreviewActions = {
-  back: NOOP_ACTION,
-  home: NOOP_ACTION,
-  recent: NOOP_ACTION,
-  power: NOOP_ACTION,
-  volumeUp: NOOP_ACTION,
-  volumeDown: NOOP_ACTION,
-  screenshot: NOOP_ACTION,
-  rotate: NOOP_ACTION,
-  screenOn: NOOP_ACTION,
-  screenOff: NOOP_ACTION,
-};
 
 /**
  * Props for the {@link LivePreviewSection} component.
@@ -181,9 +163,9 @@ export const LivePreviewSection = memo(
                   type="button"
                   className="live-preview-tab live-preview-add"
                   title={t('livePreviewNewPreview')}
+                  aria-label={t('livePreviewNewPreview')}
                 >
                   <Codicon name="add" />
-                  <span className="live-preview-add-label">{t('livePreviewNewPreview')}</span>
                 </button>
               </Dropdown>
             </div>
@@ -192,14 +174,16 @@ export const LivePreviewSection = memo(
               <div className="live-preview-body">
                 <div className="live-preview-stage">
                   <div className="live-preview-empty">
-                    <EmptyText>
-                      {devices.length === 0
-                        ? t('livePreviewNoDevices')
-                        : t('livePreviewSelectDevice')}
-                    </EmptyText>
+                    <div className="live-preview-empty-inner">
+                      <Codicon name="device-mobile" />
+                      <EmptyText>
+                        {devices.length === 0
+                          ? t('livePreviewNoDevices')
+                          : t('livePreviewSelectDevice')}
+                      </EmptyText>
+                    </div>
                   </div>
                 </div>
-                <HardwareControls t={t} actions={DISABLED_HW_ACTIONS} disabled />
               </div>
             ) : (
               <div className="live-preview-tabpanels">
@@ -217,12 +201,6 @@ export const LivePreviewSection = memo(
                   />
                 ))}
               </div>
-            )}
-
-            {openSerials.length > 0 && (
-              <Typography.Paragraph className="live-preview-hint" type="secondary">
-                {t('livePreviewControlHint')}
-              </Typography.Paragraph>
             )}
           </div>
         )}

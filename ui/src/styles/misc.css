@@ -47,13 +47,14 @@
   align-items: center;
   gap: 5px;
   height: 20px;
-  padding: 0 6px;
-  border-radius: 2px;
-  border: 1px solid var(--border-secondary);
-  background: var(--bg-canvas);
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   max-width: 300px;
   overflow: hidden;
@@ -62,13 +63,18 @@
   cursor: default;
 }
 
+:root[data-theme="light"] .adb-version-widget,
+:root[data-theme="light"] .uia-status-widget {
+  background: rgba(0, 0, 0, 0.05);
+}
+
 .adb-version-widget.ok {
-  border-color: rgba(134, 207, 134, 0.4);
+  background: color-mix(in srgb, var(--status-success) 13%, transparent);
   color: var(--status-success);
 }
 
 .adb-version-widget.missing {
-  border-color: rgba(244, 135, 113, 0.45);
+  background: color-mix(in srgb, var(--status-error) 13%, transparent);
   color: var(--status-error);
 }
 
@@ -83,17 +89,17 @@
 }
 
 .uia-status-widget.ok {
-  border-color: rgba(134, 207, 134, 0.4);
+  background: color-mix(in srgb, var(--status-success) 13%, transparent);
   color: var(--status-success);
 }
 
 .uia-status-widget.busy {
-  border-color: rgba(229, 186, 125, 0.4);
+  background: color-mix(in srgb, var(--status-warning) 13%, transparent);
   color: var(--status-warning);
 }
 
 .uia-status-widget.error {
-  border-color: rgba(244, 135, 113, 0.45);
+  background: color-mix(in srgb, var(--status-error) 13%, transparent);
   color: var(--status-error);
 }
 

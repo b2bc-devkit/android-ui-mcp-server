@@ -2,16 +2,14 @@
  * Active sessions list component for the admin UI.
  *
  * Renders the "Connected Devices" tool window containing one dense
- * {@link SessionRow} per session plus the {@link AdbInfoPopover} widget in
- * the section header.
+ * {@link SessionRow} per session. The global ADB / UiAutomator / scrcpy
+ * telemetry widgets live in the bottom status bar instead of this header,
+ * so the panel header stays a clean title plus a device count.
  */
 import type React from 'react';
 import { memo } from 'react';
-import type { ActiveSession, AdbRuntime } from '../types.js';
-import { AdbInfoPopover } from './AdbInfoPopover.js';
-import { ScrcpyPopover } from './ScrcpyPopover.js';
+import type { ActiveSession } from '../types.js';
 import { SessionRow } from './SessionRow.js';
-import { UiAutomatorPopover } from './UiAutomatorPopover.js';
 import { Codicon, CollapsibleSection, EmptyText, SectionTitle } from './ui/index.js';
 
 /**
@@ -32,18 +30,14 @@ export interface SessionsListProps {
   onKillSession: (id: string) => void;
   /** Callback invoked when the user clicks "kill and don't reconnect" for a session. */
   onKillAndNoReconnectSession: (id: string) => void;
+  /** Serials currently mirrored in the Live Preview (selection highlight). */
+  previewSerials: string[];
+  /** Open a session's device in the Live Preview. */
+  onPreviewSession: (serial: string) => void;
   /** Whether the section body is currently collapsed. */
   collapsed: boolean;
   /** Callback invoked when the user clicks the collapse/expand toggle. */
   onToggleCollapse: () => void;
-  /** ADB runtime info (installed status, version, message). */
-  adbRuntime: AdbRuntime | null;
-  /** Title (tooltip) text for the ADB version widget. */
-  adbWidgetTitle: string;
-  /** Visible text for the ADB version widget. */
-  adbWidgetText: string;
-  /** Whether the persistent UiAutomator2 server feature is enabled. */
-  uiAutomatorEnabled: boolean;
 }
 
 /**
@@ -60,12 +54,10 @@ export const SessionsList = memo(({
   onReconnectSession,
   onKillSession,
   onKillAndNoReconnectSession,
+  previewSerials,
+  onPreviewSession,
   collapsed,
   onToggleCollapse,
-  adbRuntime,
-  adbWidgetTitle,
-  adbWidgetText,
-  uiAutomatorEnabled,
 }: SessionsListProps): React.ReactElement => {
   return (
     <CollapsibleSection
@@ -78,20 +70,9 @@ export const SessionsList = memo(({
       collapsed={collapsed}
       onToggle={onToggleCollapse}
       extra={
-        <span className="sessions-header-widgets">
-          <AdbInfoPopover
-            t={t}
-            adbRuntime={adbRuntime}
-            widgetTitle={adbWidgetTitle}
-            widgetText={adbWidgetText}
-          />
-          <UiAutomatorPopover
-            t={t}
-            activeSessions={activeSessions}
-            uiAutomatorEnabled={uiAutomatorEnabled}
-          />
-          <ScrcpyPopover t={t} activeSessions={activeSessions} />
-        </span>
+        activeSessions.length > 0 ? (
+          <span className="section-count-pill">{activeSessions.length}</span>
+        ) : null
       }
       t={t}
     >
@@ -107,6 +88,8 @@ export const SessionsList = memo(({
             onReconnectSession={onReconnectSession}
             onKillSession={onKillSession}
             onKillAndNoReconnectSession={onKillAndNoReconnectSession}
+            previewing={session.serial != null && previewSerials.includes(session.serial)}
+            onPreviewSession={onPreviewSession}
           />
         ))}
       </div>

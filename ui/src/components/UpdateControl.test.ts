@@ -74,9 +74,16 @@ describe('UpdateControl', () => {
     expect(html).toContain('aria-label="Update installation failed — retry"');
   });
 
-  it('is hidden while loading or on unsupported installations', () => {
-    for (const value of [undefined, status({ phase: 'unsupported' })]) {
-      expect(render({ status: value })).toBe('');
-    }
+  it('is hidden while loading', () => {
+    expect(render({ status: undefined })).toBe('');
+  });
+
+  it('renders the bare version label on unsupported installations', () => {
+    const html = render({ status: status({ phase: 'unsupported' }) });
+
+    expect(html).toContain('v3.0.0');
+    expect(html).toContain('data-testid="app-update-control"');
+    // No interactive update affordances without a package manager.
+    expect(html).not.toContain('Check for updates');
   });
 });

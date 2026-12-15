@@ -89,23 +89,24 @@ function updateTouchDotElement(
   }
 }
 
-/// True when the pointer lands inside the drawn video frame — the canvas
-/// uses `object-fit: contain`, so letterbox bars flank the frame and must
-/// not show a touch indicator.
+/// True when the pointer lands inside the drawn video frame. The canvas
+/// element hugs the decoded image exactly (intrinsic-ratio sizing inside
+/// the flex-centered mount), so its own rect is the video rect — anything
+/// outside it is stage background and must not show a touch indicator.
 function pointerInsideVideo(
-  mount: HTMLDivElement | null,
-  video: { width: number; height: number } | null,
+  canvas: HTMLCanvasElement | null,
   clientX: number,
   clientY: number,
 ): boolean {
-  if (!mount || !video || video.width <= 0 || video.height <= 0) return true;
-  const rect = mount.getBoundingClientRect();
-  const scale = Math.min(rect.width / video.width, rect.height / video.height);
-  const drawnW = video.width * scale;
-  const drawnH = video.height * scale;
-  const x = clientX - rect.left - (rect.width - drawnW) / 2;
-  const y = clientY - rect.top - (rect.height - drawnH) / 2;
-  return x >= 0 && x <= drawnW && y >= 0 && y <= drawnH;
+  if (!canvas) return true;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return true;
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
+  );
 }
 
 /**
@@ -153,6 +154,8 @@ export interface LivePreviewSession {
   actions: LivePreviewActions;
   /** Pointer handlers for the canvas mount element. */
   pointerHandlers: LivePreviewPointerHandlers;
+  /** Decoded video dimensions once known — shown in the stage HUD. */
+  videoSize: { width: number; height: number } | null;
 }
 
 /**
@@ -354,23 +357,26 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
 
   const normalizedPointer = useCallback(
     (event: React.PointerEvent<HTMLElement>): { x: number; y: number } => {
-      const target = event.currentTarget;
-      const rect = target.getBoundingClientRect();
-      // The canvas element fills the mount with `object-fit: contain`, so
-      // the drawn frame is centered and letterboxed. Map the pointer onto
-      // the drawn frame rect, not the whole mount box.
-      let drawnW = rect.width;
-      let drawnH = rect.height;
-      if (videoSize && videoSize.width > 0 && videoSize.height > 0) {
-        const scale = Math.min(rect.width / videoSize.width, rect.height / videoSize.height);
-        drawnW = videoSize.width * scale;
-        drawnH = videoSize.height * scale;
+      // The canvas element hugs the decoded image exactly, so measuring it
+      // directly maps the pointer onto the drawn frame regardless of how
+      // the stage letterboxes it (rotation included). Falls back to the
+      // mount rect only before the first canvas exists — touches are
+      // dropped anyway until the session connects.
+      const canvas = canvasElementRef.current;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const x = (event.clientX - rect.left) / rect.width;
+          const y = (event.clientY - rect.top) / rect.height;
+          return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+        }
       }
-      const x = (event.clientX - rect.left - (rect.width - drawnW) / 2) / drawnW;
-      const y = (event.clientY - rect.top - (rect.height - drawnH) / 2) / drawnH;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / Math.max(1, rect.width);
+      const y = (event.clientY - rect.top) / Math.max(1, rect.height);
       return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
     },
-    [videoSize],
+    [],
   );
 
   const sendTouch = useCallback(
@@ -427,14 +433,9 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
         touchDotRef,
         event,
         phase,
-        pointerInsideVideo(
-          canvasMountRef.current,
-          videoSize,
-          event.clientX,
-          event.clientY,
-        ),
+        pointerInsideVideo(canvasElementRef.current, event.clientX, event.clientY),
       ),
-    [videoSize],
+    [],
   );
 
   const onPointerDown = useCallback(
@@ -674,5 +675,6 @@ export function useLivePreview({ t, serial, active }: UseLivePreviewArgs): LiveP
     stopPreview,
     actions,
     pointerHandlers: { onPointerDown, onPointerMove, onPointerUp },
+    videoSize,
   };
 }

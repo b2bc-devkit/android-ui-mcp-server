@@ -43,3 +43,24 @@ export const formatJson = (value: unknown, maxLength = 200): string => {
     2,
   );
 };
+
+/**
+ * Formats a millisecond duration as a compact human-readable uptime string
+ * (`2d 5h`, `5h 14m`, `3m 42s`, `12s`) — the largest two non-zero units,
+ * dropping smaller units once a bigger one is present. Under one minute the
+ * seconds are shown alone so the ticking status-bar counter stays exact.
+ *
+ * @param ms - The duration in milliseconds.
+ * @returns The compact human-readable duration.
+ */
+export const formatUptime = (ms: number): string => {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+};

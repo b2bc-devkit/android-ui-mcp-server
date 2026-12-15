@@ -4,6 +4,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
 import 'antd/dist/reset.css';
 import 'simplebar/dist/simplebar.min.css';
 import './styles.css';

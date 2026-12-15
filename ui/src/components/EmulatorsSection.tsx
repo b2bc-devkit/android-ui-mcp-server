@@ -140,10 +140,6 @@ export const EmulatorsSection = memo(({
         </>
       }
     >
-      <Typography.Paragraph className="emulators-description">
-        {t('emulatorsDescription')}
-      </Typography.Paragraph>
-
       {loading && avds.length === 0 && (
         <Space
           direction="vertical"
@@ -175,7 +171,13 @@ export const EmulatorsSection = memo(({
       )}
 
       {!loading && !sdkMissing && !listError && avds.length === 0 && (
-        <EmptyText>{t('emulatorsNone')}</EmptyText>
+        <div className="emulators-empty-state">
+          <Codicon name="device-mobile" className="emulators-empty-icon" />
+          <EmptyText>{t('emulatorsNone')}</EmptyText>
+          <Typography.Text type="secondary" className="emulators-empty-hint">
+            {t('emulatorsDescription')}
+          </Typography.Text>
+        </div>
       )}
 
       <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>

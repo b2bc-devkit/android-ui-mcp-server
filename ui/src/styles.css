@@ -1,10 +1,10 @@
-/* ==========================================================================
-   Android UI MCP Server — Devin IDE (Windsurf) design system.
+﻿/* ==========================================================================
+   Android UI MCP Server â€” Devin IDE (Windsurf) design system.
    Docked tool-window layout, Devin dark/light tokens, compact density.
 
    The stylesheet is split into logical files under `styles/`. Import order
    matters: tokens first (they define the CSS variables), then base chrome,
-   then component-level rules, then overlays — matching the cascade the single
+   then component-level rules, then overlays â€” matching the cascade the single
    file used to have.
    ========================================================================== */
 
@@ -18,10 +18,11 @@
 @import './styles/diagnostics.css';
 @import './styles/live-preview.css';
 @import './styles/misc.css';
+@import './styles/statusbar.css';
 @import './styles/markdown.css';
 @import './styles/overlays.css';
 
-/* ─── Application update control ───────────────────────────────────────── */
+/* â”€â”€â”€ Application update control â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .update-control-trigger {
   display: inline-flex;
 }

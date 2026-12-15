@@ -1,22 +1,25 @@
 /**
- * Header component for the admin UI — the Devin IDE-style top bar.
+ * Header component for the admin UI — the unified titlebar.
  *
- * A fixed strip (`#191A1B`, `1px` bottom divider) that doubles as the
- * Tauri window drag region (`data-tauri-drag-region`). Left: left-pane
- * toggle. Right: compact MCP controls (stop / close to tray), the
- * language selector, the theme selector and the right-pane toggle.
- * The app name/icon are intentionally omitted — the native window title
- * bar already shows them.
+ * One 40px strip that *is* the window chrome: on Windows the native
+ * titlebar is gone (`decorations(false)` in `create_main_window`), so this
+ * bar carries the drag areas and the min/max/close controls; on macOS the
+ * native traffic lights float over it (overlay title style), so the left
+ * side just leaves room for them. Dragging uses `startDragging` on
+ * dedicated spacer zones so interactive controls never drag accidentally.
+ *
+ * Left: left-pane toggle. Center: the command palette trigger filling the
+ * otherwise dead space. Right: the MCP server status pill, the settings
+ * gear (language + theme), the right-pane toggle and — on Windows — the
+ * window controls.
  */
-import { Select, Space } from 'antd';
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
-import type { LocaleOption } from '../i18n/index.js';
-import type { ThemeMode } from '../types.js';
-import { Codicon, AppButton, IconButton } from './ui/index.js';
+import { useCallback, useEffect, useState } from 'react';
+import { nativeClient } from '../nativeClient.js';
+import { Codicon, IconButton } from './ui/index.js';
 
-const LOCALE_SELECT_STYLE: React.CSSProperties = { minWidth: 120 };
-const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 88 };
+const IS_MAC = /mac/i.test(globalThis.navigator?.platform ?? '');
+const IS_WINDOWS = /win/i.test(globalThis.navigator?.platform ?? '');
 
 /**
  * Props for the {@link Header} component.
@@ -24,20 +27,6 @@ const THEME_SELECT_STYLE: React.CSSProperties = { minWidth: 88 };
 export interface HeaderProps {
   /** Translation function for the active locale. */
   t: (key: string) => string;
-  /** Currently active locale code. */
-  activeLocale: string;
-  /** Sets the active locale. */
-  setActiveLocale: (locale: string) => void;
-  /** Current theme mode. */
-  themeMode: ThemeMode;
-  /** Sets the theme mode. */
-  setThemeMode: (mode: ThemeMode) => void;
-  /** Locale options for the language selector. */
-  localeOptions: readonly LocaleOption[];
-  /** Whether a server shutdown is in progress. */
-  shuttingDown: boolean;
-  /** Callback invoked when the user clicks "stop MCP server". */
-  onShutdownServer: () => void;
   /** Whether the left tool pane is collapsed. */
   leftPaneCollapsed: boolean;
   /** Toggle the left tool pane. */
@@ -50,8 +39,12 @@ export interface HeaderProps {
   dockRearranged: boolean;
   /** Restore the default dock layout. */
   onResetDockLayout: () => void;
-  /** Optional updater control rendered before the MCP controls. */
-  updateControl?: React.ReactNode;
+  /** Open the command palette (center trigger). */
+  onOpenCommandPalette: () => void;
+  /** The MCP server status pill control. */
+  mcpControl?: React.ReactNode;
+  /** The settings gear control (language + theme). */
+  settingsControl?: React.ReactNode;
 }
 
 /**
@@ -62,88 +55,82 @@ export interface HeaderProps {
  */
 export function Header({
   t,
-  activeLocale,
-  setActiveLocale,
-  themeMode,
-  setThemeMode,
-  localeOptions,
-  shuttingDown,
-  onShutdownServer,
   leftPaneCollapsed,
   onToggleLeftPane,
   rightPaneCollapsed,
   onToggleRightPane,
   dockRearranged,
   onResetDockLayout,
-  updateControl,
+  onOpenCommandPalette,
+  mcpControl,
+  settingsControl,
 }: HeaderProps): React.ReactElement {
-  const onThemeModeChange = useCallback(
-    (value: string) => {
-      console.debug('[Header] action: theme mode change', { mode: value });
-      setThemeMode(value as ThemeMode);
-    },
-    [setThemeMode],
-  );
+  const shortcutHint = IS_MAC ? '⌘K' : 'Ctrl+K';
+  const [isMaximized, setIsMaximized] = useState(false);
 
-  const onShutdownServerClick = useCallback(() => {
-    console.debug('[Header] action: shutdown MCP server');
-    onShutdownServer();
-  }, [onShutdownServer]);
+  // Track the maximized state for the restore/maximize glyph. Seed once and
+  // keep in sync through the resize listener — snapping outside the button
+  // (Win+ arrows, snap zones) is picked up the same way.
+  useEffect(() => {
+    if (!IS_WINDOWS) return undefined;
+    let disposed = false;
+    nativeClient
+      .appWindow()
+      .isMaximized()
+      .then((value) => {
+        if (!disposed) setIsMaximized(value);
+      })
+      .catch(() => {});
+    const unlisten = nativeClient.appWindow().onResized(() => {
+      nativeClient
+        .appWindow()
+        .isMaximized()
+        .then(setIsMaximized)
+        .catch(() => {});
+    });
+    return () => {
+      disposed = true;
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
 
   const onResetDockLayoutClick = useCallback(() => {
     console.debug('[Header] action: reset dock layout');
     onResetDockLayout();
   }, [onResetDockLayout]);
 
-  const onLocaleChange = useCallback(
-    (value: string) => {
-      console.debug('[Header] action: locale change', { locale: value });
-      setActiveLocale(value);
-    },
-    [setActiveLocale],
-  );
+  const onDragMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    nativeClient.appWindow().startDragging().catch(() => {});
+  }, []);
 
-  const localeSelectOptions = useMemo(
-    () =>
-      [...localeOptions].map((opt) => ({
-        value: opt.value,
-        label: (
-          <Space size={6}>
-            <span className="locale-flag">{opt.flag}</span>
-            <span>{opt.label}</span>
-          </Space>
-        ),
-        searchText: opt.label,
-      })),
-    [localeOptions],
-  );
+  const onDragDoubleClick = useCallback(() => {
+    nativeClient.appWindow().toggleMaximize().catch(() => {});
+  }, []);
 
-  const themeSelectOptions = useMemo(
-    () => [
-      {
-        value: 'dark',
-        label: (
-          <Space size={6}>
-            <Codicon name="circle-large-filled" />
-            <span>{t('dark')}</span>
-          </Space>
-        ),
-      },
-      {
-        value: 'light',
-        label: (
-          <Space size={6}>
-            <Codicon name="circle-large-outline" />
-            <span>{t('light')}</span>
-          </Space>
-        ),
-      },
-    ],
-    [t],
-  );
+  const onMinimizeClick = useCallback(() => {
+    nativeClient.appWindow().minimize().catch(() => {});
+  }, []);
+
+  const onToggleMaximizeClick = useCallback(() => {
+    nativeClient.appWindow().toggleMaximize().catch(() => {});
+  }, []);
+
+  const onCloseClick = useCallback(() => {
+    // The backend intercepts CloseRequested and hides to tray — exactly the
+    // behavior the native close button had.
+    nativeClient.appWindow().close().catch(() => {});
+  }, []);
+
+  const dragProps = {
+    onMouseDown: onDragMouseDown,
+    onDoubleClick: onDragDoubleClick,
+  };
 
   return (
-    <header className="topbar top-meta-card" data-tauri-drag-region>
+    <header className={`topbar top-meta-card${IS_MAC ? ' is-mac-chrome' : ''}`}>
+      {IS_MAC ? <div className="chrome-traffic-inset" {...dragProps} /> : null}
+
       <div className="topbar-brand">
         <IconButton
           icon={<Codicon name="layout-sidebar-left" />}
@@ -154,55 +141,33 @@ export function Header({
         />
       </div>
 
-      <div className="topbar-spacer" />
+      <div className="chrome-drag" {...dragProps} />
 
-      <Space size={12} className="topbar-controls">
-        {updateControl}
-        <AppButton
-          className="mcp-shutdown-btn"
-          danger
-          icon={shuttingDown ? <Codicon name="loading" spin /> : <Codicon name="stop-circle" />}
-          loading={shuttingDown}
-          onClick={onShutdownServerClick}
-        >
-          {t('stopMcpServer')}
-        </AppButton>
+      <button
+        type="button"
+        className="command-palette-trigger"
+        onClick={onOpenCommandPalette}
+        data-testid="command-palette-trigger"
+        aria-label={t('commandPalettePlaceholder')}
+      >
+        <Codicon name="search" className="command-palette-trigger-icon" />
+        <span className="command-palette-trigger-text">{t('commandPalettePlaceholder')}</span>
+        <kbd className="command-palette-trigger-kbd">{shortcutHint}</kbd>
+      </button>
+
+      <div className="chrome-drag is-flex" {...dragProps} />
+
+      <div className="topbar-controls">
         {dockRearranged ? (
-          <AppButton
-            className="reset-dock-layout-btn"
+          <IconButton
             icon={<Codicon name="discard" />}
             onClick={onResetDockLayoutClick}
+            title={t('restoreDefaultLayout')}
             testId="reset-dock-layout"
-          >
-            {t('restoreDefaultLayout')}
-          </AppButton>
+          />
         ) : null}
-        <span className="top-control top-control-language">
-          <Codicon name="globe" className="header-selector-icon" />
-          <Select
-            size="small"
-            value={activeLocale}
-            onChange={onLocaleChange}
-            options={localeSelectOptions}
-            style={LOCALE_SELECT_STYLE}
-            showSearch
-            optionFilterProp="searchText"
-            variant="borderless"
-          />
-        </span>
-
-        <span className="top-control top-control-theme">
-          <Codicon name="symbol-color" className="header-selector-icon" />
-          <Select
-            size="small"
-            value={themeMode}
-            onChange={onThemeModeChange}
-            options={themeSelectOptions}
-            style={THEME_SELECT_STYLE}
-            variant="borderless"
-          />
-        </span>
-
+        {mcpControl}
+        {settingsControl}
         <IconButton
           icon={<Codicon name="layout-sidebar-right" />}
           onClick={onToggleRightPane}
@@ -210,7 +175,39 @@ export function Header({
           className={rightPaneCollapsed ? '' : 'is-active'}
           testId="toggle-right-pane"
         />
-      </Space>
+      </div>
+
+      {IS_WINDOWS ? (
+        <div className="chrome-window-controls">
+          <button
+            type="button"
+            className="chrome-win-btn"
+            onClick={onMinimizeClick}
+            aria-label={t('chromeMinimize')}
+            data-testid="chrome-minimize"
+          >
+            <Codicon name="chrome-minimize" />
+          </button>
+          <button
+            type="button"
+            className="chrome-win-btn"
+            onClick={onToggleMaximizeClick}
+            aria-label={isMaximized ? t('chromeRestore') : t('chromeMaximize')}
+            data-testid="chrome-maximize"
+          >
+            <Codicon name={isMaximized ? 'chrome-restore' : 'chrome-maximize'} />
+          </button>
+          <button
+            type="button"
+            className="chrome-win-btn is-close"
+            onClick={onCloseClick}
+            aria-label={t('chromeClose')}
+            data-testid="chrome-close"
+          >
+            <Codicon name="chrome-close" />
+          </button>
+        </div>
+      ) : null}
     </header>
   );
 }

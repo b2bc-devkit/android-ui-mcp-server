@@ -39,7 +39,7 @@ test('heavy sections are split into lazy chunks', async () => {
   await expect
     .poll(async () => {
       const names = await resourceNames();
-      return ['LivePreviewSection-', 'XtermConsole-', 'MarkdownRenderer-'].every((needle) =>
+      return ['LivePreviewSection-', 'MarkdownRenderer-'].every((needle) =>
         names.some((n) => n.includes(needle)),
       );
     }, { timeout: 15_000 })
@@ -48,13 +48,11 @@ test('heavy sections are split into lazy chunks', async () => {
   const names = await resourceNames();
   const indexChunk = names.find((n) => /index-[^/]+\.js$/.test(n));
   expect(indexChunk).toBeTruthy();
-  for (const needle of ['LivePreviewSection-', 'XtermConsole-', 'MarkdownRenderer-']) {
+  for (const needle of ['LivePreviewSection-', 'MarkdownRenderer-']) {
     expect(indexChunk, `index chunk ${indexChunk} must not contain ${needle}`).not.toContain(
       needle,
     );
   }
 
-  // The xterm console Suspense fallback must be gone once the chunk resolved.
-  await expect(page.locator('.xterm-console-placeholder')).toHaveCount(0, { timeout: 10_000 });
   await closeUi(browser);
 });

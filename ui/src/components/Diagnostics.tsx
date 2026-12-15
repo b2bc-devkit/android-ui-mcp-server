@@ -1,13 +1,17 @@
 /**
  * `Diagnostics` — the Logcat-style console tool window.
  *
- * Composes {@link DiagnosticsStatusBar} (status strip),
- * {@link LogFilterMenu} (per-level log filter), the auto-scroll switch,
- * copy/clear actions, and the lazy-loaded xterm console.
+ * Compressed to two rows per the design audit: the section header carries
+ * the icon actions (auto-scroll toggle, copy, clear) and a single filter
+ * row underneath hosts the free-text filter plus the level/component menus.
+ * The transient setup status strip only renders while setup is actually in
+ * progress — in steady state the uptime/IPC telemetry lives in the bottom
+ * status bar, so repeating it here would be noise. The log itself renders
+ * as a word-wrapping DOM grid ({@link LogStream}).
  */
-import { Flex, Space, Spin, Switch, Typography } from 'antd';
+import { Input } from 'antd';
 import type React from 'react';
-import { lazy, memo, Suspense, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import type { ParsedLogEntry, SetupStatusLevel, ThemeMode } from '../types.js';
 import { DiagnosticsStatusBar } from './DiagnosticsStatusBar.js';
 import {
@@ -16,14 +20,8 @@ import {
   type LogLevelFilterState,
 } from './LogFilterMenu.js';
 import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
-import { Codicon, AppButton, CollapsibleSection, SectionTitle } from './ui/index.js';
-
-// The xterm console pulls in @xterm/* — lazy-load it so it stays out of the
-// initial bundle. The fallback keeps the same box height so the layout does
-// not jump while the chunk loads.
-const XtermConsole = lazy(() =>
-  import('./XtermConsole.js').then((m) => ({ default: m.XtermConsole })),
-);
+import { LogStream } from './LogStream.js';
+import { Codicon, CollapsibleSection, IconButton, SectionTitle } from './ui/index.js';
 
 /**
  * Props for the {@link Diagnostics} component.
@@ -33,18 +31,12 @@ export interface DiagnosticsProps {
   themeMode: ThemeMode;
   /** Translation function keyed by UI string key. */
   t: (key: string) => string;
-  /** Human-readable channel connection state for display. */
-  channelDisplay: string;
-  /** Raw channel connection state used for the badge status color. */
-  channelState: string;
   /** Human-readable status level label for display. */
   statusLevelDisplay: string;
   /** Raw status level used for the status tag color. */
   statusLevel: SetupStatusLevel;
   /** Human-readable current setup phase label. */
   phaseDisplay: string;
-  /** Server-reported elapsed setup time (ms); ticked locally by the status bar. */
-  elapsedMs: number;
   /** Localized current status message. */
   localizedStatusMessage: string;
   /** Parsed log entries to render in the console. */
@@ -60,8 +52,6 @@ export interface DiagnosticsProps {
   isFinished: boolean;
   /** Whether the wizard is locked because sessions are active. */
   wizardLocked: boolean;
-  /** Whether there are any tracked ADB sessions. */
-  hasTrackedSessions: boolean;
   /** Current setup phase value (used to suppress status during waiting-choice). */
   phase: string;
   /** Whether the section body is currently collapsed. */
@@ -79,12 +69,9 @@ export interface DiagnosticsProps {
 export const Diagnostics = memo(({
   themeMode,
   t,
-  channelDisplay,
-  channelState,
   statusLevelDisplay,
   statusLevel,
   phaseDisplay,
-  elapsedMs,
   localizedStatusMessage,
   parsedLogs,
   autoScrollEnabled,
@@ -93,13 +80,25 @@ export const Diagnostics = memo(({
   onCopyLog,
   isFinished,
   wizardLocked,
-  hasTrackedSessions,
   phase,
   collapsed,
   onToggleCollapse,
 }: DiagnosticsProps): React.ReactElement => {
-  const suppressPhaseStatus = wizardLocked || (hasTrackedSessions && phase === 'waiting-choice');
+  // The strip is transient operational telemetry — it appears while a
+  // pairing/setup operation runs (or on warn/error) and disappears in
+  // steady state, where IPC state and uptime already live in the window's
+  // bottom status bar. `init` counts as steady state here: the backend
+  // keeps reporting it until the first pairing flow starts, so it is the
+  // de-facto idle phase rather than a transient one.
+  const suppressPhaseStatus =
+    wizardLocked ||
+    (statusLevel === 'info' &&
+      (phase === 'init' ||
+        phase === 'waiting-choice' ||
+        phase === 'completed' ||
+        phase === 'finished'));
   const [logFilter, setLogFilter] = useState<LogLevelFilterState>(DEFAULT_LOG_FILTER);
+  const [filterText, setFilterText] = useState('');
   /// Components hidden by the user — every component starts visible, so the
   /// state tracks *disabled* tags and newly observed components are on by
   /// default without any explicit seeding.
@@ -138,13 +137,14 @@ export const Diagnostics = memo(({
     });
   }, []);
 
-  const onAutoScrollChange = useCallback(
-    (checked: boolean) => {
-      console.debug('[Diagnostics] action: toggle auto-scroll', { enabled: checked });
-      setAutoScrollEnabled(checked);
-    },
-    [setAutoScrollEnabled],
-  );
+  const onFilterTextChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setFilterText(e.target.value);
+  }, []);
+
+  const onAutoScrollToggle = useCallback(() => {
+    console.debug('[Diagnostics] action: toggle auto-scroll', { enabled: !autoScrollEnabled });
+    setAutoScrollEnabled((prev) => !prev);
+  }, [autoScrollEnabled, setAutoScrollEnabled]);
 
   const onCopyLogClick = useCallback(() => {
     console.debug('[Diagnostics] action: copy log');
@@ -157,18 +157,22 @@ export const Diagnostics = memo(({
   }, [onClearLog]);
 
   const filteredLogs = useMemo(() => {
+    const needle = filterText.trim().toLowerCase();
     return parsedLogs.filter((entry) => {
       if (disabledComponents.has(entry.component)) return false;
       const level = entry.level.toUpperCase();
-      if (level === 'TRACE') return logFilter.trace;
-      if (level === 'DEBUG') return logFilter.debug;
-      if (level === 'INFO') return logFilter.info;
-      if (level === 'WARN' || level === 'WARNING') return logFilter.warn;
-      if (level === 'ERROR' || level === 'FATAL') return logFilter.error;
-      // Unknown levels (TERMINAL, etc.) always show.
+      if (level === 'TRACE' && !logFilter.trace) return false;
+      if (level === 'DEBUG' && !logFilter.debug) return false;
+      if (level === 'INFO' && !logFilter.info) return false;
+      if ((level === 'WARN' || level === 'WARNING') && !logFilter.warn) return false;
+      if ((level === 'ERROR' || level === 'FATAL') && !logFilter.error) return false;
+      if (needle) {
+        const haystack = `${entry.message}\n${entry.raw}\n${entry.component}`.toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
       return true;
     });
-  }, [parsedLogs, logFilter, disabledComponents]);
+  }, [parsedLogs, logFilter, disabledComponents, filterText]);
 
   return (
     <CollapsibleSection
@@ -185,63 +189,69 @@ export const Diagnostics = memo(({
       }
       collapsed={collapsed}
       onToggle={onToggleCollapse}
+      extra={
+        <>
+          <IconButton
+            tone={autoScrollEnabled ? 'accent' : 'default'}
+            icon={<Codicon name="arrow-down" />}
+            onClick={onAutoScrollToggle}
+            title={t('autoScroll')}
+            className={autoScrollEnabled ? 'is-toggled-on' : ''}
+          />
+          <IconButton
+            icon={<Codicon name="copy" />}
+            onClick={onCopyLogClick}
+            title={t('copyLog')}
+          />
+          <IconButton
+            tone="danger"
+            icon={<Codicon name="trash" />}
+            onClick={onClearLogClick}
+            title={t('clearLog')}
+            className="diagnostics-clear-btn"
+          />
+        </>
+      }
       t={t}
     >
-      <DiagnosticsStatusBar
-        t={t}
-        channelDisplay={channelDisplay}
-        channelState={channelState}
-        statusLevelDisplay={statusLevelDisplay}
-        statusLevel={statusLevel}
-        phaseDisplay={phaseDisplay}
-        elapsedMs={elapsedMs}
-        localizedStatusMessage={localizedStatusMessage}
-        suppressPhaseStatus={suppressPhaseStatus}
-      />
+      {!suppressPhaseStatus && (
+        <DiagnosticsStatusBar
+          t={t}
+          statusLevelDisplay={statusLevelDisplay}
+          statusLevel={statusLevel}
+          phaseDisplay={phaseDisplay}
+          localizedStatusMessage={localizedStatusMessage}
+        />
+      )}
 
       <div className="diagnostics-controls">
-        <Space size={8} wrap>
-          <Typography.Text type="secondary">{t('autoScroll')}</Typography.Text>
-          <Switch
-            size="small"
-            checked={autoScrollEnabled}
-            onChange={onAutoScrollChange}
-          />
-          <LogFilterMenu
-            t={t}
-            filter={logFilter}
-            onToggle={onToggleLevel}
-            components={logComponents}
-            disabledComponents={disabledComponents}
-            onToggleComponent={onToggleComponent}
-          />
-        </Space>
-        <Space size={4}>
-          <AppButton size="small" icon={<Codicon name="copy" />} onClick={onCopyLogClick}>
-            {t('copyLog')}
-          </AppButton>
-          <AppButton size="small" danger icon={<Codicon name="trash" />} onClick={onClearLogClick}>
-            {t('clearLog')}
-          </AppButton>
-        </Space>
+        <Input
+          className="diagnostics-filter-input"
+          size="small"
+          allowClear
+          prefix={<Codicon name="search" />}
+          placeholder={t('filterLogsPlaceholder')}
+          value={filterText}
+          onChange={onFilterTextChange}
+        />
+        <LogFilterMenu
+          t={t}
+          filter={logFilter}
+          onToggle={onToggleLevel}
+          components={logComponents}
+          disabledComponents={disabledComponents}
+          onToggleComponent={onToggleComponent}
+        />
       </div>
 
       <div className="diagnostics-console-wrap">
-        <Suspense
-          fallback={
-            <Flex className="xterm-console-placeholder" align="center" justify="center">
-              <Spin />
-            </Flex>
-          }
-        >
-          <XtermConsole
-            t={t}
-            parsedLogs={filteredLogs}
-            autoScrollEnabled={autoScrollEnabled}
-            setAutoScrollEnabled={setAutoScrollEnabled}
-            themeMode={themeMode}
-          />
-        </Suspense>
+        <LogStream
+          t={t}
+          parsedLogs={filteredLogs}
+          autoScrollEnabled={autoScrollEnabled}
+          setAutoScrollEnabled={setAutoScrollEnabled}
+          themeMode={themeMode}
+        />
       </div>
     </CollapsibleSection>
   );

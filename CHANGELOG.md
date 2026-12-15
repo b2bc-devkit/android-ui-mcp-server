@@ -5,6 +5,67 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.8] — 2026-12-16
+
+### Changed
+- **Complete visual redesign of the admin UI.** The window now follows the
+  layered dark-surface language of high-end developer tools (Linear, Cursor,
+  Zed): separated canvas/sidebar/surface elevations with hairline dividers
+  instead of bordered boxes, Inter for UI text and JetBrains Mono with
+  tabular numerals for ports, IDs, timestamps and counters, borderless
+  tinted pills in place of outlined badges, and a restrained 90/10 color
+  discipline where color marks only live status, errors and the primary
+  action. The light theme was rebalanced to match.
+- **Unified titlebar.** The header is now a single 40px strip: a centered
+  command-palette trigger (Ctrl+K / Cmd+K) opens a fuzzy command overlay
+  (theme toggle, log copy/clear, MCP restart/stop, update check, pane
+  toggles, layout reset, per-device preview start), the MCP server state
+  collapsed into a compact status pill with a popover (endpoint copy,
+  restart, stop), and language/theme moved into a settings popover. On
+  Windows the native titlebar is replaced by in-window min/max/close
+  chrome with drag regions; on macOS the traffic lights overlay the strip.
+- **Bottom status bar.** A slim 24px strip now carries the global telemetry
+  that used to crowd the panel headers: ADB/UiAutomator/scrcpy widgets with
+  detail popovers on the left, IPC state, human-readable uptime
+  (`2d 5h` instead of raw seconds) and the app version with the updater
+  control on the right. The version label is now shown even for
+  installations without a package manager.
+- **Live Preview.** Device tabs show only the status dot, serial and close
+  button; the stage sits on a subtle dot grid with the mirrored screen
+  framed in rounded corners, hairline outline and a soft shadow; the
+  hardware buttons became a single centered floating icon dock (navigation,
+  hardware, actions) with screen on/off and stream start/stop in an
+  overflow menu; a passive HUD overlay shows the stream resolution and
+  touch readiness; the static usage hint is gone. Dock buttons carry
+  Ctrl+Shift/Cmd+Shift keyboard shortcuts shown in their tooltips. Empty
+  states are centered with a quiet icon. Touch coordinate mapping now
+  measures the canvas element directly, so clicks stay accurate however
+  the stage letterboxes the video, and the floating overlays anchor to the
+  stage correctly (previously they positioned against a higher ancestor).
+- **Diagnostics.** The header collapsed from four rows of metadata and
+  buttons to two (title + actions, then a filter row with a text filter
+  and compact level/component dropdowns). The xterm.js console was
+  replaced by a purpose-built DOM log stream with 24-hour timestamps,
+  fixed-width colored level badges, tinted component tags and smart
+  word-wrapping with hanging indents — IP addresses and durations no
+  longer tear in half. The setup/uptime strip now appears only while an
+  operation is actually in progress; in steady state that telemetry lives
+  in the bottom status bar.
+- **Connected Devices and AI Agents.** Session rows no longer repeat the
+  same status five times: one status dot, the device name, a mono
+  endpoint line and a discreet preview action plus a kebab menu; the row
+  feeding the live preview is highlighted. Agent rows lead with the unique
+  agent id, mute idle state to gray and replace the row of destructive
+  Disconnect buttons with a discreet icon that only turns red on hover.
+  The Emulators panel drops its permanent description paragraph.
+- **Preferences persistence.** Theme and language choices now persist in
+  localStorage instead of resetting to OS detection on every launch.
+
+### Removed
+- **xterm.js dependency.** The diagnostics console no longer uses
+  `@xterm/xterm` / `@xterm/addon-fit`; the DOM log stream renders the
+  same data with correct word wrapping and lower overhead.
+
 ## [3.2.7] — 2026-12-15
 
 ### Changed

@@ -5,6 +5,19 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.7] — 2026-12-15
+
+### Changed
+- **Scoop bucket manifest generation.** The release pipeline now writes the
+  scoop-bucket manifest in the official ScoopInstaller/Extras layout —
+  `architecture.64bit` url/hash blocks, bare hex digests, the Extras field
+  ordering and the object form of the `github` checkver — so the manifest can
+  be submitted upstream without reformatting. Installation behavior is
+  unchanged; the generated manifest was validated against the Scoop schema,
+  `scoop download` and `checkver`.
+- **Documentation.** All 12 README translations now link the package's
+  scoop.sh search listing from the Windows (Scoop) installation section.
+
 ## [3.2.6] — 2026-12-13
 
 ### Fixed

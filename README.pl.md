@@ -88,6 +88,7 @@ Pakiet instaluje `android-ui-mcp-server.exe` i `android-mcp-proxy.exe`
 obok siebie oraz tworzy skrót w Menu Start do aplikacji zasobnikowej.
 Wymagany jest WebView2 Runtime, preinstalowany w systemie Windows 11
 oraz w większości aktualnych systemów Windows 10.
+Pakiet jest zaindeksowany w serwisie [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## Aktualizacje i dezinstalacja
 

@@ -88,6 +88,7 @@ O pacote instala `android-ui-mcp-server.exe` e `android-mcp-proxy.exe`
 lado a lado e cria um atalho no menu Iniciar para a aplicação da bandeja.
 Requer o WebView2 Runtime, que está pré-instalado no Windows 11 e na
 maioria dos sistemas Windows 10 atualizados.
+O pacote está indexado no [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## Atualizações e desinstalação
 

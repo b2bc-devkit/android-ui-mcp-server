@@ -89,6 +89,7 @@ scoop install android-ui-mcp-server
 설치하고 트레이 앱의 시작 메뉴 바로 가기를 만듭니다. WebView2 Runtime이
 필요하며, 이 런타임은 Windows 11과 최신 상태로 유지된 대부분의 Windows 10
 시스템에 사전 설치되어 있습니다.
+이 패키지는 [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false)에 인덱싱되어 있습니다.
 
 ## 업데이트 및 제거
 

@@ -55,27 +55,41 @@ async function assetBytes() {
 }
 
 const sha256 = createHash('sha256').update(await assetBytes()).digest('hex');
+// The manifest follows the ScoopInstaller/Extras layout so it can be
+// submitted upstream without reformatting: `architecture.64bit` url/hash
+// blocks, bare hex digests and the Extras field ordering (notes right after
+// license, checkver/autoupdate closing the file).
 const manifest = {
   version,
   description:
     'Android MCP server with UI automation, WebView support, OCR and image recognition',
   homepage: 'https://github.com/b2bc-devkit/android-ui-mcp-server',
   license: 'GPL-3.0-or-later',
-  url,
-  hash: `sha256:${sha256}`,
+  notes: [
+    'Requires the WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).',
+    'Start the tray app from the Start Menu shortcut, then point your MCP client at android-mcp-proxy.',
+  ],
+  architecture: {
+    '64bit': {
+      url,
+      hash: sha256,
+    },
+  },
   // The proxy shim is what AI clients spawn; users usually reference the
   // absolute path under the version-stable `current` junction instead, which
   // the app writes into MCP client configuration itself.
   bin: 'android-mcp-proxy.exe',
   shortcuts: [['android-ui-mcp-server.exe', 'Android UI MCP Server']],
-  checkver: 'github',
-  autoupdate: {
-    url: 'https://github.com/b2bc-devkit/android-ui-mcp-server/releases/download/v$version/Android-UI-MCP-Server-$version-windows-x64.zip',
+  checkver: {
+    github: 'https://github.com/b2bc-devkit/android-ui-mcp-server',
   },
-  notes: [
-    'Requires the WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).',
-    'Start the tray app from the Start Menu shortcut, then point your MCP client at android-mcp-proxy.',
-  ],
+  autoupdate: {
+    architecture: {
+      '64bit': {
+        url: 'https://github.com/b2bc-devkit/android-ui-mcp-server/releases/download/v$version/Android-UI-MCP-Server-$version-windows-x64.zip',
+      },
+    },
+  },
 };
 const bucketSubdir = path.join(bucketDir, 'bucket');
 mkdirSync(bucketSubdir, { recursive: true });

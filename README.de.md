@@ -88,6 +88,7 @@ Das Paket installiert `android-ui-mcp-server.exe` und
 Startmenü-Verknüpfung für die Tray-App. Es erfordert die WebView2
 Runtime, die unter Windows 11 und auf den meisten aktuellen
 Windows-10-Systemen vorinstalliert ist.
+Das Paket ist auf [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) indexiert.
 
 ## Updates und Deinstallation
 

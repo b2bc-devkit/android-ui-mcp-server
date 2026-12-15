@@ -93,6 +93,7 @@ The package installs `android-ui-mcp-server.exe` and `android-mcp-proxy.exe`
 side by side and creates a Start Menu shortcut for the tray app. It requires
 the WebView2 Runtime, which is preinstalled on Windows 11 and most
 up-to-date Windows 10 systems.
+The package is indexed on [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## Updates and uninstall
 

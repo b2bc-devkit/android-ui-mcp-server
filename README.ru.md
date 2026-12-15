@@ -89,6 +89,7 @@ scoop install android-ui-mcp-server
 «Пуск» для приложения в трее. Требуется WebView2 Runtime, который
 предустановлен в Windows 11 и в большинстве актуальных систем
 Windows 10.
+Пакет проиндексирован на [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## Обновление и удаление
 

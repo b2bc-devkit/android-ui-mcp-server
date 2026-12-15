@@ -89,6 +89,7 @@ scoop install android-ui-mcp-server
 `android-mcp-proxy.exe` 安装在同一目录，并为托盘应用创建“开始”菜单快捷方式。它需要
 WebView2 Runtime；Windows 11 以及大多数已安装最新更新的 Windows 10
 系统都已预装该运行时。
+该软件包已被 [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) 收录。
 
 ## 更新与卸载
 

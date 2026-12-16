@@ -5274,6 +5274,11 @@ Manufacturer: Samsung
         // Hide the real SDK as well: `adb_binary_path` falls back to
         // `<sdk>/platform-tools/adb`, and on dev machines sdk_root()
         // resolves `~/Library/Android/sdk` or ANDROID_HOME to a real adb.
+        // The env hiding below cannot cover every fallback — on Windows
+        // sdk_root() also probes `%LOCALAPPDATA%\Android\Sdk` (the standard
+        // Android Studio location) — so the override pins the SDK root to
+        // the empty temp dir no matter what the host has installed.
+        use_fake_sdk(tmp.path());
         env.remove("ANDROID_HOME");
         env.remove("ANDROID_SDK_ROOT");
         env.set("HOME", tmp.path().display().to_string());

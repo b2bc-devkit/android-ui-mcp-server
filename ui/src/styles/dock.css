@@ -84,6 +84,8 @@ html.dock-drag-active * {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .dock-tab:not(.is-active) {
@@ -96,8 +98,11 @@ html.dock-drag-active * {
   border-bottom: none;
 }
 
-.dock-tab > .section-card.is-collapsed {
+.dock-tab > .section-card.is-collapsed.ant-card,
+.pane-center-section > .section-card.is-collapsed.ant-card {
   height: auto;
+  flex: none;
+  margin-top: auto;
 }
 
 /* The right edge column mirrors the left pane's chrome (.pane-left stays

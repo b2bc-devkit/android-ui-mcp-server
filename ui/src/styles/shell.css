@@ -161,6 +161,7 @@
   background: var(--accent);
 }
 
+.pane-center-section,
 .pane-preview,
 .pane-diagnostics {
   height: 100%;

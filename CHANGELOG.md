@@ -5,6 +5,15 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.12] — 2026-12-16
+
+### Fixed
+- **Collapsed tool windows now minimize to the bottom edge of their pane.**
+  Collapsing a docked section no longer merely hides its body while leaving
+  the header pinned to the top; the header is anchored to the bottom of both
+  tabbed side panels and center panes, matching the intended minimized
+  tool-window behavior.
+
 ## [3.2.11] — 2026-12-16
 
 ### Fixed

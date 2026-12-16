@@ -21,6 +21,15 @@ const center = async (l: Locator) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 };
 
+async function expectBottomDocked(card: Locator, panel: Locator): Promise<void> {
+  const cardBox = await card.boundingBox();
+  const panelBox = await panel.boundingBox();
+  if (cardBox == null || panelBox == null) throw new Error('collapsed section or host panel not visible');
+  expect(
+    Math.abs(cardBox.y + cardBox.height - (panelBox.y + panelBox.height)),
+  ).toBeLessThanOrEqual(1);
+}
+
 /// Drags `source` (section title or strip icon) onto `target`.
 async function dragTo(page: Page, source: Locator, target: Locator): Promise<void> {
   const s = await center(source);
@@ -152,6 +161,26 @@ test.describe('dockable tool windows', () => {
     await expect(
       page.locator('.dock-panel-leftTop .section-card[data-section-id="sessions"]'),
     ).toBeVisible();
+    await closeUi(browser);
+  });
+
+  test('collapsed section headers dock to the bottom of their panes', async () => {
+    const { browser, page } = await connectUi();
+    await page.waitForSelector('.section-card:visible', { timeout: 15_000 });
+
+    const emulatorsCard = section(page, 'emulators');
+    if (!((await emulatorsCard.getAttribute('class')) ?? '').includes('is-collapsed')) {
+      await emulatorsCard.locator('.section-collapse-btn').click();
+    }
+    await expect(emulatorsCard).toHaveClass(/is-collapsed/);
+    await expectBottomDocked(emulatorsCard, page.locator('.dock-panel-rightBottom'));
+
+    const previewCard = section(page, 'livePreview');
+    if (!((await previewCard.getAttribute('class')) ?? '').includes('is-collapsed')) {
+      await previewCard.locator('.section-collapse-btn').click();
+    }
+    await expect(previewCard).toHaveClass(/is-collapsed/);
+    await expectBottomDocked(previewCard, page.locator('.pane-preview'));
     await closeUi(browser);
   });
 

@@ -240,8 +240,9 @@ export function DockLayout({
                 : centerIds.length === 2 && id === 'diagnostics'
                   ? '40%'
                   : share;
-            const paneClass =
+            const paneKind =
               id === 'livePreview' ? 'pane-preview' : id === 'diagnostics' ? 'pane-diagnostics' : '';
+            const paneClass = `pane-center-section${paneKind ? ` ${paneKind}` : ''}`;
             return [
               i > 0 ? (
                 <Separator key={`sep-${id}`} className="pane-separator" />

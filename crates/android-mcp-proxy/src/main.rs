@@ -1,13 +1,14 @@
 //! A small authenticated stdio-to-TCP bridge for the Tauri host.
 //!
 //! The proxy deliberately contains no MCP, Tauri, or ADB code.  It reads a
-//! host discovery record, authenticates one TCP connection, and then copies
-//! bytes in both directions.  Consequently JSON-RPC line framing is preserved
-//! exactly (the handshake is the only line interpreted by this process).
+//! host discovery record, starting the companion Tauri binary when no usable
+//! host is present, authenticates one TCP connection, and then copies bytes in
+//! both directions.  Consequently JSON-RPC line framing is preserved exactly
+//! (the handshake is the only line interpreted by this process).
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -17,6 +18,13 @@ const DISCOVERY_FILE: &str = "android-mcp-host.json";
 const PROTOCOL_VERSION: u32 = 1;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const HOST_START_TIMEOUT: Duration = Duration::from_secs(10);
+const HOST_START_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+#[cfg(windows)]
+const HOST_EXECUTABLE_FILE_NAME: &str = "android-ui-mcp-server.exe";
+#[cfg(not(windows))]
+const HOST_EXECUTABLE_FILE_NAME: &str = "android-ui-mcp-server";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -196,18 +204,106 @@ async fn authenticate(stream: &mut TcpStream, discovery: &Discovery) -> Result<(
     Ok(())
 }
 
-async fn run() -> Result<()> {
-    log::trace!("run()");
+fn host_executable_next_to(proxy_exe: &Path) -> Option<PathBuf> {
+    let candidate = proxy_exe.parent()?.join(HOST_EXECUTABLE_FILE_NAME);
+    candidate.is_file().then_some(candidate)
+}
+
+fn host_executable_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    host_executable_next_to(&exe)
+}
+
+fn spawn_host_detached(path: &Path) -> Result<()> {
+    log::info!("spawn_host_detached: launching {}", path.display());
+    let child = std::process::Command::new(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| format!("failed to start MCP host {}", path.display()))?;
+    log::debug!(
+        "spawn_host_detached: host process started (pid={})",
+        child.id()
+    );
+    Ok(())
+}
+
+async fn connect_once() -> Result<TcpStream> {
     let discovery = read_discovery()?;
     let address = ("127.0.0.1", discovery.port);
-    log::debug!("run: connecting to 127.0.0.1:{}", discovery.port);
+    log::debug!("connect_once: connecting to 127.0.0.1:{}", discovery.port);
     let mut stream = timeout(CONNECT_TIMEOUT, TcpStream::connect(address))
         .await
         .context("timed out connecting to authenticated Tauri host")?
         .with_context(|| format!("host is not running at 127.0.0.1:{}", discovery.port))?;
-    log::debug!("run: TCP connected to 127.0.0.1:{}", discovery.port);
+    log::debug!(
+        "connect_once: TCP connected to 127.0.0.1:{}",
+        discovery.port
+    );
 
     authenticate(&mut stream, &discovery).await?;
+    Ok(stream)
+}
+
+async fn connect_or_start_host_with_launcher(
+    host_executable: Option<PathBuf>,
+    launch_host: impl FnOnce(&Path) -> Result<()>,
+    host_start_timeout: Duration,
+) -> Result<TcpStream> {
+    let first_error = match connect_once().await {
+        Ok(stream) => return Ok(stream),
+        Err(error) => error,
+    };
+    let Some(host_executable) = host_executable else {
+        return Err(first_error);
+    };
+    let first_error_text = format!("{first_error:#}");
+    if let Err(error) = launch_host(&host_executable) {
+        return Err(error.context(format!(
+            "could not start MCP host {} after connection failure: {first_error_text}",
+            host_executable.display()
+        )));
+    }
+    log::info!(
+        "connect_or_start_host: launched {}; waiting for MCP host",
+        host_executable.display()
+    );
+
+    let started = tokio::time::Instant::now();
+    let mut last_error = first_error;
+    loop {
+        if started.elapsed() >= host_start_timeout {
+            return Err(last_error.context(format!(
+                "MCP host did not become ready within {host_start_timeout:?} after launching {}",
+                host_executable.display()
+            )));
+        }
+        tokio::time::sleep(HOST_START_POLL_INTERVAL).await;
+        match connect_once().await {
+            Ok(stream) => {
+                log::info!("connect_or_start_host: MCP host is ready");
+                return Ok(stream);
+            }
+            Err(error) => {
+                last_error = error;
+            }
+        }
+    }
+}
+
+async fn connect_or_start_host() -> Result<TcpStream> {
+    connect_or_start_host_with_launcher(
+        host_executable_path(),
+        spawn_host_detached,
+        HOST_START_TIMEOUT,
+    )
+    .await
+}
+
+async fn run() -> Result<()> {
+    log::trace!("run()");
+    let stream = connect_or_start_host().await?;
     log::info!("run: authenticated, starting byte forwarding (stdio <-> TCP)");
     let (host_read, host_write) = stream.into_split();
     bridge_halves(
@@ -911,19 +1007,187 @@ mod tests {
         assert!(std::pin::Pin::new(&mut w).poll_shutdown(&mut cx).is_ready());
     }
 
+    // ---------- host autostart ----------
+
+    #[test]
+    fn host_executable_next_to_finds_companion_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let proxy = dir.path().join("android-mcp-proxy");
+        let host = dir.path().join(HOST_EXECUTABLE_FILE_NAME);
+        std::fs::write(&host, b"host").unwrap();
+        assert_eq!(host_executable_next_to(&proxy), Some(host));
+    }
+
+    #[test]
+    fn host_executable_next_to_missing_companion_returns_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let proxy = dir.path().join("android-mcp-proxy");
+        assert_eq!(host_executable_next_to(&proxy), None);
+    }
+
+    #[test]
+    fn host_executable_path_matches_current_exe_resolution() {
+        let current = std::env::current_exe().unwrap();
+        assert_eq!(host_executable_path(), host_executable_next_to(&current));
+    }
+
+    #[test]
+    fn spawn_host_detached_reports_missing_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing-host");
+        let error = spawn_host_detached(&missing).unwrap_err();
+        assert!(error.to_string().contains("failed to start MCP host"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn spawn_host_detached_launches_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let host = dir.path().join("host");
+        std::fs::write(&host, "#!/bin/sh\nexit 0\n").unwrap();
+        let mut permissions = std::fs::metadata(&host).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&host, permissions).unwrap();
+        assert!(spawn_host_detached(&host).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn spawn_host_detached_launches_executable() {
+        assert!(spawn_host_detached(Path::new(r"C:\Windows\System32\whoami.exe")).is_ok());
+    }
+
+    fn write_discovery_to_path(path: &Path, port: u16) {
+        let json = format!(
+            r#"{{"protocolVersion":1,"pid":{},"port":{},"instanceId":"run-inst","token":"run-tok"}}"#,
+            std::process::id(),
+            port
+        );
+        std::fs::write(path, format!("{json}\n")).unwrap();
+    }
+
+    fn unused_port() -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        port
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn connect_or_start_host_uses_running_host_without_launching() {
+        let _guard = ENV_LOCK.lock().await;
+        let port = spawn_handshake_host(serde_json::json!({"ok": true})).await;
+        let file = write_discovery_file(port);
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let launched = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let launched_clone = std::sync::Arc::clone(&launched);
+        let result = connect_or_start_host_with_launcher(
+            None,
+            move |_| {
+                launched_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            },
+            Duration::from_millis(500),
+        )
+        .await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        assert!(result.is_ok(), "existing host should be used: {result:?}");
+        assert!(!launched.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn connect_or_start_host_returns_original_error_without_companion_host() {
+        let _guard = ENV_LOCK.lock().await;
+        let file = write_discovery_file(unused_port());
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = connect_or_start_host_with_launcher(
+            None,
+            |_| unreachable!("no companion host means the launcher must not run"),
+            Duration::from_millis(500),
+        )
+        .await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let error = result.unwrap_err();
+        assert!(format!("{error:#}").contains("host is not running"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn connect_or_start_host_reports_launch_failure() {
+        let _guard = ENV_LOCK.lock().await;
+        let file = write_discovery_file(unused_port());
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = connect_or_start_host_with_launcher(
+            Some(PathBuf::from("test-host")),
+            |_| Err(anyhow::anyhow!("injected launch failure")),
+            Duration::from_millis(500),
+        )
+        .await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let error = result.unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains("could not start MCP host"), "{error}");
+        assert!(error.contains("injected launch failure"), "{error}");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn connect_or_start_host_recovers_after_launching_host() {
+        let _guard = ENV_LOCK.lock().await;
+        let live_port = spawn_handshake_host(serde_json::json!({"ok": true})).await;
+        let file = write_discovery_file(unused_port());
+        let discovery_path = file.path().to_path_buf();
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let launched = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let launched_clone = std::sync::Arc::clone(&launched);
+        let result = connect_or_start_host_with_launcher(
+            Some(PathBuf::from("test-host")),
+            move |_| {
+                launched_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                write_discovery_to_path(&discovery_path, live_port);
+                Ok(())
+            },
+            Duration::from_secs(2),
+        )
+        .await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        assert!(result.is_ok(), "host should become ready: {result:?}");
+        assert!(launched.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn connect_or_start_host_times_out_when_host_never_becomes_ready() {
+        let _guard = ENV_LOCK.lock().await;
+        let file = write_discovery_file(unused_port());
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::set_var("ANDROID_MCP_PROXY_DISCOVERY_PATH", file.path()) };
+        let result = connect_or_start_host_with_launcher(
+            Some(PathBuf::from("test-host")),
+            |_| Ok(()),
+            Duration::from_millis(250),
+        )
+        .await;
+        // SAFETY: guarded by ENV_LOCK.
+        unsafe { std::env::remove_var("ANDROID_MCP_PROXY_DISCOVERY_PATH") };
+        let error = result.unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains("did not become ready"), "{error}");
+    }
+
     // ---------- run() ----------
 
     /// Writes a discovery file pointing at `port` and returns its path.
     fn write_discovery_file(port: u16) -> NamedTempFile {
         ensure_log();
-        let mut file = NamedTempFile::new().unwrap();
-        writeln!(
-            file,
-            r#"{{"protocolVersion":1,"pid":{},"port":{},"instanceId":"run-inst","token":"run-tok"}}"#,
-            std::process::id(),
-            port
-        )
-        .unwrap();
+        let file = NamedTempFile::new().unwrap();
+        write_discovery_to_path(file.path(), port);
         file
     }
 

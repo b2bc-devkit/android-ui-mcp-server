@@ -67,7 +67,7 @@ const manifest = {
   license: 'GPL-3.0-or-later',
   notes: [
     'Requires the WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).',
-    'Start the tray app from the Start Menu shortcut, then point your MCP client at android-mcp-proxy.',
+    'Point your MCP client at android-mcp-proxy; it starts the tray app automatically when needed.',
   ],
   architecture: {
     '64bit': {

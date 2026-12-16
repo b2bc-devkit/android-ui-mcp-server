@@ -75,6 +75,7 @@ scoop install android-ui-mcp-server
 ```
 
 تُثبِّت الحزمة `android-ui-mcp-server.exe` و`android-mcp-proxy.exe` جنبًا إلى جنب، وتُنشئ اختصارًا في قائمة Start لتطبيق الـ tray. تتطلّب الحزمة WebView2 Runtime المثبَّت مسبقًا على Windows 11 ومعظم أنظمة Windows 10 المحدَّثة.
+أول اتصال من عميل MCP يشغّل تطبيق صينية النظام تلقائيًا إذا لم يكن قيد التشغيل بالفعل؛ ولا حاجة إلى اختصار قائمة ابدأ إلا لفتح لوحة التحكم يدويًا.
 الحزمة مفهرسة على [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## التحديثات وإلغاء التثبيت

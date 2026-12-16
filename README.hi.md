@@ -76,6 +76,7 @@ scoop install android-ui-mcp-server
 ```
 
 Package `android-ui-mcp-server.exe` और `android-mcp-proxy.exe` को side by side इंस्टॉल करता है और tray app के लिए Start Menu shortcut बनाता है। इसके लिए WebView2 Runtime आवश्यक है, जो Windows 11 और अधिकांश up-to-date Windows 10 systems पर preinstalled होता है।
+पहला MCP client connection, यदि tray app पहले से चल नहीं रही है, उसे स्वचालित रूप से शुरू कर देता है; Start Menu shortcut केवल dashboard को manually खोलने के लिए आवश्यक है।
 यह पैकेज [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) पर इंडेक्स है।
 
 ## अपडेट और अनइंस्टॉल

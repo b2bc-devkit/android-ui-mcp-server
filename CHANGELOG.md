@@ -5,6 +5,22 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.9] — 2026-12-16
+
+### Fixed
+- **On-demand MCP host startup, fixing Windows MCP clients after a Scoop
+  install.** `android-mcp-proxy` now launches the companion
+  `android-ui-mcp-server` tray host when no usable host discovery or connection
+  exists and waits up to ten seconds for a fresh authenticated endpoint. MCP
+  clients therefore no longer report a server error merely because the tray
+  app was not started manually. The host is spawned with null standard streams
+  so it cannot capture or keep open the MCP client's stdio pipes; repeated
+  launches remain harmless through the Tauri single-instance lock.
+
+### Changed
+- **Windows installation documentation and Scoop notes** now describe the
+  automatic tray-host startup in all 12 README languages.
+
 ## [3.2.8] — 2026-12-16
 
 ### Changed

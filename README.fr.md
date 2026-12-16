@@ -89,6 +89,7 @@ Le paquet installe `android-ui-mcp-server.exe` et
 Démarrer pour l'application de barre d'état. Il nécessite WebView2 Runtime,
 qui est préinstallé sur Windows 11 et sur la plupart des systèmes
 Windows 10 à jour.
+La première connexion d’un client MCP démarre automatiquement l’application de la zone de notification si elle n’est pas déjà en cours d’exécution ; le raccourci du menu Démarrer sert uniquement à ouvrir manuellement le tableau de bord.
 Le paquet est indexé sur [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false).
 
 ## Mises à jour et désinstallation

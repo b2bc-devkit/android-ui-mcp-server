@@ -108,6 +108,13 @@ stdio ↔ TCP bridge. One process is spawned per AI client session. Its only job
 4. Send a line-delimited JSON handshake with the token.
 5. On `{"ok": true}` reply, pipe bytes bidirectionally via `tokio::io::copy`.
 
+When no usable host is present, the proxy first launches the companion
+`android-ui-mcp-server` binary installed next to it and waits up to ten seconds
+for the host to write fresh discovery metadata. The host binary is spawned with
+null standard streams so it cannot capture or keep open the MCP client's stdio
+pipes. Repeated launches are harmless because the Tauri app's single-instance
+lock focuses the existing instance and exits the duplicate.
+
 The proxy contains zero MCP logic, zero ADB calls, and zero tool definitions.
 It exits when either direction hits EOF (using `tokio::select!`), with a
 half-close on stdin EOF so the host can finish pending responses.
@@ -250,8 +257,9 @@ domain library (`process.rs`, `setup/mcp_clients.rs`, `testutil/`). The former
 
 ### `crates/android-mcp-proxy/` — Thin Proxy Binary
 
-Reads the discovery file, validates it, connects to the Tauri host, performs
-the token handshake, and bridges stdio ↔ TCP bytes. No domain logic.
+Reads the discovery file, validates it, lazily starts the adjacent Tauri host
+when needed, connects to it, performs the token handshake, and bridges stdio ↔
+TCP bytes. No domain logic.
 
 ### `src-tauri/` — Tauri Desktop App
 

@@ -90,6 +90,7 @@ scoop install android-ui-mcp-server
 同じ場所にインストールし、トレイアプリのスタートメニューのショートカットを作成します。
 WebView2 Runtimeが必要ですが、これはWindows 11および最新の更新を適用した
 ほとんどのWindows 10システムにプリインストールされています。
+MCP クライアントの最初の接続時に、トレイアプリがまだ実行されていなければ自動的に起動します。スタートメニューのショートカットは、ダッシュボードを手動で開く場合にだけ必要です。
 このパッケージは [scoop.sh](https://scoop.sh/#/apps?q=android-ui-mcp-server&o=false) にインデックスされています。
 
 ## 更新とアンインストール

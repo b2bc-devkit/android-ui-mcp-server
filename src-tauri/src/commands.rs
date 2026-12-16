@@ -1,5 +1,6 @@
 use crate::update::AppUpdater;
 use mcp_server::adb::AdbManager;
+pub(crate) use mcp_server::adb::is_valid_serial;
 use mcp_server::app_event::{AppEvent, ImageInstallKind};
 use mcp_server::diagnostics::{AdbRuntime, Diagnostics, Snapshot};
 use mcp_server::emulator::{self, EmulatorCache};
@@ -646,15 +647,6 @@ fn text(payload: &serde_json::Value, key: &str) -> Result<String, String> {
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned)
         .ok_or_else(|| format!("{key} is required"))
-}
-
-/// ADB serials may contain alphanumerics plus `-`, `.`, `:`, `_` (e.g.
-/// `emulator-5554`, `192.168.1.5:5555`). Shared by the live-preview commands
-/// and the non-Windows e2e bridge.
-pub(crate) fn is_valid_serial(serial: &str) -> bool {
-    serial
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '_')
 }
 
 /// Resolve the command AI clients should spawn for the MCP proxy.
@@ -2478,11 +2470,22 @@ mod tests {
             "device_1",
             "a.b-c:d_e9",
             "localhost",
+            "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp",
         ] {
             assert!(is_valid_serial(ok), "{ok} should be valid");
         }
-        for bad in ["has space", "semi;colon", "slash/x", "pipe|x", "unié"] {
-            assert!(!is_valid_serial(bad), "{bad} should be invalid");
+        for ok in [
+            "has space",
+            "semi;colon",
+            "slash/x",
+            "pipe|x",
+            "unié",
+            "adb-📱 (2)._adb-tls-connect._tcp",
+        ] {
+            assert!(is_valid_serial(ok), "{ok} should be valid");
+        }
+        for bad in ["", "line\nbreak", "tab\tserial", "nul\0serial"] {
+            assert!(!is_valid_serial(bad), "{bad:?} should be invalid");
         }
     }
 
@@ -3022,7 +3025,7 @@ mod tests {
             ),
             (
                 "uiautomator.restart",
-                serde_json::json!({"serial":"bad serial!"}),
+                serde_json::json!({"serial":"bad\nserial"}),
                 "Invalid serial format",
             ),
             ("agent.disconnect", serde_json::json!({}), "id is required"),
@@ -4036,7 +4039,7 @@ mod tests {
     #[tokio::test]
     async fn live_preview_commands_reject_bad_serials() {
         let app = managed_app();
-        let bad = "bad serial!".to_string();
+        let bad = "bad\nserial".to_string();
         let touch = TouchInput {
             action: "down".to_string(),
             x: 0.5,
@@ -4682,6 +4685,44 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         scrcpy.was_stopped(serial).await
+    }
+
+    /// Regression for the macOS wireless-preview failure: after a Bonjour
+    /// name-conflict rename adb reports serials such as
+    /// `adb-… (2)._adb-tls-connect._tcp`. The preview IPC surface must accept
+    /// that serial verbatim and the fake ADB transport must resolve it
+    /// end-to-end — the space and parentheses are part of the serial, not
+    /// formatting noise.
+    #[tokio::test]
+    async fn live_preview_accepts_mdns_serial_containing_spaces() {
+        let serial = "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp";
+        let rig = lp_rig(serial);
+        // The first failure visible in the field log was loading the stream
+        // options; this command must now pass validation before any session
+        // exists.
+        let _options = get_live_preview_options(rig.app.state(), serial.to_string())
+            .await
+            .unwrap();
+        let frames = vec![
+            lp_frame(LP_PACKET_FLAG_CONFIG, b"cfg"),
+            lp_frame(LP_PACKET_FLAG_KEY_FRAME, b"idr"),
+        ];
+        let (_peer, info) = lp_start_with_peer(
+            &rig.fake,
+            start_live_preview_inner(&rig.runtime, serial, Arc::new(lp_frame_send_ok)),
+            1,
+            &frames,
+        )
+        .await;
+        assert!(info.width > 0);
+        assert!(info.height > 0);
+        // The field log's cleanup path failed validation too; stopping must
+        // be able to target the same verbatim serial.
+        stop_live_preview(rig.app.state(), serial.to_string())
+            .await
+            .unwrap();
+        assert!(rig.runtime.scrcpy.was_stopped(serial).await);
+        rig.runtime.request_shutdown();
     }
 
     /// The cached-config fast path: a pump that subscribes as a LATE
@@ -5738,7 +5779,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let bad_serial = "!!bad serial!!";
+        let bad_serial = "bad\nserial";
         let cases: &[(&str, serde_json::Value)] = &[
             ("get_bootstrap", serde_json::json!({})),
             ("get_snapshot", serde_json::json!({})),

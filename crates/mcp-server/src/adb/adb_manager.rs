@@ -78,6 +78,19 @@ pub(crate) fn is_mdns_connect_serial(serial: &str) -> bool {
     serial.ends_with(MDNS_CONNECT_SUFFIX)
 }
 
+/// Whether `serial` can be sent to the ADB server as a device selector.
+///
+/// Serials are opaque, length-prefixed protocol fields rather than shell
+/// arguments. In addition to USB serials and `ip:port` endpoints, mDNS
+/// auto-connect serials copy Bonjour instance names verbatim, including
+/// conflict suffixes such as ` (2)` and any punctuation or non-ASCII text
+/// the device name may carry. Control characters are the only unsafe
+/// content: they can corrupt logs and line-oriented diagnostics, and cannot
+/// appear in serials reported by `adb devices` anyway.
+pub fn is_valid_serial(serial: &str) -> bool {
+    !serial.is_empty() && !serial.chars().any(char::is_control)
+}
+
 /// Parse the `host:devices-l` reply body into [`AdbDevice`]s.
 ///
 /// Deliberately lenient — `adb_client`'s `DeviceLong` regex hard-fails the
@@ -1544,11 +1557,7 @@ impl AdbManager {
     /// endpoints — this accepts any serial, including mDNS
     /// auto-connected transports (`adb-<id>._adb-tls-connect._tcp`).
     pub fn disconnect_serial(&self, serial: &str) -> AdbResult {
-        // The serial is interpolated verbatim into the host command —
-        // reject control characters (they would corrupt the framed
-        // request) but allow everything else, including the dots,
-        // underscores and spaces mDNS instance names can carry.
-        if serial.is_empty() || serial.chars().any(char::is_control) {
+        if !is_valid_serial(serial) {
             return AdbResult::err(format!("Invalid serial: {serial:?}"));
         }
         let start = Instant::now();
@@ -2391,6 +2400,25 @@ off-1                 offline transport_id:2
         assert_eq!(devices[0].state, "device");
         assert_eq!(devices[0].model.as_deref(), Some("ONEPLUS_A6013"));
         assert_eq!(devices[0].device.as_deref(), Some("OnePlus6T"));
+    }
+
+    #[test]
+    fn serial_validation_accepts_opaque_adb_serials() {
+        for valid in [
+            "emulator-5554",
+            "192.168.1.5:5555",
+            "adb-bf0cc339-36xZEv (2)._adb-tls-connect._tcp",
+            "semi;colon",
+            "slash/x",
+            "pipe|x",
+            "unié",
+            "adb-📱 (2)._adb-tls-connect._tcp",
+        ] {
+            assert!(is_valid_serial(valid), "{valid:?} should be valid");
+        }
+        for invalid in ["", "line\nbreak", "tab\tserial", "nul\0serial"] {
+            assert!(!is_valid_serial(invalid), "{invalid:?} should be invalid");
+        }
     }
 
     #[test]

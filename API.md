@@ -244,7 +244,7 @@ or the app shuts down.
 
 | Name | Type | Description |
 |------|------|-------------|
-| `serial` | `String` | Device serial (alphanumeric, `-`, `.`, `:`, `_`). |
+| `serial` | `String` | Device serial exactly as reported by adb. mDNS serials may contain spaces, punctuation and non-ASCII text; empty strings and control characters are rejected. |
 | `channel` | `Channel<LivePreviewFrame>` | Created via `new Channel<LivePreviewFrame>()`. |
 
 **Returns:** `LivePreviewInfo`
@@ -539,7 +539,7 @@ Common error strings:
 | Error | Cause |
 |-------|-------|
 | `"Application is shutting down"` | Command called after shutdown began. |
-| `"Invalid serial format"` | Serial contains disallowed characters. |
+| `"Invalid serial format"` | Serial is empty or contains control characters. |
 | `"Invalid locale"` / `"Invalid tool name"` | Path-traversal validation failed. |
 | `"{key} is required"` | Missing required payload field. |
 | `"Unsupported native UI operation: {op}"` | Unknown `ui_command` operation. |

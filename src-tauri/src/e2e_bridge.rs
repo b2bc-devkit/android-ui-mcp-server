@@ -545,7 +545,7 @@ mod tests {
         ] {
             let err = dispatch(&runtime, cmd, &json!({}), &tx).await.unwrap_err();
             assert!(err.contains("serial"), "{cmd}: {err}");
-            let err = dispatch(&runtime, cmd, &json!({"serial": "bad serial!"}), &tx)
+            let err = dispatch(&runtime, cmd, &json!({"serial": "bad\nserial"}), &tx)
                 .await
                 .unwrap_err();
             assert_eq!(err, "Invalid serial format", "{cmd}");
@@ -594,9 +594,14 @@ mod tests {
                 .await
                 .is_err()
         );
-        let err = dispatch(&runtime, "inject_touch", &json!({"serial": "!!"}), &tx)
-            .await
-            .unwrap_err();
+        let err = dispatch(
+            &runtime,
+            "inject_touch",
+            &json!({"serial": "bad\nserial"}),
+            &tx,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err, "Invalid serial format");
         let err = dispatch(
             &runtime,

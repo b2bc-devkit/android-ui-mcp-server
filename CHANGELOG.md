@@ -5,6 +5,16 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.11] — 2026-12-16
+
+### Fixed
+- **Wireless live preview with Bonjour conflict-renamed devices.** ADB serial
+  validation now treats serials as opaque protocol identifiers instead of a
+  narrow ASCII whitelist, so `_adb-tls-connect` serials containing spaces,
+  parentheses, punctuation or non-ASCII text (for example
+  `adb-… (2)._adb-tls-connect._tcp`) can configure, start and stop live
+  previews. Empty serials and control characters remain rejected.
+
 ## [3.2.10] — 2026-12-16
 
 ### Fixed

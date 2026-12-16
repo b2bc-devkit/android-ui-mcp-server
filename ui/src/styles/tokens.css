@@ -24,23 +24,15 @@
 
   /* Legacy semantic aliases. They intentionally point at the tonal ladder so
      older component rules converge on the same borderless system. */
-  --bg-header: var(--bg-panel);
-  --bg-sidebar: var(--bg-canvas);
-  --bg-elevated: var(--bg-panel);
   --bg-hover: var(--bg-surface-hover);
-  --bg-hover-subtle: rgba(255, 255, 255, 0.045);
   --bg-active: var(--bg-surface-active);
-  --bg-selected: rgba(59, 130, 246, 0.16);
   --bg-tooltip: var(--bg-popover);
-  --hover-bg: var(--bg-hover);
-  --active-bg: var(--bg-active);
 
   /* Borders are no longer layout devices. These tokens remain only for
      transient drag affordances, focus/selection details and rare hairlines
      inside dense content. */
   --border-divider: transparent;
   --border-secondary: rgba(255, 255, 255, 0.08);
-  --border-hairline: var(--border-divider);
 
   /* Text hierarchy */
   --text-primary: #eceff4;
@@ -53,7 +45,6 @@
   --accent-primary: #3b82f6;
   --accent-hover: #4f8ff7;
   --accent-text: #7aa7f8;
-  --accent-blue: var(--accent);
   --status-success: #34d399;
   --status-success-soft: rgba(52, 211, 153, 0.12);
   --status-success-text: #6ee7b7;
@@ -67,12 +58,9 @@
 
   /* Controls + floating layers */
   --btn-bg: var(--bg-surface);
-  --btn-border: transparent;
   --btn-primary-bg: var(--accent-primary);
   --btn-primary-hover: var(--accent-hover);
   --input-bg: var(--bg-surface);
-  --overlay-bg: rgba(4, 6, 10, 0.58);
-  --overlay-text: #eceff4;
   --shadow-popover:
     0 12px 32px rgba(0, 0, 0, 0.48),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -87,9 +75,6 @@
 
   /* Radius scale — concentric: 10px islands, 8px cards, 6px controls. */
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
   --radius-panel: 10px;
   --radius-card: 8px;
   --radius-control: 6px;
@@ -99,14 +84,12 @@
   --font-mono: "SF Mono", "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Markdown renderer */
-  --md-border: transparent;
   --md-row-alt: rgba(255, 255, 255, 0.025);
   --md-row-hover: rgba(255, 255, 255, 0.055);
   --md-code-bg: #0e1116;
   --md-code-inline-bg: var(--bg-surface);
   --md-link: var(--accent-text);
   --md-text-secondary: var(--text-secondary);
-  --md-th-bg: var(--bg-surface);
 }
 
 :root[data-theme="light"] {
@@ -120,20 +103,12 @@
   --bg-surface-active: #dde4ee;
   --bg-popover: rgba(255, 255, 255, 0.9);
 
-  --bg-header: var(--bg-panel);
-  --bg-sidebar: var(--bg-canvas);
-  --bg-elevated: var(--bg-panel);
   --bg-hover: var(--bg-surface-hover);
-  --bg-hover-subtle: rgba(0, 0, 0, 0.04);
   --bg-active: var(--bg-surface-active);
-  --bg-selected: rgba(37, 99, 235, 0.12);
   --bg-tooltip: var(--bg-popover);
-  --hover-bg: var(--bg-hover);
-  --active-bg: var(--bg-active);
 
   --border-divider: transparent;
   --border-secondary: rgba(0, 0, 0, 0.1);
-  --border-hairline: var(--border-divider);
 
   --text-primary: #171b22;
   --text-secondary: #5b6472;
@@ -157,8 +132,6 @@
 
   --btn-bg: var(--bg-surface);
   --input-bg: var(--bg-surface);
-  --overlay-bg: rgba(30, 35, 45, 0.28);
-  --overlay-text: #171b22;
   --shadow-popover:
     0 12px 32px rgba(15, 23, 42, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.7);

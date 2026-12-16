@@ -1,14 +1,12 @@
 /** UI strings for locale `es`. */
 export const es = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Logo de Android UI MCP Server',
   qrImageAlt: 'Código QR de emparejamiento ADB WiFi',
   qrRefresh: 'Generar un nuevo código QR',
   light: 'Claro',
   dark: 'Oscuro',
   wizard: 'Asistente',
   diagnostics: 'Diagnóstico',
-  channel: 'Canal IPC',
   channelInactiveUsb: 'inactivo (USB)',
   phase: 'Fase',
   time: 'Tiempo',
@@ -37,8 +35,6 @@ export const es = {
   connectPortPlaceholder: 'ej. 41103',
   submitConnect: 'Usar valores connect',
   connectLookupPending: 'Buscando IP y PORT de connect...',
-  connectLookupFailedManual:
-    'No se pudo encontrar IP y PORT automáticamente. Introdúcelos manualmente.',
   wizardRetry: 'Reintentar',
   wizardFailureWrongPairingCodeTitle: 'Error de emparejamiento',
   wizardFailureWrongPairingCodeAction: 'Comprueba el código de emparejamiento de seis dígitos en el teléfono. Si el diálogo se cerró o el puerto cambió, vuelve a abrir el emparejamiento de depuración inalámbrica e inténtalo de nuevo.',
@@ -108,7 +104,6 @@ export const es = {
   setupUpdated: 'Actualizado',
   autoScroll: 'Auto Scroll',
   copyLog: 'Copiar log',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -297,8 +292,6 @@ export const es = {
   livePreviewConnected: 'Transmitiendo',
   livePreviewDisconnected: 'Detenido',
   livePreviewError: 'Error de la vista en vivo',
-  livePreviewControlHint:
-    'Haz clic o arrastra en la vista previa para enviar entrada táctil al dispositivo.',
   livePreviewUnsupportedBrowser:
     'Este navegador no admite WebCodecs, necesario para decodificar la transmisión de video en vivo.',
   emulatorsTitle: 'Emuladores',

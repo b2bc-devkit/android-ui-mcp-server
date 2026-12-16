@@ -1,14 +1,12 @@
 /** UI strings for locale `fr`. */
 export const fr = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Logo Android UI MCP Server',
   qrImageAlt: 'Code QR d’appairage ADB WiFi',
   qrRefresh: 'Générer un nouveau code QR',
   light: 'Clair',
   dark: 'Sombre',
   wizard: 'Assistant',
   diagnostics: 'Diagnostic',
-  channel: 'Canal IPC',
   channelInactiveUsb: 'inactif (USB)',
   phase: 'Phase',
   time: 'Temps',
@@ -37,8 +35,6 @@ export const fr = {
   connectPortPlaceholder: 'ex. 41103',
   submitConnect: 'Utiliser les valeurs connect',
   connectLookupPending: "Recherche de l'IP et du PORT connect...",
-  connectLookupFailedManual:
-    "Impossible de trouver automatiquement l'IP et le PORT. Saisissez-les manuellement.",
   wizardRetry: 'Réessayer',
   wizardFailureWrongPairingCodeTitle: 'Échec de l’appariement',
   wizardFailureWrongPairingCodeAction: 'Vérifiez le code d’appariement à six chiffres sur le téléphone. Si la boîte de dialogue a été fermée ou si le port a changé, rouvrez l’appariement du débogage sans fil et réessayez.',
@@ -108,7 +104,6 @@ export const fr = {
   setupUpdated: 'Mis à jour',
   autoScroll: 'Défilement auto',
   copyLog: 'Copier le log',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -300,8 +295,6 @@ export const fr = {
   livePreviewConnected: 'Diffusion',
   livePreviewDisconnected: 'Arrêté',
   livePreviewError: "Erreur de l'aperçu en direct",
-  livePreviewControlHint:
-    "Cliquez ou glissez sur l'aperçu pour envoyer une saisie tactile à l'appareil.",
   livePreviewUnsupportedBrowser:
     'Ce navigateur ne prend pas en charge WebCodecs, requis pour décoder le flux vidéo en direct.',
   emulatorsTitle: 'Émulateurs',

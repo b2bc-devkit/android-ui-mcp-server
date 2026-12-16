@@ -16,11 +16,10 @@ ADB और UIAutomator2 के माध्यम से Android डिवाइ
 
 ## Architecture
 
-**100% Rust backend.** प्रत्येक tool एक struct है जो `McpTool` trait को लागू करता है (`crates/mcp-server/src/tools/mcp_tool.rs` देखें), इस परंपरा का पालन करते हुए: **एक struct = एक file**, file का नाम = tool का नाम (snake_case), उदा. `click.rs` → `ui_click`।
+**100% Rust backend.** प्रत्येक tool एक struct है जो `McpTool` trait को लागू करता है (`crates/mcp-server/src/tools/registry.rs` देखें), इस परंपरा का पालन करते हुए: **एक struct = एक file**, file का नाम = tool का नाम (snake_case), उदा. `click.rs` → `ui_click`।
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # सामान्य trait
 ├── registry.rs           # सभी tools का केंद्रीय पंजीकरण
 ├── adb/                  # 22 ADB tools
 ├── ui/                   # 32 UI tools
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # अंतर्राष्ट्रीयकरण (12 भाषाएँ)
 │   ├── index.ts          #   Bundle aggregator, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption types
-│   └── ui/               #   UI strings (~300 keys × 12 भाषाएँ, en = source of truth)
+│   └── ui/               #   UI strings (~430 keys × 12 भाषाएँ, en = source of truth)
 ├── hooks/                # React hooks (प्रत्येक state/logic एक अलग file में)
 │   └── useUiEvents.ts      #   Channel<UiEvent> + gap detection → resync को subscribe करता है
 ├── components/           # UI components (एक file = एक component)

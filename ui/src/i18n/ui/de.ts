@@ -1,14 +1,12 @@
 /** UI strings for locale `de`. */
 export const de = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Android UI MCP Server Logo',
   qrImageAlt: 'ADB WiFi Pairing-QR-Code',
   qrRefresh: 'Neuen QR-Code generieren',
   light: 'Hell',
   dark: 'Dunkel',
   wizard: 'Assistent',
   diagnostics: 'Diagnose',
-  channel: 'IPC-Kanal',
   channelInactiveUsb: 'inaktiv (USB)',
   phase: 'Phase',
   time: 'Zeit',
@@ -37,8 +35,6 @@ export const de = {
   connectPortPlaceholder: 'z. B. 41103',
   submitConnect: 'Connect-Werte verwenden',
   connectLookupPending: 'Suche nach Connect-IP und PORT...',
-  connectLookupFailedManual:
-    'IP und PORT konnten nicht automatisch gefunden werden. Bitte manuell eingeben.',
   wizardRetry: 'Wiederholen',
   wizardFailureWrongPairingCodeTitle: 'Kopplung fehlgeschlagen',
   wizardFailureWrongPairingCodeAction: 'Prüfen Sie den sechsstelligen Kopplungscode auf dem Telefon. Wenn der Kopplungsdialog geschlossen wurde oder sich der Port geändert hat, öffnen Sie die Kopplung für drahtloses Debugging erneut und versuchen Sie es noch einmal.',
@@ -108,7 +104,6 @@ export const de = {
   setupUpdated: 'Aktualisiert',
   autoScroll: 'Auto-Scroll',
   copyLog: 'Log kopieren',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -296,8 +291,6 @@ export const de = {
   livePreviewConnected: 'Streaming',
   livePreviewDisconnected: 'Gestoppt',
   livePreviewError: 'Fehler bei der Live-Vorschau',
-  livePreviewControlHint:
-    'Klicke oder ziehe auf der Vorschau, um Touch-Eingaben an das Gerät zu senden.',
   livePreviewUnsupportedBrowser:
     'Dieser Browser unterstützt WebCodecs nicht, das zum Dekodieren des Live-Videostreams benötigt wird.',
   emulatorsTitle: 'Emulatoren',

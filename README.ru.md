@@ -16,11 +16,10 @@ MCP-сервер для Android, автоматизирующий устройс
 
 ## Архитектура
 
-**Бэкенд на 100% Rust.** Каждый инструмент — это структура, реализующая трейт `McpTool` (см. `crates/mcp-server/src/tools/mcp_tool.rs`), в соответствии с соглашением: **одна структура = один файл**, имя файла = имя инструмента (snake_case), например `click.rs` → `ui_click`.
+**Бэкенд на 100% Rust.** Каждый инструмент — это структура, реализующая трейт `McpTool` (см. `crates/mcp-server/src/tools/registry.rs`), в соответствии с соглашением: **одна структура = один файл**, имя файла = имя инструмента (snake_case), например `click.rs` → `ui_click`.
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # Общий трейт
 ├── registry.rs           # Центральная регистрация всех инструментов
 ├── adb/                  # 22 инструмента ADB
 ├── ui/                   # 32 инструмента UI
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # Интернационализация (12 языков)
 │   ├── index.ts          #   Агрегатор бандлов, t(), detectLocale()
 │   ├── types.ts          #   Типы Locale, LocaleOption
-│   └── ui/               #   UI-строки (~300 ключей × 12 языков, en = источник истины)
+│   └── ui/               #   UI-строки (~430 ключей × 12 языков, en = источник истины)
 ├── hooks/                # React-хуки (каждый state/logic в отдельном файле)
 │   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # UI-компоненты (один файл = один компонент)

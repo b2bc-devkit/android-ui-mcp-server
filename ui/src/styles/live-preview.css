@@ -322,11 +322,6 @@
   backdrop-filter: blur(10px);
 }
 
-.live-preview-fallback {
-  height: 100%;
-  min-height: 120px;
-}
-
 /* Floating stream-quality widget — same glass language as the center dock. */
 .live-preview-stream-widget-btn {
   position: absolute;

@@ -16,11 +16,10 @@ Ele fornece **82 ferramentas MCP** em três categorias:
 
 ## Arquitetura
 
-**Backend 100% Rust.** Cada ferramenta é um struct que implementa a trait `McpTool` (veja `crates/mcp-server/src/tools/mcp_tool.rs`), seguindo a convenção: **um struct = um arquivo**, nome do arquivo = nome da ferramenta (snake_case), ex. `click.rs` → `ui_click`.
+**Backend 100% Rust.** Cada ferramenta é um struct que implementa a trait `McpTool` (veja `crates/mcp-server/src/tools/registry.rs`), seguindo a convenção: **um struct = um arquivo**, nome do arquivo = nome da ferramenta (snake_case), ex. `click.rs` → `ui_click`.
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # Trait comum
 ├── registry.rs           # Registro central de todas as ferramentas
 ├── adb/                  # 22 ferramentas ADB
 ├── ui/                   # 32 ferramentas UI
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # Internacionalização (12 idiomas)
 │   ├── index.ts          #   Agregador de bundles, t(), detectLocale()
 │   ├── types.ts          #   Tipos Locale, LocaleOption
-│   └── ui/               #   Strings de UI (~300 chaves × 12 idiomas, en = fonte da verdade)
+│   └── ui/               #   Strings de UI (~430 chaves × 12 idiomas, en = fonte da verdade)
 ├── hooks/                # Hooks do React (cada estado/lógica em um arquivo separado)
 │   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Componentes de UI (um arquivo = um componente)

@@ -16,11 +16,10 @@
 
 ## البنية
 
-**خلفية Rust بنسبة 100%.** كل أداة مُنفَّذة كبنية (struct) تُطبِّق سمة `McpTool` trait (انظر `crates/mcp-server/src/tools/mcp_tool.rs`)، باتباع الاصطلاح: **بنية واحدة = ملف واحد**، اسم الملف = اسم الأداة (snake_case)، مثال: `click.rs` ← `ui_click`.
+**خلفية Rust بنسبة 100%.** كل أداة مُنفَّذة كبنية (struct) تُطبِّق سمة `McpTool` trait (انظر `crates/mcp-server/src/tools/registry.rs`)، باتباع الاصطلاح: **بنية واحدة = ملف واحد**، اسم الملف = اسم الأداة (snake_case)، مثال: `click.rs` ← `ui_click`.
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # السمة المشتركة
 ├── registry.rs           # التسجيل المركزي لجميع الأدوات
 ├── adb/                  # 22 أداة ADB
 ├── ui/                   # 32 أداة UI
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # التدويل (12 لغة)
 │   ├── index.ts          #   مجمّع الحزم، t()، detectLocale()
 │   ├── types.ts          #   أنواع Locale, LocaleOption
-│   └── ui/               #   سلاسل واجهة المستخدم (~300 مفتاح × 12 لغة، en = المصدر المرجعي)
+│   └── ui/               #   سلاسل واجهة المستخدم (~430 مفتاح × 12 لغة، en = المصدر المرجعي)
 ├── hooks/                # خطّافات React (كل حالة/منطق في ملف منفصل)
 │   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # مكوّنات واجهة المستخدم (ملف واحد = مكوّن واحد)

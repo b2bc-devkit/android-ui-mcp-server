@@ -61,7 +61,7 @@ graph TB
 
     subgraph "React WebView (Tauri frontend)"
         FE["React app"]
-        REDUCER["useSocket reducer<br/>(gap detection)"]
+        REDUCER["useUiEvents reducer<br/>(gap detection)"]
         PREVIEW["LivePreviewSection"]
     end
 
@@ -219,7 +219,7 @@ instance runs. Subsequent launches focus the existing window and quit.
 
 ## 7. Gap Detection
 
-The frontend reducer (`ui/src/hooks/useSocket.ts`) tracks a monotonic
+The frontend reducer (`ui/src/hooks/useUiEvents.ts`) tracks a monotonic
 `revision` counter embedded in `Snapshot`, `AdbRuntime`, and `ServerState`
 events. When the frontend detects a gap (received revision > expected revision),
 it re-fetches the full bootstrap payload via `invoke('get_bootstrap')` to
@@ -277,7 +277,7 @@ TypeScript React app loaded by Tauri's WebView:
 
 - **`nativeClient.ts`** — Single source of `@tauri-apps/api` imports
   (`invoke` + `Channel`).
-- **`hooks/useSocket.ts`** — Subscribes to `Channel<UiEvent>`, single reducer
+- **`hooks/useUiEvents.ts`** — Subscribes to `Channel<UiEvent>`, single reducer
   with gap detection → resync via `get_bootstrap`.
 - **`components/LivePreviewSection.tsx`** — Native `Channel<Vec<u8>>` live
   preview (no WebSocket).

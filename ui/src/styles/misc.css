@@ -109,14 +109,6 @@
   opacity: 0.78;
 }
 
-.sessions-header-widgets {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .uia-details {
   display: flex;
   flex-direction: column;

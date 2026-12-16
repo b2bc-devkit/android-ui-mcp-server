@@ -151,3 +151,11 @@ was missing from every translation for several releases).
 - Keep the app tray-only at startup; create the WebView lazily.
 - Do not commit secrets or signing certificates.
 - Repository URLs use `b2bc-devkit/android-ui-mcp-server`.
+- The UI is a borderless tonal-island system: depth comes from the surface
+  tokens in `ui/src/styles/tokens.css` plus 6px canvas gutters, never from
+  structural `border` rules. All icons are Lucide SVGs rendered through the
+  `Codicon` compatibility wrapper (`strokeWidth` 1.5, strict 12/14/16/18px
+  scale) — do not add other icon families or the codicon font back.
+- Feature components compose the shared primitives in
+  `ui/src/components/ui/` (`AppButton`, `IconButton`, `CollapsibleSection`,
+  `ListRow`, `StatusDot`, …) instead of ad-hoc markup.

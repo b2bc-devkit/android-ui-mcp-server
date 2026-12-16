@@ -16,11 +16,10 @@ ADBとUIAutomator2を介してAndroidデバイスを自動化するためのAndr
 
 ## アーキテクチャ
 
-**100% Rustバックエンド。** 各ツールは`McpTool`トレイトを実装する構造体です（`crates/mcp-server/src/tools/mcp_tool.rs`を参照）。規約：**1構造体 = 1ファイル**、ファイル名 = ツール名（snake_case）、例：`click.rs` → `ui_click`。
+**100% Rustバックエンド。** 各ツールは`McpTool`トレイトを実装する構造体です（`crates/mcp-server/src/tools/registry.rs`を参照）。規約：**1構造体 = 1ファイル**、ファイル名 = ツール名（snake_case）、例：`click.rs` → `ui_click`。
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # 共通トレイト
 ├── registry.rs           # 全ツールの中央登録
 ├── adb/                  # 22のADBツール
 ├── ui/                   # 32のUIツール
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # 国際化（12言語）
 │   ├── index.ts          #   バンドルアグリゲータ、t()、detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption型
-│   └── ui/               #   UI文字列（約300キー × 12言語、en = 真の情報源）
+│   └── ui/               #   UI文字列（約430キー × 12言語、en = 真の情報源）
 ├── hooks/                # Reactフック（各状態/ロジックは個別ファイル）
 │   └── useUiEvents.ts      #   Channel<UiEvent> + ギャップ検出 → 再同期
 ├── components/           # UIコンポーネント（1ファイル = 1コンポーネント）

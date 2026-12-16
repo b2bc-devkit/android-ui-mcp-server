@@ -1,14 +1,12 @@
 /** UI strings for locale `hi`. */
 export const hi = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Android UI MCP Server लोगो',
   qrImageAlt: 'ADB WiFi पेयरिंग QR कोड',
   qrRefresh: 'नया QR कोड जनरेट करें',
   light: 'लाइट',
   dark: 'डार्क',
   wizard: 'विज़ार्ड',
   diagnostics: 'डायग्नोस्टिक्स',
-  channel: 'IPC चैनल',
   channelInactiveUsb: 'निष्क्रिय (USB)',
   phase: 'चरण',
   time: 'समय',
@@ -36,7 +34,6 @@ export const hi = {
   connectPortPlaceholder: 'उदा. 41103',
   submitConnect: 'connect वैल्यू उपयोग करें',
   connectLookupPending: 'connect का IP और PORT खोजा जा रहा है...',
-  connectLookupFailedManual: 'IP और PORT अपने आप नहीं मिले। कृपया मैन्युअली दर्ज करें।',
   wizardRetry: 'पुनः प्रयास करें',
   wizardFailureWrongPairingCodeTitle: 'पेयरिंग विफल',
   wizardFailureWrongPairingCodeAction: 'फ़ोन पर छह अंकों का पेयरिंग कोड जांचें। यदि पेयरिंग डायलॉग बंद हो गया था या पोर्ट बदल गया है, तो वायरलेस डिबगिंग पेयरिंग फिर से खोलें और पुनः प्रयास करें।',
@@ -106,7 +103,6 @@ export const hi = {
   setupUpdated: 'अपडेट किया गया',
   autoScroll: 'ऑटो स्क्रॉल',
   copyLog: 'लॉग कॉपी करें',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -289,7 +285,6 @@ export const hi = {
   livePreviewConnected: 'स्ट्रीमिंग',
   livePreviewDisconnected: 'रुका हुआ',
   livePreviewError: 'लाइव पूर्वावलोकन त्रुटि',
-  livePreviewControlHint: 'डिवाइस पर टच इनपुट भेजने के लिए पूर्वावलोकन पर क्लिक या ड्रैग करें।',
   livePreviewUnsupportedBrowser:
     'यह ब्राउज़र WebCodecs का समर्थन नहीं करता, जो लाइव वीडियो स्ट्रीम को डिकोड करने के लिए आवश्यक है।',
   emulatorsTitle: 'एमुलेटर',

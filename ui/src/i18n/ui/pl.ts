@@ -1,14 +1,12 @@
 /** UI strings for locale `pl`. */
 export const pl = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Logo Android UI MCP Server',
   qrImageAlt: 'Kod QR parowania ADB WiFi',
   qrRefresh: 'Wygeneruj nowy kod QR',
   light: 'Jasny',
   dark: 'Ciemny',
   wizard: 'Kreator',
   diagnostics: 'Diagnostyka',
-  channel: 'Kanał IPC',
   channelInactiveUsb: 'nieaktywny (USB)',
   channelConnecting: 'łączenie',
   channelConnected: 'połączono',
@@ -86,7 +84,6 @@ export const pl = {
   connectPortPlaceholder: 'np. 41103',
   submitConnect: 'Użyj wartości connect',
   connectLookupPending: 'Wyszukiwanie IP i PORT connect...',
-  connectLookupFailedManual: 'Nie udało się znaleźć IP i PORT. Wpisz wartości ręcznie.',
   wizardRetry: 'Ponów',
   wizardFailureWrongPairingCodeTitle: 'Parowanie nie powiodło się',
   wizardFailureWrongPairingCodeAction: 'Sprawdź sześciocyfrowy kod parowania na telefonie. Jeśli okno parowania zostało zamknięte albo port się zmienił, otwórz ponownie parowanie debugowania bezprzewodowego i spróbuj jeszcze raz.',
@@ -183,7 +180,6 @@ export const pl = {
   setupUpdated: 'Zaktualizowano',
   autoScroll: 'Auto Scroll',
   copyLog: 'Kopiuj log',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -334,7 +330,6 @@ export const pl = {
   livePreviewStartupBoot: 'Emulator uruchamia się',
   livePreviewStartupStream: 'Uruchamianie strumienia wideo',
   livePreviewStartupFailed: 'Nie udało się uruchomić podglądu',
-  livePreviewControlHint: 'Kliknij lub przeciągnij na podglądzie, aby wysłać dotyk do urządzenia.',
   livePreviewUnsupportedBrowser:
     'Ta przeglądarka nie wspiera WebCodecs, wymaganego do dekodowania strumienia wideo.',
   livePreviewBtnBack: 'Wstecz',

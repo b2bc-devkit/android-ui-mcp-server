@@ -1,14 +1,12 @@
 /** UI strings for locale `ar`. */
 export const ar = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'شعار Android UI MCP Server',
   qrImageAlt: 'رمز QR لاقتران ADB WiFi',
   qrRefresh: 'إنشاء رمز QR جديد',
   light: 'فاتح',
   dark: 'داكن',
   wizard: 'المعالج',
   diagnostics: 'التشخيص',
-  channel: 'قناة IPC',
   channelInactiveUsb: 'غير نشط (USB)',
   phase: 'المرحلة',
   time: 'الوقت',
@@ -36,7 +34,6 @@ export const ar = {
   connectPortPlaceholder: 'مثال: 41103',
   submitConnect: 'استخدم قيم connect',
   connectLookupPending: 'جارٍ البحث عن IP وPORT للاتصال...',
-  connectLookupFailedManual: 'تعذر العثور على IP وPORT تلقائياً. أدخلهما يدوياً.',
   wizardRetry: 'إعادة المحاولة',
   wizardFailureWrongPairingCodeTitle: 'فشل الاقتران',
   wizardFailureWrongPairingCodeAction: 'تحقق من رمز الاقتران المكوّن من ستة أرقام على الهاتف. إذا أُغلق مربع حوار الاقتران أو تغيّر المنفذ، أعد فتح اقتران تصحيح الأخطاء اللاسلكي وحاول مرة أخرى.',
@@ -106,7 +103,6 @@ export const ar = {
   setupUpdated: 'محدّث',
   autoScroll: 'تمرير تلقائي',
   copyLog: 'نسخ السجل',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -288,7 +284,6 @@ export const ar = {
   livePreviewConnected: 'جاري البث',
   livePreviewDisconnected: 'متوقف',
   livePreviewError: 'خطأ في المعاينة المباشرة',
-  livePreviewControlHint: 'انقر أو اسحب على المعاينة لإرسال إدخال باللمس إلى الجهاز.',
   livePreviewUnsupportedBrowser:
     'هذا المتصفح لا يدعم WebCodecs، المطلوب لفك تشفير بث الفيديو المباشر.',
   emulatorsTitle: 'المحاكيات',

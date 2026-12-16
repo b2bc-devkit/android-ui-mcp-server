@@ -16,11 +16,10 @@ Il fournit **82 outils MCP** répartis en trois catégories :
 
 ## Architecture
 
-**Backend 100% Rust.** Chaque outil est une structure implémentant le trait `McpTool` (voir `crates/mcp-server/src/tools/mcp_tool.rs`), suivant la convention : **une structure = un fichier**, le nom du fichier = le nom de l'outil (snake_case), par ex. `click.rs` → `ui_click`.
+**Backend 100% Rust.** Chaque outil est une structure implémentant le trait `McpTool` (voir `crates/mcp-server/src/tools/registry.rs`), suivant la convention : **une structure = un fichier**, le nom du fichier = le nom de l'outil (snake_case), par ex. `click.rs` → `ui_click`.
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # Trait commun
 ├── registry.rs           # Enregistrement centralisé de tous les outils
 ├── adb/                  # 22 outils ADB
 ├── ui/                   # 32 outils UI
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # Internationalisation (12 langues)
 │   ├── index.ts          #   Agrégateur de bundles, t(), detectLocale()
 │   ├── types.ts          #   Types Locale, LocaleOption
-│   └── ui/               #   Chaînes UI (~300 clés × 12 langues, en = source de vérité)
+│   └── ui/               #   Chaînes UI (~430 clés × 12 langues, en = source de vérité)
 ├── hooks/                # Hooks React (chaque état/logique dans un fichier séparé)
 │   └── useUiEvents.ts      #   Subscribes to Channel<UiEvent> + gap detection → resync
 ├── components/           # Composants UI (un fichier = un composant)

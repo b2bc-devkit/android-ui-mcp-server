@@ -16,11 +16,10 @@ ADB와 UIAutomator2를 통해 Android 기기를 자동화하는 Android MCP 서�
 
 ## 아키텍처
 
-**100% Rust 백엔드.** 각 도구는 `McpTool` 트레이트(`crates/mcp-server/src/tools/mcp_tool.rs` 참조)를 구현하는 구조체로 작성되며, 다음 규칙을 따릅니다: **하나의 구조체 = 하나의 파일**, 파일명 = 도구명(snake_case), 예: `click.rs` → `ui_click`.
+**100% Rust 백엔드.** 각 도구는 `McpTool` 트레이트(`crates/mcp-server/src/tools/registry.rs` 참조)를 구현하는 구조체로 작성되며, 다음 규칙을 따릅니다: **하나의 구조체 = 하나의 파일**, 파일명 = 도구명(snake_case), 예: `click.rs` → `ui_click`.
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # 공통 트레이트
 ├── registry.rs           # 모든 도구의 중앙 등록
 ├── adb/                  # 22개 ADB 도구
 ├── ui/                   # 32개 UI 도구
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # 국제화 (12개 언어)
 │   ├── index.ts          #   번들 집계, t(), detectLocale()
 │   ├── types.ts          #   Locale, LocaleOption 타입
-│   └── ui/               #   UI 문자열 (~300개 키 × 12개 언어, en = 원본)
+│   └── ui/               #   UI 문자열 (~430개 키 × 12개 언어, en = 원본)
 ├── hooks/                # React 훅 (각 상태/로직이 별도 파일)
 │   └── useUiEvents.ts      #   Channel<UiEvent> + 갭 감지 → 재동기화
 ├── components/           # UI 컴포넌트 (하나의 파일 = 하나의 컴포넌트)

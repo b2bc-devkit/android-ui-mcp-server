@@ -1,14 +1,12 @@
 /** UI strings for locale `en`. */
 export const en = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Android UI MCP Server logo',
   qrImageAlt: 'ADB WiFi pairing QR code',
   qrRefresh: 'Generate a new QR code',
   light: 'Light',
   dark: 'Dark',
   wizard: 'Wizard',
   diagnostics: 'Diagnostics',
-  channel: 'IPC channel',
   channelInactiveUsb: 'inactive (USB)',
   channelConnecting: 'connecting',
   channelConnected: 'connected',
@@ -86,7 +84,6 @@ export const en = {
   connectPortPlaceholder: 'e.g. 41103',
   submitConnect: 'Use connect values',
   connectLookupPending: 'Searching connect IP and PORT...',
-  connectLookupFailedManual: 'Could not find IP and PORT automatically. Enter values manually.',
   wizardRetry: 'Retry',
   wizardFailureWrongPairingCodeTitle: 'Pairing failed',
   wizardFailureWrongPairingCodeAction: 'Check the six-digit pairing code on the phone. If the pairing dialog was closed or the port changed, reopen wireless-debugging pairing and try again.',
@@ -184,7 +181,6 @@ export const en = {
   autoScroll: 'Auto Scroll',
   copyLog: 'Copy Log',
   clearLog: 'Clear Log',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -334,7 +330,6 @@ export const en = {
   livePreviewStartupBoot: 'Emulator is booting',
   livePreviewStartupStream: 'Starting video stream',
   livePreviewStartupFailed: 'Preview startup failed',
-  livePreviewControlHint: 'Click or drag on the preview to send touch input to the device.',
   livePreviewUnsupportedBrowser:
     'This browser does not support WebCodecs, required to decode the live video stream.',
   livePreviewBtnBack: 'Back',

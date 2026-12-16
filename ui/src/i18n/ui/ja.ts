@@ -1,14 +1,12 @@
 /** UI strings for locale `ja`. */
 export const ja = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Android UI MCP Server ロゴ',
   qrImageAlt: 'ADB WiFi ペアリング QR コード',
   qrRefresh: '新しいQRコードを生成',
   light: 'ライト',
   dark: 'ダーク',
   wizard: 'ウィザード',
   diagnostics: '診断',
-  channel: 'IPC チャネル',
   channelInactiveUsb: '非アクティブ (USB)',
   phase: 'フェーズ',
   time: '時間',
@@ -37,7 +35,6 @@ export const ja = {
   connectPortPlaceholder: '例: 41103',
   submitConnect: 'connect 値を使用',
   connectLookupPending: 'connect の IP と PORT を検索中...',
-  connectLookupFailedManual: 'IP と PORT を自動検出できませんでした。手動で入力してください。',
   wizardRetry: '再試行',
   wizardFailureWrongPairingCodeTitle: 'ペアリングに失敗しました',
   wizardFailureWrongPairingCodeAction: 'スマートフォンに表示されている6桁のペアリングコードを確認してください。ペアリングダイアログを閉じた場合やポートが変わった場合は、ワイヤレスデバッグのペアリングを開き直して再試行してください。',
@@ -107,7 +104,6 @@ export const ja = {
   setupUpdated: '更新済み',
   autoScroll: '自動スクロール',
   copyLog: 'ログをコピー',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -292,8 +288,6 @@ export const ja = {
   livePreviewConnected: 'ストリーミング中',
   livePreviewDisconnected: '停止',
   livePreviewError: 'ライブプレビューエラー',
-  livePreviewControlHint:
-    'プレビューをクリックまたはドラッグして、デバイスにタッチ入力を送信します。',
   livePreviewUnsupportedBrowser:
     'このブラウザは WebCodecs をサポートしていません。ライブ動画ストリームのデコードに必要です。',
   emulatorsTitle: 'エミュレータ',

@@ -1,14 +1,12 @@
 /** UI strings for locale `ko`. */
 export const ko = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Android UI MCP Server 로고',
   qrImageAlt: 'ADB WiFi 페어링 QR 코드',
   qrRefresh: '새 QR 코드 생성',
   light: '라이트',
   dark: '다크',
   wizard: '마법사',
   diagnostics: '진단',
-  channel: 'IPC 채널',
   channelInactiveUsb: '비활성 (USB)',
   phase: '단계',
   time: '시간',
@@ -36,7 +34,6 @@ export const ko = {
   connectPortPlaceholder: '예: 41103',
   submitConnect: 'connect 값 사용',
   connectLookupPending: 'connect IP와 PORT를 찾는 중...',
-  connectLookupFailedManual: 'IP와 PORT를 자동으로 찾지 못했습니다. 수동으로 입력하세요.',
   wizardRetry: '다시 시도',
   wizardFailureWrongPairingCodeTitle: '페어링 실패',
   wizardFailureWrongPairingCodeAction: '휴대폰에 표시된 6자리 페어링 코드를 확인하세요. 페어링 대화상자가 닫혔거나 포트가 변경되었다면 무선 디버깅 페어링을 다시 열고 시도하세요.',
@@ -106,7 +103,6 @@ export const ko = {
   setupUpdated: '업데이트됨',
   autoScroll: '자동 스크롤',
   copyLog: '로그 복사',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -288,7 +284,6 @@ export const ko = {
   livePreviewConnected: '스트리밍 중',
   livePreviewDisconnected: '중지됨',
   livePreviewError: '라이브 미리보기 오류',
-  livePreviewControlHint: '미리보기를 클릭하거나 드래그하여 기기에 터치 입력을 보냅니다.',
   livePreviewUnsupportedBrowser:
     '이 브라우저는 WebCodecs를 지원하지 않아 라이브 비디오 스트림을 디코딩할 수 없습니다.',
   emulatorsTitle: '에뮬레이터',

@@ -1,14 +1,12 @@
 /** UI strings for locale `ru`. */
 export const ru = {
   title: 'Android UI MCP Server',
-  appLogoAlt: 'Логотип Android UI MCP Server',
   qrImageAlt: 'QR-код сопряжения ADB WiFi',
   qrRefresh: 'Создать новый QR-код',
   light: 'Светлая',
   dark: 'Тёмная',
   wizard: 'Мастер',
   diagnostics: 'Диагностика',
-  channel: 'Канал IPC',
   channelInactiveUsb: 'неактивно (USB)',
   phase: 'Фаза',
   time: 'Время',
@@ -37,7 +35,6 @@ export const ru = {
   connectPortPlaceholder: 'напр. 41103',
   submitConnect: 'Использовать connect',
   connectLookupPending: 'Поиск IP и PORT для connect...',
-  connectLookupFailedManual: 'Не удалось автоматически найти IP и PORT. Введите их вручную.',
   wizardRetry: 'Повторить',
   wizardFailureWrongPairingCodeTitle: 'Сопряжение не удалось',
   wizardFailureWrongPairingCodeAction: 'Проверьте шестизначный код сопряжения на телефоне. Если диалог был закрыт или порт изменился, снова откройте сопряжение беспроводной отладки и повторите попытку.',
@@ -107,7 +104,6 @@ export const ru = {
   setupUpdated: 'Обновлено',
   autoScroll: 'Автопрокрутка',
   copyLog: 'Скопировать лог',
-  logFilter: 'Log filter',
   logFilterTrace: 'TRACE',
   logFilterDebug: 'DEBUG',
   logFilterInfo: 'INFO',
@@ -294,8 +290,6 @@ export const ru = {
   livePreviewConnected: 'Трансляция',
   livePreviewDisconnected: 'Остановлено',
   livePreviewError: 'Ошибка живого просмотра',
-  livePreviewControlHint:
-    'Нажимайте или перетаскивайте по предпросмотру для отправки сенсорного ввода на устройство.',
   livePreviewUnsupportedBrowser:
     'Этот браузер не поддерживает WebCodecs, необходимый для декодирования живого видеопотока.',
   emulatorsTitle: 'Эмуляторы',

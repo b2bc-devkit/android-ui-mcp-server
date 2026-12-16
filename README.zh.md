@@ -16,11 +16,10 @@ Android MCP 服务器，通过 ADB 和 UIAutomator2 自动化操作 Android 设�
 
 ## 架构
 
-**100% Rust 后端。** 每个工具都实现为一个结构体，实现 `McpTool` trait（见 `crates/mcp-server/src/tools/mcp_tool.rs`），遵循约定：**一个结构体 = 一个文件**，文件名 = 工具名（snake_case），例如 `click.rs` → `ui_click`。
+**100% Rust 后端。** 每个工具都实现为一个结构体，实现 `McpTool` trait（见 `crates/mcp-server/src/tools/registry.rs`），遵循约定：**一个结构体 = 一个文件**，文件名 = 工具名（snake_case），例如 `click.rs` → `ui_click`。
 
 ```
 crates/mcp-server/src/tools/
-├── mcp_tool.rs           # 通用 trait
 ├── registry.rs           # 所有工具的集中注册
 ├── adb/                  # 22 个 ADB 工具
 ├── ui/                   # 32 个 UI 工具
@@ -41,7 +40,7 @@ ui/src/
 ├── i18n/                 # 国际化（12 种语言）
 │   ├── index.ts          #   包聚合器，t()，detectLocale()
 │   ├── types.ts          #   Locale、LocaleOption 类型
-│   └── ui/               #   UI 字符串（约 300 个键 × 12 种语言，en = 真相来源）
+│   └── ui/               #   UI 字符串（约 430 个键 × 12 种语言，en = 真相来源）
 ├── hooks/                # React hooks（每个状态/逻辑在单独文件中）
 │   └── useUiEvents.ts      #   订阅 Channel<UiEvent> + 间隙检测 → 重新同步
 ├── components/           # UI 组件（一个文件 = 一个组件）

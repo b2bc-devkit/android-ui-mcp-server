@@ -2406,6 +2406,21 @@ mod tests {
         runtime.stop_mcp_host().await;
     }
 
+    /// With no per-user directory in the environment the discovery path
+    /// itself is unavailable — a distinct error from a missing file.
+    #[tokio::test]
+    async fn ui_command_inner_mcp_endpoint_without_discovery_path_errors() {
+        let mut env = EnvGuard::new();
+        env.remove("LOCALAPPDATA");
+        env.remove("HOME");
+        env.remove("XDG_CONFIG_HOME");
+        let (runtime, _codes) = test_runtime();
+        let error = ui_command_inner(&runtime, ui_req("mcp.endpoint", serde_json::json!({})))
+            .await
+            .unwrap_err();
+        assert!(error.contains("unavailable"), "{error}");
+    }
+
     /// `mcp.endpoint` reports exactly what a freshly spawned proxy would
     /// dial — the port written into the discovery file.
     #[tokio::test]

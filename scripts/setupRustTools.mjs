@@ -13,7 +13,7 @@
  *   - tauri-cli       — `cargo tauri build` for macOS .app/.dmg bundles
  *   - on macOS: Rust targets `aarch64-apple-darwin` + `x86_64-apple-darwin`
  *     (required for `--target universal-apple-darwin` builds)
- *   - nightly Rust toolchain `nightly-2026-04-16` with `rustc-dev`,
+ *   - nightly Rust toolchain `nightly-2026-10-15` with `rustc-dev`,
  *     `llvm-tools-preview` (required by dylint)
  *   - latest nightly Rust toolchain with `miri`, `rust-src` (required by
  *     `cargo miri`)
@@ -43,21 +43,21 @@ const SKIP_MIRI = process.argv.includes('--no-miri') || SKIP_NIGHTLY;
 const SKIP_DYLINT_TC = process.argv.includes('--no-dylint') || SKIP_NIGHTLY;
 
 // Pinned versions for reproducibility. Bump deliberately.
-const BINSTALL_VERSION = '1.21.0';
+const BINSTALL_VERSION = '1.30.0';
 const TOOLS = [
-  { name: 'cargo-deny', version: '0.20.2' },
-  { name: 'cargo-machete', version: '0.9.2' },
-  { name: 'cargo-dylint', version: '6.4.0' },
-  { name: 'dylint-link', version: '6.4.0' },
-  { name: 'cargo-nextest', version: '0.9.150' },
+  { name: 'cargo-deny', version: '0.22.3' },
+  { name: 'cargo-machete', version: '0.10.1' },
+  { name: 'cargo-dylint', version: '6.6.0' },
+  { name: 'dylint-link', version: '6.6.0' },
+  { name: 'cargo-nextest', version: '0.9.154' },
   { name: 'samply', version: '0.13.1' },
   // Crate `tauri-cli` provides the `cargo-tauri` binary (`cargo tauri ...`).
-  { name: 'tauri-cli', bin: 'cargo-tauri', version: '2.12.4' },
+  { name: 'tauri-cli', bin: 'cargo-tauri', version: '2.12.6' },
 ];
 // cargo-flamegraph has no binstall package; built from source.
-const FLAMEGRAPH_VERSION = '0.6.14';
+const FLAMEGRAPH_VERSION = '0.6.15';
 
-const DYLINT_TOOLCHAIN = 'nightly-2026-04-16';
+const DYLINT_TOOLCHAIN = 'nightly-2026-10-15';
 const DYLINT_COMPONENTS = ['rustc-dev', 'llvm-tools-preview'];
 const MIRI_COMPONENTS = ['miri', 'rust-src'];
 

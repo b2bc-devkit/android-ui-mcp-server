@@ -156,7 +156,7 @@ npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sourc
 npm run cargo:machete      # cargo machete (미사용 의존성)
 
 # Nightly 전용 게이트 (별도의 rust-analysis.yml CI 워크플로):
-npm run cargo:dylint       # 회사 커스텀 린트 (nightly-2026-04-16)
+npm run cargo:dylint       # 회사 커스텀 린트 (nightly-2026-10-15)
 npm run cargo:miri         # 메모리 안전성 / UB 감지 (nightly)
 npm run cargo:nightly      # 모두: cargo:dylint + cargo:miri (Wireit 캐싱)
 

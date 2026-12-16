@@ -1328,10 +1328,10 @@ fn sync_send(
                 data.extend_from_slice(&chunk);
             }
             b"DONE" => {
-                let mut mtime = [0u8; 8];
+                let mut mtime = [0u8; 4];
                 let _ = read_full(stream, &mut mtime, shutdown);
                 lock_state(state).device_files.insert(remote_path, data);
-                return stream.write_all(b"OKAY").is_ok();
+                return stream.write_all(b"OKAY\0\0\0\0").is_ok();
             }
             b"FAIL" => return false,
             _ => return false,
@@ -1366,7 +1366,7 @@ fn sync_recv(
             }
             offset += chunk.len();
         }
-        stream.write_all(b"DONE").is_ok()
+        stream.write_all(b"DONE\0\0\0\0").is_ok()
     } else {
         // FAIL + u32 len + msg
         let msg = format!("no such file: {path}");
@@ -1453,7 +1453,9 @@ fn sync_list(
             return false;
         }
     }
-    stream.write_all(b"DONE").is_ok()
+    stream
+        .write_all(b"DONE\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")
+        .is_ok()
 }
 
 // ---------- framebuffer ----------

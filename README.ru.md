@@ -162,7 +162,7 @@ npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sourc
 npm run cargo:machete      # cargo machete (неиспользуемые зависимости)
 
 # Шлюзы только для nightly (отдельный CI-воркфлоу rust-analysis.yml):
-npm run cargo:dylint       # кастомные линты компании (nightly-2026-04-16)
+npm run cargo:dylint       # кастомные линты компании (nightly-2026-10-15)
 npm run cargo:miri         # обнаружение проблем безопасности памяти / UB (nightly)
 npm run cargo:nightly      # оба: cargo:dylint + cargo:miri (кэшируется Wireit)
 

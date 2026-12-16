@@ -2,7 +2,6 @@
 yanked = "deny"
 unmaintained = "workspace"
 ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "No fix is available upstream; adb_client uses RSA only for the local Android Debug Bridge transport." },
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained upstream with no safe upgrade; used only for log/snapshot timestamps. Migrating to jiff or time is a separate effort." },
 ]
 
@@ -30,26 +29,15 @@ skip = [
     { name = "jni-sys", version = "0.3.1" },
     { name = "thiserror", version = "1.0.69" },
     { name = "thiserror-impl", version = "1.0.69" },
-    # === Group 4: adb_client 3.2 -> rsa -> digest 0.10 / sha1 0.10 / rand 0.8 ===
-    { name = "digest", version = "0.10.7" },
-    { name = "block-buffer", version = "0.10.4" },
-    { name = "crypto-common", version = "0.1.7" },
-    { name = "const-oid", version = "0.9.6" },
-    { name = "cpufeatures", version = "0.2.17" },
-    { name = "sha1", version = "0.10.7" },
-    { name = "rand", version = "0.8.7" },
+    # === Group 4: mixed rand/getrandom generations from rav1e/image,
+    #   ring/rustls, and tauri ===
     { name = "rand", version = "0.9.5" },
-    { name = "rand_core", version = "0.6.4" },
     { name = "rand_core", version = "0.9.5" },
-    { name = "rand_chacha", version = "0.3.1" },
     { name = "getrandom", version = "0.2.17" },
     { name = "getrandom", version = "0.3.4" },
     { name = "r-efi", version = "5.3.0" },
-    # === Group 5: swift-rs 1.0.7 (macOS support from tauri) ===
+    # === Group 5: swift-rs 1.0.9 (macOS support from tauri) ===
     { name = "base64", version = "0.21.7" },
-    # === Group 5a: adb_client 3.2 / hyper-util / tauri-codegen / wry still on base64 0.22;
-    #   rcgen -> pem 4 and our own `base64 = "0.23"` are on 0.23 ===
-    { name = "base64", version = "0.22.1" },
     # === Group 5c: image -> exr 1.74 -> miniz_oxide 0.8; flate2 1.1.10 -> miniz_oxide 0.9 ===
     { name = "miniz_oxide", version = "0.8.9" },
     # === Group 5d: tauri 2.13 split the Linux/Windows IPC stack ===
@@ -61,35 +49,28 @@ skip = [
     { name = "system-deps", version = "7.0.8" },
     { name = "windows-link", version = "0.2.1" },
     { name = "windows-sys", version = "0.61.2" },
+    # jni 0.22 (rustls-platform-verifier) uses windows-link 0.100 while the
+    # current windows-sys 0.101 line uses 0.101.
+    { name = "windows-link", version = "0.100.0" },
     # === Group 6: windows-* family (Tauri Windows support) ===
     { name = "windows-sys", version = "0.45.0" },
     { name = "windows-sys", version = "0.52.0" },
-    { name = "windows-sys", version = "0.60.2" },
     { name = "windows-targets", version = "0.42.2" },
     { name = "windows-targets", version = "0.52.6" },
-    { name = "windows-targets", version = "0.53.5" },
     { name = "windows_aarch64_gnullvm", version = "0.42.2" },
     { name = "windows_aarch64_gnullvm", version = "0.52.6" },
-    { name = "windows_aarch64_gnullvm", version = "0.53.1" },
     { name = "windows_aarch64_msvc", version = "0.42.2" },
     { name = "windows_aarch64_msvc", version = "0.52.6" },
-    { name = "windows_aarch64_msvc", version = "0.53.1" },
     { name = "windows_i686_gnu", version = "0.42.2" },
     { name = "windows_i686_gnu", version = "0.52.6" },
-    { name = "windows_i686_gnu", version = "0.53.1" },
-    { name = "windows_i686_gnullvm", version = "0.52.6" },
     { name = "windows_i686_msvc", version = "0.42.2" },
     { name = "windows_i686_msvc", version = "0.52.6" },
-    { name = "windows_i686_msvc", version = "0.53.1" },
     { name = "windows_x86_64_gnu", version = "0.42.2" },
     { name = "windows_x86_64_gnu", version = "0.52.6" },
-    { name = "windows_x86_64_gnu", version = "0.53.1" },
     { name = "windows_x86_64_gnullvm", version = "0.42.2" },
     { name = "windows_x86_64_gnullvm", version = "0.52.6" },
-    { name = "windows_x86_64_gnullvm", version = "0.53.1" },
     { name = "windows_x86_64_msvc", version = "0.42.2" },
     { name = "windows_x86_64_msvc", version = "0.52.6" },
-    { name = "windows_x86_64_msvc", version = "0.53.1" },
     # === Group 7: our parking_lot 0.13 vs the tauri build chain ===
     #   tauri-utils -> dom_query -> html5ever/string_cache and tokio still pull
     #   parking_lot 0.12. phf and sha2 have already consolidated on the new

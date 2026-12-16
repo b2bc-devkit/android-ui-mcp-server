@@ -161,7 +161,7 @@ npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sourc
 npm run cargo:machete      # cargo machete (dependências não utilizadas)
 
 # Gates apenas nightly (workflow de CI separado rust-analysis.yml):
-npm run cargo:dylint       # lints customizados da empresa (nightly-2026-04-16)
+npm run cargo:dylint       # lints customizados da empresa (nightly-2026-10-15)
 npm run cargo:miri         # detecção de memory-safety / UB (nightly)
 npm run cargo:nightly      # ambos: cargo:dylint + cargo:miri (cacheado pelo Wireit)
 

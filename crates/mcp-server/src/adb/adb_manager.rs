@@ -917,14 +917,12 @@ pub(crate) fn adb_binary_path() -> Option<std::path::PathBuf> {
 
 /// `adb_path` argument for [`ADBServer::new_from_path`].
 ///
-/// `adb_client`'s `ADBServer::connect` spawns `adb start-server` on every
-/// server command whenever the address is loopback. Test builds point at
-/// a guaranteed-missing binary so the spawn fails instantly and tests
-/// stay fast and offline (same trick `AdbManager::new` used inline
-/// before); production resolves the real binary — `adb` on `PATH`, else
-/// the SDK `platform-tools` copy — so the spawn succeeds instead of
-/// logging `error while starting adb server: No such file or directory`
-/// on every poll, and can actually auto-start a stopped server.
+/// `adb_client`'s `ADBServer::connect` starts `adb start-server` only when
+/// connecting to a loopback server fails. Test builds point at a
+/// guaranteed-missing binary so that fallback fails instantly and tests stay
+/// fast and offline; production resolves the real binary — `adb` on `PATH`,
+/// else the SDK `platform-tools` copy — so a stopped server can be started
+/// automatically without leaking the launch failure into normal polls.
 pub(crate) fn adb_server_adb_path() -> Option<String> {
     #[cfg(test)]
     let path = Some(
@@ -1075,10 +1073,10 @@ impl AdbManager {
             }
         }
         // `adb_client`'s `ADBServer::connect` runs `adb start-server` (a real
-        // subprocess, ~0.5–1.2 s) on every call whenever the server address is
-        // loopback — which it always is for `FakeAdb`/dead-port tests.
-        // `adb_server_adb_path` keeps tests fast and offline while production
-        // resolves the real binary (PATH, then SDK platform-tools).
+        // subprocess) when the loopback server is not already listening.
+        // `adb_server_adb_path` keeps that fallback fast and offline in tests
+        // while production resolves the real binary (PATH, then SDK
+        // platform-tools).
         let server = ADBServer::new_from_path(adb_server_addr(), adb_server_adb_path());
         Ok(Self {
             server: Mutex::new(server),
@@ -1184,12 +1182,12 @@ impl AdbManager {
                 }
             }
         }
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let mut output = Vec::new();
         let output_ref: &mut dyn std::io::Write = &mut output;
         let start = std::time::Instant::now();
-        match device.shell_command(&command, Some(output_ref), None) {
+        match device.shell_command(command, Some(output_ref), None) {
             Ok(_) => {
                 log::trace!(
                     "[NET] adb shell {} {:?} → ok ({}B, {:?})",
@@ -1222,11 +1220,11 @@ impl AdbManager {
     /// Returns `Err` if the shell command fails on the device or the
     /// device is unreachable.
     pub fn shell_bytes(&self, serial: Option<&str>, command: &str) -> Result<Vec<u8>, String> {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
         let mut output = Vec::new();
         let output_ref: &mut dyn std::io::Write = &mut output;
         let start = std::time::Instant::now();
-        match device.shell_command(&command, Some(output_ref), None) {
+        match device.shell_command(command, Some(output_ref), None) {
             Ok(_) => {
                 log::trace!(
                     "[NET] adb shell {} {:?} → ok ({}B, {:?})",
@@ -1251,7 +1249,7 @@ impl AdbManager {
 
     /// Push a file to the device.
     pub fn push(&self, serial: Option<&str>, local_path: &str, remote_path: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let mut file = match std::fs::File::open(local_path) {
             Ok(f) => f,
@@ -1292,7 +1290,7 @@ impl AdbManager {
                 *override_slot = Some((want, result));
             }
         }
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let mut file = match std::fs::File::create(local_path) {
             Ok(f) => f,
@@ -1301,7 +1299,7 @@ impl AdbManager {
 
         let file_ref: &mut dyn std::io::Write = &mut file;
         let start = std::time::Instant::now();
-        match device.pull(&remote_path, file_ref) {
+        match device.pull(remote_path, file_ref) {
             Ok(()) => {
                 log::trace!(
                     "[NET] adb pull {} {remote_path} → {local_path} ({:?})",
@@ -1331,13 +1329,13 @@ impl AdbManager {
     /// Returns `Err` if the framebuffer service fails or the device
     /// framebuffer format cannot be decoded.
     pub fn framebuffer(&self, serial: Option<&str>) -> Result<image::RgbaImage, String> {
-        let mut device = Self::make_device(serial);
-        ADBDeviceExt::framebuffer_inner(&mut device).map_err(|e| format!("framebuffer: {e}"))
+        let device = Self::make_device(serial);
+        ADBDeviceExt::framebuffer_inner(&device).map_err(|e| format!("framebuffer: {e}"))
     }
 
     /// Install an APK on the device.
     pub fn install(&self, serial: Option<&str>, apk_path: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         match device.install(apk_path, None) {
             Ok(()) => AdbResult::ok(format!("Installed {apk_path}")),
@@ -1347,7 +1345,7 @@ impl AdbManager {
 
     /// Uninstall an app from the device.
     pub fn uninstall(&self, serial: Option<&str>, package: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         match device.uninstall(package, None) {
             Ok(()) => AdbResult::ok(format!("Uninstalled {package}")),
@@ -1357,17 +1355,17 @@ impl AdbManager {
 
     /// Forward a local port to a device port.
     pub fn forward_port(&self, serial: Option<&str>, local: &str, remote: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let start = std::time::Instant::now();
         match device.forward(remote.to_string(), local.to_string()) {
-            Ok(()) => {
+            Ok(forwarded_local) => {
                 log::trace!(
-                    "[NET] adb forward {} {local} → {remote} ({:?})",
+                    "[NET] adb forward {} {forwarded_local} → {remote} ({:?})",
                     net_serial(serial),
                     start.elapsed()
                 );
-                AdbResult::ok(format!("Forwarded {local} → {remote}"))
+                AdbResult::ok(format!("Forwarded {forwarded_local} → {remote}"))
             }
             Err(e) => {
                 log::trace!(
@@ -1383,7 +1381,7 @@ impl AdbManager {
     /// Remove a previously applied forward rule by its local endpoint
     /// (`adb forward --remove <local>`).
     pub fn forward_remove(&self, serial: Option<&str>, local: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let start = std::time::Instant::now();
         match device.forward_remove(local.to_string()) {
@@ -1408,7 +1406,7 @@ impl AdbManager {
 
     /// Reverse forward — device port to local port.
     pub fn reverse_port(&self, serial: Option<&str>, remote: &str, local: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let start = std::time::Instant::now();
         match device.reverse(remote.to_string(), local.to_string()) {
@@ -1439,7 +1437,7 @@ impl AdbManager {
     /// `shell()` would run `reverse` as a command *on the device*, where it
     /// does not exist.
     pub fn reverse_remove(&self, serial: Option<&str>, remote: &str) -> AdbResult {
-        let mut device = Self::make_device(serial);
+        let device = Self::make_device(serial);
 
         let start = std::time::Instant::now();
         match device.reverse_remove(remote.to_string()) {
@@ -1822,15 +1820,19 @@ impl AdbManager {
         let path: Option<String> = adb_path
             .map(|p| p.to_string_lossy().into_owned())
             .or_else(adb_server_adb_path);
-        ADBServer::start(&envs, &path);
-        // Verify the server actually started — ADBServer::start is fire-and-forget
-        // and logs errors internally without returning a result.
+        let start_error = ADBServer::start(&envs, path.as_deref()).err();
+        // Verify the server actually started. Even a failed `start-server`
+        // spawn can be harmless when an existing server already answers the
+        // version probe, so reachability remains the source of truth.
         if let (true, Some(version), _) = self.get_adb_info() {
             log::info!("[ADB] ADB server started successfully ({version})");
             AdbResult::ok(format!("ADB server started ({version})"))
         } else {
             log::warn!("[ADB] ADB server failed to start — check ANDROID_HOME and adb binary");
-            AdbResult::err("ADB server failed to start — check ANDROID_HOME and adb binary")
+            AdbResult::err(start_error.map_or_else(
+                || "ADB server failed to start — check ANDROID_HOME and adb binary".to_string(),
+                |error| format!("ADB server failed to start: {error}"),
+            ))
         }
     }
 

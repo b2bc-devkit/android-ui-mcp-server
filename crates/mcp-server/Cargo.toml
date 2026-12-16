@@ -25,13 +25,13 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 # ADB
-adb_client = { version = "3.2", features = ["mdns", "framebuffer"] }
+adb_client = { version = "4.0", features = ["framebuffer"] }
 # Raw multicast mDNS browse — fallback discovery path and macOS Local
 # Network permission trigger (see diagnostics::mdns_services_blocking).
-mdns-sd = "0.19"
+mdns-sd = "0.23"
 # Event channel type of the mdns-sd browse streams — the continuous
 # discovery collector drains them on dedicated threads.
-flume = { version = "0.11", default-features = false }
+flume = { version = "0.12", default-features = false }
 
 # WebSocket (CDP client — used by webview module, not for browser preview)
 tokio-tungstenite = "0.30"
@@ -44,7 +44,7 @@ imageproc = { version = "0.27", features = ["rayon"] }
 quick-xml = "0.42"
 
 # QR code generation
-qrcode = "0.14"
+qrcode = "0.15"
 
 # Misc utilities
 log = { workspace = true }

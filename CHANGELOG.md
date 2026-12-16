@@ -5,6 +5,28 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.10] — 2026-12-16
+
+### Fixed
+- **Wireless discovery with `mdns-sd` 0.23** now unescapes mDNS instance
+  labels correctly, so device names containing dots or backslashes are not
+  truncated and their removal events clear the discovery cache.
+
+### Changed
+- **Routine dependency refresh across the Rust and npm stacks.** Updated the
+  stable Rust toolchain to 1.100.1, the Cargo lockfiles, Tauri 2.13.x,
+  `adb_client` 4.0, `mdns-sd` 0.23, `flume` 0.12, `qrcode` 0.15, Dylint 6.6
+  (with its pinned compiler moved to `nightly-2026-10-15`), Playwright 1.66,
+  Ant Design 6.7.4, Vite 8.4.4, oxlint 1.98 and the remaining npm
+  dependencies.
+- **ADB protocol compatibility was updated for `adb_client` 4.** Device
+  operations now use the crate's per-operation server connections, explicit
+  port forwards report the endpoint returned by the ADB server, and the test
+  fake implements the current SYNC response framing.
+- **Removed the unused `archiver` npm package** and updated transitive
+  `brace-expansion` / `cross-spawn` copies, leaving `npm audit` with zero
+  known vulnerabilities.
+
 ## [3.2.9] — 2026-12-16
 
 ### Fixed

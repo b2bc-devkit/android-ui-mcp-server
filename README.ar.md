@@ -129,7 +129,7 @@ npm run cargo:deny         # cargo deny check (advisories, bans, licenses, sourc
 npm run cargo:machete      # cargo machete (التبعيات غير المستخدمة)
 
 # بوابات nightly فقط (سير عمل CI منفصل rust-analysis.yml):
-npm run cargo:dylint       # lints مخصصة للشركة (nightly-2026-04-16)
+npm run cargo:dylint       # lints مخصصة للشركة (nightly-2026-10-15)
 npm run cargo:miri         # كشف سلامة الذاكرة / UB (nightly)
 npm run cargo:nightly      # كلاهما: cargo:dylint + cargo:miri (Wireit-cached)
 

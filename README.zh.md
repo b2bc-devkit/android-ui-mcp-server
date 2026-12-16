@@ -152,7 +152,7 @@ npm run cargo:deny         # cargo deny check（安全公告、禁用、许可�
 npm run cargo:machete      # cargo machete（未使用的依赖）
 
 # 仅 nightly 门禁（独立的 rust-analysis.yml CI 工作流）：
-npm run cargo:dylint       # 公司自定义 lint（nightly-2026-04-16）
+npm run cargo:dylint       # 公司自定义 lint（nightly-2026-10-15）
 npm run cargo:miri         # 内存安全 / UB 检测（nightly）
 npm run cargo:nightly      # 两者：cargo:dylint + cargo:miri（Wireit 缓存）
 

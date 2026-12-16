@@ -2733,10 +2733,10 @@ impl DiscoveryCache {
     /// `(ty_domain, fullname)` where fullname is `instance.type.local.` —
     /// the instance is its first DNS label.
     fn remove_instance(&mut self, reg_type: &str, fullname: &str) {
-        let instance = fullname.split('.').next().unwrap_or_default();
+        let instance = mdns_sd::instance_name_unescaped(fullname);
         let ty = normalize_reg_type(reg_type);
         self.records
-            .retain(|(key_ty, key_name, _), _| key_ty != ty || key_name != instance);
+            .retain(|(key_ty, key_name, _), _| key_ty != ty || key_name != &instance);
     }
 
     /// Point-in-time copy of every record, for merging with the adb
@@ -3005,7 +3005,7 @@ fn bonjour_service_entries(
     port: u16,
     addresses_v4: HashSet<Ipv4Addr>,
 ) -> Vec<crate::adb::MdnsService> {
-    let name = fullname.split('.').next().unwrap_or_default().to_string();
+    let name = mdns_sd::instance_name_unescaped(fullname);
     addresses_v4
         .into_iter()
         .map(|ip| crate::adb::MdnsService {
@@ -5839,6 +5839,24 @@ mod tests {
     }
 
     #[test]
+    fn discovery_cache_remove_unescapes_instance_label() {
+        let mut cache = DiscoveryCache::default();
+        cache.upsert(
+            crate::adb::MdnsService {
+                name: "L.A.R.A Hub".to_string(),
+                reg_type: "_adb-tls-connect._tcp".to_string(),
+                addr: SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555),
+            },
+            Instant::now(),
+        );
+        cache.remove_instance(
+            "_adb-tls-connect._tcp.local.",
+            r"L\.A\.R\.A Hub._adb-tls-connect._tcp.local.",
+        );
+        assert_eq!(cache.snapshot(), []);
+    }
+
+    #[test]
     fn merge_mdns_services_dedupes_across_sources() {
         let t0 = Instant::now();
         let addr = SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 5), 5555);
@@ -6006,6 +6024,14 @@ mod tests {
             entries[0].addr,
             SocketAddrV4::new(Ipv4Addr::new(192, 168, 5, 117), 38137)
         );
+
+        let escaped_entries = bonjour_service_entries(
+            r"L\.A\.R\.A Hub._adb-tls-connect._tcp.local.",
+            "_adb-tls-connect._tcp",
+            38137,
+            HashSet::from([Ipv4Addr::new(192, 168, 5, 117)]),
+        );
+        assert_eq!(escaped_entries[0].name, "L.A.R.A Hub");
 
         // Multiple addresses → one entry each; empty set → no entries.
         let addrs: HashSet<Ipv4Addr> =

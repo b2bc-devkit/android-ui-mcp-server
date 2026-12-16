@@ -158,7 +158,8 @@ export const pl = {
   sessionDetailUiAutomator: 'Serwer UiAutomator',
   quickReconnectButton: 'Połącz teraz',
   quickReconnectRequested: 'Wysłano szybkie połączenie WiFi.',
-  wizardLockedBySessions: 'Kreator zablokowany — rozłącz aktywne sesje',
+  wizardLockedBySessions: 'Kreator zablokowany',
+  wizardLockedBySessionsHint: 'Rozłącz aktywną sesję, aby zmienić konfigurację połączenia.',
   aboutApp: 'O aplikacji',
   setupTitle: 'Setup Android MCP Server',
   setupDescription:

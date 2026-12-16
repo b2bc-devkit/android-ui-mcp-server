@@ -1,4 +1,4 @@
-/* ─── App shell: topbar + docked panes ──────────────────────────────────── */
+/* ─── App shell: borderless titlebar + tonal island panes ───────────────── */
 
 .app-root {
   display: flex;
@@ -14,17 +14,19 @@
   flex: 1;
   min-height: 0;
   position: relative;
+  background: var(--bg-canvas);
 }
 
-/* Top bar — unified title-bar strip (40px). */
+/* Top bar — a 42px canvas-native title strip. No divider: separation comes
+   from the tonal step and the island gutter below it. */
 .topbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
+  height: 42px;
   padding: 0 10px;
-  background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border-divider);
+  background: var(--bg-canvas);
+  border-bottom: none;
   flex: none;
   user-select: none;
 }
@@ -84,12 +86,16 @@
   font-family: inherit;
   cursor: pointer;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.chrome-win-btn .codicon {
+  font-size: 14px;
 }
 
 .chrome-win-btn:hover {
-  background: var(--hover-bg);
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
 }
 
@@ -98,67 +104,85 @@
   color: #ffffff;
 }
 
-/* Resizable pane chrome (react-resizable-panels v4). */
+/* Resizable pane chrome (react-resizable-panels v4). Separators are the
+   6px canvas gutters themselves: invisible at rest, with a centered rounded
+   handle revealed on hover or while dragging. */
 .pane-group {
   height: 100%;
 }
 
-.pane-left {
+.pane-left,
+.pane-right,
+.dock-panel-right {
   height: 100%;
-  background: var(--bg-header);
-  overflow: hidden;
-}
-
-.pane-right {
-  height: 100%;
-  background: var(--bg-canvas);
+  background: transparent;
   overflow: hidden;
 }
 
 .pane-separator {
-  background: var(--border-divider);
+  background: transparent;
   flex: none;
   position: relative;
   z-index: 5;
-  transition: background 0.12s ease;
+  transition: background-color 140ms ease;
 }
 
 /* react-resizable-panels v4: aria-orientation describes the split direction.
    "vertical" = vertical divider between columns; "horizontal" = horizontal
-   divider between stacked panes. The visible line is 1px; a ::after hit area
-   widens the grab zone to ~7px without affecting layout. */
+   divider between stacked panes. */
 .pane-separator[aria-orientation="vertical"] {
-  width: 1px;
+  width: 6px;
   cursor: col-resize;
 }
 
-.pane-separator[aria-orientation="vertical"]::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -3px;
-  right: -3px;
-}
-
 .pane-separator[aria-orientation="horizontal"] {
-  height: 1px;
+  height: 6px;
   cursor: row-resize;
 }
 
-.pane-separator[aria-orientation="horizontal"]::after {
+.pane-separator::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  top: -3px;
-  bottom: -3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  opacity: 0;
+  transition:
+    opacity 140ms ease 120ms,
+    background-color 140ms ease;
+  pointer-events: none;
 }
 
-.pane-separator:hover,
-.pane-separator[data-separator="active"],
-.pane-separator[data-resizing] {
-  background: var(--accent);
+:root[data-theme="light"] .pane-separator::after {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+.pane-separator[aria-orientation="vertical"]::after {
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 32px;
+  transform: translateY(-50%);
+}
+
+.pane-separator[aria-orientation="horizontal"]::after {
+  left: 50%;
+  top: 2px;
+  width: 32px;
+  height: 2px;
+  transform: translateX(-50%);
+}
+
+.pane-separator:hover::after,
+.pane-separator[data-separator="active"]::after,
+.pane-separator[data-separator="focus"]::after,
+.pane-separator[data-resizing]::after {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+.pane-separator[data-separator="active"]::after,
+.pane-separator[data-resizing]::after {
+  background: var(--accent-primary);
 }
 
 .pane-center-section,
@@ -168,4 +192,5 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  background: transparent;
 }

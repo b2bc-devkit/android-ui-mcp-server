@@ -1,21 +1,21 @@
 /**
  * Bottom status bar + header shell controls: the slim telemetry strip at
- * the bottom of the window, the MCP status pill, the settings popover, the
- * command-palette trigger in the header and the ⌘K palette overlay itself.
+ * the bottom of the window, the MCP status pill, settings popover, the
+ * command-palette trigger and the floating ⌘K palette itself.
  */
 
-/* ─── Bottom status bar ─────────────────────────────────────────────────── */
+/* ─── Bottom status bar — canvas-native, borderless telemetry ───────────── */
 
 .statusbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 26px;
+  height: 29px;
   padding: 0 10px;
   flex: 0 0 auto;
-  background: var(--bg-sidebar);
-  border-top: 1px solid var(--border-divider);
+  background: var(--bg-canvas);
+  border-top: none;
   font-size: 11px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -27,24 +27,48 @@
 .statusbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
+}
+
+.statusbar-right {
+  gap: 12px;
+  padding-left: 12px;
 }
 
 .statusbar-item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 22px;
   white-space: nowrap;
 }
 
-/* The three telemetry widgets shrink slightly inside the slim strip. */
+/* The three telemetry widgets are quiet, borderless pills. */
 .statusbar .adb-version-widget,
 .statusbar .uia-status-widget {
-  height: 18px;
+  height: 22px;
   font-size: 11px;
-  padding: 0 6px;
+  padding: 0 7px;
   max-width: 220px;
+  background: var(--bg-panel);
+}
+
+.statusbar .adb-version-widget.ok,
+.statusbar .uia-status-widget.ok {
+  background: rgba(52, 211, 153, 0.08);
+  color: var(--status-success);
+}
+
+.statusbar .uia-status-widget.busy {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+
+.statusbar .adb-version-widget.missing,
+.statusbar .uia-status-widget.error {
+  background: var(--status-error-soft);
+  color: var(--status-error);
 }
 
 .statusbar-dot {
@@ -55,42 +79,68 @@
   flex: 0 0 auto;
 }
 
+.statusbar-ipc {
+  color: var(--text-secondary);
+}
+
 .statusbar-ipc.ok .statusbar-dot {
   background: var(--status-success);
-}
-
-.statusbar-ipc.error .statusbar-dot {
-  background: var(--status-error);
-}
-
-.statusbar-ipc.ok {
-  color: var(--text-secondary);
 }
 
 .statusbar-ipc.error {
   color: var(--status-error);
 }
 
+.statusbar-ipc.error .statusbar-dot {
+  background: var(--status-error);
+}
+
 /* The updater control blends into the strip — quiet text-sized button. */
 .statusbar-version .app-btn.ant-btn {
-  height: 18px;
-  padding: 0 6px;
+  height: 22px;
+  padding: 0 7px;
   font-size: 11px;
   background: transparent;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-pill);
 }
 
 .statusbar-version .app-btn.ant-btn:hover {
-  background: var(--hover-bg) !important;
+  background: var(--bg-surface-hover) !important;
   color: var(--text-primary) !important;
 }
 
-/* …except when a restart-to-update is pending — then it is the one accent
-   element of the strip, mirroring VS Code's update affordance. */
+/* …except when restart-to-update is pending — the strip's one accent. */
 .statusbar-version .app-btn.ant-btn-primary {
-  background: var(--accent-blue);
+  background: var(--accent-primary);
   color: #fff;
+}
+
+.update-control-version {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-details {
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.update-details .details-table {
+  font-size: 11px;
+}
+
+.update-details-message.ant-typography {
+  margin: 0;
+  color: var(--status-error) !important;
+  font-size: 11.5px;
+}
+
+.update-details-uninstall {
+  padding-top: 2px;
 }
 
 /* ─── MCP status pill ───────────────────────────────────────────────────── */
@@ -102,26 +152,30 @@
   height: 24px;
   padding: 0 10px;
   border: none;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--status-success) 10%, transparent);
-  color: var(--text-primary);
-  font-size: 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--status-success-text);
+  font-size: 11px;
+  font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .mcp-status-pill:hover {
-  background: color-mix(in srgb, var(--status-success) 16%, transparent);
+  background: rgba(52, 211, 153, 0.16);
 }
 
 .mcp-status-pill.stopped {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface);
   color: var(--text-secondary);
 }
 
-:root[data-theme="light"] .mcp-status-pill.stopped {
-  background: rgba(0, 0, 0, 0.05);
+.mcp-status-pill.stopped:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .mcp-status-dot {
@@ -129,23 +183,20 @@
   height: 6px;
   border-radius: 50%;
   background: var(--status-success);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
   flex: 0 0 auto;
   animation: mcp-dot-pulse 2.4s ease-in-out infinite;
 }
 
 .mcp-status-pill.stopped .mcp-status-dot {
   background: var(--text-dim);
+  box-shadow: none;
   animation: none;
 }
 
 @keyframes mcp-dot-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 .mcp-status-label {
@@ -189,22 +240,31 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 16px;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.header-icon-btn .codicon {
+  font-size: 16px;
 }
 
 .header-icon-btn:hover {
-  background: var(--hover-bg);
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
+}
+
+.header-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 /* Command-palette trigger — the centered fake search field. */
@@ -212,29 +272,33 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 26px;
-  width: min(340px, 34vw);
-  padding: 0 10px;
-  margin: 0 auto;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--hover-bg);
-  color: var(--text-dim);
+  height: 28px;
+  width: min(380px, 38vw);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  color: var(--text-muted);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
   transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .command-palette-trigger:hover {
-  background: var(--active-bg);
-  border-color: var(--border-secondary);
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+}
+
+.command-palette-trigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .command-palette-trigger-icon {
-  font-size: 13px;
+  font-size: 14px;
   flex: 0 0 auto;
 }
 
@@ -249,22 +313,20 @@
 .command-palette-trigger-kbd,
 .command-palette-esc-kbd {
   flex: 0 0 auto;
-  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  font-family: var(--font-mono);
   font-size: 10px;
-  padding: 1px 5px;
+  padding: 0 5px;
+  border: none;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-dim);
-  line-height: 1.4;
+  background: var(--bg-surface-hover);
+  color: var(--text-muted);
+  line-height: 1;
 }
 
-:root[data-theme="light"] .command-palette-trigger-kbd,
-:root[data-theme="light"] .command-palette-esc-kbd {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-/* ─── Command palette overlay ───────────────────────────────────────────── */
+/* ─── Command palette overlay — the app's flagship floating glass layer ─── */
 
 .command-palette-overlay {
   position: fixed;
@@ -281,12 +343,12 @@
   inset: 0;
   border: none;
   padding: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.42);
   cursor: default;
 }
 
 :root[data-theme="light"] .command-palette-backdrop {
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(15, 23, 42, 0.2);
 }
 
 .command-palette-panel {
@@ -296,15 +358,17 @@
   inset: auto;
   margin: 0;
   padding: 0;
-  width: min(520px, calc(100vw - 48px));
+  width: min(540px, calc(100vw - 48px));
   max-width: calc(100vw - 48px);
-  max-height: min(420px, 60vh);
+  max-height: min(430px, 62vh);
   display: flex;
   flex-direction: column;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-secondary);
-  border-radius: var(--radius-xl);
+  background: var(--bg-popover);
+  border: none;
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow-popover);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   overflow: hidden;
   color: var(--text-primary);
 }
@@ -314,11 +378,12 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--border-divider);
+  border-bottom: none;
+  background: color-mix(in srgb, var(--bg-surface) 35%, transparent);
 }
 
 .command-palette-input-icon {
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-size: 14px;
   flex: 0 0 auto;
 }
@@ -334,13 +399,14 @@
 }
 
 .command-palette-input::placeholder {
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 .command-palette-list {
   flex: 1 1 auto;
   overflow-y: auto;
   padding: 6px;
+  scrollbar-gutter: stable;
 }
 
 .command-palette-row {
@@ -348,19 +414,21 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 7px 9px;
+  min-height: 32px;
+  padding: 6px 9px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 140ms ease;
 }
 
 .command-palette-row.is-active {
-  background: var(--hover-bg);
+  background: var(--bg-surface-active);
 }
 
 .command-palette-row-icon {
@@ -379,14 +447,14 @@
 .command-palette-row-hint {
   flex: 0 0 auto;
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .command-palette-empty {
   padding: 18px 12px;
   text-align: center;
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -399,17 +467,13 @@
   min-width: 18px;
   height: 16px;
   padding: 0 5px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.07);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
   color: var(--text-secondary);
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-}
-
-:root[data-theme="light"] .section-count-pill {
-  background: rgba(0, 0, 0, 0.06);
 }
 
 /* ─── Settings popover ──────────────────────────────────────────────────── */
@@ -418,7 +482,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 210px;
+  min-width: 220px;
 }
 
 .settings-popover-row {
@@ -426,6 +490,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.settings-popover-row .ant-typography {
+  font-size: 11.5px;
 }
 
 .settings-popover-select {

@@ -5,8 +5,8 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 8px 4px;
-  font-size: 12px;
+  padding: 8px 10px 6px;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
@@ -14,56 +14,67 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px 6px;
-  border-bottom: 1px solid var(--border-divider);
+  padding: 6px 8px;
+  border-bottom: none;
 }
 
 .diagnostics-filter-input {
   flex: 1 1 140px;
   min-width: 0;
-  max-width: 320px;
+  max-width: 360px;
+}
+
+.diagnostics-filter-input.ant-input-affix-wrapper,
+.diagnostics-filter-input .ant-input {
+  min-height: 28px !important;
+  height: 28px;
+  border-radius: var(--radius-control) !important;
+}
+
+.diagnostics-filter-input .ant-input-prefix {
+  display: inline-flex;
+  align-items: center;
 }
 
 .diagnostics-filter-input .ant-input-prefix .codicon {
-  font-size: 12px;
-  color: var(--text-dim);
+  font-size: 14px;
+  color: var(--text-muted);
 }
 
-/* ─── Log stream — word-wrapping DOM grid replacing the xterm console ─────
-   Terminal emulators wrap at cell boundaries and tear IPs/words in half;
-   this grid gives every column fixed geometry while the message column
-   wraps whole words with a natural hanging indent. */
+/* ─── Log stream — word-wrapping DOM grid ───────────────────────────────── */
 .log-stream {
   flex: 1;
   min-height: 120px;
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--bg-canvas);
-  padding: 4px 6px;
+  background: var(--bg-stage);
+  border-radius: var(--radius-card);
+  padding: 6px;
   font-family: var(--font-mono);
   font-size: 11.5px;
-  line-height: 1.5;
+  line-height: 1.55;
   font-variant-numeric: tabular-nums;
   user-select: text;
+  scrollbar-gutter: stable;
 }
 
 .log-row {
   display: grid;
-  grid-template-columns: 76px 32px minmax(0, max-content) 1fr;
+  grid-template-columns: 76px 34px minmax(0, max-content) 1fr;
   column-gap: 8px;
   align-items: baseline;
-  padding: 0 2px;
-  border-radius: 3px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
   content-visibility: auto;
   contain-intrinsic-size: auto 18px;
 }
 
 .log-row:hover {
-  background: var(--hover-bg);
+  background: color-mix(in srgb, var(--bg-surface-hover) 40%, transparent);
 }
 
 .log-cell-time {
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-size: 10.5px;
   white-space: nowrap;
 }
@@ -71,20 +82,20 @@
 .log-cell-level {
   font-weight: 600;
   font-size: 10px;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
 .log-cell-level.is-trace {
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 .log-cell-level.is-debug {
-  color: var(--status-info);
+  color: var(--log-debug);
 }
 
 .log-cell-level.is-info {
-  color: var(--status-success);
+  color: var(--accent-primary);
 }
 
 .log-cell-level.is-warn {
@@ -101,7 +112,7 @@
 
 .log-cell-component {
   color: var(--accent-text);
-  opacity: 0.75;
+  opacity: 0.78;
   font-size: 10.5px;
   white-space: nowrap;
   max-width: 140px;
@@ -110,7 +121,7 @@
 }
 
 .log-cell-message {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   /* Wrap on word boundaries — never tear an IP or a duration in half. */
   overflow-wrap: break-word;
   word-break: break-word;
@@ -119,10 +130,7 @@
 }
 
 /* Errors/warnings lift the whole message slightly for scanability. */
-.log-row.is-error .log-cell-message {
-  color: var(--text-primary);
-}
-
+.log-row.is-error .log-cell-message,
 .log-row.is-warn .log-cell-message {
   color: var(--text-primary);
 }
@@ -131,59 +139,100 @@
   font-size: 12px;
 }
 
-/* The two filter dropdowns — gap between them (antd Space counts the
- * component's fragment as a single child, so the gap lives here). */
+/* The two filter dropdowns — identical 28px tonal controls. */
 .log-filter-menu {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-/* Log level filter checkboxes — colors match console output. */
-.log-filter-checkbox-trace.ant-checkbox-wrapper
-  .ant-checkbox.ant-checkbox-checked
-  .ant-checkbox-inner {
-  background-color: var(--text-muted) !important;
-  border-color: var(--text-muted) !important;
+.log-filter-menu .app-btn.ant-btn {
+  height: 28px;
+  border-radius: var(--radius-control);
+  font-variant-numeric: tabular-nums;
 }
 
-.log-filter-checkbox-debug.ant-checkbox-wrapper
-  .ant-checkbox.ant-checkbox-checked
-  .ant-checkbox-inner {
-  background-color: var(--status-success) !important;
-  border-color: var(--status-success) !important;
+.log-filter-menu .app-btn.ant-btn .codicon {
+  font-size: 12px;
 }
 
-.log-filter-checkbox-info.ant-checkbox-wrapper
-  .ant-checkbox.ant-checkbox-checked
-  .ant-checkbox-inner {
-  background-color: var(--accent) !important;
-  border-color: var(--accent) !important;
+/* Custom floating-menu rows for level/component filters. The native checkbox
+   square is gone: selection is a small checkmark plus the semantic color chip. */
+.log-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 26px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
 }
 
-.log-filter-checkbox-warn.ant-checkbox-wrapper
-  .ant-checkbox.ant-checkbox-checked
-  .ant-checkbox-inner {
-  background-color: var(--status-warning) !important;
-  border-color: var(--status-warning) !important;
+.log-filter-native {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
-.log-filter-checkbox-error.ant-checkbox-wrapper
-  .ant-checkbox.ant-checkbox-checked
-  .ant-checkbox-inner {
-  background-color: var(--status-error) !important;
-  border-color: var(--status-error) !important;
+.log-filter-option:hover,
+.log-filter-option:focus-within {
+  color: var(--text-primary);
 }
 
-/* Log level letter badges (T/D/I/W/E) — colors match the level checkboxes. */
-.log-level-badge {
+.log-filter-option:focus-within {
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.log-filter-check {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
-  margin-right: 6px;
-  border-radius: 3px;
+  color: var(--accent-primary);
+  flex: 0 0 auto;
+}
+
+.log-filter-check .codicon {
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.log-filter-option.is-checked .log-filter-check .codicon {
+  opacity: 1;
+}
+
+.log-filter-option:not(.is-checked) {
+  color: var(--text-muted);
+}
+
+.log-filter-component-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Log level letter badges (T/D/I/W/E) — colors match console output. */
+.log-level-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-right: 1px;
+  border-radius: var(--radius-sm);
   font-size: 9px;
   font-weight: 700;
   line-height: 1;
@@ -191,36 +240,35 @@
 
 .log-level-badge-trace {
   color: var(--text-muted);
-  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 16%, transparent);
 }
 
 .log-level-badge-debug {
-  color: var(--status-success);
-  background: color-mix(in srgb, var(--status-success) 18%, transparent);
+  color: var(--log-debug);
+  background: color-mix(in srgb, var(--log-debug) 16%, transparent);
 }
 
 .log-level-badge-info {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
 }
 
 .log-level-badge-warn {
   color: var(--status-warning);
-  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  background: var(--status-warning-soft);
 }
 
 .log-level-badge-error {
   color: var(--status-error);
-  background: color-mix(in srgb, var(--status-error) 18%, transparent);
+  background: var(--status-error-soft);
 }
 
-/* The clear-log icon stays quiet gray until hovered — same treatment as
-   the agent-row disconnect buttons. */
+/* The clear-log icon stays quiet gray until hovered. */
 .diagnostics-section .ant-btn.icon-btn.is-danger.diagnostics-clear-btn {
   color: var(--text-dim);
 }
 
 .diagnostics-section .ant-btn.icon-btn.is-danger.diagnostics-clear-btn:not(:disabled):hover {
   color: var(--status-error);
-  background: rgba(239, 68, 68, 0.15);
+  background: var(--status-error-soft);
 }

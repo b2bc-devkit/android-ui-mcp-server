@@ -109,13 +109,22 @@ export function CreateEmulatorWizard({
   } = wizard;
 
   const steps = useMemo(
-    () => [
-      { title: t('emulatorsCreateStep1Title') },
-      { title: t('emulatorsCreateStep2Title') },
-      { title: t('emulatorsCreateStep3Title') },
-      { title: t('emulatorsCreateStep4Title') },
-    ],
-    [t],
+    () =>
+      [
+        t('emulatorsCreateStep1Title'),
+        t('emulatorsCreateStep2Title'),
+        t('emulatorsCreateStep3Title'),
+        t('emulatorsCreateStep4Title'),
+      ].map((title, index) => ({
+        title,
+        icon:
+          index < step ? (
+            <Codicon name="check" />
+          ) : (
+            <span className="create-step-number">{index + 1}</span>
+          ),
+      })),
+    [t, step],
   );
 
   const renderStep = () => {
@@ -176,6 +185,7 @@ export function CreateEmulatorWizard({
       width={640}
       footer={null}
       destroyOnClose
+      closeIcon={<Codicon name="close" />}
     >
       <Typography.Paragraph type="secondary">
         {t('emulatorsCreateDescription')}

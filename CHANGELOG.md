@@ -5,6 +5,30 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.13] — 2026-12-16
+
+### Changed
+- **Borderless tonal-islands refinement of the admin UI.** Structural panel,
+  titlebar, status-bar, tab, input and card hairlines were removed in favor of
+  a six-step cool-graphite tonal ladder, concentric 10/8/6px radii and stable
+  6px canvas gutters. Floating resize handles now appear only on hover or
+  while dragging.
+- **Unified Lucide SVG icon system.** The mixed icon font and ad-hoc glyphs
+  were replaced by one stroke-based icon family with a consistent 1.5px
+  round-capped stroke and a strict 12/14/16/18px sizing ramp in fixed hit
+  targets.
+- **Premium compact controls and floating layers.** Buttons, inputs, selects,
+  switches, cards, dropdowns, popovers, notifications and the Live Preview
+  floating dock now share borderless tonal fills or the common translucent
+  glass treatment with `blur(16px)` and soft depth shadows. Diagnostics level
+  and component filters use custom checkmark rows with colored level badges,
+  and setup integrations use selectable tonal cards instead of native checkbox
+  rows.
+- **Collapsed tool windows now shrink their resizable panels to 36px rounded
+  header strips.** Collapsing a section yields the remaining pane space to its
+  sibling instead of leaving a large empty canvas hole; expanding the section
+  restores the previous split.
+
 ## [3.2.12] — 2026-12-16
 
 ### Fixed

@@ -2,9 +2,11 @@
 
 .tool-calls-collapsed-entry {
   cursor: pointer;
-  padding: 3px 6px;
-  border-radius: 2px;
-  transition: background 0.12s ease;
+  padding: 4px 7px;
+  border-radius: var(--radius-control);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
   border: none;
   background: none;
   color: var(--text-secondary);
@@ -16,7 +18,8 @@
 }
 
 .tool-calls-collapsed-entry:hover {
-  background: var(--bg-hover);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .info-readme {
@@ -25,7 +28,28 @@
 }
 
 /* About card: the readme scroll area fills whatever height the docked panel
-   leaves below the version line (replaces the old fixed 400px cap). */
+   leaves below the version line. */
+
+.about-version-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px !important;
+}
+
+.about-version-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .about-content {
   display: flex;
   flex-direction: column;
@@ -37,9 +61,10 @@
 .about-readme-scroll {
   flex: 1;
   min-height: 0;
+  border-radius: var(--radius-card);
 }
 
-/* ─── ADB version widget (sessions header extra) ────────────────────────── */
+/* ─── ADB / UiAutomator widgets in the sessions header ──────────────────── */
 
 .adb-version-widget,
 .uia-status-widget {
@@ -48,11 +73,11 @@
   gap: 5px;
   height: 20px;
   padding: 0 7px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: none;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -63,56 +88,39 @@
   cursor: default;
 }
 
-:root[data-theme="light"] .adb-version-widget,
-:root[data-theme="light"] .uia-status-widget {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.adb-version-widget.ok {
-  background: color-mix(in srgb, var(--status-success) 13%, transparent);
+.adb-version-widget.ok,
+.uia-status-widget.ok {
+  background: var(--status-success-soft);
   color: var(--status-success);
 }
 
-.adb-version-widget.missing {
-  background: color-mix(in srgb, var(--status-error) 13%, transparent);
+.adb-version-widget.missing,
+.uia-status-widget.error {
+  background: var(--status-error-soft);
   color: var(--status-error);
+}
+
+.uia-status-widget.busy {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+
+.uia-status-widget.idle {
+  opacity: 0.78;
 }
 
 .sessions-header-widgets {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  /* The widget strip is wider than narrow dock columns — let the parent
-     actions area clip it instead of squeezing the section title. */
   min-width: 0;
   overflow: hidden;
-}
-
-.uia-status-widget.ok {
-  background: color-mix(in srgb, var(--status-success) 13%, transparent);
-  color: var(--status-success);
-}
-
-.uia-status-widget.busy {
-  background: color-mix(in srgb, var(--status-warning) 13%, transparent);
-  color: var(--status-warning);
-}
-
-.uia-status-widget.error {
-  background: color-mix(in srgb, var(--status-error) 13%, transparent);
-  color: var(--status-error);
-}
-
-.uia-status-widget.idle {
-  opacity: 0.75;
 }
 
 .uia-details {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  /* Size to the widest content — the nowrap details table — instead of
-     capping at a fixed width, which let the table overflow the popover. */
   width: max-content;
   max-width: min(720px, 80vw);
 }
@@ -124,18 +132,19 @@
   flex-wrap: wrap;
 }
 
-/* ─── Popover details tables — dashed grid ──────────────────────────────── */
+/* ─── Borderless popover details tables ─────────────────────────────────── */
 
 .details-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  font-size: 11.5px;
 }
 
 .details-table th,
 .details-table td {
-  border: 1px dashed var(--border-secondary);
-  padding: 3px 8px;
+  border: none;
+  padding: 4px 8px;
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
@@ -143,7 +152,32 @@
 
 .details-table th {
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.details-table th:first-child {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.details-table th:last-child {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.details-table td {
+  background: color-mix(in srgb, var(--bg-surface) 48%, transparent);
+}
+
+.details-table tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg-surface) 68%, transparent);
+}
+
+.details-table td:first-child {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.details-table td:last-child {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 
 .details-table .details-table-dim {
@@ -169,12 +203,4 @@
   font-size: 12px;
   opacity: 0.7;
   flex-shrink: 0;
-}
-
-/* ─── Section title icons — single muted accent ─────────────────────────── */
-
-.section-title-icon {
-  font-size: 14px;
-  line-height: 1;
-  color: var(--text-secondary);
 }

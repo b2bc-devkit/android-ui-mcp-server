@@ -22,7 +22,6 @@ import {
   Row,
   Select,
   Space,
-  Spin,
   Tag,
   Typography,
 } from 'antd';
@@ -48,6 +47,11 @@ export interface WizardAvd {
 
 type Translate = (key: string) => string;
 
+const WIZARD_ISSUE_ICONS = {
+  warning: <Codicon name="warning" />,
+  error: <Codicon name="error" />,
+} as const;
+
 interface WizardIssueAlertProps {
   t: Translate;
   issue: WizardIssue | null;
@@ -71,6 +75,7 @@ function WizardIssueAlert({
       className="wizard-issue-alert"
       type={issue.severity}
       showIcon
+      icon={WIZARD_ISSUE_ICONS[issue.severity]}
       message={t(issue.titleKey)}
       description={
         <Space direction="vertical" size={4}>
@@ -186,6 +191,7 @@ export function EmulatorStep({
             value={selectedEmulator || undefined}
             onChange={setSelectedEmulator}
             options={emulatorOptions}
+            suffixIcon={<Codicon name="chevron-down" />}
           />
           <AppButton
             type="primary"
@@ -368,7 +374,7 @@ export function QrStep({
           />
         </div>
       ) : (
-        <Alert type="info" showIcon message={t('loadingQr')} />
+        <Alert type="info" showIcon icon={<Codicon name="loading" spin />} message={t('loadingQr')} />
       )}
       <Typography.Paragraph style={PARAGRAPH_MARGIN_TOP_12_STYLE}>
         {t('serviceName')}:{' '}
@@ -569,7 +575,7 @@ export function ConnectEndpointStep({
           className={`connect-lookup-info-alert${connectLookupInfoFadingOut ? ' is-fading-out' : ''}`}
           type="info"
           showIcon
-          icon={<Spin size="small" />}
+          icon={<Codicon name="loading" spin />}
           message={t('connectLookupPending')}
         />
       ) : null}

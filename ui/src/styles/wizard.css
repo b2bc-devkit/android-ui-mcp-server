@@ -1,30 +1,37 @@
 /* ─── Wizard ────────────────────────────────────────────────────────────── */
 
-.step-card {
-  border: 1px solid var(--border-divider) !important;
-  border-radius: 0 !important;
-  background: var(--bg-header) !important;
+.step-card.ant-card {
+  border: none !important;
+  border-radius: var(--radius-card) !important;
+  background: var(--bg-surface) !important;
+  box-shadow: none;
 }
 
 .step-card .ant-card-body {
-  padding: 8px !important;
+  padding: 10px 12px !important;
 }
 
 .step-card .ant-typography h5,
 .step-card h5.ant-typography {
   margin-top: 0;
-  margin-bottom: 6px;
-  font-size: 13px;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-primary);
+}
+
+.step-card .ant-typography {
+  font-size: 12px;
 }
 
 .ant-image-img.qr {
   display: block;
-  width: min(240px, 100%);
-  border-radius: 4px;
-  border: 1px solid var(--border-secondary);
+  width: min(220px, 100%);
+  border-radius: var(--radius-card);
+  border: none;
   background: #fff;
   padding: 6px;
+  box-shadow: var(--shadow-device);
 }
 
 /* QR code + corner refresh button (regenerate pairing credentials). */
@@ -32,23 +39,29 @@
   position: relative;
   display: inline-block;
   line-height: 0;
+  border-radius: var(--radius-card);
 }
 
 .qr-wrap .qr-refresh {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  background: color-mix(in srgb, var(--bg-panel) 85%, transparent);
-  border-radius: 4px;
+  top: 5px;
+  right: 5px;
+  background: var(--bg-popover);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-radius: var(--radius-control);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
 }
 
+/* Locked wizard — the form recedes and a clean informational card explains
+   why interaction is unavailable. No grayed-out half-form mimicry. */
 .wizard-readonly-wrap {
   position: relative;
+  min-height: 120px;
 }
 
 .wizard-readonly-wrap .simplebar-content-wrapper {
-  filter: blur(0.8px);
-  opacity: 0.78;
+  opacity: 0;
   pointer-events: none;
   user-select: none;
 }
@@ -59,14 +72,47 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--overlay-bg) 75%, transparent);
-  color: var(--overlay-text);
-  text-align: center;
   padding: 16px;
-  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
 }
 
-.wizard-readonly-overlay .ant-typography,
-.wizard-readonly-overlay .ant-typography span {
-  color: var(--overlay-text) !important;
+.wizard-locked-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  text-align: left;
+}
+
+.wizard-locked-card .codicon {
+  flex: 0 0 auto;
+  font-size: 16px;
+  color: var(--text-muted);
+}
+
+.wizard-locked-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wizard-locked-card .wizard-locked-title.ant-typography {
+  color: var(--text-primary) !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.wizard-locked-card .wizard-locked-hint.ant-typography {
+  color: var(--text-secondary) !important;
+  font-size: 11.5px;
+  line-height: 1.45;
 }

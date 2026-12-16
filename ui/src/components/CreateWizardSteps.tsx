@@ -9,7 +9,6 @@ import {
   Select,
   Skeleton,
   Space,
-  Spin,
   Table,
   type TableColumnsType,
   Tag,
@@ -147,7 +146,7 @@ export function StepSystemImage({
           ))}
         </Space>
       )}
-      {Boolean(imagesError) && <Alert type="error" message={imagesError ?? ''} showIcon />}
+      {Boolean(imagesError) && <Alert type="error" message={imagesError ?? ''} icon={<Codicon name="error" />} showIcon />}
       {!imagesLoading && !imagesError && images.length === 0 && (
         <EmptyText>{t('emulatorsCreateImageNone')}</EmptyText>
       )}
@@ -168,7 +167,7 @@ export function StepSystemImage({
       {Boolean(installing) && (
         <Alert
           type="info"
-          icon={<Spin size="small" />}
+          icon={<Codicon name="loading" spin />}
           showIcon
           style={MARGIN_TOP_12_STYLE}
           message={
@@ -225,6 +224,7 @@ export function StepDeviceProfile({
         onChange={setSelectedDevice}
         style={FULL_WIDTH_STYLE}
         options={deviceOptions}
+        suffixIcon={<Codicon name="chevron-down" />}
       />
     </div>
   );
@@ -279,6 +279,7 @@ export function StepName({
         <Alert
           type="error"
           message={t('emulatorsCreateNameExists')}
+          icon={<Codicon name="error" />}
           showIcon
           style={MARGIN_TOP_8_STYLE}
         />
@@ -343,7 +344,7 @@ export function StepReview({
         <Alert
           type="info"
           message={t('emulatorsCreateCreating')}
-          icon={<Spin size="small" />}
+          icon={<Codicon name="loading" spin />}
           showIcon
           style={MARGIN_TOP_12_STYLE}
         />

@@ -10,6 +10,10 @@
 import { Button, type ButtonProps, Tooltip, type TooltipProps } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
+import { Codicon } from './Codicon.js';
+
+const LOADING_ICON = <Codicon name="loading" spin />;
+const LOADING_PROP = { icon: LOADING_ICON } as const;
 
 /**
  * Props for the {@link IconButton} component.
@@ -83,7 +87,7 @@ export function IconButton({
       icon={icon}
       onClick={handleClick}
       disabled={disabled}
-      loading={loading}
+      loading={loading ? LOADING_PROP : false}
       aria-label={title}
       title={disableTooltip || tooltipPlacement ? undefined : title}
       data-testid={testId}

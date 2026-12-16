@@ -1,4 +1,4 @@
-/* ─── Docking: draggable tool windows + corner drop zones ───────────────── */
+/* ─── Docking: draggable tool windows + tonal corner islands ────────────── */
 
 /* The tool-window title is the drag handle (IntelliJ style). Dragging is a
    custom pointer-event interaction — no `draggable` attr — so selection and
@@ -33,13 +33,19 @@ html.dock-drag-active * {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  font-size: 20px;
+  padding: 7px 12px;
   color: var(--text-primary);
-  background: var(--bg-panel);
-  border: 1px solid var(--border-secondary);
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  background: var(--bg-popover);
+  border: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-popover);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.dock-drag-ghost .codicon {
+  font-size: 16px;
+  color: var(--text-secondary);
 }
 
 .dock-drag-ghost-label {
@@ -47,24 +53,22 @@ html.dock-drag-active * {
   white-space: nowrap;
 }
 
-/* Drop overlay drawn inside each corner panel while a drag is active —
-   rendered as a child of the panel so its rect always matches the real
-   panel bounds exactly. It stays hit-testable on purpose: drops resolve
-   via elementFromPoint → data-dock-zone. */
+/* Drop overlay drawn inside each corner panel while a drag is active. This
+   is a transient drag affordance, not structural layout chrome. */
 .dock-zone {
   position: absolute;
   inset: 4px;
   z-index: 50;
-  border: 2px dashed var(--accent);
-  border-radius: 8px;
+  border: 2px dashed var(--accent-primary);
+  border-radius: var(--radius-card);
   background: var(--bg-drop-hint);
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .dock-zone.is-target {
-  border-color: var(--accent);
+  border-color: var(--accent-primary);
   border-style: solid;
   background: var(--bg-drop-target);
 }
@@ -77,7 +81,14 @@ html.dock-drag-active * {
   position: relative;
   height: 100%;
   overflow: hidden;
-  background: var(--bg-header);
+  background: var(--bg-panel);
+  border-radius: var(--radius-panel);
+}
+
+/* A collapsed active tool window is a rounded 36px strip over the canvas;
+   its host panel is transparent so no second tonal rectangle remains. */
+.dock-panel:has(.dock-tab.is-active > .section-card.is-collapsed) {
+  background: transparent;
 }
 
 .dock-tab {
@@ -95,46 +106,52 @@ html.dock-drag-active * {
 /* The visible tab's section card fills the panel; its body scrolls. */
 .dock-tab > .section-card {
   height: 100%;
-  border-bottom: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .dock-tab > .section-card.is-collapsed.ant-card,
 .pane-center-section > .section-card.is-collapsed.ant-card {
-  height: auto;
+  height: 36px;
   flex: none;
   margin-top: auto;
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
 }
 
-/* The right edge column mirrors the left pane's chrome (.pane-left stays
-   unique to the actual left column for selectors/tests). */
+/* The right edge column mirrors the left pane's transparent canvas chrome. */
 .dock-panel-right {
   height: 100%;
-  background: var(--bg-header);
+  background: transparent;
   overflow: hidden;
 }
 
 /* Empty center fallback (all center sections docked elsewhere). */
 .dock-empty-center {
   height: 100%;
-  background: var(--bg-canvas);
+  background: transparent;
 }
 
-/* ─── Edge icon strips (IntelliJ tool-window tabs) ──────────────────────── */
+/* ─── Edge activity rails ───────────────────────────────────────────────── */
 
-/* Flex wrapper: [left strip] [panes] [right strip]. */
+/* Flex wrapper: [left rail] [panes] [right rail]. */
 .dock-middle {
   display: flex;
   height: 100%;
   min-width: 0;
+  background: var(--bg-canvas);
 }
 
-/* Positions the drop overlay over the panes only — the edge strips stay
-   uncovered so their drop slots can receive dragged icons. */
+/* Positions the drop overlay over the panes only — the edge rails stay
+   uncovered so their drop slots can receive dragged icons. The padding is
+   the essential 6px island gutter around the whole resizable workspace. */
 .dock-panes {
   flex: 1;
   min-width: 0;
   display: flex;
   position: relative;
+  padding: 6px;
+  background: var(--bg-canvas);
 }
 
 .dock-panes > .pane-group {
@@ -142,67 +159,84 @@ html.dock-drag-active * {
   min-width: 0;
 }
 
-/* The strip itself — a narrow vertical icon bar hugging the window edge. */
+/* The rail itself — narrow, borderless and directly on the canvas. */
 .dock-strip {
-  width: 44px;
+  width: 46px;
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 10px 0;
-  background: var(--bg-header);
+  gap: 4px;
+  padding: 8px 0;
+  background: var(--bg-canvas);
   overflow-y: auto;
   overflow-x: hidden;
 }
 
-.dock-strip-left {
-  border-right: 1px solid var(--border-divider);
-}
-
+.dock-strip-left,
 .dock-strip-right {
-  border-left: 1px solid var(--border-divider);
+  border: none;
 }
 
-/* One panel tab group inside a strip — mirrors the strip's own rhythm. */
+/* One panel tab group inside a rail — mirrors the rail's own rhythm. */
 .dock-strip-group {
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
 }
 
-/* Pushes the bottom panel's icons to the strip's lower edge. */
+/* Pushes the bottom panel's icons to the rail's lower edge. */
 .dock-strip-spacer {
   flex: 1;
 }
 
-/* Activity-bar sized icons, matching IDE sidebars. */
+/* LG activity-rail icon: 18px glyph in a 34px square hit target. */
 .dock-strip-btn.icon-btn {
+  position: relative;
   width: 34px;
+  min-width: 34px;
   height: 34px;
-  font-size: 24px;
-  color: var(--text-secondary);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
 }
 
-/* The global codicon rule caps glyph size at 16px; the strip needs 24px. */
 .dock-strip-btn.icon-btn .codicon {
-  font-size: 24px;
+  font-size: 18px;
 }
 
 .dock-strip-btn.icon-btn:hover:not(:disabled) {
   color: var(--text-primary);
+  background: var(--bg-surface-hover);
 }
 
-/* The icon of each panel's visible section shows the active/pressed state
-   like IntelliJ's active tool-window button. */
+/* Active rail tab: tonal fill plus a tiny concentric outer-edge indicator. */
 .dock-strip-btn.icon-btn.is-active {
-  background: var(--bg-selected);
+  background: var(--bg-surface-active);
   color: var(--text-primary);
 }
 
-/* Drag handle wrapping a strip icon — plain span whose pointerdown arms
+.dock-strip-left .dock-strip-btn.icon-btn.is-active::before,
+.dock-strip-right .dock-strip-btn.icon-btn.is-active::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  width: 2px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+}
+
+.dock-strip-left .dock-strip-btn.icon-btn.is-active::before {
+  left: -4px;
+}
+
+.dock-strip-right .dock-strip-btn.icon-btn.is-active::before {
+  right: -4px;
+}
+
+/* Drag handle wrapping a rail icon — plain span whose pointerdown arms
    the custom dock drag (the button itself stays clickable). */
 .dock-strip-drag {
   display: flex;
@@ -210,21 +244,21 @@ html.dock-drag-active * {
   touch-action: none;
 }
 
-/* Drop slot appended to a strip group while dragging — the "move here"
+/* Drop slot appended to a rail group while dragging — the "move here"
    affordance under the group's last icon. */
 .dock-strip-slot {
   width: 34px;
   height: 34px;
   flex: none;
   border: 1px dashed var(--border-secondary);
-  border-radius: 6px;
+  border-radius: var(--radius-card);
   background: var(--bg-drop-hint);
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .dock-strip-slot.is-target {
-  border-color: var(--accent);
+  border-color: var(--accent-primary);
   background: var(--bg-drop-target);
 }

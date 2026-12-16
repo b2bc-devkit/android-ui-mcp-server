@@ -17,6 +17,11 @@ import { useCallback, useMemo } from 'react';
 import type { ActiveSession } from '../types.js';
 import { Codicon, IconButton, ListRow, MoreActionsButton, StatusDot } from './ui/index.js';
 
+/** Expand icon for the session-details Collapse. */
+function renderSessionExpandIcon({ isActive }: { isActive?: boolean }) {
+  return <Codicon name={isActive ? 'chevron-down' : 'chevron-right'} />;
+}
+
 /**
  * Props for the {@link SessionRow} component.
  */
@@ -265,6 +270,7 @@ export function SessionRow({
       <Collapse
         size="small"
         className="session-details-collapse"
+        expandIcon={renderSessionExpandIcon}
         items={collapseItems}
       />
     </div>

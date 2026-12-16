@@ -104,6 +104,8 @@ export function useErrorToast() {
    */
   const openDetailsModal = useCallback((title: string, detailsText: string, closeLabel: string) => {
     modalInstanceRef.current.error({
+      icon: <Codicon name="error" />,
+      closeIcon: <Codicon name="close" />,
       title,
       width: 600,
       content: <pre className="error-details-pre">{detailsText}</pre>,
@@ -127,6 +129,8 @@ export function useErrorToast() {
       const detailsText = details !== undefined ? normalizeDetails(details) : title;
 
       notification.error({
+        icon: <Codicon name="error" />,
+        closeIcon: <Codicon name="close" />,
         title,
         description: detailsText.length > 120 ? `${detailsText.slice(0, 120)}…` : detailsText,
         duration: options?.transient ? 6 : 0,
@@ -150,7 +154,7 @@ export function useErrorToast() {
   /** Displays a success toast. */
   const showSuccess = useCallback(
     (title: string) => {
-      message.success({ content: title, duration: 3 });
+      message.success({ content: title, icon: <Codicon name="pass" />, duration: 3 });
     },
     [message],
   );
@@ -158,7 +162,7 @@ export function useErrorToast() {
   /** Displays an info toast. */
   const showInfo = useCallback(
     (title: string) => {
-      message.info({ content: title, duration: 3 });
+      message.info({ content: title, icon: <Codicon name="info" />, duration: 3 });
     },
     [message],
   );

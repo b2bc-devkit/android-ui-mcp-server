@@ -158,7 +158,8 @@ export const en = {
   sessionDetailUiAutomator: 'UiAutomator server',
   quickReconnectButton: 'Connect now',
   quickReconnectRequested: 'Quick WiFi connect request sent.',
-  wizardLockedBySessions: 'Wizard locked — disconnect active sessions',
+  wizardLockedBySessions: 'Wizard locked',
+  wizardLockedBySessionsHint: 'Disconnect an active session to change the connection setup.',
   aboutApp: 'About this app',
   setupTitle: 'Setup Android MCP Server',
   setupDescription:

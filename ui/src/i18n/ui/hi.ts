@@ -81,7 +81,8 @@ export const hi = {
   sessionDetailUiAutomator: 'UiAutomator सर्वर',
   quickReconnectButton: 'अब जोड़ो',
   quickReconnectRequested: 'त्वरित WiFi कनेक्ट अनुरोध भेजा गया।',
-  wizardLockedBySessions: 'सहायक सक्रिय सत्रों द्वारा लॉक है।',
+  wizardLockedBySessions: 'सहायक लॉक है',
+  wizardLockedBySessionsHint: 'कनेक्शन सेटअप बदलने के लिए सक्रिय सत्र डिस्कनेक्ट करें.',
   aboutApp: 'इस ऐप के बारे में',
   setupTitle: 'Android MCP Server सेट करें',
   setupDescription:

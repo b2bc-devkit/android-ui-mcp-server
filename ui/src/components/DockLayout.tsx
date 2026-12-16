@@ -23,7 +23,7 @@
  */
 
 import type React from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import type {
   DockLayout as DockLayoutMap,
@@ -62,8 +62,52 @@ export interface DockLayoutProps {
   onColumnCollapse: (side: DockSide) => void;
   /** Icon-strip button click: (panel zone, sectionId). */
   onStripIconClick: (zone: DockPanelZone, id: string) => void;
+  /** Per-section collapsed state — used to shrink tool panels to their 36px header strips. */
+  collapsedSections: Readonly<Record<string, boolean>>;
   /** Translation function for strip button tooltips. */
   t: (key: string) => string;
+}
+
+/**
+ * Imperatively syncs a resizable panel with its section's collapsed state.
+ *
+ * Every call is guarded and retried: react-resizable-panels derives panel
+ * constraints in the group's *next* render, so right after a panel mounts
+ * (e.g. a section dragged into a new zone) the imperative handle still throws
+ * `Panel constraints not found`. Retrying on a short timer bridges that
+ * registration window without ever crashing the tree.
+ */
+function useCollapseToStrip(
+  panelRef: ReturnType<typeof usePanelRef>,
+  collapsed: boolean,
+): void {
+  useEffect(() => {
+    let cancelled = false;
+    let timer = 0;
+    const apply = () => {
+      if (cancelled) return;
+      const panel = panelRef.current;
+      if (!panel) {
+        timer = window.setTimeout(apply, 20);
+        return;
+      }
+      try {
+        if (collapsed) {
+          if (!panel.isCollapsed()) panel.collapse();
+        } else if (panel.isCollapsed()) {
+          panel.expand();
+        }
+      } catch {
+        // Panel not registered in its group yet — retry on the next tick.
+        timer = window.setTimeout(apply, 20);
+      }
+    };
+    apply();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [collapsed, panelRef]);
 }
 
 /**
@@ -76,6 +120,7 @@ function DockPanel({
   zone,
   ids,
   activeId,
+  activeCollapsed,
   elements,
   className,
   minSize,
@@ -84,6 +129,7 @@ function DockPanel({
   zone: DockPanelZone;
   ids: string[];
   activeId: string | null;
+  activeCollapsed: boolean;
   elements: Record<string, React.ReactNode>;
   className?: string;
   minSize?: string | number;
@@ -92,9 +138,19 @@ function DockPanel({
   const dock = useDock();
   const draggingId = dock?.draggingId ?? null;
   const isTarget = dock?.hoverZone === zone;
+  const panelRef = usePanelRef();
+
+  // A collapsed tool window is not just a hidden body inside a half-height
+  // panel: the resizable panel itself shrinks to its 36px rounded header
+  // strip, yielding the remaining space to the sibling panel.
+  useCollapseToStrip(panelRef, activeCollapsed);
+
   return (
     <Panel
       className={`dock-panel dock-panel-${zone}${className ? ` ${className}` : ''}`}
+      panelRef={panelRef}
+      collapsible
+      collapsedSize="36px"
       minSize={minSize}
       defaultSize={defaultSize}
     >
@@ -114,6 +170,39 @@ function DockPanel({
   );
 }
 
+/** Center-stack panel with the same collapse-to-header-strip behavior as
+ * the corner tool panels. */
+function CenterSectionPanel({
+  id,
+  className,
+  collapsed,
+  defaultSize,
+  children,
+}: {
+  id: string;
+  className: string;
+  collapsed: boolean;
+  defaultSize: string;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const panelRef = usePanelRef();
+  useCollapseToStrip(panelRef, collapsed);
+
+  return (
+    <Panel
+      id={`center-${id}`}
+      className={className}
+      panelRef={panelRef}
+      collapsible
+      collapsedSize="36px"
+      minSize="15%"
+      defaultSize={defaultSize}
+    >
+      {children}
+    </Panel>
+  );
+}
+
 /**
  * Renders the four-corner tabbed workspace around the center stack.
  *
@@ -125,6 +214,7 @@ export function DockLayout({
   layout,
   activeTabs,
   collapsedColumns,
+  collapsedSections,
   onColumnCollapse,
   onStripIconClick,
   t,
@@ -145,12 +235,11 @@ export function DockLayout({
   const leftCollapsed = collapsedColumns.has('left');
   const rightCollapsed = collapsedColumns.has('right');
 
-  // Left column initial width: 340px on small windows, scaling up with the
-  // window so wide tool windows (live-preview tabs, the scrcpy stream
-  // settings card) are not clipped when the app opens in fullscreen.
-  // Drag bounds below stay fixed, so manual resizing behaves as before.
+  // Left column initial width: 300px on small windows, scaling up with the
+  // window while leaving the central device stage dominant. Drag bounds below
+  // stay fixed, so manual resizing behaves as before.
   const leftDefaultSize = useMemo(
-    () => Math.min(Math.max(Math.round(window.innerWidth * 0.25), 340), 560),
+    () => Math.min(Math.max(Math.round(window.innerWidth * 0.25), 300), 560),
     [],
   );
 
@@ -159,10 +248,18 @@ export function DockLayout({
   const leftPanelRef = usePanelRef();
   const rightPanelRef = usePanelRef();
   const onLeftResize = useCallback(() => {
-    if (leftPanelRef.current?.isCollapsed()) onColumnCollapse('left');
+    try {
+      if (leftPanelRef.current?.isCollapsed()) onColumnCollapse('left');
+    } catch {
+      // Panel constraints not yet derived — the next resize event re-checks.
+    }
   }, [leftPanelRef, onColumnCollapse]);
   const onRightResize = useCallback(() => {
-    if (rightPanelRef.current?.isCollapsed()) onColumnCollapse('right');
+    try {
+      if (rightPanelRef.current?.isCollapsed()) onColumnCollapse('right');
+    } catch {
+      // Panel constraints not yet derived — the next resize event re-checks.
+    }
   }, [rightPanelRef, onColumnCollapse]);
 
   // Strip tab groups: top panel icons at the strip's top, bottom panel's at
@@ -205,6 +302,7 @@ export function DockLayout({
               zone="leftTop"
               ids={leftTopIds}
               activeId={activeTabs.leftTop}
+              activeCollapsed={activeTabs.leftTop != null && !!collapsedSections[activeTabs.leftTop]}
               elements={elements}
               defaultSize="50%"
               minSize="15%"
@@ -219,6 +317,7 @@ export function DockLayout({
               zone="leftBottom"
               ids={leftBottomIds}
               activeId={activeTabs.leftBottom}
+              activeCollapsed={activeTabs.leftBottom != null && !!collapsedSections[activeTabs.leftBottom]}
               elements={elements}
               minSize="15%"
             />
@@ -247,9 +346,15 @@ export function DockLayout({
               i > 0 ? (
                 <Separator key={`sep-${id}`} className="pane-separator" />
               ) : null,
-              <Panel key={id} className={paneClass} minSize="15%" defaultSize={defaultSize}>
+              <CenterSectionPanel
+                key={id}
+                id={id}
+                className={paneClass}
+                collapsed={!!collapsedSections[id]}
+                defaultSize={defaultSize}
+              >
                 {elements[id]}
-              </Panel>,
+              </CenterSectionPanel>,
             ];
           })}
         </Group>
@@ -267,7 +372,7 @@ export function DockLayout({
         panelRef={rightPanelRef}
         collapsible
         collapsedSize={0}
-        defaultSize={480}
+        defaultSize={420}
         minSize={280}
         maxSize="55%"
         onResize={onRightResize}
@@ -279,6 +384,7 @@ export function DockLayout({
               zone="rightTop"
               ids={rightTopIds}
               activeId={activeTabs.rightTop}
+              activeCollapsed={activeTabs.rightTop != null && !!collapsedSections[activeTabs.rightTop]}
               elements={elements}
               defaultSize="50%"
               minSize="15%"
@@ -293,6 +399,7 @@ export function DockLayout({
               zone="rightBottom"
               ids={rightBottomIds}
               activeId={activeTabs.rightBottom}
+              activeCollapsed={activeTabs.rightBottom != null && !!collapsedSections[activeTabs.rightBottom]}
               elements={elements}
               minSize="15%"
             />

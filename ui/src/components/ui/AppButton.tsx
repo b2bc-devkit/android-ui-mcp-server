@@ -18,6 +18,10 @@
 import type { ButtonProps } from 'antd';
 import { Button } from 'antd';
 import type React from 'react';
+import { Codicon } from './Codicon.js';
+
+const LOADING_ICON = <Codicon name="loading" spin />;
+const LOADING_PROP = { icon: LOADING_ICON } as const;
 
 /**
  * Props for {@link AppButton}. Extends Ant Design's `ButtonProps` but makes
@@ -45,11 +49,19 @@ export function AppButton({
   className,
   children,
   testId,
+  loading,
   ...rest
 }: AppButtonProps): React.ReactElement {
   const fullClassName = ['app-btn', className].filter(Boolean).join(' ');
+  const loadingProp = loading === true ? LOADING_PROP : loading;
   return (
-    <Button icon={icon} className={fullClassName} data-testid={testId} {...rest}>
+    <Button
+      icon={icon}
+      className={fullClassName}
+      data-testid={testId}
+      loading={loadingProp}
+      {...rest}
+    >
       {children}
     </Button>
   );

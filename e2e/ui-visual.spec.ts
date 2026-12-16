@@ -47,27 +47,64 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   expect(topbarBox?.height).toBeGreaterThanOrEqual(36);
   // Connection status no longer rendered in the topbar.
   await expect(page.locator('.topbar-status')).toHaveCount(0);
-  // Hairline divider — barely visible, holds the geometry.
-  expect(await computedStyle(page, '.topbar', 'border-bottom-color')).toBe(
-    'rgba(255, 255, 255, 0.06)',
-  );
+  // Borderless titlebar — separation is tonal, not a structural divider.
+  expect(await computedStyle(page, '.topbar', 'border-bottom-width')).toBe('0px');
 
   // Docked panes: left tool column + center + right split column, separated
-  // by 1px dividers — two column separators plus the inner top/bottom split
-  // inside each side column (react-resizable-panels separators).
+  // by 6px transparent canvas gutters — two column separators plus the inner
+  // top/bottom split inside each side column (react-resizable-panels separators).
   await expect(page.locator('.pane-left')).toHaveCount(1);
   await expect(page.locator('.pane-right')).toHaveCount(1);
   await expect(page.locator('.pane-separator')).toHaveCount(4);
 
-  // ── Design tokens (computed styles) — layered dark palette ───────────
-  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(9, 10, 12)');
-  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgb(17, 18, 22)');
+  // ── Design tokens (computed styles) — borderless tonal-island palette ──
+  expect(await computedStyle(page, '.app-root', 'background-color')).toBe('rgb(11, 13, 17)');
+  expect(await computedStyle(page, '.pane-left', 'background-color')).toBe('rgba(0, 0, 0, 0)');
+  expect(await computedStyle(page, '.dock-panel', 'background-color')).toBe('rgb(19, 22, 28)');
+  expect(await computedStyle(page, '.dock-panel', 'border-top-left-radius')).toBe('10px');
   expect(await computedStyle(page, '.tool-window-header', 'background-color')).toBe(
-    'rgb(17, 18, 22)',
+    'rgba(0, 0, 0, 0)',
   );
-  // Headers keep a 28px minimum but add 5px vertical padding.
+  // Headers keep a 36px minimum with compact 5px vertical padding.
   expect(await computedStyle(page, '.tool-window-header', 'padding-top')).toBe('5px');
   expect(await computedStyle(page, '.tool-window-header', 'padding-bottom')).toBe('5px');
+
+  // The primary canvas gutters are present but invisible at rest.
+  const separatorWidths = await page
+    .locator('.pane-separator[aria-orientation="vertical"]')
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+  expect(separatorWidths.length).toBeGreaterThan(0);
+  expect(Math.min(...separatorWidths)).toBe(6);
+
+  // The bottom status bar is canvas-native — no top hairline.
+  expect(await computedStyle(page, '.statusbar', 'border-top-width')).toBe('0px');
+
+  // Strict border policy across the primary chrome: tonal separation only.
+  const structuralBorderAudit = await page.evaluate(() => {
+    const selectors = [
+      '.topbar',
+      '.statusbar',
+      '.dock-panel',
+      '.section-card',
+      '.tool-window-header',
+      '.command-palette-trigger',
+      '.diagnostics-filter-input',
+      '.log-filter-menu .app-btn',
+      '.live-preview-tabbar',
+      '.live-preview-tab',
+      '.dock-strip-btn',
+    ];
+    return selectors.flatMap((selector) =>
+      [...document.querySelectorAll(selector)].map((el) => ({
+        selector,
+        width: getComputedStyle(el).borderTopWidth,
+      })),
+    );
+  });
+  expect(structuralBorderAudit.length).toBeGreaterThan(0);
+  for (const item of structuralBorderAudit) {
+    expect(item.width, `${item.selector} must be borderless`).toBe('0px');
+  }
 
   // The MCP server state is a compact borderless status pill in the header —
   // the old big framed shutdown button is gone.
@@ -89,14 +126,32 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   const toggle = sessionsCard.locator('.section-collapse-btn');
   await toggle.click();
   await expect(sessionsCard).toHaveClass(/is-collapsed/);
+  // A collapsed tool window shrinks its whole resizable panel to the 36px
+  // rounded header strip instead of leaving a large empty canvas hole.
+  await expect
+    .poll(async () => {
+      const box = await sessionsCard
+        .locator('xpath=ancestor::div[contains(@class,"dock-panel")][1]')
+        .boundingBox();
+      return box?.height ?? -1;
+    })
+    .toBeLessThanOrEqual(38);
   await toggle.click();
   await expect(sessionsCard).not.toHaveClass(/is-collapsed/);
+  await expect
+    .poll(async () => {
+      const box = await sessionsCard
+        .locator('xpath=ancestor::div[contains(@class,"dock-panel")][1]')
+        .boundingBox();
+      return box?.height ?? -1;
+    })
+    .toBeGreaterThan(100);
 
-  // ── Live Preview tool window: tab bar + dot-grid device stage ─────────
+  // ── Live Preview tool window: pill tabs + focused tonal device stage ───
   const preview = page.locator('.live-preview-section');
   await expect(preview.locator('.live-preview-tabbar')).toHaveCount(1);
   await expect(preview.locator('.live-preview-stage')).toHaveCount(1);
-  // The stage carries the Figma-style dot grid (radial-gradient background).
+  // The stage carries the subtle central focus glow (radial-gradient background).
   const stageBg = await computedStyle(page, '.live-preview-stage', 'background-image');
   expect(stageBg).toContain('radial-gradient');
   // The labeled control strip is gone — the floating dock only appears over
@@ -110,6 +165,20 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
   await expect(diagnostics.locator('.log-stream')).toHaveCount(1);
   // The free-text filter input sits in the single filter row.
   await expect(diagnostics.locator('.diagnostics-filter-input input')).toHaveCount(1);
+
+  // Levels/Components use the shared floating-glass treatment and custom
+  // check rows rather than native heavy blue checkbox chrome.
+  await diagnostics.getByRole('button', { name: /Levels \(5\/5\)/ }).click();
+  const levelsMenu = page.locator('.ant-dropdown-menu:visible').first();
+  await expect(levelsMenu).toBeVisible();
+  expect(await computedStyle(page, '.ant-dropdown-menu', 'border-top-width')).toBe('0px');
+  expect(await computedStyle(page, '.ant-dropdown-menu', 'border-top-left-radius')).toBe('10px');
+  expect(await computedStyle(page, '.ant-dropdown-menu', 'backdrop-filter')).toBe('blur(16px)');
+  await expect(levelsMenu.locator('.log-filter-option')).toHaveCount(5);
+  await expect(levelsMenu.locator('input[type="checkbox"].log-filter-native')).toHaveCount(5);
+  await expect(levelsMenu.locator('.log-level-badge-info')).toHaveCount(1);
+  await page.screenshot({ path: 'e2e/artifacts/devin-ui-levels-menu.png', fullPage: false });
+  await page.keyboard.press('Escape');
 
   // ── Functional integrity: icon buttons dispatch real IPC invocations ──
   // `__E2E_INVOCATIONS__` is recorded by the browser-side Tauri shim (and
@@ -175,6 +244,23 @@ test('Devin IDE-style layout: no global scroll, docked panes, design tokens', as
       return box?.width ?? -1;
     })
     .toBeGreaterThan(200);
+
+  // Every rendered icon is the shared stroke-based SVG family at 1.5px and
+  // uses the strict 12/14/16/18px size ramp.
+  const iconAudit = await page.locator('svg.codicon:visible').evaluateAll((icons) =>
+    icons.map((el) => ({
+      strokeWidth: Number.parseFloat(getComputedStyle(el).strokeWidth),
+      fontSize: Number.parseFloat(getComputedStyle(el).fontSize),
+      tag: el.tagName.toLowerCase(),
+      className: el.getAttribute('class') ?? '',
+    })),
+  );
+  expect(iconAudit.length).toBeGreaterThan(10);
+  for (const icon of iconAudit) {
+    expect(icon.tag, icon.className).toBe('svg');
+    expect(icon.strokeWidth, icon.className).toBe(1.5);
+    expect([12, 14, 16, 18], icon.className).toContain(icon.fontSize);
+  }
 
   await page.screenshot({ path: 'e2e/artifacts/devin-ui-check.png', fullPage: false });
   await closeUi(browser);

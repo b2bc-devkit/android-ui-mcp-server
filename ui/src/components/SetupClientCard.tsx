@@ -4,10 +4,11 @@
  * added), the config path, and a success note when configured.
  */
 
-import { Card, Checkbox, Tag, Typography } from 'antd';
+import { Card, Tag, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
 import type { SetupClient } from '../hooks/useSetupClients.js';
+import { Codicon } from './ui/index.js';
 
 /**
  * Props for the {@link SetupClientCard} component.
@@ -39,18 +40,30 @@ export function SetupClientCard({
   const onChange = useCallback(() => {
     onToggle(client.id);
   }, [onToggle, client.id]);
+  const stopPropagation = useCallback((e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  }, []);
 
   return (
     <Card
-      className={`setup-client-card ${disabled ? 'setup-client-disabled' : ''}`}
+      className={`setup-client-card${checked ? ' is-selected' : ''}${
+        disabled ? ' setup-client-disabled' : ''
+      }`}
       size="small"
     >
-      <div className="setup-client-row">
-        <Checkbox
+      <div className="setup-client-row" title={client.configPath || undefined}>
+        <input
+          type="checkbox"
+          className="setup-client-native"
+          aria-label={client.displayName}
           checked={checked}
           disabled={disabled}
+          onClick={stopPropagation}
           onChange={onChange}
         />
+        <span className="setup-client-check" aria-hidden="true">
+          <Codicon name="check" />
+        </span>
         <div className="setup-client-body">
           <div className="setup-client-name-line">
             <Typography.Text strong>{client.displayName}</Typography.Text>

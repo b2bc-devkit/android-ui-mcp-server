@@ -61,8 +61,8 @@ export const AboutSection = memo(({
     >
       <div className="about-content">
         {appVersion ? (
-          <Typography.Text type="secondary">
-            {t('currentVersion')}: {appVersion}
+          <Typography.Text type="secondary" className="about-version-line">
+            {t('currentVersion')} <span className="about-version-pill">v{appVersion}</span>
           </Typography.Text>
         ) : null}
         {readme === null ? (

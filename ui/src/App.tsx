@@ -1155,6 +1155,7 @@ export function App() {
                 layout={dock.layout}
                 activeTabs={effectiveTabs}
                 collapsedColumns={dock.collapsedColumns}
+                collapsedSections={collapsedSections}
                 onColumnCollapse={onColumnCollapse}
                 onStripIconClick={onStripIconClick}
                 t={t}

@@ -23,6 +23,8 @@ import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
 import { LogStream } from './LogStream.js';
 import { Codicon, CollapsibleSection, IconButton, SectionTitle } from './ui/index.js';
 
+const FILTER_ALLOW_CLEAR = { clearIcon: <Codicon name="close" /> } as const;
+
 /**
  * Props for the {@link Diagnostics} component.
  */
@@ -228,7 +230,7 @@ export const Diagnostics = memo(({
         <Input
           className="diagnostics-filter-input"
           size="small"
-          allowClear
+          allowClear={FILTER_ALLOW_CLEAR}
           prefix={<Codicon name="search" />}
           placeholder={t('filterLogsPlaceholder')}
           value={filterText}

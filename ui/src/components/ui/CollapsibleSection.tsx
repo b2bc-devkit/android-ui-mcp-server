@@ -1,8 +1,8 @@
 /**
  * `CollapsibleSection` — docked tool-window section in the IntelliJ New UI
- * style, built on antd `Card`. A 28px header row (chevron + title +
- * right-aligned actions) over a body pane; sections are separated by `1px`
- * divider borders rather than floating cards.
+ * style, built on antd `Card`. A 36px header row (section icon + title +
+ * right-aligned actions + collapse chevron) over a body pane; sections are
+ * tonal islands separated by canvas gutters rather than divider borders.
  *
  * When collapsed, the body is hidden and the chevron points right; when
  * expanded, the body is visible and the chevron points down. The collapsed
@@ -13,7 +13,7 @@
  */
 import { Card } from 'antd';
 import type React from 'react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useDock, useDockId } from '../dock.js';
 import { IconButton } from './IconButton.js';
 import { Codicon } from './Codicon.js';
@@ -66,6 +66,18 @@ export function CollapsibleSection({
   const dockId = useDockId();
   const dock = useDock();
   const dockable = dock != null && dockId != null;
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Header separation stays tonal, not linear: once the body actually
+  // scrolls, a faint inset top shadow inside the body marks the overflow.
+  useEffect(() => {
+    const body = cardRef.current?.querySelector<HTMLElement>(':scope > .tool-window-body');
+    if (!body) return undefined;
+    const update = () => body.classList.toggle('is-scrolled', body.scrollTop > 0);
+    update();
+    body.addEventListener('scroll', update, { passive: true });
+    return () => body.removeEventListener('scroll', update);
+  }, []);
 
   const fullClassName = [
     'section-card',
@@ -99,28 +111,31 @@ export function CollapsibleSection({
 
   return (
     <Card
+      ref={cardRef}
       variant="borderless"
       className={fullClassName}
       classNames={CARD_CLASS_NAMES}
       onClick={onCardClick}
       data-section-id={dockId ?? undefined}
       title={
+        <span
+          className={`tool-window-title${dockable ? ' is-draggable' : ''}`}
+          onPointerDown={dockable ? (e) => dock.beginPointerDrag(dockId, e) : undefined}
+        >
+          {title}
+        </span>
+      }
+      extra={
         <>
+          {extra}
           <IconButton
             className="section-collapse-btn"
-            icon={<Codicon name="chevron-right" rotate={collapsed ? 0 : 90} />}
+            icon={<Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} />}
             onClick={onToggle}
             title={toggleLabel}
           />
-          <span
-            className={`tool-window-title${dockable ? ' is-draggable' : ''}`}
-            onPointerDown={dockable ? (e) => dock.beginPointerDrag(dockId, e) : undefined}
-          >
-            {title}
-          </span>
         </>
       }
-      extra={extra}
     >
       {children}
     </Card>

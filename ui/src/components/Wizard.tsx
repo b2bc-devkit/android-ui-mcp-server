@@ -208,7 +208,7 @@ export const Wizard = memo(({
     >
       <div className={wizardLocked ? 'wizard-readonly-wrap' : ''}>
         <ScrollArea style={SIMPLEBAR_MAX_HEIGHT_STYLE} forceVisible={false}>
-          <Space direction="vertical" size={20} style={FULL_WIDTH_STYLE}>
+          <Space direction="vertical" size={10} style={FULL_WIDTH_STYLE}>
             <ConnectTargetStep
               t={t}
               connectTarget={connectTarget}
@@ -309,7 +309,17 @@ export const Wizard = memo(({
         </ScrollArea>
         {wizardLocked ? (
           <div className="wizard-readonly-overlay">
-            <Typography.Text>{t('wizardLockedBySessions')}</Typography.Text>
+            <div className="wizard-locked-card">
+              <Codicon name="lock" />
+              <div className="wizard-locked-copy">
+                <Typography.Text className="wizard-locked-title">
+                  {t('wizardLockedBySessions')}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="wizard-locked-hint">
+                  {t('wizardLockedBySessionsHint')}
+                </Typography.Text>
+              </div>
+            </div>
           </div>
         ) : null}
       </div>

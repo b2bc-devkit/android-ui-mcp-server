@@ -89,6 +89,7 @@ export const SettingsControl = memo(({
               className="settings-popover-select"
               data-testid="settings-language-select"
               options={localeSelectOptions}
+              suffixIcon={<Codicon name="chevron-down" />}
             />
           </div>
           <div className="settings-popover-row">
@@ -100,6 +101,7 @@ export const SettingsControl = memo(({
               className="settings-popover-select"
               data-testid="settings-theme-select"
               options={themeSelectOptions}
+              suffixIcon={<Codicon name="chevron-down" />}
             />
           </div>
         </div>

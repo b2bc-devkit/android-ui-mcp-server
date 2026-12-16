@@ -1,126 +1,140 @@
-/* ─── Compact Devin IDE controls ────────────────────────────────────────── */
+/* ─── Premium compact controls — borderless tonal surfaces ─────────────── */
 
-/* Buttons: 26px, 4px radius (Devin cornerRadius-small), bordered, no glow. */
+/* Buttons: normal actions are 32px; antd `size="small"` actions are 28px.
+   Secondary buttons use tonal fills, primary carries the single strong accent. */
 .app-btn.ant-btn,
 .ant-btn {
-  height: 26px;
-  padding: 2px 10px;
-  border-radius: var(--radius-md);
-  font-size: 13px;
+  height: 32px;
+  padding: 3px 12px;
+  border: none;
+  border-radius: var(--radius-control);
+  font-size: 12.5px;
   font-weight: 500;
   line-height: 18px;
   background: var(--btn-bg);
-  border: 1px solid var(--btn-border);
   color: var(--text-primary);
   box-shadow: none;
   text-shadow: none;
 }
 
+.app-btn.ant-btn-sm,
+.ant-btn-sm {
+  height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.app-btn.ant-btn .codicon,
+.ant-btn .codicon {
+  font-size: 14px;
+}
+
 .app-btn.ant-btn:hover,
 .ant-btn:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-secondary);
-  color: var(--text-primary);
+  background: var(--bg-surface-hover) !important;
+  border-color: transparent !important;
+  color: var(--text-primary) !important;
 }
 
 .app-btn.ant-btn:focus-visible,
 .ant-btn:focus-visible {
-  outline: 1px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring) !important;
 }
 
-/* Filled primary buttons use Devin's darker button blue (#297AA0), not the
-   brighter accent used for borders/badges. */
 .app-btn.ant-btn-primary,
 .ant-btn-primary {
   background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-bg);
   color: #ffffff;
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .app-btn.ant-btn-primary:hover,
 .ant-btn-primary:hover {
   background: var(--btn-primary-hover) !important;
-  border-color: var(--btn-primary-hover) !important;
   color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 
-/* Dangerous actions stay quiet at rest — monochrome like every other
-   secondary button — and only flush red on hover, so a row of them never
-   shouts over the actual content. */
+/* Dangerous actions stay quiet at rest and only flush red on hover. */
 .ant-btn-dangerous,
 .app-btn.ant-btn-dangerous {
   background: var(--btn-bg);
-  border-color: transparent;
   color: var(--text-secondary);
 }
 
 .ant-btn-dangerous:hover,
 .app-btn.ant-btn-dangerous:hover {
-  background: color-mix(in srgb, var(--status-error) 14%, transparent) !important;
-  border-color: transparent !important;
+  background: var(--status-error-soft) !important;
   color: var(--status-error) !important;
 }
 
 .ant-btn-dangerous.ant-btn-primary,
 .app-btn.ant-btn-dangerous.ant-btn-primary {
   background: var(--status-error);
-  border-color: var(--status-error);
   color: #ffffff;
 }
 
 .ant-btn-dangerous.ant-btn-primary:hover {
-  background: #e07863 !important;
-  border-color: #e07863 !important;
+  background: #ef8585 !important;
   color: #ffffff !important;
 }
 
 .ant-btn[disabled],
 .ant-btn-disabled {
-  background: var(--bg-header) !important;
-  border-color: var(--border-divider) !important;
+  background: var(--bg-surface) !important;
   color: var(--text-muted) !important;
-  opacity: 0.6;
+  opacity: 0.55;
+  box-shadow: none !important;
 }
 
-/* Icon-only square button (antd text Button, 16x16 icon in 22px hit target). */
+/* MD icon-only square button: 16px glyph in a 28px hit target. */
 .ant-btn.icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  min-width: 22px;
-  height: 22px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   font-size: 16px;
   box-shadow: none;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.ant-btn.icon-btn .codicon {
+  font-size: 16px;
 }
 
 .ant-btn.icon-btn:not(:disabled):not(.ant-btn-disabled):hover,
 .ant-btn.icon-btn:focus-visible {
-  background: var(--bg-hover);
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
   outline: none;
+}
+
+.ant-btn.icon-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .ant-btn.icon-btn:disabled,
 .ant-btn.icon-btn.ant-btn-disabled {
   background: transparent !important;
-  border-color: transparent !important;
   color: var(--text-muted) !important;
   opacity: 0.45;
   cursor: default;
 }
 
 .ant-btn.icon-btn.is-accent {
-  color: var(--accent);
+  color: var(--accent-primary);
 }
 .ant-btn.icon-btn.is-success {
   color: var(--status-success);
@@ -129,37 +143,59 @@
   color: var(--status-error);
 }
 .ant-btn.icon-btn.is-active {
-  background: var(--bg-selected);
+  background: var(--bg-surface-active);
   color: var(--text-primary);
 }
+.ant-btn.icon-btn.is-success:not(:disabled):hover {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+.ant-btn.icon-btn.is-danger:not(:disabled):hover {
+  background: var(--status-error-soft);
+  color: var(--status-error);
+}
 
-/* Inputs / selects — 26px, Devin cornerRadius-small, visible input border. */
+/* Inputs / selects — borderless tonal wells. Normal controls are 32px,
+   `size="small"` controls are 28px; focus uses only the accessibility ring. */
 .ant-input,
 .ant-input-affix-wrapper,
 .ant-select .ant-select-selector,
 .ant-input-number,
 .ant-picker {
   background: var(--input-bg) !important;
-  border: 1px solid var(--border-secondary) !important;
-  border-radius: var(--radius-md) !important;
+  border: none !important;
+  border-radius: var(--radius-control) !important;
   color: var(--text-primary) !important;
-  font-size: 13px !important;
-  min-height: 26px;
+  font-size: 12.5px !important;
+  min-height: 32px;
   box-shadow: none !important;
 }
 
+.ant-input-sm,
+.ant-input-affix-wrapper-sm,
+.ant-select-sm .ant-select-selector,
+.ant-input-number-sm,
+.ant-picker-small {
+  min-height: 28px !important;
+}
+
 .ant-input:hover,
+.ant-input-affix-wrapper:hover,
 .ant-select .ant-select-selector:hover,
-.ant-input-affix-wrapper:hover {
-  border-color: var(--text-muted) !important;
+.ant-input-number:hover,
+.ant-picker:hover {
+  background: var(--bg-surface-hover) !important;
 }
 
 .ant-input:focus,
 .ant-input-focused,
+.ant-input-affix-wrapper-focused,
 .ant-select-focused .ant-select-selector,
-.ant-select .ant-select-selector:focus-within {
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 0 1px var(--focus-ring) !important;
+.ant-select .ant-select-selector:focus-within,
+.ant-input-number-focused,
+.ant-picker-focused {
+  background: var(--input-bg) !important;
+  box-shadow: 0 0 0 2px var(--focus-ring) !important;
 }
 
 .ant-input::placeholder,
@@ -167,31 +203,53 @@
   color: var(--text-muted) !important;
 }
 
+.ant-input,
+.ant-input-number input {
+  font-family: inherit;
+}
+
+.ant-input-affix-wrapper .ant-input {
+  min-height: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 .ant-select .ant-select-selection-item,
 .ant-select .ant-select-selection-placeholder {
-  line-height: 24px !important;
+  line-height: 30px !important;
+}
+
+.ant-select-sm .ant-select-selection-item,
+.ant-select-sm .ant-select-selection-placeholder {
+  line-height: 26px !important;
 }
 
 .ant-select-arrow,
-.ant-select-clear {
+.ant-select-clear,
+.ant-input-clear-icon,
+.ant-input-prefix {
   color: var(--text-muted) !important;
 }
 
-.ant-select-dropdown {
-  background: var(--bg-panel) !important;
-  border: 1px solid var(--border-divider) !important;
-  border-radius: 8px !important;
-  padding: 4px !important;
-  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14) !important;
+.ant-select-arrow .codicon {
+  font-size: 12px;
 }
 
-/* Select options — 28px rows like Devin's context menus, text vertically
-   centered via flex alignment (antd renders option content in a nested div,
-   so line-height alone does not center reliably). */
+.ant-select-dropdown {
+  background: var(--bg-popover) !important;
+  border: none !important;
+  border-radius: var(--radius-panel) !important;
+  padding: 6px !important;
+  box-shadow: var(--shadow-popover) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/* Select options — 28px floating-menu rows. */
 .ant-select-item {
   color: var(--text-primary) !important;
-  font-size: 13px;
-  border-radius: 3px !important;
+  font-size: 12.5px;
+  border-radius: var(--radius-control) !important;
   min-height: 28px !important;
   padding: 0 8px !important;
   display: flex;
@@ -199,47 +257,41 @@
   line-height: 1;
 }
 
-/* Keep the option label growing so the selected-state icon stays right. */
 .ant-select-item-option-content {
   flex: 1;
   min-width: 0;
 }
 
 .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
-  background: var(--bg-hover) !important;
+  background: var(--bg-surface-hover) !important;
 }
 
 .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
-  background: var(--bg-selected) !important;
+  background: var(--bg-surface-active) !important;
   color: var(--text-primary) !important;
 }
 
-/* Tags — borderless soft-tinted pills (no 1px outlines: the tint alone
-   carries the meaning, which keeps dense rows free of border noise). */
+/* Tags — borderless soft-tinted pills. */
 .ant-tag {
-  border-radius: var(--radius-sm);
-  font-size: 12px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
   line-height: 16px;
   padding: 1px 7px;
   margin-inline-end: 0;
   border: none;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-surface);
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
-:root[data-theme="light"] .ant-tag {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-/* Gap between a Codicon icon and the tag label — antd only spaces `.anticon`
- * children, and `Codicon` renders a plain `codicon-*` span. */
 .ant-tag .codicon {
-  margin-inline-end: 6px;
+  margin-inline-end: 5px;
+  font-size: 12px;
 }
 
 .ant-tag-success,
 .ant-tag-green {
-  background: color-mix(in srgb, var(--status-success) 13%, transparent) !important;
+  background: var(--status-success-soft) !important;
   color: var(--status-success) !important;
 }
 
@@ -251,14 +303,14 @@
 
 .ant-tag-error,
 .ant-tag-red {
-  background: color-mix(in srgb, var(--status-error) 13%, transparent) !important;
+  background: var(--status-error-soft) !important;
   color: var(--status-error) !important;
 }
 
 .ant-tag-warning,
 .ant-tag-orange,
 .ant-tag-gold {
-  background: color-mix(in srgb, var(--status-warning) 13%, transparent) !important;
+  background: var(--status-warning-soft) !important;
   color: var(--status-warning) !important;
 }
 
@@ -268,20 +320,14 @@
   color: var(--status-purple) !important;
 }
 
-/* `geekblue` shares the blue tint with `blue`/`processing`. */
 .ant-tag-geekblue {
   background: color-mix(in srgb, var(--status-info) 13%, transparent) !important;
   color: var(--status-info) !important;
 }
 
-/* `cyan` gets its own teal tint so it no longer collapses into purple. */
 .ant-tag-cyan {
-  background: rgba(45, 212, 191, 0.13) !important;
-  color: #2dd4bf !important;
-}
-
-:root[data-theme="light"] .ant-tag-cyan {
-  color: #0d9488 !important;
+  background: rgba(34, 211, 238, 0.13) !important;
+  color: var(--log-debug) !important;
 }
 
 /* Badge */
@@ -291,39 +337,52 @@
 }
 
 .ant-badge .ant-badge-status-text {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
-/* Switch — compact. */
+/* Switch — refined 32×18 toggle with a fast thumb transition. */
 .ant-switch {
-  background: var(--border-secondary);
-  min-width: 28px;
-  height: 16px;
+  background: var(--bg-surface-active);
+  min-width: 32px;
+  width: 32px;
+  height: 18px;
+  border: none;
+  box-shadow: none;
 }
 
 .ant-switch .ant-switch-handle {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   top: 2px;
+  transition: all 150ms ease;
+}
+
+.ant-switch .ant-switch-handle::before {
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 .ant-switch.ant-switch-checked {
-  background: var(--accent);
+  background: var(--accent-primary);
 }
 
-/* Checkbox */
+/* Checkbox — small, quiet, borderless; the checkmark carries selection. */
 .ant-checkbox .ant-checkbox-inner {
   width: 14px;
   height: 14px;
-  border-radius: 3px;
-  background: var(--bg-hover-subtle);
-  border-color: var(--border-secondary);
+  border-radius: 4px;
+  background: var(--bg-surface-hover);
+  border: none;
+}
+
+.ant-checkbox:hover .ant-checkbox-inner,
+.ant-checkbox-wrapper:hover .ant-checkbox-inner {
+  background: var(--bg-surface-active);
 }
 
 .ant-checkbox-checked .ant-checkbox-inner {
-  background: var(--accent) !important;
-  border-color: var(--accent) !important;
+  background: var(--accent-primary) !important;
 }
 
 .ant-checkbox-wrapper {
@@ -331,44 +390,51 @@
   color: var(--text-secondary);
 }
 
-/* Radio button groups (wizard choices) — segmented control. */
+/* Radio button groups (wizard choices) — soft segmented control. */
 .choice-group {
   display: inline-flex;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid var(--border-secondary);
-  background: var(--input-bg);
+  gap: 2px;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
 }
 
 .choice-group .ant-radio-button-wrapper {
   border: 0 !important;
-  border-inline-start: 1px solid var(--border-secondary) !important;
+  border-radius: var(--radius-control) !important;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   box-shadow: none !important;
   min-width: 96px;
-  min-height: 26px;
-  line-height: 24px;
+  min-height: 28px;
+  line-height: 26px;
   text-align: center;
-  font-size: 13px;
-  height: 26px;
+  font-size: 12.5px;
+  height: 28px;
 }
 
-.choice-group .ant-radio-button-wrapper:first-child {
-  border-inline-start: 0 !important;
+.choice-group .ant-radio-button-wrapper::before {
+  display: none !important;
+}
+
+.choice-group .ant-radio-button-wrapper:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .choice-group .ant-radio-button-wrapper-checked {
-  background: var(--accent) !important;
-  color: #ffffff !important;
+  background: var(--bg-surface-active) !important;
+  color: var(--text-primary) !important;
 }
 
 .choice-group .ant-radio-button-wrapper-disabled {
   color: var(--text-muted) !important;
-  background: var(--bg-header) !important;
+  background: transparent !important;
+  opacity: 0.55;
 }
 
-/* Collapse (tools tree, session details) — Devin tree rows. */
+/* Collapse (tools tree, session details) — borderless rows with tonal hover. */
 .ant-collapse {
   background: transparent !important;
   border: none !important;
@@ -377,24 +443,25 @@
 
 .ant-collapse > .ant-collapse-item {
   border: none !important;
-  border-bottom: 1px solid var(--border-divider);
+  border-radius: var(--radius-control);
+  overflow: hidden;
 }
 
-.ant-collapse > .ant-collapse-item:last-child {
-  border-bottom: none;
+.ant-collapse > .ant-collapse-item + .ant-collapse-item {
+  margin-top: 2px;
 }
 
 .ant-collapse > .ant-collapse-item > .ant-collapse-header {
-  padding: 4px 8px !important;
-  min-height: 24px;
+  padding: 5px 8px !important;
+  min-height: 28px;
   align-items: center !important;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-primary);
-  border-radius: 0 !important;
+  border-radius: var(--radius-control) !important;
 }
 
 .ant-collapse > .ant-collapse-item > .ant-collapse-header:hover {
-  background: var(--bg-hover);
+  background: var(--bg-surface-hover);
 }
 
 .ant-collapse > .ant-collapse-item > .ant-collapse-header .ant-collapse-expand-icon {
@@ -402,19 +469,23 @@
   padding-inline-end: 6px;
 }
 
+.ant-collapse > .ant-collapse-item > .ant-collapse-header .codicon {
+  font-size: 12px;
+}
+
 .ant-collapse > .ant-collapse-item > .ant-collapse-content {
   background: transparent !important;
-  border-top: 1px solid var(--border-divider);
+  border: none;
 }
 
 .ant-collapse > .ant-collapse-item > .ant-collapse-content > .ant-collapse-content-box {
-  padding: 6px 8px !important;
+  padding: 6px 8px 8px !important;
 }
 
 /* Descriptions (session details, ADB details popover) */
 .ant-descriptions .ant-descriptions-item-label,
 .ant-descriptions .ant-descriptions-item-content {
-  font-size: 12px;
+  font-size: 11.5px;
   padding-bottom: 4px !important;
 }
 
@@ -422,14 +493,13 @@
   color: var(--text-muted) !important;
 }
 
-/* Alerts — dense info bars instead of rounded alert cards. */
+/* Alerts — compact tinted cards, no accent bar or outline. */
 .ant-alert {
-  border-radius: 0 !important;
   border: none !important;
-  border-left: 2px solid var(--border-secondary) !important;
-  background: var(--bg-header) !important;
-  padding: 6px 8px !important;
-  font-size: 13px;
+  border-radius: var(--radius-card) !important;
+  background: var(--bg-surface) !important;
+  padding: 8px 10px !important;
+  font-size: 12.5px;
 }
 
 .ant-alert .ant-alert-message,
@@ -438,19 +508,19 @@
 }
 
 .ant-alert-success {
-  border-left-color: var(--status-success) !important;
+  background: var(--status-success-soft) !important;
 }
 
 .ant-alert-error {
-  border-left-color: var(--status-error) !important;
+  background: var(--status-error-soft) !important;
 }
 
 .ant-alert-info {
-  border-left-color: var(--status-info) !important;
+  background: color-mix(in srgb, var(--status-info) 12%, transparent) !important;
 }
 
 .ant-alert-warning {
-  border-left-color: var(--status-warning) !important;
+  background: var(--status-warning-soft) !important;
 }
 
 .connect-lookup-info-alert {
@@ -466,28 +536,27 @@
   transform: translateY(-3px);
 }
 
-.connect-lookup-warning-alert.ant-alert {
-  border-left-color: var(--status-warning) !important;
-}
-
-/* Dropdown / popover / modal — Devin floating chrome (soft menu shadow). */
+/* Dropdown / popover / modal — shared floating-glass language. */
 .ant-dropdown .ant-dropdown-menu,
 .ant-popover .ant-popover-inner {
-  background: var(--bg-panel) !important;
-  border: 1px solid var(--border-divider);
-  border-radius: 8px;
-  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
-  padding: 4px;
+  background: var(--bg-popover) !important;
+  border: none;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-popover);
+  padding: 6px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
-/* Dropdown menu items — 28px rows like Devin's context menus; flex alignment
-   keeps the label (and icon/checkbox) vertically centered regardless of
-   content shape. */
+.ant-dropdown .ant-dropdown-menu {
+  min-width: 150px;
+}
+
 .ant-dropdown .ant-dropdown-menu-item,
 .ant-dropdown .ant-dropdown-menu-submenu-title {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-primary);
-  border-radius: 3px !important;
+  border-radius: var(--radius-control) !important;
   min-height: 28px !important;
   padding: 0 8px;
   display: flex;
@@ -495,37 +564,55 @@
   line-height: 1;
 }
 
-.ant-dropdown .ant-dropdown-menu-item:hover {
-  background: var(--bg-hover) !important;
+.ant-dropdown .ant-dropdown-menu-item .codicon,
+.ant-dropdown .ant-dropdown-menu-submenu-title .codicon {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.ant-dropdown .ant-dropdown-menu-item:hover,
+.ant-dropdown .ant-dropdown-menu-submenu-title:hover {
+  background: var(--bg-surface-hover) !important;
+}
+
+.ant-dropdown .ant-dropdown-menu-item-divider {
+  background: rgba(255, 255, 255, 0.06);
+  margin: 4px 6px;
+}
+
+:root[data-theme="light"] .ant-dropdown .ant-dropdown-menu-item-divider {
+  background: rgba(0, 0, 0, 0.07);
 }
 
 .ant-popover .ant-popover-title {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  border-bottom: 1px solid var(--border-divider);
-  padding: 6px 8px;
+  border-bottom: none;
+  padding: 8px 10px 4px;
   min-height: 0;
 }
 
 .ant-popover .ant-popover-inner-content {
   color: var(--text-primary);
-  font-size: 13px;
-  padding: 6px 8px;
+  font-size: 12.5px;
+  padding: 8px 10px;
 }
 
 .ant-popover .ant-popover-arrow::before,
 .ant-popover .ant-popover-arrow::after {
-  background: var(--bg-panel) !important;
+  background: var(--bg-popover) !important;
 }
 
 /* antd 6 renamed the modal surface to `-container` (was `-content` in v5). */
 .ant-modal .ant-modal-container {
-  background: var(--bg-panel) !important;
-  border: 1px solid var(--border-divider);
-  border-radius: 8px;
-  box-shadow: 0 0 12px rgba(0, 0, 0, 0.14);
+  background: var(--bg-popover) !important;
+  border: none;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-popover);
   padding: 16px;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 .ant-modal .ant-modal-title {
@@ -536,15 +623,46 @@
 
 .ant-modal .ant-modal-body {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ant-modal .ant-modal-close {
   color: var(--text-muted);
 }
 
-/* Confirm dialogs (modal.confirm/error/etc.) — same text hierarchy as the
-   rest of the chrome, so they don't fall back to antd defaults. */
+.ant-modal-close-x .codicon,
+.ant-steps-item-icon .codicon {
+  font-size: 12px;
+}
+
+/* Steps with custom icons keep the calm circular rhythm instead of antd's
+   bordered default markers. Numerals are typography; completion is a Lucide check. */
+.ant-steps .ant-steps-item-custom .ant-steps-item-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ant-steps .ant-steps-item-custom.ant-steps-item-process .ant-steps-item-icon {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+.ant-steps .ant-steps-item-custom.ant-steps-item-finish .ant-steps-item-icon {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+
+.create-step-number {
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
 .ant-modal .ant-modal-confirm-title {
   color: var(--text-primary) !important;
 }
@@ -553,7 +671,6 @@
   color: var(--text-primary) !important;
 }
 
-/* antd's 22px confirm icon is oversized for the dense chrome. */
 .ant-modal .ant-modal-confirm-body > .anticon {
   font-size: 18px;
 }
@@ -564,8 +681,8 @@
   margin: 0;
   padding: 10px 12px;
   background: var(--md-code-bg);
-  border: 1px solid var(--border-divider);
-  border-radius: var(--radius-md);
+  border: none;
+  border-radius: var(--radius-control);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -578,11 +695,11 @@
 
 /* Progress */
 .ant-progress .ant-progress-inner {
-  background: var(--bg-header) !important;
+  background: var(--bg-surface) !important;
 }
 
 .ant-progress .ant-progress-bg {
-  background: var(--accent) !important;
+  background: var(--accent-primary) !important;
 }
 
 .ant-progress-circle .ant-progress-text {
@@ -593,12 +710,12 @@
 /* Skeleton + misc antd text. */
 .ant-skeleton .ant-skeleton-content .ant-skeleton-title,
 .ant-skeleton .ant-skeleton-content .ant-skeleton-paragraph > li {
-  background: var(--bg-header) !important;
+  background: var(--bg-surface) !important;
 }
 
 .ant-typography {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ant-typography-secondary {
@@ -610,27 +727,33 @@
   font-family: var(--font-mono);
   background: var(--md-code-inline-bg);
   border: none;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
 }
 
+.ant-typography code {
+  padding: 1px 5px;
+  font-size: 11.5px;
+}
+
 .ant-spin .ant-spin-dot-item {
-  background: var(--accent);
+  background: var(--accent-primary);
 }
 
 .ant-card {
   background: var(--bg-panel);
-  border-radius: 0;
+  border: none;
+  border-radius: var(--radius-card);
 }
 
 .ant-card .ant-card-head {
-  min-height: 28px;
-  border-bottom: 1px solid var(--border-divider);
-  background: var(--bg-header);
+  min-height: 36px;
+  border-bottom: none;
+  background: transparent;
 }
 
 .ant-card .ant-card-head-title {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-primary);
 }
 

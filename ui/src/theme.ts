@@ -7,17 +7,17 @@
 import type { ThemeConfig } from 'antd';
 
 const FONT_FAMILY =
-  '"Inter Variable", "Inter", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif';
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif';
 const FONT_FAMILY_CODE =
-  '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  '"SF Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 /** Light theme tokens for Ant Design — layered light palette. */
 export const LIGHT_THEME: ThemeConfig = {
   token: {
     colorPrimary: '#2563EB',
-    colorBgBase: '#F4F5F7',
-    colorTextBase: '#181B20',
-    colorTextSecondary: 'rgba(24,27,32,0.62)',
+    colorBgBase: '#E8EBF0',
+    colorTextBase: '#171B22',
+    colorTextSecondary: '#5B6472',
     colorBorder: 'rgba(0,0,0,0.14)',
     colorBorderSecondary: 'rgba(0,0,0,0.08)',
     colorError: '#DC2626',
@@ -30,8 +30,8 @@ export const LIGHT_THEME: ThemeConfig = {
     fontFamilyCode: FONT_FAMILY_CODE,
   },
   components: {
-    Input: { colorBgContainer: '#ffffff' },
-    Select: { colorBgContainer: '#ffffff' },
+    Input: { colorBgContainer: '#FFFFFF', controlHeight: 30 },
+    Select: { colorBgContainer: '#FFFFFF', controlHeight: 30 },
     Progress: { defaultColor: '#2563EB', remainingColor: 'rgba(0,0,0,0.06)' },
     Tooltip: { colorBgSpotlight: '#FFFFFF' },
     Modal: { titleFontSize: 13 },
@@ -42,9 +42,9 @@ export const LIGHT_THEME: ThemeConfig = {
 export const DARK_THEME: ThemeConfig = {
   token: {
     colorPrimary: '#3B82F6',
-    colorBgBase: '#090A0C',
-    colorTextBase: '#F3F4F6',
-    colorTextSecondary: '#8A8F98',
+    colorBgBase: '#0B0D11',
+    colorTextBase: '#ECEFF4',
+    colorTextSecondary: '#9AA4B2',
     colorBorder: 'rgba(255,255,255,0.1)',
     colorBorderSecondary: 'rgba(255,255,255,0.06)',
     colorError: '#F87171',
@@ -57,10 +57,10 @@ export const DARK_THEME: ThemeConfig = {
     fontFamilyCode: FONT_FAMILY_CODE,
   },
   components: {
-    Input: { colorBgContainer: '#181A20' },
-    Select: { colorBgContainer: '#181A20' },
-    Progress: { defaultColor: '#3B82F6', remainingColor: 'rgba(255,255,255,0.08)' },
-    Tooltip: { colorBgSpotlight: '#181A20' },
+    Input: { colorBgContainer: '#1A1E26', controlHeight: 30 },
+    Select: { colorBgContainer: '#1A1E26', controlHeight: 30 },
+    Progress: { defaultColor: '#3B82F6', remainingColor: '#1A1E26' },
+    Tooltip: { colorBgSpotlight: '#1A1E26' },
     Modal: { titleFontSize: 13 },
   },
 };

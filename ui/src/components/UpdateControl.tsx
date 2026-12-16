@@ -134,6 +134,7 @@ export function UpdateControl({
           ) : null}
           <div className="update-details-uninstall">
             <Popconfirm
+              icon={<Codicon name="warning" />}
               title={t('updateUninstallConfirmTitle')}
               description={t('updateUninstallConfirmDescription')}
               okText={t('updateUninstallConfirmOk')}

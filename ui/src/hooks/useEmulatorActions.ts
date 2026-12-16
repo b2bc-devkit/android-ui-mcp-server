@@ -15,8 +15,9 @@
  */
 
 import { App as AntdApp } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { nativeClient } from '../nativeClient.js';
+import { Codicon } from '../components/ui/Codicon.js';
 import { debugLog } from '../utils/debugLog.js';
 import type { EmulatorAvd } from './useEmulators.js';
 import {
@@ -24,6 +25,10 @@ import {
   EMULATOR_STOP_PENDING_TIMEOUT_MS,
 } from '../types.js';
 import { formatTemplate } from '../utils/formatHelpers.js';
+
+
+const CONFIRM_DELETE_ICON = createElement(Codicon, { name: 'warning' });
+const MODAL_CLOSE_ICON = createElement(Codicon, { name: 'close' });
 
 /** Toast callbacks passed down from the app root. */
 export interface EmulatorActionToasts {
@@ -286,6 +291,8 @@ export function useEmulatorActions({
     (avd: EmulatorAvd) => {
       debugLog('[useEmulatorActions] delete confirm dialog: ', avd.name);
       confirmModal.confirm({
+        icon: CONFIRM_DELETE_ICON,
+        closeIcon: MODAL_CLOSE_ICON,
         title: t('emulatorsDeleteConfirmTitle'),
         content: formatTemplate(t('emulatorsDeleteConfirmContent'), { name: avd.name }),
         okButtonProps: { danger: true },

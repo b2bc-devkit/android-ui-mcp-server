@@ -213,6 +213,7 @@ export function StreamQualityWidget({
           options={presetOptions}
           onChange={onPresetChange}
           disabled={disabled}
+          suffixIcon={<Codicon name="chevron-down" />}
         />
       </div>
       <div className="live-preview-stream-row">
@@ -224,6 +225,7 @@ export function StreamQualityWidget({
           options={resolutionOptions}
           onChange={onMaxSizeChange}
           disabled={disabled}
+          suffixIcon={<Codicon name="chevron-down" />}
         />
       </div>
       <div className="live-preview-stream-row">
@@ -235,6 +237,7 @@ export function StreamQualityWidget({
           options={fpsOptions}
           onChange={onMaxFpsChange}
           disabled={disabled}
+          suffixIcon={<Codicon name="chevron-down" />}
         />
       </div>
       <div className="live-preview-stream-row">
@@ -246,6 +249,7 @@ export function StreamQualityWidget({
           options={bitRateOptions}
           onChange={onBitRateChange}
           disabled={disabled}
+          suffixIcon={<Codicon name="chevron-down" />}
         />
       </div>
       <div className="live-preview-stream-row">

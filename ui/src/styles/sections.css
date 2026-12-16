@@ -1,25 +1,26 @@
-/* ─── Tool window (collapsible docked section) ──────────────────────────── */
+/* ─── Tool window (collapsible tonal island) ────────────────────────────── */
 
 .section-card.ant-card {
   background: var(--bg-panel);
-  border-bottom: 1px solid var(--border-divider);
-  border-radius: 0;
+  border: none;
+  border-radius: var(--radius-panel);
   box-shadow: none;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .section-card.ant-card > .tool-window-header {
   display: flex;
   align-items: center;
-  min-height: 28px;
-  padding: 5px 8px;
+  min-height: 36px;
+  padding: 5px 8px 5px 10px;
   margin-bottom: 0;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-divider);
+  background: transparent;
+  border-bottom: none;
   border-radius: 0;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   user-select: none;
   flex: none;
@@ -28,21 +29,13 @@
 .section-card.ant-card > .tool-window-header > .ant-card-head-wrapper {
   gap: 6px;
   min-width: 0;
-}
-
-.section-card.is-collapsed.ant-card > .tool-window-header {
-  border-bottom-color: transparent;
+  align-items: center;
 }
 
 /* Card's own head-title slot wraps the draggable `.tool-window-title` span.
-   flex-basis: auto keeps the title (and its collapse chevron) visible when a
-   wide extra (e.g. the sessions status widgets) exceeds the pane width —
-   antd's default flex:1 gives it basis 0, so the extra could squeeze it to
-   zero and cover the chevron. */
-.section-card.ant-card > .tool-window-header > .ant-card-head-wrapper {
-  min-width: 0;
-}
-
+   flex-basis: auto keeps the title visible when a wide extra exceeds the pane
+   width — antd's default flex:1 gives it basis 0, so the extra could squeeze
+   it to zero. */
 .section-card.ant-card .tool-window-title-wrap {
   padding: 0;
   min-width: 0;
@@ -54,17 +47,21 @@
 
 .section-card.ant-card .tool-window-title {
   padding: 0;
-  /* Devin pane-header titles: bodyFontSize-small (12px), weight 600. */
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.section-card.ant-card .tool-window-title .ant-space {
+  gap: 8px !important;
 }
 
 .tool-window-title-text {
@@ -74,7 +71,8 @@
 }
 
 /* Header actions share the row's space with the title: they may shrink and
-   clip (overflow hidden) instead of pushing the title to zero width. */
+   clip instead of pushing the title to zero width. The collapse chevron is
+   always the final action, matching the high-end tool-window header rhythm. */
 .section-card.ant-card .tool-window-actions {
   margin-inline-start: auto;
   display: inline-flex;
@@ -87,16 +85,29 @@
 }
 
 .section-card.ant-card > .tool-window-body {
-  padding: 8px;
+  padding: 10px 12px 12px;
   min-height: 0;
   /* Vertical scroll when the docked panel is shrunk; horizontal clip so
-     wide rows stay inside the card (they can scroll internally). */
+     wide rows stay inside the island (they can scroll internally). */
   overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   flex: 1;
   border-radius: 0;
+  scrollbar-gutter: stable;
+}
+
+/* Overflowing bodies get a very quiet top depth cue only after scrollTop > 0;
+   the header itself remains completely borderless. */
+.section-card.ant-card > .tool-window-body.is-scrolled {
+  box-shadow: inset 0 10px 8px -10px rgba(0, 0, 0, 0.38);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px);
+}
+
+:root[data-theme="light"] .section-card.ant-card > .tool-window-body.is-scrolled {
+  box-shadow: inset 0 10px 8px -10px rgba(15, 23, 42, 0.18);
 }
 
 /* The Card body clearfix pseudo-elements would become empty flex items. */
@@ -109,14 +120,27 @@
   display: none;
 }
 
+/* Collapsed sections become compact rounded strips over the canvas: exactly
+   36px tall so they align pixel-perfectly with their shrunken host panels.
+   Zero vertical header padding centers even 28px action buttons in the strip
+   (5px padding + 28px content would otherwise stretch the card to 38px). */
+.section-card.is-collapsed.ant-card {
+  height: 36px;
+  min-height: 36px;
+  background: var(--bg-panel);
+}
+
+.section-card.is-collapsed.ant-card > .tool-window-header {
+  height: 36px;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 /* Full-height panes (preview + diagnostics) use the whole body. */
 .section-card.is-fill.ant-card {
   height: 100%;
-  border-bottom: none;
-}
-
-.section-card.is-fill.ant-card > .tool-window-header {
-  border-bottom: 1px solid var(--border-divider);
+  border: none;
 }
 
 /* Flush bodies for the fill panes — console/preview manage their own padding. */
@@ -137,18 +161,33 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 4px 4px;
+  padding: 0 6px 6px;
 }
 
+/* XS chevron: 12px glyph in a 16px hit target. */
 .ant-btn.icon-btn.section-collapse-btn {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
+}
+
+.ant-btn.icon-btn.section-collapse-btn .codicon {
+  font-size: 12px;
 }
 
 .ant-btn.icon-btn.section-collapse-btn:not(:disabled):hover,
 .ant-btn.icon-btn.section-collapse-btn:focus-visible {
-  background: var(--bg-hover);
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
   outline: none;
+}
+
+/* Section title icons are MD (16px) and optically centered by flex layout. */
+.section-title-icon {
+  font-size: 16px !important;
+  color: var(--text-secondary);
 }
 
 /* Multiline error text inside sections (e.g. the AVD list error). */

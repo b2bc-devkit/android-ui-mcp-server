@@ -5,7 +5,7 @@
  * Rare actions (screen on/off, stream start/stop) live in the trailing
  * overflow menu instead of a second row of labeled buttons.
  */
-import { Dropdown, Spin, Tooltip, type MenuProps } from 'antd';
+import { Dropdown, Tooltip, type MenuProps } from 'antd';
 import type React from 'react';
 import { useMemo } from 'react';
 import type { LivePreviewActions } from '../hooks/useLivePreview.js';
@@ -142,7 +142,7 @@ export function HardwareControls({
                 aria-label={btn.title}
                 data-testid={`live-preview-btn-${btn.key}`}
               >
-                {busyKey === btn.key ? <Spin size="small" /> : btn.icon}
+                {busyKey === btn.key ? <Codicon name="loading" spin /> : btn.icon}
               </button>
             </Tooltip>
           ))}

@@ -5,6 +5,7 @@
 import { Input, Modal, Typography } from 'antd';
 import type React from 'react';
 import { useCallback } from 'react';
+import { Codicon } from './ui/index.js';
 
 const INPUT_MARGIN_TOP_8_STYLE: React.CSSProperties = { marginTop: 8 };
 
@@ -57,6 +58,7 @@ export function RenameEmulatorModal({
       okText={t('emulatorsRename')}
       cancelText={t('close')}
       confirmLoading={confirmLoading}
+      closeIcon={<Codicon name="close" />}
     >
       <Typography.Text>{t('emulatorsRenameNewNameLabel')}</Typography.Text>
       <Input

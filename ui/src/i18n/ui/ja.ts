@@ -82,7 +82,8 @@ export const ja = {
   sessionDetailUiAutomator: 'UiAutomator サーバー',
   quickReconnectButton: '今すぐ接続してください',
   quickReconnectRequested: 'クイック WiFi 接続リクエストが送信されました。',
-  wizardLockedBySessions: 'アシスタントはアクティブなセッションによってロックされています。',
+  wizardLockedBySessions: 'アシスタントはロックされています',
+  wizardLockedBySessionsHint: 'アクティブなセッションを切断すると接続設定を変更できます。',
   aboutApp: 'このアプリについて',
   setupTitle: 'Android MCP Server を設定',
   setupDescription:

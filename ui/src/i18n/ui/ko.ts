@@ -81,7 +81,8 @@ export const ko = {
   sessionDetailUiAutomator: 'UiAutomator 서버',
   quickReconnectButton: '지금 연결하세요',
   quickReconnectRequested: '빠른 WiFi 연결 요청이 전송되었습니다.',
-  wizardLockedBySessions: '도움이 활성 세션으로 인해 잠겨 있습니다.',
+  wizardLockedBySessions: '마법사 잠김',
+  wizardLockedBySessionsHint: '활성 세션을 해제하면 연결 설정을 변경할 수 있습니다.',
   aboutApp: '이 앱에 대하여',
   setupTitle: 'Android MCP Server 설정',
   setupDescription:

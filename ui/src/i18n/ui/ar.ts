@@ -81,7 +81,8 @@ export const ar = {
   sessionDetailUiAutomator: 'خادم UiAutomator',
   quickReconnectButton: 'اتصل الآن',
   quickReconnectRequested: 'تم إرسال طلب الاتصال السريع WiFi.',
-  wizardLockedBySessions: 'مساعد الإعداد مقفل بسبب الجلسات النشطة.',
+  wizardLockedBySessions: 'مساعد الإعداد مقفل',
+  wizardLockedBySessionsHint: 'افصل جلسة نشطة لتغيير إعداد الاتصال.',
   aboutApp: 'حول هذا التطبيق',
   setupTitle: 'إعداد Android MCP Server',
   setupDescription:

@@ -19,6 +19,7 @@ import {
   IconButton,
   ListRow,
   SectionTitle,
+  StatusDot,
 } from './ui/index.js';
 
 /**
@@ -106,13 +107,18 @@ function AgentRow({
   }, [agent.id, onDisconnectAgent]);
 
   const stateLabel = agent.inUse ? t('inUse') : t('idle');
-  const meta = `${agent.label} • ${stateLabel} • ${agent.activeInvocations} ${t('agentCalls')}`;
+  const meta = `${agent.label} • ${stateLabel}`;
 
   return (
     <ListRow
       className={`agent-row${agent.inUse ? ' is-active' : ' is-idle'}`}
       icon={<Codicon name="robot" className="agent-row-icon" />}
-      title={<span className="agent-row-id">{agent.id}</span>}
+      title={
+        <>
+          <span className="agent-row-id">{agent.id}</span>
+          <StatusDot status={agent.inUse ? 'on' : 'off'} title={stateLabel} />
+        </>
+      }
       subtitle={
         <>
           <span>{meta}</span>
@@ -128,14 +134,19 @@ function AgentRow({
         </>
       }
       actions={
-        <IconButton
-          tone="danger"
-          icon={<Codicon name="debug-disconnect" />}
-          onClick={handleDisconnect}
-          loading={sessionActionInFlight === actionKey}
-          disabled={sessionActionInFlight !== null}
-          title={t('disconnect')}
-        />
+        <>
+          <span className="agent-calls-pill">
+            {agent.activeInvocations} {t('agentCalls')}
+          </span>
+          <IconButton
+            tone="danger"
+            icon={<Codicon name="debug-disconnect" />}
+            onClick={handleDisconnect}
+            loading={sessionActionInFlight === actionKey}
+            disabled={sessionActionInFlight !== null}
+            title={t('disconnect')}
+          />
+        </>
       }
     />
   );

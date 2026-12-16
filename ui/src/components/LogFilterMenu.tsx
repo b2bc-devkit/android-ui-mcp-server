@@ -5,8 +5,8 @@
  *   (`scrcpy`, `uia2`, `net`/`Network traffic`, `daemon`, …). All entries
  *   are enabled by default; a component disappears only when unchecked.
  */
-import type { CheckboxChangeEvent, MenuProps } from 'antd';
-import { Checkbox, Dropdown } from 'antd';
+import type { MenuProps } from 'antd';
+import { Dropdown } from 'antd';
 import type React from 'react';
 import { useCallback, useMemo } from 'react';
 import { LOG_COMPONENT_OTHER } from '../utils/logHelpers.js';
@@ -126,8 +126,51 @@ export interface LogFilterMenuProps {
   onToggleComponent: (component: string, checked: boolean) => void;
 }
 
-/** Single level checkbox item inside the filter dropdown. */
-function LogLevelCheckbox({
+interface FilterOptionProps {
+  checked: boolean;
+  label: React.ReactNode;
+  onToggle: (checked: boolean) => void;
+  /** Stable legacy/test hook applied to the native checkbox input. */
+  inputClassName?: string;
+}
+
+/** Shared custom filter row — the checkmark communicates selection while the
+ * menu stays visually aligned with the app's floating-glass dropdowns. */
+function FilterOption({
+  checked,
+  label,
+  onToggle,
+  inputClassName,
+}: FilterOptionProps): React.ReactElement {
+  const stopMenuClose = useCallback((e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  }, []);
+  const onChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      e.stopPropagation();
+      onToggle(e.target.checked);
+    },
+    [onToggle],
+  );
+  return (
+    <label className={`log-filter-option${checked ? ' is-checked' : ''}`}>
+      <input
+        type="checkbox"
+        className={`log-filter-native${inputClassName ? ` ${inputClassName}` : ''}`}
+        checked={checked}
+        onClick={stopMenuClose}
+        onChange={onChange}
+      />
+      <span className="log-filter-check" aria-hidden="true">
+        <Codicon name="check" />
+      </span>
+      {label}
+    </label>
+  );
+}
+
+/** Single level item inside the filter dropdown. */
+function LogLevelOption({
   level,
   checked,
   label,
@@ -138,26 +181,29 @@ function LogLevelCheckbox({
   label: string;
   onToggle: (key: keyof LogLevelFilterState, checked: boolean) => void;
 }): React.ReactElement {
-  const onChange = useCallback(
-    (e: CheckboxChangeEvent) => onToggle(level, e.target.checked),
+  const onToggleChecked = useCallback(
+    (nextChecked: boolean) => onToggle(level, nextChecked),
     [level, onToggle],
   );
   return (
-    <Checkbox
+    <FilterOption
       checked={checked}
-      onChange={onChange}
-      className={`log-filter-checkbox log-filter-checkbox-${level}`}
-    >
-      <span className={`log-level-badge log-level-badge-${level}`}>
-        {level.charAt(0).toUpperCase()}
-      </span>
-      {label}
-    </Checkbox>
+      onToggle={onToggleChecked}
+      inputClassName={`log-filter-checkbox-${level}`}
+      label={
+        <>
+          <span className={`log-level-badge log-level-badge-${level}`}>
+            {level.charAt(0).toUpperCase()}
+          </span>
+          <span className="log-filter-component-label">{label}</span>
+        </>
+      }
+    />
   );
 }
 
-/** Single component checkbox item inside the filter dropdown. */
-function ComponentCheckbox({
+/** Single component item inside the filter dropdown. */
+function ComponentOption({
   component,
   checked,
   label,
@@ -168,14 +214,16 @@ function ComponentCheckbox({
   label: string;
   onToggle: (component: string, checked: boolean) => void;
 }): React.ReactElement {
-  const onChange = useCallback(
-    (e: CheckboxChangeEvent) => onToggle(component, e.target.checked),
+  const onToggleChecked = useCallback(
+    (nextChecked: boolean) => onToggle(component, nextChecked),
     [component, onToggle],
   );
   return (
-    <Checkbox checked={checked} onChange={onChange} className="log-filter-checkbox">
-      {label}
-    </Checkbox>
+    <FilterOption
+      checked={checked}
+      onToggle={onToggleChecked}
+      label={<span className="log-filter-component-label">{label}</span>}
+    />
   );
 }
 
@@ -192,7 +240,7 @@ export function LogFilterMenu({
       items: LEVEL_KEYS.map((level) => ({
         key: `level-${level}`,
         label: (
-          <LogLevelCheckbox
+          <LogLevelOption
             level={level}
             checked={filter[level]}
             label={t(LEVEL_I18N_KEYS[level])}
@@ -209,7 +257,7 @@ export function LogFilterMenu({
       items: components.map((component) => ({
         key: `component-${component}`,
         label: (
-          <ComponentCheckbox
+          <ComponentOption
             component={component}
             checked={!disabledComponents.has(component)}
             label={componentLabel(component, t)}

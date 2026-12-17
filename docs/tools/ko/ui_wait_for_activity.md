@@ -8,18 +8,20 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | 대기할 Activity 이름, 예: `com.example.app/.MainActivity` 또는 `.MainActivity` |
-| timeout | number | | 10000 | 최대 대기 시간 (밀리초) |
-| interval | number | | 500 | 폴링 간격 (밀리초) |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | 대기할 Activity 이름, 예: `com.example.app/.MainActivity` 또는 `.MainActivity` |
+| serial | string |  | 선택적 기기 시리얼 |
+| timeoutMs | number |  | 최대 대기 시간 (밀리초) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

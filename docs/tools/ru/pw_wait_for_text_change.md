@@ -8,14 +8,14 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | Целевой селектор для наблюдения за текстом |
-| containsText | string | | — | Ожидать, пока текст не будет содержать эту строку |
-| notContainsText | string | | — | Ожидать, пока текст больше не будет содержать эту строку |
-| timeoutMs | number | да | — | Максимальное время ожидания в миллисекундах |
-| pollIntervalMs | number | | 3000 | Интервал опроса в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+| originalText | string | ✓ | — | Исходное текстовое содержимое для сравнения |
+| selector | string | ✓ | — | Целевой селектор для наблюдения за текстом |
+| serial | string |  | — | Необязательный серийный номер устройства |
+| timeoutMs | number |  | `5000` | Максимальное время ожидания в миллисекундах |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -26,19 +26,11 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

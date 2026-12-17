@@ -10,29 +10,19 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
 | text | string | ✓ | टाइप करने के लिए टेक्स्ट |
-| selector | string | | टाइप करने से पहले फ़ोकस करने के लिए XPath सिलेक्टर (नेटिव) या CSS सिलेक्टर (WebView) |
-| webview | boolean | | यदि `true`, तो WebView DOM एलिमेंट में टाइप करें |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-फ़ोकस्ड फ़ील्ड में टाइप करें:
-```json
-{ "text": "hello@example.com" }
-```
-
-विशिष्ट एलिमेंट को टारगेट करें:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-WebView में टाइप करें:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

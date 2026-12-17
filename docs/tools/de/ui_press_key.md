@@ -25,21 +25,19 @@ Sendet ein `KEYCODE_*`-Ereignis über `adb shell input keyevent`. Unterstützt b
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Tastenname (siehe Tabelle) oder ein numerischer Android-Tastencode |
-| serial | string | | Optionale Seriennummer des Geräts |
+| keycode | string | ✓ | Tastenname (siehe Tabelle) oder ein numerischer Android-Tastencode |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

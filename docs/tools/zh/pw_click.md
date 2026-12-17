@@ -8,12 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright 风格的选择器（CSS、XPath、`text=`、`role=` 等） |
-| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 风格的选择器（CSS、XPath、`text=`、`role=` 等） |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -23,10 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

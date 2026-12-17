@@ -18,19 +18,16 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, या `status` |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-रिकॉर्डिंग शुरू करें:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-रोकें और एक्शन प्राप्त करें:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

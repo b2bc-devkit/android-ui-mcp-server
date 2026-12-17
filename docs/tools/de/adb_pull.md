@@ -8,11 +8,13 @@ Eine Datei vom verbundenen Android-Gerät auf den lokalen Rechner übertragen.
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Pfad auf dem Gerät, z. B. `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | Lokaler Pfad, unter dem die Datei gespeichert werden soll |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| remotePath | string | ✓ | Pfad auf dem Gerät, z. B. `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

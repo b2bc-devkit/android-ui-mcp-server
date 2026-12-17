@@ -8,22 +8,19 @@ Scrollt in die angegebene Richtung, bis das Zielelement sichtbar ist, oder scrol
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | | XPath-Selektor des Zielelements, zu dem gescrollt werden soll |
-| direction | string | | Scrollrichtung: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Anzahl der Scroll-Schritte (Standard: 5) |
-| containerSelector | string | | XPath des scrollbaren Containers (Standard: erste scrollbare Ansicht) |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| xpath | string | ✓ | XPath-Selektor des Zielelements, zu dem gescrollt werden soll |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Nach unten scrollen, bis das Element sichtbar ist:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-In einer horizontalen Liste nach links scrollen:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@ Sets a value in a React controlled input using the native value setter and dispa
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | CSS selector for the target input element |
-| value | string | yes | — | Value to set in the input |
-| events | string[] | | ["input", "change"] | Events to dispatch after setting the value |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS selector of the input element |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+| value | string | ✓ | Value to set |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -25,10 +25,11 @@ Sets a value in a React controlled input using the native value setter and dispa
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

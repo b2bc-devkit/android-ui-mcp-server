@@ -8,22 +8,19 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | 一致させるテキスト |
-| exact | boolean | | true | `true` の場合、テキストは完全一致する必要あり。`false` の場合、部分一致を使用。 |
-| includeContentDescription | boolean | | true | `contentDescription` / アクセシビリティラベルも検索 |
-| clickableOnly | boolean | | true | クリック可能とマークされた要素のみ一致 |
-| serial | string | | — | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | オプションのデバイスシリアル |
+| text | string | ✓ | 一致させるテキスト |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-完全一致:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-部分一致:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,21 +8,19 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`、`landscape`、`portrait_reverse`、`landscape_reverse`、または `auto` |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| direction | string | ✓ | 目標の回転方向. 使用可能な値: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

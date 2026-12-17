@@ -8,13 +8,19 @@ XPath द्वारा पहचाने गए UI एलिमेंट प�
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | हाइलाइट करने के लिए एलिमेंट की पहचान करने वाला XPath सिलेक्टर |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| xpath | string | ✓ | हाइलाइट करने के लिए एलिमेंट की पहचान करने वाला XPath सिलेक्टर |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

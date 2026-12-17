@@ -25,21 +25,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| key | string | ✓ | اسم المفتاح (انظر الجدول) أو كود مفتاح Android رقمي |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| keycode | string | ✓ | اسم المفتاح (انظر الجدول) أو كود مفتاح Android رقمي |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

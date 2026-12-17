@@ -8,14 +8,14 @@ Pollt wiederholt den Textinhalt eines Elements und wartet, bis eine Bedingung er
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | Ziel-Selektor, von dem der Text beobachtet wird |
-| containsText | string | | — | Warten, bis der Text diese Zeichenkette enthält |
-| notContainsText | string | | — | Warten, bis der Text diese Zeichenkette nicht mehr enthält |
-| timeoutMs | number | ✓ | — | Maximale Wartezeit in Millisekunden |
-| pollIntervalMs | number | | 3000 | Polling-Intervall in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+| originalText | string | ✓ | — | Der ursprüngliche Textinhalt zum Vergleich |
+| selector | string | ✓ | — | Ziel-Selektor, von dem der Text beobachtet wird |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+| timeoutMs | number |  | `5000` | Maximale Wartezeit in Millisekunden |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -25,19 +25,11 @@ Pollt wiederholt den Textinhalt eines Elements und wartet, bis eine Bedingung er
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#loading",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 2000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

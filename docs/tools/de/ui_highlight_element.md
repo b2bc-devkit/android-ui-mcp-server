@@ -8,13 +8,19 @@ Zeichnet ein farbiges Overlay oder einen Rahmen auf ein UI-Element, das durch XP
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath-Selektor, der das hervorzuhebende Element identifiziert |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| xpath | string | ✓ | XPath-Selektor, der das hervorzuhebende Element identifiziert |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

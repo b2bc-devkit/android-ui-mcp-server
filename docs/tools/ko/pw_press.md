@@ -8,20 +8,19 @@ WebView에서 선택된 요소의 컨텍스트에서 키보드 키를 누릅니�
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 대상 요소의 Playwright 스타일 셀렉터 |
-| key | string | ✓ | — | 누를 키보드 키 (예: `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | 브라우저 기본값 | Playwright 작업 타임아웃 (밀리초) |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| key | string | ✓ | 누를 키보드 키 (예: `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

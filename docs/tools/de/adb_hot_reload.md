@@ -10,11 +10,12 @@ Das Tool speichert den zuletzt verwendeten `apkPath` und `packageName` im Speich
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| apkPath | string | (erster Aufruf) | Pfad zur neu gebauten APK-Datei. Optional, falls zuvor angegeben — der zuletzt verwendete Pfad wird automatisch zwischengespeichert. |
-| packageName | string | (erster Aufruf) | Paketname der App. Beim ersten Aufruf erforderlich; für nachfolgende Aufrufe zwischengespeichert. |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| package | string | ✓ | Paketname der App. Beim ersten Aufruf erforderlich; für nachfolgende Aufrufe zwischengespeichert. |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -23,15 +24,10 @@ Das Tool speichert den zuletzt verwendeten `apkPath` und `packageName` im Speich
 
 ## Beispiele
 
-Erster Aufruf:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-Nachfolgende Aufrufe — wiederholt mit zwischengespeichertem Pfad:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

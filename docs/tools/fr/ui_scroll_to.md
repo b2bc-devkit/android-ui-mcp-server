@@ -8,22 +8,19 @@ Fait défiler dans la direction spécifiée jusqu'à ce que l'élément cible so
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| selector | string | | Sélecteur XPath de l'élément cible vers lequel faire défiler |
-| direction | string | | Direction du défilement : `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Nombre d'étapes de défilement (par défaut : 5) |
-| containerSelector | string | | XPath du conteneur défilant (par défaut : première vue défilante) |
-| serial | string | | Numéro de série de l'appareil (facultatif) |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| xpath | string | ✓ | Sélecteur XPath de l'élément cible vers lequel faire défiler |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
-Faire défiler vers le bas jusqu'à ce que l'élément soit visible :
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Faire défiler vers la gauche dans une liste horizontale :
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

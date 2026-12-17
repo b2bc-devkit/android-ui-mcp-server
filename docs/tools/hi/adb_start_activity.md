@@ -8,48 +8,21 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| packageName | string | (या action) | ऐप पैकेज नाम, जैसे `com.example.myapp`। `action` सेट न होने पर आवश्यक। |
-| activity | string | | Activity क्लास नाम, जैसे `.MainActivity` या `com.example.app.MainActivity`। कंपोनेंट बनाने के लिए `packageName` के साथ मिलाया जाता है। |
-| action | string | | इंटेंट एक्शन, जैसे `android.intent.action.VIEW`। अकेले या `packageName`/`activity` के साथ उपयोग करें। |
-| data | string | | इंटेंट डेटा URI, जैसे `https://example.com` या `package:com.example.app`। |
-| extras | object | | स्ट्रिंग एक्स्ट्रा के रूप में पास करने के लिए की-वैल्यू जोड़े। नंबर `--ei` के रूप में, बूलियन `--ez` के रूप में पास किए जाते हैं। |
-| flags | string | | हेक्स के रूप में इंटेंट फ्लैग्स, जैसे `0x10000000` (FLAG_ACTIVITY_NEW_TASK)। |
-| waitForLaunch | boolean | | यदि `true`, तो `-W` फ्लैग शामिल करें ताकि कमांड Activity के पूरी तरह लॉन्च होने तक प्रतीक्षा करे। |
-| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल। |
+| action | string |  | इंटेंट एक्शन, जैसे `android.intent.action.VIEW`। अकेले या `packageName`/`activity` के साथ उपयोग करें। |
+| component | string | ✓ | कॉम्पोनेंट नाम, जैसे 'com.example/.MainActivity' |
+| data | string |  | इंटेंट डेटा URI, जैसे `https://example.com` या `package:com.example.app`। |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल। |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-एक विशिष्ट Activity खोलें:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "activity": ".MainActivity"
+  "component": "com.example.myapp/.MainActivity"
 }
 ```
-
-URL खोलें:
-```json
-{
-  "action": "android.intent.action.VIEW",
-  "data": "https://example.com"
-}
-```
-
-ऐप सेटिंग्स खोलें:
-```json
-{
-  "action": "android.settings.APPLICATION_DETAILS_SETTINGS",
-  "data": "package:com.example.app"
-}
-```
-
-एक्स्ट्रा पास करें:
-```json
-{
-  "packageName": "com.example.app",
-  "activity": ".DeepLinkActivity",
-  "extras": { "userId": "123", "debugMode": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,12 @@ Verwendet die injizierte Playwright-Automatisierungs-Engine, um alle Elemente zu
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-artiger Selektor (CSS, XPath, `text=`, `role=`, etc.) |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-artiger Selektor (CSS, XPath, `text=`, `role=`, etc.) |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

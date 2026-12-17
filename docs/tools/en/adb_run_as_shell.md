@@ -10,24 +10,21 @@ Runs a shell command as if it were executed by the app itself, in its own UID co
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Android package name to run as, e.g. `com.example.myapp` |
-| command | string | ✓ | Shell command to execute under run-as context |
-| serial | string | | Optional device serial when multiple devices are connected |
+| command | string | ✓ | Shell command to execute within the package context |
+| package | string | ✓ | Debuggable package name to run as |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

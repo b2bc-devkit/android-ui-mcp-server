@@ -8,13 +8,13 @@ Usa `scrollBy()` do JavaScript para rolar dentro de um WebView. Ao contrário de
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | Seletor CSS/Playwright do elemento rolável (opcional — padrão é a página) |
-| deltaX | number | | 0 | Delta de rolagem horizontal em pixels (positivo = direita) |
-| deltaY | number | | 0 | Delta de rolagem vertical em pixels (positivo = baixo) |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+| serial | string |  | — | Serial opcional do dispositivo |
+| x | number |  | `0` | Deslocamento horizontal de rolagem (padrão 0) |
+| y | number |  | `0` | Deslocamento vertical de rolagem (padrão 0) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -25,14 +25,11 @@ Usa `scrollBy()` do JavaScript para rolar dentro de um WebView. Ao contrário de
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

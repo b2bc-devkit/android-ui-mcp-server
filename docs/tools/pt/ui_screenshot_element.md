@@ -8,17 +8,19 @@ Captura apenas a área da tela ocupada pelo elemento de UI identificado pelo sel
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| selector | string | ✓ | Seletor XPath para identificar o elemento |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+| xpath | string | ✓ | Seletor XPath para identificar o elemento |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

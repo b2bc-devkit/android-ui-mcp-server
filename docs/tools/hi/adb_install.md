@@ -8,23 +8,20 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | इंस्टॉल करने के लिए APK फ़ाइल का पाथ |
-| reinstall | boolean | | false | पहले से इंस्टॉल होने पर पुनःइंस्टॉल करें (डेटा बनाए रखता है) |
-| grantPermissions | boolean | | false | इंस्टॉल के दौरान सभी रनटाइम अनुमतियाँ प्रदान करें |
-| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | इंस्टॉल करने के लिए APK फ़ाइल का पाथ |
+| replace | boolean |  | पहले से इंस्टॉल होने पर पुनःइंस्टॉल करें (डेटा बनाए रखता है) |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

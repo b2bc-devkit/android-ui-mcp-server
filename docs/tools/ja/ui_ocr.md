@@ -10,14 +10,14 @@ OCR（光学式文字認識）を使用して画面からテキストを抽出�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | 説明 |
-|-----------|------|----------|-------------|
-| region | object | | OCRの前に特定の画面領域にクロップします |
-| region.x | number | | 左端のピクセル座標 |
-| region.y | number | | 上端のピクセル座標 |
-| region.width | number | | 幅（ピクセル） |
-| region.height | number | | 高さ（ピクセル） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | デフォルト | 説明 |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | OCR言語コード（デフォルト: eng）。例: eng, pol, deu, fra, spa |
+| region | object |  | — | OCRの前に特定の画面領域にクロップします |
+| returnWords | boolean |  | `false` | 単語レベルのバウンディングボックスを結果に含める（デフォルト: false） |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 

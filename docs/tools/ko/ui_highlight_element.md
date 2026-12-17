@@ -8,13 +8,19 @@ XPath로 식별된 UI 요소에 색상 오버레이 또는 테두리를 그립�
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 강조 표시할 요소를 식별하는 XPath 셀렉터 |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+| xpath | string | ✓ | 강조 표시할 요소를 식별하는 XPath 셀렉터 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

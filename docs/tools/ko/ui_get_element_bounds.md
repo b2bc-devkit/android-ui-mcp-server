@@ -8,28 +8,19 @@ UI 계층 구조에서 주어진 조건과 일치하는 요소를 검색하고 �
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| className | string | | Android 클래스 이름, 예: `android.widget.Button` |
-| text | string | | 정확한 텍스트 일치 |
-| resourceId | string | | 리소스 ID, 예: `com.example:id/submit` |
-| contentDesc | string | | 콘텐츠 설명 / 접근성 라벨 |
-| packageName | string | | 패키지 이름 필터 |
-| xpath | string | | 원시 XPath, 예: `//node[@text="OK"]` |
-| serial | string | | 선택적 기기 시리얼 |
-
-최소 하나의 필터 조건이 제공되어야 합니다.
+| serial | string |  | 선택적 기기 시리얼 |
+| xpath | string | ✓ | 원시 XPath, 예: `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

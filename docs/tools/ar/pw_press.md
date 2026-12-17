@@ -8,20 +8,19 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | محدد بنمط Playwright للعنصر المستهدف |
-| key | string | ✓ | — | مفتاح لوحة المفاتيح للضغط (مثل `Enter`، `Space`، `Tab`، `Escape`، `ArrowDown`) |
-| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| key | string | ✓ | مفتاح لوحة المفاتيح للضغط (مثل `Enter`، `Space`، `Tab`، `Escape`، `ArrowDown`) |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

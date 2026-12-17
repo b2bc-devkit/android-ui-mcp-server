@@ -15,25 +15,17 @@ UI階層をスキャンして一般的なダイアログ/ポップアップボ�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` はAllow/OK/Grantなどをクリック。`reject` はDeny/Cancelなどをクリック。 |
-| customLabels | string[] | | — | 検索するカスタムボタンラベル（組み込みラベルより先にチェック） |
-| serial | string | | — | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| buttonText | string |  | クリックするダイアログボタンのテキスト（デフォルト "OK"） |
+| serial | string |  | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-パーミッションダイアログを許可:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-ダイアログを閉じる/キャンセル:
-```json
-{ "action": "reject" }
-```
-
-カスタムボタンラベル:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

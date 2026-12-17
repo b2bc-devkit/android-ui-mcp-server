@@ -20,18 +20,16 @@ No **modo WebView** (`webview: true`): limpa o texto no DOM do WebView conectado
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Seletor (veja os formatos acima). Para o modo WebView, use um seletor CSS. |
-| webview | boolean | | Se `true`, limpa o texto no DOM do WebView conectado usando seletor CSS |
-| serial | string | | Serial do dispositivo opcional |
+| serial | string |  | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

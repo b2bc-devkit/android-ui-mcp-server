@@ -8,11 +8,12 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | 평가할 JavaScript 표현식 |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초). 결과가 느리게 생성되는 스크립트의 경우 증가시키세요 |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | 평가할 JavaScript 표현식 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 

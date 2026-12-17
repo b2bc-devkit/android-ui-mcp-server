@@ -8,18 +8,20 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | 제거할 앱의 패키지 이름, 예: `com.example.app` |
-| keepData | boolean | | false | 제거 후 앱 데이터 및 캐시 디렉토리 유지 |
-| serial | string | | — | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| keepData | boolean |  | 제거 후 앱 데이터 및 캐시 디렉토리 유지 |
+| package | string | ✓ | 제거할 앱의 패키지 이름, 예: `com.example.app` |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
-
-```json
-{ "packageName": "com.example.app", "keepData": true }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,11 +10,12 @@ The tool caches the last used `apkPath` and `packageName` in-memory for the life
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| apkPath | string | (first call) | Path to the rebuilt APK file. Optional if previously provided — the last used path is cached automatically. |
-| packageName | string | (first call) | Package name of the app. Required on first call; cached for subsequent calls. |
-| serial | string | | Optional device serial when multiple devices are connected |
+| package | string | ✓ | Package name to reload |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,15 +24,10 @@ The tool caches the last used `apkPath` and `packageName` in-memory for the life
 
 ## Examples
 
-First call:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-Subsequent calls — reruns with cached path:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

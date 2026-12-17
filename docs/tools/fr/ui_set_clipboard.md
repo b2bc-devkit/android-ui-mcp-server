@@ -8,10 +8,12 @@ Définir le contenu du presse-papiers Android avec une valeur de texte donnée.
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série de l'appareil lorsque plusieurs appareils sont connectés (facultatif) |
 | text | string | ✓ | Texte à écrire dans le presse-papiers |
-| serial | string | | Numéro de série de l'appareil lorsque plusieurs appareils sont connectés (facultatif) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

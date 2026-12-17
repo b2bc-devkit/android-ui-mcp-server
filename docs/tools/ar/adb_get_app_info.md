@@ -8,13 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | اسم حزمة التطبيق، مثل `com.example.myapp` |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+| package | string | ✓ | اسم حزمة التطبيق، مثل `com.example.myapp` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

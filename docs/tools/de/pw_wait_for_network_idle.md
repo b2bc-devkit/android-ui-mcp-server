@@ -8,11 +8,12 @@ Warten, bis die WebView keine ausstehenden XHR- oder Fetch-Anfragen mehr hat.
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | Maximale Wartezeit in Millisekunden |
-| idleTime | number | | 500 | Mindestdauer ohne ausstehende Anfragen, um das Netzwerk als leerlaufend zu betrachten (ms) |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+| timeoutMs | number |  | `5000` | Maximale Wartezeit in Millisekunden |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -22,10 +23,8 @@ Warten, bis die WebView keine ausstehenden XHR- oder Fetch-Anfragen mehr hat.
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

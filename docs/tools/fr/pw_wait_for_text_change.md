@@ -8,14 +8,14 @@ Sonde le contenu textuel d'un élément dans un WebView à des intervalles confi
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Défaut | Description |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | Sélecteur cible à observer pour le texte |
-| containsText | string | | — | Attend que le texte contienne cette chaîne |
-| notContainsText | string | | — | Attend que le texte ne contienne plus cette chaîne |
-| timeoutMs | number | yes | — | Temps d'attente maximum en millisecondes |
-| pollIntervalMs | number | | 3000 | Intervalle de sondage en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+| originalText | string | ✓ | — | Le contenu texte d'origine servant de comparaison |
+| selector | string | ✓ | — | Sélecteur cible à observer pour le texte |
+| serial | string |  | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| timeoutMs | number |  | `5000` | Temps d'attente maximum en millisecondes |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -26,19 +26,11 @@ Sonde le contenu textuel d'un élément dans un WebView à des intervalles confi
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

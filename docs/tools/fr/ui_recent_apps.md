@@ -8,9 +8,11 @@ Envoie un événement `KEYCODE_APP_SWITCH` pour ouvrir la vue des applications r
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

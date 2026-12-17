@@ -10,13 +10,19 @@ PSS (Proportional Set Size) ब्रेकडाउन लौटाता ह�
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | ऐप पैकेज नाम, जैसे `com.example.myapp` |
-| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+| package | string | ✓ | ऐप पैकेज नाम, जैसे `com.example.myapp` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

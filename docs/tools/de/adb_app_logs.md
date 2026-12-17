@@ -12,20 +12,13 @@ Die Protokollfilterung verwendet `adb logcat` mit PID-basierter Filterung, die a
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Paketname der Anwendung, z. B. `com.example.myapp` |
-| lines | number | | 200 | Maximale Protokollzeilen pro Kategorie |
-| logLevel | string | | `DEBUG` | Mindeststufe: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Java/Kotlin-Anwendungsprotokolle einbeziehen |
-| includeWebViewLogs | boolean | | true | WebView/React Native JS-Konsolenprotokolle einbeziehen |
-| includeNativeLogs | boolean | | true | Native C/C++ NDK-Protokolle einbeziehen |
-| includeSystemLogs | boolean | | true | Systemprotokolle in Bezug auf die App einbeziehen |
-| includeCrashLogs | boolean | | true | Absturzprotokolle und Stack-Traces einbeziehen |
-| since | string | | — | Nur Protokolle seit diesem Zeitstempel zurückgeben (z. B. `"MM-DD HH:MM:SS.mmm"` oder relativ wie `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Nur Protokolle seit dem letzten Aufruf dieses Tools für dieses Paket zurückgeben |
-| clearBuffer | boolean | | false | Logcat-Puffer vor dem Lesen leeren |
-| serial | string | | — | Seriennummer des Zielgeräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| count | number |  | Maximale Protokollzeilen pro Kategorie |
+| package | string | ✓ | Paketname der Anwendung, z. B. `com.example.myapp` |
+| serial | string |  | Seriennummer des Zielgeräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -35,15 +28,10 @@ Die Protokollfilterung verwendet `adb logcat` mit PID-basierter Filterung, die a
 
 ## Beispiele
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

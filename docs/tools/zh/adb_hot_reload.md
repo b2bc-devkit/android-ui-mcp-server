@@ -10,11 +10,12 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| apkPath | string | (首次调用) | 重新构建的 APK 文件路径。如果之前已提供则为可选——上次使用的路径会自动缓存。 |
-| packageName | string | (首次调用) | 应用的包名。首次调用时必填；后续调用会缓存。 |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+| package | string | ✓ | 应用的包名。首次调用时必填；后续调用会缓存。 |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -23,15 +24,10 @@
 
 ## 示例
 
-首次调用：
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-后续调用——使用缓存路径重新运行：
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

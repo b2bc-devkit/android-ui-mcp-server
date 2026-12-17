@@ -8,13 +8,13 @@ Définit la position de défilement à des coordonnées x/y exactes. Si aucun s�
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Sélecteur CSS/Playwright de l'élément défilant (optionnel — par défaut la page) |
-| x | number | | 0 | Position absolue de défilement horizontal en pixels |
-| y | number | | 0 | Position absolue de défilement vertical en pixels |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| x | number | ✓ | Position absolue de défilement horizontal en pixels |
+| y | number | ✓ | Position absolue de défilement vertical en pixels |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -24,10 +24,11 @@ Définit la position de défilement à des coordonnées x/y exactes. Si aucun s�
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,12 @@ WebViewに保留中のXHRまたはfetchリクエストがなくなるまで待�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | 最大待機時間（ミリ秒） |
-| idleTime | number | | 500 | ネットワークがアイドルとみなされる保留リクエストなしの最小継続時間（ミリ秒） |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | `5000` | 最大待機時間（ミリ秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -22,10 +23,8 @@ WebViewに保留中のXHRまたはfetchリクエストがなくなるまで待�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

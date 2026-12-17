@@ -10,18 +10,21 @@ Tanto `ip` quanto `host` podem ser usados de forma intercambiável.
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| ip | string | (ou host) | — | Endereço IP do dispositivo, ex.: `192.168.1.100`. Pode incluir porta: `192.168.1.100:5555`. Alias para `host`. |
-| host | string | (ou ip) | — | Nome do host ou endereço IP do dispositivo. Alias para `ip`. |
-| port | number | | 5555 | Porta ADB no dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| host | string | ✓ | Nome do host ou endereço IP do dispositivo. Alias para `ip`. |
+| port | number | ✓ | Porta ADB no dispositivo |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-```json
-{ "host": "192.168.1.100", "port": 5555 }
-```
+<!-- TOOL_EXAMPLES_END -->

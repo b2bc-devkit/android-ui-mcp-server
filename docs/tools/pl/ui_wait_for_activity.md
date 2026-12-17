@@ -8,18 +8,20 @@ Sprawdza aktywność na pierwszym planie w regularnych odstępach czasu, aż dop
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| activity | string | ✓ | — | Nazwa aktywności, na którą czekać, np. `com.example.app/.MainActivity` lub po prostu `.MainActivity` |
-| timeout | number | | 10000 | Maksymalny czas oczekiwania w milisekundach |
-| interval | number | | 500 | Interwał sprawdzania w milisekundach |
-| serial | string | | — | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Nazwa aktywności, na którą czekać, np. `com.example.app/.MainActivity` lub po prostu `.MainActivity` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | Maksymalny czas oczekiwania w milisekundach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,16 +10,18 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | الافتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | أحد: `list`، `connect`، `disconnect`، `querySelector`، `click`، `type`، `evaluate`، `getText`، `findByText`، `screenshot`، `getSource`، `navigate`، `getConsoleLog`، `clearConsoleLog` |
-| packageName | string | | — | اسم الحزمة لـ `connect`. إذا تم حذفه، يتم الاتصال بأول WebView متاح تلقائياً |
-| selector | string | | — | محدد CSS لـ `querySelector` / `click` |
-| text | string | | — | النص لـ `type` / `findByText` |
-| script | string | | — | كود JavaScript لـ `evaluate` |
-| url | string | | — | URL لـ `navigate` |
-| lines | number | | 100 | عدد أسطر السجل الحديثة لـ `getConsoleLog` |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| command | string | ✓ | أحد: `list`، `connect`، `disconnect`، `querySelector`، `click`، `type`، `evaluate`، `getText`، `findByText`، `screenshot`، `getSource`، `navigate`، `getConsoleLog`، `clearConsoleLog` |
+| limit | number |  | عدد أسطر السجل الحديثة لـ `getConsoleLog` |
+| packageName | string |  | اسم الحزمة لـ `connect`. إذا تم حذفه، يتم الاتصال بأول WebView متاح تلقائياً |
+| script | string |  | كود JavaScript لـ `evaluate` |
+| selector | string |  | محدد CSS لـ `querySelector` / `click` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| text | string |  | النص لـ `type` / `findByText` |
+| url | string |  | URL لـ `navigate` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## الأوامر
 

@@ -8,10 +8,12 @@ Equivalente a ir em **Configurações → Aplicativos → [App] → Limpar Armaz
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nome do pacote do aplicativo a ser limpo, ex.: `com.example.myapp` |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| package | string | ✓ | Nome do pacote do aplicativo a ser limpo, ex.: `com.example.myapp` |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -20,6 +22,10 @@ Equivalente a ir em **Configurações → Aplicativos → [App] → Limpar Armaz
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

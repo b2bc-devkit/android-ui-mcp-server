@@ -8,13 +8,13 @@ Ustawia pozycję przewijania na dokładne współrzędne x/y. Jeśli nie podano 
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Selektor CSS/Playwright przewijalnego elementu (opcjonalny — domyślnie strona) |
-| x | number | | 0 | Bezwzględna pozycja przewijania w poziomie w pikselach |
-| y | number | | 0 | Bezwzględna pozycja przewijania w pionie w pikselach |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| x | number | ✓ | Bezwzględna pozycja przewijania w poziomie w pikselach |
+| y | number | ✓ | Bezwzględna pozycja przewijania w pionie w pikselach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -24,10 +24,11 @@ Ustawia pozycję przewijania na dokładne współrzędne x/y. Jeśli nie podano 
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

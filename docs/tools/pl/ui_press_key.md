@@ -25,21 +25,19 @@ Wysyła zdarzenie `KEYCODE_*` przez `adb shell input keyevent`. Obsługuje nazwa
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| key | string | ✓ | Nazwa klawisza (patrz tabela) lub numeryczny kod klawisza Android |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| keycode | string | ✓ | Nazwa klawisza (patrz tabela) lub numeryczny kod klawisza Android |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

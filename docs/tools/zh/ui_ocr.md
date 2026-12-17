@@ -10,14 +10,14 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 描述 |
-|-----------|------|----------|-------------|
-| region | object | | OCR 前裁剪到特定屏幕区域 |
-| region.x | number | | 左边缘，以像素为单位 |
-| region.y | number | | 上边缘，以像素为单位 |
-| region.width | number | | 宽度，以像素为单位 |
-| region.height | number | | 高度，以像素为单位 |
-| serial | string | | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 默认值 | 描述 |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | OCR 语言代码（默认：eng）。示例：eng, pol, deu, fra, spa |
+| region | object |  | — | OCR 前裁剪到特定屏幕区域 |
+| returnWords | boolean |  | `false` | 在结果中包含词级边界框（默认：false） |
+| serial | string |  | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 

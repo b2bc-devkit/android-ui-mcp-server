@@ -8,20 +8,19 @@ WebView内の選択された要素のコンテキストでキーボードキー�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | ターゲット要素のPlaywrightスタイルセレクタ |
-| key | string | ✓ | — | 押下するキーボードキー（例: `Enter`、`Space`、`Tab`、`Escape`、`ArrowDown`） |
-| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒） |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| key | string | ✓ | 押下するキーボードキー（例: `Enter`、`Space`、`Tab`、`Escape`、`ArrowDown`） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@ Takes a template image (either from a file path or base64-encoded) and searches 
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (or base64) | — | Path to template image file |
-| templateBase64 | string | (or path) | — | Base64-encoded template image |
-| threshold | number | | 0.8 | Match threshold (0–1). Higher = stricter matching |
-| returnAll | boolean | | false | Return all matches above threshold. Default returns only the best match. |
-| serial | string | | — | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| templateBase64 | string | ✓ | Base64-encoded PNG template image to search for |
+| threshold | number |  | Match confidence threshold 0..1 (default 0.8) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,17 +23,10 @@ Takes a template image (either from a file path or base64-encoded) and searches 
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

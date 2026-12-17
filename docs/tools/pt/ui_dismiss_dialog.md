@@ -15,25 +15,17 @@ Rótulos personalizados são verificados antes dos conjuntos integrados.
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clica em Allow/OK/Grant/etc. `reject` clica em Deny/Cancel/etc. |
-| customLabels | string[] | | — | Rótulos de botão personalizados a procurar (verificados antes dos rótulos integrados) |
-| serial | string | | — | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Texto do botão do diálogo a clicar (padrão "OK") |
+| serial | string |  | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Aceitar um diálogo de permissão:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Fechar/cancelar um diálogo:
-```json
-{ "action": "reject" }
-```
-
-Rótulo de botão personalizado:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,13 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Максимальное время ожидания обновления React Fiber в миллисекундах (на стороне Playwright) |
-| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах. Должен быть больше `timeout` |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+| selector | string | ✓ | — | Целевой селектор для наблюдения за текстом |
+| serial | string |  | — | Необязательный серийный номер устройства |
+| timeoutMs | number |  | `5000` | Таймаут CDP RPC в миллисекундах. Должен быть больше `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -21,6 +23,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

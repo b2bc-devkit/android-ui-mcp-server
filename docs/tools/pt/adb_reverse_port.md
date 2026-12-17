@@ -16,19 +16,22 @@ Encaminha reversamente uma porta no dispositivo Android para uma porta na máqui
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, ou `list` |
-| remotePort | number | (add/remove) | Porta TCP do lado do dispositivo |
-| localPort | number | (add) | Porta TCP do lado do host para encaminhar |
-| serial | string | | Serial do dispositivo opcional |
+| local | string | ✓ | Especificação do endpoint local, ex. 'tcp:8080' |
+| remote | string | ✓ | Alvo no dispositivo, ex.: `tcp:8080` ou `localabstract:my_socket` |
+| serial | string | ✓ | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

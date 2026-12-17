@@ -8,9 +8,11 @@ Envia um evento `KEYCODE_APP_SWITCH` para abrir a visualização de aplicativos 
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| serial | string | | Serial opcional do dispositivo quando vários dispositivos estão conectados |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo quando vários dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

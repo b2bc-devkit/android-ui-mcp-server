@@ -8,20 +8,19 @@ Localise l'élément via le moteur d'automatisation Playwright injecté et appui
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| selector | string | ✓ | — | Sélecteur de style Playwright pour l'élément cible |
-| key | string | ✓ | — | Touche de clavier à appuyer (par ex. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| key | string | ✓ | Touche de clavier à appuyer (par ex. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

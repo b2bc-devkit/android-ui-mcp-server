@@ -10,7 +10,9 @@ Use isto para descobrir os números de série antes de direcionar um dispositivo
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 Nenhum parâmetro necessário.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

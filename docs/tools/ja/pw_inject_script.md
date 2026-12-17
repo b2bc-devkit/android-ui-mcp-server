@@ -8,10 +8,12 @@ CDPの `Runtime.evaluate` を使用してWebViewのページコンテキスト�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | 実行するJavaScriptコード。`await` 使用可能 |
-| packageName | string | | — | 複数のWebViewが存在する場合の明示的なWebView選択用オプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| script | string | ✓ | 実行するJavaScriptコード。`await` 使用可能 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 

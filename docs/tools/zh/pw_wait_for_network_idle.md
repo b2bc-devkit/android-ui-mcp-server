@@ -8,11 +8,12 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | 最大等待时间（毫秒） |
-| idleTime | number | | 500 | 认为网络空闲的最小无挂起请求持续时间（毫秒） |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+| serial | string |  | — | 可选设备序列号 |
+| timeoutMs | number |  | `5000` | 最大等待时间（毫秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -22,10 +23,8 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

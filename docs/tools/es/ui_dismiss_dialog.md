@@ -15,25 +15,17 @@ Las etiquetas personalizadas se verifican antes que los conjuntos integrados.
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` hace clic en Allow/OK/Grant/etc. `reject` hace clic en Deny/Cancel/etc. |
-| customLabels | string[] | | — | Etiquetas de botón personalizadas a buscar (verificadas antes que las etiquetas integradas) |
-| serial | string | | — | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Texto del botón del diálogo a pulsar (por defecto "OK") |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
-Aceptar un diálogo de permisos:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Descartar/cancelar un diálogo:
-```json
-{ "action": "reject" }
-```
-
-Etiqueta de botón personalizada:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

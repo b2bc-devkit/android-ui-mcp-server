@@ -10,24 +10,21 @@ Android `run-as` (एप्लिकेशन UID संदर्भ) का उ
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | इस रूप में चलाने के लिए Android पैकेज नाम, जैसे `com.example.myapp` |
 | command | string | ✓ | run-as संदर्भ में निष्पादित करने के लिए शेल कमांड |
-| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+| package | string | ✓ | इस रूप में चलाने के लिए Android पैकेज नाम, जैसे `com.example.myapp` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

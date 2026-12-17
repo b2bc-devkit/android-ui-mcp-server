@@ -8,13 +8,13 @@ Ustawia wartość w kontrolowanym polu wejściowym Reacta przy użyciu natywnego
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | Selektor CSS docelowego elementu wejściowego |
-| value | string | yes | — | Wartość do ustawienia w polu wejściowym |
-| events | string[] | | ["input", "change"] | Zdarzenia do wywołania po ustawieniu wartości |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor CSS docelowego elementu wejściowego |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| value | string | ✓ | Wartość do ustawienia w polu wejściowym |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -25,10 +25,11 @@ Ustawia wartość w kontrolowanym polu wejściowym Reacta przy użyciu natywnego
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,9 +8,11 @@ Setzt den im Speicher befindlichen Konsolenprotokoll-Puffer zurück, der Einträ
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optionaler Paketname (für zukünftige Verwendung reserviert) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

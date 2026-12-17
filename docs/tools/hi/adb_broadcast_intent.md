@@ -10,26 +10,20 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | इंटेंट एक्शन, जैसे `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | ब्रॉडकास्ट को सीमित करने के लिए लक्षित पैकेज |
-| component | string | | — | स्पष्ट कंपोनेंट, जैसे `com.example.app/.MyReceiver` |
-| extras | object | | — | की-वैल्यू एक्स्ट्रा (स्ट्रिंग, नंबर, बूलियन) |
-| serial | string | | — | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| action | string | ✓ | इंटेंट एक्शन, जैसे `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | 'key=value' रूप में वैकल्पिक स्ट्रिंग extra (--es द्वारा पास किया जाता है) |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

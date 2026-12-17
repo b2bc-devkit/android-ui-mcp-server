@@ -8,22 +8,19 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | 매칭할 텍스트 |
-| exact | boolean | | true | `true`인 경우 텍스트가 정확히 일치해야 함. `false`인 경우 부분 매칭 사용. |
-| includeContentDescription | boolean | | true | `contentDescription` / 접근성 라벨에서도 검색 |
-| clickableOnly | boolean | | true | 클릭 가능으로 표시된 요소만 매칭 |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+| text | string | ✓ | 매칭할 텍스트 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
-정확한 매칭:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-부분 매칭:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

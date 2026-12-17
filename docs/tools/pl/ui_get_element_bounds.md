@@ -8,28 +8,19 @@ Przeszukuje hierarchię interfejsu w poszukiwaniu elementu pasującego do podany
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| className | string | | Nazwa klasy Android, np. `android.widget.Button` |
-| text | string | | Dokładne dopasowanie tekstu |
-| resourceId | string | | Identyfikator zasobu, np. `com.example:id/submit` |
-| contentDesc | string | | Opis zawartości / etykieta dostępności |
-| packageName | string | | Filtr nazwy pakietu |
-| xpath | string | | Surowy XPath, np. `//node[@text="OK"]` |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
-
-Należy podać co najmniej jedno kryterium filtrowania.
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| xpath | string | ✓ | Surowy XPath, np. `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

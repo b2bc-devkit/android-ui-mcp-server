@@ -8,13 +8,13 @@ Playwrightスタイルのセレクタを使用して入力要素に値を入力�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 入力要素をターゲットとするPlaywrightスタイルのセレクタ |
-| value | string | ✓ | — | 入力に入力する値 |
-| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 入力要素をターゲットとするPlaywrightスタイルのセレクタ |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| value | string | ✓ | 入力に入力する値 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 

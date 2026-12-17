@@ -12,20 +12,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | 应用的包名，例如 `com.example.myapp` |
-| lines | number | | 200 | 每个类别的最大日志行数 |
-| logLevel | string | | `DEBUG` | 最低级别：`VERBOSE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL` |
-| includeAppLogs | boolean | | true | 包含 Java/Kotlin 应用日志 |
-| includeWebViewLogs | boolean | | true | 包含 WebView/React Native JS 控制台日志 |
-| includeNativeLogs | boolean | | true | 包含原生 C/C++ NDK 日志 |
-| includeSystemLogs | boolean | | true | 包含与应用相关的系统日志 |
-| includeCrashLogs | boolean | | true | 包含崩溃日志和堆栈跟踪 |
-| since | string | | — | 仅返回此时间戳之后的日志（例如 `"MM-DD HH:MM:SS.mmm"`，或相对时间如 `"1h"`、`"30m"`、`"5s"`） |
-| incrementalMode | boolean | | false | 仅返回自上次调用此工具（针对此包）以来的日志 |
-| clearBuffer | boolean | | false | 读取前清除 logcat 缓冲区 |
-| serial | string | | — | 连接多个设备时的目标设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| count | number |  | 每个类别的最大日志行数 |
+| package | string | ✓ | 应用的包名，例如 `com.example.myapp` |
+| serial | string |  | 连接多个设备时的目标设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -35,15 +28,10 @@
 
 ## 示例
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

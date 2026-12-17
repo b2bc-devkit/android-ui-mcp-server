@@ -8,19 +8,20 @@ Rozłącza aktywne połączenie ADB WiFi. Jeśli nie podano adresu IP, rozłącz
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| ip | string | | — | Adres IP, od którego się odłączyć. Pomiń, aby odłączyć wszystkie urządzenia WiFi. |
-| port | number | | 5555 | Port ADB |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| host | string | ✓ | Adres IP, od którego się odłączyć. Pomiń, aby odłączyć wszystkie urządzenia WiFi. |
+| port | number | ✓ | Port ADB |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Odłącz od konkretnego urządzenia:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-Odłącz od wszystkich urządzeń WiFi:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

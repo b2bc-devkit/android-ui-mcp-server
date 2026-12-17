@@ -8,11 +8,12 @@ Monitoruje aktywne żądania sieciowe z połączonego WebView i rozwiązuje się
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| timeout | number | | 10000 | Maksymalny czas oczekiwania w milisekundach |
-| idleTime | number | | 500 | Minimalny czas bez oczekujących żądań, aby uznać sieć za bezczynną (ms) |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+|-----------|------|----------|---------|-------------|
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | `5000` | Maksymalny czas oczekiwania w milisekundach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -22,10 +23,8 @@ Monitoruje aktywne żądania sieciowe z połączonego WebView i rozwiązuje się
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,12 @@ Desplaza el elemento coincidente al centro del viewport con comportamiento suave
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | sí | — | Selector CSS/Playwright del elemento a desplazar a la vista |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selector CSS/Playwright del elemento a desplazar a la vista |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +23,10 @@ Desplaza el elemento coincidente al centro del viewport con comportamiento suave
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -15,25 +15,17 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` 点击 Allow/OK/Grant 等。`reject` 点击 Deny/Cancel 等。 |
-| customLabels | string[] | | — | 要搜索的自定义按钮标签（在内置标签之前检查） |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| buttonText | string |  | 要点击的对话框按钮的文本（默认 "OK"） |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-接受权限对话框：
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-关闭/取消对话框：
-```json
-{ "action": "reject" }
-```
-
-自定义按钮标签：
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

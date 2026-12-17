@@ -10,13 +10,19 @@ Useful for debugging permission-related issues without reading logcat noise.
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name, e.g. `com.example.app` |
-| serial | string | | Device serial number (optional, uses first device if omitted) |
+| package | string | ✓ | Package name to inspect |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -25,21 +25,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | 按键名称（见上表）或数字 Android 键码 |
-| serial | string | | 可选设备序列号 |
+| keycode | string | ✓ | 按键名称（见上表）或数字 Android 键码 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

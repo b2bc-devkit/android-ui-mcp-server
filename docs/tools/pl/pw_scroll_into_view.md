@@ -8,11 +8,12 @@ Przewija dopasowany element na środek obszaru widoku z płynnym zachowaniem. Pr
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | Selektor CSS/Playwright elementu do przewinięcia w widok |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor CSS/Playwright elementu do przewinięcia w widok |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -22,10 +23,10 @@ Przewija dopasowany element na środek obszaru widoku z płynnym zachowaniem. Pr
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

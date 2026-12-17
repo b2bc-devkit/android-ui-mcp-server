@@ -10,18 +10,16 @@ Use this when you need to quickly find all interactive elements without parsing 
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Also include focusable elements that are not explicitly clickable |
-| packageName | string | | — | Filter by package name — only return elements from this package |
-| serial | string | | — | Device serial (optional, uses first device if omitted) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

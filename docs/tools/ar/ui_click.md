@@ -19,19 +19,21 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | (أو x/y) | محدد XPath لإيجاد العنصر |
-| x | number | (أو selector) | إحداثية X للنقر المباشر |
-| y | number | (أو selector) | إحداثية Y للنقر المباشر |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| x | number |  | إحداثية X للنقر المباشر |
+| xpath | string |  | محدد XPath لإيجاد العنصر |
+| y | number |  | إحداثية Y للنقر المباشر |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

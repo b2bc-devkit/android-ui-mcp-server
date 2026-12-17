@@ -8,18 +8,20 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Имя активности для ожидания, например `com.example.app/.MainActivity` или просто `.MainActivity` |
-| timeout | number | | 10000 | Максимальное время ожидания в миллисекундах |
-| interval | number | | 500 | Интервал опроса в миллисекундах |
-| serial | string | | — | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Имя активности для ожидания, например `com.example.app/.MainActivity` или просто `.MainActivity` |
+| serial | string |  | Необязательный серийный номер устройства |
+| timeoutMs | number |  | Максимальное время ожидания в миллисекундах |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,11 @@ Renvoie les entrées de journal de console capturées depuis le WebView connect�
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| limit | number | | 100 | Nombre maximum d'entrées à renvoyer (les plus récentes) |
-| level | string | | — | Filtrer par niveau de journal (`log`, `info`, `warn`, `error`, `debug`). Renvoie tous les niveaux si omis |
-| packageName | string | | — | Nom de package optionnel (réservé pour un usage futur) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +22,8 @@ Renvoie les entrées de journal de console capturées depuis le WebView connect�
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

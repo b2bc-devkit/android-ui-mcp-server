@@ -8,23 +8,20 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | 要安装的 APK 文件路径 |
-| reinstall | boolean | | false | 如果已安装则重新安装（保留数据） |
-| grantPermissions | boolean | | false | 安装期间授予所有运行时权限 |
-| serial | string | | — | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | 要安装的 APK 文件路径 |
+| replace | boolean |  | 如果已安装则重新安装（保留数据） |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

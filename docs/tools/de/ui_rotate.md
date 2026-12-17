@@ -8,21 +8,19 @@ Setzt die Bildschirmausrichtung auf Hochformat, Querformat oder automatischen Ro
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse` oder `auto` |
-| serial | string | | Optionale Seriennummer des Geräts |
+| direction | string | ✓ | Zielrichtung der Drehung. Zulässige Werte: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

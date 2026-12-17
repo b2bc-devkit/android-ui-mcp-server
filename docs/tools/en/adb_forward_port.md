@@ -16,23 +16,22 @@ Forward a local TCP port on the host machine to a port or abstract socket on the
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, or `list` |
-| localPort | number | (add/remove) | Host-side TCP port |
-| remote | string | (add) | Device target, e.g. `tcp:8080` or `localabstract:my_socket` |
-| serial | string | | Optional device serial |
+| local | string | ✓ | Local endpoint spec, e.g. 'tcp:8080' |
+| remote | string | ✓ | Device endpoint spec, e.g. 'tcp:8080' |
+| serial | string | ✓ | Device serial to target (required) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

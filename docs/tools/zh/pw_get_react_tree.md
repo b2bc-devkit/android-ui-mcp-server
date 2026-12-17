@@ -8,11 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | 要遍历的最大组件树深度 |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。对于大型树或慢速 WebView 增加此值 |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 要检查的元素的 CSS 选择器 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -22,10 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

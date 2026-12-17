@@ -10,26 +10,20 @@ Obsługuje dodatki typu string, integer, boolean i float.
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| action | string | ✓ | — | Akcja intentu, np. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Pakiet docelowy do ograniczenia broadcast |
-| component | string | | — | Jawny komponent, np. `com.example.app/.MyReceiver` |
-| extras | object | | — | Dodatki klucz-wartość (stringi, liczby, wartości logiczne) |
-| serial | string | | — | Numer seryjny urządzenia docelowego, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Akcja intentu, np. `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | Opcjonalny dodatek tekstowy w formie 'key=value' (przekazywany przez --es) |
+| serial | string |  | Numer seryjny urządzenia docelowego, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

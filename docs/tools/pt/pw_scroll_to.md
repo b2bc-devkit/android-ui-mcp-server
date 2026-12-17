@@ -8,13 +8,13 @@ Define a posição de rolagem para coordenadas x/y exatas. Se nenhum seletor for
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Seletor CSS/Playwright do elemento rolável (opcional — padrão é a página) |
-| x | number | | 0 | Posição absoluta de rolagem horizontal em pixels |
-| y | number | | 0 | Posição absoluta de rolagem vertical em pixels |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+| x | number | ✓ | Posição absoluta de rolagem horizontal em pixels |
+| y | number | ✓ | Posição absoluta de rolagem vertical em pixels |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -24,10 +24,11 @@ Define a posição de rolagem para coordenadas x/y exatas. Se nenhum seletor for
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

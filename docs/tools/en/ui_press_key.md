@@ -25,21 +25,19 @@ Sends a `KEYCODE_*` event via `adb shell input keyevent`. Supports named keys (e
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Key name (see table) or a numeric Android key code |
-| serial | string | | Optional device serial |
+| keycode | string | ✓ | Android keycode to press (e.g. KEYCODE_BACK) |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

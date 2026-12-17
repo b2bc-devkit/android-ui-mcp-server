@@ -10,7 +10,9 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 无需参数。
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 

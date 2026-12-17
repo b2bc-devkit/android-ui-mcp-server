@@ -8,27 +8,23 @@ Wykorzystuje `adb shell pm grant/revoke <package> <permission>` pod spodem. Upra
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| packageName | string | ✓ | — | Nazwa pakietu aplikacji, np. `com.example.myapp` |
-| permission | string | ✓ | — | Pełna nazwa uprawnienia, np. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` aby nadać uprawnienie, `revoke` aby je cofnąć |
-| serial | string | | — | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` aby nadać uprawnienie, `revoke` aby je cofnąć |
+| package | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+| permission | string | ✓ | Pełna nazwa uprawnienia, np. `android.permission.CAMERA` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

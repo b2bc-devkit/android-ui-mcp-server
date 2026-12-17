@@ -8,17 +8,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath-селектор для идентификации элемента |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+| xpath | string | ✓ | XPath-селектор для идентификации элемента |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

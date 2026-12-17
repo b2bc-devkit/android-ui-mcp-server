@@ -10,7 +10,9 @@ Use this to discover serial numbers before targeting a specific device with the 
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 No parameters required.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 

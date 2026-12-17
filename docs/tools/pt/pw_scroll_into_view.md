@@ -8,11 +8,12 @@ Rola o elemento correspondente para o centro da viewport com comportamento suave
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| selector | string | sim | — | Seletor CSS/Playwright do elemento a ser rolado para a vista |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Seletor CSS/Playwright do elemento a ser rolado para a vista |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +23,10 @@ Rola o elemento correspondente para o centro da viewport com comportamento suave
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

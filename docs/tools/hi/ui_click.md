@@ -19,19 +19,21 @@ XPath सिलेक्टर द्वारा पहचाने गए UI �
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | (या x/y) | एलिमेंट ढूँढने के लिए XPath सिलेक्टर |
-| x | number | (या selector) | सीधे टैप के लिए X निर्देशांक |
-| y | number | (या selector) | सीधे टैप के लिए Y निर्देशांक |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| x | number |  | सीधे टैप के लिए X निर्देशांक |
+| xpath | string |  | एलिमेंट ढूँढने के लिए XPath सिलेक्टर |
+| y | number |  | सीधे टैप के लिए Y निर्देशांक |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

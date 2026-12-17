@@ -10,16 +10,18 @@ Android WebView के अंदर वेब कंटेंट को स्�
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | इनमें से एक: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | `connect` के लिए पैकेज नाम। न दिए जाने पर पहला उपलब्ध WebView स्वचालित रूप से कनेक्ट होता है |
-| selector | string | | — | `querySelector` / `click` के लिए CSS सिलेक्टर |
-| text | string | | — | `type` / `findByText` के लिए टेक्स्ट |
-| script | string | | — | `evaluate` के लिए JavaScript कोड |
-| url | string | | — | `navigate` के लिए URL |
-| lines | number | | 100 | `getConsoleLog` के लिए हाल की लॉग लाइनों की संख्या |
-| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| command | string | ✓ | इनमें से एक: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| limit | number |  | `getConsoleLog` के लिए हाल की लॉग लाइनों की संख्या |
+| packageName | string |  | `connect` के लिए पैकेज नाम। न दिए जाने पर पहला उपलब्ध WebView स्वचालित रूप से कनेक्ट होता है |
+| script | string |  | `evaluate` के लिए JavaScript कोड |
+| selector | string |  | `querySelector` / `click` के लिए CSS सिलेक्टर |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| text | string |  | `type` / `findByText` के लिए टेक्स्ट |
+| url | string |  | `navigate` के लिए URL |
+<!-- TOOL_PARAMETERS_END -->
 
 ## कमांड
 

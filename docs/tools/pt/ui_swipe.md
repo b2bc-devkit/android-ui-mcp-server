@@ -8,23 +8,26 @@ Simula um deslize de uma coordenada para outra. Pode ser usado para rolar, desli
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| startX | number | ✓ | Coordenada X inicial em pixels |
-| startY | number | ✓ | Coordenada Y inicial em pixels |
-| endX | number | ✓ | Coordenada X final em pixels |
-| endY | number | ✓ | Coordenada Y final em pixels |
-| duration | number | | Duração do deslize em milissegundos (padrão: 300) |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| durationMs | number |  | Duração do deslize em milissegundos (padrão: 300) |
+| serial | string |  | Serial opcional do dispositivo |
+| x1 | number | ✓ | Coordenada X inicial em pixels |
+| x2 | number | ✓ | Coordenada X final em pixels |
+| y1 | number | ✓ | Coordenada Y inicial em pixels |
+| y2 | number | ✓ | Coordenada Y final em pixels |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Deslizar para cima (rolar para baixo):
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-Deslizar para a direita (voltar):
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

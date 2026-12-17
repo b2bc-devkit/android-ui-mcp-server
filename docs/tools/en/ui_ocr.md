@@ -10,14 +10,14 @@ Useful for reading text rendered in images, custom fonts, or dynamically drawn v
 
 ## Parameters
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| region | object | | Crop to a specific screen region before OCR |
-| region.x | number | | Left edge in pixels |
-| region.y | number | | Top edge in pixels |
-| region.width | number | | Width in pixels |
-| region.height | number | | Height in pixels |
-| serial | string | | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | OCR language code (default: eng). Examples: eng, pol, deu, fra, spa |
+| region | object |  | — | Screen region to OCR (optional — defaults to full screen) |
+| returnWords | boolean |  | `false` | Include word-level bounding boxes in result (default: false) |
+| serial | string |  | — | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 

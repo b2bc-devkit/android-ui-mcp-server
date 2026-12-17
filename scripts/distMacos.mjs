@@ -60,9 +60,9 @@ function main() {
     throw new Error('[dist:macos] The macOS release build must run on macOS.');
   }
 
-  // frontendDist is embedded at compile time, so the UI bundle must exist
-  // before cargo compiles the app crate (cargo tauri build used to chain
-  // this via beforeBuildCommand).
+  // Tool docs and frontendDist are embedded at compile time, so both must be
+  // regenerated before cargo compiles the app crate.
+  run('npm', ['run', 'tool-docs']);
   run('npm', ['run', 'build:ui']);
 
   const staged = path.join(RELEASE_DIR, '.macos-staging');

@@ -12,12 +12,14 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | 返回最近匹配的行数（最多 1000） |
-| level | string | | — | 最低严重级别：`trace`、`debug`、`info`、`warn` 或 `error`。`warn` 返回警告和错误；`error` 仅返回错误 |
-| component | string | | — | 规范组件标签过滤器（小写，例如 `adb`、`daemon`、`scrcpy`、`uia2`、`emulator`、`net`、`diagnostics`；无标签行使用 `other`） |
-| search | string | | — | 对原始行进行不区分大小写的子串过滤（例如设备序列号、IP 端点、`track-devices`） |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| component | string |  | 规范组件标签过滤器（小写，例如 `adb`、`daemon`、`scrcpy`、`uia2`、`emulator`、`net`、`diagnostics`；无标签行使用 `other`） |
+| count | number |  | 返回最近匹配的行数（最多 1000） |
+| level | string |  | 最低严重级别：`trace`、`debug`、`info`、`warn` 或 `error`。`warn` 返回警告和错误；`error` 仅返回错误 |
+| search | string |  | 对原始行进行不区分大小写的子串过滤（例如设备序列号、IP 端点、`track-devices`） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 结果字段
 

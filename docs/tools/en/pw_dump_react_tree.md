@@ -8,13 +8,12 @@ Dumps the React component tree as a readable text summary. Delegates to `pw_get_
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Optional root selector (currently informational; traversal starts from detected React roots) |
-| maxDepth | number | | 10 | Maximum depth to traverse |
-| includeProps | string[] | | — | Optional list of prop names to include in textual output |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string |  | CSS selector of the root element (optional — defaults to document body) |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -24,10 +23,8 @@ Dumps the React component tree as a readable text summary. Delegates to `pw_get_
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

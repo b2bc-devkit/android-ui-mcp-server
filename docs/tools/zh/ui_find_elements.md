@@ -10,34 +10,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| xpath | string | | 原始 XPath 表达式。元素为 `<node>` 标签：`//node[@class="..."]` |
-| className | string | | Android 类名，例如 `android.widget.Button` |
-| text | string | | 精确文本匹配 |
-| textContains | string | | 部分文本匹配（子字符串） |
-| resourceId | string | | 资源 ID，例如 `com.example:id/submit` |
-| contentDesc | string | | 内容描述/无障碍标签 |
-| packageName | string | | 包名过滤，例如 `com.example.app` |
-| clickable | boolean | | 仅返回可点击的元素 |
-| maxResults | number | | 要返回的最大元素数（默认：50） |
-| webview | boolean | | 在已连接的 WebView DOM 中搜索而非原生 UI |
-| cssSelector | string | | WebView 模式的 CSS 选择器（当 `webview: true` 时使用） |
-| serial | string | | 可选设备序列号（仅原生 UI 模式） |
+| serial | string |  | 可选设备序列号（仅原生 UI 模式） |
+| xpath | string | ✓ | 原始 XPath 表达式。元素为 `<node>` 标签：`//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-查找所有按钮：
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-按文本查找：
-```json
-{ "text": "Login" }
-```
-
-在 WebView 中按 CSS 查找：
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

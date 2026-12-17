@@ -8,10 +8,14 @@ Executa um comando shell arbitrário via `adb shell` e retorna sua saída. Pode 
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
 | command | string | ✓ | O comando shell a executar |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| runAs | string |  | Nome de pacote opcional para executar o comando no contexto `run-as <package>` |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| timeoutMs | number |  | Dica de tempo limite opcional em milissegundos |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Comandos Comuns
 

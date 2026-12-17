@@ -8,9 +8,11 @@ Resetuje bufor logów konsoli w pamięci, który gromadzi wpisy z połączonego 
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| packageName | string | | — | Opcjonalna nazwa pakietu (zarezerwowane do przyszłego użytku) |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

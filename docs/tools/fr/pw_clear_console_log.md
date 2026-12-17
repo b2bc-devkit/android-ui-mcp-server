@@ -8,9 +8,11 @@ Réinitialise le tampon des journaux de console en mémoire qui accumule les ent
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| packageName | string | | — | Nom de package optionnel (réservé pour un usage futur) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

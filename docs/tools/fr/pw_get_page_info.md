@@ -13,7 +13,11 @@ Utile pour :
 
 ## Paramètres
 
-Cet outil ne prend aucun paramètre.
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

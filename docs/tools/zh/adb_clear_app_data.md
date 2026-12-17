@@ -8,10 +8,12 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | 要清除的应用包名，例如 `com.example.myapp` |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+| package | string | ✓ | 要清除的应用包名，例如 `com.example.myapp` |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -20,6 +22,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

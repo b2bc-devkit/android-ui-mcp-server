@@ -10,18 +10,16 @@ Verwenden Sie dies, wenn Sie schnell alle interaktiven Elemente finden müssen, 
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Auch fokussierbare Elemente einbeziehen, die nicht explizit klickbar sind |
-| packageName | string | | — | Nach Paketname filtern — nur Elemente aus diesem Paket zurückgeben |
-| serial | string | | — | Seriennummer des Geräts (optional, verwendet das erste Gerät, falls weggelassen) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Seriennummer des Geräts (optional, verwendet das erste Gerät, falls weggelassen) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

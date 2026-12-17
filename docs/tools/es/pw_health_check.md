@@ -8,10 +8,11 @@ Ejecuta una sonda de salud ligera en el WebView que verifica el estado de carga 
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC en milisegundos |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -21,10 +22,8 @@ Ejecuta una sonda de salud ligera en el WebView que verifica el estado de carga 
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

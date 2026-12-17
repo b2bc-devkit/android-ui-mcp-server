@@ -8,13 +8,12 @@ Alias für den React-Baum-Dump. Durchläuft die vom injizierten Skript erkannten
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Optionaler Root-Selektor (derzeit rein informativ; die Traversierung beginnt bei den erkannten React-Roots) |
-| maxDepth | number | | 10 | Maximale Tiefe der Traversierung |
-| includeProps | string[] | | — | Optionale Liste von Prop-Namen, die in die Textausgabe aufgenommen werden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string |  | CSS-Selektor des Wurzelelements (optional — standardmäßig der Dokument-Body) |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -24,10 +23,8 @@ Alias für den React-Baum-Dump. Durchläuft die vom injizierten Skript erkannten
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "includeProps": ["title", "onClick"], "maxDepth": 8 }
-```
+<!-- TOOL_EXAMPLES_END -->

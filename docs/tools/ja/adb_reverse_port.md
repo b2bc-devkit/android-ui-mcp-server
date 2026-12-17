@@ -16,19 +16,22 @@ Androidデバイス上のポートをホストマシン上のポートにリバ�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`、`remove`、または `list` |
-| remotePort | number | (add/remove) | デバイス側のTCPポート |
-| localPort | number | (add) | フォワード先のホスト側TCPポート |
-| serial | string | | オプションのデバイスシリアル |
+| local | string | ✓ | ローカルエンドポイントの指定（例: 'tcp:8080'） |
+| remote | string | ✓ | デバイスのターゲット（例: `tcp:8080` または `localabstract:my_socket`） |
+| serial | string | ✓ | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

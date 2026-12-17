@@ -16,23 +16,22 @@ Encaminha uma porta TCP local na máquina host para uma porta ou socket abstrato
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, ou `list` |
-| localPort | number | (add/remove) | Porta TCP do lado do host |
-| remote | string | (add) | Alvo no dispositivo, ex.: `tcp:8080` ou `localabstract:my_socket` |
-| serial | string | | Serial do dispositivo opcional |
+| local | string | ✓ | Especificação do endpoint local, ex. 'tcp:8080' |
+| remote | string | ✓ | Alvo no dispositivo, ex.: `tcp:8080` ou `localabstract:my_socket` |
+| serial | string | ✓ | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

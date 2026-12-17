@@ -8,23 +8,26 @@ Simuliert eine Wischgeste von einer Koordinate zu einer anderen. Kann für Scrol
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | X-Startkoordinate in Pixeln |
-| startY | number | ✓ | Y-Startkoordinate in Pixeln |
-| endX | number | ✓ | X-Endkoordinate in Pixeln |
-| endY | number | ✓ | Y-Endkoordinate in Pixeln |
-| duration | number | | Wischdauer in Millisekunden (Standard: 300) |
-| serial | string | | Optionale Seriennummer des Geräts |
+| durationMs | number |  | Wischdauer in Millisekunden (Standard: 300) |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| x1 | number | ✓ | X-Startkoordinate in Pixeln |
+| x2 | number | ✓ | X-Endkoordinate in Pixeln |
+| y1 | number | ✓ | Y-Startkoordinate in Pixeln |
+| y2 | number | ✓ | Y-Endkoordinate in Pixeln |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Nach oben wischen (nach unten scrollen):
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-Nach rechts wischen (zurück gehen):
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

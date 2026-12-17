@@ -8,11 +8,12 @@ Traverses the React Fiber tree via the injected Playwright automation engine and
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximum component tree depth to traverse |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase for large trees or slow WebViews |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS selector of the element to inspect |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +23,10 @@ Traverses the React Fiber tree via the injected Playwright automation engine and
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

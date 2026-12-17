@@ -16,19 +16,22 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove` или `list` |
-| remotePort | number | (add/remove) | TCP-порт на стороне устройства |
-| localPort | number | (add) | TCP-порт на стороне хоста для проброса |
-| serial | string | | Необязательный серийный номер устройства |
+| local | string | ✓ | Спецификация локальной конечной точки, например 'tcp:8080' |
+| remote | string | ✓ | Цель на устройстве, например `tcp:8080` или `localabstract:my_socket` |
+| serial | string | ✓ | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

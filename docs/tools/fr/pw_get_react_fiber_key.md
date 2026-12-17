@@ -12,10 +12,12 @@ Un seul appel remplace le schéma de découverte manuelle `pw_eval`.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur de style Playwright |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -25,10 +27,10 @@ Un seul appel remplace le schéma de découverte manuelle `pw_eval`.
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

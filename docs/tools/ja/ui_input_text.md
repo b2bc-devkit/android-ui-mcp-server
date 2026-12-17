@@ -10,29 +10,19 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
 | text | string | ✓ | 入力するテキスト |
-| selector | string | | 入力前にフォーカスするXPathセレクタ（ネイティブ）またはCSSセレクタ（WebView） |
-| webview | boolean | | `true` の場合、WebView DOM要素に入力します |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-フォーカスされたフィールドに入力:
-```json
-{ "text": "hello@example.com" }
-```
-
-特定の要素をターゲット:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-WebViewに入力:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

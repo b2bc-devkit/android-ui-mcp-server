@@ -10,13 +10,19 @@ Przydatne do debugowania problemów związanych z uprawnieniami bez koniecznośc
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| packageName | string | ✓ | Nazwa pakietu, np. `com.example.app` |
-| serial | string | | Numer seryjny urządzenia (opcjonalny, używa pierwszego urządzenia, jeśli pominięty) |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nazwa pakietu, np. `com.example.app` |
+| serial | string |  | Numer seryjny urządzenia (opcjonalny, używa pierwszego urządzenia, jeśli pominięty) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

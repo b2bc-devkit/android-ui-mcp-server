@@ -10,12 +10,12 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| actions | array | (या sessionId) | फिर से चलाने के लिए एक्शन ऑब्जेक्ट की ऐरे |
-| sessionId | string | (या actions) | फिर से चलाने के लिए पहले से रिकॉर्ड किए गए सत्र की ID |
-| speedMultiplier | number | | रीप्ले स्पीड फ़ैक्टर (जैसे, `2` = 2× तेज़, `0.5` = आधी स्पीड) |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| actions | array<object> | ✓ | फिर से चलाने के लिए एक्शन ऑब्जेक्ट की ऐरे |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## एक्शन फ़ॉर्मेट
 
@@ -29,9 +29,15 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

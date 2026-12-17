@@ -8,13 +8,13 @@ Sets the scroll position to exact x/y coordinates. If no selector is provided, s
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | CSS/Playwright selector of the scrollable element (optional — defaults to page) |
-| x | number | | 0 | Absolute horizontal scroll position in pixels |
-| y | number | | 0 | Absolute vertical scroll position in pixels |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+| x | number | ✓ | Absolute horizontal scroll position |
+| y | number | ✓ | Absolute vertical scroll position |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -24,10 +24,11 @@ Sets the scroll position to exact x/y coordinates. If no selector is provided, s
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

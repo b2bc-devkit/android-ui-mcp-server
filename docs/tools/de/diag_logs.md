@@ -12,12 +12,14 @@ Jede Zeile ist selbstbeschreibend in der Form `[<rfc3339-Zeitstempel>] [<LEVEL>]
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standard | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Anzahl der neuesten passenden Zeilen (max. 1000) |
-| level | string | | — | Mindestschweregrad: `trace`, `debug`, `info`, `warn` oder `error`. `warn` liefert Warnungen und Fehler; `error` nur Fehler |
-| component | string | | — | Filter auf das kanonische Komponenten-Tag (Kleinbuchstaben, z. B. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; `other` für Zeilen ohne Tag) |
-| search | string | | — | Teilstringfilter ohne Groß-/Kleinschreibung auf die rohe Zeile (z. B. eine Geräteseriennummer, ein IP-Endpunkt, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| component | string |  | Filter auf das kanonische Komponenten-Tag (Kleinbuchstaben, z. B. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; `other` für Zeilen ohne Tag) |
+| count | number |  | Anzahl der neuesten passenden Zeilen (max. 1000) |
+| level | string |  | Mindestschweregrad: `trace`, `debug`, `info`, `warn` oder `error`. `warn` liefert Warnungen und Fehler; `error` nur Fehler |
+| search | string |  | Teilstringfilter ohne Groß-/Kleinschreibung auf die rohe Zeile (z. B. eine Geräteseriennummer, ein IP-Endpunkt, `track-devices`) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ergebnisfelder
 

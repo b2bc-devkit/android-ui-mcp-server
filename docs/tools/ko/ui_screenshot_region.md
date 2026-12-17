@@ -8,13 +8,15 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
+| height | number | ✓ | 영역의 높이 (픽셀) |
+| serial | string |  | 선택적 기기 시리얼 |
+| width | number | ✓ | 영역의 너비 (픽셀) |
 | x | number | ✓ | 영역의 왼쪽 가장자리 (픽셀) |
 | y | number | ✓ | 영역의 상단 가장자리 (픽셀) |
-| width | number | ✓ | 영역의 너비 (픽셀) |
-| height | number | ✓ | 영역의 높이 (픽셀) |
-| serial | string | | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 

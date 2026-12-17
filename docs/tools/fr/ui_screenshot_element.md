@@ -8,17 +8,19 @@ Capture uniquement la zone de l'écran occupée par l'élément UI identifié pa
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| selector | string | ✓ | Sélecteur XPath pour identifier l'élément |
-| serial | string | | Numéro de série de l'appareil (facultatif) |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| xpath | string | ✓ | Sélecteur XPath pour identifier l'élément |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

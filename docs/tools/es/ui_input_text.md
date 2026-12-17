@@ -10,29 +10,19 @@ Soporta entrada nativa de Android y entrada DOM de WebView. En modo WebView, est
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
 | text | string | ✓ | Texto a escribir |
-| selector | string | | Selector XPath (nativo) o selector CSS (WebView) para enfocar antes de escribir |
-| webview | boolean | | Si es `true`, escribe en un elemento DOM del WebView |
-| serial | string | | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
-Escribir en el campo enfocado:
-```json
-{ "text": "hello@example.com" }
-```
-
-Dirigirse a un elemento específico:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-Escribir en WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

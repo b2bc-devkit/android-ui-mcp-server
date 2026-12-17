@@ -8,10 +8,12 @@ Executes arbitrary JavaScript code in the WebView page context using CDP's `Runt
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | JavaScript code to execute. May use `await` |
-| packageName | string | | — | Optional package name for explicit WebView selection when multiple WebViews are present |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| script | string | ✓ | JavaScript code to inject into the page |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

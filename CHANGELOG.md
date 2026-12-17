@@ -5,6 +5,27 @@ All notable changes to the Android UI MCP Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Schema-driven tool reference generation.** `npm run tool-docs` exports the
+  live tool definitions from the Rust registry and rewrites the marked
+  parameter tables in all twelve localized documentation trees. The normal
+  build and all three release-artifact scripts run the synchronization before
+  embedding the docs, so parameter names, types, required flags, defaults and
+  enum values can no longer drift from `input_schema()`.
+
+### Fixed
+- **Tool parameter documentation now matches the real MCP schemas.** The
+  generated tables removed 180 rows for long-deleted arguments and added 79
+  missing rows across the English reference set, while preserving existing
+  localized descriptions for parameters that kept their meaning. Hand-written
+  JSON examples are retained only when every example validates against the
+  live schema; stale examples are replaced with a canonical schema-valid
+  invocation. Regression coverage now compares every embedded English table
+  with the registered schema in both directions and rejects any English
+  example that uses unknown or omits required parameters.
+
 ## [3.2.15] — 2026-12-17
 
 ### Added

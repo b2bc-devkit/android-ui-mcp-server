@@ -10,34 +10,19 @@ When `webview: true`, queries the connected WebView DOM using a CSS selector.
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| xpath | string | | Raw XPath expression. Elements are `<node>` tags: `//node[@class="..."]` |
-| className | string | | Android class name, e.g. `android.widget.Button` |
-| text | string | | Exact text match |
-| textContains | string | | Partial text match (substring) |
-| resourceId | string | | Resource ID, e.g. `com.example:id/submit` |
-| contentDesc | string | | Content description / accessibility label |
-| packageName | string | | Package name filter, e.g. `com.example.app` |
-| clickable | boolean | | Only return clickable elements |
-| maxResults | number | | Max elements to return (default: 50) |
-| webview | boolean | | Search in connected WebView DOM instead of native UI |
-| cssSelector | string | | CSS selector for WebView mode (used when `webview: true`) |
-| serial | string | | Optional device serial (native UI mode only) |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| xpath | string | ✓ | XPath-like selector to match elements |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Find all buttons:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Find by text:
-```json
-{ "text": "Login" }
-```
-
-Find in WebView by CSS:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,24 +8,21 @@ Intenta conceder un permiso de tiempo de ejecución a una aplicación. Primero i
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
+| package | string | ✓ | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
 | permission | string | ✓ | Nombre completo del permiso, p. ej. `android.permission.CAMERA` |
-| serial | string | | Número de serie opcional del dispositivo |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

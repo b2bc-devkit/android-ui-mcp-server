@@ -12,12 +12,14 @@ Cada linha é autodescritiva na forma `[<timestamp rfc3339>] [<NÍVEL>] <mensage
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Número de linhas correspondentes mais recentes a retornar (máx. 1000) |
-| level | string | | — | Severidade mínima: `trace`, `debug`, `info`, `warn` ou `error`. `warn` retorna avisos e erros; `error` retorna apenas erros |
-| component | string | | — | Filtro de tag de componente canônica (minúsculas, ex.: `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; use `other` para linhas sem tag) |
-| search | string | | — | Filtro de substring sem distinção de maiúsculas sobre a linha bruta (ex.: um serial de dispositivo, um endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| component | string |  | Filtro de tag de componente canônica (minúsculas, ex.: `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; use `other` para linhas sem tag) |
+| count | number |  | Número de linhas correspondentes mais recentes a retornar (máx. 1000) |
+| level | string |  | Severidade mínima: `trace`, `debug`, `info`, `warn` ou `error`. `warn` retorna avisos e erros; `error` retorna apenas erros |
+| search | string |  | Filtro de substring sem distinção de maiúsculas sobre a linha bruta (ex.: um serial de dispositivo, um endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Campos do resultado
 

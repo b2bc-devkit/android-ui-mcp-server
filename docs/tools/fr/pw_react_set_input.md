@@ -8,13 +8,13 @@ Définit une valeur dans un champ de saisie contrôlé par React en utilisant le
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | Sélecteur CSS de l'élément de saisie cible |
-| value | string | yes | — | Valeur à définir dans le champ de saisie |
-| events | string[] | | ["input", "change"] | Événements à émettre après la définition de la valeur |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur CSS de l'élément de saisie cible |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| value | string | ✓ | Valeur à définir dans le champ de saisie |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -25,10 +25,11 @@ Définit une valeur dans un champ de saisie contrôlé par React en utilisant le
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

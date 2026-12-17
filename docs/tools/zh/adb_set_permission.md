@@ -8,27 +8,23 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | 应用的包名，例如 `com.example.myapp` |
-| permission | string | ✓ | — | 完整权限名，例如 `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` 授予权限，`revoke` 撤销权限 |
-| serial | string | | — | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` 授予权限，`revoke` 撤销权限 |
+| package | string | ✓ | 应用的包名，例如 `com.example.myapp` |
+| permission | string | ✓ | 完整权限名，例如 `android.permission.CAMERA` |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

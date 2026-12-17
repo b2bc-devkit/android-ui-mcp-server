@@ -8,11 +8,12 @@ Scrolls the matched element to the center of the viewport with smooth behavior. 
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | CSS/Playwright selector of the element to scroll into view |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS selector of the element to scroll into view |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +23,10 @@ Scrolls the matched element to the center of the viewport with smooth behavior. 
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

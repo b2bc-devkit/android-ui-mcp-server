@@ -16,19 +16,22 @@ Android 기기의 포트를 호스트 머신의 포트로 역방향 포워딩합
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, 또는 `list` |
-| remotePort | number | (add/remove) | 기기 측 TCP 포트 |
-| localPort | number | (add) | 포워딩할 호스트 측 TCP 포트 |
-| serial | string | | 선택적 기기 시리얼 |
+| local | string | ✓ | 로컬 엔드포인트 지정(예: 'tcp:8080') |
+| remote | string | ✓ | 기기 대상, 예: `tcp:8080` 또는 `localabstract:my_socket` |
+| serial | string | ✓ | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

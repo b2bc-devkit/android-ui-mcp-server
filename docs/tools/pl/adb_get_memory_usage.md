@@ -10,13 +10,19 @@ Wykorzystuje `adb shell dumpsys meminfo <packageName>` pod spodem.
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| packageName | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

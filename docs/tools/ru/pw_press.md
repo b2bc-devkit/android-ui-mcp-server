@@ -8,20 +8,19 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-подобный селектор для целевого элемента |
-| key | string | ✓ | — | Клавиша клавиатуры для нажатия (например, `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | по умолч. браузера | Таймаут операции Playwright в миллисекундах |
-| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| key | string | ✓ | Клавиша клавиатуры для нажатия (например, `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

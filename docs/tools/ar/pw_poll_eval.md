@@ -8,15 +8,14 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
 | expression | string | ✓ | — | تعبير JavaScript يُنفّذ في كل تكرار |
-| stopCondition | string | ✓ | — | تعبير JavaScript منطقي يُقيّم مع المتغير المحلي `result` من التكرار الحالي |
-| maxIterations | number | ✓ | — | الحد الأقصى لعدد تكرارات الاستطلاع |
-| intervalMs | number | ✓ | — | التأخير بين التكرارات بالميلي ثانية |
-| returnAll | boolean | | false | عند `true` يُرجع جميع نتائج التكرارات؛ وإلا النتيجة الأخيرة فقط |
-| timeoutMs | number | | 30000 | مهلة RPC لكل تكرار بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+| intervalMs | number |  | `500` | التأخير بين التكرارات بالميلي ثانية |
+| serial | string |  | — | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | `5000` | مهلة RPC لكل تكرار بالميلي ثانية |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -27,10 +26,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "expression": "document.querySelector('#status')?.textContent", "stopCondition": "result && result.includes('Done')", "maxIterations": 10, "intervalMs": 2000 }
+{
+  "expression": "document.readyState"
+}
 ```
-
-```json
-{ "expression": "document.title", "stopCondition": "result === 'Ready'", "maxIterations": 5, "intervalMs": 1000, "returnAll": true }
-```
+<!-- TOOL_EXAMPLES_END -->

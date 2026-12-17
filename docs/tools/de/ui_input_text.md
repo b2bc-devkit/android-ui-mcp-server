@@ -10,29 +10,19 @@ Unterstützt native Android-Eingabe und WebView-DOM-Eingabe. Im WebView-Modus wi
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
 | text | string | ✓ | Eingzugebender Text |
-| selector | string | | XPath-Selektor (nativ) oder CSS-Selektor (WebView), der vor der Eingabe fokussiert werden soll |
-| webview | boolean | | Wenn `true`, in ein WebView-DOM-Element eingeben |
-| serial | string | | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-In fokussiertes Feld eingeben:
-```json
-{ "text": "hello@example.com" }
-```
-
-Ein bestimmtes Element anvisieren:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-In WebView eingeben:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,13 +10,19 @@ Utile pour déboguer les problèmes liés aux permissions sans avoir à lire le 
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| packageName | string | ✓ | Nom du package, par ex. `com.example.app` |
-| serial | string | | Numéro de série de l'appareil (optionnel, utilise le premier appareil si omis) |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nom du package, par ex. `com.example.app` |
+| serial | string |  | Numéro de série de l'appareil (optionnel, utilise le premier appareil si omis) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

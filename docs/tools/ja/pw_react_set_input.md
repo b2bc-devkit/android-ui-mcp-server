@@ -8,13 +8,13 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | 対象の入力要素のCSSセレクタ |
-| value | string | yes | — | 入力に設定する値 |
-| events | string[] | | ["input", "change"] | 値設定後にディスパッチするイベント |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 対象の入力要素のCSSセレクタ |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| value | string | ✓ | 入力に設定する値 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -25,10 +25,11 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

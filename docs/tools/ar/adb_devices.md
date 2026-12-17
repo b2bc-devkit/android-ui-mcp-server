@@ -10,7 +10,9 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 لا توجد معاملات مطلوبة.
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 

@@ -8,22 +8,19 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | | スクロール先のターゲット要素のXPathセレクタ |
-| direction | string | | スクロール方向: `up`、`down`、`left`、`right` |
-| scrollSteps | number | | スクロールステップ数（デフォルト: 5） |
-| containerSelector | string | | スクロール可能コンテナのXPath（デフォルトは最初のスクロール可能ビュー） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| xpath | string | ✓ | スクロール先のターゲット要素のXPathセレクタ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-要素が表示されるまで下にスクロール:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-水平リストで左にスクロール:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

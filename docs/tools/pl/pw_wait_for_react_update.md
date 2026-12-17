@@ -8,11 +8,13 @@ Nasłuchuje zdarzeń commit React Fiber za pomocą wstrzykniętego silnika autom
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| timeout | number | | — | Maksymalny czas w milisekundach na oczekiwanie na aktualizację React Fiber (po stronie Playwright) |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Powinien być większy niż `timeout` |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+|-----------|------|----------|---------|-------------|
+| selector | string | ✓ | — | Selektor docelowy do obserwacji tekstu |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | `5000` | Limit czasu CDP RPC w milisekundach. Powinien być większy niż `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -21,6 +23,10 @@ Nasłuchuje zdarzeń commit React Fiber za pomocą wstrzykniętego silnika autom
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

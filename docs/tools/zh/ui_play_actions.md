@@ -10,12 +10,12 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| actions | array | （或 sessionId） | 要回放的操作对象数组 |
-| sessionId | string | （或 actions） | 要回放的之前录制会话的 ID |
-| speedMultiplier | number | | 回放速度倍率（例如 `2` = 2 倍速，`0.5` = 半速） |
-| serial | string | | 可选设备序列号 |
+| actions | array<object> | ✓ | 要回放的操作对象数组 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 操作格式
 
@@ -29,9 +29,15 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

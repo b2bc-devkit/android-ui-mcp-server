@@ -8,13 +8,13 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | محدد بنمط Playwright |
-| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية. زيّدها عندما يكون WebView أو الصفحة بطيئة في الاستجابة |
-| state | string | | — | `attached` أو `visible`. افتراضي إلى افتراضي Playwright (`visible`) |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+| serial | string |  | — | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | `5000` | مهلة CDP RPC بالميلي ثانية. زيّدها عندما يكون WebView أو الصفحة بطيئة في الاستجابة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -23,10 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

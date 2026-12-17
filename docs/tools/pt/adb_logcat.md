@@ -8,13 +8,13 @@ Recupera a saída recente do logcat, opcionalmente filtrada por nível de log, n
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Número de linhas de log recentes a recuperar |
-| filter | string | | — | Especificação de filtro do logcat, ex.: `*:E` para apenas erros, `MyTag:D *:S` para uma tag específica |
-| packageName | string | | — | Filtrar logs para um pacote de aplicativo específico |
-| strict | boolean | | false | Quando `true` e `packageName` está definido, filtrar exclusivamente pelo PID do aplicativo |
-| serial | string | | — | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| count | number |  | Número de linhas de log recentes a recuperar |
+| filter | string |  | Especificação de filtro do logcat, ex.: `*:E` para apenas erros, `MyTag:D *:S` para uma tag específica |
+| serial | string |  | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos de Filtro
 
@@ -26,14 +26,11 @@ Recupera a saída recente do logcat, opcionalmente filtrada por nível de log, n
 
 ## Exemplos
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

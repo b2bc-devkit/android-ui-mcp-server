@@ -8,15 +8,14 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
-| expression | string | да | — | JavaScript-выражение, выполняемое в каждой итерации |
-| stopCondition | string | да | — | JavaScript-логическое выражение, вычисляемое с локальной переменной `result` из текущей итерации |
-| maxIterations | number | да | — | Максимальное количество итераций опроса |
-| intervalMs | number | да | — | Задержка между итерациями в миллисекундах |
-| returnAll | boolean | | false | Если true, возвращает все результаты итераций; иначе только последний |
-| timeoutMs | number | | 30000 | Тайм-аут RPC на итерацию для evaluate |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+| expression | string | ✓ | — | JavaScript-выражение, выполняемое в каждой итерации |
+| intervalMs | number |  | `500` | Задержка между итерациями в миллисекундах |
+| serial | string |  | — | Необязательный серийный номер устройства |
+| timeoutMs | number |  | `5000` | Тайм-аут RPC на итерацию для evaluate |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -26,21 +25,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

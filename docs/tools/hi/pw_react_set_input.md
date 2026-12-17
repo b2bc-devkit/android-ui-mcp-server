@@ -8,13 +8,13 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | लक्ष्य इनपुट तत्व के लिए CSS सिलेक्टर |
-| value | string | yes | — | इनपुट में सेट करने के लिए मान |
-| events | string[] | | ["input", "change"] | मान सेट करने के बाद डिस्पैच करने के लिए इवेंट |
-| timeoutMs | number | | 30000 | मिलिसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | लक्ष्य इनपुट तत्व के लिए CSS सिलेक्टर |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| value | string | ✓ | इनपुट में सेट करने के लिए मान |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -25,10 +25,11 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

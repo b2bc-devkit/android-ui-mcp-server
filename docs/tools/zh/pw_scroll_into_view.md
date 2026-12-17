@@ -8,11 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | 是 | — | 要滚动到视口中的元素的 CSS/Playwright 选择器 |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 要滚动到视口中的元素的 CSS/Playwright 选择器 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -22,10 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

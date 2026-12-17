@@ -8,13 +8,13 @@ Ruft die aktuelle Logcat-Ausgabe ab, optional gefiltert nach Protokollstufe, Pak
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Anzahl der abzurufenden aktuellen Protokollzeilen |
-| filter | string | | — | Logcat-Filter-Spezifikation, z. B. `*:E` für nur Fehler, `MyTag:D *:S` für ein bestimmtes Tag |
-| packageName | string | | — | Protokolle für ein bestimmtes App-Paket filtern |
-| strict | boolean | | false | Wenn `true` und `packageName` gesetzt ist, ausschließlich nach der PID der App filtern |
-| serial | string | | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| count | number |  | Anzahl der abzurufenden aktuellen Protokollzeilen |
+| filter | string |  | Logcat-Filter-Spezifikation, z. B. `*:E` für nur Fehler, `MyTag:D *:S` für ein bestimmtes Tag |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Filter-Beispiele
 
@@ -26,14 +26,11 @@ Ruft die aktuelle Logcat-Ausgabe ab, optional gefiltert nach Protokollstufe, Pak
 
 ## Beispiele
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

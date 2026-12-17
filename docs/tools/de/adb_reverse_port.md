@@ -16,19 +16,22 @@ Leitet einen Port auf dem Android-Gerät an einen Port auf dem Host-Rechner weit
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove` oder `list` |
-| remotePort | number | (add/remove) | TCP-Port auf der Geräte-Seite |
-| localPort | number | (add) | TCP-Port auf der Host-Seite, an den weitergeleitet wird |
-| serial | string | | Optionale Seriennummer des Geräts |
+| local | string | ✓ | Lokale Endpunkt-Angabe, z. B. 'tcp:8080' |
+| remote | string | ✓ | Geräteziel, z. B. `tcp:8080` oder `localabstract:my_socket` |
+| serial | string | ✓ | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,17 +8,19 @@ Przechwytuje tylko obszar ekranu zajmowany przez element interfejsu zidentyfikow
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| selector | string | ✓ | Selektor XPath do zidentyfikowania elementu |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| xpath | string | ✓ | Selektor XPath do zidentyfikowania elementu |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

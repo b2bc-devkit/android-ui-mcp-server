@@ -10,24 +10,21 @@ Ejecuta un comando shell como si lo ejecutara la propia aplicación, en su propi
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nombre del paquete de Android a ejecutar como, p. ej. `com.example.myapp` |
 | command | string | ✓ | Comando shell a ejecutar bajo el contexto run-as |
-| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+| package | string | ✓ | Nombre del paquete de Android a ejecutar como, p. ej. `com.example.myapp` |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

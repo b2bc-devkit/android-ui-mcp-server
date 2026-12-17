@@ -8,15 +8,15 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| outputPath | string | | 保存截图的本地路径（可选——未提供时使用临时目录） |
-| region | object | | 裁剪到特定的屏幕区域（像素） |
-| region.x | number | (如果使用 region) | 区域左边缘（像素） |
-| region.y | number | (如果使用 region) | 区域上边缘（像素） |
-| region.width | number | (如果使用 region) | 区域宽度（像素） |
-| region.height | number | (如果使用 region) | 区域高度（像素） |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+| outputPath | string |  | 保存截图的本地路径（可选——未提供时使用临时目录） |
+| quality | number |  | 可选的 JPEG 质量（1-100）。指定后 mimeType 应为 image/jpeg（目前仍返回 PNG） |
+| region | object |  | 裁剪到特定的屏幕区域（像素） |
+| scale | number |  | 应用于截图的可选缩放系数 |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 

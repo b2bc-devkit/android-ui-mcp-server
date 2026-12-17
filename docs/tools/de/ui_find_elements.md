@@ -10,34 +10,19 @@ Wenn `webview: true`, wird das verbundene WebView-DOM mit einem CSS-Selektor abg
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| xpath | string | | Rohe XPath-Ausdruck. Elemente sind `<node>`-Tags: `//node[@class="..."]` |
-| className | string | | Android-Klassenname, z. B. `android.widget.Button` |
-| text | string | | Exakte Textübereinstimmung |
-| textContains | string | | Teilweise Textübereinstimmung (Teilstring) |
-| resourceId | string | | Resource ID, z. B. `com.example:id/submit` |
-| contentDesc | string | | Content-Beschreibung / Accessibility-Label |
-| packageName | string | | Paketname-Filter, z. B. `com.example.app` |
-| clickable | boolean | | Nur klickbare Elemente zurückgeben |
-| maxResults | number | | Maximale Anzahl zurückzugebender Elemente (Standard: 50) |
-| webview | boolean | | Statt in nativer UI im verbundenen WebView-DOM suchen |
-| cssSelector | string | | CSS-Selektor für den WebView-Modus (verwendet, wenn `webview: true`) |
-| serial | string | | Optionale Seriennummer des Geräts (nur nativer UI-Modus) |
+| serial | string |  | Optionale Seriennummer des Geräts (nur nativer UI-Modus) |
+| xpath | string | ✓ | Rohe XPath-Ausdruck. Elemente sind `<node>`-Tags: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Alle Schaltflächen finden:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Nach Text finden:
-```json
-{ "text": "Login" }
-```
-
-In WebView per CSS finden:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

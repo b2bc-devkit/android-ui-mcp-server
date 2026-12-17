@@ -18,19 +18,16 @@ Physical interactions are captured via `getevent`, so events initiated by ADB to
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, or `status` |
-| serial | string | | Optional device serial |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Start recording:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-Stop and retrieve actions:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

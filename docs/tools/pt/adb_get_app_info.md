@@ -8,13 +8,19 @@ Retorna nome da versão, código da versão, caminho de instalação, diretório
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nome do pacote do aplicativo, ex.: `com.example.myapp` |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| package | string | ✓ | Nome do pacote do aplicativo, ex.: `com.example.myapp` |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

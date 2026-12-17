@@ -25,21 +25,19 @@ Android डिवाइस पर की इवेंट भेजें।
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| key | string | ✓ | की नाम (तालिका देखें) या संख्यात्मक Android की कोड |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| keycode | string | ✓ | की नाम (तालिका देखें) या संख्यात्मक Android की कोड |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,12 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 原生：XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:` 或纯文本。当 `webview: true` 时使用 CSS 选择器 |
-| timeoutMs | number | | 10000 | 最大等待时间，以毫秒为单位 |
-| webview | boolean | | false | 如果为 `true`，在已连接的 WebView DOM 中等待 CSS 选择器 |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| serial | string |  | 可选设备序列号 |
+| timeoutMs | number |  | 最大等待时间，以毫秒为单位 |
+| xpath | string | ✓ | 原生：XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:` 或纯文本。当 `webview: true` 时使用 CSS 选择器 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -23,10 +24,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

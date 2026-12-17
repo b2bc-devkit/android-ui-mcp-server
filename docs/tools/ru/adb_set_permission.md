@@ -8,27 +8,23 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Имя пакета приложения, например `com.example.myapp` |
-| permission | string | ✓ | — | Полное имя разрешения, например `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` для предоставления разрешения, `revoke` для отзыва |
-| serial | string | | — | Необязательный серийный номер устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` для предоставления разрешения, `revoke` для отзыва |
+| package | string | ✓ | Имя пакета приложения, например `com.example.myapp` |
+| permission | string | ✓ | Полное имя разрешения, например `android.permission.CAMERA` |
+| serial | string |  | Необязательный серийный номер устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,10 +8,12 @@ Zapisuje podany tekst do schowka urządzenia. Tekst może następnie zostać wkl
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
 | text | string | ✓ | Tekst do zapisania w schowku |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

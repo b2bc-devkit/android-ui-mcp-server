@@ -8,11 +8,13 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | React Fiber更新を待機する最大時間（ミリ秒）（Playwright側） |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。`timeout` より大きい必要があります |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+| selector | string | ✓ | — | テキストを観察する対象のセレクタ |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | `5000` | CDP RPCタイムアウト（ミリ秒）。`timeout` より大きい必要があります |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -21,6 +23,10 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

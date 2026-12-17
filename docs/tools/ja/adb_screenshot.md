@@ -8,15 +8,15 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| outputPath | string | | スクリーンショットを保存するローカルパス（オプション — 指定がない場合はテンポラリディレクトリを使用） |
-| region | object | | ピクセル単位で特定の画面領域にクロップ |
-| region.x | number | (region指定時) | 領域の左端（ピクセル） |
-| region.y | number | (region指定時) | 領域の上端（ピクセル） |
-| region.width | number | (region指定時) | 領域の幅（ピクセル） |
-| region.height | number | (region指定時) | 領域の高さ（ピクセル） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| outputPath | string |  | スクリーンショットを保存するローカルパス（オプション — 指定がない場合はテンポラリディレクトリを使用） |
+| quality | number |  | オプションのJPEG品質（1-100）。指定した場合、mimeTypeはimage/jpegを意図しています（現在はPNGが返されます） |
+| region | object |  | ピクセル単位で特定の画面領域にクロップ |
+| scale | number |  | スクリーンショットに適用するオプションのスケール係数 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 

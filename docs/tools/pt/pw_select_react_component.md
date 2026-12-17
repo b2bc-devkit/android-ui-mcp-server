@@ -8,11 +8,12 @@ Encontra e seleciona um componente React no WebView conectado usando a sintaxe d
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | Consulta de seletor React no formato `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Seletor no estilo Playwright |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +23,10 @@ Encontra e seleciona um componente React no WebView conectado usando a sintaxe d
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

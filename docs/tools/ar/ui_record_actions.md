@@ -18,19 +18,16 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start` أو `stop` أو `status` |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-بدء التسجيل:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-الإيقاف واسترجاع الإجراءات:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

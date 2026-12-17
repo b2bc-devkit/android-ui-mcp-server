@@ -8,11 +8,11 @@ Consulta todos los elementos interactivos (botones, entradas, enlaces, objetivos
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Filtrar el tipo de elemento interactivo: `buttons`, `inputs`, `links`, `context-menu-targets`, o `all` |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +22,8 @@ Consulta todos los elementos interactivos (botones, entradas, enlaces, objetivos
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

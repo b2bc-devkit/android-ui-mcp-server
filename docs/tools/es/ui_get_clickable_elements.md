@@ -10,18 +10,16 @@ Vuelca la jerarquía de UI actual y devuelve solo los elementos que son clickeab
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | Incluir también elementos enfocables que no son explícitamente clickeables |
-| packageName | string | | — | Filtrar por nombre de paquete — solo devolver elementos de este paquete |
-| serial | string | | — | Número de serie del dispositivo (opcional, usa el primer dispositivo si se omite) |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie del dispositivo (opcional, usa el primer dispositivo si se omite) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

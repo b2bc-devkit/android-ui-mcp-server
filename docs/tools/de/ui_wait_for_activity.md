@@ -8,18 +8,20 @@ Fragt die Vordergrund-Activity in regelmäßigen Abständen ab, bis sie mit dem 
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Activity-Name, auf den gewartet werden soll, z. B. `com.example.app/.MainActivity` oder nur `.MainActivity` |
-| timeout | number | | 10000 | Maximale Wartezeit in Millisekunden |
-| interval | number | | 500 | Abfrageintervall in Millisekunden |
-| serial | string | | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Activity-Name, auf den gewartet werden soll, z. B. `com.example.app/.MainActivity` oder nur `.MainActivity` |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| timeoutMs | number |  | Maximale Wartezeit in Millisekunden |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

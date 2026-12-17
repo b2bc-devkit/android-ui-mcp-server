@@ -8,17 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | محدد XPath لتحديد العنصر |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| xpath | string | ✓ | محدد XPath لتحديد العنصر |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

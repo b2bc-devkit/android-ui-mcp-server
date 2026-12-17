@@ -10,34 +10,19 @@ Quando `webview: true`, consulta o DOM do WebView conectado usando um seletor CS
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| xpath | string | | Expressão XPath bruta. Elementos são tags `<node>`: `//node[@class="..."]` |
-| className | string | | Nome de classe Android, ex.: `android.widget.Button` |
-| text | string | | Correspondência exata de texto |
-| textContains | string | | Correspondência parcial de texto (substring) |
-| resourceId | string | | Resource ID, ex.: `com.example:id/submit` |
-| contentDesc | string | | Descrição de conteúdo / rótulo de acessibilidade |
-| packageName | string | | Filtro por nome do pacote, ex.: `com.example.app` |
-| clickable | boolean | | Retornar apenas elementos clicáveis |
-| maxResults | number | | Máximo de elementos a retornar (padrão: 50) |
-| webview | boolean | | Buscar no DOM do WebView conectado em vez da UI nativa |
-| cssSelector | string | | Seletor CSS para o modo WebView (usado quando `webview: true`) |
-| serial | string | | Serial do dispositivo opcional (apenas modo UI nativa) |
+| serial | string |  | Serial do dispositivo opcional (apenas modo UI nativa) |
+| xpath | string | ✓ | Expressão XPath bruta. Elementos são tags `<node>`: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Encontrar todos os botões:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Encontrar por texto:
-```json
-{ "text": "Login" }
-```
-
-Encontrar no WebView por CSS:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

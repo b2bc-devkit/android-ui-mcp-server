@@ -15,25 +15,17 @@ Custom labels are checked before the built-in sets.
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` clicks Allow/OK/Grant/etc. `reject` clicks Deny/Cancel/etc. |
-| customLabels | string[] | | — | Custom button labels to search for (checked before built-in labels) |
-| serial | string | | — | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Text of the dialog button to click (default "OK") |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Accept a permission dialog:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Dismiss/cancel a dialog:
-```json
-{ "action": "reject" }
-```
-
-Custom button label:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

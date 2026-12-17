@@ -8,22 +8,19 @@ Scrolls in the specified direction until the target element is visible, or scrol
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| selector | string | | XPath selector of the target element to scroll to |
-| direction | string | | Scroll direction: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Number of scroll steps (default: 5) |
-| containerSelector | string | | XPath of the scrollable container (defaults to first scrollable view) |
-| serial | string | | Optional device serial |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| xpath | string | ✓ | XPath-like selector of the element to scroll to |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Scroll down until element is visible:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Scroll left in a horizontal list:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

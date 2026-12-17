@@ -10,18 +10,16 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | 明示的にクリック可能でないフォーカス可能な要素も含める |
-| packageName | string | | — | パッケージ名でフィルタ — このパッケージの要素のみ返す |
-| serial | string | | — | デバイスシリアル（オプション、省略時は最初のデバイスを使用） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | デバイスシリアル（オプション、省略時は最初のデバイスを使用） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

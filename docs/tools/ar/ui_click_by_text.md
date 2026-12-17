@@ -8,22 +8,19 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | النص للمطابقة |
-| exact | boolean | | true | إذا كان `true`، يجب أن يطابق النص بدقة. إذا كان `false`، تُستخدم المطابقة الجزئية. |
-| includeContentDescription | boolean | | true | البحث أيضًا في `contentDescription` / تسمية الوصول |
-| clickableOnly | boolean | | true | مطابقة العناصر المُعلّمة كقابلة للنقر فقط |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| text | string | ✓ | النص للمطابقة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-مطابقة دقيقة:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-مطابقة جزئية:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

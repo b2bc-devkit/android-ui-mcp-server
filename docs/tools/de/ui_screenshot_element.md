@@ -8,17 +8,19 @@ Erfasst nur den Bereich des Bildschirms, der von dem durch den angegebenen XPath
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath-Selektor zur Identifizierung des Elements |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| xpath | string | ✓ | XPath-Selektor zur Identifizierung des Elements |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

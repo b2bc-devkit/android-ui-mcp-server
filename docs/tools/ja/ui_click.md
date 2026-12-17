@@ -19,19 +19,21 @@ XPathセレクタで特定されたUI要素をクリックするか、特定の�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | (またはx/y) | 要素を検索するXPathセレクタ |
-| x | number | (またはselector) | 直接タップのX座標 |
-| y | number | (またはselector) | 直接タップのY座標 |
-| serial | string | | オプションのデバイスシリアル |
+| serial | string |  | オプションのデバイスシリアル |
+| x | number |  | 直接タップのX座標 |
+| xpath | string |  | 要素を検索するXPathセレクタ |
+| y | number |  | 直接タップのY座標 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

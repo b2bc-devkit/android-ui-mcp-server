@@ -8,13 +8,13 @@ Bezpośrednio ustawia właściwość `.value` elementu wejściowego za pomocą w
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| selector | string | ✓ | — | Selektor w stylu Playwright |
-| value | string | ✓ | — | Wartość do ustawienia na elemencie wejściowym |
-| timeout | number | | domyślny przeglądarki | Limit czasu operacji Playwright w milisekundach |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor w stylu Playwright |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| value | string | ✓ | Wartość do ustawienia na elemencie wejściowym |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

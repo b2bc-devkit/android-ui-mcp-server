@@ -8,13 +8,19 @@ Renvoie le nom de version, le code de version, le chemin d'installation, le rép
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| packageName | string | ✓ | Nom du package de l'application, par ex. `com.example.myapp` |
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nom du package de l'application, par ex. `com.example.myapp` |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

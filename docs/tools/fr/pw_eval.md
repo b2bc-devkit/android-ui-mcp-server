@@ -8,11 +8,12 @@ Exécute du JavaScript dans le WebView via le moteur d'automatisation Playwright
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| expression | string | ✓ | — | Expression JavaScript à évaluer |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez pour les scripts qui produisent des résultats lentement |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | Expression JavaScript à évaluer |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

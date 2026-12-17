@@ -8,13 +8,13 @@ Usa el motor de automatización Playwright inyectado para sondear hasta que el e
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Selector estilo Playwright |
-| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar cuando el WebView o la página tardan en responder |
-| state | string | | — | `attached` o `visible`. El predeterminado es el de Playwright (`visible`) |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+| serial | string |  | — | Número de serie opcional del dispositivo |
+| timeoutMs | number |  | `5000` | Tiempo de espera RPC de CDP en milisegundos. Aumentar cuando el WebView o la página tardan en responder |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -23,10 +23,10 @@ Usa el motor de automatización Playwright inyectado para sondear hasta que el e
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

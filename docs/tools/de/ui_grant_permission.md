@@ -8,24 +8,21 @@ Versucht, einer App eine Runtime-Berechtigung zu gewähren. Zunächst wird versu
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Paketname der App, z. B. `com.example.myapp` |
+| package | string | ✓ | Paketname der App, z. B. `com.example.myapp` |
 | permission | string | ✓ | Vollständiger Berechtigungsname, z. B. `android.permission.CAMERA` |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,21 +8,19 @@ Establece la orientación de la pantalla en modo vertical, horizontal o rotació
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse` o `auto` |
-| serial | string | | Número de serie opcional del dispositivo |
+| direction | string | ✓ | Dirección de rotación objetivo. Valores permitidos: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

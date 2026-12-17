@@ -8,11 +8,11 @@ Zwraca wpisy logów konsoli przechwycone z połączonego WebView od ostatniego p
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| limit | number | | 100 | Maksymalna liczba wpisów do zwrócenia (najnowsze) |
-| level | string | | — | Filtruj według poziomu logu (`log`, `info`, `warn`, `error`, `debug`). Zwraca wszystkie poziomy, jeśli pominięto |
-| packageName | string | | — | Opcjonalna nazwa pakietu (zarezerwowane do przyszłego użytku) |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -22,10 +22,8 @@ Zwraca wpisy logów konsoli przechwycone z połączonego WebView od ostatniego p
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

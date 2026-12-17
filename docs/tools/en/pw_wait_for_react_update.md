@@ -8,11 +8,13 @@ Listens for React Fiber commit events via the injected automation engine. Resolv
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximum time in milliseconds to wait for a React Fiber update (Playwright-side) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Should be greater than `timeout` |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | CSS selector of the element to monitor |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| timeoutMs | number |  | `5000` | Maximum time to wait in milliseconds (default 5000) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -21,6 +23,10 @@ Listens for React Fiber commit events via the injected automation engine. Resolv
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

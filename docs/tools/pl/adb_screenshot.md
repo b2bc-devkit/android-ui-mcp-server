@@ -8,15 +8,15 @@ Przechwytuje aktualny ekran i zwraca go jako PNG zakodowany w base64. Opcjonalni
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| outputPath | string | | Lokalna ścieżka do zapisania zrzutu ekranu (opcjonalne — używa katalogu tymczasowego, jeśli nie podano) |
-| region | object | | Przytnij do określonego regionu ekranu w pikselach |
-| region.x | number | (jeśli region) | Lewa krawędź regionu w pikselach |
-| region.y | number | (jeśli region) | Górna krawędź regionu w pikselach |
-| region.width | number | (jeśli region) | Szerokość regionu w pikselach |
-| region.height | number | (jeśli region) | Wysokość regionu w pikselach |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+|-----------|------|----------|-------------|
+| outputPath | string |  | Lokalna ścieżka do zapisania zrzutu ekranu (opcjonalne — używa katalogu tymczasowego, jeśli nie podano) |
+| quality | number |  | Opcjonalna jakość JPEG (1-100). Jeśli podana, mimeType powinien być image/jpeg (na razie nadal zwracany jest PNG) |
+| region | object |  | Przytnij do określonego regionu ekranu w pikselach |
+| scale | number |  | Opcjonalny współczynnik skalowania zrzutu ekranu |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

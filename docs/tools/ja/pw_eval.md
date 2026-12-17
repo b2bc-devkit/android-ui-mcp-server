@@ -8,11 +8,12 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | 評価するJavaScript式 |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。結果がゆっくり生成されるスクリプトの場合は増やしてください |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | 評価するJavaScript式 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 

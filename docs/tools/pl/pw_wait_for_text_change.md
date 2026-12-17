@@ -8,14 +8,14 @@ Odpytuje treść tekstową elementu w WebView w konfigurowalnych odstępach czas
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | Selektor docelowy do obserwacji tekstu |
-| containsText | string | | — | Czeka, aż tekst będzie zawierał ten ciąg |
-| notContainsText | string | | — | Czeka, aż tekst nie będzie już zawierał tego ciągu |
-| timeoutMs | number | yes | — | Maksymalny czas oczekiwania w milisekundach |
-| pollIntervalMs | number | | 3000 | Interwał odpytywania w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+| originalText | string | ✓ | — | Oryginalna treść tekstowa do porównania |
+| selector | string | ✓ | — | Selektor docelowy do obserwacji tekstu |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | `5000` | Maksymalny czas oczekiwania w milisekundach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -26,19 +26,11 @@ Odpytuje treść tekstową elementu w WebView w konfigurowalnych odstępach czas
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,18 +8,20 @@ Interroge l'Activity de premier plan à intervalles réguliers jusqu'à ce qu'el
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Par défaut | Description |
-|-----------|------|--------|------------|-------------|
-| activity | string | ✓ | — | Nom de l'Activity à attendre, par ex. `com.example.app/.MainActivity` ou simplement `.MainActivity` |
-| timeout | number | | 10000 | Temps d'attente maximal en millisecondes |
-| interval | number | | 500 | Intervalle d'interrogation en millisecondes |
-| serial | string | | — | Numéro de série de l'appareil (facultatif) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Nom de l'Activity à attendre, par ex. `com.example.app/.MainActivity` ou simplement `.MainActivity` |
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| timeoutMs | number |  | Temps d'attente maximal en millisecondes |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

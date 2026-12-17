@@ -8,12 +8,13 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | नेटिव: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, या सादा टेक्स्ट। `webview: true` होने पर CSS सिलेक्टर |
-| timeoutMs | number | | 10000 | मिलीसेकंड में अधिकतम प्रतीक्षा समय |
-| webview | boolean | | false | यदि `true`, तो कनेक्टेड WebView DOM में CSS सिलेक्टर की प्रतीक्षा करें |
-| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | मिलीसेकंड में अधिकतम प्रतीक्षा समय |
+| xpath | string | ✓ | नेटिव: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, या सादा टेक्स्ट। `webview: true` होने पर CSS सिलेक्टर |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -23,10 +24,10 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

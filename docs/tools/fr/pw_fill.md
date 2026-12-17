@@ -8,13 +8,13 @@ Localise un élément input/textarea dans le WebView connecté via le moteur d'a
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| selector | string | ✓ | — | Sélecteur de style Playwright ciblant l'élément de saisie |
-| value | string | ✓ | — | Valeur à remplir dans le champ |
-| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez lorsque le WebView ou la page est lent à répondre |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur de style Playwright ciblant l'élément de saisie |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| value | string | ✓ | Valeur à remplir dans le champ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

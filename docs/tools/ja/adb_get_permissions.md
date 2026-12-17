@@ -10,13 +10,19 @@ logcatのノイズを読まずにパーミッション関連の問題をデバ�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | パッケージ名（例: `com.example.app`） |
-| serial | string | | デバイスシリアル番号（オプション、省略時は最初のデバイスを使用） |
+| package | string | ✓ | パッケージ名（例: `com.example.app`） |
+| serial | string |  | デバイスシリアル番号（オプション、省略時は最初のデバイスを使用） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

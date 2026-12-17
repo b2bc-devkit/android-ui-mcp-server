@@ -8,11 +8,13 @@ Escuta eventos de commit do React Fiber através do motor de automação injetad
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Tempo máximo em milissegundos para aguardar uma atualização do React Fiber (lado do Playwright) |
-| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Deve ser maior que `timeout` |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+| selector | string | ✓ | — | Seletor de destino para observar o texto |
+| serial | string |  | — | Serial opcional do dispositivo |
+| timeoutMs | number |  | `5000` | Timeout de RPC CDP em milissegundos. Deve ser maior que `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -21,6 +23,10 @@ Escuta eventos de commit do React Fiber através do motor de automação injetad
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

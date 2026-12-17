@@ -8,13 +8,15 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
+| height | number | ✓ | 区域高度，以像素为单位 |
+| serial | string |  | 可选设备序列号 |
+| width | number | ✓ | 区域宽度，以像素为单位 |
 | x | number | ✓ | 区域左边缘，以像素为单位 |
 | y | number | ✓ | 区域上边缘，以像素为单位 |
-| width | number | ✓ | 区域宽度，以像素为单位 |
-| height | number | ✓ | 区域高度，以像素为单位 |
-| serial | string | | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 

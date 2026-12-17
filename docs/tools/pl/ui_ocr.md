@@ -10,14 +10,14 @@ Przydatne do odczytywania tekstu renderowanego w obrazach, niestandardowych czci
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| region | object | | Przytnij do określonego regionu ekranu przed OCR |
-| region.x | number | | Lewa krawędź w pikselach |
-| region.y | number | | Górna krawędź w pikselach |
-| region.width | number | | Szerokość w pikselach |
-| region.height | number | | Wysokość w pikselach |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | Kod języka OCR (domyślnie: eng). Przykłady: eng, pol, deu, fra, spa |
+| region | object |  | — | Przytnij do określonego regionu ekranu przed OCR |
+| returnWords | boolean |  | `false` | Dołącz ramki ograniczające na poziomie słów do wyniku (domyślnie: false) |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

@@ -8,11 +8,11 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Фильтр типа интерактивных элементов: `buttons`, `inputs`, `links`, `context-menu-targets` или `all` |
-| timeoutMs | number | | 30000 | Тайм-аут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -22,10 +22,8 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

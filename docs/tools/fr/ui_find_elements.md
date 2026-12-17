@@ -10,34 +10,19 @@ Lorsque `webview: true`, interroge le DOM du WebView connecté avec un sélecteu
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| xpath | string | | Expression XPath brute. Les éléments sont des balises `<node>` : `//node[@class="..."]` |
-| className | string | | Nom de classe Android, par ex. `android.widget.Button` |
-| text | string | | Correspondance de texte exacte |
-| textContains | string | | Correspondance de texte partielle (sous-chaîne) |
-| resourceId | string | | Resource ID, par ex. `com.example:id/submit` |
-| contentDesc | string | | Description de contenu / étiquette d'accessibilité |
-| packageName | string | | Filtre par nom de package, par ex. `com.example.app` |
-| clickable | boolean | | Ne renvoyer que les éléments cliquables |
-| maxResults | number | | Nombre maximum d'éléments à renvoyer (défaut : 50) |
-| webview | boolean | | Rechercher dans le DOM du WebView connecté au lieu de l'UI native |
-| cssSelector | string | | Sélecteur CSS pour le mode WebView (utilisé lorsque `webview: true`) |
-| serial | string | | Numéro de série optionnel de l'appareil (mode UI natif uniquement) |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil (mode UI natif uniquement) |
+| xpath | string | ✓ | Expression XPath brute. Les éléments sont des balises `<node>` : `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
-Trouver tous les boutons :
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Trouver par texte :
-```json
-{ "text": "Login" }
-```
-
-Trouver dans le WebView par CSS :
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,19 @@ XPathで特定されたUI要素に色付きのオーバーレイまたはボー�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | ハイライトする要素を特定するXPathセレクタ |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| xpath | string | ✓ | ハイライトする要素を特定するXPathセレクタ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

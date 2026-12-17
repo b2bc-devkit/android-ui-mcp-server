@@ -10,12 +10,14 @@ React는 `__reactProps$<key>` 및 `__reactFiber$<key>`와 같은 내부 속성�
 
 한 번의 호출로 수동 `pw_eval` 검색 패턴을 대체합니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 스타일 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -25,10 +27,10 @@ React는 `__reactProps$<key>` 및 `__reactFiber$<key>`와 같은 내부 속성�
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,10 +8,12 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
+| serial | string |  | 连接多个设备时的可选设备序列号 |
 | text | string | ✓ | 要写入剪贴板的文本 |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 

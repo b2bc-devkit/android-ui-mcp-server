@@ -8,9 +8,11 @@ Envía un evento `KEYCODE_BACK` al dispositivo, equivalente a presionar el botó
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

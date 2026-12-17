@@ -8,11 +8,13 @@ Transfere um arquivo local para o sistema de arquivos do dispositivo usando `adb
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
 | localPath | string | ✓ | Caminho local do arquivo a ser enviado |
 | remotePath | string | ✓ | Caminho remoto no dispositivo onde o arquivo deve ser salvo |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

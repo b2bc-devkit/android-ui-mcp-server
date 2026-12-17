@@ -8,13 +8,13 @@ element.scrollTo() を使用して要素（またはページ）を絶対位置�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | スクロール可能な要素のCSS/Playwrightセレクタ（省略可 — デフォルトはページ） |
-| x | number | | 0 | 絶対水平スクロール位置（ピクセル単位） |
-| y | number | | 0 | 絶対垂直スクロール位置（ピクセル単位） |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| x | number | ✓ | 絶対水平スクロール位置（ピクセル単位） |
+| y | number | ✓ | 絶対垂直スクロール位置（ピクセル単位） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -24,10 +24,11 @@ element.scrollTo() を使用して要素（またはページ）を絶対位置�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

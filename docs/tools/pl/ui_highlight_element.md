@@ -8,13 +8,19 @@ Rysuje kolorową nakładkę lub obramowanie na elemencie interfejsu zidentyfikow
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| selector | string | ✓ | Selektor XPath identyfikujący element do podświetlenia |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| xpath | string | ✓ | Selektor XPath identyfikujący element do podświetlenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

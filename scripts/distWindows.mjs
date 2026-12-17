@@ -60,8 +60,9 @@ function main() {
     throw new Error('[dist:windows] The Windows release build must run on Windows.');
   }
 
-  // frontendDist is embedded at compile time, so the UI bundle must exist
-  // before cargo compiles the app crate.
+  // Tool docs and frontendDist are embedded at compile time, so both must be
+  // regenerated before cargo compiles the app crate.
+  npmRun('tool-docs');
   npmRun('build:ui');
 
   run('cargo', ['build', '--release', '-p', 'android-ui-mcp-server-app']);

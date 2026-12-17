@@ -8,23 +8,20 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | مسار ملف APK المراد تثبيته |
-| reinstall | boolean | | false | إعادة التثبيت إذا كان مثبتًا بالفعل (يحافظ على البيانات) |
-| grantPermissions | boolean | | false | منح جميع صلاحيات وقت التشغيل أثناء التثبيت |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | مسار ملف APK المراد تثبيته |
+| replace | boolean |  | إعادة التثبيت إذا كان مثبتًا بالفعل (يحافظ على البيانات) |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

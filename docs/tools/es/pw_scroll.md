@@ -8,13 +8,13 @@ Utiliza `scrollBy()` de JavaScript para desplazarse dentro de un WebView. A dife
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Predeterminado | Descripción |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | Selector CSS/Playwright del elemento desplazable (opcional — por defecto la página) |
-| deltaX | number | | 0 | Delta de desplazamiento horizontal en píxeles (positivo = derecha) |
-| deltaY | number | | 0 | Delta de desplazamiento vertical en píxeles (positivo = abajo) |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+| serial | string |  | — | Número de serie opcional del dispositivo |
+| x | number |  | `0` | Desplazamiento horizontal de scroll (0 por defecto) |
+| y | number |  | `0` | Desplazamiento vertical de scroll (0 por defecto) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -25,14 +25,11 @@ Utiliza `scrollBy()` de JavaScript para desplazarse dentro de un WebView. A dife
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

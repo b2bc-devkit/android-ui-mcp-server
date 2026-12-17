@@ -8,28 +8,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| className | string | | Имя класса Android, например `android.widget.Button` |
-| text | string | | Точное совпадение текста |
-| resourceId | string | | Resource ID, например `com.example:id/submit` |
-| contentDesc | string | | Content description / метка доступности |
-| packageName | string | | Фильтр по имени пакета |
-| xpath | string | | Сырое XPath, например `//node[@text="OK"]` |
-| serial | string | | Необязательный серийный номер устройства |
-
-Должен быть указан хотя бы один критерий фильтрации.
+| serial | string |  | Необязательный серийный номер устройства |
+| xpath | string | ✓ | Сырое XPath, например `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

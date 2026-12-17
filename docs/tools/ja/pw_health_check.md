@@ -8,10 +8,11 @@ WebView内で軽量なヘルスプローブを評価し、ページの読み込�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
-| timeoutMs | number | | 30000 | RPCのタイムアウト（ミリ秒） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -21,10 +22,8 @@ WebView内で軽量なヘルスプローブを評価し、ページの読み込�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

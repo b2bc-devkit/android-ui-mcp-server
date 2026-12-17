@@ -8,20 +8,19 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 目标元素的 Playwright 风格选择器 |
-| key | string | ✓ | — | 要按下的键盘按键（例如 `Enter`、`Space`、`Tab`、`Escape`、`ArrowDown`） |
-| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒） |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| key | string | ✓ | 要按下的键盘按键（例如 `Enter`、`Space`、`Tab`、`Escape`、`ArrowDown`） |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

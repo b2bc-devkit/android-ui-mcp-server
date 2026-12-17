@@ -8,10 +8,11 @@ Evaluates a lightweight health probe in the WebView that checks page loaded stat
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optional package name for explicit WebView selection |
-| timeoutMs | number | | 30000 | RPC timeout in milliseconds |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -21,10 +22,8 @@ Evaluates a lightweight health probe in the WebView that checks page loaded stat
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

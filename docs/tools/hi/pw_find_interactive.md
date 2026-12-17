@@ -8,11 +8,11 @@ WebView में सभी इंटरैक्टिव तत्वों (�
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | इंटरैक्टिव तत्व प्रकार फ़िल्टर: `buttons`, `inputs`, `links`, `context-menu-targets`, या `all` |
-| timeoutMs | number | | 30000 | मिलिसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -22,10 +22,8 @@ WebView में सभी इंटरैक्टिव तत्वों (�
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

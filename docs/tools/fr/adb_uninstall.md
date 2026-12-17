@@ -8,18 +8,20 @@ Supprime l'application spécifiée de l'appareil avec `adb uninstall`. Optionnel
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| packageName | string | ✓ | — | Nom du package de l'application à désinstaller, par ex. `com.example.app` |
-| keepData | boolean | | false | Conserver les répertoires de données et de cache de l'application après la désinstallation |
-| serial | string | | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| keepData | boolean |  | Conserver les répertoires de données et de cache de l'application après la désinstallation |
+| package | string | ✓ | Nom du package de l'application à désinstaller, par ex. `com.example.app` |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
-
-```json
-{ "packageName": "com.example.app", "keepData": true }
-```
+<!-- TOOL_EXAMPLES_END -->

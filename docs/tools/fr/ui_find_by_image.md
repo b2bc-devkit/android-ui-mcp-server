@@ -8,13 +8,13 @@ Prend une image modèle (soit depuis un chemin de fichier, soit encodée en base
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| templatePath | string | (ou base64) | — | Chemin du fichier image modèle |
-| templateBase64 | string | (ou path) | — | Image modèle encodée en base64 |
-| threshold | number | | 0.8 | Seuil de correspondance (0–1). Plus élevé = correspondance plus stricte |
-| returnAll | boolean | | false | Renvoyer toutes les correspondances au-dessus du seuil. Par défaut, renvoie uniquement la meilleure correspondance. |
-| serial | string | | — | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil |
+| templateBase64 | string | ✓ | Image modèle encodée en base64 |
+| threshold | number |  | Seuil de correspondance (0–1). Plus élevé = correspondance plus stricte |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,17 +23,10 @@ Prend une image modèle (soit depuis un chemin de fichier, soit encodée en base
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

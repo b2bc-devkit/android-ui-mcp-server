@@ -10,13 +10,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | 包名，例如 `com.example.app` |
-| serial | string | | 设备序列号（可选，省略时使用第一个设备） |
+| package | string | ✓ | 包名，例如 `com.example.app` |
+| serial | string |  | 设备序列号（可选，省略时使用第一个设备） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

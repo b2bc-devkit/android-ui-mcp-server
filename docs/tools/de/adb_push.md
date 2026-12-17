@@ -8,11 +8,13 @@ Eine Datei vom lokalen Rechner auf das verbundene Android-Gerät übertragen.
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
 | localPath | string | ✓ | Lokaler Pfad der zu übertragenden Datei |
 | remotePath | string | ✓ | Remote-Pfad auf dem Gerät, unter dem die Datei gespeichert werden soll |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

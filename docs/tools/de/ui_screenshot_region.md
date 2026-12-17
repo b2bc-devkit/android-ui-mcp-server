@@ -8,13 +8,15 @@ Nimmt einen Screenshot des gesamten Bildschirms auf und schneidet ihn auf den an
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
+| height | number | ✓ | Höhe des Bereichs in Pixeln |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| width | number | ✓ | Breite des Bereichs in Pixeln |
 | x | number | ✓ | Linker Rand des Bereichs in Pixeln |
 | y | number | ✓ | Oberer Rand des Bereichs in Pixeln |
-| width | number | ✓ | Breite des Bereichs in Pixeln |
-| height | number | ✓ | Höhe des Bereichs in Pixeln |
-| serial | string | | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

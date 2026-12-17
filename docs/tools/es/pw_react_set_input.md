@@ -8,13 +8,13 @@ Establece un valor en un input controlado de React usando el setter nativo de va
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | sí | — | Selector CSS para el elemento de entrada de destino |
-| value | string | sí | — | Valor a establecer en el input |
-| events | string[] | | ["input", "change"] | Eventos a dispatchar después de establecer el valor |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selector CSS para el elemento de entrada de destino |
+| serial | string |  | Número de serie opcional del dispositivo |
+| value | string | ✓ | Valor a establecer en el input |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -25,10 +25,11 @@ Establece un valor en un input controlado de React usando el setter nativo de va
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,13 +10,19 @@ logcat शोर पढ़े बिना अनुमति-संबंधि
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | पैकेज नाम, जैसे `com.example.app` |
-| serial | string | | डिवाइस सीरियल नंबर (वैकल्पिक, छोड़ने पर पहले डिवाइस का उपयोग करता है) |
+| package | string | ✓ | पैकेज नाम, जैसे `com.example.app` |
+| serial | string |  | डिवाइस सीरियल नंबर (वैकल्पिक, छोड़ने पर पहले डिवाइस का उपयोग करता है) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

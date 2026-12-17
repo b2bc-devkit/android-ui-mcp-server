@@ -18,19 +18,16 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop`, 또는 `status` |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
-기록 시작:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-기록 중지 및 액션 가져오기:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,12 +8,12 @@ Playwrightスタイルのセレクタを使用してWebView内の要素をクリ
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwrightスタイルのセレクタ（CSS、XPath、`text=`、`role=` など） |
-| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwrightスタイルのセレクタ（CSS、XPath、`text=`、`role=` など） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -23,10 +23,10 @@ Playwrightスタイルのセレクタを使用してWebView内の要素をクリ
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

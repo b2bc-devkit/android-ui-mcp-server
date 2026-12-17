@@ -8,9 +8,11 @@ Renvoie le texte actuellement stocké dans le presse-papiers de l'appareil. Util
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

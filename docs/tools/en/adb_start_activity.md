@@ -8,48 +8,21 @@ Launches an activity using explicit (component) or implicit (action/data) intent
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| packageName | string | (or action) | App package name, e.g. `com.example.myapp`. Required unless `action` is set. |
-| activity | string | | Activity class name, e.g. `.MainActivity` or `com.example.app.MainActivity`. Combined with `packageName` to form the component. |
-| action | string | | Intent action, e.g. `android.intent.action.VIEW`. Use alone or alongside `packageName`/`activity`. |
-| data | string | | Intent data URI, e.g. `https://example.com` or `package:com.example.app`. |
-| extras | object | | Key-value pairs to pass as string extras. Numbers are passed as `--ei`, booleans as `--ez`. |
-| flags | string | | Intent flags as hex, e.g. `0x10000000` (FLAG_ACTIVITY_NEW_TASK). |
-| waitForLaunch | boolean | | If `true`, include `-W` flag so the command waits until the activity has fully launched. |
-| serial | string | | Optional device serial when multiple devices are connected. |
+| action | string |  | Optional intent action (-a) |
+| component | string | ✓ | Component name, e.g. 'com.example/.MainActivity' |
+| data | string |  | Optional intent data URI (-d) |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Open a specific activity:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "activity": ".MainActivity"
+  "component": "com.example.myapp/.MainActivity"
 }
 ```
-
-Open a URL:
-```json
-{
-  "action": "android.intent.action.VIEW",
-  "data": "https://example.com"
-}
-```
-
-Open app settings:
-```json
-{
-  "action": "android.settings.APPLICATION_DETAILS_SETTINGS",
-  "data": "package:com.example.app"
-}
-```
-
-Pass extras:
-```json
-{
-  "packageName": "com.example.app",
-  "activity": ".DeepLinkActivity",
-  "extras": { "userId": "123", "debugMode": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,15 +8,15 @@ Nimmt den aktuellen Bildschirm auf und gibt ihn als base64-kodiertes PNG zurück
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| outputPath | string | | Lokaler Pfad zum Speichern des Screenshots (optional — verwendet ein temporäres Verzeichnis, falls nicht angegeben) |
-| region | object | | Auf einen bestimmten Bildschirmbereich in Pixeln zuschneiden |
-| region.x | number | (bei region) | Linker Rand des Bereichs in Pixeln |
-| region.y | number | (bei region) | Oberer Rand des Bereichs in Pixeln |
-| region.width | number | (bei region) | Breite des Bereichs in Pixeln |
-| region.height | number | (bei region) | Höhe des Bereichs in Pixeln |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| outputPath | string |  | Lokaler Pfad zum Speichern des Screenshots (optional — verwendet ein temporäres Verzeichnis, falls nicht angegeben) |
+| quality | number |  | Optionale JPEG-Qualität (1-100). Falls angegeben, ist der mimeType als image/jpeg vorgesehen (derzeit wird weiterhin PNG zurückgegeben) |
+| region | object |  | Auf einen bestimmten Bildschirmbereich in Pixeln zuschneiden |
+| scale | number |  | Optionaler Skalierungsfaktor für den Screenshot |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 

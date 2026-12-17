@@ -8,10 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | 要执行的 JavaScript 代码。可使用 `await` |
-| packageName | string | | — | 当存在多个 WebView 时，用于显式 WebView 选择的可选包名 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| script | string | ✓ | 要执行的 JavaScript 代码。可使用 `await` |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 

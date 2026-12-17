@@ -8,13 +8,13 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | По умолчанию | Описание |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Playwright-подобный селектор |
-| timeout | number | | по умолч. браузера | Таймаут операции Playwright в миллисекундах |
-| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах. Увеличьте, если WebView или страница медленно отвечает |
-| state | string | | — | `attached` или `visible`. По умолчанию используется значение Playwright (`visible`) |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+| serial | string |  | — | Необязательный серийный номер устройства |
+| timeoutMs | number |  | `5000` | Таймаут CDP RPC в миллисекундах. Увеличьте, если WebView или страница медленно отвечает |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -23,10 +23,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -12,20 +12,13 @@ Log filtering uses `adb logcat` with PID-based filtering derived from the packag
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Package name of the application, e.g. `com.example.myapp` |
-| lines | number | | 200 | Max log lines per category |
-| logLevel | string | | `DEBUG` | Minimum level: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Include Java/Kotlin application logs |
-| includeWebViewLogs | boolean | | true | Include WebView/React Native JS console logs |
-| includeNativeLogs | boolean | | true | Include native C/C++ NDK logs |
-| includeSystemLogs | boolean | | true | Include system logs related to the app |
-| includeCrashLogs | boolean | | true | Include crash logs and stack traces |
-| since | string | | — | Only return logs since this timestamp (e.g. `"MM-DD HH:MM:SS.mmm"`, or relative like `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Only return logs since the last call to this tool for this package |
-| clearBuffer | boolean | | false | Clear logcat buffer before reading |
-| serial | string | | — | Target device serial when multiple devices are connected |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| count | number |  | Number of recent log lines to retrieve (default 100) |
+| package | string | ✓ | Package name whose logs to retrieve |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -35,15 +28,10 @@ Log filtering uses `adb logcat` with PID-based filtering derived from the packag
 
 ## Examples
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

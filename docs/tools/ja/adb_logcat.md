@@ -8,13 +8,13 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | 取得する最近のログ行数 |
-| filter | string | | — | logcatフィルタ仕様（例: エラーのみ `*:E`、特定タグ `MyTag:D *:S`） |
-| packageName | string | | — | 特定のアプリパッケージのログをフィルタ |
-| strict | boolean | | false | `true` かつ `packageName` 設定時、アプリのPID専用でフィルタ |
-| serial | string | | — | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| count | number |  | 取得する最近のログ行数 |
+| filter | string |  | logcatフィルタ仕様（例: エラーのみ `*:E`、特定タグ `MyTag:D *:S`） |
+| serial | string |  | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## フィルタ例
 
@@ -26,14 +26,11 @@
 
 ## 例
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

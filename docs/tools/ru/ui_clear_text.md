@@ -20,18 +20,16 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Селектор (см. форматы выше). Для режима WebView используйте CSS-селектор. |
-| webview | boolean | | Если `true`, очистить текст в DOM подключённого WebView с использованием CSS-селектора |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

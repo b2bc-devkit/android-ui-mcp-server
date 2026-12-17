@@ -12,10 +12,12 @@ Uma única chamada substitui o padrão manual de descoberta com `pw_eval`.
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Seletor no estilo Playwright |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -25,10 +27,10 @@ Uma única chamada substitui o padrão manual de descoberta com `pw_eval`.
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,10 +8,14 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
 | command | string | ✓ | 要执行的 shell 命令 |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+| runAs | string |  | 通过 `run-as <package>` 上下文执行命令的可选包名 |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+| timeoutMs | number |  | 可选的超时提示（毫秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 常用命令
 

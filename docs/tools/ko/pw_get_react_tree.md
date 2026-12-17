@@ -8,11 +8,12 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | 순회할 최대 컴포넌트 트리 깊이 |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초). 큰 트리나 느린 WebView의 경우 증가시키세요 |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 검사할 요소의 CSS 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -22,10 +23,10 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

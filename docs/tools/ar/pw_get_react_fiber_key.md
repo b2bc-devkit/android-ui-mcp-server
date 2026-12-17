@@ -8,10 +8,12 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | محدد بنمط Playwright |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -21,10 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

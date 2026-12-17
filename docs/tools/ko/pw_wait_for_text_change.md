@@ -6,16 +6,16 @@
 
 구성 가능한 간격으로 WebView 내의 요소 텍스트 콘텐츠를 폴링하여 조건이 충족될 때까지 대기합니다. 텍스트가 특정 문자열을 포함할 때까지(`containsText`) 또는 텍스트가 특정 문자열을 더 이상 포함하지 않을 때까지(`notContainsText`) 대기할 수 있습니다. 두 조건을 결합할 수도 있습니다. 폴링은 타임아웃이 만료될 때까지 계속됩니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | 텍스트를 관찰할 대상 셀렉터 |
-| containsText | string | | — | 텍스트가 이 문자열을 포함할 때까지 대기 |
-| notContainsText | string | | — | 텍스트가 이 문자열을 더 이상 포함하지 않을 때까지 대기 |
-| timeoutMs | number | yes | — | 최대 대기 시간 (밀리초) |
-| pollIntervalMs | number | | 3000 | 폴링 간격 (밀리초) |
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
+| originalText | string | ✓ | — | 비교할 원래 텍스트 콘텐츠 |
+| selector | string | ✓ | — | 텍스트를 관찰할 대상 셀렉터 |
+| serial | string |  | — | 선택적 기기 시리얼 |
+| timeoutMs | number |  | `5000` | 최대 대기 시간 (밀리초) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -26,19 +26,11 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

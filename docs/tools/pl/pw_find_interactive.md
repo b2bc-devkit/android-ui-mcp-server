@@ -8,11 +8,11 @@ Wyszukuje wszystkie elementy interaktywne (przyciski, pola wejściowe, linki, ce
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Filtr typu elementu interaktywnego: `buttons`, `inputs`, `links`, `context-menu-targets` lub `all` |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -22,10 +22,8 @@ Wyszukuje wszystkie elementy interaktywne (przyciski, pola wejściowe, linki, ce
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

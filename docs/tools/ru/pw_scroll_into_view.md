@@ -8,11 +8,12 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | да | — | CSS/Playwright селектор элемента для прокрутки в область просмотра |
-| timeoutMs | number | | 30000 | Тайм-аут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS/Playwright селектор элемента для прокрутки в область просмотра |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -22,10 +23,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

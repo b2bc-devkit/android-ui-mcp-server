@@ -8,11 +8,12 @@ Localiza el elemento a través del motor de automatización Playwright inyectado
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Selector estilo Playwright |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selector estilo Playwright |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

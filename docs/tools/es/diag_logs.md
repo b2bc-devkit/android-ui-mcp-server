@@ -12,12 +12,14 @@ Cada línea es autodescriptiva con la forma `[<marca de tiempo rfc3339>] [<NIVEL
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Número de líneas coincidentes más recientes a devolver (máx. 1000) |
-| level | string | | — | Severidad mínima: `trace`, `debug`, `info`, `warn` o `error`. `warn` devuelve advertencias y errores; `error` solo errores |
-| component | string | | — | Filtro de etiqueta de componente canónica (minúsculas, p. ej. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; use `other` para líneas sin etiqueta) |
-| search | string | | — | Filtro de subcadena sin distinción de mayúsculas sobre la línea cruda (p. ej. un número de serie del dispositivo, un endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| component | string |  | Filtro de etiqueta de componente canónica (minúsculas, p. ej. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; use `other` para líneas sin etiqueta) |
+| count | number |  | Número de líneas coincidentes más recientes a devolver (máx. 1000) |
+| level | string |  | Severidad mínima: `trace`, `debug`, `info`, `warn` o `error`. `warn` devuelve advertencias y errores; `error` solo errores |
+| search | string |  | Filtro de subcadena sin distinción de mayúsculas sobre la línea cruda (p. ej. un número de serie del dispositivo, un endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Campos del resultado
 

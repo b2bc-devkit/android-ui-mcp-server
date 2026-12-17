@@ -8,10 +8,12 @@ Effacer les données utilisateur et le cache d'une application avec `adb shell p
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| packageName | string | ✓ | Nom du package de l'application à effacer, par ex. `com.example.myapp` |
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nom du package de l'application à effacer, par ex. `com.example.myapp` |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -20,6 +22,10 @@ Effacer les données utilisateur et le cache d'une application avec `adb shell p
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

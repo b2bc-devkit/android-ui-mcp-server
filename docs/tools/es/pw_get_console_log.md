@@ -8,11 +8,11 @@ Devuelve las entradas de registro de consola que han sido capturadas del WebView
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Número máximo de entradas a devolver (las más recientes) |
-| level | string | | — | Filtrar por nivel de registro (`log`, `info`, `warn`, `error`, `debug`). Devuelve todos los niveles si se omite |
-| packageName | string | | — | Nombre de paquete opcional (reservado para uso futuro) |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +22,8 @@ Devuelve las entradas de registro de consola que han sido capturadas del WebView
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

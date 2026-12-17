@@ -8,22 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | | محدد XPath للعنصر الهدف للتمرير إليه |
-| direction | string | | اتجاه التمرير: `up` أو `down` أو `left` أو `right` |
-| scrollSteps | number | | عدد خطوات التمرير (الافتراضي: 5) |
-| containerSelector | string | | XPath للحاوية القابلة للتمرير (يكون الافتراضي هو أول عرض قابل للتمرير) |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| xpath | string | ✓ | محدد XPath للعنصر الهدف للتمرير إليه |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-التمرير لأسفل حتى يصبح العنصر مرئياً:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-التمرير لليسار في قائمة أفقية:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

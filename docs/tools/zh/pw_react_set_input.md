@@ -8,13 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | 是 | — | 目标输入元素的 CSS 选择器 |
-| value | string | 是 | — | 要在输入中设置的值 |
-| events | string[] | | ["input", "change"] | 设置值后要分发的事件 |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 目标输入元素的 CSS 选择器 |
+| serial | string |  | 可选设备序列号 |
+| value | string | ✓ | 要在输入中设置的值 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -25,10 +25,11 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

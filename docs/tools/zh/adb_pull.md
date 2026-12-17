@@ -8,11 +8,13 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | 设备上的路径，例如 `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | 文件保存的本地路径 |
-| serial | string | | 连接多个设备时的可选设备序列号 |
+| remotePath | string | ✓ | 设备上的路径，例如 `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | 连接多个设备时的可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 

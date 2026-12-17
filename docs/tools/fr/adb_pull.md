@@ -8,11 +8,13 @@ Transfère un fichier du système de fichiers de l'appareil vers un chemin local
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| remotePath | string | ✓ | Chemin sur l'appareil, par ex. `/sdcard/DCIM/photo.jpg` |
+|-----------|------|----------|-------------|
 | localPath | string | ✓ | Chemin local où le fichier doit être enregistré |
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| remotePath | string | ✓ | Chemin sur l'appareil, par ex. `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

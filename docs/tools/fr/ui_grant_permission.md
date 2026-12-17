@@ -8,24 +8,21 @@ Tente d'accorder une permission d'exécution à une application. Cherche d'abord
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| packageName | string | ✓ | Nom du package de l'application, par ex. `com.example.myapp` |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nom du package de l'application, par ex. `com.example.myapp` |
 | permission | string | ✓ | Nom complet de la permission, par ex. `android.permission.CAMERA` |
-| serial | string | | Numéro de série optionnel de l'appareil |
+| serial | string |  | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

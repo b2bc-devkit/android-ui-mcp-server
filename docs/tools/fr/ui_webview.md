@@ -10,16 +10,18 @@ Cet outil permet l'automatisation de contenu web qui n'est pas accessible via UI
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Par défaut | Description |
-|-----------|------|--------|------------|-------------|
-| command | string | ✓ | — | L'une des commandes suivantes : `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Nom du package pour `connect`. Si omis, le premier WebView disponible est connecté automatiquement |
-| selector | string | | — | Sélecteur CSS pour `querySelector` / `click` |
-| text | string | | — | Texte pour `type` / `findByText` |
-| script | string | | — | Code JavaScript pour `evaluate` |
-| url | string | | — | URL pour `navigate` |
-| lines | number | | 100 | Nombre de lignes de journal récentes pour `getConsoleLog` |
-| serial | string | | — | Numéro de série de l'appareil (facultatif) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| command | string | ✓ | L'une des commandes suivantes : `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| limit | number |  | Nombre de lignes de journal récentes pour `getConsoleLog` |
+| packageName | string |  | Nom du package pour `connect`. Si omis, le premier WebView disponible est connecté automatiquement |
+| script | string |  | Code JavaScript pour `evaluate` |
+| selector | string |  | Sélecteur CSS pour `querySelector` / `click` |
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| text | string |  | Texte pour `type` / `findByText` |
+| url | string |  | URL pour `navigate` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Commandes
 

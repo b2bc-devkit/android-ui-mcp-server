@@ -8,12 +8,13 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | الافتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | أصلي: XPath (`//...`)، `@id:`، `@desc:`، `@class:`، `@text:`، أو نص عادي. محدد CSS عند `webview: true` |
-| timeoutMs | number | | 10000 | أقصى وقت انتظار بالمللي ثانية |
-| webview | boolean | | false | إذا كان `true`، انتظر محدد CSS في DOM الخاص بـ WebView المتصل |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | أقصى وقت انتظار بالمللي ثانية |
+| xpath | string | ✓ | أصلي: XPath (`//...`)، `@id:`، `@desc:`، `@class:`، `@text:`، أو نص عادي. محدد CSS عند `webview: true` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -23,10 +24,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

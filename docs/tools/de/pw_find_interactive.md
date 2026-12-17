@@ -8,11 +8,11 @@ Durchsucht das DOM nach interaktiven Elementen (Buttons, Inputs, Links, etc.) un
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Filter für interaktive Elementtypen. Werte: `buttons`, `inputs`, `links`, `context-menu-targets`, `all` |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -22,10 +22,8 @@ Durchsucht das DOM nach interaktiven Elementen (Buttons, Inputs, Links, etc.) un
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "inputs", "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

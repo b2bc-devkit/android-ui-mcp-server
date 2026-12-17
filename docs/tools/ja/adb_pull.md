@@ -8,11 +8,13 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | デバイス上のパス（例: `/sdcard/DCIM/photo.jpg`） |
 | localPath | string | ✓ | ファイルを保存するローカルパス |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| remotePath | string | ✓ | デバイス上のパス（例: `/sdcard/DCIM/photo.jpg`） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 

@@ -8,10 +8,11 @@ Führt einen Health-Check der verbundenen WebView durch und prüft, ob die Seite
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
-| timeoutMs | number | | 30000 | RPC-Timeout in Millisekunden |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -21,10 +22,8 @@ Führt einen Health-Check der verbundenen WebView durch und prüft, ob die Seite
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

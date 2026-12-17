@@ -8,24 +8,21 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Имя пакета приложения, например `com.example.myapp` |
+| package | string | ✓ | Имя пакета приложения, например `com.example.myapp` |
 | permission | string | ✓ | Полное имя разрешения, например `android.permission.CAMERA` |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

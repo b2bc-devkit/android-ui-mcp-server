@@ -10,7 +10,9 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 Параметры не требуются.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 

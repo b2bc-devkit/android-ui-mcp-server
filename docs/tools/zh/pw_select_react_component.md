@@ -8,11 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | 格式为 `react=ComponentName[prop=value]` 的 React 选择器查询 |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒） |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 风格的选择器 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -22,10 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

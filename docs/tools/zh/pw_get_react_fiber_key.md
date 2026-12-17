@@ -12,10 +12,12 @@ React 将 `__reactProps$<key>` 和 `__reactFiber$<key>` 等内部属性附加到
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 风格的选择器 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -25,10 +27,10 @@ React 将 `__reactProps$<key>` 和 `__reactFiber$<key>` 等内部属性附加到
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

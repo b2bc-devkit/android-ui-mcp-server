@@ -127,4 +127,147 @@ mod tests {
             "tools without embedded docs: {missing:?}"
         );
     }
+
+    /// Extract parameter names from the generated parameter table delimited
+    /// by `TOOL_PARAMETERS` markers. The docs generator owns the exact table
+    /// layout; this parser intentionally checks only the contract that matters
+    /// to readers — which parameter names are documented.
+    fn generated_parameter_names(doc: &str) -> Vec<String> {
+        const START: &str = "<!-- TOOL_PARAMETERS_START -->";
+        const END: &str = "<!-- TOOL_PARAMETERS_END -->";
+        let start = doc.find(START).expect("generated parameter block missing");
+        let end = doc[start..]
+            .find(END)
+            .map(|offset| start + offset)
+            .expect("generated parameter block not terminated");
+        doc[start..end]
+            .lines()
+            .filter(|line| line.starts_with('|'))
+            .filter(|line| !line.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')))
+            .filter_map(|line| line.split('|').nth(1).map(str::trim))
+            .filter(|name| *name != "Parameter")
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
+    /// The generated English parameter tables must expose exactly the same
+    /// top-level parameter names as the live MCP `input_schema()` values.
+    /// This catches both directions of documentation drift: rows for removed
+    /// parameters and missing rows for newly added parameters.
+    #[test]
+    fn english_parameter_tables_match_registered_schemas() {
+        let registry = mcp_server::tools::registry::ToolRegistry::new();
+        let mut mismatches = Vec::new();
+        for definition in registry.list_definitions() {
+            let doc = tool_doc("en", &definition.name)
+                .expect("registered tool should have an embedded English doc");
+            let mut expected: Vec<String> = definition
+                .input_schema
+                .get("properties")
+                .and_then(serde_json::Value::as_object)
+                .map_or_else(Vec::new, |properties| properties.keys().cloned().collect());
+            expected.sort_unstable();
+            let mut actual = generated_parameter_names(doc);
+            actual.sort_unstable();
+            if actual != expected {
+                mismatches.push(format!(
+                    "{}: documented {actual:?}, schema {expected:?}",
+                    definition.name
+                ));
+            }
+        }
+        assert!(
+            mismatches.is_empty(),
+            "parameter documentation/schema mismatches:\n{}",
+            mismatches.join("\n")
+        );
+    }
+    /// Collect the parsed JSON objects of every fenced ```json block inside
+    /// the English `## Examples` section. Blocks in other sections (response
+    /// shapes, nested action formats) are not tool invocations and are
+    /// deliberately skipped.
+    fn english_example_inputs(doc: &str) -> Vec<serde_json::Map<String, serde_json::Value>> {
+        let mut inputs = Vec::new();
+        let mut in_examples = false;
+        let mut fence: Option<String> = None;
+        for line in doc.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                in_examples = heading.trim() == "Examples";
+                continue;
+            }
+            if !in_examples {
+                continue;
+            }
+            match (&mut fence, line.trim()) {
+                (Some(block), "```") => {
+                    let parsed: serde_json::Value =
+                        serde_json::from_str(block).expect("example block is not valid JSON");
+                    let object = parsed
+                        .as_object()
+                        .expect("example block must be a JSON object")
+                        .clone();
+                    inputs.push(object);
+                    fence = None;
+                }
+                (Some(block), _) => {
+                    block.push_str(line);
+                    block.push('\n');
+                }
+                (None, "```json") => fence = Some(String::new()),
+                (None, _) => {}
+            }
+        }
+        inputs
+    }
+
+    /// Every JSON example in the English docs must be a valid invocation of
+    /// the tool it documents: only top-level keys declared in `input_schema()`
+    /// and every required key present. Examples are the part of the docs that
+    /// agents and humans copy verbatim, so drift here is worse than in prose.
+    #[test]
+    fn english_examples_are_valid_schema_inputs() {
+        let registry = mcp_server::tools::registry::ToolRegistry::new();
+        let mut violations = Vec::new();
+        for definition in registry.list_definitions() {
+            let doc = tool_doc("en", &definition.name)
+                .expect("registered tool should have an embedded English doc");
+            let schema = &definition.input_schema;
+            let properties = schema
+                .get("properties")
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let required: Vec<&str> = schema
+                .get("required")
+                .and_then(serde_json::Value::as_array)
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (index, example) in english_example_inputs(doc).iter().enumerate() {
+                for key in example.keys().filter(|key| !properties.contains_key(*key)) {
+                    violations.push(format!(
+                        "{} example #{}: unknown parameter `{key}`",
+                        definition.name,
+                        index + 1
+                    ));
+                }
+                for key in required.iter().filter(|key| !example.contains_key(**key)) {
+                    violations.push(format!(
+                        "{} example #{}: missing required parameter `{key}`",
+                        definition.name,
+                        index + 1
+                    ));
+                }
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "example/schema violations:\n{}",
+            violations.join("\n")
+        );
+    }
 }

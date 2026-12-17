@@ -10,12 +10,12 @@ Las acciones se reproducen en orden con su sincronización original (con un mult
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| actions | array | (o sessionId) | Array de objetos de acción a reproducir |
-| sessionId | string | (o actions) | ID de una sesión previamente grabada para reproducir |
-| speedMultiplier | number | | Factor de velocidad de reproducción (p. ej., `2` = 2× más rápido, `0.5` = mitad de velocidad) |
-| serial | string | | Número de serie opcional del dispositivo |
+| actions | array<object> | ✓ | Array de objetos de acción a reproducir |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Formato de Acción
 
@@ -29,9 +29,15 @@ Las acciones se reproducen en orden con su sincronización original (con un mult
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

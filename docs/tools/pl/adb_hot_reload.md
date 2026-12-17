@@ -10,11 +10,12 @@ Narzędzie buforuje ostatnio używane `apkPath` i `packageName` w pamięci przez
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| apkPath | string | (pierwsze wywołanie) | Ścieżka do przebudowanego pliku APK. Opcjonalne, jeśli podano wcześniej — ostatnio używana ścieżka jest buforowana automatycznie. |
-| packageName | string | (pierwsze wywołanie) | Nazwa pakietu aplikacji. Wymagane przy pierwszym wywołaniu; buforowane dla kolejnych wywołań. |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nazwa pakietu aplikacji. Wymagane przy pierwszym wywołaniu; buforowane dla kolejnych wywołań. |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -23,15 +24,10 @@ Narzędzie buforuje ostatnio używane `apkPath` i `packageName` w pamięci przez
 
 ## Przykłady
 
-Pierwsze wywołanie:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-Kolejne wywołania — ponowne uruchomienie z buforowaną ścieżką:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

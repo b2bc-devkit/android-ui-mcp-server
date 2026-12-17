@@ -8,13 +8,13 @@ WebView में Playwright-शैली सेलेक्टर से मे
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Playwright-शैली सेलेक्टर |
-| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। WebView या पेज के धीरे प्रतिक्रिया देने पर बढ़ाएँ |
-| state | string | | — | `attached` या `visible`। Playwright के डिफ़ॉल्ट (`visible`) पर डिफ़ॉल्ट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+| serial | string |  | — | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | `5000` | मिलीसेकंड में CDP RPC टाइमआउट। WebView या पेज के धीरे प्रतिक्रिया देने पर बढ़ाएँ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -23,10 +23,10 @@ WebView में Playwright-शैली सेलेक्टर से मे
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -12,20 +12,13 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | اسم حزمة التطبيق، مثل `com.example.myapp` |
-| lines | number | | 200 | الحد الأقصى لأسطر السجل لكل فئة |
-| logLevel | string | | `DEBUG` | الحد الأدنى للمستوى: `VERBOSE`، `DEBUG`، `INFO`، `WARN`، `ERROR`، `FATAL` |
-| includeAppLogs | boolean | | true | تضمين سجلات تطبيقات Java/Kotlin |
-| includeWebViewLogs | boolean | | true | تضمين سجلات وحدة تحكم JS الخاصة بـ WebView/React Native |
-| includeNativeLogs | boolean | | true | تضمين سجلات NDK الأصلية C/C++ |
-| includeSystemLogs | boolean | | true | تضمين سجلات النظام المتعلقة بالتطبيق |
-| includeCrashLogs | boolean | | true | تضمين سجلات الأعطال وتتبعات المكدس |
-| since | string | | — | إرجاع السجلات منذ هذا الطابع الزمني فقط (مثل `"MM-DD HH:MM:SS.mmm"`، أو نسبي مثل `"1h"`، `"30m"`، `"5s"`) |
-| incrementalMode | boolean | | false | إرجاع السجلات منذ آخر استدعاء لهذه الأداة لهذه الحزمة فقط |
-| clearBuffer | boolean | | false | مسح مخزن logcat المؤقت قبل القراءة |
-| serial | string | | — | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| count | number |  | الحد الأقصى لأسطر السجل لكل فئة |
+| package | string | ✓ | اسم حزمة التطبيق، مثل `com.example.myapp` |
+| serial | string |  | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -35,15 +28,10 @@
 
 ## أمثلة
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

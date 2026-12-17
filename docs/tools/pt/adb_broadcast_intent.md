@@ -10,26 +10,20 @@ Suporta extras de string, inteiro, booleano e float.
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Ação do intent, ex.: `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Pacote alvo para restringir o broadcast |
-| component | string | | — | Componente explícito, ex.: `com.example.app/.MyReceiver` |
-| extras | object | | — | Extras de chave-valor (strings, números, booleanos) |
-| serial | string | | — | Serial do dispositivo alvo quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Ação do intent, ex.: `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | Extra de string opcional no formato 'key=value' (passado via --es) |
+| serial | string |  | Serial do dispositivo alvo quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,10 +8,12 @@ Entspricht dem Navigieren zu **Einstellungen → Apps → [App] → Speicher lö
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Paketname der zu löschenden App, z. B. `com.example.myapp` |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| package | string | ✓ | Paketname der zu löschenden App, z. B. `com.example.myapp` |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -20,6 +22,10 @@ Entspricht dem Navigieren zu **Einstellungen → Apps → [App] → Speicher lö
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

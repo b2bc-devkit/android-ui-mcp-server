@@ -14,16 +14,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | 用于查找目标元素的 CSS 选择器。必须提供 `selector` 或 `textContent` 之一 |
-| textContent | string | | — | 查找 textContent 包含此字符串的最具体元素。对于没有稳定 CSS 类的 React 组件，优先于 `selector` 使用 |
-| eventType | string | | click | 要调用的 React 事件处理程序：`click`（onClick）、`contextmenu`（onContextMenu）或 `mousedown`（onMouseDown） |
-| maxFiberDepth | number | | 15 | 沿 React fiber 树向上搜索处理程序的层数 |
-| payload | object | | — | 要合并的额外合成事件属性（例如 `{ clientX: 100, clientY: 200 }`） |
-| timeout | number | | 30000 | 使用 `selector` 时等待元素可见的超时时间（毫秒） |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 用于查找目标元素的 CSS 选择器。必须提供 `selector` 或 `textContent` 之一 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -34,14 +30,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

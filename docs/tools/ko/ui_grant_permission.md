@@ -8,24 +8,21 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | 앱의 패키지 이름, 예: `com.example.myapp` |
+| package | string | ✓ | 앱의 패키지 이름, 예: `com.example.myapp` |
 | permission | string | ✓ | 전체 권한 이름, 예: `android.permission.CAMERA` |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

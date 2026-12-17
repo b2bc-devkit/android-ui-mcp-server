@@ -8,11 +8,12 @@ Scrollt ein Element in die Mitte des sichtbaren Viewports mit sanftem Scrollverh
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | CSS/Playwright-Selektor des Elements, das in den Viewport gescrollt werden soll |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS/Playwright-Selektor des Elements, das in den Viewport gescrollt werden soll |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -22,10 +23,10 @@ Scrollt ein Element in die Mitte des sichtbaren Viewports mit sanftem Scrollverh
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#footer" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".card-item", "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

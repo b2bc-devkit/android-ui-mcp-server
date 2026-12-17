@@ -10,13 +10,19 @@ Nützlich zur Fehlersuche bei berechtigungsbezogenen Problemen ohne das Lesen vo
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Paketname, z. B. `com.example.app` |
-| serial | string | | Seriennummer des Geräts (optional, verwendet das erste Gerät, falls weggelassen) |
+| package | string | ✓ | Paketname, z. B. `com.example.app` |
+| serial | string |  | Seriennummer des Geräts (optional, verwendet das erste Gerät, falls weggelassen) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

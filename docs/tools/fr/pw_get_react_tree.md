@@ -8,11 +8,12 @@ Parcourt l'arbre React Fiber via le moteur d'automatisation Playwright injecté 
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| maxDepth | number | | — | Profondeur maximale de l'arbre des composants à parcourir |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez pour les grands arbres ou les WebViews lents |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur CSS de l'élément à inspecter |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +23,10 @@ Parcourt l'arbre React Fiber via le moteur d'automatisation Playwright injecté 
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

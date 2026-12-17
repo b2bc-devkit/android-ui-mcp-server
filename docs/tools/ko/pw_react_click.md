@@ -12,18 +12,14 @@ CSS 셀렉터(`selector`) 또는 보이는 텍스트 콘텐츠(`textContent`)로
 
 `success`, `foundAt`(파이버 깊이), `elementTag`, `handlerName`을 반환합니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | 대상 요소를 찾기 위한 CSS 셀렉터. `selector` 또는 `textContent` 중 하나가 필요 |
-| textContent | string | | — | textContent가 이 문자열을 포함하는 가장 구체적인 요소를 찾습니다. 안정적인 CSS 클래스가 없는 React 컴포넌트에는 `selector`보다 권장 |
-| eventType | string | | click | 호출할 React 이벤트 핸들러: `click`(onClick), `contextmenu`(onContextMenu), 또는 `mousedown`(onMouseDown) |
-| maxFiberDepth | number | | 15 | React 파이버 트리에서 핸들러를 검색하기 위해 몇 단계 위로 탐색할지 |
-| payload | object | | — | 병합할 추가 합성 이벤트 속성 (예: `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | `selector` 사용 시 요소 가시성을 기다리는 타임아웃 (밀리초) |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 대상 요소를 찾기 위한 CSS 셀렉터. `selector` 또는 `textContent` 중 하나가 필요 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -34,14 +30,10 @@ CSS 셀렉터(`selector`) 또는 보이는 텍스트 콘텐츠(`textContent`)로
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

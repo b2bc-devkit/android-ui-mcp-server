@@ -8,10 +8,12 @@ Wykonuje dowolny kod JavaScript w kontekście strony WebView używając `Runtime
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| script | string | ✓ | — | Kod JavaScript do wykonania. Może używać `await` |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView, gdy obecnych jest wiele WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| script | string | ✓ | Kod JavaScript do wykonania. Może używać `await` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

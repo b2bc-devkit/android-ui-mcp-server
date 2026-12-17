@@ -8,11 +8,13 @@ Attendre qu'une mise à jour de React Fiber se produise dans le WebView connect�
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| timeout | number | | — | Temps maximum en millisecondes pour attendre une mise à jour React Fiber (côté Playwright) |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Doit être supérieur à `timeout` |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+|-----------|------|----------|---------|-------------|
+| selector | string | ✓ | — | Sélecteur cible à observer pour le texte |
+| serial | string |  | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| timeoutMs | number |  | `5000` | Délai d'attente RPC CDP en millisecondes. Doit être supérieur à `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -21,6 +23,10 @@ Attendre qu'une mise à jour de React Fiber se produise dans le WebView connect�
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

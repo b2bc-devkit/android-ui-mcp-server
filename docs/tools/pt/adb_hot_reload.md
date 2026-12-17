@@ -10,11 +10,12 @@ A ferramenta armazena em cache o último `apkPath` e `packageName` usados na mem
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| apkPath | string | (primeira chamada) | Caminho para o arquivo APK reconstruído. Opcional se fornecido anteriormente — o último caminho usado é armazenado em cache automaticamente. |
-| packageName | string | (primeira chamada) | Nome do pacote do aplicativo. Obrigatório na primeira chamada; armazenado em cache para chamadas subsequentes. |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| package | string | ✓ | Nome do pacote do aplicativo. Obrigatório na primeira chamada; armazenado em cache para chamadas subsequentes. |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -23,15 +24,10 @@ A ferramenta armazena em cache o último `apkPath` e `packageName` usados na mem
 
 ## Exemplos
 
-Primeira chamada:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-Chamadas subsequentes — reexecuta com o caminho em cache:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

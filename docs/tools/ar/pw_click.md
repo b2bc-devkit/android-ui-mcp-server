@@ -8,12 +8,12 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | محدد بنمط Playwright (CSS، XPath، `text=`، `role=`، إلخ.) |
-| timeout | number | | افتراضي المتصفح | مهلة عملية Playwright بالميلي ثانية |
-| timeoutMs | number | | 30000 | مهة CDP RPC بالميلي ثانية. زيّدها عندما يكون WebView أو الصفحة بطيئة في الاستجابة |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | محدد بنمط Playwright (CSS، XPath، `text=`، `role=`، إلخ.) |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -23,10 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | 要检索的最近日志行数 |
-| filter | string | | — | Logcat 过滤规范，例如 `*:E` 仅显示错误，`MyTag:D *:S` 仅显示特定标签 |
-| packageName | string | | — | 过滤特定应用包的日志 |
-| strict | boolean | | false | 当为 `true` 且设置了 `packageName` 时，仅按应用 PID 过滤 |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| count | number |  | 要检索的最近日志行数 |
+| filter | string |  | Logcat 过滤规范，例如 `*:E` 仅显示错误，`MyTag:D *:S` 仅显示特定标签 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 过滤示例
 
@@ -26,14 +26,11 @@
 
 ## 示例
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

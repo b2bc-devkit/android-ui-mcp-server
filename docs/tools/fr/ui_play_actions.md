@@ -10,12 +10,12 @@ Les actions sont rejouées dans l'ordre avec leur minutage d'origine (avec un mu
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| actions | array | (ou sessionId) | Tableau d'objets d'action à rejouer |
-| sessionId | string | (ou actions) | ID d'une session précédemment enregistrée à rejouer |
-| speedMultiplier | number | | Facteur de vitesse de rejeu (par ex., `2` = 2× plus rapide, `0.5` = demi-vitesse) |
-| serial | string | | Numéro de série optionnel de l'appareil |
+|-----------|------|----------|-------------|
+| actions | array<object> | ✓ | Tableau d'objets d'action à rejouer |
+| serial | string |  | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Format d'action
 
@@ -29,9 +29,15 @@ Les actions sont rejouées dans l'ordre avec leur minutage d'origine (avec un mu
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

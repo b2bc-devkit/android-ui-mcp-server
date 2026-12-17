@@ -10,7 +10,9 @@ Użyj tego, aby odkryć numery seryjne przed wskazaniem konkretnego urządzenia 
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 Brak wymaganych parametrów.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

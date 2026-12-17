@@ -8,14 +8,14 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | 要观察文本的目标选择器 |
-| containsText | string | | — | 等待文本包含此字符串 |
-| notContainsText | string | | — | 等待文本不再包含此字符串 |
-| timeoutMs | number | 是 | — | 最大等待时间（毫秒） |
-| pollIntervalMs | number | | 3000 | 轮询间隔（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+| originalText | string | ✓ | — | 用于比较的原始文本内容 |
+| selector | string | ✓ | — | 要观察文本的目标选择器 |
+| serial | string |  | — | 可选设备序列号 |
+| timeoutMs | number |  | `5000` | 最大等待时间（毫秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -26,19 +26,11 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

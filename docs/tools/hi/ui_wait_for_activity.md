@@ -8,18 +8,20 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | प्रतीक्षा के लिए एक्टिविटी नाम, जैसे `com.example.app/.MainActivity` या केवल `.MainActivity` |
-| timeout | number | | 10000 | मिलीसेकंड में अधिकतम प्रतीक्षा समय |
-| interval | number | | 500 | मिलीसेकंड में पोलिंग अंतराल |
-| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | प्रतीक्षा के लिए एक्टिविटी नाम, जैसे `com.example.app/.MainActivity` या केवल `.MainActivity` |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | मिलीसेकंड में अधिकतम प्रतीक्षा समय |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

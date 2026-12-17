@@ -8,10 +8,12 @@ Equivalent to going to **Settings → Apps → [App] → Clear Storage**. The ap
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Package name of the app to clear, e.g. `com.example.myapp` |
-| serial | string | | Optional device serial when multiple devices are connected |
+| package | string | ✓ | Package name whose data should be cleared |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -20,6 +22,10 @@ Equivalent to going to **Settings → Apps → [App] → Clear Storage**. The ap
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

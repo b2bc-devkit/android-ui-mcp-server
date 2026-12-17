@@ -10,11 +10,12 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| apkPath | string | (첫 호출) | 재빌드된 APK 파일 경로. 이전에 제공된 경우 선택적 — 마지막으로 사용한 경로가 자동으로 캐시됩니다. |
-| packageName | string | (첫 호출) | 앱의 패키지 이름. 첫 호출 시 필수; 이후 호출을 위해 캐시됩니다. |
-| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+| package | string | ✓ | 앱의 패키지 이름. 첫 호출 시 필수; 이후 호출을 위해 캐시됩니다. |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -23,15 +24,10 @@
 
 ## 예제
 
-첫 번째 호출:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-이후 호출 — 캐시된 경로로 재실행:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

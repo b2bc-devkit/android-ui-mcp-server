@@ -8,15 +8,15 @@ Captura a tela atual e a retorna como um PNG codificado em base64. Opcionalmente
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| outputPath | string | | Caminho local para salvar a captura de tela (opcional — usa um diretório temporário se não fornecido) |
-| region | object | | Recortar para uma região específica da tela em pixels |
-| region.x | number | (se region) | Borda esquerda da região em pixels |
-| region.y | number | (se region) | Borda superior da região em pixels |
-| region.width | number | (se region) | Largura da região em pixels |
-| region.height | number | (se region) | Altura da região em pixels |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| outputPath | string |  | Caminho local para salvar a captura de tela (opcional — usa um diretório temporário se não fornecido) |
+| quality | number |  | Qualidade JPEG opcional (1-100). Se especificada, o mimeType pretendido é image/jpeg (PNG ainda é retornado por enquanto) |
+| region | object |  | Recortar para uma região específica da tela em pixels |
+| scale | number |  | Fator de escala opcional a aplicar à captura de tela |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 

@@ -19,19 +19,21 @@ Klickt auf ein UI-Element, das durch einen XPath-Selektor identifiziert wird, od
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| selector | string | (oder x/y) | XPath-Selektor zum Finden des Elements |
-| x | number | (oder selector) | X-Koordinate für direktes Tippen |
-| y | number | (oder selector) | Y-Koordinate für direktes Tippen |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| x | number |  | X-Koordinate für direktes Tippen |
+| xpath | string |  | XPath-Selektor zum Finden des Elements |
+| y | number |  | Y-Koordinate für direktes Tippen |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

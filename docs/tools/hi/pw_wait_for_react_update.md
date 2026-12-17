@@ -8,11 +8,13 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | React Fiber अपडेट की प्रतीक्षा के लिए मिलीसेकंड में अधिकतम समय (Playwright-साइड) |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। `timeout` से अधिक होना चाहिए |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+| selector | string | ✓ | — | टेक्स्ट निरीक्षण के लिए लक्ष्य सिलेक्टर |
+| serial | string |  | — | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | `5000` | मिलीसेकंड में CDP RPC टाइमआउट। `timeout` से अधिक होना चाहिए |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -21,6 +23,10 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

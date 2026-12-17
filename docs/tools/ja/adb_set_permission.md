@@ -8,27 +8,23 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | アプリのパッケージ名（例: `com.example.myapp`） |
-| permission | string | ✓ | — | 完全なパーミッション名（例: `android.permission.CAMERA`） |
-| action | string | | `grant` | `grant` でパーミッションを許可、`revoke` で拒否 |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` でパーミッションを許可、`revoke` で拒否 |
+| package | string | ✓ | アプリのパッケージ名（例: `com.example.myapp`） |
+| permission | string | ✓ | 完全なパーミッション名（例: `android.permission.CAMERA`） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

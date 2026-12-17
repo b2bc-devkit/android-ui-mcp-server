@@ -10,29 +10,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
+| serial | string |  | Необязательный серийный номер устройства |
 | text | string | ✓ | Текст для ввода |
-| selector | string | | XPath-селектор (нативный) или CSS-селектор (WebView) для фокусировки перед вводом |
-| webview | boolean | | Если `true`, вводить текст в DOM-элемент WebView |
-| serial | string | | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
-Ввод в активное поле:
-```json
-{ "text": "hello@example.com" }
-```
-
-Нацеливание на конкретный элемент:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-Ввод в WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

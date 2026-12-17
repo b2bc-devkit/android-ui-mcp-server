@@ -14,16 +14,12 @@ CSS सिलेक्टर (`selector`) या दृश्यमान टे
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | लक्ष्य तत्व खोजने के लिए CSS सिलेक्टर। `selector` या `textContent` में से एक आवश्यक है |
-| textContent | string | | — | सबसे विशिष्ट तत्व खोजें जिसका textContent इस स्ट्रिंग को शामिल करता है। उन React कंपोनेंट्स के लिए `selector` से अधिक पसंदीदा जिनमें स्थिर CSS क्लास नहीं हैं |
-| eventType | string | | click | कौन सा React इवेंट हैंडलर आमंत्रित करना है: `click` (onClick), `contextmenu` (onContextMenu), या `mousedown` (onMouseDown) |
-| maxFiberDepth | number | | 15 | React फाइबर ट्री में हैंडलर खोजने के लिए कितने स्तर ऊपर जाना है |
-| payload | object | | — | मर्ज करने के लिए अतिरिक्त सिंथेटिक इवेंट गुण (जैसे `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | `selector` उपयोग करते समय तत्व दृश्यता के लिए प्रतीक्षा का मिलिसेकंड में टाइमआउट |
-| timeoutMs | number | | 30000 | मिलिसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | लक्ष्य तत्व खोजने के लिए CSS सिलेक्टर। `selector` या `textContent` में से एक आवश्यक है |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -34,14 +30,10 @@ CSS सिलेक्टर (`selector`) या दृश्यमान टे
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

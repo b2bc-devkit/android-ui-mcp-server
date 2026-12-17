@@ -8,10 +8,12 @@ Equivalente a ir a **Ajustes → Aplicaciones → [App] → Borrar almacenamient
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nombre del paquete de la aplicación a borrar, p. ej. `com.example.myapp` |
-| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+| package | string | ✓ | Nombre del paquete de la aplicación a borrar, p. ej. `com.example.myapp` |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -20,6 +22,10 @@ Equivalente a ir a **Ajustes → Aplicaciones → [App] → Borrar almacenamient
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

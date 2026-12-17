@@ -10,12 +10,12 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| actions | array | (또는 sessionId) | 재생할 액션 객체 배열 |
-| sessionId | string | (또는 actions) | 재생할 이전에 기록된 세션의 ID |
-| speedMultiplier | number | | 재생 속도 배수 (예: `2` = 2배 빠름, `0.5` = 절반 속도) |
-| serial | string | | 선택적 기기 시리얼 |
+| actions | array<object> | ✓ | 재생할 액션 객체 배열 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 액션 형식
 
@@ -29,9 +29,15 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

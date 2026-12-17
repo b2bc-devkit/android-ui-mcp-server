@@ -10,34 +10,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| xpath | string | | Сырое XPath-выражение. Элементы — это теги `<node>`: `//node[@class="..."]` |
-| className | string | | Имя класса Android, например `android.widget.Button` |
-| text | string | | Точное совпадение текста |
-| textContains | string | | Частичное совпадение текста (подстрока) |
-| resourceId | string | | Resource ID, например `com.example:id/submit` |
-| contentDesc | string | | Content description / метка доступности |
-| packageName | string | | Фильтр по имени пакета, например `com.example.app` |
-| clickable | boolean | | Возвращать только кликабельные элементы |
-| maxResults | number | | Максимальное количество возвращаемых элементов (по умолчанию: 50) |
-| webview | boolean | | Искать в DOM подключённого WebView вместо нативного UI |
-| cssSelector | string | | CSS-селектор для режима WebView (используется при `webview: true`) |
-| serial | string | | Необязательный серийный номер устройства (только для нативного режима UI) |
+| serial | string |  | Необязательный серийный номер устройства (только для нативного режима UI) |
+| xpath | string | ✓ | Сырое XPath-выражение. Элементы — это теги `<node>`: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
-Найти все кнопки:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Найти по тексту:
-```json
-{ "text": "Login" }
-```
-
-Найти в WebView по CSS:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

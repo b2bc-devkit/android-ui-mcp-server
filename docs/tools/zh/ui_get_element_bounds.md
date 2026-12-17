@@ -8,28 +8,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| className | string | | Android 类名，例如 `android.widget.Button` |
-| text | string | | 精确文本匹配 |
-| resourceId | string | | 资源 ID，例如 `com.example:id/submit` |
-| contentDesc | string | | 内容描述 / 无障碍标签 |
-| packageName | string | | 包名过滤器 |
-| xpath | string | | 原始 XPath，例如 `//node[@text="OK"]` |
-| serial | string | | 可选设备序列号 |
-
-至少需要提供一个过滤条件。
+| serial | string |  | 可选设备序列号 |
+| xpath | string | ✓ | 原始 XPath，例如 `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

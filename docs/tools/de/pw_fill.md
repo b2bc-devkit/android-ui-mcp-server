@@ -8,13 +8,13 @@ Lokalisiert ein Eingabe-/Textarea-Element in der verbundenen WebView über die i
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-artiger Selektor für das Eingabeelement |
-| value | string | ✓ | — | In das Eingabefeld einzutragender Wert |
-| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen, wenn WebView oder Seite langsam reagiert |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-artiger Selektor für das Eingabeelement |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| value | string | ✓ | In das Eingabefeld einzutragender Wert |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 

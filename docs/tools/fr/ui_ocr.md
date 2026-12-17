@@ -10,14 +10,14 @@ Utile pour lire du texte rendu dans des images, des polices personnalisées ou d
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| region | object | | Recadrer une région spécifique de l'écran avant l'OCR |
-| region.x | number | | Bord gauche en pixels |
-| region.y | number | | Bord supérieur en pixels |
-| region.width | number | | Largeur en pixels |
-| region.height | number | | Hauteur en pixels |
-| serial | string | | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Défaut | Description |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | Code de langue OCR (défaut : eng). Exemples : eng, pol, deu, fra, spa |
+| region | object |  | — | Recadrer une région spécifique de l'écran avant l'OCR |
+| returnWords | boolean |  | `false` | Inclure les cadres de délimitation au niveau des mots dans le résultat (défaut : false) |
+| serial | string |  | — | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

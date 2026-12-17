@@ -8,23 +8,26 @@ Androidデバイス画面でスワイプジェスチャーを実行します。
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | 開始X座標（ピクセル） |
-| startY | number | ✓ | 開始Y座標（ピクセル） |
-| endX | number | ✓ | 終了X座標（ピクセル） |
-| endY | number | ✓ | 終了Y座標（ピクセル） |
-| duration | number | | スワイプ時間（ミリ秒）（デフォルト: 300） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| durationMs | number |  | スワイプ時間（ミリ秒）（デフォルト: 300） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| x1 | number | ✓ | 開始X座標（ピクセル） |
+| x2 | number | ✓ | 終了X座標（ピクセル） |
+| y1 | number | ✓ | 開始Y座標（ピクセル） |
+| y2 | number | ✓ | 終了Y座標（ピクセル） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-上にスワイプ（下にスクロール）:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-右にスワイプ（戻る）:
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,12 @@ Vuelca el árbol de componentes de React como un resumen de texto legible. Deleg
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Selector raíz opcional (actualmente informativo; el recorrido comienza desde las raíces de React detectadas) |
-| maxDepth | number | | 10 | Profundidad máxima del recorrido |
-| includeProps | string[] | | — | Lista opcional de nombres de props a incluir en la salida de texto |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string |  | Selector CSS del elemento raíz (opcional — por defecto el body del documento) |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -24,10 +23,8 @@ Vuelca el árbol de componentes de React como un resumen de texto legible. Deleg
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

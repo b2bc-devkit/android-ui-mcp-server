@@ -8,22 +8,19 @@ Busca en la jerarquía de UI actual un elemento cuyo texto o descripción de con
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Texto a coincidir |
-| exact | boolean | | true | Si es `true`, el texto debe coincidir exactamente. Si es `false`, se usa coincidencia parcial. |
-| includeContentDescription | boolean | | true | Buscar también en `contentDescription` / etiqueta de accesibilidad |
-| clickableOnly | boolean | | true | Solo coincidir con elementos marcados como clickeables |
-| serial | string | | — | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+| text | string | ✓ | Texto a coincidir |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
-Coincidencia exacta:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-Coincidencia parcial:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

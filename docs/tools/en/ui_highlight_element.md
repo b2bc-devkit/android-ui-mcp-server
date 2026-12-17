@@ -8,13 +8,19 @@ Draws a colored overlay or border on a UI element identified by XPath. Useful fo
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath selector identifying the element to highlight |
-| serial | string | | Optional device serial |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| xpath | string | ✓ | XPath-like selector of the element to highlight |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

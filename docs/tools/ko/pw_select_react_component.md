@@ -8,11 +8,12 @@ Playwright `react=` 셀렉터 구문을 사용하여 연결된 WebView에서 Rea
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | `react=ComponentName[prop=value]` 형식의 React 셀렉터 쿼리 |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 스타일 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -22,10 +23,10 @@ Playwright `react=` 셀렉터 구문을 사용하여 연결된 WebView에서 Rea
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

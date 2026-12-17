@@ -8,13 +8,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | XPath-селектор, идентифицирующий элемент для подсветки |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+| xpath | string | ✓ | XPath-селектор, идентифицирующий элемент для подсветки |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

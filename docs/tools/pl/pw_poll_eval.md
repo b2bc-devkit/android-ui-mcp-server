@@ -8,15 +8,14 @@ Wielokrotnie ewaluuje wyrażenie JavaScript w WebView, aż warunek zatrzymania z
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
 |-----------|------|----------|---------|-------------|
-| expression | string | yes | — | Wyrażenie JavaScript wykonywane w każdej iteracji |
-| stopCondition | string | yes | — | Logiczne wyrażenie JavaScript ewaluowane z lokalną zmienną `result` z bieżącej iteracji |
-| maxIterations | number | yes | — | Maksymalna liczba iteracji odpytywania |
-| intervalMs | number | yes | — | Opóźnienie między iteracjami w milisekundach |
-| returnAll | boolean | | false | Gdy true, zwraca wszystkie wyniki iteracji; w przeciwnym razie tylko ostatni |
-| timeoutMs | number | | 30000 | Limit czasu RPC na iterację dla ewaluacji |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+| expression | string | ✓ | — | Wyrażenie JavaScript wykonywane w każdej iteracji |
+| intervalMs | number |  | `500` | Opóźnienie między iteracjami w milisekundach |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | `5000` | Limit czasu RPC na iterację dla ewaluacji |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -26,21 +25,10 @@ Wielokrotnie ewaluuje wyrażenie JavaScript w WebView, aż warunek zatrzymania z
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

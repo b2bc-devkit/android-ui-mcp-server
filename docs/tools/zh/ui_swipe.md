@@ -8,23 +8,26 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | 起始 X 坐标，以像素为单位 |
-| startY | number | ✓ | 起始 Y 坐标，以像素为单位 |
-| endX | number | ✓ | 结束 X 坐标，以像素为单位 |
-| endY | number | ✓ | 结束 Y 坐标，以像素为单位 |
-| duration | number | | 滑动持续时间，以毫秒为单位（默认：300） |
-| serial | string | | 可选设备序列号 |
+| durationMs | number |  | 滑动持续时间，以毫秒为单位（默认：300） |
+| serial | string |  | 可选设备序列号 |
+| x1 | number | ✓ | 起始 X 坐标，以像素为单位 |
+| x2 | number | ✓ | 结束 X 坐标，以像素为单位 |
+| y1 | number | ✓ | 起始 Y 坐标，以像素为单位 |
+| y2 | number | ✓ | 结束 Y 坐标，以像素为单位 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-向上滑动（向下滚动）：
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-向右滑动（返回）：
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

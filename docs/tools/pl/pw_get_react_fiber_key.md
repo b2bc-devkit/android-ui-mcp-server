@@ -12,10 +12,12 @@ Jedno wywołanie zastępuje ręczny wzorzec wykrywania `pw_eval`.
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor w stylu Playwright |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -25,10 +27,10 @@ Jedno wywołanie zastępuje ręczny wzorzec wykrywania `pw_eval`.
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

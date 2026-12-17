@@ -10,29 +10,19 @@ Suporta entrada nativa do Android e entrada DOM em WebView. No modo WebView, def
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
 | text | string | ✓ | Texto a digitar |
-| selector | string | | Seletor XPath (nativo) ou seletor CSS (WebView) para focar antes de digitar |
-| webview | boolean | | Se `true`, digitar em um elemento DOM do WebView |
-| serial | string | | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Digitar no campo fococado:
-```json
-{ "text": "hello@example.com" }
-```
-
-Direcionar a um elemento específico:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-Digitar em WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

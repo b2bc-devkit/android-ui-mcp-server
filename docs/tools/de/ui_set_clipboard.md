@@ -8,10 +8,12 @@ Schreibt den angegebenen Text in die Zwischenablage des Geräts. Der Text kann a
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
 | text | string | ✓ | Text, der in die Zwischenablage geschrieben werden soll |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

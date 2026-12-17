@@ -8,10 +8,14 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
 | command | string | ✓ | 実行するシェルコマンド |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| runAs | string |  | `run-as <package>` コンテキストでコマンドを実行するオプションのパッケージ名 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | オプションのタイムアウト指定（ミリ秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 主なコマンド
 

@@ -8,27 +8,23 @@ Usa `adb shell pm grant/revoke <package> <permission>` internamente. El permiso 
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
-| permission | string | ✓ | — | Nombre completo del permiso, p. ej. `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` para permitir el permiso, `revoke` para denegarlo |
-| serial | string | | — | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` para permitir el permiso, `revoke` para denegarlo |
+| package | string | ✓ | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
+| permission | string | ✓ | Nombre completo del permiso, p. ej. `android.permission.CAMERA` |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

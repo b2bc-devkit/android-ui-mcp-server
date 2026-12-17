@@ -8,19 +8,20 @@ Trennt eine aktive ADB WiFi-Verbindung. Wenn keine IP angegeben wird, werden all
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| ip | string | | — | IP-Adresse, von der getrennt werden soll. Weglassen, um alle WiFi-Geräte zu trennen. |
-| port | number | | 5555 | ADB-Port |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| host | string | ✓ | IP-Adresse, von der getrennt werden soll. Weglassen, um alle WiFi-Geräte zu trennen. |
+| port | number | ✓ | ADB-Port |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Verbindung zu einem bestimmten Gerät trennen:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-Alle WiFi-Geräte trennen:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

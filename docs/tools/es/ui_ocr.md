@@ -10,14 +10,14 @@ Captura una captura de pantalla y ejecuta OCR para extraer el texto visible de l
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Descripción |
-|-----------|------|----------|-------------|
-| region | object | | Recortar a una región específica de la pantalla antes del OCR |
-| region.x | number | | Borde izquierdo en píxeles |
-| region.y | number | | Borde superior en píxeles |
-| region.width | number | | Ancho en píxeles |
-| region.height | number | | Alto en píxeles |
-| serial | string | | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | Código de idioma OCR (por defecto: eng). Ejemplos: eng, pol, deu, fra, spa |
+| region | object |  | — | Recortar a una región específica de la pantalla antes del OCR |
+| returnWords | boolean |  | `false` | Incluir cuadros delimitadores a nivel de palabra en el resultado (por defecto: false) |
+| serial | string |  | — | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

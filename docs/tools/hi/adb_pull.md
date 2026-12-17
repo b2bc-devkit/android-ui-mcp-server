@@ -8,11 +8,13 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | डिवाइस पर पाथ, जैसे `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | लोकल पाथ जहाँ फ़ाइल सहेजी जानी चाहिए |
-| serial | string | | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+| remotePath | string | ✓ | डिवाइस पर पाथ, जैसे `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 

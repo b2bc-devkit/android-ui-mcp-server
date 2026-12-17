@@ -8,15 +8,14 @@ Repeatedly evaluates a JavaScript expression in a WebView until a stop condition
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| expression | string | yes | — | JavaScript expression executed in each iteration |
-| stopCondition | string | yes | — | JavaScript boolean expression evaluated with local variable `result` from current iteration |
-| maxIterations | number | yes | — | Maximum number of polling iterations |
-| intervalMs | number | yes | — | Delay between iterations in milliseconds |
-| returnAll | boolean | | false | When true, return all iteration results; otherwise only the last one |
-| timeoutMs | number | | 30000 | Per-iteration RPC timeout for evaluate |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| expression | string | ✓ | — | JavaScript expression to poll |
+| intervalMs | number |  | `500` | Polling interval in milliseconds (default 500) |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| timeoutMs | number |  | `5000` | Maximum time to wait in milliseconds (default 5000) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -26,21 +25,10 @@ Repeatedly evaluates a JavaScript expression in a WebView until a stop condition
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

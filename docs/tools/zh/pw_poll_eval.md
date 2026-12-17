@@ -8,15 +8,14 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| expression | string | 是 | — | 每次迭代中执行的 JavaScript 表达式 |
-| stopCondition | string | 是 | — | 使用当前迭代的局部变量 `result` 计算的 JavaScript 布尔表达式 |
-| maxIterations | number | 是 | — | 最大轮询迭代次数 |
-| intervalMs | number | 是 | — | 迭代之间的延迟（毫秒） |
-| returnAll | boolean | | false | 为 true 时返回所有迭代结果；否则仅返回最后一个 |
-| timeoutMs | number | | 30000 | 每次迭代的 evaluate RPC 超时时间 |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+| expression | string | ✓ | — | 每次迭代中执行的 JavaScript 表达式 |
+| intervalMs | number |  | `500` | 迭代之间的延迟（毫秒） |
+| serial | string |  | — | 可选设备序列号 |
+| timeoutMs | number |  | `5000` | 每次迭代的 evaluate RPC 超时时间 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -26,21 +25,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

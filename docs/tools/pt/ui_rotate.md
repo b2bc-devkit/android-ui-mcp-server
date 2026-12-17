@@ -8,21 +8,19 @@ Define a orientação da tela para retrato, paisagem ou modo de rotação autom�
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, ou `auto` |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| direction | string | ✓ | Direção de rotação alvo. Valores permitidos: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

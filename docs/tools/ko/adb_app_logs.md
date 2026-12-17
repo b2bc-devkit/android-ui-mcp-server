@@ -12,20 +12,13 @@ Android 애플리케이션의 포괄적이고 카테고리화된 로그를 가�
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | 애플리케이션의 패키지 이름, 예: `com.example.myapp` |
-| lines | number | | 200 | 카테고리당 최대 로그 라인 수 |
-| logLevel | string | | `DEBUG` | 최소 레벨: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Java/Kotlin 애플리케이션 로그 포함 |
-| includeWebViewLogs | boolean | | true | WebView/React Native JS 콘솔 로그 포함 |
-| includeNativeLogs | boolean | | true | 네이티브 C/C++ NDK 로그 포함 |
-| includeSystemLogs | boolean | | true | 앱과 관련된 시스템 로그 포함 |
-| includeCrashLogs | boolean | | true | 크래시 로그 및 스택 트레이스 포함 |
-| since | string | | — | 이 타임스탬프 이후의 로그만 반환 (예: `"MM-DD HH:MM:SS.mmm"`, 또는 `"1h"`, `"30m"`, `"5s"`와 같은 상대적 시간) |
-| incrementalMode | boolean | | false | 이 패키지에 대해 마지막으로 이 도구를 호출한 이후의 로그만 반환 |
-| clearBuffer | boolean | | false | 읽기 전에 logcat 버퍼 클리어 |
-| serial | string | | — | 여러 기기가 연결된 경우 대상 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| count | number |  | 카테고리당 최대 로그 라인 수 |
+| package | string | ✓ | 애플리케이션의 패키지 이름, 예: `com.example.myapp` |
+| serial | string |  | 여러 기기가 연결된 경우 대상 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -35,15 +28,10 @@ Android 애플리케이션의 포괄적이고 카테고리화된 로그를 가�
 
 ## 예제
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

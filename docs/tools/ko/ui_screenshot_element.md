@@ -8,17 +8,19 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 요소를 식별하기 위한 XPath 셀렉터 |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+| xpath | string | ✓ | 요소를 식별하기 위한 XPath 셀렉터 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

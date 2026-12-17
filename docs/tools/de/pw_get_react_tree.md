@@ -8,11 +8,12 @@ Durchläuft den React-Fiber-Baum über die injizierte Playwright-Automatisierung
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| maxDepth | number | | — | Maximale Tiefe des Komponentenbaums zum Durchlaufen |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen für große Bäume oder langsame WebViews |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS-Selektor des zu untersuchenden Elements |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -22,10 +23,10 @@ Durchläuft den React-Fiber-Baum über die injizierte Playwright-Automatisierung
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

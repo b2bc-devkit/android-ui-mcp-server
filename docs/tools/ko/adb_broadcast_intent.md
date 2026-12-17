@@ -10,26 +10,20 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | 인텐트 액션, 예: `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | 브로드캐스트를 제한할 대상 패키지 |
-| component | string | | — | 명시적 컴포넌트, 예: `com.example.app/.MyReceiver` |
-| extras | object | | — | 키-값 extras (문자열, 숫자, 불리언) |
-| serial | string | | — | 여러 기기가 연결된 경우 대상 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | 인텐트 액션, 예: `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | 'key=value' 형식의 선택적 문자열 extra(--es로 전달됨) |
+| serial | string |  | 여러 기기가 연결된 경우 대상 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

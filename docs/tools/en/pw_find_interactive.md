@@ -8,11 +8,11 @@ Queries all interactive elements (buttons, inputs, links, context-menu targets) 
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Filter interactive element type: `buttons`, `inputs`, `links`, `context-menu-targets`, or `all` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +22,8 @@ Queries all interactive elements (buttons, inputs, links, context-menu targets) 
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

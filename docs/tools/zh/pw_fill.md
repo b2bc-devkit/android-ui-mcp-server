@@ -8,13 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 定位输入元素的 Playwright 风格选择器 |
-| value | string | ✓ | — | 要填充到输入框中的值 |
-| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 定位输入元素的 Playwright 风格选择器 |
+| serial | string |  | 可选设备序列号 |
+| value | string | ✓ | 要填充到输入框中的值 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 

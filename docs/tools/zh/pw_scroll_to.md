@@ -8,13 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | 可滚动元素的 CSS/Playwright 选择器（可选 — 默认为页面） |
-| x | number | | 0 | 绝对水平滚动位置（像素） |
-| y | number | | 0 | 绝对垂直滚动位置（像素） |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| serial | string |  | 可选设备序列号 |
+| x | number | ✓ | 绝对水平滚动位置（像素） |
+| y | number | ✓ | 绝对垂直滚动位置（像素） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -24,10 +24,11 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@ Définit directement la propriété `.value` d'un élément de saisie via le mot
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| selector | string | ✓ | — | Sélecteur de style Playwright |
-| value | string | ✓ | — | Valeur à définir sur l'élément de saisie |
-| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur de style Playwright |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| value | string | ✓ | Valeur à définir sur l'élément de saisie |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

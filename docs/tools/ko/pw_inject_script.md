@@ -8,10 +8,12 @@ CDP의 `Runtime.evaluate`를 사용하여 WebView 페이지 컨텍스트에서 �
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | 실행할 JavaScript 코드. `await` 사용 가능 |
-| packageName | string | | — | 여러 WebView가 있는 경우 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| script | string | ✓ | 실행할 JavaScript 코드. `await` 사용 가능 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 

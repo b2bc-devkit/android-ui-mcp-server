@@ -8,12 +8,13 @@ UI要素が画面に表示されるまで待機します。
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | ネイティブ: XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:`、またはプレーンテキスト。`webview: true` の場合はCSSセレクタ |
-| timeoutMs | number | | 10000 | 最大待機時間（ミリ秒） |
-| webview | boolean | | false | `true` の場合、接続されたWebView DOM内のCSSセレクタを待機します |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | 最大待機時間（ミリ秒） |
+| xpath | string | ✓ | ネイティブ: XPath（`//...`）、`@id:`、`@desc:`、`@class:`、`@text:`、またはプレーンテキスト。`webview: true` の場合はCSSセレクタ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -23,10 +24,10 @@ UI要素が画面に表示されるまで待機します。
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

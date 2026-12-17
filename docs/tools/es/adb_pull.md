@@ -8,11 +8,13 @@ Transfiere un archivo del sistema de archivos del dispositivo a una ruta local u
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Ruta en el dispositivo, p. ej. `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | Ruta local donde se debe guardar el archivo |
-| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+| remotePath | string | ✓ | Ruta en el dispositivo, p. ej. `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

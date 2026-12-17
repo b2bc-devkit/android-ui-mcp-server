@@ -8,13 +8,19 @@ Dessine une superposition colorée ou une bordure sur un élément UI identifié
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| selector | string | ✓ | Sélecteur XPath identifiant l'élément à mettre en surbrillance |
-| serial | string | | Numéro de série optionnel de l'appareil |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil |
+| xpath | string | ✓ | Sélecteur XPath identifiant l'élément à mettre en surbrillance |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

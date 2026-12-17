@@ -8,12 +8,12 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-подобный селектор (CSS, XPath, `text=`, `role=` и т.д.) |
-| timeout | number | | по умолч. браузера | Таймаут операции Playwright в миллисекундах |
-| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах. Увеличьте, если WebView или страница медленно отвечает |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-подобный селектор (CSS, XPath, `text=`, `role=` и т.д.) |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -23,10 +23,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

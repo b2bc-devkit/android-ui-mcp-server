@@ -8,10 +8,12 @@ React fügt DOM-Elementen interne Eigenschaften wie `__reactProps$<key>` und `__
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-artiger Selektor |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -21,10 +23,10 @@ React fügt DOM-Elementen interne Eigenschaften wie `__reactProps$<key>` und `__
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

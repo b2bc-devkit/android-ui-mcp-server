@@ -8,11 +8,12 @@ Przechodzi drzewo React Fiber za pomocą wstrzykniętego silnika automatyzacji P
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| maxDepth | number | | — | Maksymalna głębokość drzewa komponentów do przejścia |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ dla dużych drzew lub wolnych WebView |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor CSS badanego elementu |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -22,10 +23,10 @@ Przechodzi drzewo React Fiber za pomocą wstrzykniętego silnika automatyzacji P
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "maxDepth": 10, "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

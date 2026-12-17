@@ -8,13 +8,15 @@ Tira uma captura de tela da tela inteira e a recorta para a região de pixels es
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
+|-----------|------|----------|-------------|
+| height | number | ✓ | Altura da região em pixels |
+| serial | string |  | Serial opcional do dispositivo |
+| width | number | ✓ | Largura da região em pixels |
 | x | number | ✓ | Borda esquerda da região em pixels |
 | y | number | ✓ | Borda superior da região em pixels |
-| width | number | ✓ | Largura da região em pixels |
-| height | number | ✓ | Altura da região em pixels |
-| serial | string | | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

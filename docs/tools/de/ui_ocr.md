@@ -10,14 +10,14 @@ Nützlich zum Lesen von Text, der in Bildern, benutzerdefinierten Schriftarten o
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Beschreibung |
-|-----------|------|----------|-------------|
-| region | object | | Vor der OCR auf einen bestimmten Bildschirmbereich zuschneiden |
-| region.x | number | | Linker Rand in Pixeln |
-| region.y | number | | Oberer Rand in Pixeln |
-| region.width | number | | Breite in Pixeln |
-| region.height | number | | Höhe in Pixeln |
-| serial | string | | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | OCR-Sprachcode (Standard: eng). Beispiele: eng, pol, deu, fra, spa |
+| region | object |  | — | Vor der OCR auf einen bestimmten Bildschirmbereich zuschneiden |
+| returnWords | boolean |  | `false` | Wort-Level-Begrenzungsrahmen im Ergebnis einschließen (Standard: false) |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

@@ -8,13 +8,13 @@ Uses the injected Playwright automation engine to poll until the specified eleme
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| state | string | | — | `attached` or `visible`. Defaults to Playwright's default (`visible`) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| selector | string | ✓ | — | CSS selector to wait for |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| timeoutMs | number |  | `5000` | Maximum time to wait in milliseconds (default 5000) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,10 +23,10 @@ Uses the injected Playwright automation engine to poll until the specified eleme
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -12,10 +12,12 @@ Reactは `__reactProps$<key>` や `__reactFiber$<key>` のような内部プロ�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwrightスタイルのセレクタ |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -25,10 +27,10 @@ Reactは `__reactProps$<key>` や `__reactFiber$<key>` のような内部プロ�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{}
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

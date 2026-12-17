@@ -8,11 +8,13 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | المسار على الجهاز، مثل `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | المسار المحلي حيث يجب حفظ الملف |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+| remotePath | string | ✓ | المسار على الجهاز، مثل `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 

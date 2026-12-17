@@ -8,17 +8,19 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | एलिमेंट की पहचान के लिए XPath सिलेक्टर |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| xpath | string | ✓ | एलिमेंट की पहचान के लिए XPath सिलेक्टर |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

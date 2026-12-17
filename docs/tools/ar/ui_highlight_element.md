@@ -8,13 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | محدد XPath يحدد العنصر المراد إبرازه |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| xpath | string | ✓ | محدد XPath يحدد العنصر المراد إبرازه |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

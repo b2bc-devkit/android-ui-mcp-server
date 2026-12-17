@@ -14,16 +14,12 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | CSS-селектор для поиска целевого элемента. Требуется либо `selector`, либо `textContent` |
-| textContent | string | | — | Поиск наиболее конкретного элемента, чей textContent содержит эту строку. Предпочтительнее `selector` для React-компонентов, не имеющих стабильных CSS-классов |
-| eventType | string | | click | Какой React-обработчик вызвать: `click` (onClick), `contextmenu` (onContextMenu) или `mousedown` (onMouseDown) |
-| maxFiberDepth | number | | 15 | Сколько уровней вверх по дереву React fiber искать обработчик |
-| payload | object | | — | Дополнительные свойства синтетического события для слияния (например, `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | Тайм-аут в миллисекундах для ожидания видимости элемента при использовании `selector` |
-| timeoutMs | number | | 30000 | Тайм-аут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS-селектор для поиска целевого элемента. Требуется либо `selector`, либо `textContent` |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -34,14 +30,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

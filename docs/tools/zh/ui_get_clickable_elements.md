@@ -10,18 +10,16 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | 同时包含未明确标记为可点击但可聚焦的元素 |
-| packageName | string | | — | 按包名过滤——仅返回此包的元素 |
-| serial | string | | — | 设备序列号（可选，省略时使用第一个设备） |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| serial | string |  | 设备序列号（可选，省略时使用第一个设备） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

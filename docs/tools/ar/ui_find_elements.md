@@ -10,34 +10,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| xpath | string | | تعبير XPath خام. العناصر هي وسوم `<node>`: `//node[@class="..."]` |
-| className | string | | اسم فئة Android، مثل `android.widget.Button` |
-| text | string | | مطابقة نص دقيقة |
-| textContains | string | | مطابقة نص جزئية (سلسلة فرعية) |
-| resourceId | string | | معرف المورد، مثل `com.example:id/submit` |
-| contentDesc | string | | وصف المحتوى / تسمية الوصول |
-| packageName | string | | تصفية اسم الحزمة، مثل `com.example.app` |
-| clickable | boolean | | إرجاع العناصر القابلة للنقر فقط |
-| maxResults | number | | الحد الأقصى للعناصر المراد إرجاعها (افتراضي: 50) |
-| webview | boolean | | البحث في DOM لـ WebView المتصل بدلاً من واجهة UI الأصلية |
-| cssSelector | string | | محدد CSS لوضع WebView (يُستخدم عند `webview: true`) |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز (وضع UI الأصلي فقط) |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز (وضع UI الأصلي فقط) |
+| xpath | string | ✓ | تعبير XPath خام. العناصر هي وسوم `<node>`: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-إيجاد جميع الأزرار:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-إيجاد بالنص:
-```json
-{ "text": "Login" }
-```
-
-إيجاد في WebView بـ CSS:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

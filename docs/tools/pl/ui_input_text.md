@@ -10,29 +10,19 @@ Obsługuje natywne wprowadzanie Android oraz wprowadzanie w DOM WebView. W trybi
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
 | text | string | ✓ | Tekst do wpisania |
-| selector | string | | Selektor XPath (natywny) lub selektor CSS (WebView) do uaktywnienia przed wpisaniem |
-| webview | boolean | | Jeśli `true`, wpisz w elemencie DOM WebView |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Wpisz w aktywnym polu:
-```json
-{ "text": "hello@example.com" }
-```
-
-Wskazanie konkretnego elementu:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-Wpisywanie w WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

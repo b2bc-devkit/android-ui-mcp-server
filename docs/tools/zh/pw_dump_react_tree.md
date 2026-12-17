@@ -8,13 +8,12 @@ React 树转储的别名，支持可选的 rootSelector/maxDepth/includeProps。
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | 可选的根选择器（目前仅供参考；遍历从检测到的 React 根开始） |
-| maxDepth | number | | 10 | 最大遍历深度 |
-| includeProps | string[] | | — | 可选的 prop 名称列表，包含在文本输出中 |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| selector | string |  | 根元素的 CSS 选择器（可选——默认为文档 body） |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -24,10 +23,8 @@ React 树转储的别名，支持可选的 rootSelector/maxDepth/includeProps。
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

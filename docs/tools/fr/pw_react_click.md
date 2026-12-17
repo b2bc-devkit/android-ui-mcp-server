@@ -14,16 +14,12 @@ Retourne `success`, `foundAt` (profondeur fiber), `elementTag` et `handlerName`.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Sélecteur CSS pour trouver l'élément cible. Soit `selector` soit `textContent` est requis |
-| textContent | string | | — | Trouve l'élément le plus spécifique dont le textContent contient cette chaîne. Préféré à `selector` pour les composants React sans classes CSS stables |
-| eventType | string | | click | Quel gestionnaire d'événement React invoquer : `click` (onClick), `contextmenu` (onContextMenu) ou `mousedown` (onMouseDown) |
-| maxFiberDepth | number | | 15 | Combien de niveaux remonter dans l'arbre fiber de React pour rechercher le gestionnaire |
-| payload | object | | — | Propriétés d'événement synthétique supplémentaires à fusionner (par ex. `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | Délai d'expiration en millisecondes pour attendre la visibilité de l'élément lors de l'utilisation de `selector` |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Sélecteur CSS pour trouver l'élément cible. Soit `selector` soit `textContent` est requis |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -34,14 +30,10 @@ Retourne `success`, `foundAt` (profondeur fiber), `elementTag` et `handlerName`.
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

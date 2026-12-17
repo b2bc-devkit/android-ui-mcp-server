@@ -8,28 +8,19 @@ UI पदानुक्रम में दिए गए मानदंड स
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| className | string | | Android क्लास नाम, जैसे `android.widget.Button` |
-| text | string | | सटीक टेक्स्ट मैच |
-| resourceId | string | | रिसोर्स ID, जैसे `com.example:id/submit` |
-| contentDesc | string | | कंटेंट डिस्क्रिप्शन / एक्सेसिबिलिटी लेबल |
-| packageName | string | | पैकेज नाम फ़िल्टर |
-| xpath | string | | रॉ XPath, जैसे `//node[@text="OK"]` |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
-
-कम से कम एक फ़िल्टर मानदंड प्रदान किया जाना चाहिए।
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| xpath | string | ✓ | रॉ XPath, जैसे `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

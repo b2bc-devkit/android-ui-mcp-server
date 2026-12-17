@@ -8,11 +8,12 @@ element.scrollIntoView() का उपयोग करके किसी तत
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | दृश्य में स्क्रॉल करने योग्य तत्व का CSS/Playwright सिलेक्टर |
-| timeoutMs | number | | 30000 | मिलिसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | दृश्य में स्क्रॉल करने योग्य तत्व का CSS/Playwright सिलेक्टर |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -22,10 +23,10 @@ element.scrollIntoView() का उपयोग करके किसी तत
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": ".list-item:nth-child(42)", "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

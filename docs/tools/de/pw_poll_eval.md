@@ -8,15 +8,14 @@ Führt einen JavaScript-Ausdruck in der WebView wiederholt aus und wertet nach j
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
 | expression | string | ✓ | — | JavaScript-Ausdruck, der in jeder Iteration ausgeführt wird |
-| stopCondition | string | ✓ | — | Boolescher JavaScript-Ausdruck, ausgewertet mit der lokalen Variable `result` aus der aktuellen Iteration |
-| maxIterations | number | ✓ | — | Maximale Anzahl von Polling-Iterationen |
-| intervalMs | number | ✓ | — | Verzögerung zwischen Iterationen in Millisekunden |
-| returnAll | boolean | | false | Wenn `true`, werden alle Iterationsergebnisse zurückgegeben; sonst nur das letzte |
-| timeoutMs | number | | 30000 | RPC-Timeout pro Iteration für evaluate in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+| intervalMs | number |  | `500` | Verzögerung zwischen Iterationen in Millisekunden |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+| timeoutMs | number |  | `5000` | RPC-Timeout pro Iteration für evaluate in Millisekunden |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -26,21 +25,10 @@ Führt einen JavaScript-Ausdruck in der WebView wiederholt aus und wertet nach j
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 10,
-  "intervalMs": 2000
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "document.title",
-  "stopCondition": "result === 'Dashboard'",
-  "maxIterations": 5,
-  "intervalMs": 1000,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,12 @@ Executa JavaScript dentro do WebView através do motor de automação Playwright
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | Expressão JavaScript a avaliar |
-| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Aumente para scripts que produzem resultados lentamente |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | Expressão JavaScript a avaliar |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 

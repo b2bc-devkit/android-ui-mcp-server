@@ -8,13 +8,13 @@ Retrieves recent logcat output, optionally filtered by log level, package name, 
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | Number of recent log lines to retrieve |
-| filter | string | | — | Logcat filter spec, e.g. `*:E` for errors only, `MyTag:D *:S` for a specific tag |
-| packageName | string | | — | Filter logs for a specific app package |
-| strict | boolean | | false | When `true` and `packageName` is set, filter exclusively by the app's PID |
-| serial | string | | — | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| count | number |  | Number of recent log lines to retrieve (default 100) |
+| filter | string |  | Optional logcat filter spec (e.g. '*:E' or 'ActivityManager:I') |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Filter Examples
 
@@ -26,14 +26,11 @@ Retrieves recent logcat output, optionally filtered by log level, package name, 
 
 ## Examples
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

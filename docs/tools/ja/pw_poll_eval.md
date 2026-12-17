@@ -8,15 +8,14 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| expression | string | yes | — | 各反復で実行されるJavaScript式 |
-| stopCondition | string | yes | — | 現在の反復のローカル変数 `result` で評価されるJavaScriptブール式 |
-| maxIterations | number | yes | — | ポーリングの最大反復回数 |
-| intervalMs | number | yes | — | 反復間の遅延（ミリ秒） |
-| returnAll | boolean | | false | trueの場合、すべての反復結果を返します。それ以外の場合は最後の結果のみ |
-| timeoutMs | number | | 30000 | evaluateの反復ごとのRPCタイムアウト |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+| expression | string | ✓ | — | 各反復で実行されるJavaScript式 |
+| intervalMs | number |  | `500` | 反復間の遅延（ミリ秒） |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | `5000` | evaluateの反復ごとのRPCタイムアウト |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -26,21 +25,10 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

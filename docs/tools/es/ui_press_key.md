@@ -25,21 +25,19 @@ Envía un evento `KEYCODE_*` vía `adb shell input keyevent`. Soporta teclas nom
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| key | string | ✓ | Nombre de tecla (ver tabla) o un código de tecla Android numérico |
-| serial | string | | Número de serie opcional del dispositivo |
+| keycode | string | ✓ | Nombre de tecla (ver tabla) o un código de tecla Android numérico |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

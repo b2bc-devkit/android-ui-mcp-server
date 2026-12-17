@@ -8,13 +8,19 @@ Dibuja una superposición o borde de color en un elemento de UI identificado por
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | Selector XPath que identifica el elemento a resaltar |
-| serial | string | | Número de serie opcional del dispositivo |
+| serial | string |  | Número de serie opcional del dispositivo |
+| xpath | string | ✓ | Selector XPath que identifica el elemento a resaltar |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

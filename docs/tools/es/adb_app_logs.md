@@ -12,20 +12,13 @@ El filtrado de registros usa `adb logcat` con filtrado basado en PID derivado de
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
-| lines | number | | 200 | Máximo de líneas de registro por categoría |
-| logLevel | string | | `DEBUG` | Nivel mínimo: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Incluir registros de aplicación Java/Kotlin |
-| includeWebViewLogs | boolean | | true | Incluir registros de consola JS de WebView/React Native |
-| includeNativeLogs | boolean | | true | Incluir registros nativos C/C++ NDK |
-| includeSystemLogs | boolean | | true | Incluir registros del sistema relacionados con la aplicación |
-| includeCrashLogs | boolean | | true | Incluir registros de fallos y trazas de pila |
-| since | string | | — | Solo devolver registros desde esta marca de tiempo (p. ej. `"MM-DD HH:MM:SS.mmm"`, o relativa como `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Solo devolver registros desde la última llamada a esta herramienta para este paquete |
-| clearBuffer | boolean | | false | Limpiar el búfer de logcat antes de leer |
-| serial | string | | — | Número de serie del dispositivo objetivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| count | number |  | Máximo de líneas de registro por categoría |
+| package | string | ✓ | Nombre del paquete de la aplicación, p. ej. `com.example.myapp` |
+| serial | string |  | Número de serie del dispositivo objetivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -35,15 +28,10 @@ El filtrado de registros usa `adb logcat` con filtrado basado en PID derivado de
 
 ## Ejemplos
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

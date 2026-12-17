@@ -8,11 +8,11 @@ WebView内のすべてのインタラクティブな要素（ボタン、入力�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | インタラクティブ要素の種類でフィルタリング：`buttons`、`inputs`、`links`、`context-menu-targets`、または `all` |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -22,10 +22,8 @@ WebView内のすべてのインタラクティブな要素（ボタン、入力�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,16 +8,12 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | محدد CSS للعثور على العنصر المستهدف. مطلوب إما `selector` أو `textContent` |
-| textContent | string | | — | العثور على العنصر الأكثر تحديدًا الذي يحتوي نصه على هذه السلسلة. مفضل على `selector` للمكوّنات التي تفتقر لفئات CSS مستقرة |
-| eventType | string | | click | نوع معالج حدث React للاستدعاء: `click`، `contextmenu`، أو `mousedown` |
-| maxFiberDepth | number | | 15 | عدد مستويات الصعود في شجرة fiber للبحث عن المعالج |
-| payload | object | | — | خصائص حدث اصطناعي إضافية للدمج (مثل `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | مهلة بالميلي ثانية لانتظار ظهور العنصر عند استخدام `selector` |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | محدد CSS للعثور على العنصر المستهدف. مطلوب إما `selector` أو `textContent` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -30,14 +26,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "selector": ".menu-item", "eventType": "contextmenu", "maxFiberDepth": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,14 +8,14 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | テキストを観察する対象のセレクタ |
-| containsText | string | | — | テキストがこの文字列を含むまで待機 |
-| notContainsText | string | | — | テキストがこの文字列を含まなくなるまで待機 |
-| timeoutMs | number | yes | — | 最大待機時間（ミリ秒） |
-| pollIntervalMs | number | | 3000 | ポーリング間隔（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+| originalText | string | ✓ | — | 比較対象の元のテキストコンテンツ |
+| selector | string | ✓ | — | テキストを観察する対象のセレクタ |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | `5000` | 最大待機時間（ミリ秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -26,19 +26,11 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,21 +8,19 @@ Sets the screen orientation to portrait, landscape, or auto-rotation mode.
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`, `landscape`, `portrait_reverse`, `landscape_reverse`, or `auto` |
-| serial | string | | Optional device serial |
+| direction | string | ✓ | Target rotation direction. Allowed values: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

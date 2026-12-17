@@ -8,11 +8,12 @@ WebView에 보류 중인 XHR 또는 fetch 요청이 없을 때까지 대기합�
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 기본값 | 설명 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | 최대 대기 시간 (밀리초) |
-| idleTime | number | | 500 | 네트워크가 유휴 상태로 간주되기 위한 보류 중인 요청이 없는 최소 지속 시간 (밀리초) |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+| serial | string |  | — | 선택적 기기 시리얼 |
+| timeoutMs | number |  | `5000` | 최대 대기 시간 (밀리초) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -22,10 +23,8 @@ WebView에 보류 중인 XHR 또는 fetch 요청이 없을 때까지 대기합�
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

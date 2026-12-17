@@ -10,16 +10,18 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | Один из: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Имя пакета для `connect`. Если опущено, автоматически подключается первый доступный WebView |
-| selector | string | | — | CSS-селектор для `querySelector` / `click` |
-| text | string | | — | Текст для `type` / `findByText` |
-| script | string | | — | Код JavaScript для `evaluate` |
-| url | string | | — | URL для `navigate` |
-| lines | number | | 100 | Количество последних строк журнала для `getConsoleLog` |
-| serial | string | | — | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| command | string | ✓ | Один из: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| limit | number |  | Количество последних строк журнала для `getConsoleLog` |
+| packageName | string |  | Имя пакета для `connect`. Если опущено, автоматически подключается первый доступный WebView |
+| script | string |  | Код JavaScript для `evaluate` |
+| selector | string |  | CSS-селектор для `querySelector` / `click` |
+| serial | string |  | Необязательный серийный номер устройства |
+| text | string |  | Текст для `type` / `findByText` |
+| url | string |  | URL для `navigate` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Команды
 

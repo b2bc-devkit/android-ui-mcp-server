@@ -10,29 +10,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
 | text | string | ✓ | النص للكتابة |
-| selector | string | | محدد XPath (أصلي) أو محدد CSS (WebView) للتركيز قبل الكتابة |
-| webview | boolean | | إذا كان `true`، الكتابة في عنصر DOM لـ WebView |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
-الكتابة في حقل مُركّز:
-```json
-{ "text": "hello@example.com" }
-```
-
-استهداف عنصر محدد:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-الكتابة في WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

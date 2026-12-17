@@ -8,11 +8,13 @@ Przesyła plik z systemu plików urządzenia na ścieżkę lokalną używając `
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| remotePath | string | ✓ | Ścieżka na urządzeniu, np. `/sdcard/DCIM/photo.jpg` |
+|-----------|------|----------|-------------|
 | localPath | string | ✓ | Ścieżka lokalna, gdzie plik ma zostać zapisany |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+| remotePath | string | ✓ | Ścieżka na urządzeniu, np. `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

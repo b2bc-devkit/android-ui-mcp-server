@@ -8,11 +8,12 @@ Monitors active network requests from the connected WebView and resolves once th
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | Maximum time to wait in milliseconds |
-| idleTime | number | | 500 | Minimum duration with no pending requests to consider the network idle (ms) |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| timeoutMs | number |  | `5000` | Maximum time to wait in milliseconds (default 5000) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +23,8 @@ Monitors active network requests from the connected WebView and resolves once th
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

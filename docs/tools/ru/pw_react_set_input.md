@@ -8,13 +8,13 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | да | — | CSS-селектор целевого элемента ввода |
-| value | string | да | — | Значение для установки в поле ввода |
-| events | string[] | | ["input", "change"] | События для диспетчеризации после установки значения |
-| timeoutMs | number | | 30000 | Тайм-аут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS-селектор целевого элемента ввода |
+| serial | string |  | Необязательный серийный номер устройства |
+| value | string | ✓ | Значение для установки в поле ввода |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -25,10 +25,11 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

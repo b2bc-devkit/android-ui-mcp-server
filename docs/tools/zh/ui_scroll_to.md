@@ -8,22 +8,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | | 要滚动到的目标元素的 XPath 选择器 |
-| direction | string | | 滚动方向：`up`、`down`、`left`、`right` |
-| scrollSteps | number | | 滚动步数（默认：5） |
-| containerSelector | string | | 可滚动容器的 XPath（默认为第一个可滚动视图） |
-| serial | string | | 可选设备序列号 |
+| serial | string |  | 可选设备序列号 |
+| xpath | string | ✓ | 要滚动到的目标元素的 XPath 选择器 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-向下滚动直到元素可见：
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-在水平列表中向左滚动：
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

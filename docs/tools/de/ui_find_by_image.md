@@ -8,13 +8,13 @@ Nimmt ein Template-Bild (entweder aus einem Dateipfad oder base64-kodiert) und s
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (oder base64) | — | Pfad zur Template-Bilddatei |
-| templateBase64 | string | (oder path) | — | Base64-kodiertes Template-Bild |
-| threshold | number | | 0.8 | Übereinstimmungsschwelle (0–1). Höher = strengere Übereinstimmung |
-| returnAll | boolean | | false | Alle Übereinstimmungen über dem Schwellenwert zurückgeben. Standardmäßig wird nur die beste Übereinstimmung zurückgegeben. |
-| serial | string | | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+| templateBase64 | string | ✓ | Base64-kodiertes Template-Bild |
+| threshold | number |  | Übereinstimmungsschwelle (0–1). Höher = strengere Übereinstimmung |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -23,17 +23,10 @@ Nimmt ein Template-Bild (entweder aus einem Dateipfad oder base64-kodiert) und s
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

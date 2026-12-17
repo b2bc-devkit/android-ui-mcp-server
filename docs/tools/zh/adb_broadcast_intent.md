@@ -10,26 +10,20 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent action，例如 `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | 限制广播的目标包 |
-| component | string | | — | 显式 component，例如 `com.example.app/.MyReceiver` |
-| extras | object | | — | 键值对 extras（字符串、数字、布尔值） |
-| serial | string | | — | 连接多个设备时的目标设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Intent action，例如 `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | 可选的字符串 extra，格式为 'key=value'（通过 --es 传递） |
+| serial | string |  | 连接多个设备时的目标设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

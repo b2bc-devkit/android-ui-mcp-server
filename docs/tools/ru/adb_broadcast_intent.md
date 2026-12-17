@@ -10,26 +10,20 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Действие intent, например `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Целевой пакет для ограничения broadcast |
-| component | string | | — | Явный компонент, например `com.example.app/.MyReceiver` |
-| extras | object | | — | Key-value extras (строки, числа, логические значения) |
-| serial | string | | — | Серийный номер целевого устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Действие intent, например `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | Необязательный строковый extra в формате 'key=value' (передаётся через --es) |
+| serial | string |  | Серийный номер целевого устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

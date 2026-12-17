@@ -10,26 +10,20 @@ Prend en charge les extras de type chaîne, entier, booléen et flottant.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| action | string | ✓ | — | Action de l'intent, par ex. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Package cible pour restreindre le broadcast |
-| component | string | | — | Composant explicite, par ex. `com.example.app/.MyReceiver` |
-| extras | object | | — | Extras clé-valeur (chaînes, nombres, booléens) |
-| serial | string | | — | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Action de l'intent, par ex. `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | Extra de chaîne facultatif au format 'key=value' (transmis via --es) |
+| serial | string |  | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,16 +10,18 @@ Android WebView 내부의 웹 콘텐츠를 자동화하기 위한 다중 명령 
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | 다음 중 하나: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | `connect`용 패키지 이름. 생략 시 첫 번째 사용 가능한 WebView에 자동으로 연결 |
-| selector | string | | — | `querySelector` / `click`용 CSS 셀렉터 |
-| text | string | | — | `type` / `findByText`용 텍스트 |
-| script | string | | — | `evaluate`용 JavaScript 코드 |
-| url | string | | — | `navigate`용 URL |
-| lines | number | | 100 | `getConsoleLog`용 최근 로그 라인 수 |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| command | string | ✓ | 다음 중 하나: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| limit | number |  | `getConsoleLog`용 최근 로그 라인 수 |
+| packageName | string |  | `connect`용 패키지 이름. 생략 시 첫 번째 사용 가능한 WebView에 자동으로 연결 |
+| script | string |  | `evaluate`용 JavaScript 코드 |
+| selector | string |  | `querySelector` / `click`용 CSS 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+| text | string |  | `type` / `findByText`용 텍스트 |
+| url | string |  | `navigate`용 URL |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 명령
 

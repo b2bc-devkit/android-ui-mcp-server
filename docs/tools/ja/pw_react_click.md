@@ -14,16 +14,12 @@ CSSセレクタ（`selector`）または表示テキストコンテンツ（`tex
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | 対象要素を見つけるためのCSSセレクタ。`selector` または `textContent` のいずれかが必要 |
-| textContent | string | | — | textContentがこの文字列を含む最も具体的な要素を見つけます。安定したCSSクラスを持たないReactコンポーネントには `selector` より推奨 |
-| eventType | string | | click | 呼び出すReactイベントハンドラー：`click`（onClick）、`contextmenu`（onContextMenu）、または `mousedown`（onMouseDown） |
-| maxFiberDepth | number | | 15 | ハンドラーを検索するためにReactファイバーツリーを何階層上にたどるか |
-| payload | object | | — | マージする追加の合成イベントプロパティ（例：`{ clientX: 100, clientY: 200 }`） |
-| timeout | number | | 30000 | `selector` 使用時に要素の可視性を待つタイムアウト（ミリ秒） |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 対象要素を見つけるためのCSSセレクタ。`selector` または `textContent` のいずれかが必要 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -34,14 +30,10 @@ CSSセレクタ（`selector`）または表示テキストコンテンツ（`tex
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,22 +8,19 @@ Rola na direção especificada até que o elemento alvo esteja visível, ou rola
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| selector | string | | Seletor XPath do elemento alvo para o qual rolar |
-| direction | string | | Direção de rolagem: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Número de passos de rolagem (padrão: 5) |
-| containerSelector | string | | XPath do contêiner rolável (padrão: primeira view rolável) |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+| xpath | string | ✓ | Seletor XPath do elemento alvo para o qual rolar |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Rolar para baixo até o elemento ficar visível:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Rolar para a esquerda em uma lista horizontal:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

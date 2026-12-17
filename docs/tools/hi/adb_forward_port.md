@@ -16,23 +16,22 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, या `list` |
-| localPort | number | (add/remove) | होस्ट-साइड TCP पोर्ट |
-| remote | string | (add) | डिवाइस लक्ष्य, जैसे `tcp:8080` या `localabstract:my_socket` |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| local | string | ✓ | लोकल एंडपॉइंट स्पेसिफिकेशन, जैसे 'tcp:8080' |
+| remote | string | ✓ | डिवाइस लक्ष्य, जैसे `tcp:8080` या `localabstract:my_socket` |
+| serial | string | ✓ | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

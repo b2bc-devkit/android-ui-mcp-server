@@ -10,16 +10,18 @@ To narzędzie umożliwia automatyzację treści webowych, która nie jest dostę
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| command | string | ✓ | — | Jedno z: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Nazwa pakietu dla `connect`. Jeśli pominięta, automatycznie łączony jest pierwszy dostępny WebView |
-| selector | string | | — | Selektor CSS dla `querySelector` / `click` |
-| text | string | | — | Tekst dla `type` / `findByText` |
-| script | string | | — | Kod JavaScript dla `evaluate` |
-| url | string | | — | URL dla `navigate` |
-| lines | number | | 100 | Liczba ostatnich linii logu dla `getConsoleLog` |
-| serial | string | | — | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| command | string | ✓ | Jedno z: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
+| limit | number |  | Liczba ostatnich linii logu dla `getConsoleLog` |
+| packageName | string |  | Nazwa pakietu dla `connect`. Jeśli pominięta, automatycznie łączony jest pierwszy dostępny WebView |
+| script | string |  | Kod JavaScript dla `evaluate` |
+| selector | string |  | Selektor CSS dla `querySelector` / `click` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| text | string |  | Tekst dla `type` / `findByText` |
+| url | string |  | URL dla `navigate` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Komendy
 

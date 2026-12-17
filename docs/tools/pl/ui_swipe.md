@@ -8,23 +8,26 @@ Symuluje przesunięcie z jednej współrzędnej do drugiej. Może być używane 
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| startX | number | ✓ | Początkowa współrzędna X w pikselach |
-| startY | number | ✓ | Początkowa współrzędna Y w pikselach |
-| endX | number | ✓ | Końcowa współrzędna X w pikselach |
-| endY | number | ✓ | Końcowa współrzędna Y w pikselach |
-| duration | number | | Czas trwania przesunięcia w milisekundach (domyślnie: 300) |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| durationMs | number |  | Czas trwania przesunięcia w milisekundach (domyślnie: 300) |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| x1 | number | ✓ | Początkowa współrzędna X w pikselach |
+| x2 | number | ✓ | Końcowa współrzędna X w pikselach |
+| y1 | number | ✓ | Początkowa współrzędna Y w pikselach |
+| y2 | number | ✓ | Końcowa współrzędna Y w pikselach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Przesunięcie w górę (przewinięcie w dół):
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-Przesunięcie w prawo (powrót):
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

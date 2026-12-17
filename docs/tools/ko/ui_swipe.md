@@ -8,23 +8,26 @@ Android 기기 화면에서 스와이프 제스처를 수행합니다.
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| startX | number | ✓ | 시작 X 좌표 (픽셀) |
-| startY | number | ✓ | 시작 Y 좌표 (픽셀) |
-| endX | number | ✓ | 끝 X 좌표 (픽셀) |
-| endY | number | ✓ | 끝 Y 좌표 (픽셀) |
-| duration | number | | 스와이프 지속 시간 (밀리초, 기본값: 300) |
-| serial | string | | 선택적 기기 시리얼 |
+| durationMs | number |  | 스와이프 지속 시간 (밀리초, 기본값: 300) |
+| serial | string |  | 선택적 기기 시리얼 |
+| x1 | number | ✓ | 시작 X 좌표 (픽셀) |
+| x2 | number | ✓ | 끝 X 좌표 (픽셀) |
+| y1 | number | ✓ | 시작 Y 좌표 (픽셀) |
+| y2 | number | ✓ | 끝 Y 좌표 (픽셀) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
-위로 스와이프 (아래로 스크롤):
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "startX": 540, "startY": 1400, "endX": 540, "endY": 400 }
+{
+  "x1": 540,
+  "y1": 1400,
+  "x2": 540,
+  "y2": 400
+}
 ```
-
-오른쪽으로 스와이프 (뒤로 가기):
-```json
-{ "startX": 50, "startY": 960, "endX": 900, "endY": 960, "duration": 200 }
-```
+<!-- TOOL_EXAMPLES_END -->

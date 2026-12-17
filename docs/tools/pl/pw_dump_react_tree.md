@@ -8,13 +8,12 @@ Zrzuca drzewo komponentów Reacta jako czytelne podsumowanie tekstowe. Deleguje 
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Opcjonalny selektor główny (obecnie informacyjny; traversja zaczyna się od wykrytych korzeni Reacta) |
-| maxDepth | number | | 10 | Maksymalna głębokość traversji |
-| includeProps | string[] | | — | Opcjonalna lista nazw propsów do uwzględnienia w wyniku tekstowym |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string |  | Selektor CSS elementu głównego (opcjonalny — domyślnie body dokumentu) |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -24,10 +23,8 @@ Zrzuca drzewo komponentów Reacta jako czytelne podsumowanie tekstowe. Deleguje 
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

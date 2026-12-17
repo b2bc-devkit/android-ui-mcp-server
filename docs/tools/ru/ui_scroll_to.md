@@ -8,22 +8,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | | XPath-селектор целевого элемента для прокрутки |
-| direction | string | | Направление прокрутки: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Количество шагов прокрутки (по умолчанию: 5) |
-| containerSelector | string | | XPath прокручиваемого контейнера (по умолчанию — первый прокручиваемый контейнер) |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+| xpath | string | ✓ | XPath-селектор целевого элемента для прокрутки |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
-Прокрутить вниз, пока элемент не станет видимым:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Прокрутить влево в горизонтальном списке:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

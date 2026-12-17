@@ -8,18 +8,20 @@ Consulta la Activity en primer plano a intervalos regulares hasta que coincida c
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | Nombre de la Activity a esperar, p. ej. `com.example.app/.MainActivity` o solo `.MainActivity` |
-| timeout | number | | 10000 | Tiempo máximo de espera en milisegundos |
-| interval | number | | 500 | Intervalo de consulta en milisegundos |
-| serial | string | | — | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Nombre de la Activity a esperar, p. ej. `com.example.app/.MainActivity` o solo `.MainActivity` |
+| serial | string |  | Número de serie opcional del dispositivo |
+| timeoutMs | number |  | Tiempo máximo de espera en milisegundos |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (またはbase64) | — | テンプレート画像ファイルのパス |
-| templateBase64 | string | (またはpath) | — | base64エンコードされたテンプレート画像 |
-| threshold | number | | 0.8 | 一致しきい値（0–1）。高い = より厳密なマッチング |
-| returnAll | boolean | | false | しきい値以上のすべての一致を返す。デフォルトは最良の一致のみ返す。 |
-| serial | string | | — | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| serial | string |  | オプションのデバイスシリアル |
+| templateBase64 | string | ✓ | base64エンコードされたテンプレート画像 |
+| threshold | number |  | 一致しきい値（0–1）。高い = より厳密なマッチング |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -23,17 +23,10 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

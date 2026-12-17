@@ -10,26 +10,20 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | インテントアクション（例: `android.intent.action.BOOT_COMPLETED`） |
-| packageName | string | | — | ブロードキャストを制限するターゲットパッケージ |
-| component | string | | — | 明示的コンポーネント（例: `com.example.app/.MyReceiver`） |
-| extras | object | | — | キーと値のextras（文字列、数値、ブール値） |
-| serial | string | | — | 複数デバイス接続時のターゲットデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | インテントアクション（例: `android.intent.action.BOOT_COMPLETED`） |
+| extra | string |  | 'key=value' 形式のオプションの文字列エクストラ（--es で渡されます） |
+| serial | string |  | 複数デバイス接続時のターゲットデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,22 +8,19 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | | स्क्रॉल करने के लिए टारगेट एलिमेंट का XPath सिलेक्टर |
-| direction | string | | स्क्रॉल दिशा: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | स्क्रॉल स्टेप की संख्या (डिफ़ॉल्ट: 5) |
-| containerSelector | string | | स्क्रॉल करने योग्य कंटेनर का XPath (डिफ़ॉल्ट रूप से पहला स्क्रॉल करने योग्य व्यू) |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| xpath | string | ✓ | स्क्रॉल करने के लिए टारगेट एलिमेंट का XPath सिलेक्टर |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-एलिमेंट दृश्यमान होने तक नीचे स्क्रॉल करें:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-क्षैतिज सूची में बाईं ओर स्क्रॉल करें:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

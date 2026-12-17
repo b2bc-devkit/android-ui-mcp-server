@@ -8,22 +8,19 @@ Durchsucht die aktuelle UI-Hierarchie nach einem Element, dessen Text oder Conte
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | Zu übereinstimmender Text |
-| exact | boolean | | true | Wenn `true`, muss der Text exakt übereinstimmen. Wenn `false`, wird teilweise Übereinstimmung verwendet. |
-| includeContentDescription | boolean | | true | Auch in `contentDescription` / Accessibility-Label suchen |
-| clickableOnly | boolean | | true | Nur Elemente berücksichtigen, die als klickbar markiert sind |
-| serial | string | | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+| text | string | ✓ | Zu übereinstimmender Text |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Exakte Übereinstimmung:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-Teilweise Übereinstimmung:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

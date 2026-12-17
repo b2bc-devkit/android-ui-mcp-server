@@ -8,10 +8,14 @@ Uruchamia dowolne polecenie powłoki przez `adb shell` i zwraca jego wyjście. M
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
+|-----------|------|----------|-------------|
 | command | string | ✓ | Polecenie powłoki do wykonania |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+| runAs | string |  | Opcjonalna nazwa pakietu do wykonania polecenia w kontekście `run-as <package>` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+| timeoutMs | number |  | Opcjonalna wskazówka limitu czasu w milisekundach |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Typowe polecenia
 

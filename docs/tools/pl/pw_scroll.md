@@ -8,13 +8,13 @@ Wykorzystuje JavaScript `scrollBy()` do przewijania wewnątrz WebView. W przeciw
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Domyślnie | Opis |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | Selektor CSS/Playwright przewijalnego elementu (opcjonalny — domyślnie strona) |
-| deltaX | number | | 0 | Względne przesunięcie przewijania w poziomie w pikselach (dodatnie = w prawo) |
-| deltaY | number | | 0 | Względne przesunięcie przewijania w pionie w pikselach (dodatnie = w dół) |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach |
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| x | number |  | `0` | Poziome przesunięcie przewijania (domyślnie 0) |
+| y | number |  | `0` | Pionowe przesunięcie przewijania (domyślnie 0) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -25,14 +25,11 @@ Wykorzystuje JavaScript `scrollBy()` do przewijania wewnątrz WebView. W przeciw
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

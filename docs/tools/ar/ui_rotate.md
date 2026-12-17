@@ -8,21 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait` أو `landscape` أو `portrait_reverse` أو `landscape_reverse` أو `auto` |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| direction | string | ✓ | اتجاه الدوران المستهدف. القيم المسموح بها: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

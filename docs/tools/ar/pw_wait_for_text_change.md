@@ -8,14 +8,14 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | محدد العنصر المستهدف لمراقبة النص |
-| containsText | string | | — | الانتظار حتى يتضمن النص هذه السلسلة |
-| notContainsText | string | | — | الانتظار حتى لا يتضمن النص هذه السلسلة بعد |
-| timeoutMs | number | ✓ | — | الحد الأقصى لوقت الانتظار بالميلي ثانية |
-| pollIntervalMs | number | | 3000 | فاصل الاستطلاع بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+| originalText | string | ✓ | — | المحتوى النصي الأصلي للمقارنة |
+| selector | string | ✓ | — | محدد العنصر المستهدف لمراقبة النص |
+| serial | string |  | — | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | `5000` | الحد الأقصى لوقت الانتظار بالميلي ثانية |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -27,10 +27,11 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#status", "containsText": "Success", "timeoutMs": 30000 }
+{
+  "selector": "#submit-button",
+  "originalText": "Loading"
+}
 ```
-
-```json
-{ "selector": "#loading", "notContainsText": "Loading", "timeoutMs": 15000, "pollIntervalMs": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

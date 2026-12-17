@@ -8,23 +8,20 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | Путь к APK-файлу для установки |
-| reinstall | boolean | | false | Переустановить, если уже установлено (сохраняет данные) |
-| grantPermissions | boolean | | false | Предоставить все runtime-разрешения во время установки |
-| serial | string | | — | Необязательный серийный номер устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | Путь к APK-файлу для установки |
+| replace | boolean |  | Переустановить, если уже установлено (сохраняет данные) |
+| serial | string |  | Необязательный серийный номер устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

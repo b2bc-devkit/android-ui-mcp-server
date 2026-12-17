@@ -8,13 +8,13 @@ Utilise JavaScript `scrollBy()` pour faire défiler le contenu d'un WebView. Con
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Défaut | Description |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | Sélecteur CSS/Playwright de l'élément défilant (optionnel — par défaut la page) |
-| deltaX | number | | 0 | Delta de défilement horizontal en pixels (positif = vers la droite) |
-| deltaY | number | | 0 | Delta de défilement vertical en pixels (positif = vers le bas) |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+| serial | string |  | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| x | number |  | `0` | Décalage de défilement horizontal (0 par défaut) |
+| y | number |  | `0` | Décalage de défilement vertical (0 par défaut) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -25,14 +25,11 @@ Utilise JavaScript `scrollBy()` pour faire défiler le contenu d'un WebView. Con
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

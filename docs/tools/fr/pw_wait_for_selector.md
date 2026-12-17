@@ -8,13 +8,13 @@ Utilise le moteur d'automatisation Playwright injecté pour interroger jusqu'à 
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
+|-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Sélecteur de style Playwright |
-| timeout | number | | défaut navigateur | Délai d'attente de l'opération Playwright en millisecondes |
-| timeoutMs | number | | 30000 | Délai d'attente RPC CDP en millisecondes. Augmentez lorsque le WebView ou la page est lent à répondre |
-| state | string | | — | `attached` ou `visible`. Par défaut, utilise la valeur par défaut de Playwright (`visible`) |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView |
+| serial | string |  | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| timeoutMs | number |  | `5000` | Délai d'attente RPC CDP en millisecondes. Augmentez lorsque le WebView ou la page est lent à répondre |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,10 +23,10 @@ Utilise le moteur d'automatisation Playwright injecté pour interroger jusqu'à 
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

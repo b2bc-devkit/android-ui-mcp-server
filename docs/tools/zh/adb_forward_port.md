@@ -16,23 +16,22 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`、`remove` 或 `list` |
-| localPort | number | (add/remove) | 主机端 TCP 端口 |
-| remote | string | (add) | 设备目标，例如 `tcp:8080` 或 `localabstract:my_socket` |
-| serial | string | | 可选设备序列号 |
+| local | string | ✓ | 本地端点规格，例如 'tcp:8080' |
+| remote | string | ✓ | 设备目标，例如 `tcp:8080` 或 `localabstract:my_socket` |
+| serial | string | ✓ | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

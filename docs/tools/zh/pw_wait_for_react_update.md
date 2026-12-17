@@ -8,11 +8,13 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | 等待 React Fiber 更新的最大时间（毫秒）（Playwright 端） |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。应大于 `timeout` |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+| selector | string | ✓ | — | 要观察文本的目标选择器 |
+| serial | string |  | — | 可选设备序列号 |
+| timeoutMs | number |  | `5000` | CDP RPC 超时（毫秒）。应大于 `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -21,6 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -19,19 +19,21 @@ Klika element interfejsu zidentyfikowany przez selektor XPath lub stuka w konkre
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| selector | string | (lub x/y) | Selektor XPath do znalezienia elementu |
-| x | number | (lub selector) | Współrzędna X dla bezpośredniego stuknięcia |
-| y | number | (lub selector) | Współrzędna Y dla bezpośredniego stuknięcia |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| x | number |  | Współrzędna X dla bezpośredniego stuknięcia |
+| xpath | string |  | Selektor XPath do znalezienia elementu |
+| y | number |  | Współrzędna Y dla bezpośredniego stuknięcia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,24 +8,21 @@ Próbuje nadać aplikacji uprawnienie uruchomieniowe. Najpierw próbuje znaleź�
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| packageName | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
 | permission | string | ✓ | Pełna nazwa uprawnienia, np. `android.permission.CAMERA` |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,29 +10,19 @@ Supports native Android input and WebView DOM input. In WebView mode, sets the v
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to type |
-| selector | string | | XPath selector (native) or CSS selector (WebView) to focus before typing |
-| webview | boolean | | If `true`, type into WebView DOM element |
-| serial | string | | Optional device serial |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| text | string | ✓ | Text to type into the focused field |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 
-Type into focused field:
-```json
-{ "text": "hello@example.com" }
-```
-
-Target a specific element:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-Type in WebView:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

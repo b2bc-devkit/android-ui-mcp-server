@@ -8,14 +8,14 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | टेक्स्ट निरीक्षण के लिए लक्ष्य सिलेक्टर |
-| containsText | string | | — | तब तक प्रतीक्षा करें जब तक टेक्स्ट में यह स्ट्रिंग शामिल न हो |
-| notContainsText | string | | — | तब तक प्रतीक्षा करें जब तक टेक्स्ट में यह स्ट्रिंग शामिल न हो |
-| timeoutMs | number | yes | — | मिलिसेकंड में अधिकतम प्रतीक्षा समय |
-| pollIntervalMs | number | | 3000 | मिलिसेकंड में पोलिंग अंतराल |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+| originalText | string | ✓ | — | तुलना के लिए मूल टेक्स्ट कंटेंट |
+| selector | string | ✓ | — | टेक्स्ट निरीक्षण के लिए लक्ष्य सिलेक्टर |
+| serial | string |  | — | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | `5000` | मिलिसेकंड में अधिकतम प्रतीक्षा समय |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -26,19 +26,11 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

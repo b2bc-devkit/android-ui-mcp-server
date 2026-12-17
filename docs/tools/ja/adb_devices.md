@@ -10,7 +10,9 @@ USBまたはWiFi ADB経由で現在接続されているすべてのAndroidデ�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 パラメータは不要です。
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 

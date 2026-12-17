@@ -8,10 +8,11 @@ Wykonuje lekką sondę zdrowia w WebView, która sprawdza stan załadowania stro
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślny | Opis |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Opcjonalna nazwa pakietu do jawnego wyboru WebView |
-| timeoutMs | number | | 30000 | Limit czasu RPC w milisekundach |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -21,10 +22,8 @@ Wykonuje lekką sondę zdrowia w WebView, która sprawdza stan załadowania stro
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

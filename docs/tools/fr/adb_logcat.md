@@ -8,13 +8,13 @@ Récupère la sortie récente de logcat, éventuellement filtrée par niveau de 
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| lines | number | | 100 | Nombre de lignes de journal récentes à récupérer |
-| filter | string | | — | Spécification de filtre logcat, par ex. `*:E` pour les erreurs uniquement, `MyTag:D *:S` pour un tag spécifique |
-| packageName | string | | — | Filtrer les journaux pour un package d'application spécifique |
-| strict | boolean | | false | Lorsque `true` et `packageName` est défini, filtrer exclusivement par le PID de l'application |
-| serial | string | | — | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| count | number |  | Nombre de lignes de journal récentes à récupérer |
+| filter | string |  | Spécification de filtre logcat, par ex. `*:E` pour les erreurs uniquement, `MyTag:D *:S` pour un tag spécifique |
+| serial | string |  | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples de filtres
 
@@ -26,14 +26,11 @@ Récupère la sortie récente de logcat, éventuellement filtrée par niveau de 
 
 ## Exemples
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

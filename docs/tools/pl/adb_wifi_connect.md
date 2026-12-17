@@ -10,18 +10,21 @@ Można używać zamiennie `ip` lub `host`.
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| ip | string | (lub host) | — | Adres IP urządzenia, np. `192.168.1.100`. Może zawierać port: `192.168.1.100:5555`. Alias dla `host`. |
-| host | string | (lub ip) | — | Nazwa hosta lub adres IP urządzenia. Alias dla `ip`. |
-| port | number | | 5555 | Port ADB na urządzeniu |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| host | string | ✓ | Nazwa hosta lub adres IP urządzenia. Alias dla `ip`. |
+| port | number | ✓ | Port ADB na urządzeniu |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-```json
-{ "host": "192.168.1.100", "port": 5555 }
-```
+<!-- TOOL_EXAMPLES_END -->

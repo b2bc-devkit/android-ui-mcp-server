@@ -161,6 +161,17 @@ user-facing section in the English README, update all translations in the
 same change — they have fallen out of sync before (the Installation section
 was missing from every translation for several releases).
 
+Tool reference documentation under `docs/tools/` is schema-synchronized by
+`npm run tool-docs` (`scripts/syncToolDocs.mjs`). The script asks the Rust
+registry for live `input_schema()` definitions (via
+`crates/mcp-server/examples/tool_schemas.rs`) and rewrites the marked
+`TOOL_PARAMETERS` blocks in all 12 locales. Parameter structure must never be
+edited manually; localized description cells may be edited and are preserved
+on later runs. Hand-written JSON examples are preserved only while every
+example validates against the schema — invalid sections are replaced with a
+canonical generated example. Build and dist pipelines run the sync step, so
+schema changes must be followed by committing the regenerated docs.
+
 ## Conventions
 
 - One MCP tool struct per file; register centrally in `tools/registry.rs`.

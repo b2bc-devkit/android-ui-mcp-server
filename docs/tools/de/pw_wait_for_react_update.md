@@ -8,11 +8,13 @@ Lauscht auf React-Fiber-Commit-Ereignisse über die injizierte Automatisierungs-
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | Maximale Zeit in Millisekunden zum Warten auf ein React-Fiber-Update (Playwright-Seite) |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Sollte größer als `timeout` sein |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+| selector | string | ✓ | — | Ziel-Selektor, von dem der Text beobachtet wird |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+| timeoutMs | number |  | `5000` | CDP-RPC-Timeout in Millisekunden. Sollte größer als `timeout` sein |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -21,6 +23,10 @@ Lauscht auf React-Fiber-Commit-Ereignisse über die injizierte Automatisierungs-
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,11 @@ Recherche tous les éléments interactifs (boutons, champs de saisie, liens, cib
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | Filtre du type d'élément interactif : `buttons`, `inputs`, `links`, `context-menu-targets` ou `all` |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +22,8 @@ Recherche tous les éléments interactifs (boutons, champs de saisie, liens, cib
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

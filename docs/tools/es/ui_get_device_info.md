@@ -15,9 +15,11 @@ Devuelve información detallada del dispositivo incluyendo:
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| serial | string | | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+| serial | string |  | Número de serie opcional del dispositivo cuando hay múltiples dispositivos conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

@@ -10,12 +10,12 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| actions | array | (или sessionId) | Массив объектов действий для воспроизведения |
-| sessionId | string | (или actions) | ID ранее записанной сессии для воспроизведения |
-| speedMultiplier | number | | Множитель скорости воспроизведения (например, `2` = в 2 раза быстрее, `0.5` = половинная скорость) |
-| serial | string | | Необязательный серийный номер устройства |
+| actions | array<object> | ✓ | Массив объектов действий для воспроизведения |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Формат действия
 
@@ -29,9 +29,15 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

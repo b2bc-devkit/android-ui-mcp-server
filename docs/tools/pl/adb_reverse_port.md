@@ -16,19 +16,22 @@ Odwrócone przekierowanie portu na urządzeniu Android do portu na maszynie host
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| action | string | ✓ | `add`, `remove` lub `list` |
-| remotePort | number | (add/remove) | Port TCP po stronie urządzenia |
-| localPort | number | (add) | Port TCP po stronie hosta, do którego przekierować |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| local | string | ✓ | Specyfikacja lokalnego punktu końcowego, np. 'tcp:8080' |
+| remote | string | ✓ | Cel urządzenia, np. `tcp:8080` lub `localabstract:my_socket` |
+| serial | string | ✓ | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -19,19 +19,21 @@ XPath 셀렉터로 식별된 UI 요소를 클릭하거나, 특정 화면 좌표�
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | (또는 x/y) | 요소를 찾기 위한 XPath 셀렉터 |
-| x | number | (또는 selector) | 직접 탭을 위한 X 좌표 |
-| y | number | (또는 selector) | 직접 탭을 위한 Y 좌표 |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+| x | number |  | 직접 탭을 위한 X 좌표 |
+| xpath | string |  | 요소를 찾기 위한 XPath 셀렉터 |
+| y | number |  | 직접 탭을 위한 Y 좌표 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

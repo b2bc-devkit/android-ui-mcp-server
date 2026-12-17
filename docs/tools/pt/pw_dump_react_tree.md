@@ -8,13 +8,12 @@ Despeja a árvore de componentes do React como um resumo de texto legível. Dele
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Seletor raiz opcional (atualmente informativo; a travessia começa a partir das raízes do React detectadas) |
-| maxDepth | number | | 10 | Profundidade máxima de travessia |
-| includeProps | string[] | | — | Lista opcional de nomes de props para incluir na saída de texto |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string |  | Seletor CSS do elemento raiz (opcional — padrão: body do documento) |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -24,10 +23,8 @@ Despeja a árvore de componentes do React como um resumo de texto legível. Dele
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

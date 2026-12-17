@@ -8,10 +8,12 @@ Führt beliebigen JavaScript-Code im WebView-Seitenkontext mit CDP's `Runtime.ev
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| script | string | ✓ | — | JavaScript-Code, der ausgeführt werden soll. Kann `await` verwenden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl, wenn mehrere WebViews vorhanden sind |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| script | string | ✓ | JavaScript-Code, der ausgeführt werden soll. Kann `await` verwenden |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 

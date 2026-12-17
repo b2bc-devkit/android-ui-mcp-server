@@ -10,7 +10,9 @@ USB 또는 WiFi ADB를 통해 현재 연결된 모든 Android 기기의 목록�
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 파라미터가 필요하지 않습니다.
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 

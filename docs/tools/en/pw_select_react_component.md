@@ -8,11 +8,12 @@ Finds and selects a React component in the connected WebView using the Playwrigh
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | React selector query in the format `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS selector of the element |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -22,10 +23,10 @@ Finds and selects a React component in the connected WebView using the Playwrigh
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

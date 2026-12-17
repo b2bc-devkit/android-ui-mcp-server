@@ -10,7 +10,9 @@ Verwenden Sie dies, um Seriennummern zu ermitteln, bevor Sie ein bestimmtes GerÃ
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 Keine Parameter erforderlich.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 

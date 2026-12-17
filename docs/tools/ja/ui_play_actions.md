@@ -10,12 +10,12 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| actions | array | (またはsessionId) | 再生するアクションオブジェクトの配列 |
-| sessionId | string | (またはactions) | 再生する以前に録画されたセッションのID |
-| speedMultiplier | number | | 再生速度倍率（例: `2` = 2倍速、`0.5` = 半速） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| actions | array<object> | ✓ | 再生するアクションオブジェクトの配列 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## アクションフォーマット
 
@@ -29,9 +29,15 @@
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

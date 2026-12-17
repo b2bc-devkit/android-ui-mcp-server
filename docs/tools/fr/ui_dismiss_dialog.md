@@ -15,25 +15,17 @@ Les étiquettes personnalisées sont vérifiées avant les jeux intégrés.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| action | string | | `accept` | `accept` clique sur Allow/OK/Grant/etc. `reject` clique sur Deny/Cancel/etc. |
-| customLabels | string[] | | — | Étiquettes de boutons personnalisées à rechercher (vérifiées avant les étiquettes intégrées) |
-| serial | string | | — | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Texte du bouton de la boîte de dialogue à cliquer ("OK" par défaut) |
+| serial | string |  | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
-Accepter un dialogue de permission :
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Fermer/annuler un dialogue :
-```json
-{ "action": "reject" }
-```
-
-Étiquette de bouton personnalisée :
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

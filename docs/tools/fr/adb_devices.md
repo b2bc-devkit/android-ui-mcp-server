@@ -10,7 +10,9 @@ Utilisez cet outil pour découvrir les numéros de série avant de cibler un app
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 Aucun paramètre requis.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

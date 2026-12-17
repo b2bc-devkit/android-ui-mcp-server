@@ -10,13 +10,19 @@ Retorna todas as permissões declaradas no `AndroidManifest.xml` do aplicativo, 
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Nome do pacote, ex.: `com.example.app` |
-| serial | string | | Número de série do dispositivo (opcional, usa o primeiro dispositivo se omitido) |
+| package | string | ✓ | Nome do pacote, ex.: `com.example.app` |
+| serial | string |  | Número de série do dispositivo (opcional, usa o primeiro dispositivo se omitido) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

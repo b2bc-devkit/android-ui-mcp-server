@@ -10,26 +10,20 @@ Unterstützt String-, Integer-, Boolean- und Float-Extras.
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | Intent-Aktion, z. B. `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | Zielpaket zur Eingrenzung des Broadcasts |
-| component | string | | — | Explizite Komponente, z. B. `com.example.app/.MyReceiver` |
-| extras | object | | — | Schlüssel-Wert-Extras (Strings, Zahlen, Booleans) |
-| serial | string | | — | Seriennummer des Zielgeräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| action | string | ✓ | Intent-Aktion, z. B. `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | Optionaler String-Extra im Format 'key=value' (wird über --es übergeben) |
+| serial | string |  | Seriennummer des Zielgeräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

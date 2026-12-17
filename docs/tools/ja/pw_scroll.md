@@ -8,13 +8,13 @@ JavaScriptの `scrollBy()` を使用してWebView内をスクロールします�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | スクロール可能な要素のCSS/Playwrightセレクタ（省略可 — デフォルトはページ） |
-| deltaX | number | | 0 | 水平スクロール量（ピクセル単位、正の値 = 右方向） |
-| deltaY | number | | 0 | 垂直スクロール量（ピクセル単位、正の値 = 下方向） |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| x | number |  | `0` | 水平スクロールオフセット（デフォルト0） |
+| y | number |  | `0` | 垂直スクロールオフセット（デフォルト0） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -25,14 +25,11 @@ JavaScriptの `scrollBy()` を使用してWebView内をスクロールします�
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

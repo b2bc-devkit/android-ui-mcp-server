@@ -8,28 +8,19 @@ Busca na hierarquia de UI um elemento que corresponda aos critérios fornecidos 
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| className | string | | Nome da classe Android, ex.: `android.widget.Button` |
-| text | string | | Correspondência exata de texto |
-| resourceId | string | | ID do recurso, ex.: `com.example:id/submit` |
-| contentDesc | string | | Descrição do conteúdo / rótulo de acessibilidade |
-| packageName | string | | Filtro por nome do pacote |
-| xpath | string | | XPath bruto, ex.: `//node[@text="OK"]` |
-| serial | string | | Serial opcional do dispositivo |
-
-Pelo menos um critério de filtro deve ser fornecido.
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+| xpath | string | ✓ | XPath bruto, ex.: `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

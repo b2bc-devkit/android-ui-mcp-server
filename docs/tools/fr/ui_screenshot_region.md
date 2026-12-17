@@ -8,13 +8,15 @@ Prend une capture d'écran de l'écran complet et la découpe selon la région e
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
+|-----------|------|----------|-------------|
+| height | number | ✓ | Hauteur de la région en pixels |
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| width | number | ✓ | Largeur de la région en pixels |
 | x | number | ✓ | Bord gauche de la région en pixels |
 | y | number | ✓ | Bord supérieur de la région en pixels |
-| width | number | ✓ | Largeur de la région en pixels |
-| height | number | ✓ | Hauteur de la région en pixels |
-| serial | string | | Numéro de série de l'appareil (facultatif) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 

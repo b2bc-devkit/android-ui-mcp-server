@@ -8,13 +8,13 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (أو base64) | — | مسار ملف صورة القالب |
-| templateBase64 | string | (أو path) | — | صورة قالب بترميز base64 |
-| threshold | number | | 0.8 | عتبة المطابقة (0–1). أعلى = مطابقة أكثر صرامة |
-| returnAll | boolean | | false | إرجاع جميع المطابقات فوق العتبة. الافتراضي يُرجع أفضل مطابقة فقط. |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| templateBase64 | string | ✓ | صورة قالب بترميز base64 |
+| threshold | number |  | عتبة المطابقة (0–1). أعلى = مطابقة أكثر صرامة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -23,17 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

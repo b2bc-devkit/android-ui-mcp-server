@@ -6,13 +6,13 @@
 
 WebView 내의 모든 인터랙티브 요소(버튼, 입력, 링크, 컨텍스트 메뉴 타겟)를 쿼리하고, CSS 경로, 바운딩 렉트, React 핸들러 유형을 추출한 후 요청된 카테고리로 필터링합니다. DOM을 수동으로 검사하지 않고 WebView에서 클릭하거나 포커스할 수 있는 요소를 발견하는 데 유용합니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| filter | string | | all | 인터랙티브 요소 유형 필터: `buttons`, `inputs`, `links`, `context-menu-targets`, 또는 `all` |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -22,10 +22,8 @@ WebView 내의 모든 인터랙티브 요소(버튼, 입력, 링크, 컨텍스�
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "filter": "buttons" }
+{}
 ```
-
-```json
-{ "filter": "all", "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

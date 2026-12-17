@@ -8,13 +8,13 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Playwright 风格的选择器 |
-| timeout | number | | 浏览器默认值 | Playwright 操作超时（毫秒） |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
-| state | string | | — | `attached` 或 `visible`。默认为 Playwright 的默认值（`visible`） |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+| serial | string |  | — | 可选设备序列号 |
+| timeoutMs | number |  | `5000` | CDP RPC 超时（毫秒）。当 WebView 或页面响应缓慢时增加此值 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -23,10 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

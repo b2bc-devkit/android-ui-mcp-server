@@ -8,22 +8,19 @@ Przewija w określonym kierunku, aż element docelowy stanie się widoczny, lub 
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| selector | string | | Selektor XPath elementu docelowego, do którego należy przewinąć |
-| direction | string | | Kierunek przewijania: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Liczba kroków przewijania (domyślnie: 5) |
-| containerSelector | string | | XPath przewijalnego kontenera (domyślnie pierwszy przewijalny widok) |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| xpath | string | ✓ | Selektor XPath elementu docelowego, do którego należy przewinąć |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Przewiń w dół, aż element będzie widoczny:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Przewiń w lewo na liście poziomej:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

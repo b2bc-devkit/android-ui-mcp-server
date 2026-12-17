@@ -18,19 +18,16 @@ Las interacciones físicas se capturan mediante `getevent`, por lo que los event
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop` o `status` |
-| serial | string | | Número de serie opcional del dispositivo |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
-Iniciar grabación:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-Detener y recuperar las acciones:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

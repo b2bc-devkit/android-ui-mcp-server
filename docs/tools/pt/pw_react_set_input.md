@@ -8,13 +8,13 @@ Define um valor em um input controlado do React usando o setter nativo de valor 
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| selector | string | sim | — | Seletor CSS para o elemento de entrada de destino |
-| value | string | sim | — | Valor a ser definido no input |
-| events | string[] | | ["input", "change"] | Eventos a serem disparados após definir o valor |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Seletor CSS para o elemento de entrada de destino |
+| serial | string |  | Serial opcional do dispositivo |
+| value | string | ✓ | Valor a ser definido no input |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -25,10 +25,11 @@ Define um valor em um input controlado do React usando o setter nativo de valor 
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

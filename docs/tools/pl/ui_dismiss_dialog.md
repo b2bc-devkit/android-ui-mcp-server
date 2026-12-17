@@ -15,25 +15,17 @@ Niestandardowe etykiety są sprawdzane przed wbudowanymi zestawami.
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| action | string | | `accept` | `accept` klika Allow/OK/Grant/itp. `reject` klika Deny/Cancel/itp. |
-| customLabels | string[] | | — | Niestandardowe etykiety przycisków do wyszukania (sprawdzane przed wbudowanymi etykietami) |
-| serial | string | | — | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Tekst przycisku dialogu do kliknięcia (domyślnie "OK") |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Zaakceptuj okno uprawnień:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Odrzuć/anuluj okno dialogowe:
-```json
-{ "action": "reject" }
-```
-
-Niestandardowa etykieta przycisku:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

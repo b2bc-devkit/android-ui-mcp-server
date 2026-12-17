@@ -8,13 +8,15 @@ Toma una captura de pantalla de la pantalla completa y la recorta a la región d
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
+| height | number | ✓ | Alto de la región en píxeles |
+| serial | string |  | Número de serie opcional del dispositivo |
+| width | number | ✓ | Ancho de la región en píxeles |
 | x | number | ✓ | Borde izquierdo de la región en píxeles |
 | y | number | ✓ | Borde superior de la región en píxeles |
-| width | number | ✓ | Ancho de la región en píxeles |
-| height | number | ✓ | Alto de la región en píxeles |
-| serial | string | | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

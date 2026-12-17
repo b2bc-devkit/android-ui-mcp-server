@@ -10,34 +10,19 @@ UIAutomator2 UI階層（またはWebView DOM）を検索し、1つ以上の条�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| xpath | string | | 生のXPath式。要素は `<node>` タグ: `//node[@class="..."]` |
-| className | string | | Androidクラス名（例: `android.widget.Button`） |
-| text | string | | 完全テキスト一致 |
-| textContains | string | | 部分テキスト一致（サブストリング） |
-| resourceId | string | | リソースID（例: `com.example:id/submit`） |
-| contentDesc | string | | コンテンツ説明 / アクセシビリティラベル |
-| packageName | string | | パッケージ名フィルタ（例: `com.example.app`） |
-| clickable | boolean | | クリック可能な要素のみ返す |
-| maxResults | number | | 返す最大要素数（デフォルト: 50） |
-| webview | boolean | | ネイティブUIの代わりに接続されたWebView DOMを検索 |
-| cssSelector | string | | WebViewモード用CSSセレクタ（`webview: true` 時に使用） |
-| serial | string | | オプションのデバイスシリアル（ネイティブUIモードのみ） |
+| serial | string |  | オプションのデバイスシリアル（ネイティブUIモードのみ） |
+| xpath | string | ✓ | 生のXPath式。要素は `<node>` タグ: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-すべてのボタンを検索:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-テキストで検索:
-```json
-{ "text": "Login" }
-```
-
-WebView内をCSSで検索:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

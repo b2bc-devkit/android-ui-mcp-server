@@ -18,19 +18,16 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`、`stop` 或 `status` |
-| serial | string | | 可选设备序列号 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-开始录制：
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-停止并获取录制的操作：
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

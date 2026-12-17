@@ -8,13 +8,13 @@ Setzt die `.value`-Eigenschaft eines Eingabeelements direkt über die injizierte
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-artiger Selektor |
-| value | string | ✓ | — | Auf dem Eingabeelement zu setzender Wert |
-| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-artiger Selektor |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| value | string | ✓ | Auf dem Eingabeelement zu setzender Wert |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 

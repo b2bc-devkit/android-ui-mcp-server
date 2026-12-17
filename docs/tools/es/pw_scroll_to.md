@@ -8,13 +8,13 @@ Establece la posición de desplazamiento en coordenadas x/y exactas. Si no se pr
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Selector CSS/Playwright del elemento desplazable (opcional — por defecto la página) |
-| x | number | | 0 | Posición absoluta de desplazamiento horizontal en píxeles |
-| y | number | | 0 | Posición absoluta de desplazamiento vertical en píxeles |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+| x | number | ✓ | Posición absoluta de desplazamiento horizontal en píxeles |
+| y | number | ✓ | Posición absoluta de desplazamiento vertical en píxeles |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -24,10 +24,11 @@ Establece la posición de desplazamiento en coordenadas x/y exactas. Si no se pr
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "x": 0, "y": 0 }
+{
+  "x": 100,
+  "y": 200
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "x": 0, "y": 500 }
-```
+<!-- TOOL_EXAMPLES_END -->

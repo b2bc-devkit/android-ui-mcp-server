@@ -10,12 +10,12 @@ Aktionen werden in der Reihenfolge mit ihrem ursprünglichen Timing abgespielt (
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| actions | array | (oder sessionId) | Array von Aktionsobjekten zum Abspielen |
-| sessionId | string | (oder actions) | ID einer zuvor aufgezeichneten Sitzung zum Abspielen |
-| speedMultiplier | number | | Wiedergabe-Geschwindigkeitsfaktor (z. B. `2` = 2× schneller, `0.5` = halbe Geschwindigkeit) |
-| serial | string | | Optionale Seriennummer des Geräts |
+| actions | array<object> | ✓ | Array von Aktionsobjekten zum Abspielen |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Aktionsformat
 
@@ -29,9 +29,15 @@ Aktionen werden in der Reihenfolge mit ihrem ursprünglichen Timing abgespielt (
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

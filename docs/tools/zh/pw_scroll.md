@@ -8,13 +8,13 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 默认值 | 描述 |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | 可滚动元素的 CSS/Playwright 选择器（可选 — 默认为页面） |
-| deltaX | number | | 0 | 水平滚动偏移量（像素，正值 = 向右） |
-| deltaY | number | | 0 | 垂直滚动偏移量（像素，正值 = 向下） |
-| timeoutMs | number | | 30000 | CDP RPC 超时时间（毫秒） |
-| packageName | string | | — | 可选的包名，用于显式选择 WebView |
+| serial | string |  | — | 可选设备序列号 |
+| x | number |  | `0` | 水平滚动偏移量（默认 0） |
+| y | number |  | `0` | 垂直滚动偏移量（默认 0） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -25,14 +25,11 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

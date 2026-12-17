@@ -16,23 +16,22 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, 또는 `list` |
-| localPort | number | (add/remove) | 호스트 측 TCP 포트 |
-| remote | string | (add) | 기기 대상, 예: `tcp:8080` 또는 `localabstract:my_socket` |
-| serial | string | | 선택적 기기 시리얼 |
+| local | string | ✓ | 로컬 엔드포인트 지정(예: 'tcp:8080') |
+| remote | string | ✓ | 기기 대상, 예: `tcp:8080` 또는 `localabstract:my_socket` |
+| serial | string | ✓ | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

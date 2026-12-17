@@ -8,22 +8,19 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | 要匹配的文本 |
-| exact | boolean | | true | 如果为 `true`，文本必须精确匹配。如果为 `false`，使用部分匹配。 |
-| includeContentDescription | boolean | | true | 同时在 `contentDescription`/无障碍标签中搜索 |
-| clickableOnly | boolean | | true | 仅匹配标记为可点击的元素 |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| serial | string |  | 可选设备序列号 |
+| text | string | ✓ | 要匹配的文本 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
-精确匹配：
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-部分匹配：
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

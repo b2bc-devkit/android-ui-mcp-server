@@ -12,20 +12,13 @@ Filtrowanie logów wykorzystuje `adb logcat` z filtrowaniem opartym na PID pocho
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| packageName | string | ✓ | — | Nazwa pakietu aplikacji, np. `com.example.myapp` |
-| lines | number | | 200 | Maksymalna liczba wierszy logów na kategorię |
-| logLevel | string | | `DEBUG` | Minimalny poziom: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Uwzględnij logi aplikacji Java/Kotlin |
-| includeWebViewLogs | boolean | | true | Uwzględnij logi konsoli JS WebView/React Native |
-| includeNativeLogs | boolean | | true | Uwzględnij logi natywne C/C++ NDK |
-| includeSystemLogs | boolean | | true | Uwzględnij logi systemowe powiązane z aplikacją |
-| includeCrashLogs | boolean | | true | Uwzględnij logi awarii i ślady stosu |
-| since | string | | — | Zwróć tylko logi od tego znacznika czasu (np. `"MM-DD HH:MM:SS.mmm"` lub względnie jak `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Zwróć tylko logi od ostatniego wywołania tego narzędzia dla tego pakietu |
-| clearBuffer | boolean | | false | Wyczyść bufor logcat przed odczytem |
-| serial | string | | — | Numer seryjny urządzenia docelowego, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| count | number |  | Maksymalna liczba wierszy logów na kategorię |
+| package | string | ✓ | Nazwa pakietu aplikacji, np. `com.example.myapp` |
+| serial | string |  | Numer seryjny urządzenia docelowego, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -35,15 +28,10 @@ Filtrowanie logów wykorzystuje `adb logcat` z filtrowaniem opartym na PID pocho
 
 ## Przykłady
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -12,20 +12,13 @@ Le filtrage des journaux utilise `adb logcat` avec un filtrage basé sur le PID 
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| packageName | string | ✓ | — | Nom du package de l'application, par ex. `com.example.myapp` |
-| lines | number | | 200 | Nombre maximum de lignes de journal par catégorie |
-| logLevel | string | | `DEBUG` | Niveau minimum : `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Inclure les journaux d'application Java/Kotlin |
-| includeWebViewLogs | boolean | | true | Inclure les journaux de console JS WebView/React Native |
-| includeNativeLogs | boolean | | true | Inclure les journaux natifs C/C++ NDK |
-| includeSystemLogs | boolean | | true | Inclure les journaux système liés à l'application |
-| includeCrashLogs | boolean | | true | Inclure les journaux de crash et les traces de pile |
-| since | string | | — | Ne renvoyer que les journaux depuis cet horodatage (par ex. `"MM-DD HH:MM:SS.mmm"`, ou relatif comme `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Ne renvoyer que les journaux depuis le dernier appel à cet outil pour ce package |
-| clearBuffer | boolean | | false | Vider le tampon logcat avant la lecture |
-| serial | string | | — | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| count | number |  | Nombre maximum de lignes de journal par catégorie |
+| package | string | ✓ | Nom du package de l'application, par ex. `com.example.myapp` |
+| serial | string |  | Numéro de série de l'appareil cible lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -35,15 +28,10 @@ Le filtrage des journaux utilise `adb logcat` avec un filtrage basé sur le PID 
 
 ## Exemples
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

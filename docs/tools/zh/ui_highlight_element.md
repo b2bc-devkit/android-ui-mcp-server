@@ -8,13 +8,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 标识要高亮元素的 XPath 选择器 |
-| serial | string | | 可选设备序列号 |
+| serial | string |  | 可选设备序列号 |
+| xpath | string | ✓ | 标识要高亮元素的 XPath 选择器 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,18 +10,16 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| includeFocusable | boolean | | true | 명시적으로 클릭 가능하지 않은 포커스 가능한 요소도 포함 |
-| packageName | string | | — | 패키지 이름으로 필터링 — 이 패키지의 요소만 반환 |
-| serial | string | | — | 기기 시리얼 (선택적, 생략 시 첫 번째 기기 사용) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 기기 시리얼 (선택적, 생략 시 첫 번째 기기 사용) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

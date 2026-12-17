@@ -8,11 +8,13 @@ Transfere um arquivo do sistema de arquivos do dispositivo para um caminho local
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
 |-----------|------|----------|-------------|
-| remotePath | string | ✓ | Caminho no dispositivo, ex.: `/sdcard/DCIM/photo.jpg` |
 | localPath | string | ✓ | Caminho local onde o arquivo deve ser salvo |
-| serial | string | | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+| remotePath | string | ✓ | Caminho no dispositivo, ex.: `/sdcard/DCIM/photo.jpg` |
+| serial | string |  | Serial do dispositivo opcional quando múltiplos dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

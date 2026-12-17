@@ -8,12 +8,12 @@ Playwright-शैली सेलेक्टर का उपयोग कर�
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
-| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट। WebView या पेज के धीरे प्रतिक्रिया देने पर बढ़ाएँ |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -23,10 +23,10 @@ Playwright-शैली सेलेक्टर का उपयोग कर�
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

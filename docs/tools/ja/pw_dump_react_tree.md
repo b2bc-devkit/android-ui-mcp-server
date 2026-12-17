@@ -8,13 +8,12 @@ Reactコンポーネントツリーを読みやすいテキストサマリーと
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | ルートセレクタ（現在は情報提供のみ、トラバーサルは検出されたReactルートから開始） |
-| maxDepth | number | | 10 | トラバーサルの最大深度 |
-| includeProps | string[] | | — | テキスト出力に含めるプロパティ名のリスト（省略可） |
-| timeoutMs | number | | 30000 | CDP RPCのタイムアウト（ミリ秒） |
-| packageName | string | | — | WebViewを明示的に選択するためのパッケージ名（省略可） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string |  | ルート要素のCSSセレクタ（オプション — デフォルトはドキュメントのbody） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事項
 
@@ -24,10 +23,8 @@ Reactコンポーネントツリーを読みやすいテキストサマリーと
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

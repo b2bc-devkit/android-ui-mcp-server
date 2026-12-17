@@ -8,12 +8,12 @@ Lokalisiert das Element über die injizierte Playwright-Automatisierungs-Engine 
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-artiger Selektor (CSS, XPath, `text=`, `role=`, etc.) |
-| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen, wenn WebView oder Seite langsam reagiert |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-artiger Selektor (CSS, XPath, `text=`, `role=`, etc.) |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -23,10 +23,10 @@ Lokalisiert das Element über die injizierte Playwright-Automatisierungs-Engine 
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit-button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "text=Login", "timeout": 5000 }
-```
+<!-- TOOL_EXAMPLES_END -->

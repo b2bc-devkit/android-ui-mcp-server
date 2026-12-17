@@ -8,13 +8,13 @@ Pega uma imagem de modelo (seja de um caminho de arquivo ou codificada em base64
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (ou base64) | — | Caminho para o arquivo de imagem de modelo |
-| templateBase64 | string | (ou path) | — | Imagem de modelo codificada em base64 |
-| threshold | number | | 0.8 | Limiar de correspondência (0–1). Maior = correspondência mais rigorosa |
-| returnAll | boolean | | false | Retornar todas as correspondências acima do limiar. O padrão retorna apenas a melhor correspondência. |
-| serial | string | | — | Serial do dispositivo opcional |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial do dispositivo opcional |
+| templateBase64 | string | ✓ | Imagem de modelo codificada em base64 |
+| threshold | number |  | Limiar de correspondência (0–1). Maior = correspondência mais rigorosa |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -23,17 +23,10 @@ Pega uma imagem de modelo (seja de um caminho de arquivo ou codificada em base64
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

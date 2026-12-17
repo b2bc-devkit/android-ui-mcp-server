@@ -8,13 +8,13 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| lines | number | | 100 | 검색할 최근 로그 라인 수 |
-| filter | string | | — | logcat 필터 스펙, 예: 오류만 보려면 `*:E`, 특정 태그만 보려면 `MyTag:D *:S` |
-| packageName | string | | — | 특정 앱 패키지의 로그 필터링 |
-| strict | boolean | | false | `true`이고 `packageName`이 설정된 경우, 앱의 PID로만 필터링 |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| count | number |  | 검색할 최근 로그 라인 수 |
+| filter | string |  | logcat 필터 스펙, 예: 오류만 보려면 `*:E`, 특정 태그만 보려면 `MyTag:D *:S` |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 필터 예제
 
@@ -26,14 +26,11 @@
 
 ## 예제
 
-```json
-{ "lines": 200, "filter": "*:E" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.app",
-  "strict": true,
-  "lines": 500
+  "count": 100,
+  "filter": "*:E"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

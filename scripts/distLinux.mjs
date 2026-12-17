@@ -50,8 +50,9 @@ function main() {
     throw new Error('[dist:linux] The Linux release build must run on Linux.');
   }
 
-  // frontendDist is embedded at compile time, so the UI bundle must exist
-  // before cargo compiles the app crate.
+  // Tool docs and frontendDist are embedded at compile time, so both must be
+  // regenerated before cargo compiles the app crate.
+  run('npm', ['run', 'tool-docs']);
   run('npm', ['run', 'build:ui']);
 
   run('cargo', ['build', '--release', '-p', 'android-ui-mcp-server-app']);

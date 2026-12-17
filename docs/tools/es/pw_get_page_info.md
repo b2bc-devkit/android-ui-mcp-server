@@ -13,7 +13,11 @@ A diferencia de `pw_eval`, esta herramienta NO requiere eval de JavaScript y fun
 
 ## Parámetros
 
-Esta herramienta no toma parámetros.
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 

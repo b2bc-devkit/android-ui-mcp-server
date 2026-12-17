@@ -8,11 +8,12 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | 要执行的 JavaScript 表达式 |
-| timeoutMs | number | | 30000 | CDP RPC 超时（毫秒）。对于产生结果较慢的脚本增加此值 |
-| packageName | string | | — | 可选包名，用于显式 WebView 选择 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | 要执行的 JavaScript 表达式 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 

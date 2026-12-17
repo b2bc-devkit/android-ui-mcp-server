@@ -8,10 +8,11 @@ Vérifie l'état de réactivité du WebView et de la page.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
-| timeoutMs | number | | 30000 | Délai d'expiration RPC en millisecondes |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -21,10 +22,8 @@ Vérifie l'état de réactivité du WebView et de la page.
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,27 +8,23 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | ऐप का पैकेज नाम, जैसे `com.example.myapp` |
-| permission | string | ✓ | — | पूर्ण अनुमति नाम, जैसे `android.permission.CAMERA` |
-| action | string | | `grant` | अनुमति देने के लिए `grant`, अस्वीकार करने के लिए `revoke` |
-| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| action | string | ✓ | अनुमति देने के लिए `grant`, अस्वीकार करने के लिए `revoke` |
+| package | string | ✓ | ऐप का पैकेज नाम, जैसे `com.example.myapp` |
+| permission | string | ✓ | पूर्ण अनुमति नाम, जैसे `android.permission.CAMERA` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,19 +8,20 @@ Desconecta uma conexão ADB WiFi ativa. Se nenhum IP for fornecido, desconecta d
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| ip | string | | — | Endereço IP para desconectar. Omita para desconectar de todos os dispositivos WiFi. |
-| port | number | | 5555 | Porta ADB |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| host | string | ✓ | Endereço IP para desconectar. Omita para desconectar de todos os dispositivos WiFi. |
+| port | number | ✓ | Porta ADB |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
-Desconectar de um dispositivo específico:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-Desconectar de todos os dispositivos WiFi:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

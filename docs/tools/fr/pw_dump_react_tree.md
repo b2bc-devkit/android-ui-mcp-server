@@ -8,13 +8,12 @@ Vide l'arbre des composants React sous forme de résumé textuel lisible. Délè
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| rootSelector | string | | — | Sélecteur racine optionnel (actuellement informatif ; le parcours commence à partir des racines React détectées) |
-| maxDepth | number | | 10 | Profondeur maximale de parcours |
-| includeProps | string[] | | — | Liste optionnelle de noms de props à inclure dans la sortie textuelle |
-| timeoutMs | number | | 30000 | Délai d'expiration CDP RPC en millisecondes |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| selector | string |  | Sélecteur CSS de l'élément racine (facultatif — corps du document par défaut) |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -24,10 +23,8 @@ Vide l'arbre des composants React sous forme de résumé textuel lisible. Délè
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "maxDepth": 5 }
+{}
 ```
-
-```json
-{ "maxDepth": 20, "includeProps": ["onClick", "disabled"] }
-```
+<!-- TOOL_EXAMPLES_END -->

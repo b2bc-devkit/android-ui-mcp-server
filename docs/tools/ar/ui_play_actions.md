@@ -10,12 +10,12 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| actions | array | (أو sessionId) | مصفوفة من كائنات الإجراءات لإعادة التشغيل |
-| sessionId | string | (أو actions) | معرف جلسة مسجّلة مسبقًا لإعادة تشغيلها |
-| speedMultiplier | number | | عامل سرعة إعادة التشغيل (مثل `2` = أسرع 2×، `0.5` = نصف السرعة) |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| actions | array<object> | ✓ | مصفوفة من كائنات الإجراءات لإعادة التشغيل |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## صيغة الإجراء
 
@@ -29,9 +29,15 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

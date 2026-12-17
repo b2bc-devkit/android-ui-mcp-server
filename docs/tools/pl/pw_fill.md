@@ -8,13 +8,13 @@ Lokalizuje element input/textarea w połączonym WebView za pomocą wstrzyknięt
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| selector | string | ✓ | — | Selektor w stylu Playwright celujący w element wejściowy |
-| value | string | ✓ | — | Wartość do wypełnienia |
-| timeout | number | | domyślny przeglądarki | Limit czasu operacji Playwright w milisekundach |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ, gdy WebView lub strona wolno odpowiada |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor w stylu Playwright celujący w element wejściowy |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| value | string | ✓ | Wartość do wypełnienia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

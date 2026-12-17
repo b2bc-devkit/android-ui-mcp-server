@@ -10,7 +10,9 @@ USB या WiFi ADB के माध्यम से वर्तमान म�
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 कोई पैरामीटर आवश्यक नहीं है।
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 

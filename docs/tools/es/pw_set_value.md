@@ -8,13 +8,13 @@ Establece directamente la propiedad `.value` de un elemento de entrada a través
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Selector estilo Playwright |
-| value | string | ✓ | — | Valor a establecer en el elemento de entrada |
-| timeout | number | | predeterminado del navegador | Tiempo de espera de la operación de Playwright en milisegundos |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selector estilo Playwright |
+| serial | string |  | Número de serie opcional del dispositivo |
+| value | string | ✓ | Valor a establecer en el elemento de entrada |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 

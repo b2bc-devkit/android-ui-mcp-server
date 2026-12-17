@@ -14,16 +14,12 @@ Retorna `success`, `foundAt` (profundidade do fiber), `elementTag` e `handlerNam
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Seletor CSS para encontrar o elemento de destino. `selector` ou `textContent` é obrigatório |
-| textContent | string | | — | Encontra o elemento mais específico cujo textContent contém esta string. Preferido em vez de `selector` para componentes do React que não possuem classes CSS estáveis |
-| eventType | string | | click | Qual handler de evento do React invocar: `click` (onClick), `contextmenu` (onContextMenu), ou `mousedown` (onMouseDown) |
-| maxFiberDepth | number | | 15 | Quantos níveis acima na árvore de fiber do React procurar pelo handler |
-| payload | object | | — | Propriedades adicionais do evento sintético para mesclar (ex. `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | Tempo limite em milissegundos para aguardar a visibilidade do elemento ao usar `selector` |
-| timeoutMs | number | | 30000 | Tempo limite RPC CDP em milissegundos |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Seletor CSS para encontrar o elemento de destino. `selector` ou `textContent` é obrigatório |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -34,14 +30,10 @@ Retorna `success`, `foundAt` (profundidade do fiber), `elementTag` e `handlerNam
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

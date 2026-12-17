@@ -8,11 +8,11 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| limit | number | | 100 | 반환할 최대 항목 수 (가장 최근 항목) |
-| level | string | | — | 로그 레벨로 필터링 (`log`, `info`, `warn`, `error`, `debug`). 생략 시 모든 레벨 반환 |
-| packageName | string | | — | 선택적 패키지 이름 (향후 사용을 위해 예약됨) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -22,10 +22,8 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

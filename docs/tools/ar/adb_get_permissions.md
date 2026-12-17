@@ -10,13 +10,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | اسم الحزمة، مثل `com.example.app` |
-| serial | string | | الرقم التسلسلي للجهاز (اختياري، يستخدم الجهاز الأول إذا تم حذفه) |
+| package | string | ✓ | اسم الحزمة، مثل `com.example.app` |
+| serial | string |  | الرقم التسلسلي للجهاز (اختياري، يستخدم الجهاز الأول إذا تم حذفه) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

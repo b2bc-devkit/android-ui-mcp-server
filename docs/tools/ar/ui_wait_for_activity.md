@@ -8,18 +8,20 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | الافتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | اسم النشاط المراد الانتظار إليه، مثل `com.example.app/.MainActivity` أو فقط `.MainActivity` |
-| timeout | number | | 10000 | أقصى وقت انتظار بالمللي ثانية |
-| interval | number | | 500 | فاصل الاستعلام بالمللي ثانية |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | اسم النشاط المراد الانتظار إليه، مثل `com.example.app/.MainActivity` أو فقط `.MainActivity` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | أقصى وقت انتظار بالمللي ثانية |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

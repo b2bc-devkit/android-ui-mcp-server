@@ -8,11 +8,12 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | Запрос React-селектора в формате `react=ComponentName[prop=value]` |
-| timeoutMs | number | | 30000 | Таймаут CDP RPC в миллисекундах |
-| packageName | string | | — | Необязательное имя пакета для явного выбора WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-подобный селектор |
+| serial | string |  | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -22,10 +23,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,11 +8,12 @@ Playwright `react=` सेलेक्टर सिंटैक्स का उ
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | `react=ComponentName[prop=value]` प्रारूप में React सेलेक्टर क्वेरी |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-शैली सेलेक्टर |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -22,10 +23,10 @@ Playwright `react=` सेलेक्टर सिंटैक्स का उ
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

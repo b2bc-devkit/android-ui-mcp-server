@@ -8,11 +8,12 @@ Ejecuta JavaScript dentro del WebView a través del motor de automatización Pla
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | Expresión JavaScript a evaluar |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC de CDP en milisegundos. Aumentar para scripts que producen resultados lentamente |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | Expresión JavaScript a evaluar |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 

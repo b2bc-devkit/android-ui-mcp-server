@@ -19,19 +19,21 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| selector | string | (или x/y) | XPath-селектор для поиска элемента |
-| x | number | (или selector) | Координата X для прямого нажатия |
-| y | number | (или selector) | Координата Y для прямого нажатия |
-| serial | string | | Необязательный серийный номер устройства |
+| serial | string |  | Необязательный серийный номер устройства |
+| x | number |  | Координата X для прямого нажатия |
+| xpath | string |  | XPath-селектор для поиска элемента |
+| y | number |  | Координата Y для прямого нажатия |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

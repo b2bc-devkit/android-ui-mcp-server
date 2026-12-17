@@ -8,13 +8,13 @@ Scrollt ein Element oder die Seite um einen relativen Pixel-Wert. Im Gegensatz z
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | CSS/Playwright-Selektor des scrollbaren Elements (optional — Standard: Seite) |
-| deltaX | number | | 0 | Horizontaler Scroll-Delta in Pixeln (positiv = rechts) |
-| deltaY | number | | 0 | Vertikaler Scroll-Delta in Pixeln (positiv = nach unten) |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+| serial | string |  | — | Optionale Seriennummer des Geräts |
+| x | number |  | `0` | Horizontaler Scroll-Versatz (Standard 0) |
+| y | number |  | `0` | Vertikaler Scroll-Versatz (Standard 0) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -24,14 +24,11 @@ Scrollt ein Element oder die Seite um einen relativen Pixel-Wert. Im Gegensatz z
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

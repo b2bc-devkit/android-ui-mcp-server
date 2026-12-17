@@ -8,22 +8,19 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| text | string | ✓ | — | मैच करने के लिए टेक्स्ट |
-| exact | boolean | | true | यदि `true`, तो टेक्स्ट सटीक रूप से मैच होना चाहिए। यदि `false`, तो आंशिक मैच का उपयोग होता है। |
-| includeContentDescription | boolean | | true | `contentDescription` / एक्सेसिबिलिटी लेबल में भी खोजें |
-| clickableOnly | boolean | | true | केवल उन एलिमेंट को मैच करें जो क्लिक करने योग्य के रूप में चिह्नित हैं |
-| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| text | string | ✓ | मैच करने के लिए टेक्स्ट |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
-सटीक मैच:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-आंशिक मैच:
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

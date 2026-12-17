@@ -10,24 +10,21 @@ Androidの `run-as`（アプリケーションUIDコンテキスト）を使用�
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | run-asで実行するAndroidパッケージ名（例: `com.example.myapp`） |
 | command | string | ✓ | run-asコンテキスト下で実行するシェルコマンド |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| package | string | ✓ | run-asで実行するAndroidパッケージ名（例: `com.example.myapp`） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

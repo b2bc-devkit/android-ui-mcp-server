@@ -8,20 +8,19 @@ WebView में चयनित एलिमेंट के संदर्�
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | लक्षित एलिमेंट के लिए Playwright-शैली सेलेक्टर |
-| key | string | ✓ | — | दबाने के लिए कीबोर्ड कुंजी (जैसे `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | ब्राउज़र डिफ़ॉल्ट | मिलीसेकंड में Playwright ऑपरेशन टाइमआउट |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| key | string | ✓ | दबाने के लिए कीबोर्ड कुंजी (जैसे `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

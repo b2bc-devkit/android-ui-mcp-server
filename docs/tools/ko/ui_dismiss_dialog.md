@@ -15,25 +15,17 @@ UI 계층 구조를 스캔하여 일반적인 대화상자/팝업 버튼 라벨�
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept`는 Allow/OK/Grant 등을 클릭. `reject`는 Deny/Cancel 등을 클릭. |
-| customLabels | string[] | | — | 검색할 커스텀 버튼 라벨 (내장 라벨보다 먼저 확인됨) |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| buttonText | string |  | 클릭할 대화 상자 버튼의 텍스트(기본값 "OK") |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
-권한 대화상자 수락:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-대화상자 닫기/취소:
-```json
-{ "action": "reject" }
-```
-
-커스텀 버튼 라벨:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

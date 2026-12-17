@@ -8,11 +8,12 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | محدد CSS/Playwright للعنصر المراد إحضاره إلى المنطقة المرئية |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | محدد CSS/Playwright للعنصر المراد إحضاره إلى المنطقة المرئية |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -22,10 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#footer-link" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "button.submit", "timeoutMs": 60000 }
-```
+<!-- TOOL_EXAMPLES_END -->

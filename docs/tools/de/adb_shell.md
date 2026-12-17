@@ -8,10 +8,14 @@ Führt einen beliebigen Shell-Befehl über `adb shell` aus und gibt dessen Ausga
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
 | command | string | ✓ | Der auszuführende Shell-Befehl |
-| serial | string | | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| runAs | string |  | Optionaler Paketname zur Ausführung des Befehls im `run-as <package>`-Kontext |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+| timeoutMs | number |  | Optionale Zeitlimit-Angabe in Millisekunden |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Häufige Befehle
 

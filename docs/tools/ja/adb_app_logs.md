@@ -12,20 +12,13 @@ Androidアプリケーションから包括的でカテゴリ別のログを取�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | アプリケーションのパッケージ名（例: `com.example.myapp`） |
-| lines | number | | 200 | カテゴリごとの最大ログ行数 |
-| logLevel | string | | `DEBUG` | 最小レベル: `VERBOSE`、`DEBUG`、`INFO`、`WARN`、`ERROR`、`FATAL` |
-| includeAppLogs | boolean | | true | Java/Kotlinアプリケーションログを含める |
-| includeWebViewLogs | boolean | | true | WebView/React Native JSコンソールログを含める |
-| includeNativeLogs | boolean | | true | ネイティブC/C++ NDKログを含める |
-| includeSystemLogs | boolean | | true | アプリに関連するシステムログを含める |
-| includeCrashLogs | boolean | | true | クラッシュログとスタックトレースを含める |
-| since | string | | — | このタイムスタンプ以降のログのみ返す（例: `"MM-DD HH:MM:SS.mmm"`、または `"1h"`、`"30m"`、`"5s"` のような相対指定） |
-| incrementalMode | boolean | | false | このパッケージに対する前回のツール呼び出し以降のログのみ返す |
-| clearBuffer | boolean | | false | 読み取り前にlogcatバッファをクリアする |
-| serial | string | | — | 複数デバイス接続時のターゲットデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| count | number |  | カテゴリごとの最大ログ行数 |
+| package | string | ✓ | アプリケーションのパッケージ名（例: `com.example.myapp`） |
+| serial | string |  | 複数デバイス接続時のターゲットデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -35,15 +28,10 @@ Androidアプリケーションから包括的でカテゴリ別のログを取�
 
 ## 例
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

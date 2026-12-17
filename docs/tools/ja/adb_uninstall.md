@@ -8,18 +8,20 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | アンインストールするアプリのパッケージ名（例: `com.example.app`） |
-| keepData | boolean | | false | アンインストール後にアプリデータとキャッシュディレクトリを保持 |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| keepData | boolean |  | アンインストール後にアプリデータとキャッシュディレクトリを保持 |
+| package | string | ✓ | アンインストールするアプリのパッケージ名（例: `com.example.app`） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
-
-```json
-{ "packageName": "com.example.app", "keepData": true }
-```
+<!-- TOOL_EXAMPLES_END -->

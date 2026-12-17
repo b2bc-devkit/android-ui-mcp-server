@@ -8,13 +8,13 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (또는 base64) | — | 템플릿 이미지 파일 경로 |
-| templateBase64 | string | (또는 path) | — | Base64 인코딩된 템플릿 이미지 |
-| threshold | number | | 0.8 | 매칭 임계값 (0–1). 높을수록 더 엄격한 매칭 |
-| returnAll | boolean | | false | 임계값 이상의 모든 매칭 반환. 기본값은 최적의 매칭만 반환. |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+| templateBase64 | string | ✓ | Base64 인코딩된 템플릿 이미지 |
+| threshold | number |  | 매칭 임계값 (0–1). 높을수록 더 엄격한 매칭 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 
@@ -23,17 +23,10 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

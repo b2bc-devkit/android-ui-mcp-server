@@ -25,21 +25,19 @@ Android 기기에 키 이벤트를 전송합니다.
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | 키 이름 (표 참조) 또는 숫자 Android 키 코드 |
-| serial | string | | 선택적 기기 시리얼 |
+| keycode | string | ✓ | 키 이름 (표 참조) 또는 숫자 Android 키 코드 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

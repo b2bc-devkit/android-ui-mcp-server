@@ -8,13 +8,13 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (या base64) | — | टेम्पलेट इमेज फ़ाइल का पाथ |
-| templateBase64 | string | (या path) | — | Base64-एन्कोडेड टेम्पलेट इमेज |
-| threshold | number | | 0.8 | मैच थ्रेशोल्ड (0–1)। उच्च = अधिक सख्त मैचिंग |
-| returnAll | boolean | | false | थ्रेशोल्ड से ऊपर सभी मैच लौटाएँ। डिफ़ॉल्ट केवल सर्वश्रेष्ठ मैच लौटाता है। |
-| serial | string | | — | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+| templateBase64 | string | ✓ | Base64-एन्कोडेड टेम्पलेट इमेज |
+| threshold | number |  | मैच थ्रेशोल्ड (0–1)। उच्च = अधिक सख्त मैचिंग |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -23,17 +23,10 @@
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

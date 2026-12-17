@@ -8,15 +8,15 @@ Capture l'écran actuel et la renvoie sous forme de PNG encodé en base64. Optio
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| outputPath | string | | Chemin local pour enregistrer la capture d'écran (optionnel — utilise un répertoire temporaire si non fourni) |
-| region | object | | Recadrer une région spécifique de l'écran en pixels |
-| region.x | number | (si region) | Bord gauche de la région en pixels |
-| region.y | number | (si region) | Bord supérieur de la région en pixels |
-| region.width | number | (si region) | Largeur de la région en pixels |
-| region.height | number | (si region) | Hauteur de la région en pixels |
-| serial | string | | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+|-----------|------|----------|-------------|
+| outputPath | string |  | Chemin local pour enregistrer la capture d'écran (optionnel — utilise un répertoire temporaire si non fourni) |
+| quality | number |  | Qualité JPEG facultative (1-100). Si spécifiée, le mimeType est censé être image/jpeg (PNG est toujours retourné pour l'instant) |
+| region | object |  | Recadrer une région spécifique de l'écran en pixels |
+| scale | number |  | Facteur d'échelle facultatif à appliquer à la capture d'écran |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

@@ -8,18 +8,20 @@
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | अनइंस्टॉल करने के लिए ऐप का पैकेज नाम, जैसे `com.example.app` |
-| keepData | boolean | | false | अनइंस्टॉल के बाद ऐप डेटा और कैश डायरेक्टरी बनाए रखें |
-| serial | string | | — | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| keepData | boolean |  | अनइंस्टॉल के बाद ऐप डेटा और कैश डायरेक्टरी बनाए रखें |
+| package | string | ✓ | अनइंस्टॉल करने के लिए ऐप का पैकेज नाम, जैसे `com.example.app` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
-
-```json
-{ "packageName": "com.example.app", "keepData": true }
-```
+<!-- TOOL_EXAMPLES_END -->

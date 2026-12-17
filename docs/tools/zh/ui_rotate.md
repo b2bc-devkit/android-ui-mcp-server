@@ -8,21 +8,19 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| orientation | string | ✓ | `portrait`、`landscape`、`portrait_reverse`、`landscape_reverse` 或 `auto` |
-| serial | string | | 可选设备序列号 |
+| direction | string | ✓ | 目标旋转方向. 允许的值: `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`. |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "orientation": "landscape" }
+{
+  "direction": "landscape"
+}
 ```
-
-```json
-{ "orientation": "portrait" }
-```
-
-```json
-{ "orientation": "auto" }
-```
+<!-- TOOL_EXAMPLES_END -->

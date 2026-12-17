@@ -20,18 +20,16 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 셀렉터 (위 형식 참조). WebView 모드의 경우 CSS 셀렉터를 사용하세요. |
-| webview | boolean | | `true`인 경우, CSS 셀렉터를 사용하여 연결된 WebView DOM에서 텍스트 클리어 |
-| serial | string | | 선택적 기기 시리얼 |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

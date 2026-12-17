@@ -8,13 +8,13 @@ Setzt den Wert eines Eingabefelds in einer React-Anwendung, indem der native Pro
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Selektor für das Eingabefeld |
-| value | string | ✓ | — | Zu setzender Wert |
-| events | string[] | | ["input", "change"] | Events, die nach dem Setzen ausgelöst werden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selektor für das Eingabefeld |
+| serial | string |  | Optionale Seriennummer des Geräts |
+| value | string | ✓ | Zu setzender Wert |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -24,10 +24,11 @@ Setzt den Wert eines Eingabefelds in einer React-Anwendung, indem der native Pro
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='username']", "value": "testuser", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

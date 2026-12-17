@@ -8,18 +8,20 @@ Verifica a Activity em primeiro plano em intervalos regulares até que correspon
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|------------|--------|-----------|
-| activity | string | ✓ | — | Nome da Activity a aguardar, ex.: `com.example.app/.MainActivity` ou apenas `.MainActivity` |
-| timeout | number | | 10000 | Tempo máximo de espera em milissegundos |
-| interval | number | | 500 | Intervalo de verificação em milissegundos |
-| serial | string | | — | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | Nome da Activity a aguardar, ex.: `com.example.app/.MainActivity` ou apenas `.MainActivity` |
+| serial | string |  | Serial opcional do dispositivo |
+| timeoutMs | number |  | Tempo máximo de espera em milissegundos |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

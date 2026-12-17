@@ -10,24 +10,21 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Имя Android-пакета для запуска от его имени, например `com.example.myapp` |
 | command | string | ✓ | Shell-команда для выполнения в контексте run-as |
-| serial | string | | Необязательный серийный номер устройства при подключении нескольких устройств |
+| package | string | ✓ | Имя Android-пакета для запуска от его имени, например `com.example.myapp` |
+| serial | string |  | Необязательный серийный номер устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

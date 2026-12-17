@@ -12,20 +12,13 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | Имя пакета приложения, например `com.example.myapp` |
-| lines | number | | 200 | Максимальное количество строк лога на категорию |
-| logLevel | string | | `DEBUG` | Минимальный уровень: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Включить логи приложения Java/Kotlin |
-| includeWebViewLogs | boolean | | true | Включить логи консоли JS из WebView/React Native |
-| includeNativeLogs | boolean | | true | Включить нативные логи C/C++ NDK |
-| includeSystemLogs | boolean | | true | Включить системные логи, относящиеся к приложению |
-| includeCrashLogs | boolean | | true | Включить логи сбоев и трассировки стека |
-| since | string | | — | Возвращать только логи с этой временной метки (например, `"MM-DD HH:MM:SS.mmm"` или относительное значение вроде `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | Возвращать только логи с момента последнего вызова этого инструмента для данного пакета |
-| clearBuffer | boolean | | false | Очистить буфер logcat перед чтением |
-| serial | string | | — | Серийный номер целевого устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| count | number |  | Максимальное количество строк лога на категорию |
+| package | string | ✓ | Имя пакета приложения, например `com.example.myapp` |
+| serial | string |  | Серийный номер целевого устройства при подключении нескольких устройств |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -35,15 +28,10 @@
 
 ## Примеры
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

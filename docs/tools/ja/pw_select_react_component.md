@@ -8,11 +8,12 @@ Playwrightの `react=` セレクタ構文を使用して、接続されたWebVie
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| query | string | ✓ | — | `react=ComponentName[prop=value]` 形式のReactセレクタクエリ |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒） |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwrightスタイルのセレクタ |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -22,10 +23,10 @@ Playwrightの `react=` セレクタ構文を使用して、接続されたWebVie
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "query": "react=Button" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "query": "react=ListItem[active=true]" }
-```
+<!-- TOOL_EXAMPLES_END -->

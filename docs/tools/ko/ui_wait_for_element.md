@@ -8,12 +8,13 @@ UI 요소가 화면에 나타날 때까지 대기합니다.
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 네이티브: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, 또는 일반 텍스트. `webview: true`인 경우 CSS 셀렉터 |
-| timeoutMs | number | | 10000 | 최대 대기 시간 (밀리초) |
-| webview | boolean | | false | `true`인 경우 연결된 WebView DOM에서 CSS 셀렉터를 대기 |
-| serial | string | | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+| timeoutMs | number |  | 최대 대기 시간 (밀리초) |
+| xpath | string | ✓ | 네이티브: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, 또는 일반 텍스트. `webview: true`인 경우 CSS 셀렉터 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -23,10 +24,10 @@ UI 요소가 화면에 나타날 때까지 대기합니다.
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@ Uses JavaScript `scrollBy()` to scroll inside a WebView. Unlike `ui_swipe` which
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| selector | string | | — | CSS/Playwright selector of the scrollable element (optional — defaults to page) |
-| deltaX | number | | 0 | Horizontal scroll delta in pixels (positive = right) |
-| deltaY | number | | 0 | Vertical scroll delta in pixels (positive = down) |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| x | number |  | `0` | Horizontal scroll offset (default 0) |
+| y | number |  | `0` | Vertical scroll offset (default 0) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -25,14 +25,11 @@ Uses JavaScript `scrollBy()` to scroll inside a WebView. Unlike `ui_swipe` which
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "deltaY": 300 }
+{
+  "x": 0,
+  "y": 300
+}
 ```
-
-```json
-{ "selector": ".scroll-container", "deltaY": 500 }
-```
-
-```json
-{ "deltaY": -200 }
-```
+<!-- TOOL_EXAMPLES_END -->

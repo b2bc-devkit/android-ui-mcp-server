@@ -8,10 +8,12 @@ Exécute du code JavaScript arbitraire dans le contexte de la page du WebView en
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| script | string | ✓ | — | Code JavaScript à exécuter. Peut utiliser `await` |
-| packageName | string | | — | Nom de package optionnel pour une sélection explicite du WebView lorsque plusieurs WebViews sont présents |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| script | string | ✓ | Code JavaScript à exécuter. Peut utiliser `await` |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

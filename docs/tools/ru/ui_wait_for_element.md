@@ -8,12 +8,13 @@
 
 ## Параметры
 
-| Параметр | Тип | Обязательный | По умолчанию | Описание |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Нативный: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:` или простой текст. CSS-селектор при `webview: true` |
-| timeoutMs | number | | 10000 | Максимальное время ожидания в миллисекундах |
-| webview | boolean | | false | Если `true`, ожидать CSS-селектор в подключённом DOM WebView |
-| serial | string | | — | Необязательный серийный номер устройства |
+<!-- TOOL_PARAMETERS_START -->
+| Параметр | Тип | Обязательный | Описание |
+|-----------|------|----------|-------------|
+| serial | string |  | Необязательный серийный номер устройства |
+| timeoutMs | number |  | Максимальное время ожидания в миллисекундах |
+| xpath | string | ✓ | Нативный: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:` или простой текст. CSS-селектор при `webview: true` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примечания
 
@@ -23,10 +24,10 @@
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

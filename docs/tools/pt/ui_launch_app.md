@@ -8,13 +8,19 @@ Inicia o aplicativo fornecido usando o gerenciador de pacotes para encontrar e i
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| packageName | string | ✓ | Nome do pacote do aplicativo a iniciar, ex.: `com.example.myapp` |
-| serial | string | | Serial opcional do dispositivo quando vários dispositivos estão conectados |
+|-----------|------|----------|-------------|
+| package | string | ✓ | Nome do pacote do aplicativo a iniciar, ex.: `com.example.myapp` |
+| serial | string |  | Serial opcional do dispositivo quando vários dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.myapp" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

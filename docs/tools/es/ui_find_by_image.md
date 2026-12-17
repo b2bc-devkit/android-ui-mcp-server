@@ -8,13 +8,13 @@ Toma una imagen de plantilla (ya sea desde una ruta de archivo o codificada en b
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (o base64) | — | Ruta al archivo de imagen de plantilla |
-| templateBase64 | string | (o path) | — | Imagen de plantilla codificada en base64 |
-| threshold | number | | 0.8 | Umbral de coincidencia (0–1). Mayor = coincidencia más estricta |
-| returnAll | boolean | | false | Devolver todas las coincidencias sobre el umbral. El predeterminado devuelve solo la mejor coincidencia. |
-| serial | string | | — | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| serial | string |  | Número de serie opcional del dispositivo |
+| templateBase64 | string | ✓ | Imagen de plantilla codificada en base64 |
+| threshold | number |  | Umbral de coincidencia (0–1). Mayor = coincidencia más estricta |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -23,17 +23,10 @@ Toma una imagen de plantilla (ya sea desde una ruta de archivo o codificada en b
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

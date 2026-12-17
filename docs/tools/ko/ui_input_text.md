@@ -10,29 +10,19 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
 | text | string | ✓ | 입력할 텍스트 |
-| selector | string | | 입력 전 포커스할 XPath 셀렉터(네이티브) 또는 CSS 셀렉터(WebView) |
-| webview | boolean | | `true`인 경우 WebView DOM 요소에 입력 |
-| serial | string | | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
-포커스된 필드에 입력:
-```json
-{ "text": "hello@example.com" }
-```
-
-특정 요소를 대상으로 지정:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "text": "hello@example.com",
-  "selector": "//node[@resource-id='com.example:id/emailField']"
+  "text": "Hello"
 }
 ```
-
-WebView에 입력:
-```json
-{ "text": "search query", "selector": "#search-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

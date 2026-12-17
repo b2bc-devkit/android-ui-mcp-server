@@ -20,18 +20,16 @@
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | सिलेक्टर (ऊपर दिए गए फ़ॉर्मेट देखें)। WebView मोड के लिए CSS सिलेक्टर का उपयोग करें। |
-| webview | boolean | | यदि `true`, तो CSS सिलेक्टर का उपयोग करके कनेक्टेड WebView DOM में टेक्स्ट साफ़ करें |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

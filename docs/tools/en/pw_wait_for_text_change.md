@@ -8,14 +8,14 @@ Polls an element's text content in a WebView at configurable intervals until a c
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| selector | string | | body | Target selector to observe text from |
-| containsText | string | | — | Wait until text includes this string |
-| notContainsText | string | | — | Wait until text no longer includes this string |
-| timeoutMs | number | yes | — | Maximum waiting time in milliseconds |
-| pollIntervalMs | number | | 3000 | Polling interval in milliseconds |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+| originalText | string | ✓ | — | The original text content to compare against |
+| selector | string | ✓ | — | CSS selector of the element to monitor |
+| serial | string |  | — | Device serial number (optional — uses default device if omitted) |
+| timeoutMs | number |  | `5000` | Maximum time to wait in milliseconds (default 5000) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -26,19 +26,11 @@ Polls an element's text content in a WebView at configurable intervals until a c
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "selector": ".status",
-  "containsText": "Ready",
-  "timeoutMs": 30000
+  "selector": "#submit-button",
+  "originalText": "Loading"
 }
 ```
-
-```json
-{
-  "selector": "#modal",
-  "notContainsText": "Loading",
-  "timeoutMs": 60000,
-  "pollIntervalMs": 1000
-}
-```
+<!-- TOOL_EXAMPLES_END -->

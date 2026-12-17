@@ -8,13 +8,13 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | محدد حقل الإدخال |
-| value | string | ✓ | — | القيمة المراد تعيينها |
-| events | string[] | | ["input", "change"] | الأحداث المراد إطلاقها بعد التعيين |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | محدد حقل الإدخال |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| value | string | ✓ | القيمة المراد تعيينها |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -25,10 +25,11 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email-input", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='username']", "value": "testuser", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

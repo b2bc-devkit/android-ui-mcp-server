@@ -20,18 +20,16 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 选择器（见上方格式）。对于 WebView 模式，使用 CSS 选择器。 |
-| webview | boolean | | 如果为 `true`，使用 CSS 选择器在已连接的 WebView DOM 中清除文本 |
-| serial | string | | 可选设备序列号 |
+| serial | string |  | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

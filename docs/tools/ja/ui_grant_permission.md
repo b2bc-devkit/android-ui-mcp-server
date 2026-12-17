@@ -8,24 +8,21 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | アプリのパッケージ名（例: `com.example.myapp`） |
+| package | string | ✓ | アプリのパッケージ名（例: `com.example.myapp`） |
 | permission | string | ✓ | 完全なパーミッション名（例: `android.permission.CAMERA`） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.ACCESS_FINE_LOCATION"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

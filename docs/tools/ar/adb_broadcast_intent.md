@@ -10,26 +10,20 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| action | string | ✓ | — | إجراء intent، مثل `android.intent.action.BOOT_COMPLETED` |
-| packageName | string | | — | الحزمة المستهدفة لتقييد البث |
-| component | string | | — | مكوّن صريح، مثل `com.example.app/.MyReceiver` |
-| extras | object | | — | إضافات بقيم مفاتيح (سلاسل نصية، أعداد، قيم منطقية) |
-| serial | string | | — | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| action | string | ✓ | إجراء intent، مثل `android.intent.action.BOOT_COMPLETED` |
+| extra | string |  | عنصر extra نصي اختياري بالصيغة 'key=value' (يُمرَّر عبر --es) |
+| serial | string |  | الرقم التسلسلي للجهاز المستهدف عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "action": "com.example.app.MY_ACTION",
-  "packageName": "com.example.app"
+  "action": "com.example.myapp.MY_ACTION"
 }
 ```
-
-```json
-{
-  "action": "android.intent.action.BOOT_COMPLETED",
-  "extras": { "fromUser": true }
-}
-```
+<!-- TOOL_EXAMPLES_END -->

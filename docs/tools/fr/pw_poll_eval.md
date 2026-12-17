@@ -8,15 +8,14 @@ Exécute pw_eval de manière répétée jusqu'à ce que la condition d'arrêt so
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Défaut | Description |
 |-----------|------|----------|---------|-------------|
-| expression | string | yes | — | Expression JavaScript exécutée à chaque itération |
-| stopCondition | string | yes | — | Expression booléenne JavaScript évaluée avec la variable locale `result` de l'itération courante |
-| maxIterations | number | yes | — | Nombre maximum d'itérations de sondage |
-| intervalMs | number | yes | — | Délai entre les itérations en millisecondes |
-| returnAll | boolean | | false | Si true, retourne tous les résultats d'itération ; sinon uniquement le dernier |
-| timeoutMs | number | | 30000 | Délai d'expiration RPC par itération pour l'évaluation |
-| packageName | string | | — | Nom de package optionnel pour la sélection explicite du WebView |
+| expression | string | ✓ | — | Expression JavaScript exécutée à chaque itération |
+| intervalMs | number |  | `500` | Délai entre les itérations en millisecondes |
+| serial | string |  | — | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+| timeoutMs | number |  | `5000` | Délai d'expiration RPC par itération pour l'évaluation |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -26,21 +25,10 @@ Exécute pw_eval de manière répétée jusqu'à ce que la condition d'arrêt so
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -12,12 +12,14 @@ MCPサーバー自身の内部診断ログを読み取ります —— 管理UI�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | 返す最新の一致行数（最大1000） |
-| level | string | | — | 最小重要度：`trace`、`debug`、`info`、`warn`、`error`。`warn` は警告とエラーを返し、`error` はエラーのみを返します |
-| component | string | | — | 正規コンポーネントタグのフィルタ（小文字。例：`adb`、`daemon`、`scrcpy`、`uia2`、`emulator`、`net`、`diagnostics`。タグなし行には `other`） |
-| search | string | | — | 生の行に対する大文字小文字を区別しない部分文字列フィルタ（例：デバイスシリアル、IPエンドポイント、`track-devices`） |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| component | string |  | 正規コンポーネントタグのフィルタ（小文字。例：`adb`、`daemon`、`scrcpy`、`uia2`、`emulator`、`net`、`diagnostics`。タグなし行には `other`） |
+| count | number |  | 返す最新の一致行数（最大1000） |
+| level | string |  | 最小重要度：`trace`、`debug`、`info`、`warn`、`error`。`warn` は警告とエラーを返し、`error` はエラーのみを返します |
+| search | string |  | 生の行に対する大文字小文字を区別しない部分文字列フィルタ（例：デバイスシリアル、IPエンドポイント、`track-devices`） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 結果フィールド
 

@@ -6,15 +6,15 @@
 
 네이티브 값 세터를 사용하여 React 제어 입력에 값을 설정하고 `input`/`change` 이벤트를 디스패치하여 React 상태 업데이트를 트리거합니다. 이는 React의 합성 이벤트 시스템을 우회하고 기본 DOM 입력의 값을 직접 업데이트합니다. 표준 DOM 변경을 통한 프로그래밍 방식의 `value` 할당을 무시하는 React 제어 컴포넌트에 필요한 방법입니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | yes | — | 대상 입력 요소의 CSS 셀렉터 |
-| value | string | yes | — | 입력에 설정할 값 |
-| events | string[] | | ["input", "change"] | 값 설정 후 디스패치할 이벤트 |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 대상 입력 요소의 CSS 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+| value | string | ✓ | 입력에 설정할 값 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -25,10 +25,11 @@
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#email", "value": "user@example.com" }
+{
+  "selector": "input[name='email']",
+  "value": "user@example.com"
+}
 ```
-
-```json
-{ "selector": "input[name='qty']", "value": "3", "events": ["input"] }
-```
+<!-- TOOL_EXAMPLES_END -->

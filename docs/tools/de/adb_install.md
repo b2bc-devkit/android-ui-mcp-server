@@ -8,23 +8,20 @@ Installiert die angegebene APK mit `adb install`. Unterstützt die Neuinstallati
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | Pfad zur zu installierenden APK-Datei |
-| reinstall | boolean | | false | Neu installieren, falls bereits installiert (Daten bleiben erhalten) |
-| grantPermissions | boolean | | false | Alle Runtime-Berechtigungen während der Installation gewähren |
-| serial | string | | — | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | Pfad zur zu installierenden APK-Datei |
+| replace | boolean |  | Neu installieren, falls bereits installiert (Daten bleiben erhalten) |
+| serial | string |  | Optionale Seriennummer des Geräts, wenn mehrere Geräte verbunden sind |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

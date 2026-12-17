@@ -8,11 +8,12 @@ Führt JavaScript innerhalb der WebView über die injizierte Playwright-Automati
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| expression | string | ✓ | — | JavaScript-Ausdruck, der ausgewertet werden soll |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden. Erhöhen für Skripte, die Ergebnisse langsam liefern |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | JavaScript-Ausdruck, der ausgewertet werden soll |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 

@@ -8,27 +8,23 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | اسم حزمة التطبيق، مثل `com.example.myapp` |
-| permission | string | ✓ | — | اسم الصلاحية الكامل، مثل `android.permission.CAMERA` |
-| action | string | | `grant` | `grant` للسماح بالصلاحية، `revoke` لإلغائها |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| action | string | ✓ | `grant` للسماح بالصلاحية، `revoke` لإلغائها |
+| package | string | ✓ | اسم حزمة التطبيق، مثل `com.example.myapp` |
+| permission | string | ✓ | اسم الصلاحية الكامل، مثل `android.permission.CAMERA` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -10,12 +10,12 @@ Akcje są odtwarzane w kolejności z ich oryginalnym czasem (z opcjonalnym mnoż
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| actions | array | (lub sessionId) | Tablica obiektów akcji do odtworzenia |
-| sessionId | string | (lub actions) | ID wcześniej nagranej sesji do odtworzenia |
-| speedMultiplier | number | | Współczynnik szybkości odtwarzania (np. `2` = 2× szybciej, `0.5` = pół szybkości) |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+|-----------|------|----------|-------------|
+| actions | array<object> | ✓ | Tablica obiektów akcji do odtworzenia |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Format akcji
 
@@ -29,9 +29,15 @@ Akcje są odtwarzane w kolejności z ich oryginalnym czasem (z opcjonalnym mnoż
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

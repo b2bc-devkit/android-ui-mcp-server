@@ -8,13 +8,13 @@ Playwright 스타일 셀렉터를 사용하여 입력 요소를 값으로 채웁
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | 입력 요소를 대상으로 하는 Playwright 스타일 셀렉터 |
-| value | string | ✓ | — | 입력에 채울 값 |
-| timeout | number | | 브라우저 기본값 | Playwright 작업 타임아웃 (밀리초) |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초). WebView 또는 페이지 응답이 느린 경우 증가시키세요 |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | 입력 요소를 대상으로 하는 Playwright 스타일 셀렉터 |
+| serial | string |  | 선택적 기기 시리얼 |
+| value | string | ✓ | 입력에 채울 값 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 

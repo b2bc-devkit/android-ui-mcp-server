@@ -8,11 +8,11 @@ Retorna entradas de log de console que foram capturadas do WebView conectado des
 
 ## Parâmetros
 
-| Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
-|-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Número máximo de entradas a retornar (mais recentes) |
-| level | string | | — | Filtrar por nível de log (`log`, `info`, `warn`, `error`, `debug`). Retorna todos os níveis se omitido |
-| packageName | string | | — | Nome do pacote opcional (reservado para uso futuro) |
+<!-- TOOL_PARAMETERS_START -->
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +22,8 @@ Retorna entradas de log de console que foram capturadas do WebView conectado des
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

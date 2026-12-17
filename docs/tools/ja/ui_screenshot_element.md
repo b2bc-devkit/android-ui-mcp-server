@@ -8,17 +8,19 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | 要素を特定するXPathセレクタ |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| xpath | string | ✓ | 要素を特定するXPathセレクタ |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@resource-id='com.example:id/profileImage']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": "//node[@text='Submit']" }
-```
+<!-- TOOL_EXAMPLES_END -->

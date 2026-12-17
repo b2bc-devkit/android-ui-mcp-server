@@ -10,16 +10,18 @@ Android WebView内のWebコンテンツを自動化するためのマルチコ�
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | 次のいずれか: `list`、`connect`、`disconnect`、`querySelector`、`click`、`type`、`evaluate`、`getText`、`findByText`、`screenshot`、`getSource`、`navigate`、`getConsoleLog`、`clearConsoleLog` |
-| packageName | string | | — | `connect` 用のパッケージ名。省略した場合、最初に利用可能なWebViewに自動的に接続します |
-| selector | string | | — | `querySelector` / `click` 用のCSSセレクタ |
-| text | string | | — | `type` / `findByText` 用のテキスト |
-| script | string | | — | `evaluate` 用のJavaScriptコード |
-| url | string | | — | `navigate` 用のURL |
-| lines | number | | 100 | `getConsoleLog` 用の最近のログ行数 |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| command | string | ✓ | 次のいずれか: `list`、`connect`、`disconnect`、`querySelector`、`click`、`type`、`evaluate`、`getText`、`findByText`、`screenshot`、`getSource`、`navigate`、`getConsoleLog`、`clearConsoleLog` |
+| limit | number |  | `getConsoleLog` 用の最近のログ行数 |
+| packageName | string |  | `connect` 用のパッケージ名。省略した場合、最初に利用可能なWebViewに自動的に接続します |
+| script | string |  | `evaluate` 用のJavaScriptコード |
+| selector | string |  | `querySelector` / `click` 用のCSSセレクタ |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| text | string |  | `type` / `findByText` 用のテキスト |
+| url | string |  | `navigate` 用のURL |
+<!-- TOOL_PARAMETERS_END -->
 
 ## コマンド
 

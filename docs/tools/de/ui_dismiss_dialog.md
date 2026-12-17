@@ -15,25 +15,17 @@ Benutzerdefinierte Labels werden vor den eingebauten Sets geprüft.
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| action | string | | `accept` | `accept` klickt Allow/OK/Grant/etc. `reject` klickt Deny/Cancel/etc. |
-| customLabels | string[] | | — | Benutzerdefinierte Schaltflächen-Beschriftungen, nach denen gesucht wird (vor eingebauten Labels geprüft) |
-| serial | string | | — | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| buttonText | string |  | Text der anzuklickenden Dialogschaltfläche (Standard "OK") |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Einen Berechtigungsdialog akzeptieren:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-Einen Dialog ablehnen/schließen:
-```json
-{ "action": "reject" }
-```
-
-Benutzerdefinierte Schaltflächen-Beschriftung:
-```json
-{ "customLabels": ["Got it", "Understood"] }
-```
+<!-- TOOL_EXAMPLES_END -->

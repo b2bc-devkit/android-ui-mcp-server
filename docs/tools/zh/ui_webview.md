@@ -10,16 +10,18 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | 以下之一：`list`、`connect`、`disconnect`、`querySelector`、`click`、`type`、`evaluate`、`getText`、`findByText`、`screenshot`、`getSource`、`navigate`、`getConsoleLog`、`clearConsoleLog` |
-| packageName | string | | — | 用于 `connect` 的包名。如果省略，则自动连接第一个可用的 WebView |
-| selector | string | | — | 用于 `querySelector` / `click` 的 CSS 选择器 |
-| text | string | | — | 用于 `type` / `findByText` 的文本 |
-| script | string | | — | 用于 `evaluate` 的 JavaScript 代码 |
-| url | string | | — | 用于 `navigate` 的 URL |
-| lines | number | | 100 | `getConsoleLog` 返回的最近日志行数 |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| command | string | ✓ | 以下之一：`list`、`connect`、`disconnect`、`querySelector`、`click`、`type`、`evaluate`、`getText`、`findByText`、`screenshot`、`getSource`、`navigate`、`getConsoleLog`、`clearConsoleLog` |
+| limit | number |  | `getConsoleLog` 返回的最近日志行数 |
+| packageName | string |  | 用于 `connect` 的包名。如果省略，则自动连接第一个可用的 WebView |
+| script | string |  | 用于 `evaluate` 的 JavaScript 代码 |
+| selector | string |  | 用于 `querySelector` / `click` 的 CSS 选择器 |
+| serial | string |  | 可选设备序列号 |
+| text | string |  | 用于 `type` / `findByText` 的文本 |
+| url | string |  | 用于 `navigate` 的 URL |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 命令
 

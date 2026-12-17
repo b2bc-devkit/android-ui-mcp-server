@@ -8,12 +8,13 @@ Polls until the specified element becomes visible or the timeout is reached. Wor
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Native: XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, or plain text. CSS selector when `webview: true` |
-| timeoutMs | number | | 10000 | Maximum time to wait in milliseconds |
-| webview | boolean | | false | If `true`, wait for a CSS selector in the connected WebView DOM |
-| serial | string | | — | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| timeoutMs | number |  | Timeout in milliseconds (default 10000) |
+| xpath | string | ✓ | XPath-like selector of the element to wait for |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,10 +24,10 @@ Polls until the specified element becomes visible or the timeout is reached. Wor
 
 ## Examples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

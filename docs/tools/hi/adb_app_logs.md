@@ -12,20 +12,13 @@ Android एप्लिकेशन से व्यापक, श्रेण�
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | एप्लिकेशन का पैकेज नाम, जैसे `com.example.myapp` |
-| lines | number | | 200 | प्रति श्रेणी अधिकतम लॉग लाइनें |
-| logLevel | string | | `DEBUG` | न्यूनतम स्तर: `VERBOSE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL` |
-| includeAppLogs | boolean | | true | Java/Kotlin एप्लिकेशन लॉग शामिल करें |
-| includeWebViewLogs | boolean | | true | WebView/React Native JS कंसोल लॉग शामिल करें |
-| includeNativeLogs | boolean | | true | नेटिव C/C++ NDK लॉग शामिल करें |
-| includeSystemLogs | boolean | | true | ऐप से संबंधित सिस्टम लॉग शामिल करें |
-| includeCrashLogs | boolean | | true | क्रैश लॉग और स्टैक ट्रेस शामिल करें |
-| since | string | | — | केवल इस टाइमस्टैम्प के बाद के लॉग लौटाएं (जैसे `"MM-DD HH:MM:SS.mmm"`, या सापेक्ष जैसे `"1h"`, `"30m"`, `"5s"`) |
-| incrementalMode | boolean | | false | केवल इस पैकेज के लिए इस टूल की पिछली कॉल के बाद के लॉग लौटाएं |
-| clearBuffer | boolean | | false | पढ़ने से पहले logcat बफर साफ़ करें |
-| serial | string | | — | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| count | number |  | प्रति श्रेणी अधिकतम लॉग लाइनें |
+| package | string | ✓ | एप्लिकेशन का पैकेज नाम, जैसे `com.example.myapp` |
+| serial | string |  | कई डिवाइस कनेक्टेड होने पर लक्षित डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -35,15 +28,10 @@ Android एप्लिकेशन से व्यापक, श्रेण�
 
 ## उदाहरण
 
-```json
-{ "packageName": "com.example.myapp" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "logLevel": "ERROR",
-  "incrementalMode": true,
-  "includeWebViewLogs": true
+  "package": "com.example.myapp"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

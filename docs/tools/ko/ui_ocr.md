@@ -10,14 +10,14 @@ OCR(광학 문자 인식)을 사용하여 화면에서 텍스트를 추출합니
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 설명 |
-|-----------|------|----------|-------------|
-| region | object | | OCR 전 특정 화면 영역으로 크롭 |
-| region.x | number | | 왼쪽 가장자리 (픽셀) |
-| region.y | number | | 상단 가장자리 (픽셀) |
-| region.width | number | | 너비 (픽셀) |
-| region.height | number | | 높이 (픽셀) |
-| serial | string | | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
+|-----------|------|----------|---------|-------------|
+| language | string |  | `eng` | OCR 언어 코드(기본값: eng). 예: eng, pol, deu, fra, spa |
+| region | object |  | — | OCR 전 특정 화면 영역으로 크롭 |
+| returnWords | boolean |  | `false` | 단어 수준 경계 상자를 결과에 포함(기본값: false) |
+| serial | string |  | — | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 

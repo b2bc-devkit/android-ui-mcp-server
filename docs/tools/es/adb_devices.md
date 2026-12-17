@@ -10,7 +10,9 @@ Devuelve una lista de todos los dispositivos Android conectados actualmente vía
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 No se requieren parámetros.
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 

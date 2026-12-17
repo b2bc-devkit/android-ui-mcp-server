@@ -10,34 +10,19 @@ Gdy `webview: true`, odpytuje połączony DOM WebView używając selektora CSS.
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| xpath | string | | Surowe wyrażenie XPath. Elementy to tagi `<node>`: `//node[@class="..."]` |
-| className | string | | Nazwa klasy Android, np. `android.widget.Button` |
-| text | string | | Dokładne dopasowanie tekstu |
-| textContains | string | | Częściowe dopasowanie tekstu (podciąg) |
-| resourceId | string | | Resource ID, np. `com.example:id/submit` |
-| contentDesc | string | | Content description / etykieta dostępności |
-| packageName | string | | Filtr nazwy pakietu, np. `com.example.app` |
-| clickable | boolean | | Zwróć tylko klikalne elementy |
-| maxResults | number | | Maksymalna liczba elementów do zwrócenia (domyślnie: 50) |
-| webview | boolean | | Szukaj w połączonym DOM WebView zamiast w natywnym interfejsie |
-| cssSelector | string | | Selektor CSS dla trybu WebView (używany, gdy `webview: true`) |
-| serial | string | | Opcjonalny numer seryjny urządzenia (tylko tryb natywnego interfejsu) |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia (tylko tryb natywnego interfejsu) |
+| xpath | string | ✓ | Surowe wyrażenie XPath. Elementy to tagi `<node>`: `//node[@class="..."]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
-Znajdź wszystkie przyciski:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "className": "android.widget.Button" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Znajdź według tekstu:
-```json
-{ "text": "Login" }
-```
-
-Znajdź w WebView według CSS:
-```json
-{ "webview": true, "cssSelector": "button.submit" }
-```
+<!-- TOOL_EXAMPLES_END -->

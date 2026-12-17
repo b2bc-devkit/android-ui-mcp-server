@@ -8,13 +8,13 @@ Locates an input/textarea element in the connected WebView via the injected Play
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-style selector targeting the input element |
-| value | string | ✓ | — | Value to fill into the input |
-| timeout | number | | browser default | Playwright operation timeout in milliseconds |
-| timeoutMs | number | | 30000 | CDP RPC timeout in milliseconds. Increase when WebView or page is slow to respond |
-| packageName | string | | — | Optional package name for explicit WebView selection |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | CSS selector of the input element |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+| value | string | ✓ | Value to fill into the input field |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

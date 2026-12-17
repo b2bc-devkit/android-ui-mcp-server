@@ -8,22 +8,19 @@ Se desplaza en la dirección especificada hasta que el elemento objetivo es visi
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| selector | string | | Selector XPath del elemento objetivo al que desplazarse |
-| direction | string | | Dirección de desplazamiento: `up`, `down`, `left`, `right` |
-| scrollSteps | number | | Número de pasos de desplazamiento (predeterminado: 5) |
-| containerSelector | string | | XPath del contenedor desplazable (predeterminado: primera vista desplazable) |
-| serial | string | | Número de serie opcional del dispositivo |
+| serial | string |  | Número de serie opcional del dispositivo |
+| xpath | string | ✓ | Selector XPath del elemento objetivo al que desplazarse |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
-Desplazar hacia abajo hasta que el elemento sea visible:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Footer']", "direction": "down" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-Desplazar a la izquierda en una lista horizontal:
-```json
-{ "direction": "left", "scrollSteps": 3 }
-```
+<!-- TOOL_EXAMPLES_END -->

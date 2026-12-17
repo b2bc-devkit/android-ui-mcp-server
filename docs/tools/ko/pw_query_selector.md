@@ -8,11 +8,12 @@ WebView에서 Playwright 스타일 셀렉터와 일치하는 첫 번째 DOM 요�
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright 스타일 셀렉터 (CSS, XPath, `text=`, `role=` 등) |
-| timeoutMs | number | | 30000 | CDP RPC 타임아웃 (밀리초) |
-| packageName | string | | — | 명시적 WebView 선택을 위한 선택적 패키지 이름 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright 스타일 셀렉터 (CSS, XPath, `text=`, `role=` 등) |
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 

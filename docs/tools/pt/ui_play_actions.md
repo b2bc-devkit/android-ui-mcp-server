@@ -10,12 +10,12 @@ As ações são reproduzidas em ordem com seu tempo original (com um multiplicad
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| actions | array | (ou sessionId) | Array de objetos de ação a reproduzir |
-| sessionId | string | (ou actions) | ID de uma sessão gravada anteriormente para reproduzir |
-| speedMultiplier | number | | Fator de velocidade de reprodução (ex.: `2` = 2× mais rápido, `0.5` = metade da velocidade) |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| actions | array<object> | ✓ | Array de objetos de ação a reproduzir |
+| serial | string |  | Serial opcional do dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Formato de Ação
 
@@ -29,9 +29,15 @@ As ações são reproduzidas em ordem com seu tempo original (com um multiplicad
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "sessionId": "session-abc123",
-  "speedMultiplier": 1.5
+  "actions": [
+    {
+      "type": "click",
+      "xpath": "//node[@text='Login']"
+    }
+  ]
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

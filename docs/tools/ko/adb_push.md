@@ -8,11 +8,13 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
 | localPath | string | ✓ | 전송할 파일의 로컬 경로 |
 | remotePath | string | ✓ | 파일이 저장될 기기의 원격 경로 |
-| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 

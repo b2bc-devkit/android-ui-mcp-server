@@ -8,10 +8,12 @@ Writes the given text to the device clipboard. The text can then be pasted by th
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| text | string | ✓ | Text to write to the clipboard |
-| serial | string | | Optional device serial when multiple devices are connected |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| text | string | ✓ | Text to set as the clipboard content |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 

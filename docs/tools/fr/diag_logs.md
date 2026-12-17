@@ -12,12 +12,14 @@ Chaque ligne est auto-descriptive sous la forme `[<horodatage rfc3339>] [<NIVEAU
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Nombre de lignes correspondantes les plus récentes à renvoyer (max 1000) |
-| level | string | | — | Sévérité minimale : `trace`, `debug`, `info`, `warn` ou `error`. `warn` renvoie avertissements et erreurs ; `error` uniquement les erreurs |
-| component | string | | — | Filtre d'étiquette de composant canonique (minuscules, p. ex. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics` ; utilisez `other` pour les lignes sans étiquette) |
-| search | string | | — | Filtre de sous-chaîne insensible à la casse sur la ligne brute (p. ex. un numéro de série d'appareil, un endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| component | string |  | Filtre d'étiquette de composant canonique (minuscules, p. ex. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics` ; utilisez `other` pour les lignes sans étiquette) |
+| count | number |  | Nombre de lignes correspondantes les plus récentes à renvoyer (max 1000) |
+| level | string |  | Sévérité minimale : `trace`, `debug`, `info`, `warn` ou `error`. `warn` renvoie avertissements et erreurs ; `error` uniquement les erreurs |
+| search | string |  | Filtre de sous-chaîne insensible à la casse sur la ligne brute (p. ex. un numéro de série d'appareil, un endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Champs du résultat
 

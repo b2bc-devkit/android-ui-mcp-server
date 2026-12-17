@@ -8,13 +8,15 @@ Takes a screenshot of the full screen and crops it to the specified pixel region
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| x | number | ✓ | Left edge of the region in pixels |
-| y | number | ✓ | Top edge of the region in pixels |
-| width | number | ✓ | Width of the region in pixels |
-| height | number | ✓ | Height of the region in pixels |
-| serial | string | | Optional device serial |
+| height | number | ✓ | Region height in pixels |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| width | number | ✓ | Region width in pixels |
+| x | number | ✓ | Region top-left x coordinate |
+| y | number | ✓ | Region top-left y coordinate |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Examples
 

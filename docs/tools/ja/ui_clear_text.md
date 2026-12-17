@@ -20,18 +20,16 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| selector | string | ✓ | セレクタ（上記フォーマットを参照）。WebViewモードの場合はCSSセレクタを使用。 |
-| webview | boolean | | `true` の場合、CSSセレクタを使用して接続されたWebView DOM内のテキストをクリア |
-| serial | string | | オプションのデバイスシリアル |
+| serial | string |  | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

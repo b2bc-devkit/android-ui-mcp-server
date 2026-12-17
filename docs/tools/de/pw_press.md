@@ -8,20 +8,19 @@ Lokalisiert das Element über die injizierte Playwright-Automatisierungs-Engine 
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-artiger Selektor für das Zielelement |
-| key | string | ✓ | — | Zu drückende Tastaturtaste (z. B. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
-| timeout | number | | Browser-Standard | Playwright-Operation-Timeout in Millisekunden |
-| timeoutMs | number | | 30000 | CDP-RPC-Timeout in Millisekunden |
-| packageName | string | | — | Optionaler Paketname zur expliziten WebView-Auswahl |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| key | string | ✓ | Zu drückende Tastaturtaste (z. B. `Enter`, `Space`, `Tab`, `Escape`, `ArrowDown`) |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "input[type='text']", "key": "Enter" }
+{
+  "key": "Enter"
+}
 ```
-
-```json
-{ "selector": "#search", "key": "Escape" }
-```
+<!-- TOOL_EXAMPLES_END -->

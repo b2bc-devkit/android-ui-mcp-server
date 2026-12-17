@@ -8,22 +8,19 @@ Recherche dans la hiérarchie UI actuelle un élément dont le texte ou la descr
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| text | string | ✓ | — | Texte à correspondre |
-| exact | boolean | | true | Si `true`, le texte doit correspondre exactement. Si `false`, une correspondance partielle est utilisée. |
-| includeContentDescription | boolean | | true | Rechercher également dans `contentDescription` / l'étiquette d'accessibilité |
-| clickableOnly | boolean | | true | Ne correspondre qu'aux éléments marqués comme cliquables |
-| serial | string | | — | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil |
+| text | string | ✓ | Texte à correspondre |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
-Correspondance exacte :
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Sign In" }
+{
+  "text": "Hello"
+}
 ```
-
-Correspondance partielle :
-```json
-{ "text": "Sign", "exact": false }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -16,23 +16,22 @@ Einen lokalen TCP-Port auf dem Host-Rechner an einen Port oder Abstract-Socket a
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove` oder `list` |
-| localPort | number | (add/remove) | TCP-Port auf der Host-Seite |
-| remote | string | (add) | Geräteziel, z. B. `tcp:8080` oder `localabstract:my_socket` |
-| serial | string | | Optionale Seriennummer des Geräts |
+| local | string | ✓ | Lokale Endpunkt-Angabe, z. B. 'tcp:8080' |
+| remote | string | ✓ | Geräteziel, z. B. `tcp:8080` oder `localabstract:my_socket` |
+| serial | string | ✓ | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

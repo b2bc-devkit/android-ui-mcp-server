@@ -8,18 +8,20 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| activity | string | ✓ | — | 待機するアクティビティ名（例: `com.example.app/.MainActivity` または `.MainActivity` のみ） |
-| timeout | number | | 10000 | 最大待機時間（ミリ秒） |
-| interval | number | | 500 | ポーリング間隔（ミリ秒） |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| activity | string | ✓ | 待機するアクティビティ名（例: `com.example.app/.MainActivity` または `.MainActivity` のみ） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | 最大待機時間（ミリ秒） |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "activity": "com.example.app/.DashboardActivity",
-  "timeout": 15000
+  "activity": "com.example.myapp/.MainActivity"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

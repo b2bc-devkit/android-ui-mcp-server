@@ -8,10 +8,14 @@ Runs an arbitrary shell command via `adb shell` and returns its output. Can be u
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | command | string | ✓ | The shell command to execute |
-| serial | string | | Optional device serial when multiple devices are connected |
+| runAs | string |  | Optional package name to execute command via `run-as <package>` context |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+| timeoutMs | number |  | Optional timeout hint in milliseconds |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Common Commands
 

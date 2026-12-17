@@ -18,19 +18,16 @@ Physische Interaktionen werden über `getevent` erfasst, sodass auch Ereignisse,
 
 ## Parameter
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Typ | Erforderlich | Beschreibung |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`, `stop` oder `status` |
-| serial | string | | Optionale Seriennummer des Geräts |
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Beispiele
 
-Aufnahme starten:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-Stoppen und aufgezeichnete Aktionen abrufen:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,10 +8,12 @@ Escreve o texto fornecido na área de transferência do dispositivo. O texto pod
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo quando vários dispositivos estão conectados |
 | text | string | ✓ | Texto a escrever na área de transferência |
-| serial | string | | Serial opcional do dispositivo quando vários dispositivos estão conectados |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 

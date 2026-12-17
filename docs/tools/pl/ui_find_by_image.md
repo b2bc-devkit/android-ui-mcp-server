@@ -8,13 +8,13 @@ Pobiera obraz szablonu (ze ścieżki pliku lub zakodowany w base64) i wyszukuje 
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| templatePath | string | (lub base64) | — | Ścieżka do pliku obrazu szablonu |
-| templateBase64 | string | (lub path) | — | Obraz szablonu zakodowany w base64 |
-| threshold | number | | 0.8 | Próg dopasowania (0–1). Wyższy = bardziej rygorystyczne dopasowanie |
-| returnAll | boolean | | false | Zwróć wszystkie dopasowania powyżej progu. Domyślnie zwraca tylko najlepsze dopasowanie. |
-| serial | string | | — | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| templateBase64 | string | ✓ | Obraz szablonu zakodowany w base64 |
+| threshold | number |  | Próg dopasowania (0–1). Wyższy = bardziej rygorystyczne dopasowanie |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -23,17 +23,10 @@ Pobiera obraz szablonu (ze ścieżki pliku lub zakodowany w base64) i wyszukuje 
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

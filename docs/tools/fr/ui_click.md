@@ -19,19 +19,21 @@ Clique sur un élément UI identifié par un sélecteur XPath, ou tape à des co
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| selector | string | (ou x/y) | Sélecteur XPath pour trouver l'élément |
-| x | number | (ou selector) | Coordonnée X pour un tap direct |
-| y | number | (ou selector) | Coordonnée Y pour un tap direct |
-| serial | string | | Numéro de série optionnel de l'appareil |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil |
+| x | number |  | Coordonnée X pour un tap direct |
+| xpath | string |  | Sélecteur XPath pour trouver l'élément |
+| y | number |  | Coordonnée Y pour un tap direct |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

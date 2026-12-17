@@ -16,19 +16,22 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`، `remove`، أو `list` |
-| remotePort | number | (add/remove) | منفذ TCP على جانب الجهاز |
-| localPort | number | (add) | منفذ TCP على جانب المضيف للتوجيه إليه |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
+| local | string | ✓ | مواصفة نقطة النهاية المحلية، مثل 'tcp:8080' |
+| remote | string | ✓ | هدف الجهاز، مثل `tcp:8080` أو `localabstract:my_socket` |
+| serial | string | ✓ | الرقم التسلسلي الاختياري للجهاز |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

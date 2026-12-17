@@ -16,19 +16,22 @@ Android डिवाइस पर एक पोर्ट को होस्ट 
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | विवरण |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, या `list` |
-| remotePort | number | (add/remove) | डिवाइस-साइड TCP पोर्ट |
-| localPort | number | (add) | फॉरवर्ड करने के लिए होस्ट-साइड TCP पोर्ट |
-| serial | string | | वैकल्पिक डिवाइस सीरियल |
+| local | string | ✓ | लोकल एंडपॉइंट स्पेसिफिकेशन, जैसे 'tcp:8080' |
+| remote | string | ✓ | डिवाइस लक्ष्य, जैसे `tcp:8080` या `localabstract:my_socket` |
+| serial | string | ✓ | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

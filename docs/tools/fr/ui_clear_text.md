@@ -20,18 +20,16 @@ En **mode WebView** (`webview: true`) : efface le texte dans le DOM du WebView c
 
 ## Paramètres
 
+<!-- TOOL_PARAMETERS_START -->
 | Paramètre | Type | Requis | Description |
-|-----------|------|--------|-------------|
-| selector | string | ✓ | Sélecteur (voir les formats ci-dessus). Pour le mode WebView, utilisez un sélecteur CSS. |
-| webview | boolean | | Si `true`, effacer le texte dans le DOM du WebView connecté avec un sélecteur CSS |
-| serial | string | | Numéro de série optionnel de l'appareil |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série optionnel de l'appareil |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:com.example:id/emailInput" }
+{}
 ```
-
-```json
-{ "selector": "#email-input", "webview": true }
-```
+<!-- TOOL_EXAMPLES_END -->

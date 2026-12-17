@@ -8,27 +8,23 @@
 
 ## 파라미터
 
-| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | 앱의 패키지 이름, 예: `com.example.myapp` |
-| permission | string | ✓ | — | 전체 권한 이름, 예: `android.permission.CAMERA` |
-| action | string | | `grant` | 권한을 허용하려면 `grant`, 거부하려면 `revoke` |
-| serial | string | | — | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| action | string | ✓ | 권한을 허용하려면 `grant`, 거부하려면 `revoke` |
+| package | string | ✓ | 앱의 패키지 이름, 예: `com.example.myapp` |
+| permission | string | ✓ | 전체 권한 이름, 예: `android.permission.CAMERA` |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
+  "package": "com.example.myapp",
   "permission": "android.permission.CAMERA",
   "action": "grant"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "permission": "android.permission.READ_CONTACTS",
-  "action": "revoke"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

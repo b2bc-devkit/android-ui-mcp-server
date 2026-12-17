@@ -8,13 +8,13 @@ Playwrightスタイルのセレクタに一致する要素がWebViewに表示さ
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | デフォルト | 説明 |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Playwrightスタイルのセレクタ |
-| timeout | number | | ブラウザデフォルト | Playwright操作のタイムアウト（ミリ秒） |
-| timeoutMs | number | | 30000 | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
-| state | string | | — | `attached` または `visible`。デフォルトはPlaywrightのデフォルト（`visible`） |
-| packageName | string | | — | 明示的なWebView選択用のオプションパッケージ名 |
+| serial | string |  | — | 複数デバイス接続時のオプションデバイスシリアル |
+| timeoutMs | number |  | `5000` | CDP RPCタイムアウト（ミリ秒）。WebViewやページの応答が遅い場合は増やしてください |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -23,10 +23,10 @@ Playwrightスタイルのセレクタに一致する要素がWebViewに表示さ
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

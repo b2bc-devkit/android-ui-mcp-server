@@ -8,18 +8,20 @@
 
 ## المعاملات
 
-| المعامل | النوع | مطلوب | افتراضي | الوصف |
-|-----------|------|----------|---------|-------------|
-| packageName | string | ✓ | — | اسم حزمة التطبيق المراد إلغاء تثبيته، مثل `com.example.app` |
-| keepData | boolean | | false | الاحتفاظ بأدلة بيانات التطبيق وذاكرة التخزين المؤقت بعد إلغاء التثبيت |
-| serial | string | | — | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_START -->
+| المعامل | النوع | مطلوب | الوصف |
+|-----------|------|----------|-------------|
+| keepData | boolean |  | الاحتفاظ بأدلة بيانات التطبيق وذاكرة التخزين المؤقت بعد إلغاء التثبيت |
+| package | string | ✓ | اسم حزمة التطبيق المراد إلغاء تثبيته، مثل `com.example.app` |
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز عند اتصال أجهزة متعددة |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
-
-```json
-{ "packageName": "com.example.app", "keepData": true }
-```
+<!-- TOOL_EXAMPLES_END -->

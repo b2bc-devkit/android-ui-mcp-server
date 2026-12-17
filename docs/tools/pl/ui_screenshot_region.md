@@ -8,13 +8,15 @@ Robi zrzut całego ekranu i kadruje go do określonego regionu w pikselach. Zwra
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
+|-----------|------|----------|-------------|
+| height | number | ✓ | Wysokość regionu w pikselach |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+| width | number | ✓ | Szerokość regionu w pikselach |
 | x | number | ✓ | Lewa krawędź regionu w pikselach |
 | y | number | ✓ | Górna krawędź regionu w pikselach |
-| width | number | ✓ | Szerokość regionu w pikselach |
-| height | number | ✓ | Wysokość regionu w pikselach |
-| serial | string | | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 

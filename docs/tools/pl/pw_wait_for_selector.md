@@ -8,13 +8,13 @@ Używa wstrzykniętego silnika automatyzacji Playwright do odpytywania, aż okre
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
+|-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Selektor w stylu Playwright |
-| timeout | number | | domyślny przeglądarki | Limit czasu operacji Playwright w milisekundach |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ, gdy WebView lub strona wolno odpowiada |
-| state | string | | — | `attached` lub `visible`. Domyślnie wartość domyślna Playwright (`visible`) |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+| serial | string |  | — | Opcjonalny numer seryjny urządzenia |
+| timeoutMs | number |  | `5000` | Limit czasu CDP RPC w milisekundach. Zwiększ, gdy WebView lub strona wolno odpowiada |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 
@@ -23,10 +23,10 @@ Używa wstrzykniętego silnika automatyzacji Playwright do odpytywania, aż okre
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

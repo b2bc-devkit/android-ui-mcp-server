@@ -8,10 +8,14 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
 | command | string | ✓ | 실행할 쉘 명령 |
-| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+| runAs | string |  | `run-as <package>` 컨텍스트로 명령을 실행할 선택적 패키지 이름 |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+| timeoutMs | number |  | 밀리초 단위의 선택적 타임아웃 힌트 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 주요 명령어
 

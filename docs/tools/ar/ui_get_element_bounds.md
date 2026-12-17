@@ -8,28 +8,19 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | الوصف |
 |-----------|------|----------|-------------|
-| className | string | | اسم فئة Android، مثل `android.widget.Button` |
-| text | string | | مطابقة نص دقيقة |
-| resourceId | string | | معرف المورد، مثل `com.example:id/submit` |
-| contentDesc | string | | وصف المحتوى / تسمية الوصول |
-| packageName | string | | تصفية اسم الحزمة |
-| xpath | string | | XPath خام، مثل `//node[@text="OK"]` |
-| serial | string | | الرقم التسلسلي الاختياري للجهاز |
-
-يجب توفير معيار تصفية واحد على الأقل.
+| serial | string |  | الرقم التسلسلي الاختياري للجهاز |
+| xpath | string | ✓ | XPath خام، مثل `//node[@text="OK"]` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "text": "Login" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "resourceId": "com.example:id/submit" }
-```
-
-```json
-{ "xpath": "//node[@text='Settings' and @class='android.widget.TextView']" }
-```
+<!-- TOOL_EXAMPLES_END -->

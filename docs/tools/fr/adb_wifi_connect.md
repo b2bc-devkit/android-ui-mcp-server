@@ -10,18 +10,21 @@ Se connecter à un appareil Android via ADB WiFi.
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| ip | string | (ou host) | — | Adresse IP de l'appareil, par ex. `192.168.1.100`. Peut inclure le port : `192.168.1.100:5555`. Alias de `host`. |
-| host | string | (ou ip) | — | Nom d'hôte ou adresse IP de l'appareil. Alias de `ip`. |
-| port | number | | 5555 | Port ADB sur l'appareil |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| host | string | ✓ | Nom d'hôte ou adresse IP de l'appareil. Alias de `ip`. |
+| port | number | ✓ | Port ADB sur l'appareil |
+| serial | string |  | Numéro de série optionnel de l'appareil lorsque plusieurs appareils sont connectés |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "ip": "192.168.1.100" }
+{
+  "host": "192.168.1.100",
+  "port": 5555
+}
 ```
-
-```json
-{ "host": "192.168.1.100", "port": 5555 }
-```
+<!-- TOOL_EXAMPLES_END -->

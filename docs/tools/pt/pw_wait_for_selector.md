@@ -8,13 +8,13 @@ Usa o motor de automação Playwright injetado para sondar até que o elemento e
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
 | selector | string | ✓ | — | Seletor no estilo Playwright |
-| timeout | number | | padrão do navegador | Timeout da operação Playwright em milissegundos |
-| timeoutMs | number | | 30000 | Timeout de RPC CDP em milissegundos. Aumente quando o WebView ou a página estiver lento para responder |
-| state | string | | — | `attached` ou `visible`. O padrão é o padrão do Playwright (`visible`) |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+| serial | string |  | — | Serial opcional do dispositivo |
+| timeoutMs | number |  | `5000` | Timeout de RPC CDP em milissegundos. Aumente quando o WebView ou a página estiver lento para responder |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -23,10 +23,10 @@ Usa o motor de automação Playwright injetado para sondar até que o elemento e
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": ".spinner", "state": "attached", "timeout": 5000 }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "selector": "#content", "state": "visible" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -13,7 +13,11 @@ Przydatne do:
 
 ## Parametry
 
-To narzędzie nie przyjmuje parametrów.
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

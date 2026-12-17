@@ -19,19 +19,21 @@
 
 ## 参数
 
+<!-- TOOL_PARAMETERS_START -->
 | 参数 | 类型 | 必填 | 描述 |
 |-----------|------|----------|-------------|
-| selector | string | (或 x/y) | 用于查找元素的 XPath 选择器 |
-| x | number | (或 selector) | 直接轻触的 X 坐标 |
-| y | number | (或 selector) | 直接轻触的 Y 坐标 |
-| serial | string | | 可选设备序列号 |
+| serial | string |  | 可选设备序列号 |
+| x | number |  | 直接轻触的 X 坐标 |
+| xpath | string |  | 用于查找元素的 XPath 选择器 |
+| y | number |  | 直接轻触的 Y 坐标 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "x": 540, "y": 960 }
-```
+<!-- TOOL_EXAMPLES_END -->

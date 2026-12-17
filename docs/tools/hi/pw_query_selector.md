@@ -8,11 +8,12 @@ WebView में Playwright-शैली सेलेक्टर से मे
 
 ## पैरामीटर
 
-| पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
-|-----------|------|----------|---------|-------------|
-| selector | string | ✓ | — | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
-| timeoutMs | number | | 30000 | मिलीसेकंड में CDP RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+<!-- TOOL_PARAMETERS_START -->
+| पैरामीटर | प्रकार | आवश्यक | विवरण |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Playwright-शैली सेलेक्टर (CSS, XPath, `text=`, `role=`, आदि) |
+| serial | string |  | वैकल्पिक डिवाइस सीरियल |
+<!-- TOOL_PARAMETERS_END -->
 
 ## उदाहरण
 

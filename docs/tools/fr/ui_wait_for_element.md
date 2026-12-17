@@ -8,12 +8,13 @@ Interroge jusqu'à ce que l'élément spécifié devienne visible ou que le dél
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Par défaut | Description |
-|-----------|------|--------|------------|-------------|
-| selector | string | ✓ | — | Natif : XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, ou texte simple. Sélecteur CSS lorsque `webview: true` |
-| timeoutMs | number | | 10000 | Temps d'attente maximal en millisecondes |
-| webview | boolean | | false | Si `true`, attend un sélecteur CSS dans le DOM WebView connecté |
-| serial | string | | — | Numéro de série de l'appareil (facultatif) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série de l'appareil (facultatif) |
+| timeoutMs | number |  | Temps d'attente maximal en millisecondes |
+| xpath | string | ✓ | Natif : XPath (`//...`), `@id:`, `@desc:`, `@class:`, `@text:`, ou texte simple. Sélecteur CSS lorsque `webview: true` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 
@@ -23,10 +24,10 @@ Interroge jusqu'à ce que l'élément spécifié devienne visible ou que le dél
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "@id:loadingSpinner", "timeoutMs": 15000 }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
-
-```json
-{ "selector": ".dashboard-content", "webview": true, "timeoutMs": 10000 }
-```
+<!-- TOOL_EXAMPLES_END -->

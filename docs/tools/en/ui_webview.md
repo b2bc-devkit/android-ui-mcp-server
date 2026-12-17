@@ -10,16 +10,18 @@ This tool enables automation of web content that is not accessible through stand
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| command | string | ✓ | — | One of: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog` |
-| packageName | string | | — | Package name for `connect`. If omitted, the first available WebView is connected automatically |
-| selector | string | | — | CSS selector for `querySelector` / `click` |
-| text | string | | — | Text for `type` / `findByText` |
-| script | string | | — | JavaScript code for `evaluate` |
-| url | string | | — | URL for `navigate` |
-| lines | number | | 100 | Number of recent log lines for `getConsoleLog` |
-| serial | string | | — | Optional device serial |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| command | string | ✓ | WebView command to execute. Allowed values: `list`, `connect`, `disconnect`, `querySelector`, `click`, `type`, `evaluate`, `getText`, `findByText`, `screenshot`, `getSource`, `navigate`, `getConsoleLog`, `clearConsoleLog`. |
+| limit | number |  | Number of recent log lines to return for getConsoleLog (default 100) |
+| packageName | string |  | Package name for the connect command (optional — first available WebView is used if omitted) |
+| script | string |  | JavaScript code for the evaluate command |
+| selector | string |  | CSS selector for querySelector/click commands |
+| serial | string |  | Device serial number (optional — uses default device if omitted) |
+| text | string |  | Text for type/findByText commands |
+| url | string |  | URL for the navigate command |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Commands
 

@@ -8,13 +8,19 @@ Desenha uma sobreposição ou borda colorida em um elemento de UI identificado p
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Descrição |
-|-----------|------|------------|-----------|
-| selector | string | ✓ | Seletor XPath identificando o elemento a destacar |
-| serial | string | | Serial opcional do dispositivo |
+|-----------|------|----------|-------------|
+| serial | string |  | Serial opcional do dispositivo |
+| xpath | string | ✓ | Seletor XPath identificando o elemento a destacar |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "//node[@text='Login']" }
+{
+  "xpath": "//node[@text='Login']"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

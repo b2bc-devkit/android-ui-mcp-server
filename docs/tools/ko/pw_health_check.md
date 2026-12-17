@@ -6,12 +6,13 @@ WebView 및 페이지 응답성 상태를 확인합니다.
 
 WebView 내에서 경량 헬스 프로브를 평가하여 페이지 로드 상태, React 존재 여부, DOM 준비 상태, 제목, URL을 확인합니다. 왕복 응답 시간을 측정합니다. 다른 `pw_*` 도구를 실행하기 전에 WebView가 응답하는지 진단하는 데 유용합니다.
 
-## 매개변수
+## 파라미터
 
-| 매개변수 | 타입 | 필수 | 기본값 | 설명 |
-|-----------|------|----------|---------|-------------|
-| packageName | string | | — | WebView를 명시적으로 선택하기 위한 패키지 이름 (선택 사항) |
-| timeoutMs | number | | 30000 | RPC 타임아웃 (밀리초) |
+<!-- TOOL_PARAMETERS_START -->
+| 파라미터 | 타입 | 필수 | 설명 |
+|-----------|------|----------|-------------|
+| serial | string |  | 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고사항
 
@@ -21,10 +22,8 @@ WebView 내에서 경량 헬스 프로브를 평가하여 페이지 로드 상�
 
 ## 예제
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app" }
-```
+<!-- TOOL_EXAMPLES_END -->

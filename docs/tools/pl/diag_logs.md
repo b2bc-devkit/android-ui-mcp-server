@@ -12,12 +12,14 @@ Każdy wiersz jest samoopisujący w formacie `[<znacznik czasu rfc3339>] [<POZIO
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Liczba najnowszych pasujących wierszy do zwrócenia (maks. 1000) |
-| level | string | | — | Minimalny poziom: `trace`, `debug`, `info`, `warn` lub `error`. `warn` zwraca ostrzeżenia i błędy; `error` zwraca tylko błędy |
-| component | string | | — | Filtr kanonicznego tagu komponentu (małe litery, np. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; użyj `other` dla wierszy bez tagu) |
-| search | string | | — | Filtr podciągu bez rozróżniania wielkości liter na surowym wierszu (np. numer seryjny urządzenia, endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| component | string |  | Filtr kanonicznego tagu komponentu (małe litery, np. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; użyj `other` dla wierszy bez tagu) |
+| count | number |  | Liczba najnowszych pasujących wierszy do zwrócenia (maks. 1000) |
+| level | string |  | Minimalny poziom: `trace`, `debug`, `info`, `warn` lub `error`. `warn` zwraca ostrzeżenia i błędy; `error` zwraca tylko błędy |
+| search | string |  | Filtr podciągu bez rozróżniania wielkości liter na surowym wierszu (np. numer seryjny urządzenia, endpoint IP, `track-devices`) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Pola wyniku
 

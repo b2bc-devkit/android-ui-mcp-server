@@ -12,12 +12,14 @@ Each line is self-describing in the form `[<rfc3339 timestamp>] [<LEVEL>] <messa
 
 ## Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| count | number | | 100 | Number of most recent matching lines to return (max 1000) |
-| level | string | | — | Minimum severity: `trace`, `debug`, `info`, `warn` or `error`. `warn` returns warnings and errors; `error` returns errors only |
-| component | string | | — | Canonical component tag filter (lowercase, e.g. `adb`, `daemon`, `scrcpy`, `uia2`, `emulator`, `net`, `diagnostics`; use `other` for untagged lines) |
-| search | string | | — | Case-insensitive substring filter over the raw line (e.g. a device serial, an IP endpoint, `track-devices`) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| component | string |  | Canonical component tag to filter by (e.g. 'adb', 'daemon', 'scrcpy', 'uia2', 'emulator', 'net', 'diagnostics'). Component tags are the bracketed prefixes on log messages; the response's `components` field lists the tags currently present in the buffer. Use 'other' for untagged lines |
+| count | number |  | Number of most recent matching lines to return (default 100, max 1000 — the buffer never retains more) |
+| level | string |  | Minimum severity: 'error' returns errors only, 'warn' returns warnings and errors, and so on down to 'trace' which returns everything. Allowed values: `trace`, `debug`, `info`, `warn`, `error`. |
+| search | string |  | Case-insensitive substring filter applied to the raw line (e.g. a device serial, an endpoint, 'track-devices') |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Result Fields
 

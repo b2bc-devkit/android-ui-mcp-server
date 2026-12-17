@@ -14,16 +14,12 @@ Devuelve `success`, `foundAt` (profundidad del fiber), `elementTag` y `handlerNa
 
 ## Parámetros
 
-| Parámetro | Tipo | Requerido | Predeterminado | Descripción |
-|-----------|------|----------|---------|-------------|
-| selector | string | | — | Selector CSS para encontrar el elemento de destino. Se requiere `selector` o `textContent` |
-| textContent | string | | — | Encuentra el elemento más específico cuyo textContent contiene esta cadena. Preferido sobre `selector` para componentes de React que carecen de clases CSS estables |
-| eventType | string | | click | Qué manejador de eventos de React invocar: `click` (onClick), `contextmenu` (onContextMenu), o `mousedown` (onMouseDown) |
-| maxFiberDepth | number | | 15 | Cuántos niveles hacia arriba en el árbol de fiber de React buscar el manejador |
-| payload | object | | — | Propiedades adicionales del evento sintético a combinar (p. ej. `{ clientX: 100, clientY: 200 }`) |
-| timeout | number | | 30000 | Tiempo de espera en milisegundos para la visibilidad del elemento al usar `selector` |
-| timeoutMs | number | | 30000 | Tiempo de espera RPC CDP en milisegundos |
-| packageName | string | | — | Nombre de paquete opcional para selección explícita de WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parámetro | Tipo | Requerido | Descripción |
+|-----------|------|----------|-------------|
+| selector | string | ✓ | Selector CSS para encontrar el elemento de destino. Se requiere `selector` o `textContent` |
+| serial | string |  | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -34,14 +30,10 @@ Devuelve `success`, `foundAt` (profundidad del fiber), `elementTag` y `handlerNa
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "selector": "#submit" }
+{
+  "selector": "#submit-button"
+}
 ```
-
-```json
-{ "textContent": "Submit", "eventType": "click" }
-```
-
-```json
-{ "textContent": "Menu", "eventType": "contextmenu" }
-```
+<!-- TOOL_EXAMPLES_END -->

@@ -8,13 +8,13 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 默认值 | 描述 |
-|-----------|------|----------|---------|-------------|
-| templatePath | string | (或 base64) | — | 模板图像文件路径 |
-| templateBase64 | string | (或 path) | — | Base64 编码的模板图像 |
-| threshold | number | | 0.8 | 匹配阈值（0–1）。越高 = 匹配越严格 |
-| returnAll | boolean | | false | 返回所有高于阈值的匹配。默认仅返回最佳匹配。 |
-| serial | string | | — | 可选设备序列号 |
+<!-- TOOL_PARAMETERS_START -->
+| 参数 | 类型 | 必填 | 描述 |
+|-----------|------|----------|-------------|
+| serial | string |  | 可选设备序列号 |
+| templateBase64 | string | ✓ | Base64 编码的模板图像 |
+| threshold | number |  | 匹配阈值（0–1）。越高 = 匹配越严格 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意事项
 
@@ -23,17 +23,10 @@
 
 ## 示例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "templatePath": "/path/to/button_template.png",
-  "threshold": 0.9
+  "templateBase64": "<base64-encoded-image>"
 }
 ```
-
-```json
-{
-  "templateBase64": "<base64 string>",
-  "returnAll": true,
-  "threshold": 0.75
-}
-```
+<!-- TOOL_EXAMPLES_END -->

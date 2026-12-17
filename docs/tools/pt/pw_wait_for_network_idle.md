@@ -8,11 +8,12 @@ Monitora as requisições de rede ativas do WebView conectado e resolve quando n
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | 10000 | Tempo máximo de espera em milissegundos |
-| idleTime | number | | 500 | Duração mínima sem requisições pendentes para considerar a rede inativa (ms) |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+| serial | string |  | — | Serial opcional do dispositivo |
+| timeoutMs | number |  | `5000` | Tempo máximo de espera em milissegundos |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -22,10 +23,8 @@ Monitora as requisições de rede ativas do WebView conectado e resolve quando n
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "timeout": 15000, "idleTime": 1000 }
-```
+<!-- TOOL_EXAMPLES_END -->

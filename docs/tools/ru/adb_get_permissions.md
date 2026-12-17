@@ -10,13 +10,19 @@
 
 ## Параметры
 
+<!-- TOOL_PARAMETERS_START -->
 | Параметр | Тип | Обязательный | Описание |
 |-----------|------|----------|-------------|
-| packageName | string | ✓ | Имя пакета, например `com.example.app` |
-| serial | string | | Серийный номер устройства (необязательно, используется первое устройство, если опущено) |
+| package | string | ✓ | Имя пакета, например `com.example.app` |
+| serial | string |  | Серийный номер устройства (необязательно, используется первое устройство, если опущено) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Примеры
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "packageName": "com.example.app" }
+{
+  "package": "com.example.myapp"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

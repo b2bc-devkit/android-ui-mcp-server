@@ -18,19 +18,16 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `start`、`stop`、または `status` |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-録画を開始:
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "start" }
+{}
 ```
-
-停止してアクションを取得:
-```json
-{ "action": "stop" }
-```
+<!-- TOOL_EXAMPLES_END -->

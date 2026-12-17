@@ -16,23 +16,22 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`、`remove`、または `list` |
-| localPort | number | (add/remove) | ホスト側のTCPポート |
-| remote | string | (add) | デバイスのターゲット（例: `tcp:8080` または `localabstract:my_socket`） |
-| serial | string | | オプションのデバイスシリアル |
+| local | string | ✓ | ローカルエンドポイントの指定（例: 'tcp:8080'） |
+| remote | string | ✓ | デバイスのターゲット（例: `tcp:8080` または `localabstract:my_socket`） |
+| serial | string | ✓ | オプションのデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "localPort": 8080, "remote": "tcp:8080" }
+{
+  "serial": "emulator-5554",
+  "local": "tcp:8080",
+  "remote": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
-
-```json
-{ "action": "remove", "localPort": 8080 }
-```
+<!-- TOOL_EXAMPLES_END -->

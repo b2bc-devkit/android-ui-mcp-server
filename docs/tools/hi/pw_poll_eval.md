@@ -8,15 +8,14 @@ WebView में एक JavaScript एक्सप्रेशन का बा
 
 ## पैरामीटर
 
+<!-- TOOL_PARAMETERS_START -->
 | पैरामीटर | प्रकार | आवश्यक | डिफ़ॉल्ट | विवरण |
 |-----------|------|----------|---------|-------------|
-| expression | string | yes | — | प्रत्येक पुनरावृत्ति में निष्पादित JavaScript एक्सप्रेशन |
-| stopCondition | string | yes | — | JavaScript बूलियन एक्सप्रेशन जिसका मूल्यांकन वर्तमान पुनरावृत्ति के स्थानीय चर `result` के साथ किया जाता है |
-| maxIterations | number | yes | — | पोलिंग पुनरावृत्तियों की अधिकतम संख्या |
-| intervalMs | number | yes | — | पुनरावृत्तियों के बीच मिलिसेकंड में विलंब |
-| returnAll | boolean | | false | true होने पर, सभी पुनरावृत्ति परिणाम लौटाता है; अन्यथा केवल अंतिम परिणाम |
-| timeoutMs | number | | 30000 | evaluate के लिए प्रति-पुनरावृत्ति RPC टाइमआउट |
-| packageName | string | | — | स्पष्ट WebView चयन के लिए वैकल्पिक पैकेज नाम |
+| expression | string | ✓ | — | प्रत्येक पुनरावृत्ति में निष्पादित JavaScript एक्सप्रेशन |
+| intervalMs | number |  | `500` | पुनरावृत्तियों के बीच मिलिसेकंड में विलंब |
+| serial | string |  | — | वैकल्पिक डिवाइस सीरियल |
+| timeoutMs | number |  | `5000` | evaluate के लिए प्रति-पुनरावृत्ति RPC टाइमआउट |
+<!-- TOOL_PARAMETERS_END -->
 
 ## टिप्पणियाँ
 
@@ -26,21 +25,10 @@ WebView में एक JavaScript एक्सप्रेशन का बा
 
 ## उदाहरण
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

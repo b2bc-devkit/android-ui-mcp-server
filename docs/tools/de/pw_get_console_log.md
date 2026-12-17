@@ -8,11 +8,11 @@ Gibt Konsolenprotokoll-Einträge zurück, die seit der letzten Verbindung oder P
 
 ## Parameter
 
-| Parameter | Typ | Erforderlich | Standardwert | Beschreibung |
-|-----------|------|----------|---------|-------------|
-| limit | number | | 100 | Maximale Anzahl der zurückzugebenden Einträge (die neuesten) |
-| level | string | | — | Nach Protokollstufe filtern (`log`, `info`, `warn`, `error`, `debug`). Gibt alle Stufen zurück, wenn weggelassen |
-| packageName | string | | — | Optionaler Paketname (für zukünftige Verwendung reserviert) |
+<!-- TOOL_PARAMETERS_START -->
+| Parameter | Typ | Erforderlich | Beschreibung |
+|-----------|------|----------|-------------|
+| serial | string |  | Optionale Seriennummer des Geräts |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Hinweise
 
@@ -22,10 +22,8 @@ Gibt Konsolenprotokoll-Einträge zurück, die seit der letzten Verbindung oder P
 
 ## Beispiele
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "limit": 50 }
+{}
 ```
-
-```json
-{ "level": "error", "limit": 20 }
-```
+<!-- TOOL_EXAMPLES_END -->

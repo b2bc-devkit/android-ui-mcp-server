@@ -8,11 +8,12 @@ Wykonuje JavaScript wewnątrz WebView za pomocą wstrzykniętego silnika automat
 
 ## Parametry
 
-| Parametr | Typ | Wymagany | Domyślnie | Opis |
-|----------|-----|----------|-----------|------|
-| expression | string | ✓ | — | Wyrażenie JavaScript do ewaluacji |
-| timeoutMs | number | | 30000 | Limit czasu CDP RPC w milisekundach. Zwiększ dla skryptów, które powoli generują wyniki |
-| packageName | string | | — | Opcjonalna nazwa pakietu dla jawnego wyboru WebView |
+<!-- TOOL_PARAMETERS_START -->
+| Parametr | Typ | Wymagany | Opis |
+|-----------|------|----------|-------------|
+| expression | string | ✓ | Wyrażenie JavaScript do ewaluacji |
+| serial | string |  | Opcjonalny numer seryjny urządzenia |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Uwagi
 

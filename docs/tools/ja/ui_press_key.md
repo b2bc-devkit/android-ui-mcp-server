@@ -25,21 +25,19 @@ Androidデバイスにキーイベントを送信します。
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| key | string | ✓ | キー名（表を参照）または数値のAndroidキーコード |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| keycode | string | ✓ | キー名（表を参照）または数値のAndroidキーコード |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "key": "home" }
+{
+  "keycode": "KEYCODE_BACK"
+}
 ```
-
-```json
-{ "key": "enter" }
-```
-
-```json
-{ "key": "volume_up" }
-```
+<!-- TOOL_EXAMPLES_END -->

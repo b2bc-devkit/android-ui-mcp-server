@@ -10,18 +10,16 @@ Utilisez ceci lorsque vous avez besoin de trouver rapidement tous les éléments
 
 ## Paramètres
 
-| Paramètre | Type | Requis | Défaut | Description |
-|-----------|------|--------|--------|-------------|
-| includeFocusable | boolean | | true | Inclure également les éléments focalisables qui ne sont pas explicitement cliquables |
-| packageName | string | | — | Filtrer par nom de package — ne renvoyer que les éléments de ce package |
-| serial | string | | — | Numéro de série de l'appareil (optionnel, utilise le premier appareil si omis) |
+<!-- TOOL_PARAMETERS_START -->
+| Paramètre | Type | Requis | Description |
+|-----------|------|----------|-------------|
+| serial | string |  | Numéro de série de l'appareil (optionnel, utilise le premier appareil si omis) |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Exemples
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {}
 ```
-
-```json
-{ "packageName": "com.example.app", "includeFocusable": false }
-```
+<!-- TOOL_EXAMPLES_END -->

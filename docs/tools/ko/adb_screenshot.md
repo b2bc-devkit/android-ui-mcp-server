@@ -8,15 +8,15 @@
 
 ## 파라미터
 
+<!-- TOOL_PARAMETERS_START -->
 | 파라미터 | 타입 | 필수 | 설명 |
 |-----------|------|----------|-------------|
-| outputPath | string | | 스크린샷을 저장할 로컬 경로 (선택적 — 제공하지 않으면 임시 디렉토리 사용) |
-| region | object | | 픽셀 단위로 특정 화면 영역으로 크롭 |
-| region.x | number | (region 사용 시) | 영역의 왼쪽 가장자리 (픽셀) |
-| region.y | number | (region 사용 시) | 영역의 상단 가장자리 (픽셀) |
-| region.width | number | (region 사용 시) | 영역의 너비 (픽셀) |
-| region.height | number | (region 사용 시) | 영역의 높이 (픽셀) |
-| serial | string | | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+| outputPath | string |  | 스크린샷을 저장할 로컬 경로 (선택적 — 제공하지 않으면 임시 디렉토리 사용) |
+| quality | number |  | 선택적 JPEG 품질(1-100). 지정하면 mimeType은 image/jpeg로 의도됩니다(현재는 PNG가 반환됨) |
+| region | object |  | 픽셀 단위로 특정 화면 영역으로 크롭 |
+| scale | number |  | 스크린샷에 적용할 선택적 배율 |
+| serial | string |  | 여러 기기가 연결된 경우 선택적 기기 시리얼 |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 참고
 

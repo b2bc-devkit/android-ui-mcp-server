@@ -8,13 +8,15 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
+| height | number | ✓ | 領域の高さ（ピクセル） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+| width | number | ✓ | 領域の幅（ピクセル） |
 | x | number | ✓ | 領域の左端のピクセル座標 |
 | y | number | ✓ | 領域の上端のピクセル座標 |
-| width | number | ✓ | 領域の幅（ピクセル） |
-| height | number | ✓ | 領域の高さ（ピクセル） |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 

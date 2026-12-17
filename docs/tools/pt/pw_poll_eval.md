@@ -8,15 +8,14 @@ Avalia repetidamente uma expressão JavaScript em um WebView até que uma condi�
 
 ## Parâmetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parâmetro | Tipo | Obrigatório | Padrão | Descrição |
 |-----------|------|----------|---------|-------------|
-| expression | string | sim | — | Expressão JavaScript executada a cada iteração |
-| stopCondition | string | sim | — | Expressão booleana de JavaScript avaliada com a variável local `result` da iteração atual |
-| maxIterations | number | sim | — | Número máximo de iterações de sondagem |
-| intervalMs | number | sim | — | Atraso entre iterações em milissegundos |
-| returnAll | boolean | | false | Quando true, retorna todos os resultados das iterações; caso contrário, apenas o último |
-| timeoutMs | number | | 30000 | Tempo limite RPC por iteração para evaluate |
-| packageName | string | | — | Nome do pacote opcional para seleção explícita de WebView |
+| expression | string | ✓ | — | Expressão JavaScript executada a cada iteração |
+| intervalMs | number |  | `500` | Atraso entre iterações em milissegundos |
+| serial | string |  | — | Serial opcional do dispositivo |
+| timeoutMs | number |  | `5000` | Tempo limite RPC por iteração para evaluate |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notas
 
@@ -26,21 +25,10 @@ Avalia repetidamente uma expressão JavaScript em um WebView até que uma condi�
 
 ## Exemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "expression": "document.querySelector('.status')?.textContent",
-  "stopCondition": "result && result.includes('Ready')",
-  "maxIterations": 20,
-  "intervalMs": 500
+  "expression": "document.readyState"
 }
 ```
-
-```json
-{
-  "expression": "window.__APP_STATE__.loading",
-  "stopCondition": "result === false",
-  "maxIterations": 50,
-  "intervalMs": 200,
-  "returnAll": true
-}
-```
+<!-- TOOL_EXAMPLES_END -->

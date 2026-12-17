@@ -10,24 +10,21 @@ Uruchamia polecenie powłoki tak, jakby zostało wykonane przez samą aplikację
 
 ## Parametry
 
+<!-- TOOL_PARAMETERS_START -->
 | Parametr | Typ | Wymagany | Opis |
-|----------|-----|----------|------|
-| packageName | string | ✓ | Nazwa pakietu Android, w którego kontekście uruchomić, np. `com.example.myapp` |
+|-----------|------|----------|-------------|
 | command | string | ✓ | Polecenie powłoki do wykonania w kontekście run-as |
-| serial | string | | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+| package | string | ✓ | Nazwa pakietu Android, w którego kontekście uruchomić, np. `com.example.myapp` |
+| serial | string |  | Opcjonalny numer seryjny urządzenia, gdy podłączonych jest wiele urządzeń |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Przykłady
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "packageName": "com.example.myapp",
-  "command": "ls /data/user/0/com.example.myapp/files"
+  "package": "com.example.myapp",
+  "command": "ls files"
 }
 ```
-
-```json
-{
-  "packageName": "com.example.myapp",
-  "command": "cat /data/user/0/com.example.myapp/shared_prefs/settings.xml"
-}
-```
+<!-- TOOL_EXAMPLES_END -->

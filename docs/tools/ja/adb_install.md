@@ -8,23 +8,20 @@
 
 ## パラメータ
 
-| パラメータ | 型 | 必須 | デフォルト | 説明 |
-|-----------|------|----------|---------|-------------|
-| apkPath | string | ✓ | — | インストールするAPKファイルのパス |
-| reinstall | boolean | | false | 既にインストール済みの場合は再インストール（データを保持） |
-| grantPermissions | boolean | | false | インストール時にすべてのランタイムパーミッションを付与 |
-| serial | string | | — | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_START -->
+| パラメータ | 型 | 必須 | 説明 |
+|-----------|------|----------|-------------|
+| apkPath | string | ✓ | インストールするAPKファイルのパス |
+| replace | boolean |  | 既にインストール済みの場合は再インストール（データを保持） |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 例
 
-```json
-{ "apkPath": "/path/to/app-debug.apk" }
-```
-
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app-debug.apk",
-  "reinstall": true,
-  "grantPermissions": true
+  "apkPath": "/path/to/app-debug.apk"
 }
 ```
+<!-- TOOL_EXAMPLES_END -->

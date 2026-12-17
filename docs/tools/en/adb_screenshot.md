@@ -8,15 +8,15 @@ Captures the current screen and returns it as a base64-encoded PNG. Optionally c
 
 ## Parameters
 
+<!-- TOOL_PARAMETERS_START -->
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| outputPath | string | | Local path to save the screenshot (optional — uses a temp directory if not provided) |
-| region | object | | Crop to a specific screen region in pixels |
-| region.x | number | (if region) | Left edge of the region in pixels |
-| region.y | number | (if region) | Top edge of the region in pixels |
-| region.width | number | (if region) | Width of the region in pixels |
-| region.height | number | (if region) | Height of the region in pixels |
-| serial | string | | Optional device serial when multiple devices are connected |
+| outputPath | string |  | Optional local path to save the screenshot file |
+| quality | number |  | Optional JPEG quality (1-100). If specified, the mimeType is intended to be image/jpeg (PNG is still returned for now) |
+| region | object |  | Optional crop region { x, y, width, height } in device pixels |
+| scale | number |  | Optional scale factor to apply to the screenshot |
+| serial | string |  | Optional device serial to target when multiple Android devices are connected |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Notes
 

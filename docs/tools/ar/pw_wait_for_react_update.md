@@ -8,11 +8,13 @@
 
 ## المعاملات
 
+<!-- TOOL_PARAMETERS_START -->
 | المعامل | النوع | مطلوب | افتراضي | الوصف |
 |-----------|------|----------|---------|-------------|
-| timeout | number | | — | أقصى وقت بالميلي ثانية للانتظار لتحديث React Fiber (جانب Playwright) |
-| timeoutMs | number | | 30000 | مهلة CDP RPC بالميلي ثانية. يجب أن تكون أكبر من `timeout` |
-| packageName | string | | — | اسم الحزمة الاختياري لتحديد WebView صريح |
+| selector | string | ✓ | — | محدد العنصر المستهدف لمراقبة النص |
+| serial | string |  | — | الرقم التسلسلي الاختياري للجهاز |
+| timeoutMs | number |  | `5000` | مهلة CDP RPC بالميلي ثانية. يجب أن تكون أكبر من `timeout` |
+<!-- TOOL_PARAMETERS_END -->
 
 ## ملاحظات
 
@@ -21,6 +23,10 @@
 
 ## أمثلة
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "timeout": 5000, "timeoutMs": 10000 }
+{
+  "selector": "#submit-button"
+}
 ```
+<!-- TOOL_EXAMPLES_END -->

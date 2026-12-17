@@ -16,19 +16,22 @@ Reenvía inversamente un puerto en el dispositivo Android a un puerto en la máq
 
 ## Parámetros
 
+<!-- TOOL_PARAMETERS_START -->
 | Parámetro | Tipo | Requerido | Descripción |
 |-----------|------|----------|-------------|
-| action | string | ✓ | `add`, `remove`, o `list` |
-| remotePort | number | (add/remove) | Puerto TCP del lado del dispositivo |
-| localPort | number | (add) | Puerto TCP del lado del host al que reenviar |
-| serial | string | | Número de serie opcional del dispositivo |
+| local | string | ✓ | Especificación del endpoint local, p. ej. 'tcp:8080' |
+| remote | string | ✓ | Destino en el dispositivo, p. ej. `tcp:8080` o `localabstract:my_socket` |
+| serial | string | ✓ | Número de serie opcional del dispositivo |
+<!-- TOOL_PARAMETERS_END -->
 
 ## Ejemplos
 
+<!-- TOOL_EXAMPLES_START -->
 ```json
-{ "action": "add", "remotePort": 3000, "localPort": 3000 }
+{
+  "serial": "emulator-5554",
+  "remote": "tcp:8080",
+  "local": "tcp:8080"
+}
 ```
-
-```json
-{ "action": "list" }
-```
+<!-- TOOL_EXAMPLES_END -->

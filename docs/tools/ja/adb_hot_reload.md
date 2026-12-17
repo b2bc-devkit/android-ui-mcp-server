@@ -10,11 +10,12 @@
 
 ## パラメータ
 
+<!-- TOOL_PARAMETERS_START -->
 | パラメータ | 型 | 必須 | 説明 |
 |-----------|------|----------|-------------|
-| apkPath | string | (初回呼び出し) | リビルドしたAPKファイルのパス。以前に指定済みの場合は省略可能 — 最後に使用したパスが自動的にキャッシュされます。 |
-| packageName | string | (初回呼び出し) | アプリのパッケージ名。初回呼び出し時に必須。以降の呼び出しではキャッシュされます。 |
-| serial | string | | 複数デバイス接続時のオプションデバイスシリアル |
+| package | string | ✓ | アプリのパッケージ名。初回呼び出し時に必須。以降の呼び出しではキャッシュされます。 |
+| serial | string |  | 複数デバイス接続時のオプションデバイスシリアル |
+<!-- TOOL_PARAMETERS_END -->
 
 ## 注意
 
@@ -23,15 +24,10 @@
 
 ## 例
 
-初回呼び出し:
+<!-- TOOL_EXAMPLES_START -->
 ```json
 {
-  "apkPath": "/path/to/app/build/outputs/apk/debug/app-debug.apk",
-  "packageName": "com.example.myapp"
+  "package": "com.example.myapp"
 }
 ```
-
-以降の呼び出し — キャッシュされたパスで再実行:
-```json
-{}
-```
+<!-- TOOL_EXAMPLES_END -->

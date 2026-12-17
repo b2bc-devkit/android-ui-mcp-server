@@ -157,7 +157,8 @@ mod tests {
     #[test]
     fn english_parameter_tables_match_registered_schemas() {
         let registry = mcp_server::tools::registry::ToolRegistry::new();
-        let mut mismatches = Vec::new();
+        // Per-tool asserts instead of collect-then-report: report-building
+        // lines only execute on failure, which the 100%-coverage gate rejects.
         for definition in registry.list_definitions() {
             let doc = tool_doc("en", &definition.name)
                 .expect("registered tool should have an embedded English doc");
@@ -169,18 +170,12 @@ mod tests {
             expected.sort_unstable();
             let mut actual = generated_parameter_names(doc);
             actual.sort_unstable();
-            if actual != expected {
-                mismatches.push(format!(
-                    "{}: documented {actual:?}, schema {expected:?}",
-                    definition.name
-                ));
-            }
+            assert_eq!(
+                actual, expected,
+                "parameter documentation/schema mismatch in {}",
+                definition.name
+            );
         }
-        assert!(
-            mismatches.is_empty(),
-            "parameter documentation/schema mismatches:\n{}",
-            mismatches.join("\n")
-        );
     }
     /// Collect the parsed JSON objects of every fenced ```json block inside
     /// the English `## Examples` section. Blocks in other sections (response
@@ -227,7 +222,8 @@ mod tests {
     #[test]
     fn english_examples_are_valid_schema_inputs() {
         let registry = mcp_server::tools::registry::ToolRegistry::new();
-        let mut violations = Vec::new();
+        // Direct asserts instead of collect-then-report — see the parameter
+        // table test above for why failure-only report lines are not allowed.
         for definition in registry.list_definitions() {
             let doc = tool_doc("en", &definition.name)
                 .expect("registered tool should have an embedded English doc");
@@ -248,26 +244,23 @@ mod tests {
                 })
                 .unwrap_or_default();
             for (index, example) in english_example_inputs(doc).iter().enumerate() {
-                for key in example.keys().filter(|key| !properties.contains_key(*key)) {
-                    violations.push(format!(
+                for key in example.keys() {
+                    assert!(
+                        properties.contains_key(key),
                         "{} example #{}: unknown parameter `{key}`",
                         definition.name,
                         index + 1
-                    ));
+                    );
                 }
-                for key in required.iter().filter(|key| !example.contains_key(**key)) {
-                    violations.push(format!(
+                for key in &required {
+                    assert!(
+                        example.contains_key(*key),
                         "{} example #{}: missing required parameter `{key}`",
                         definition.name,
                         index + 1
-                    ));
+                    );
                 }
             }
         }
-        assert!(
-            violations.is_empty(),
-            "example/schema violations:\n{}",
-            violations.join("\n")
-        );
     }
 }

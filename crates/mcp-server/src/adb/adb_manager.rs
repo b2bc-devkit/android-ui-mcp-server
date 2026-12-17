@@ -949,6 +949,17 @@ pub(crate) fn adb_server_adb_path() -> Option<String> {
     path
 }
 
+/// Error message for a failed `start_server` reachability probe. The spawn
+/// error is only present when launching `adb start-server` itself failed —
+/// the probe can also fail after a clean spawn (or when another manager's
+/// server never came up), which falls back to the generic hint.
+fn start_server_failure_message(start_error: Option<adb_client::RustADBError>) -> String {
+    start_error.map_or_else(
+        || "ADB server failed to start — check ANDROID_HOME and adb binary".to_string(),
+        |error| format!("ADB server failed to start: {error}"),
+    )
+}
+
 /// Last reported ADB-server reachability — the 10 s health poll calls
 /// `get_adb_info` constantly, so the version is only logged on state
 /// transitions instead of every tick.
@@ -1838,10 +1849,7 @@ impl AdbManager {
             AdbResult::ok(format!("ADB server started ({version})"))
         } else {
             log::warn!("[ADB] ADB server failed to start — check ANDROID_HOME and adb binary");
-            AdbResult::err(start_error.map_or_else(
-                || "ADB server failed to start — check ANDROID_HOME and adb binary".to_string(),
-                |error| format!("ADB server failed to start: {error}"),
-            ))
+            AdbResult::err(start_server_failure_message(start_error))
         }
     }
 
@@ -3094,6 +3102,23 @@ off-1                 offline transport_id:2
         let r = mgr.start_server(None);
         assert!(!r.success);
         assert!(r.error.unwrap().contains("failed to start"));
+    }
+
+    #[test]
+    fn start_server_failure_message_covers_both_arms() {
+        // No spawn error — the probe failed although (or after) the launch
+        // itself succeeded: the operator gets the generic repair hint.
+        assert_eq!(
+            start_server_failure_message(None),
+            "ADB server failed to start — check ANDROID_HOME and adb binary"
+        );
+        // A spawn error is forwarded verbatim — it names the actual cause
+        // (missing binary, permission failure) instead of the generic hint.
+        let spawn_error = adb_client::RustADBError::ADBRequestFailed("spawn exploded".to_string());
+        assert_eq!(
+            start_server_failure_message(Some(spawn_error)),
+            "ADB server failed to start: ADB request failed - spawn exploded"
+        );
     }
 
     #[test]
